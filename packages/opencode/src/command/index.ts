@@ -13,6 +13,8 @@ import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
 import PROMPT_POSITRONIC_PROJECT from "./template/positronic/project.txt"
 import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
 import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
+import PROMPT_POSITRONIC_JOURNAL from "./template/positronic/journal.txt"
+import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 
 type State = {
@@ -57,6 +59,8 @@ export const Positronic = {
   PROJECT: "project",
   PROJECT_CLOSE: "project-close",
   PROJECT_CREATE: "project-create",
+  JOURNAL: "journal",
+  JOURNAL_ADD: "journal-add",
 } as const
 
 export interface Interface {
@@ -189,6 +193,20 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_PROJECT_CREATE,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
+      }
+      commands[Positronic.JOURNAL] = {
+        name: Positronic.JOURNAL,
+        description: "read the journal of a project (defaults to active project)",
+        source: "command",
+        template: PROMPT_POSITRONIC_JOURNAL,
+        hints: hints(PROMPT_POSITRONIC_JOURNAL),
+      }
+      commands[Positronic.JOURNAL_ADD] = {
+        name: Positronic.JOURNAL_ADD,
+        description: "append an entry to the active project's journal",
+        source: "command",
+        template: PROMPT_POSITRONIC_JOURNAL_ADD,
+        hints: hints(PROMPT_POSITRONIC_JOURNAL_ADD),
       }
 
       return {

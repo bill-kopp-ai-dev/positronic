@@ -1,0 +1,21 @@
+/journal-add $ARGUMENTS
+
+The operator invoked `/journal-add <text>`. Parse the full remaining
+arguments as the body of a new journal entry, and call
+`experimental.positronic.project.journal.append` with:
+- `author: "operator"`
+- `body: <text>`
+- no references
+
+Resolve the target project via `experimental.positronic.project.opened`
+first (use the currently active project); if none is open, ask the
+operator to pick one via `/projects` or call
+`experimental.positronic.project.open <name>` first.
+
+If the append succeeds, confirm the new `lastEntryAt` timestamp and the
+journal path on disk. If the append fails, surface the JournalError
+verbatim (`journal-full`, `entry-too-large`, `io`, etc.) and suggest a
+fix.
+
+Do not auto-invoke `journal-read` afterwards — wait for the operator's
+next command.
