@@ -9,6 +9,7 @@ import type { Provider } from "../../src/provider/provider"
 import { SystemPrompt } from "../../src/session/system"
 import { MCP } from "../../src/mcp"
 import { Goal } from "@positronic/goal"
+import { GlobalAgent } from "@positronic/global-agent"
 import { testEffect } from "../lib/effect"
 
 const skills: Skill.Info[] = [
@@ -85,6 +86,12 @@ const it = testEffect(
       Goal.node,
       Layer.mock(Goal.Service, {
         context: () => Effect.succeed("<positronic_active_goal>focused work</positronic_active_goal>"),
+      }),
+    ],
+    [
+      GlobalAgent.node,
+      Layer.mock(GlobalAgent.Service, {
+        context: () => Effect.succeed("<positronic_global_agent>identity</positronic_global_agent>"),
       }),
     ],
   ]),
@@ -177,6 +184,13 @@ describe("session.system", () => {
     Effect.gen(function* () {
       const prompt = yield* SystemPrompt.Service
       expect(yield* prompt.goal("session-1")).toBe("<positronic_active_goal>focused work</positronic_active_goal>")
+    }),
+  )
+
+  it.effect("returns the global-agent context", () =>
+    Effect.gen(function* () {
+      const prompt = yield* SystemPrompt.Service
+      expect(yield* prompt.globalAgent()).toBe("<positronic_global_agent>identity</positronic_global_agent>")
     }),
   )
 })

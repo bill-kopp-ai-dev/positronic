@@ -1,0 +1,7 @@
+/schedule
+
+The operator invoked `/schedule`. List durable schedules through
+`experimental.positronic.schedule.list`. For each definition, show its name,
+timing mode, enabled or paused state, trigger kind, and next run time. Mention
+that the Markdown source lives under `$POSITRONIC_HOME/schedules/` and run
+history is held in `schedules.sqlite`.

@@ -25,6 +25,9 @@ import { Reference } from "@opencode-ai/core/reference"
 import { MCP } from "@/mcp"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Goal } from "@positronic/goal"
+import { GlobalAgent } from "@positronic/global-agent"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { Projects } from "@positronic/projects"
 
 export function provider(model: Provider.Model) {
   if (model.api.id.includes("muse")) {
@@ -56,6 +59,7 @@ export interface Interface {
   readonly skills: (agent: Agent.Info) => Effect.Effect<string | undefined>
   readonly mcp: (agent: Agent.Info, permission?: PermissionV1.Ruleset) => Effect.Effect<string | undefined>
   readonly goal: (sessionID: string) => Effect.Effect<string | undefined>
+  readonly globalAgent: () => Effect.Effect<string>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SystemPrompt") {}
@@ -67,6 +71,9 @@ const layer = Layer.effect(
     const mcp = yield* MCP.Service
     const locations = yield* LocationServiceMap.Service
     const goal = yield* Goal.Service
+    const globalAgent = yield* GlobalAgent.Service
+    const fs = yield* FSUtil.Service
+    const projects = yield* Projects.Service
 
     return Service.of({
       environment: Effect.fn("SystemPrompt.environment")(function* (model: Provider.Model) {
@@ -142,6 +149,13 @@ const layer = Layer.effect(
       goal: Effect.fn("SystemPrompt.goal")(function* (sessionID: string) {
         return yield* goal.context(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
       }),
+
+      globalAgent: Effect.fn("SystemPrompt.globalAgent")(function* () {
+        return yield* globalAgent.context().pipe(
+          Effect.provideService(FSUtil.Service, fs),
+          Effect.provideService(Projects.Service, projects),
+        )
+      }),
     })
   }),
 )
@@ -155,7 +169,7 @@ const locationServiceMapNode = LayerNode.make({
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [Skill.node, MCP.node, Goal.node, locationServiceMapNode],
+  deps: [Skill.node, MCP.node, Goal.node, GlobalAgent.node, FSUtil.node, Projects.node, locationServiceMapNode],
 })
 
 export * as SystemPrompt from "./system"

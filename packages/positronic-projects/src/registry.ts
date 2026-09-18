@@ -153,6 +153,7 @@ export class RegistryImpl implements Interface {
       const resolved = yield* self.resolveKey(projectKeyOrName)
       const summary = yield* self.summaryFor(resolved)
       const open: ProjectSummary = { ...summary, open: true }
+      self.openedProjects.clear()
       self.openedProjects.set(resolved, open)
       return open
     })

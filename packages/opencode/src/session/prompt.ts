@@ -1254,10 +1254,11 @@ const layer = Layer.effect(
 
             yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
 
-            const [skills, env, instructions, goal, mcpInstructions, modelMsgs] = yield* Effect.all([
+            const [skills, env, instructions, globalAgent, goal, mcpInstructions, modelMsgs] = yield* Effect.all([
               sys.skills(agent),
               sys.environment(model),
               instruction.system().pipe(Effect.orDie),
+              sys.globalAgent(),
               sys.goal(sessionID),
               sys.mcp(agent, session.permission),
               MessageV2.toModelMessagesEffect(msgs, model),
@@ -1265,6 +1266,7 @@ const layer = Layer.effect(
             const system = [
               ...env,
               ...instructions,
+              globalAgent,
               ...(goal ? [goal] : []),
               ...(mcpInstructions ? [mcpInstructions] : []),
               ...(skills ? [skills] : []),

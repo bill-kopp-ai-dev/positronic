@@ -1,0 +1,63 @@
+import { describe, expect, test } from "bun:test"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Effect, Layer } from "effect"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { Paths, Projects } from "@positronic/projects"
+import { make } from "../src/service"
+
+const fsLayer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
+
+const setup = async () => {
+  const root = await mkdtemp(join(tmpdir(), "positronic-global-agent-"))
+  const home = join(root, "home")
+  const projects = join(root, "Projects")
+  await mkdir(join(home, "identity"), { recursive: true })
+  await mkdir(projects, { recursive: true })
+  const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: projects })
+  return { home, paths, root }
+}
+
+const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service | Projects.Service>, projects: Projects.Interface) =>
+  Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(Layer.succeed(Projects.Service, projects), fsLayer))))
+
+describe("global agent", () => {
+  test("loads identity and compact project metadata", async () => {
+    const { home, paths, root } = await setup()
+    try {
+      await writeFile(join(home, "identity", "SOUL.md"), "Act deliberately.")
+      await writeFile(join(home, "identity", "USER.md"), "Prefer concise answers.")
+      const projects = Projects.make(paths)
+      await run(projects.create({ name: "alpha", displayName: "Alpha & <Beta>" }), projects)
+
+      const context = await run(make(paths).context(), projects)
+
+      expect(context).toContain("Act deliberately.")
+      expect(context).toContain("Prefer concise answers.")
+      expect(context).toContain('name="alpha"')
+      expect(context).toContain("Alpha &amp; &lt;Beta&gt;")
+      expect(context).toContain("<positronic_active_project>none</positronic_active_project>")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("injects the capsule instructions for one active project", async () => {
+    const { paths, root } = await setup()
+    try {
+      const projects = Projects.make(paths)
+      await run(projects.create({ name: "alpha", instructions: "Use bun test." }), projects)
+      await run(projects.open("alpha"), projects)
+
+      const context = await run(make(paths).context(), projects)
+
+      expect(context).toContain("<positronic_active_project>")
+      expect(context).toContain("<path>")
+      expect(context).toContain("Use bun test.")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+})

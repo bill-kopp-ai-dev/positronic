@@ -100,6 +100,18 @@ describe("registry", () => {
     expect(info.open).toBe(true)
   })
 
+  test("open() makes the selected project the sole active project", async () => {
+    const { paths } = await setup()
+    const registry = new RegistryImpl(paths)
+    await run(registry.create({ name: "alpha" }))
+    await run(registry.create({ name: "beta" }))
+    await run(registry.open("alpha"))
+    await run(registry.open("beta"))
+
+    expect(await run(registry.opened())).toMatchObject([{ name: "beta", open: true }])
+    expect((await run(registry.info("alpha"))).open).toBe(false)
+  })
+
   test("corrupt capsule surfaces as issue in list", async () => {
     const { projects, paths } = await setup()
     const broken = join(projects, "broken")

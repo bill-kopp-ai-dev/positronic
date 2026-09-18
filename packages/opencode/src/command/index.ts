@@ -19,6 +19,8 @@ import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
 import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
 import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
 import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
+import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
+import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 
 type State = {
@@ -67,8 +69,10 @@ export const Positronic = {
   JOURNAL_ADD: "journal-add",
   GOAL: "goal",
   SCHEDULE_ADD: "schedule-add",
+  SCHEDULE: "schedule",
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
+  AGENT: "agent",
 } as const
 
 export interface Interface {
@@ -230,6 +234,13 @@ const layer = Layer.effect(
         template: PROMPT_POSITRONIC_SCHEDULE_ADD,
         hints: hints(PROMPT_POSITRONIC_SCHEDULE_ADD),
       }
+      commands[Positronic.SCHEDULE] = {
+        name: Positronic.SCHEDULE,
+        description: "list durable schedules and their next runs",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE),
+      }
       commands[Positronic.SCHEDULE_LIST] = {
         name: Positronic.SCHEDULE_LIST,
         description: "list durable schedules and their next runs",
@@ -243,6 +254,13 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_SCHEDULE_PAUSE,
         hints: hints(PROMPT_POSITRONIC_SCHEDULE_PAUSE),
+      }
+      commands[Positronic.AGENT] = {
+        name: Positronic.AGENT,
+        description: "show global agent identity and project context",
+        source: "command",
+        template: PROMPT_POSITRONIC_AGENT,
+        hints: hints(PROMPT_POSITRONIC_AGENT),
       }
 
       return {
