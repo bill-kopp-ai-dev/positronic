@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { Effect, Schema, Semaphore } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -25,6 +25,8 @@ const HEADER_SUFFIX = " -->"
 const ENTRY_PREFIX = "<!-- positronic-entry: "
 const DEFAULT_ENTRY_BYTES = 8 * 1024
 const DEFAULT_JOURNAL_BYTES = 16 * 1024 * 1024
+const LOCK_STALE_MS = 60_000
+const LOCK_RETRIES = 500
 
 export interface ResolvedProject {
   readonly projectRoot: string
@@ -109,42 +111,48 @@ export class MarkdownJournalStore {
       const sem = self.semaphoreFor(resolved.projectKey)
       return yield* sem.withPermits(1)(
         Effect.gen(function* () {
-          const document = yield* self.loadDocument(resolved)
-          const header: JournalHeader = {
-            ...document.header,
-            lastEntryAt: entry.timestamp,
-          }
-          const nextDocument: JournalDocument = {
-            header,
-            entries: [...document.entries, entry],
-          }
-          const contents = renderDocument(nextDocument)
-          const totalBytes = Buffer.byteLength(contents, "utf8")
-          if (totalBytes > self.maxJournalBytes) {
-            return yield* new JournalError({
-              reason: "journal-full",
-              path: self.pathFor(resolved),
-              message: `journal is ${totalBytes} bytes; max ${self.maxJournalBytes}`,
-            })
-          }
-          yield* self.writePending(resolved)
-          yield* self.writeAtomic(self.pathFor(resolved), contents)
-          yield* Effect.try({
-            try: () =>
-              IndexSqlite.rebuildIndex(
-                JournalPaths.journalIndexPathForProject(resolved.projectRoot),
-                nextDocument.entries,
-                fingerprint(contents),
-              ),
-            catch: (cause) =>
-              new JournalError({
-                reason: "io",
-                path: JournalPaths.journalIndexPathForProject(resolved.projectRoot),
-                message: asMessage(cause),
-              }),
-          })
-          yield* self.clearPending(resolved)
-          return header
+          yield* self.acquireAppendLock(resolved)
+          return yield* Effect.ensuring(
+            Effect.gen(function* () {
+              const document = yield* self.loadDocument(resolved)
+              const header: JournalHeader = {
+                ...document.header,
+                lastEntryAt: entry.timestamp,
+              }
+              const nextDocument: JournalDocument = {
+                header,
+                entries: [...document.entries, entry],
+              }
+              const contents = renderDocument(nextDocument)
+              const totalBytes = Buffer.byteLength(contents, "utf8")
+              if (totalBytes > self.maxJournalBytes) {
+                return yield* new JournalError({
+                  reason: "journal-full",
+                  path: self.pathFor(resolved),
+                  message: `journal is ${totalBytes} bytes; max ${self.maxJournalBytes}`,
+                })
+              }
+              yield* self.writePending(resolved)
+              yield* self.writeAtomic(self.pathFor(resolved), contents)
+              const indexed = yield* Effect.try({
+                try: () =>
+                  IndexSqlite.rebuildIndex(
+                    JournalPaths.journalIndexPathForProject(resolved.projectRoot),
+                    nextDocument.entries,
+                    fingerprint(contents),
+                  ),
+                catch: (cause) =>
+                  new JournalError({
+                    reason: "io",
+                    path: JournalPaths.journalIndexPathForProject(resolved.projectRoot),
+                    message: asMessage(cause),
+                  }),
+              }).pipe(Effect.as(true), Effect.catch(() => Effect.succeed(false)))
+              if (indexed) yield* self.clearPending(resolved)
+              return header
+            }),
+            self.releaseAppendLock(resolved),
+          )
         }),
       )
     })
@@ -209,6 +217,36 @@ export class MarkdownJournalStore {
 
   private pendingMarkerPath(resolved: ResolvedProject): string {
     return JournalPaths.pendingMarkerPathFor(this.pathFor(resolved))
+  }
+
+  private appendLockPath(resolved: ResolvedProject): string {
+    return join(dirname(this.pathFor(resolved)), ".append.lock")
+  }
+
+  private acquireAppendLock(resolved: ResolvedProject): Effect.Effect<void, JournalError> {
+    const path = this.appendLockPath(resolved)
+    return Effect.tryPromise({
+      try: async () => {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        for (let attempt = 0; attempt < LOCK_RETRIES; attempt += 1) {
+          try {
+            await writeFile(path, `${process.pid}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" })
+            return
+          } catch (cause) {
+            if (!isAlreadyExists(cause)) throw cause
+          }
+          const details = await stat(path).catch(() => undefined)
+          if (details && Date.now() - details.mtimeMs > LOCK_STALE_MS) await rm(path, { force: true })
+          await Bun.sleep(10)
+        }
+        throw new Error("timed out waiting for journal append lock")
+      },
+      catch: (cause) => new JournalError({ reason: "io", path, message: asMessage(cause) }),
+    })
+  }
+
+  private releaseAppendLock(resolved: ResolvedProject): Effect.Effect<void, never> {
+    return Effect.promise(() => rm(this.appendLockPath(resolved), { force: true })).pipe(Effect.catch(() => Effect.void))
   }
 
   private writePending(resolved: ResolvedProject): Effect.Effect<void, JournalError, never> {
@@ -383,6 +421,10 @@ function parseDocument(markdown: string): JournalDocument {
 
 function escapeRegex(input: string): string {
   return input.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+}
+
+function isAlreadyExists(cause: unknown): cause is NodeJS.ErrnoException {
+  return cause instanceof Error && "code" in cause && cause.code === "EEXIST"
 }
 
 export * as MarkdownStore from "./markdown-store"

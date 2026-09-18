@@ -15,6 +15,13 @@ describe("cron", () => {
     expect(next.getDay()).toBe(5)
   })
 
+  test("treats a stepped wildcard weekday as an unrestricted weekday field", () => {
+    const after = new Date(2026, 1, 1, 0, 0).getTime()
+    const next = new Date(nextCronAt("0 0 1 * */1", after))
+    expect(next.getMonth()).toBe(2)
+    expect(next.getDate()).toBe(1)
+  })
+
   test("rejects unsupported cron syntax", () => {
     expect(() => validateCron("0 9 * *")).toThrow("five fields")
     expect(() => validateCron("61 * * * *")).toThrow("between 0 and 59")

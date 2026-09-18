@@ -1,12 +1,13 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
-import { isDirectChild, projectKeyForPath, resolvePositronicPaths } from "../src/paths"
+import { isDirectChild, projectKeyForPath, projectsRoot, resolvePositronicPaths } from "../src/paths"
 
 describe("resolvePositronicPaths", () => {
   test("defaults from $HOME", () => {
     const paths = resolvePositronicPaths({ HOME: "/home/positronic" })
     expect(paths.home).toBe("/home/positronic/.positronic")
     expect(paths.projects).toBe("/home/positronic/Projects")
+    expect(projectsRoot(paths)).toBe("/home/positronic/Projects/Projects")
     expect(paths.source).toEqual({ home: "home-default", projects: "home-default" })
   })
 
@@ -18,6 +19,7 @@ describe("resolvePositronicPaths", () => {
     })
     expect(paths.home).toBe("/srv/positronic")
     expect(paths.projects).toBe("/srv/positronic/Projects")
+    expect(projectsRoot(paths)).toBe("/srv/positronic/Projects/Projects")
     expect(paths.source).toEqual({ home: "env", projects: "env" })
   })
 

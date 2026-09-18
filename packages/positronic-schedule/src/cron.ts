@@ -54,7 +54,7 @@ function parseField(value: string, field: (typeof fields)[number]): { readonly v
     const [start, end] = parseRange(range, field, value)
     for (let current = start; current <= end; current += step) values.add(normalize(current, field))
   })
-  return { values, wildcard: value === "*" }
+  return { values, wildcard: value === "*" || value.startsWith("*/") }
 }
 
 function parseRange(value: string, field: (typeof fields)[number], expression: string): readonly [number, number] {

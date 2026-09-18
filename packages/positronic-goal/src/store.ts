@@ -1,4 +1,4 @@
-import { mkdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { Effect, Schema, Semaphore } from "effect"
 import {
@@ -13,6 +13,9 @@ import {
   GOAL_SCHEMA_VERSION,
 } from "./schema"
 import * as Paths from "./paths"
+
+const LOCK_STALE_MS = 60_000
+const LOCK_RETRIES = 500
 
 export interface CreateInput {
   readonly sessionID: string
@@ -41,34 +44,41 @@ export class GoalStore {
   create(input: CreateInput): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.semaphoreFor(input.sessionID).withPermits(1)(
-      Effect.gen(function* () {
-        const objective = input.objective.trim()
-        if (!objective) return yield* new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
-        const existing = yield* self.read(input.sessionID)
-        if (existing && !isTerminal(existing.status)) {
-          return yield* new GoalError({
-            reason: "active-goal-exists",
-            message: `session ${input.sessionID} already has a ${existing.status} goal`,
-          })
-        }
-        const now = self.now()
-        const goal: Goal = {
-          schemaVersion: GOAL_SCHEMA_VERSION,
-          id: crypto.randomUUID(),
-          sessionID: input.sessionID,
-          projectKey: input.projectKey,
-          projectPath: input.projectPath,
-          displayName: input.displayName,
-          objective,
-          status: "active",
-          createdAt: now,
-          updatedAt: now,
-          limits: { ...DEFAULT_LIMITS, ...input.limits },
-          progress: { turns: 0, tokens: 0, noProgressTurns: 0 },
-        }
-        yield* self.writeUnsafe(goal)
-        return goal
-      }),
+      self.withSessionLock(
+        input.sessionID,
+        Effect.gen(function* () {
+          const objective = input.objective.trim()
+          if (!objective) return yield* new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
+          const existing = yield* self.read(input.sessionID)
+          if (existing && !isTerminal(existing.status)) {
+            return yield* new GoalError({
+              reason: "active-goal-exists",
+              message: `session ${input.sessionID} already has a ${existing.status} goal`,
+            })
+          }
+          const limits = Schema.decodeUnknownOption(GoalLimits)({ ...DEFAULT_LIMITS, ...input.limits })
+          if (limits._tag === "None") {
+            return yield* new GoalError({ reason: "invalid-input", message: "goal limits must be positive integers" })
+          }
+          const now = self.now()
+          const goal: Goal = {
+            schemaVersion: GOAL_SCHEMA_VERSION,
+            id: crypto.randomUUID(),
+            sessionID: input.sessionID,
+            projectKey: input.projectKey,
+            projectPath: input.projectPath,
+            displayName: input.displayName,
+            objective,
+            status: "active",
+            createdAt: now,
+            updatedAt: now,
+            limits: limits.value,
+            progress: { turns: 0, tokens: 0, noProgressTurns: 0 },
+          }
+          yield* self.writeUnsafe(goal)
+          return goal
+        }),
+      ),
     )
   }
 
@@ -124,19 +134,22 @@ export class GoalStore {
   clear(sessionID: string): Effect.Effect<boolean, GoalError> {
     const self = this
     return self.semaphoreFor(sessionID).withPermits(1)(
-      Effect.gen(function* () {
-        const path = yield* self.pathFor(sessionID)
-        const exists = yield* Effect.tryPromise({
-          try: () => Bun.file(path).exists(),
-          catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
-        })
-        if (!exists) return false
-        yield* Effect.tryPromise({
-          try: () => rm(path),
-          catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
-        })
-        return true
-      }),
+      self.withSessionLock(
+        sessionID,
+        Effect.gen(function* () {
+          const path = yield* self.pathFor(sessionID)
+          const exists = yield* Effect.tryPromise({
+            try: () => Bun.file(path).exists(),
+            catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+          })
+          if (!exists) return false
+          yield* Effect.tryPromise({
+            try: () => rm(path),
+            catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+          })
+          return true
+        }),
+      ),
     )
   }
 
@@ -204,14 +217,17 @@ export class GoalStore {
   ): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.semaphoreFor(sessionID).withPermits(1)(
-      Effect.gen(function* () {
-        const current = yield* self.read(sessionID)
-        if (!current) return yield* new GoalError({ reason: "missing", message: `no goal for session ${sessionID}` })
-        const next = change(current)
-        if (next instanceof GoalError) return yield* next
-        yield* self.writeUnsafe(next)
-        return next
-      }),
+      self.withSessionLock(
+        sessionID,
+        Effect.gen(function* () {
+          const current = yield* self.read(sessionID)
+          if (!current) return yield* new GoalError({ reason: "missing", message: `no goal for session ${sessionID}` })
+          const next = change(current)
+          if (next instanceof GoalError) return yield* next
+          yield* self.writeUnsafe(next)
+          return next
+        }),
+      ),
     )
   }
 
@@ -229,6 +245,36 @@ export class GoalStore {
         },
         catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
       })
+    })
+  }
+
+  private withSessionLock<A>(sessionID: string, effect: Effect.Effect<A, GoalError>): Effect.Effect<A, GoalError> {
+    const self = this
+    return Effect.gen(function* () {
+      const shard = yield* self.pathFor(sessionID)
+      const path = `${shard}.lock`
+      yield* Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+          for (let attempt = 0; attempt < LOCK_RETRIES; attempt += 1) {
+            try {
+              await writeFile(path, `${process.pid}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" })
+              return
+            } catch (cause) {
+              if (!isAlreadyExists(cause)) throw cause
+            }
+            const details = await stat(path).catch(() => undefined)
+            if (details && Date.now() - details.mtimeMs > LOCK_STALE_MS) await rm(path, { force: true })
+            await Bun.sleep(10)
+          }
+          throw new Error("timed out waiting for goal lock")
+        },
+        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+      })
+      return yield* Effect.ensuring(
+        effect,
+        Effect.promise(() => rm(path, { force: true })).pipe(Effect.catch(() => Effect.void)),
+      )
     })
   }
 
@@ -261,6 +307,10 @@ function invalidTransition(status: GoalStatus, operation: string): GoalError {
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+function isAlreadyExists(cause: unknown): cause is NodeJS.ErrnoException {
+  return cause instanceof Error && "code" in cause && cause.code === "EEXIST"
 }
 
 export * as Store from "./store"

@@ -1,11 +1,12 @@
+import { mkdirSync } from "node:fs"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import { nextCronAt, validateCron } from "./cron"
 import * as Paths from "./paths"
-import { ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
-import type { CreateInput, RunStatus, Schedule, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
+import { Schedule, ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
+import type { CreateInput, RunStatus, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
 
 export interface ScheduleWithNextRun {
   readonly schedule: Schedule
@@ -33,8 +34,17 @@ export class ScheduleStore {
       const exists = yield* self.exists(path)
       if (exists) return yield* new ScheduleError({ reason: "already-exists", path, message: `schedule ${input.name} already exists` })
       const schedule = buildSchedule(input, self.now())
-      yield* self.write(path, schedule)
-      return yield* self.upsert(schedule)
+      const indexed = yield* self.upsert(schedule).pipe(
+        Effect.mapError((cause) =>
+          cause.reason === "io" && cause.message?.includes("UNIQUE constraint failed: schedules.name")
+            ? new ScheduleError({ reason: "already-exists", path, message: `schedule ${input.name} already exists` })
+            : cause,
+        ),
+      )
+      yield* self.write(path, schedule).pipe(
+        Effect.catch((cause) => self.removeIndex(schedule.id).pipe(Effect.andThen(Effect.fail(cause)))),
+      )
+      return indexed
     })
   }
 
@@ -121,18 +131,22 @@ export class ScheduleStore {
         const db = self.open()
         try {
           const existing = db
-            .query<{ schedule_id: string; started_at: number }, [string]>(
-              "SELECT schedule_id, started_at FROM schedule_runs WHERE id = ?",
+            .query<{ schedule_id: string; started_at: number; status: RunStatus }, [string]>(
+              "SELECT schedule_id, started_at, status FROM schedule_runs WHERE id = ?",
             )
             .get(runID)
           if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
+          if (existing.status !== "running") {
+            throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
+          }
           const finishedAt = self.now()
-          db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ? WHERE id = ?").run(
+          const update = db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ? WHERE id = ? AND status = 'running'").run(
             finishedAt,
             status,
             detail ?? null,
             runID,
           )
+          if (update.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
           return {
             id: runID,
             scheduleID: existing.schedule_id,
@@ -323,6 +337,7 @@ export class ScheduleStore {
 
   private open(): Database {
     const path = Paths.scheduleDbPathForHome(this.home)
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
     const db = new Database(path, { create: true })
     db.exec("PRAGMA journal_mode = WAL")
     db.exec(`CREATE TABLE IF NOT EXISTS schedules (
@@ -391,7 +406,9 @@ function parseSchedule(markdown: string, path: string): Schedule {
         }
       }),
   ) as Record<string, unknown>
-  const schedule: Schedule = {
+  let schedule: Schedule
+  try {
+    schedule = Schema.decodeUnknownSync(Schedule)({
     schemaVersion: values["schema_version"] as typeof SCHEDULE_SCHEMA_VERSION,
     id: values["id"] as string,
     name: values["name"] as string,
@@ -408,6 +425,9 @@ function parseSchedule(markdown: string, path: string): Schedule {
     ...(values["skill"] === undefined ? {} : { skill: values["skill"] as string }),
     createdAt: values["created_at"] as number,
     updatedAt: values["updated_at"] as number,
+    })
+  } catch (cause) {
+    throw new ScheduleError({ reason: "corrupt-definition", path, message: message(cause) })
   }
   validateSchedule(schedule, path)
   return schedule

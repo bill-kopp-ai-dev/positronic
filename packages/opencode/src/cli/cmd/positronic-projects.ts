@@ -78,7 +78,7 @@ export const PositronicProjectsListCommand = effectCmd({
     const summaries = items.flatMap((item) => (item.summary ? [item.summary] : []))
 
     if (summaries.length === 0) {
-      UI.println("no projects found under $POSITRONIC_PROJECTS")
+      UI.println("no projects found under $POSITRONIC_PROJECTS/Projects")
       return
     }
 

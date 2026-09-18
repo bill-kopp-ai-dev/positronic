@@ -10,6 +10,11 @@ export interface PositronicPaths {
   }>
 }
 
+/** The configured parent contains the mandatory `Projects` registry directory. */
+export function projectsRoot(paths: PositronicPaths): string {
+  return resolve(paths.projects, "Projects")
+}
+
 export class PathResolutionError extends Error {
   constructor(message: string) {
     super(message)

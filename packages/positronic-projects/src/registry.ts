@@ -1,5 +1,6 @@
 import { Effect, Layer, Schema, Context } from "effect"
 import { resolve } from "node:path"
+import { lstat, realpath } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
 import * as Paths from "./paths"
@@ -127,7 +128,7 @@ export class RegistryImpl implements Interface {
   }
 
   list(): Effect.Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements> {
-    const projectsRoot = this.paths.projects
+    const projectsRoot = Paths.projectsRoot(this.paths)
     const self = this
     return Effect.gen(function* () {
       const fs = yield* FSUtil.Service
@@ -167,7 +168,7 @@ export class RegistryImpl implements Interface {
     const self = this
     return Effect.gen(function* () {
       const fs = yield* FSUtil.Service
-      const projectsRoot = self.paths.projects
+      const projectsRoot = Paths.projectsRoot(self.paths)
       const canonical = resolve(projectsRoot, input.name)
       if (!Paths.isDirectChild(projectsRoot, canonical)) {
         return yield* new RegistryError({
@@ -238,7 +239,8 @@ export class RegistryImpl implements Interface {
       }
       if (projectKeyOrName.startsWith("/")) {
         const canonical = resolve(projectKeyOrName)
-        if (!Paths.isDirectChild(self.paths.projects, canonical)) {
+        const projectsRoot = Paths.projectsRoot(self.paths)
+        if (!Paths.isDirectChild(projectsRoot, canonical)) {
           return yield* new RegistryError({
             reason: "outside-root",
             path: canonical,
@@ -253,6 +255,7 @@ export class RegistryImpl implements Interface {
             message: `project does not exist: ${canonical}`,
           })
         }
+        yield* self.assertProjectDirectory(canonical)
         return canonical
       }
       if (PROJECT_KEY_REGEX.test(projectKeyOrName)) {
@@ -266,8 +269,9 @@ export class RegistryImpl implements Interface {
         }
         return match.projectRoot
       }
-      const candidate = resolve(self.paths.projects, projectKeyOrName)
-      if (!Paths.isDirectChild(self.paths.projects, candidate)) {
+      const projectsRoot = Paths.projectsRoot(self.paths)
+      const candidate = resolve(projectsRoot, projectKeyOrName)
+      if (!Paths.isDirectChild(projectsRoot, candidate)) {
         return yield* new RegistryError({
           reason: "outside-root",
           path: candidate,
@@ -275,7 +279,10 @@ export class RegistryImpl implements Interface {
         })
       }
       const exists = yield* fs.existsSafe(candidate)
-      if (exists) return candidate
+      if (exists) {
+        yield* self.assertProjectDirectory(candidate)
+        return candidate
+      }
       const list = yield* self.list()
       const match = list.find((item) => item.summary?.name === projectKeyOrName)
       if (!match || !match.summary) {
@@ -308,6 +315,32 @@ export class RegistryImpl implements Interface {
         ...base,
         ...(capsule.config.description !== undefined ? { description: capsule.config.description } : {}),
       } satisfies ProjectSummary
+    })
+  }
+
+  private assertProjectDirectory(projectRoot: string): Effect.Effect<void, RegistryError> {
+    const projectsRoot = Paths.projectsRoot(this.paths)
+    return Effect.tryPromise({
+      try: async () => {
+        const [entry, root] = await Promise.all([lstat(projectRoot), realpath(projectsRoot)])
+        if (!entry.isDirectory() || entry.isSymbolicLink()) {
+          throw new RegistryError({
+            reason: "outside-root",
+            path: projectRoot,
+            message: "project path must be a real directory directly under Projects",
+          })
+        }
+        const canonical = await realpath(projectRoot)
+        if (!Paths.isDirectChild(root, canonical)) {
+          throw new RegistryError({
+            reason: "outside-root",
+            path: projectRoot,
+            message: "project path is outside Projects",
+          })
+        }
+      },
+      catch: (cause) =>
+        cause instanceof RegistryError ? cause : ioError(projectRoot, cause),
     })
   }
 }

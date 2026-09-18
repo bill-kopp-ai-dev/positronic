@@ -101,4 +101,15 @@ describe("PolicyStore", () => {
       Effect.runPromise(store.setSessionRules("ses_1", [{ permission: "bash", pattern: "*", action: "ask" }])),
     ).rejects.toMatchObject({ reason: "invalid-input" })
   })
+
+  test("redacts secrets before writing an authorization pattern to audit", async () => {
+    const { home, store } = await fixture()
+    await Effect.runPromise(
+      store.authorize({ permission: "webfetch", pattern: "https://user:pass@example.test/?token=secret-value" }),
+    )
+    const event = JSON.parse((await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim())
+    expect(event.pattern).not.toContain("pass")
+    expect(event.pattern).not.toContain("secret-value")
+    expect(event.pattern).toContain("REDACTED")
+  })
 })

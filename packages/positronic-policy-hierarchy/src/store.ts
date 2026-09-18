@@ -55,7 +55,7 @@ export class PolicyStore {
         ts: self.now().toISOString(),
         level: "info",
         permission: input.permission,
-        pattern: input.pattern,
+        pattern: auditPattern(input.pattern),
         action: decision.action,
         scope: decision.scope,
         ...(input.projectPath ? { projectKey: ProjectPaths.projectKeyForPath(input.projectPath) } : {}),
@@ -219,6 +219,20 @@ function io(path: string, cause: unknown): PolicyError {
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+function auditPattern(pattern: string): string {
+  const redacted = pattern
+    .replace(/\b(authorization|token|secret|password|api[_-]?key)\s*=\s*[^\s]+/gi, "$1=[REDACTED]")
+    .replace(/\bBearer\s+[^\s]+/gi, "Bearer [REDACTED]")
+  if (!URL.canParse(redacted)) return redacted
+  const url = new URL(redacted)
+  if (url.username) url.username = "[REDACTED]"
+  if (url.password) url.password = "[REDACTED]"
+  for (const key of url.searchParams.keys()) {
+    if (/^(authorization|token|secret|password|api[_-]?key)$/i.test(key)) url.searchParams.set(key, "[REDACTED]")
+  }
+  return url.toString()
 }
 
 export * as Store from "./store"

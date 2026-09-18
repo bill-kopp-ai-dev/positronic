@@ -46,6 +46,23 @@ describe("GoalStore", () => {
     await expect(create(goalStore)).rejects.toMatchObject({ reason: "active-goal-exists" })
   })
 
+  test("rejects invalid limit overrides before persisting a shard", async () => {
+    const goalStore = await store()
+    await expect(
+      Effect.runPromise(
+        goalStore.create({
+          sessionID: "session-1",
+          projectKey: "project-key",
+          projectPath: "/tmp/Projects/example",
+          displayName: "Example",
+          objective: "Ship the goal package",
+          limits: { maxTurns: 0 },
+        }),
+      ),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+    expect(await Effect.runPromise(goalStore.read("session-1"))).toBeUndefined()
+  })
+
   test("serializes concurrent creates for the same session", async () => {
     const goalStore = await store()
     const results = await Promise.allSettled([create(goalStore), create(goalStore)])
@@ -55,6 +72,15 @@ describe("GoalStore", () => {
     expect(rejected?.reason).toMatchObject({
       reason: "active-goal-exists",
     })
+  })
+
+  test("serializes concurrent creates from independent store instances", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-store-"))
+    const first = new GoalStore({ home })
+    const second = new GoalStore({ home })
+    const results = await Promise.allSettled([create(first), create(second)])
+    expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
+    expect(await Effect.runPromise(first.read("session-1"))).toBeDefined()
   })
 
   test("pauses and resumes a goal", async () => {

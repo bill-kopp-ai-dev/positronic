@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdtemp, readFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { Effect } from "effect"
@@ -91,5 +91,41 @@ describe("ScheduleStore", () => {
         }),
       ),
     ).rejects.toMatchObject({ reason: "corrupt-definition" })
+  })
+
+  test("rejects malformed frontmatter scalars instead of treating them as truthy", async () => {
+    const { home, schedules } = await store()
+    await mkdir(join(home, "schedules"), { recursive: true })
+    await writeFile(
+      join(home, "schedules", "disabled.md"),
+      `---\nschema_version: 1\nid: "schedule-1"\nname: "disabled"\nenabled: "false"\nkind: "once"\ntrigger: "notify_only"\nrun_at: ${now + 1}\ncreated_at: ${now}\nupdated_at: ${now}\n---\nDo not run.\n`,
+    )
+
+    await expect(Effect.runPromise(schedules.list())).rejects.toMatchObject({ reason: "corrupt-definition" })
+  })
+
+  test("returns empty history before the schedule database exists", async () => {
+    const { schedules } = await store()
+    expect(await Effect.runPromise(schedules.history("missing"))).toEqual([])
+  })
+
+  test("does not permit a completed run to be finalized twice", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(
+      schedules.create({ name: "finalize-once", kind: "once", runAt: now + 1, trigger: "notify_only", prompt: "Notify." }),
+    )
+    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 1))
+    await Effect.runPromise(schedules.completeRun(run!.id, "succeeded"))
+    await expect(Effect.runPromise(schedules.completeRun(run!.id, "failed"))).rejects.toMatchObject({ reason: "invalid-input" })
+  })
+
+  test("does not overwrite a definition when independent stores create the same name", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-schedule-store-"))
+    const first = new ScheduleStore({ home, now: () => now })
+    const second = new ScheduleStore({ home, now: () => now })
+    const input = { name: "one-definition", kind: "once" as const, runAt: now + 1, trigger: "notify_only" as const, prompt: "Notify." }
+    const result = await Promise.allSettled([Effect.runPromise(first.create(input)), Effect.runPromise(second.create(input))])
+    expect(result.filter((item) => item.status === "fulfilled")).toHaveLength(1)
+    expect(await Effect.runPromise(first.list())).toHaveLength(1)
   })
 })

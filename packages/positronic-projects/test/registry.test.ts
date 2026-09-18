@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -13,15 +13,16 @@ const fsLayer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSU
 const setup = async () => {
   const root = await mkdtemp(join(tmpdir(), "positronic-projects-registry-"))
   const home = join(root, "home")
-  const projects = join(root, "Projects")
+  const projects = join(root, "projects-parent")
+  const projectsRoot = join(projects, "Projects")
   await mkdir(home, { recursive: true })
-  await mkdir(projects, { recursive: true })
+  await mkdir(projectsRoot, { recursive: true })
   const paths = resolvePositronicPaths({
     HOME: root,
     POSITRONIC_HOME: home,
     POSITRONIC_PROJECTS: projects,
   })
-  return { root, home, projects, paths }
+  return { root, home, projects, projectsRoot, paths }
 }
 
 const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service>): Promise<A> =>
@@ -35,20 +36,20 @@ describe("registry", () => {
   })
 
   test("list() skips non-directory entries", async () => {
-    const { projects, paths } = await setup()
-    await writeFile(join(projects, "scratch.txt"), "ignore me")
+    const { projectsRoot, paths } = await setup()
+    await writeFile(join(projectsRoot, "scratch.txt"), "ignore me")
     const list = await run(new RegistryImpl(paths).list())
     expect(list).toEqual([])
   })
 
   test("create() initializes a capsule and lists it back", async () => {
-    const { projects, paths } = await setup()
+    const { projectsRoot, paths } = await setup()
     const registry = new RegistryImpl(paths)
 
     const created = await run(registry.create({ name: "demo", trust: "minimal" }))
     expect(created.name).toBe("demo")
     expect(created.trust).toBe("minimal")
-    expect(created.projectKey).toBe(projectKeyForPath(join(projects, "demo")))
+    expect(created.projectKey).toBe(projectKeyForPath(join(projectsRoot, "demo")))
 
     const list = await run(registry.list())
     expect(list).toHaveLength(1)
@@ -66,7 +67,7 @@ describe("registry", () => {
     const { paths } = await setup()
     const registry = new RegistryImpl(paths)
     await run(registry.create({ name: "alpha" }))
-    const projectRoot = join(paths.projects, "alpha")
+    const projectRoot = join(paths.projects, "Projects", "alpha")
 
     const byName = await run(registry.info("alpha"))
     const byKey = await run(registry.info(byName.projectKey))
@@ -113,8 +114,8 @@ describe("registry", () => {
   })
 
   test("corrupt capsule surfaces as issue in list", async () => {
-    const { projects, paths } = await setup()
-    const broken = join(projects, "broken")
+    const { projectsRoot, paths } = await setup()
+    const broken = join(projectsRoot, "broken")
     await mkdir(join(broken, ".positronic"), { recursive: true })
     await writeFile(join(broken, ".positronic", "project.json"), "{not valid json")
     const registry = new RegistryImpl(paths)
@@ -128,6 +129,16 @@ describe("registry", () => {
     const { paths } = await setup()
     const registry = new RegistryImpl(paths)
     const exit = await run(registry.resolveKey("/etc/passwd").pipe(Effect.exit))
+    expect(exit._tag).toBe("Failure")
+  })
+
+  test("resolveKey rejects a project symlink escaping Projects", async () => {
+    const { projectsRoot, paths, root } = await setup()
+    const outside = join(root, "outside")
+    await mkdir(outside)
+    await symlink(outside, join(projectsRoot, "escape"))
+    const registry = new RegistryImpl(paths)
+    const exit = await run(registry.resolveKey("escape").pipe(Effect.exit))
     expect(exit._tag).toBe("Failure")
   })
 

@@ -33,7 +33,7 @@ export const AppendInput = Schema.Struct({
   author: Schema.String.check(Schema.isMinLength(1)),
   body: Schema.String.check(Schema.isMinLength(1)),
   references: Schema.optional(Schema.Array(Schema.String)),
-  timestamp: Schema.optional(Schema.Number),
+  timestamp: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
 })
 export interface AppendInput extends Schema.Schema.Type<typeof AppendInput> {}
 

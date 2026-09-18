@@ -60,4 +60,21 @@ describe("global agent", () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  test("bounds operator-controlled identity and instructions", async () => {
+    const { home, paths, root } = await setup()
+    try {
+      await writeFile(join(home, "identity", "SOUL.md"), "s".repeat(7_000))
+      const projects = Projects.make(paths)
+      await run(projects.create({ name: "alpha", instructions: "i".repeat(9_000) }), projects)
+      await run(projects.open("alpha"), projects)
+      const context = await run(make(paths).context(), projects)
+      expect(context).toContain("s".repeat(5_999) + "...")
+      expect(context).not.toContain("s".repeat(6_000))
+      expect(context).toContain("i".repeat(7_999) + "...")
+      expect(context).not.toContain("i".repeat(8_000))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })

@@ -372,6 +372,34 @@ describe("MarkdownJournalStore serialization", () => {
       await rm(root, { recursive: true, force: true })
     }
   })
+
+  test("serializes appends from independent store instances", async () => {
+    const { root, resolved } = await setup()
+    try {
+      const paths = Paths.resolvePositronicPaths({ HOME: root })
+      const first = new MarkdownJournalStore({ paths, projectResolver: stableResolver(resolved) })
+      const second = new MarkdownJournalStore({ paths, projectResolver: stableResolver(resolved) })
+      await Promise.all([
+        run(first.append("alpha", { author: "operator", body: "first" })),
+        run(second.append("alpha", { author: "operator", body: "second" })),
+      ])
+      expect(await run(first.read("alpha"))).toHaveLength(2)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("rejects invalid append timestamps before rendering", async () => {
+    const { root, resolved } = await setup()
+    try {
+      const store = new MarkdownJournalStore({ paths: Paths.resolvePositronicPaths({ HOME: root }), projectResolver: stableResolver(resolved) })
+      await expect(run(store.append("alpha", { author: "operator", body: "entry", timestamp: -1 }))).rejects.toMatchObject({
+        reason: "invalid-input",
+      })
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
 })
 
 describe("MarkdownJournalStore.header", () => {
