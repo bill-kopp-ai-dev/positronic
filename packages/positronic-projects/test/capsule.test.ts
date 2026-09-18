@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -66,6 +66,25 @@ describe("capsule", () => {
       await run(updatePolicy({ projectRoot, policy: { trust: "minimal" } }))
       const onDisk = await readFile(join(projectRoot, ".positronic", "policy.json"), "utf8")
       expect(JSON.parse(onDisk)).toEqual({ trust: "minimal" })
+    })
+  })
+
+  test("readCapsule accepts an extended policy hierarchy document", async () => {
+    await withTempProject(async (projectRoot) => {
+      await writeFile(
+        join(projectRoot, ".positronic", "policy.json"),
+        JSON.stringify({
+          schemaVersion: 1,
+          trust: "minimal",
+          default: "ask",
+          rules: [{ permission: "bash", pattern: "rm -rf *", action: "deny" }],
+        }),
+      )
+
+      const capsule = await run(readCapsule(projectRoot))
+
+      expect(capsule.policy).toMatchObject({ trust: "minimal", default: "ask" })
+      expect(capsule.policy.rules).toEqual([{ permission: "bash", pattern: "rm -rf *", action: "deny" }])
     })
   })
 

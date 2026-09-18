@@ -250,7 +250,7 @@ export class RegistryImpl implements Interface {
         projectKey: Paths.projectKeyForPath(projectRoot),
         projectRoot,
         createdAt: capsule.config.createdAt,
-        trust: capsule.policy.trust,
+        trust: capsule.policy.trust ?? "default",
         open: self.openedProjects.has(projectRoot),
       } satisfies Omit<ProjectSummary, "description">
       return {

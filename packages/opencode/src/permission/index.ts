@@ -6,6 +6,7 @@ import { Deferred, Effect, Layer, Context } from "effect"
 import os from "os"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { EventV2Bridge } from "@/event-v2-bridge"
+import { Policy } from "@positronic/policy-hierarchy"
 
 export const Event = PermissionV1.Event
 
@@ -43,6 +44,7 @@ const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
     const events = yield* EventV2Bridge.Service
+    const policy = yield* Policy.Service
     const state = yield* InstanceState.make<State>(
       Effect.fn("Permission.state")(function* (ctx) {
         void ctx
@@ -67,17 +69,27 @@ const layer = Layer.effect(
     const ask = Effect.fn("Permission.ask")(function* (input: PermissionV1.AskInput) {
       const { approved, pending } = yield* InstanceState.get(state)
       const { ruleset, ...request } = input
+      const context = yield* InstanceState.context
       let needsAsk = false
 
       for (const pattern of request.patterns) {
-        const rule = evaluate(request.permission, pattern, ruleset, approved)
-        yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: rule })
-        if (rule.action === "deny") {
+        const decision = yield* policy
+          .authorize({
+            permission: request.permission,
+            pattern,
+            projectPath: context.directory,
+            sessionID: request.sessionID,
+            ...(request.tool?.callID ? { callID: request.tool.callID } : {}),
+            inheritedRules: [...ruleset, ...approved],
+          })
+          .pipe(Effect.catch(() => Effect.succeed({ action: "deny" as const, scope: "global" as const, trust: "default" as const })))
+        yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: decision.action })
+        if (decision.action === "deny") {
           return yield* new PermissionV1.DeniedError({
             ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
           })
         }
-        if (rule.action === "allow") continue
+        if (decision.action === "allow") continue
         needsAsk = true
       }
 
@@ -218,6 +230,6 @@ export function visibleTools<T>(tools: Record<string, T>, ruleset: PermissionV1.
   return Object.fromEntries(Object.entries(tools).filter(([name]) => !hidden.has(name)))
 }
 
-export const node = LayerNode.make({ service: Service, layer: layer, deps: [EventV2Bridge.node] })
+export const node = LayerNode.make({ service: Service, layer: layer, deps: [EventV2Bridge.node, Policy.node] })
 
 export * as Permission from "."

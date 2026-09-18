@@ -1,0 +1,224 @@
+import { appendFile, mkdir } from "node:fs/promises"
+import { dirname } from "node:path"
+import { Effect, Schema, Semaphore } from "effect"
+import { Wildcard } from "@opencode-ai/core/util/wildcard"
+import { Paths as ProjectPaths } from "@positronic/projects"
+import * as Paths from "./paths"
+import { Document, PolicyError } from "./schema"
+import type {
+  AuditEvent as AuditEventType,
+  AuthorizeInput,
+  Decision as DecisionType,
+  Document as DocumentType,
+  EffectiveAction,
+  Rule as RuleType,
+  Scope,
+} from "./schema"
+
+interface Candidate {
+  readonly action: EffectiveAction
+  readonly scope: Scope
+  readonly matched?: RuleType
+}
+
+export interface PolicyStoreOptions {
+  readonly home: string
+  readonly now?: () => Date
+}
+
+export class PolicyStore {
+  private readonly home: string
+  private readonly now: () => Date
+  private readonly sessionRules = new Map<string, readonly RuleType[]>()
+  private readonly auditSemaphore = Semaphore.makeUnsafe(1)
+
+  constructor(options: PolicyStoreOptions) {
+    this.home = options.home
+    this.now = options.now ?? (() => new Date())
+  }
+
+  authorize(input: AuthorizeInput): Effect.Effect<DecisionType, PolicyError> {
+    const self = this
+    return Effect.gen(function* () {
+      if (!input.permission || !input.pattern) {
+        return yield* new PolicyError({ reason: "invalid-input", message: "permission and pattern must not be empty" })
+      }
+      const global = yield* self.read(Paths.globalPolicyPath(self.home))
+      const project = input.projectPath ? yield* self.read(Paths.projectPolicyPath(input.projectPath)) : undefined
+      const workspace =
+        input.projectPath && input.workspaceID
+          ? yield* self.readWorkspace(input.projectPath, input.workspaceID)
+          : undefined
+      const session = input.sessionID ? self.sessionRules.get(input.sessionID) ?? [] : []
+      const decision = resolve(input, global, project, workspace, session)
+      const event: AuditEventType = {
+        ts: self.now().toISOString(),
+        level: "info",
+        permission: input.permission,
+        pattern: input.pattern,
+        action: decision.action,
+        scope: decision.scope,
+        ...(input.projectPath ? { projectKey: ProjectPaths.projectKeyForPath(input.projectPath) } : {}),
+        ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+        ...(input.callID ? { callID: input.callID } : {}),
+      }
+      yield* self.appendAudit(event)
+      return decision
+    })
+  }
+
+  setSessionRules(sessionID: string, rules: readonly RuleType[]): Effect.Effect<void, PolicyError> {
+    return Effect.try({
+      try: () => {
+        if (!sessionID) throw new PolicyError({ reason: "invalid-input", message: "session ID must not be empty" })
+        if (rules.some((rule) => rule.action !== "allow" && rule.action !== "deny")) {
+          throw new PolicyError({ reason: "invalid-input", message: "session rules only allow explicit allow or deny" })
+        }
+        this.sessionRules.set(sessionID, [...rules])
+      },
+      catch: (cause) => (cause instanceof PolicyError ? cause : new PolicyError({ reason: "invalid-input", message: message(cause) })),
+    })
+  }
+
+  clearSessionRules(sessionID: string): Effect.Effect<void> {
+    return Effect.sync(() => {
+      this.sessionRules.delete(sessionID)
+    })
+  }
+
+  document(input: { projectPath?: string; workspaceID?: string }): Effect.Effect<{
+    readonly global?: DocumentType
+    readonly project?: DocumentType
+    readonly workspace?: DocumentType
+  }, PolicyError> {
+    const self = this
+    return Effect.gen(function* () {
+      const global = yield* self.read(Paths.globalPolicyPath(self.home))
+      const project = input.projectPath ? yield* self.read(Paths.projectPolicyPath(input.projectPath)) : undefined
+      const workspace =
+        input.projectPath && input.workspaceID
+          ? yield* self.readWorkspace(input.projectPath, input.workspaceID)
+          : undefined
+      return {
+        ...(global ? { global } : {}),
+        ...(project ? { project } : {}),
+        ...(workspace ? { workspace } : {}),
+      }
+    })
+  }
+
+  private readWorkspace(projectPath: string, workspaceID: string): Effect.Effect<DocumentType | undefined, PolicyError> {
+    return Effect.try({
+      try: () => Paths.workspacePolicyPath(projectPath, workspaceID),
+      catch: (cause) => new PolicyError({ reason: "invalid-input", message: message(cause) }),
+    }).pipe(Effect.flatMap((path) => this.read(path)))
+  }
+
+  private read(path: string): Effect.Effect<DocumentType | undefined, PolicyError> {
+    return Effect.gen(function* () {
+      const exists = yield* Effect.tryPromise({
+        try: () => Bun.file(path).exists(),
+        catch: (cause) => io(path, cause),
+      })
+      if (!exists) return undefined
+      const raw = yield* Effect.tryPromise({
+        try: () => Bun.file(path).text(),
+        catch: (cause) => io(path, cause),
+      })
+      const parsed = yield* Effect.try({
+        try: () => JSON.parse(raw),
+        catch: (cause) => new PolicyError({ reason: "corrupt-policy", path, message: message(cause) }),
+      })
+      return yield* Schema.decodeUnknownEffect(Document)(parsed).pipe(
+        Effect.mapError((cause) => new PolicyError({ reason: "corrupt-policy", path, message: message(cause) })),
+      )
+    })
+  }
+
+  private appendAudit(event: AuditEventType): Effect.Effect<void, PolicyError> {
+    const self = this
+    const path = Paths.auditLogPath(self.home)
+    return self.auditSemaphore.withPermits(1)(
+      Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+          await appendFile(path, JSON.stringify(event) + "\n", { encoding: "utf8", mode: 0o600 })
+        },
+        catch: (cause) => io(path, cause),
+      }),
+    )
+  }
+}
+
+function resolve(
+  input: AuthorizeInput,
+  global: DocumentType | undefined,
+  project: DocumentType | undefined,
+  workspace: DocumentType | undefined,
+  session: readonly RuleType[],
+): DecisionType {
+  const trust = workspace?.trust ?? project?.trust ?? global?.trust ?? "default"
+  const trustScope: Scope = workspace?.trust ? "workspace" : project?.trust ? "project" : global?.trust ? "global" : "inherited"
+  const candidates = [
+    candidateForDocument(global, "global", input),
+    candidateForDocument(project, "project", input),
+    candidateForDocument(workspace, "workspace", input),
+    candidateForRules(input.inheritedRules ?? [], "inherited", input),
+    candidateForRules(session, "session", input),
+  ].filter((candidate): candidate is Candidate => candidate !== undefined)
+  const selected = candidates.toSorted(compareCandidates)[0]
+  if (selected?.action === "deny") return { action: "deny", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
+  if (selected?.action === "allow") return { action: "allow", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
+  if (trust === "full") return { action: "allow", scope: trustScope, trust, ...(selected?.matched ? { matched: selected.matched } : {}) }
+  if (selected?.action === "ask") return { action: "ask", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
+  if (trust === "minimal") return { action: "ask", scope: trustScope, trust }
+  return { action: "ask", scope: "inherited", trust }
+}
+
+function candidateForDocument(document: DocumentType | undefined, scope: Scope, input: AuthorizeInput): Candidate | undefined {
+  if (!document) return undefined
+  const rule = document.rules?.findLast((item) => matches(item, input))
+  if (rule && rule.action !== "inherit") return { action: rule.action, scope, matched: rule }
+  if (document.default && document.default !== "inherit") return { action: document.default, scope }
+  return undefined
+}
+
+function candidateForRules(rules: readonly RuleType[], scope: Scope, input: AuthorizeInput): Candidate | undefined {
+  const rule = rules.findLast((item) => matches(item, input))
+  if (!rule || rule.action === "inherit") return undefined
+  return { action: rule.action, scope, matched: rule }
+}
+
+function matches(rule: RuleType, input: AuthorizeInput): boolean {
+  return Wildcard.match(input.permission, rule.permission) && Wildcard.match(input.pattern, rule.pattern)
+}
+
+function compareCandidates(left: Candidate, right: Candidate): number {
+  const action = actionPriority(right.action) - actionPriority(left.action)
+  if (action !== 0) return action
+  return scopePriority(right.scope) - scopePriority(left.scope)
+}
+
+function actionPriority(action: EffectiveAction): number {
+  if (action === "deny") return 3
+  if (action === "allow") return 2
+  return 1
+}
+
+function scopePriority(scope: Scope): number {
+  if (scope === "session") return 5
+  if (scope === "workspace") return 4
+  if (scope === "project") return 3
+  if (scope === "global") return 2
+  return 1
+}
+
+function io(path: string, cause: unknown): PolicyError {
+  return new PolicyError({ reason: "io", path, message: message(cause) })
+}
+
+function message(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+export * as Store from "./store"

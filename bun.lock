@@ -620,6 +620,7 @@
         "@pierre/diffs": "catalog:",
         "@positronic/goal": "workspace:*",
         "@positronic/journal": "workspace:*",
+        "@positronic/policy-hierarchy": "workspace:*",
         "@positronic/projects": "workspace:*",
         "@positronic/schedule": "workspace:*",
         "@silvia-odwyer/photon-node": "0.3.4",
@@ -739,6 +740,20 @@
     },
     "packages/positronic-journal": {
       "name": "@positronic/journal",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
+    "packages/positronic-policy-hierarchy": {
+      "name": "@positronic/policy-hierarchy",
       "version": "0.1.0",
       "dependencies": {
         "@opencode-ai/core": "workspace:*",
@@ -2396,6 +2411,8 @@
     "@positronic/goal": ["@positronic/goal@workspace:packages/positronic-goal"],
 
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
+
+    "@positronic/policy-hierarchy": ["@positronic/policy-hierarchy@workspace:packages/positronic-policy-hierarchy"],
 
     "@positronic/projects": ["@positronic/projects@workspace:packages/positronic-projects"],
 

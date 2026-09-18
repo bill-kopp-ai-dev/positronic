@@ -58,6 +58,7 @@ import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
+import { Policy } from "@positronic/policy-hierarchy"
 
 export const AppLayer = AppNodeBuilderV1.build(
   LayerNode.group([
@@ -113,6 +114,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     Journal.node,
     Goal.node,
     Schedule.node,
+    Policy.node,
   ]),
 ).pipe(Layer.provideMerge(AppNodeBuilderV1.build(Ripgrep.node)), Layer.provideMerge(Observability.layer))
 

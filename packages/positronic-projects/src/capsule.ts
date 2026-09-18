@@ -14,7 +14,18 @@ export const ProjectConfig = Schema.Struct({
 export interface ProjectConfig extends Schema.Schema.Type<typeof ProjectConfig> {}
 
 export const ProjectPolicy = Schema.Struct({
-  trust: Schema.Literals(["full", "minimal", "default"]),
+  schemaVersion: Schema.optional(Schema.Literal(1)),
+  trust: Schema.optional(Schema.Literals(["full", "minimal", "default"])),
+  default: Schema.optional(Schema.Literals(["allow", "deny", "ask", "inherit"])),
+  rules: Schema.optional(
+    Schema.Array(
+      Schema.Struct({
+        permission: Schema.String.check(Schema.isMinLength(1)),
+        pattern: Schema.String.check(Schema.isMinLength(1)),
+        action: Schema.Literals(["allow", "deny", "ask", "inherit"]),
+      }),
+    ),
+  ),
 })
 export interface ProjectPolicy extends Schema.Schema.Type<typeof ProjectPolicy> {}
 
