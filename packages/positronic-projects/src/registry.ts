@@ -1,0 +1,271 @@
+import { Effect, Layer, Schema, Context } from "effect"
+import { resolve } from "node:path"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import * as Capsule from "./capsule"
+import * as Paths from "./paths"
+
+export const ProjectSummary = Schema.Struct({
+  name: Schema.String,
+  displayName: Schema.String,
+  projectKey: Schema.String,
+  projectRoot: Schema.String,
+  createdAt: Schema.Number,
+  description: Schema.optional(Schema.String),
+  trust: Schema.Literals(["full", "minimal", "default"]),
+  open: Schema.Boolean,
+})
+export interface ProjectSummary extends Schema.Schema.Type<typeof ProjectSummary> {}
+
+export const ProjectListItem = Schema.Struct({
+  summary: Schema.optional(ProjectSummary),
+  issue: Schema.optional(Schema.String),
+  projectRoot: Schema.String,
+})
+export interface ProjectListItem extends Schema.Schema.Type<typeof ProjectListItem> {}
+
+export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", {
+  reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]),
+  path: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+}) {}
+
+export interface CreateInput {
+  readonly name: string
+  readonly displayName?: string
+  readonly instructions?: string
+  readonly trust?: "full" | "minimal" | "default"
+}
+
+export type Requirements = FSUtil.Service
+
+export type RegistryErrorOrFs = RegistryError | FSUtil.Error
+
+export interface Interface {
+  readonly list: () => Effect.Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements>
+  readonly info: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  readonly create: (input: CreateInput) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  readonly open: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  readonly close: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
+  readonly isOpen: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
+  readonly opened: () => Effect.Effect<readonly ProjectSummary[]>
+  readonly resolveKey: (projectKeyOrName: string) => Effect.Effect<string, RegistryErrorOrFs, Requirements>
+}
+
+export class Service extends Context.Service<Service, Interface>()("@positronic/Registry") {}
+
+const PROJECT_KEY_REGEX = /^[A-Za-z0-9_-]{43}$/
+
+function toMessage(cause: unknown): string {
+  if (cause instanceof Error) return cause.message
+  return String(cause)
+}
+
+function ioError(projectRoot: string, cause: unknown): RegistryError {
+  return new RegistryError({
+    reason: "io",
+    path: projectRoot,
+    message: toMessage(cause),
+  })
+}
+
+export class RegistryImpl implements Interface {
+  private readonly paths: Paths.PositronicPaths
+  private readonly openedProjects = new Map<string, ProjectSummary>()
+
+  constructor(paths: Paths.PositronicPaths) {
+    this.paths = paths
+  }
+
+  list(): Effect.Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements> {
+    const projectsRoot = this.paths.projects
+    const self = this
+    return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      const exists = yield* fs.existsSafe(projectsRoot)
+      if (!exists) return [] as ProjectListItem[]
+      const entries = yield* fs.readDirectoryEntries(projectsRoot)
+      const items: ProjectListItem[] = []
+      for (const entry of entries) {
+        if (entry.type !== "directory") continue
+        const projectRoot = resolve(projectsRoot, entry.name)
+        const item: ProjectListItem = yield* self.summaryFor(projectRoot).pipe(
+          Effect.map((summary) => ({ summary, projectRoot })),
+          Effect.catch((cause) =>
+            Effect.succeed({
+              issue: toMessage(cause),
+              projectRoot,
+            }),
+          ),
+        )
+        items.push(item)
+      }
+      items.sort((a, b) => a.projectRoot.localeCompare(b.projectRoot))
+      return items
+    })
+  }
+
+  info(projectKeyOrName: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const resolved = yield* self.resolveKey(projectKeyOrName)
+      const summary = yield* self.summaryFor(resolved)
+      return { ...summary, open: self.openedProjects.has(resolved) }
+    })
+  }
+
+  create(input: CreateInput): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      const projectsRoot = self.paths.projects
+      const canonical = resolve(projectsRoot, input.name)
+      if (!Paths.isDirectChild(projectsRoot, canonical)) {
+        return yield* new RegistryError({
+          reason: "outside-root",
+          path: canonical,
+          message: `project must be created directly under ${projectsRoot}`,
+        })
+      }
+      const exists = yield* fs.existsSafe(canonical)
+      if (exists) {
+        return yield* new RegistryError({
+          reason: "already-exists",
+          path: canonical,
+          message: `project already exists: ${canonical}`,
+        })
+      }
+      yield* fs.ensureDir(canonical)
+      yield* Capsule.createCapsule({
+        projectRoot: canonical,
+        options: {
+          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+          ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+          ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
+        },
+      })
+      return yield* self.summaryFor(canonical)
+    })
+  }
+
+  open(projectKeyOrName: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const resolved = yield* self.resolveKey(projectKeyOrName)
+      const summary = yield* self.summaryFor(resolved)
+      const open: ProjectSummary = { ...summary, open: true }
+      self.openedProjects.set(resolved, open)
+      return open
+    })
+  }
+
+  close(projectKeyOrName: string): Effect.Effect<boolean, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const resolved = yield* self.resolveKey(projectKeyOrName)
+      return self.openedProjects.delete(resolved)
+    })
+  }
+
+  isOpen(projectKeyOrName: string): Effect.Effect<boolean, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const resolved = yield* self.resolveKey(projectKeyOrName)
+      return self.openedProjects.has(resolved)
+    })
+  }
+
+  opened(): Effect.Effect<readonly ProjectSummary[]> {
+    return Effect.sync(() => Array.from(this.openedProjects.values()))
+  }
+
+  resolveKey(projectKeyOrName: string): Effect.Effect<string, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      if (projectKeyOrName === "global") {
+        return yield* new RegistryError({ reason: "not-found", message: "global is not a project" })
+      }
+      if (projectKeyOrName.startsWith("/")) {
+        const canonical = resolve(projectKeyOrName)
+        if (!Paths.isDirectChild(self.paths.projects, canonical)) {
+          return yield* new RegistryError({
+            reason: "outside-root",
+            path: canonical,
+            message: "project path is outside Projects",
+          })
+        }
+        const exists = yield* fs.existsSafe(canonical)
+        if (!exists) {
+          return yield* new RegistryError({
+            reason: "not-found",
+            path: canonical,
+            message: `project does not exist: ${canonical}`,
+          })
+        }
+        return canonical
+      }
+      if (PROJECT_KEY_REGEX.test(projectKeyOrName)) {
+        const list = yield* self.list()
+        const match = list.find((item) => item.summary?.projectKey === projectKeyOrName)
+        if (!match) {
+          return yield* new RegistryError({
+            reason: "not-found",
+            message: `no project matches key ${projectKeyOrName}`,
+          })
+        }
+        return match.projectRoot
+      }
+      const candidate = resolve(self.paths.projects, projectKeyOrName)
+      if (!Paths.isDirectChild(self.paths.projects, candidate)) {
+        return yield* new RegistryError({
+          reason: "outside-root",
+          path: candidate,
+          message: "project path is outside Projects",
+        })
+      }
+      const exists = yield* fs.existsSafe(candidate)
+      if (exists) return candidate
+      const list = yield* self.list()
+      const match = list.find((item) => item.summary?.name === projectKeyOrName)
+      if (!match || !match.summary) {
+        return yield* new RegistryError({
+          reason: "not-found",
+          message: `no project matches name ${projectKeyOrName}`,
+        })
+      }
+      return match.projectRoot
+    })
+  }
+
+  private summaryFor(projectRoot: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const capsule = yield* Capsule.readCapsule(projectRoot).pipe(
+        Effect.mapError((cause) => ioError(projectRoot, cause)),
+      )
+      const name = projectRoot.split("/").pop() ?? projectRoot
+      const base = {
+        name,
+        displayName: capsule.config.displayName,
+        projectKey: Paths.projectKeyForPath(projectRoot),
+        projectRoot,
+        createdAt: capsule.config.createdAt,
+        trust: capsule.policy.trust,
+        open: self.openedProjects.has(projectRoot),
+      } satisfies Omit<ProjectSummary, "description">
+      return {
+        ...base,
+        ...(capsule.config.description !== undefined ? { description: capsule.config.description } : {}),
+      } satisfies ProjectSummary
+    })
+  }
+}
+
+export const make = (paths: Paths.PositronicPaths): RegistryImpl => new RegistryImpl(paths)
+
+export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> =>
+  Layer.succeed(Service, make(paths))
+
+export const layer: Layer.Layer<Service, never, FSUtil.Service> = makeLayer(Paths.resolvePositronicPaths())
+
+export * as Registry from "./registry"

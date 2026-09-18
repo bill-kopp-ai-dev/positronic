@@ -9,6 +9,10 @@ import { MCP } from "../mcp"
 import { Skill } from "../skill"
 import PROMPT_INITIALIZE from "./template/initialize.txt"
 import PROMPT_REVIEW from "./template/review.txt"
+import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
+import PROMPT_POSITRONIC_PROJECT from "./template/positronic/project.txt"
+import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
+import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 
 type State = {
@@ -46,6 +50,13 @@ export function hints(template: string) {
 export const Default = {
   INIT: "init",
   REVIEW: "review",
+} as const
+
+export const Positronic = {
+  PROJECTS: "projects",
+  PROJECT: "project",
+  PROJECT_CLOSE: "project-close",
+  PROJECT_CREATE: "project-create",
 } as const
 
 export interface Interface {
@@ -149,6 +160,35 @@ const layer = Layer.effect(
           },
           hints: [],
         }
+      }
+
+      commands[Positronic.PROJECTS] = {
+        name: Positronic.PROJECTS,
+        description: "list projects under $POSITRONIC_PROJECTS/Projects/",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECTS,
+        hints: hints(PROMPT_POSITRONIC_PROJECTS),
+      }
+      commands[Positronic.PROJECT] = {
+        name: Positronic.PROJECT,
+        description: "switch the active project",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT,
+        hints: hints(PROMPT_POSITRONIC_PROJECT),
+      }
+      commands[Positronic.PROJECT_CLOSE] = {
+        name: Positronic.PROJECT_CLOSE,
+        description: "deactivate the current (or named) project",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_CLOSE,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_CLOSE),
+      }
+      commands[Positronic.PROJECT_CREATE] = {
+        name: Positronic.PROJECT_CREATE,
+        description: "create a new project capsule",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_CREATE,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
       }
 
       return {

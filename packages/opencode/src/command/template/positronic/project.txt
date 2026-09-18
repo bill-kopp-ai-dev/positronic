@@ -1,0 +1,18 @@
+/project $ARGUMENTS
+
+The operator invoked `/project <name>`. Resolve the project by name, key, or
+absolute path via `experimental.positronic.project.resolve`, fetch its details
+with `experimental.positronic.project.info`, and then mark it as the active
+project via `experimental.positronic.project.open`.
+
+If the project cannot be resolved, surface the registry error message verbatim
+and offer the operator a `/projects` list so they can pick a valid name.
+
+After a successful open, summarise:
+- project name + display name
+- absolute path
+- permission trust level (`full` / `minimal` / `default`)
+- whether the journal file exists at `$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`
+
+Do not start a goal or journal automatically — the operator may invoke
+`/journal`, `/goal`, or `/schedule` separately.

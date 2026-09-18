@@ -1,0 +1,92 @@
+import { describe, expect, test } from "bun:test"
+import { resolve } from "node:path"
+import { isDirectChild, projectKeyForPath, resolvePositronicPaths } from "../src/paths"
+
+describe("resolvePositronicPaths", () => {
+  test("defaults from $HOME", () => {
+    const paths = resolvePositronicPaths({ HOME: "/home/positronic" })
+    expect(paths.home).toBe("/home/positronic/.positronic")
+    expect(paths.projects).toBe("/home/positronic/Projects")
+    expect(paths.source).toEqual({ home: "home-default", projects: "home-default" })
+  })
+
+  test("env vars win when set", () => {
+    const paths = resolvePositronicPaths({
+      HOME: "/home/positronic",
+      POSITRONIC_HOME: "/srv/positronic",
+      POSITRONIC_PROJECTS: "/srv/positronic/Projects",
+    })
+    expect(paths.home).toBe("/srv/positronic")
+    expect(paths.projects).toBe("/srv/positronic/Projects")
+    expect(paths.source).toEqual({ home: "env", projects: "env" })
+  })
+
+  test("rejects relative env paths", () => {
+    expect(() =>
+      resolvePositronicPaths({
+        HOME: "/home/positronic",
+        POSITRONIC_HOME: "relative/path",
+      }),
+    ).toThrow(/must be an absolute path/)
+  })
+
+  test("rejects `..` escapes", () => {
+    expect(() =>
+      resolvePositronicPaths({
+        HOME: "/home/positronic",
+        POSITRONIC_HOME: "/srv/../escape",
+      }),
+    ).toThrow(/must not contain/)
+  })
+
+  test("throws when HOME is missing", () => {
+    expect(() => resolvePositronicPaths({})).toThrow(/HOME is not set/)
+  })
+})
+
+describe("projectKeyForPath", () => {
+  test("stable base64url sha256", () => {
+    const a = projectKeyForPath("/home/positronic/Projects/foo")
+    const b = projectKeyForPath("/home/positronic/Projects/foo")
+    expect(a).toBe(b)
+    expect(a.length).toBe(43)
+    expect(/^[A-Za-z0-9_-]+$/.test(a)).toBe(true)
+  })
+
+  test("different paths yield different keys", () => {
+    expect(projectKeyForPath("/a/b/c")).not.toBe(projectKeyForPath("/a/b/d"))
+  })
+
+  test("'global' for empty/root path", () => {
+    expect(projectKeyForPath("")).toBe("global")
+    expect(projectKeyForPath("/")).toBe("global")
+  })
+
+  test("normalizes via resolve", () => {
+    expect(projectKeyForPath("/home/x/Projects/a/")).toBe(projectKeyForPath("/home/x/Projects/a"))
+  })
+})
+
+describe("isDirectChild", () => {
+  const parent = "/home/positronic/Projects"
+
+  test("accepts direct child", () => {
+    expect(isDirectChild(parent, resolve(parent, "foo"))).toBe(true)
+  })
+
+  test("rejects nested child", () => {
+    expect(isDirectChild(parent, resolve(parent, "foo/bar"))).toBe(false)
+  })
+
+  test("rejects parent itself", () => {
+    expect(isDirectChild(parent, parent)).toBe(false)
+  })
+
+  test("rejects path outside parent", () => {
+    expect(isDirectChild(parent, "/somewhere/else")).toBe(false)
+  })
+
+  test("rejects parent not named Projects", () => {
+    expect(isDirectChild("/home/positronic/Other", resolve("/home/positronic/Other", "foo"))).toBe(false)
+  })
+})

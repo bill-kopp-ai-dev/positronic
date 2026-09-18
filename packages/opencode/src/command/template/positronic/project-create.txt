@@ -1,0 +1,13 @@
+/project-create $ARGUMENTS
+
+The operator invoked `/project-create <name>`. Parse the arguments:
+- positional `<name>` is the directory name under `$POSITRONIC_PROJECTS/Projects/`
+- optional `--display-name <text>`
+- optional `--trust <full|minimal|default>`
+
+Call `experimental.positronic.project.create` with the parsed input. On success,
+echo the returned summary (name, display name, trust, project key, absolute
+path). On failure, surface the registry error message verbatim.
+
+After creation, suggest the operator run `/project <name>` to switch into it,
+or `/journal <name>` to read the freshly initialised journal index.

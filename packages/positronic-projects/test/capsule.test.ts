@@ -1,0 +1,82 @@
+import { describe, expect, test } from "bun:test"
+import { Effect, Layer } from "effect"
+import { mkdtemp, readFile, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { createCapsule, readCapsule, updateInstructions, updatePolicy, CAPSULE_SCHEMA_VERSION } from "../src/capsule"
+
+const layer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
+
+async function withTempProject<T>(fn: (projectRoot: string) => Promise<T>): Promise<T> {
+  const dir = await mkdtemp(join(tmpdir(), "positronic-projects-capsule-"))
+  const projectRoot = join(dir, "demo")
+  try {
+    await Effect.runPromise(
+      createCapsule({ projectRoot, options: { now: () => 1700000000000 } }).pipe(Effect.provide(layer)),
+    )
+    return await fn(projectRoot)
+  } finally {
+    await rm(dir, { recursive: true, force: true })
+  }
+}
+
+const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service>): Promise<A> =>
+  Effect.runPromise(effect.pipe(Effect.provide(layer)))
+
+describe("capsule", () => {
+  test("creates a complete capsule with default policy and instructions", async () => {
+    await withTempProject(async (projectRoot) => {
+      const configRaw = await readFile(join(projectRoot, ".positronic", "project.json"), "utf8")
+      const config = JSON.parse(configRaw)
+      expect(config.schemaVersion).toBe(CAPSULE_SCHEMA_VERSION)
+      expect(config.displayName).toBe("demo")
+      expect(config.createdAt).toBe(1700000000000)
+
+      const policyRaw = await readFile(join(projectRoot, ".positronic", "policy.json"), "utf8")
+      const policy = JSON.parse(policyRaw)
+      expect(policy.trust).toBe("full")
+
+      const instructions = await readFile(join(projectRoot, ".positronic", "PROJECT.md"), "utf8")
+      expect(instructions.startsWith("# demo\n")).toBe(true)
+    })
+  })
+
+  test("readCapsule round-trips", async () => {
+    await withTempProject(async (projectRoot) => {
+      const capsule = await run(readCapsule(projectRoot))
+      expect(capsule.projectRoot).toBe(projectRoot)
+      expect(capsule.config.displayName).toBe("demo")
+      expect(capsule.policy.trust).toBe("full")
+      expect(capsule.instructions.length).toBeGreaterThan(0)
+    })
+  })
+
+  test("updateInstructions writes via atomic temp file", async () => {
+    await withTempProject(async (projectRoot) => {
+      await run(updateInstructions({ projectRoot, instructions: "# updated\n" }))
+      const onDisk = await readFile(join(projectRoot, ".positronic", "PROJECT.md"), "utf8")
+      expect(onDisk).toBe("# updated\n")
+    })
+  })
+
+  test("updatePolicy persists trust", async () => {
+    await withTempProject(async (projectRoot) => {
+      await run(updatePolicy({ projectRoot, policy: { trust: "minimal" } }))
+      const onDisk = await readFile(join(projectRoot, ".positronic", "policy.json"), "utf8")
+      expect(JSON.parse(onDisk)).toEqual({ trust: "minimal" })
+    })
+  })
+
+  test("missing project.json fails as CapsuleError", async () => {
+    const dir = await mkdtemp(join(tmpdir(), "positronic-projects-empty-"))
+    const projectRoot = join(dir, "empty")
+    try {
+      const exit = await run(readCapsule(projectRoot).pipe(Effect.exit))
+      expect(exit._tag).toBe("Failure")
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
+  })
+})
