@@ -1,0 +1,501 @@
+import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { basename, dirname, join } from "node:path"
+import { Database } from "bun:sqlite"
+import { Effect } from "effect"
+import { nextCronAt, validateCron } from "./cron"
+import * as Paths from "./paths"
+import { ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
+import type { CreateInput, RunStatus, Schedule, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
+
+export interface ScheduleWithNextRun {
+  readonly schedule: Schedule
+  readonly nextRunAt?: number
+}
+
+export interface ScheduleStoreOptions {
+  readonly home: string
+  readonly now?: () => number
+}
+
+export class ScheduleStore {
+  private readonly home: string
+  private readonly now: () => number
+
+  constructor(options: ScheduleStoreOptions) {
+    this.home = Paths.assertScheduleHome(options.home)
+    this.now = options.now ?? (() => Date.now())
+  }
+
+  create(input: CreateInput): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const path = yield* self.pathFor(input.name)
+      const exists = yield* self.exists(path)
+      if (exists) return yield* new ScheduleError({ reason: "already-exists", path, message: `schedule ${input.name} already exists` })
+      const schedule = buildSchedule(input, self.now())
+      yield* self.write(path, schedule)
+      return yield* self.upsert(schedule)
+    })
+  }
+
+  get(name: string): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      const exists = yield* self.exists(path)
+      if (!exists) return yield* new ScheduleError({ reason: "missing", path, message: `schedule ${name} does not exist` })
+      const schedule = yield* self.read(path)
+      return yield* self.upsert(schedule)
+    })
+  }
+
+  list(): Effect.Effect<readonly ScheduleWithNextRun[], ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const root = Paths.schedulesRootForHome(self.home)
+      const entries = yield* Effect.tryPromise({
+        try: async () => {
+          await mkdir(root, { recursive: true, mode: 0o700 })
+          return readdir(root, { withFileTypes: true })
+        },
+        catch: (cause) => io(root, cause),
+      })
+      const paths = entries
+        .filter((entry) => entry.isFile() && entry.name.endsWith(".md"))
+        .map((entry) => join(root, entry.name))
+        .toSorted()
+      return yield* Effect.forEach(paths, (path) =>
+        Effect.gen(function* () {
+          const schedule = yield* self.read(path)
+          return yield* self.upsert(schedule)
+        }),
+      )
+    })
+  }
+
+  pause(name: string): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    return this.setEnabled(name, false)
+  }
+
+  resume(name: string): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    return this.setEnabled(name, true)
+  }
+
+  delete(name: string): Effect.Effect<boolean, ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      const exists = yield* self.exists(path)
+      if (!exists) return false
+      const schedule = yield* self.read(path)
+      yield* Effect.tryPromise({ try: () => rm(path), catch: (cause) => io(path, cause) })
+      yield* self.removeIndex(schedule.id)
+      return true
+    })
+  }
+
+  due(now = this.now()): Effect.Effect<readonly Schedule[], ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const schedules = yield* self.list()
+      const due = yield* self.dueIDs(now)
+      return schedules.filter((item) => due.has(item.schedule.id)).map((item) => item.schedule)
+    })
+  }
+
+  claimDue(scheduleID: string, now = this.now()): Effect.Effect<ScheduleRun | undefined, ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const schedules = yield* self.list()
+      const item = schedules.find((entry) => entry.schedule.id === scheduleID)
+      if (!item) return yield* new ScheduleError({ reason: "missing", message: `schedule ${scheduleID} does not exist` })
+      if (!item.nextRunAt || item.nextRunAt > now) return undefined
+      return yield* self.claim(item.schedule, now)
+    })
+  }
+
+  completeRun(runID: string, status: Exclude<RunStatus, "running">, detail?: string): Effect.Effect<ScheduleRun, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const existing = db
+            .query<{ schedule_id: string; started_at: number }, [string]>(
+              "SELECT schedule_id, started_at FROM schedule_runs WHERE id = ?",
+            )
+            .get(runID)
+          if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
+          const finishedAt = self.now()
+          db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ? WHERE id = ?").run(
+            finishedAt,
+            status,
+            detail ?? null,
+            runID,
+          )
+          return {
+            id: runID,
+            scheduleID: existing.schedule_id,
+            startedAt: existing.started_at,
+            finishedAt,
+            status,
+            ...(detail ? { detail } : {}),
+          }
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  history(scheduleID: string): Effect.Effect<readonly ScheduleRun[], ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          return db
+            .query<{ id: string; schedule_id: string; started_at: number; finished_at: number | null; status: RunStatus; detail: string | null }, [string]>(
+              "SELECT id, schedule_id, started_at, finished_at, status, detail FROM schedule_runs WHERE schedule_id = ? ORDER BY started_at DESC",
+            )
+            .all(scheduleID)
+            .map((row) => ({
+              id: row.id,
+              scheduleID: row.schedule_id,
+              startedAt: row.started_at,
+              ...(row.finished_at === null ? {} : { finishedAt: row.finished_at }),
+              status: row.status,
+              ...(row.detail === null ? {} : { detail: row.detail }),
+            }))
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  private setEnabled(name: string, enabled: boolean): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      const current = yield* self.read(path)
+      const schedule = { ...current, enabled, updatedAt: self.now() }
+      yield* self.write(path, schedule)
+      return yield* self.upsert(schedule)
+    })
+  }
+
+  private upsert(schedule: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const hash = fingerprint(schedule)
+          const existing = db.query<{ definition_hash: string; next_run_at: number | null }, [string]>(
+            "SELECT definition_hash, next_run_at FROM schedules WHERE id = ?",
+          ).get(schedule.id)
+          const nextRunAt = !schedule.enabled
+            ? undefined
+            : existing?.definition_hash === hash
+              ? (existing.next_run_at ?? undefined)
+              : nextRun(schedule, self.now())
+          db.prepare(
+            `INSERT INTO schedules (id, name, definition_hash, enabled, next_run_at, updated_at)
+             VALUES (?, ?, ?, ?, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET
+               name = excluded.name,
+               definition_hash = excluded.definition_hash,
+               enabled = excluded.enabled,
+               next_run_at = excluded.next_run_at,
+               updated_at = excluded.updated_at`,
+          ).run(schedule.id, schedule.name, hash, schedule.enabled ? 1 : 0, nextRunAt ?? null, schedule.updatedAt)
+          return { schedule, ...(nextRunAt === undefined ? {} : { nextRunAt }) }
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  private claim(schedule: Schedule, now: number): Effect.Effect<ScheduleRun | undefined, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const run = db.transaction(() => {
+            const current = db.query<{ next_run_at: number | null }, [string]>("SELECT next_run_at FROM schedules WHERE id = ?").get(schedule.id)
+            if (!current?.next_run_at || current.next_run_at > now) return undefined
+            const result: ScheduleRun = {
+              id: crypto.randomUUID(),
+              scheduleID: schedule.id,
+              startedAt: now,
+              status: "running",
+            }
+            db.prepare("INSERT INTO schedule_runs (id, schedule_id, started_at, status) VALUES (?, ?, ?, ?)").run(
+              result.id,
+              result.scheduleID,
+              result.startedAt,
+              result.status,
+            )
+            db.prepare("UPDATE schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?").run(
+              now,
+              nextRun(schedule, now) ?? null,
+              schedule.id,
+            )
+            return result
+          })()
+          return run
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  private dueIDs(now: number): Effect.Effect<ReadonlySet<string>, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          const rows = db
+            .query<{ id: string }, [number]>("SELECT id FROM schedules WHERE enabled = 1 AND next_run_at IS NOT NULL AND next_run_at <= ?")
+            .all(now)
+          return new Set(rows.map((row) => row.id))
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
+  private removeIndex(id: string): Effect.Effect<void, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          db.prepare("DELETE FROM schedules WHERE id = ?").run(id)
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
+  private read(path: string): Effect.Effect<Schedule, ScheduleError> {
+    return Effect.tryPromise({
+      try: async () => parseSchedule(await readFile(path, "utf8"), path),
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(path, cause)),
+    })
+  }
+
+  private write(path: string, schedule: Schedule): Effect.Effect<void, ScheduleError> {
+    return Effect.tryPromise({
+      try: async () => {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        const temporary = join(dirname(path), `.${basename(path)}.${crypto.randomUUID()}.tmp`)
+        await writeFile(temporary, formatSchedule(schedule), { mode: 0o600 })
+        await rename(temporary, path)
+      },
+      catch: (cause) => io(path, cause),
+    })
+  }
+
+  private exists(path: string): Effect.Effect<boolean, ScheduleError> {
+    return Effect.tryPromise({ try: () => Bun.file(path).exists(), catch: (cause) => io(path, cause) })
+  }
+
+  private pathFor(name: string): Effect.Effect<string, ScheduleError> {
+    return Effect.try({
+      try: () => Paths.scheduleFilePathFor(this.home, name),
+      catch: (cause) => new ScheduleError({ reason: "invalid-input", message: message(cause) }),
+    })
+  }
+
+  private open(): Database {
+    const path = Paths.scheduleDbPathForHome(this.home)
+    const db = new Database(path, { create: true })
+    db.exec("PRAGMA journal_mode = WAL")
+    db.exec(`CREATE TABLE IF NOT EXISTS schedules (
+      id TEXT PRIMARY KEY,
+      name TEXT NOT NULL UNIQUE,
+      definition_hash TEXT NOT NULL,
+      enabled INTEGER NOT NULL,
+      next_run_at INTEGER,
+      last_run_at INTEGER,
+      updated_at INTEGER NOT NULL
+    )`)
+    db.exec(`CREATE TABLE IF NOT EXISTS schedule_runs (
+      id TEXT PRIMARY KEY,
+      schedule_id TEXT NOT NULL,
+      started_at INTEGER NOT NULL,
+      finished_at INTEGER,
+      status TEXT NOT NULL,
+      detail TEXT
+    )`)
+    db.exec("CREATE INDEX IF NOT EXISTS schedule_runs_schedule_started ON schedule_runs (schedule_id, started_at DESC)")
+    return db
+  }
+}
+
+function buildSchedule(input: CreateInput, now: number): Schedule {
+  const prompt = input.prompt.trim()
+  if (!prompt) throw new ScheduleError({ reason: "invalid-input", message: "prompt must not be empty" })
+  Paths.scheduleFilePathFor("/tmp", input.name)
+  validateInput(input)
+  return {
+    schemaVersion: SCHEDULE_SCHEMA_VERSION,
+    id: crypto.randomUUID(),
+    name: input.name,
+    enabled: true,
+    kind: input.kind,
+    trigger: input.trigger,
+    prompt,
+    ...(input.cron ? { cron: input.cron } : {}),
+    ...(input.intervalMs ? { intervalMs: input.intervalMs } : {}),
+    ...(input.runAt !== undefined ? { runAt: input.runAt } : {}),
+    ...(input.projectKey ? { projectKey: input.projectKey } : {}),
+    ...(input.projectPath ? { projectPath: input.projectPath } : {}),
+    ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+    ...(input.skill ? { skill: input.skill } : {}),
+    createdAt: now,
+    updatedAt: now,
+  }
+}
+
+function parseSchedule(markdown: string, path: string): Schedule {
+  const match = markdown.match(/^---\n([\s\S]*?)\n---\n([\s\S]*)$/)
+  if (!match) throw new ScheduleError({ reason: "corrupt-definition", path, message: "expected YAML frontmatter delimited by ---" })
+  const values = Object.fromEntries(
+    match[1]
+      .split("\n")
+      .filter(Boolean)
+      .map((line) => {
+        const separator = line.indexOf(": ")
+        if (separator < 1) throw new ScheduleError({ reason: "corrupt-definition", path, message: `invalid frontmatter line: ${line}` })
+        const key = line.slice(0, separator)
+        const value = line.slice(separator + 2)
+        try {
+          return [key, JSON.parse(value)]
+        } catch (cause) {
+          throw new ScheduleError({ reason: "corrupt-definition", path, message: `invalid ${key}: ${message(cause)}` })
+        }
+      }),
+  ) as Record<string, unknown>
+  const schedule: Schedule = {
+    schemaVersion: values["schema_version"] as typeof SCHEDULE_SCHEMA_VERSION,
+    id: values["id"] as string,
+    name: values["name"] as string,
+    enabled: values["enabled"] as boolean,
+    kind: values["kind"] as ScheduleKind,
+    trigger: values["trigger"] as TriggerKind,
+    prompt: match[2].trim(),
+    ...(values["cron"] === undefined ? {} : { cron: values["cron"] as string }),
+    ...(values["interval_ms"] === undefined ? {} : { intervalMs: values["interval_ms"] as number }),
+    ...(values["run_at"] === undefined ? {} : { runAt: values["run_at"] as number }),
+    ...(values["project_key"] === undefined ? {} : { projectKey: values["project_key"] as string }),
+    ...(values["project_path"] === undefined ? {} : { projectPath: values["project_path"] as string }),
+    ...(values["session_id"] === undefined ? {} : { sessionID: values["session_id"] as string }),
+    ...(values["skill"] === undefined ? {} : { skill: values["skill"] as string }),
+    createdAt: values["created_at"] as number,
+    updatedAt: values["updated_at"] as number,
+  }
+  validateSchedule(schedule, path)
+  return schedule
+}
+
+function formatSchedule(schedule: Schedule): string {
+  const fields = [
+    ["schema_version", schedule.schemaVersion],
+    ["id", schedule.id],
+    ["name", schedule.name],
+    ["enabled", schedule.enabled],
+    ["kind", schedule.kind],
+    ["trigger", schedule.trigger],
+    ...(schedule.cron === undefined ? [] : [["cron", schedule.cron]]),
+    ...(schedule.intervalMs === undefined ? [] : [["interval_ms", schedule.intervalMs]]),
+    ...(schedule.runAt === undefined ? [] : [["run_at", schedule.runAt]]),
+    ...(schedule.projectKey === undefined ? [] : [["project_key", schedule.projectKey]]),
+    ...(schedule.projectPath === undefined ? [] : [["project_path", schedule.projectPath]]),
+    ...(schedule.sessionID === undefined ? [] : [["session_id", schedule.sessionID]]),
+    ...(schedule.skill === undefined ? [] : [["skill", schedule.skill]]),
+    ["created_at", schedule.createdAt],
+    ["updated_at", schedule.updatedAt],
+  ] as const
+  return `---\n${fields.map(([key, value]) => `${key}: ${JSON.stringify(value)}`).join("\n")}\n---\n${schedule.prompt}\n`
+}
+
+function validateInput(input: CreateInput): void {
+  validateSchedule({
+    schemaVersion: SCHEDULE_SCHEMA_VERSION,
+    id: "validation",
+    name: input.name,
+    enabled: true,
+    kind: input.kind,
+    trigger: input.trigger,
+    prompt: input.prompt,
+    ...(input.cron === undefined ? {} : { cron: input.cron }),
+    ...(input.intervalMs === undefined ? {} : { intervalMs: input.intervalMs }),
+    ...(input.runAt === undefined ? {} : { runAt: input.runAt }),
+    ...(input.projectKey === undefined ? {} : { projectKey: input.projectKey }),
+    ...(input.projectPath === undefined ? {} : { projectPath: input.projectPath }),
+    ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
+    ...(input.skill === undefined ? {} : { skill: input.skill }),
+    createdAt: 0,
+    updatedAt: 0,
+  })
+}
+
+function validateSchedule(schedule: Schedule, path?: string): void {
+  if (schedule.schemaVersion !== SCHEDULE_SCHEMA_VERSION) invalid(path, "unsupported schema version")
+  if (!/^[a-z0-9][a-z0-9-]{0,62}$/.test(schedule.name)) invalid(path, "name must be a lowercase slug up to 63 characters")
+  if (!schedule.id || !schedule.prompt.trim()) invalid(path, "id and prompt must not be empty")
+  if (!["cron", "interval", "once"].includes(schedule.kind)) invalid(path, "unknown schedule kind")
+  if (!["wake_session", "run_skill", "notify_only"].includes(schedule.trigger)) invalid(path, "unknown trigger kind")
+  if (schedule.kind === "cron") {
+    if (!schedule.cron) invalid(path, "cron schedules require cron")
+    validateCron(schedule.cron)
+  }
+  if (schedule.kind === "interval" && (!Number.isInteger(schedule.intervalMs) || (schedule.intervalMs ?? 0) < 60_000)) {
+    invalid(path, "interval schedules require interval_ms of at least 60000")
+  }
+  if (schedule.kind === "once" && (!Number.isInteger(schedule.runAt) || (schedule.runAt ?? -1) < 0)) invalid(path, "once schedules require run_at")
+  if (schedule.trigger === "wake_session" && !schedule.sessionID) invalid(path, "wake_session requires session_id")
+  if (schedule.trigger === "run_skill" && !schedule.skill) invalid(path, "run_skill requires skill")
+}
+
+function nextRun(schedule: Schedule, after: number): number | undefined {
+  if (!schedule.enabled) return undefined
+  if (schedule.kind === "cron") return nextCronAt(schedule.cron!, after)
+  if (schedule.kind === "interval") return after + schedule.intervalMs!
+  return schedule.runAt! > after ? schedule.runAt : undefined
+}
+
+function fingerprint(schedule: Schedule): string {
+  const hash = new Bun.CryptoHasher("sha256")
+  hash.update(JSON.stringify(schedule))
+  return hash.digest("hex")
+}
+
+function invalid(path: string | undefined, message: string): never {
+  throw new ScheduleError({ reason: "corrupt-definition", ...(path ? { path } : {}), message })
+}
+
+function io(path: string, cause: unknown): ScheduleError {
+  return new ScheduleError({ reason: "io", path, message: message(cause) })
+}
+
+function message(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+export * as Store from "./store"

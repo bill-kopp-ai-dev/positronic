@@ -57,6 +57,7 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
+import { Schedule } from "@positronic/schedule"
 
 export const AppLayer = AppNodeBuilderV1.build(
   LayerNode.group([
@@ -111,6 +112,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     Projects.node,
     Journal.node,
     Goal.node,
+    Schedule.node,
   ]),
 ).pipe(Layer.provideMerge(AppNodeBuilderV1.build(Ripgrep.node)), Layer.provideMerge(Observability.layer))
 

@@ -621,6 +621,7 @@
         "@positronic/goal": "workspace:*",
         "@positronic/journal": "workspace:*",
         "@positronic/projects": "workspace:*",
+        "@positronic/schedule": "workspace:*",
         "@silvia-odwyer/photon-node": "0.3.4",
         "@solid-primitives/event-bus": "1.1.2",
         "@solid-primitives/scheduled": "1.5.2",
@@ -755,6 +756,20 @@
       "version": "0.1.0",
       "dependencies": {
         "@opencode-ai/core": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
+    "packages/positronic-schedule": {
+      "name": "@positronic/schedule",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*",
         "effect": "catalog:",
       },
       "devDependencies": {
@@ -2383,6 +2398,8 @@
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
 
     "@positronic/projects": ["@positronic/projects@workspace:packages/positronic-projects"],
+
+    "@positronic/schedule": ["@positronic/schedule@workspace:packages/positronic-schedule"],
 
     "@preact/signals-core": ["@preact/signals-core@1.14.3", "", {}, "sha512-m0K3vnbSLC5rHs2ZVfeAMvBtT1zIyq4mxx5OlNncSgMj5Iz6W5Rn3kPrDxAC+iIKmiVe0lSl6U37t5ZkEWoVAw=="],
 

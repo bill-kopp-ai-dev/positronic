@@ -16,6 +16,9 @@ import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-crea
 import PROMPT_POSITRONIC_JOURNAL from "./template/positronic/journal.txt"
 import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
 import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
+import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
+import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
+import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 
 type State = {
@@ -63,6 +66,9 @@ export const Positronic = {
   JOURNAL: "journal",
   JOURNAL_ADD: "journal-add",
   GOAL: "goal",
+  SCHEDULE_ADD: "schedule-add",
+  SCHEDULE_LIST: "schedule-list",
+  SCHEDULE_PAUSE: "schedule-pause",
 } as const
 
 export interface Interface {
@@ -216,6 +222,27 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_GOAL,
         hints: hints(PROMPT_POSITRONIC_GOAL),
+      }
+      commands[Positronic.SCHEDULE_ADD] = {
+        name: Positronic.SCHEDULE_ADD,
+        description: "create a durable cron, interval, or one-time schedule",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_ADD,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_ADD),
+      }
+      commands[Positronic.SCHEDULE_LIST] = {
+        name: Positronic.SCHEDULE_LIST,
+        description: "list durable schedules and their next runs",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_LIST,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_LIST),
+      }
+      commands[Positronic.SCHEDULE_PAUSE] = {
+        name: Positronic.SCHEDULE_PAUSE,
+        description: "pause a durable schedule",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_PAUSE,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_PAUSE),
       }
 
       return {

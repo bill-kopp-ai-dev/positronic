@@ -1,0 +1,6 @@
+/schedule-pause $ARGUMENTS
+
+Pause the named durable schedule through
+`experimental.positronic.schedule.pause`. Confirm the Markdown definition was
+preserved and explain that `/schedule-list` can be used to inspect it or resume
+it later. If no name was supplied, ask for one rather than guessing.
