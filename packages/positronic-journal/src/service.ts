@@ -14,20 +14,70 @@ import {
 import { MarkdownJournalStore } from "./markdown-store"
 
 export interface Interface {
+  /**
+   * Reads journal entries for a project, optionally filtering by time, author, or topic.
+   *
+   * @capability experimental.positronic.project.journal.read
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string, filter?: JournalFilter }
+   * @output readonly JournalEntry[]
+   * @example const entries = yield* journal.read("demo", { topic: "deploy" })
+   * @adr 0008
+   */
   readonly read: (
     projectKeyOrName: string,
     filter?: JournalFilter,
   ) => Effect.Effect<readonly JournalEntry[], JournalError, FSUtil.Service | Projects.Service>
+  /**
+   * Appends a validated entry to the project's durable Markdown journal.
+   *
+   * @capability experimental.positronic.project.journal.append
+   * @invoker operator
+   * @input { projectKeyOrName: string, input: AppendInput }
+   * @output JournalHeader
+   * @example const header = yield* journal.append("demo", { author: "operator", body: "Deployment verified." })
+   * @adr 0008
+   */
   readonly append: (
     projectKeyOrName: string,
     input: AppendInput,
   ) => Effect.Effect<JournalHeader, JournalError, FSUtil.Service | Projects.Service>
+  /**
+   * Reads only the durable journal header for a project.
+   *
+   * @capability experimental.positronic.project.journal.header
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string }
+   * @output JournalHeader
+   * @example const header = yield* journal.header("demo")
+   * @adr 0008
+   */
   readonly header: (
     projectKeyOrName: string,
   ) => Effect.Effect<JournalHeader, JournalError, FSUtil.Service | Projects.Service>
+  /**
+   * Returns the canonical Markdown representation of a project's journal.
+   *
+   * @capability experimental.positronic.project.journal.markdown
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string }
+   * @output string
+   * @example const markdown = yield* journal.markdown("demo")
+   * @adr 0008
+   */
   readonly markdown: (
     projectKeyOrName: string,
   ) => Effect.Effect<string, JournalError, FSUtil.Service | Projects.Service>
+  /**
+   * Lists lightweight journal entry summaries without returning entry bodies.
+   *
+   * @capability experimental.positronic.project.journal.list
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string }
+   * @output readonly JournalSummary[]
+   * @example const entries = yield* journal.list("demo")
+   * @adr 0008
+   */
   readonly list: (
     projectKeyOrName: string,
   ) => Effect.Effect<readonly JournalSummary[], JournalError, FSUtil.Service | Projects.Service>

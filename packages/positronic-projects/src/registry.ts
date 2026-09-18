@@ -41,10 +41,60 @@ export type Requirements = FSUtil.Service
 export type RegistryErrorOrFs = RegistryError | FSUtil.Error
 
 export interface Interface {
+  /**
+   * Enumerates valid project capsules and reports unreadable capsules inline.
+   *
+   * @capability experimental.positronic.project.list
+   * @invoker operator, agent
+   * @input none
+   * @output readonly ProjectListItem[]
+   * @example const projects = yield* registry.list()
+   * @adr 0007
+   */
   readonly list: () => Effect.Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements>
+  /**
+   * Resolves a project name, key, or absolute path and returns its capsule summary.
+   *
+   * @capability experimental.positronic.project.info
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string }
+   * @output ProjectSummary
+   * @example const project = yield* registry.info("alternative-positronic")
+   * @adr 0007
+   */
   readonly info: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  /**
+   * Creates a project capsule directly below the configured projects root.
+   *
+   * @capability experimental.positronic.project.create
+   * @invoker operator
+   * @input CreateInput { name, displayName?, instructions?, trust? }
+   * @output ProjectSummary
+   * @example const project = yield* registry.create({ name: "demo", trust: "full" })
+   * @adr 0007
+   */
   readonly create: (input: CreateInput) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  /**
+   * Marks one resolved project as active in the process-local registry.
+   *
+   * @capability experimental.positronic.project.open
+   * @invoker operator
+   * @input { projectKeyOrName: string }
+   * @output ProjectSummary
+   * @example const project = yield* registry.open("demo")
+   * @adr 0007
+   */
   readonly open: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  /**
+   * Removes a project from the process-local active registry.
+   *
+   * @capability experimental.positronic.project.close
+   * @invoker operator
+   * @input { projectKeyOrName: string }
+   * @output boolean
+   * @example const wasOpen = yield* registry.close("demo")
+   * @adr 0007
+   */
   readonly close: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
   readonly isOpen: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
   readonly opened: () => Effect.Effect<readonly ProjectSummary[]>

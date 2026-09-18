@@ -14,13 +14,93 @@ export interface CreateGoalInput {
 }
 
 export interface Interface {
+  /**
+   * Creates the sole non-terminal goal allowed for a session.
+   *
+   * @capability experimental.positronic.goal.create
+   * @invoker operator
+   * @input CreateGoalInput { sessionID, projectKeyOrName, objective, limits? }
+   * @output Goal
+   * @example const goal = yield* goals.create({ sessionID: "ses_123", projectKeyOrName: "demo", objective: "Ship the release." })
+   * @adr 0009
+   */
   readonly create: (input: CreateGoalInput) => Effect.Effect<Goal, GoalError, FSUtil.Service | Projects.Service>
+  /**
+   * Reads a session goal without changing its lifecycle or budget.
+   *
+   * @capability experimental.positronic.goal.read
+   * @invoker agent, system
+   * @input { sessionID: string }
+   * @output Goal | undefined
+   * @example const goal = yield* goals.read("ses_123")
+   * @adr 0009
+   */
   readonly read: (sessionID: string) => Effect.Effect<Goal | undefined, GoalError>
+  /**
+   * Replaces the objective of a non-terminal session goal.
+   *
+   * @capability experimental.positronic.goal.edit
+   * @invoker operator
+   * @input { sessionID: string, objective: string }
+   * @output Goal
+   * @example const goal = yield* goals.edit("ses_123", "Ship the verified release.")
+   * @adr 0009
+   */
   readonly edit: (sessionID: string, objective: string) => Effect.Effect<Goal, GoalError>
+  /**
+   * Pauses an active goal with an optional operator reason.
+   *
+   * @capability experimental.positronic.goal.pause
+   * @invoker operator
+   * @input { sessionID: string, reason?: string }
+   * @output Goal
+   * @example const goal = yield* goals.pause("ses_123", "Waiting for approval.")
+   * @adr 0009
+   */
   readonly pause: (sessionID: string, reason?: string) => Effect.Effect<Goal, GoalError>
+  /**
+   * Resumes a paused, blocked, or budget-limited goal.
+   *
+   * @capability experimental.positronic.goal.resume
+   * @invoker operator
+   * @input { sessionID: string }
+   * @output Goal
+   * @example const goal = yield* goals.resume("ses_123")
+   * @adr 0009
+   */
   readonly resume: (sessionID: string) => Effect.Effect<Goal, GoalError>
+  /**
+   * Deletes a session goal shard.
+   *
+   * @capability experimental.positronic.goal.clear
+   * @invoker operator
+   * @input { sessionID: string }
+   * @output boolean
+   * @example const removed = yield* goals.clear("ses_123")
+   * @adr 0009
+   */
   readonly clear: (sessionID: string) => Effect.Effect<boolean, GoalError>
+  /**
+   * Completes an active goal only when structured evidence satisfies every criterion.
+   *
+   * @capability experimental.positronic.goal.complete
+   * @invoker agent
+   * @input { sessionID: string, evidence: GoalEvidence }
+   * @output Goal
+   * @example const goal = yield* goals.complete("ses_123", evidence)
+   * @adr 0009
+   */
   readonly complete: (sessionID: string, evidence: GoalEvidence) => Effect.Effect<Goal, GoalError>
+  /**
+   * Marks an active goal blocked with a concrete external reason.
+   *
+   * @capability experimental.positronic.goal.block
+   * @invoker agent
+   * @input { sessionID: string, reason: string }
+   * @output Goal
+   * @example const goal = yield* goals.block("ses_123", "The deployment window is closed.")
+   * @adr 0009
+   */
   readonly block: (sessionID: string, reason: string) => Effect.Effect<Goal, GoalError>
   readonly recordUsage: (sessionID: string, usage: GoalUsage) => Effect.Effect<Goal, GoalError>
   readonly context: (sessionID: string) => Effect.Effect<string | undefined, GoalError>

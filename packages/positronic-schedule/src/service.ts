@@ -6,19 +6,119 @@ import type { CreateInput, RunStatus, Schedule, ScheduleError, ScheduleRun } fro
 import type { ScheduleWithNextRun } from "./store"
 
 export interface Interface {
+  /**
+   * Persists a schedule definition and calculates its next eligible run.
+   *
+   * @capability experimental.positronic.schedule.create
+   * @invoker operator
+   * @input CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt? }
+   * @output ScheduleWithNextRun
+   * @example const schedule = yield* schedules.create({ name: "deploy-poll", kind: "cron", cron: everyFiveMinutes, trigger: "wake_session", sessionID: "ses_123", prompt: "Check deployment status." })
+   * @adr 0010
+   */
   readonly create: (input: CreateInput) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Reads one schedule definition by its slug name.
+   *
+   * @capability experimental.positronic.schedule.get
+   * @invoker operator
+   * @input { name: string }
+   * @output ScheduleWithNextRun
+   * @example const schedule = yield* schedules.get("deploy-poll")
+   * @adr 0010
+   */
   readonly get: (name: string) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Lists durable schedule definitions with their next eligible runs.
+   *
+   * @capability experimental.positronic.schedule.list
+   * @invoker operator
+   * @input none
+   * @output readonly ScheduleWithNextRun[]
+   * @example const schedules = yield* schedules.list()
+   * @adr 0010
+   */
   readonly list: () => Effect.Effect<readonly ScheduleWithNextRun[], ScheduleError>
+  /**
+   * Disables a schedule without deleting its definition or run history.
+   *
+   * @capability experimental.positronic.schedule.pause
+   * @invoker operator
+   * @input { name: string }
+   * @output ScheduleWithNextRun
+   * @example const schedule = yield* schedules.pause("deploy-poll")
+   * @adr 0010
+   */
   readonly pause: (name: string) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Enables a schedule and recalculates its next eligible run.
+   *
+   * @capability experimental.positronic.schedule.resume
+   * @invoker operator
+   * @input { name: string }
+   * @output ScheduleWithNextRun
+   * @example const schedule = yield* schedules.resume("deploy-poll")
+   * @adr 0010
+   */
   readonly resume: (name: string) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Deletes a schedule definition while retaining its historical runs.
+   *
+   * @capability experimental.positronic.schedule.delete
+   * @invoker operator
+   * @input { name: string }
+   * @output boolean
+   * @example const removed = yield* schedules.delete("deploy-poll")
+   * @adr 0010
+   */
   readonly delete: (name: string) => Effect.Effect<boolean, ScheduleError>
+  /**
+   * Finds enabled schedule definitions whose next run is due.
+   *
+   * @capability experimental.positronic.schedule.due
+   * @invoker scheduler
+   * @input { now?: number }
+   * @output readonly Schedule[]
+   * @example const due = yield* schedules.due(Date.now())
+   * @adr 0010
+   */
   readonly due: (now?: number) => Effect.Effect<readonly Schedule[], ScheduleError>
+  /**
+   * Atomically claims one due schedule run for dispatch.
+   *
+   * @capability experimental.positronic.schedule.claim-due
+   * @invoker scheduler
+   * @input { scheduleID: string, now?: number }
+   * @output ScheduleRun | undefined
+   * @example const run = yield* schedules.claimDue(schedule.id)
+   * @adr 0010
+   */
   readonly claimDue: (scheduleID: string, now?: number) => Effect.Effect<ScheduleRun | undefined, ScheduleError>
+  /**
+   * Finalizes a claimed schedule run after policy-aware dispatch.
+   *
+   * @capability experimental.positronic.schedule.complete-run
+   * @invoker scheduler
+   * @input { runID: string, status: "succeeded" | "failed" | "skipped", detail?: string }
+   * @output ScheduleRun
+   * @example const run = yield* schedules.completeRun(runID, "succeeded")
+   * @adr 0010
+   */
   readonly completeRun: (
     runID: string,
     status: Exclude<RunStatus, "running">,
     detail?: string,
   ) => Effect.Effect<ScheduleRun, ScheduleError>
+  /**
+   * Lists historical runs for a schedule ID.
+   *
+   * @capability experimental.positronic.schedule.history
+   * @invoker operator
+   * @input { scheduleID: string }
+   * @output readonly ScheduleRun[]
+   * @example const runs = yield* schedules.history(schedule.id)
+   * @adr 0010
+   */
   readonly history: (scheduleID: string) => Effect.Effect<readonly ScheduleRun[], ScheduleError>
 }
 
