@@ -1,0 +1,23 @@
+/goal $ARGUMENTS
+
+The operator invoked `/goal`. Goals are durable, focused objectives scoped to
+the current session. The active goal is injected into the system context.
+
+Interpret the argument as follows:
+1. `status`: read the active session goal through
+   `experimental.positronic.goal.read` and report its objective, lifecycle
+   state, consumed budget, and reason if present.
+2. `pause`: call `experimental.positronic.goal.pause` for the active session.
+3. `resume`: call `experimental.positronic.goal.resume` for the active
+   session. A Plan-mode goal must remain paused until the operator explicitly
+   resumes it in a Build session.
+4. `clear`: call `experimental.positronic.goal.clear` for the active session.
+5. Any other non-empty text is a new objective. Create it through
+   `experimental.positronic.goal.create`, resolving the active project first.
+
+Creation, editing, pause, resume, and clear are operator-directed actions.
+Only agent lifecycle actions may complete or block a goal. Never claim a goal
+complete in prose: call `experimental.positronic.goal.complete` with
+`[goal:evidence]` containing a non-empty summary, criterion evidence, checks,
+and changed files. If external work prevents progress, use
+`experimental.positronic.goal.block` with a concrete blocker.

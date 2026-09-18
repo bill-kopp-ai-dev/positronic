@@ -1,0 +1,139 @@
+import type { Argv } from "yargs"
+import { Effect } from "effect"
+import { Goal } from "@positronic/goal"
+import { cmd } from "./cmd"
+import { CliError, effectCmd } from "../effect-cmd"
+import { UI } from "../ui"
+
+export const PositronicGoalCommand = cmd({
+  command: "goal",
+  describe: "manage durable alternative-positronic session goals (alternative to /goal)",
+  builder: (yargs: Argv) =>
+    yargs
+      .command(PositronicGoalCreateCommand)
+      .command(PositronicGoalStatusCommand)
+      .command(PositronicGoalPauseCommand)
+      .command(PositronicGoalResumeCommand)
+      .command(PositronicGoalClearCommand)
+      .demandCommand(),
+  async handler() {},
+})
+
+const asCliError = (cause: unknown): CliError =>
+  new CliError({ message: cause instanceof Error ? cause.message : String(cause) })
+
+const withCliError = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, CliError, R> =>
+  effect.pipe(Effect.mapError(asCliError))
+
+const formatGoal = (goal: Goal.Schema.Goal): string =>
+  [
+    `Session:   ${goal.sessionID}`,
+    `Project:   ${goal.displayName} (${goal.projectKey})`,
+    `Status:    ${goal.status}`,
+    `Objective: ${goal.objective}`,
+    `Budget:    ${goal.progress.turns}/${goal.limits.maxTurns} turns, ${goal.progress.tokens}/${goal.limits.maxTokens} tokens`,
+    ...(goal.reason ? [`Reason:    ${goal.reason}`] : []),
+  ].join("\n")
+
+export const PositronicGoalCreateCommand = effectCmd({
+  command: "create <project>",
+  describe: "create the active goal for a session",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .positional("project", { type: "string", demandOption: true })
+      .option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" })
+      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" }),
+  handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
+    const goal = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.create({
+          sessionID: args.session as string,
+          projectKeyOrName: args.project as string,
+          objective: args.objective as string,
+        })
+      }),
+    )
+    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created active goal for ${goal.sessionID}` + UI.Style.TEXT_NORMAL)
+    console.log(formatGoal(goal))
+  }),
+})
+
+export const PositronicGoalStatusCommand = effectCmd({
+  command: "status",
+  describe: "show the goal for a session",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" })
+      .option("format", { type: "string", choices: ["table", "json"], default: "table" }),
+  handler: Effect.fn("Cli.positronic.goal.status")(function* (args) {
+    const goal = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.read(args.session as string)
+      }),
+    )
+    if (!goal) {
+      UI.println("no goal for this session")
+      return
+    }
+    if (args.format === "json") {
+      console.log(JSON.stringify(goal, null, 2))
+      return
+    }
+    console.log(formatGoal(goal))
+  }),
+})
+
+export const PositronicGoalPauseCommand = effectCmd({
+  command: "pause",
+  describe: "pause the active goal for a session",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" })
+      .option("reason", { type: "string", describe: "optional pause reason" }),
+  handler: Effect.fn("Cli.positronic.goal.pause")(function* (args) {
+    const goal = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.pause(args.session as string, args.reason as string | undefined)
+      }),
+    )
+    UI.println(`paused goal for ${goal.sessionID}`)
+  }),
+})
+
+export const PositronicGoalResumeCommand = effectCmd({
+  command: "resume",
+  describe: "resume a paused, blocked, or budget-limited goal",
+  instance: false,
+  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" }),
+  handler: Effect.fn("Cli.positronic.goal.resume")(function* (args) {
+    const goal = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.resume(args.session as string)
+      }),
+    )
+    UI.println(`resumed goal for ${goal.sessionID}`)
+  }),
+})
+
+export const PositronicGoalClearCommand = effectCmd({
+  command: "clear",
+  describe: "clear the goal for a session",
+  instance: false,
+  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" }),
+  handler: Effect.fn("Cli.positronic.goal.clear")(function* (args) {
+    const cleared = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.clear(args.session as string)
+      }),
+    )
+    UI.println(cleared ? `cleared goal for ${args.session}` : `no goal for ${args.session}`)
+  }),
+})

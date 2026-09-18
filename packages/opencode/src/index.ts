@@ -28,6 +28,7 @@ import { SessionCommand } from "./cli/cmd/session"
 import { DbCommand } from "./cli/cmd/db"
 import { PositronicProjectsCommand } from "./cli/cmd/positronic-projects"
 import { PositronicJournalCommand } from "./cli/cmd/positronic-journal"
+import { PositronicGoalCommand } from "./cli/cmd/positronic-goal"
 import { errorMessage } from "./util/error"
 import { PluginCommand } from "./cli/cmd/plug"
 import { Heap } from "./cli/heap"
@@ -104,6 +105,7 @@ const cli = yargs(args)
   .command(PluginCommand)
   .command(PositronicProjectsCommand)
   .command(PositronicJournalCommand)
+  .command(PositronicGoalCommand)
   .command(DbCommand)
   .fail((msg, err) => {
     if (

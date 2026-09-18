@@ -88,6 +88,7 @@
     "@opencode-ai/llm": "workspace:*",
     "@positronic/projects": "workspace:*",
     "@positronic/journal": "workspace:*",
+    "@positronic/goal": "workspace:*",
     "@opencode-ai/plugin": "workspace:*",
     "@opencode-ai/protocol": "workspace:*",
     "@opencode-ai/schema": "workspace:*",

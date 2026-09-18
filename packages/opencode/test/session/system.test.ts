@@ -8,6 +8,7 @@ import { Permission } from "../../src/permission"
 import type { Provider } from "../../src/provider/provider"
 import { SystemPrompt } from "../../src/session/system"
 import { MCP } from "../../src/mcp"
+import { Goal } from "@positronic/goal"
 import { testEffect } from "../lib/effect"
 
 const skills: Skill.Info[] = [
@@ -79,6 +80,12 @@ const it = testEffect(
           available: () => Effect.succeed(skills),
         }),
       ),
+    ],
+    [
+      Goal.node,
+      Layer.mock(Goal.Service, {
+        context: () => Effect.succeed("<positronic_active_goal>focused work</positronic_active_goal>"),
+      }),
     ],
   ]),
 )
@@ -163,6 +170,13 @@ describe("session.system", () => {
           "</mcp_instructions>",
         ].join("\n"),
       )
+    }),
+  )
+
+  it.effect("returns the bounded active-goal context for a session", () =>
+    Effect.gen(function* () {
+      const prompt = yield* SystemPrompt.Service
+      expect(yield* prompt.goal("session-1")).toBe("<positronic_active_goal>focused work</positronic_active_goal>")
     }),
   )
 })

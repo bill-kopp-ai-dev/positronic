@@ -618,6 +618,7 @@
         "@opentui/solid": "catalog:",
         "@parcel/watcher": "2.5.1",
         "@pierre/diffs": "catalog:",
+        "@positronic/goal": "workspace:*",
         "@positronic/journal": "workspace:*",
         "@positronic/projects": "workspace:*",
         "@silvia-odwyer/photon-node": "0.3.4",
@@ -720,6 +721,20 @@
         "@opentui/keymap",
         "@opentui/solid",
       ],
+    },
+    "packages/positronic-goal": {
+      "name": "@positronic/goal",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
     },
     "packages/positronic-journal": {
       "name": "@positronic/journal",
@@ -2362,6 +2377,8 @@
     "@poppinss/dumper": ["@poppinss/dumper@0.6.5", "", { "dependencies": { "@poppinss/colors": "^4.1.5", "@sindresorhus/is": "^7.0.2", "supports-color": "^10.0.0" } }, "sha512-NBdYIb90J7LfOI32dOewKI1r7wnkiH6m920puQ3qHUeZkxNkQiFnXVWoE6YtFSv6QOiPPf7ys6i+HWWecDz7sw=="],
 
     "@poppinss/exception": ["@poppinss/exception@1.2.3", "", {}, "sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw=="],
+
+    "@positronic/goal": ["@positronic/goal@workspace:packages/positronic-goal"],
 
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
 
