@@ -4,7 +4,7 @@
 Owner: `@positronic/policy-hierarchy`
 Registry namespace: `experimental.positronic.policy.*`
 ADR: [0011](../decisions/0011-policy-hierarchy.md)
-Source: [`packages/positronic-policy-hierarchy/src/service.ts`](../../source/opencode/packages/positronic-policy-hierarchy/src/service.ts)
+Source: [`packages/positronic-policy-hierarchy/src/service.ts`](../../../source/opencode/packages/positronic-policy-hierarchy/src/service.ts)
 Runtime status: TSDoc service contract only. It is not a registered V2 tool or HTTP action until F1.8 wires it into `opencode serve`.
 
 ## `experimental.positronic.policy.authorize`

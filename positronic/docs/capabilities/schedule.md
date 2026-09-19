@@ -4,7 +4,7 @@
 Owner: `@positronic/schedule`
 Registry namespace: `experimental.positronic.schedule.*`
 ADR: [0010](../decisions/0010-schedules.md)
-Source: [`packages/positronic-schedule/src/service.ts`](../../source/opencode/packages/positronic-schedule/src/service.ts)
+Source: [`packages/positronic-schedule/src/service.ts`](../../../source/opencode/packages/positronic-schedule/src/service.ts)
 Runtime status: TSDoc service contract only. It is not a registered V2 tool or HTTP action until F1.8 wires it into `opencode serve`.
 
 ## `experimental.positronic.schedule.create`
