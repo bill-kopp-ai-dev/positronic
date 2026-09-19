@@ -101,6 +101,11 @@ sugestoes cross-project e status duravel em CLI/HTTP para a superficie TUI.
 
 ### F2.5 — Memory Explorer (`@positronic/memory-explorer`)
 
+**Estado:** concluida. View-model read-only sobre `MemoryGraph` com grafo,
+lista, timeline, busca, expansao de vizinhos no contexto isolado e prompt
+explicito para discutir o no selecionado. A rota TUI `/memory` abre no projeto
+atual e alterna os scopes global/projeto/sessao.
+
 - TUI route `/memory/<scope>` — Graph view, List view, Timeline
 - Neighbor expansion
 - Search

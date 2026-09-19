@@ -1,0 +1,49 @@
+# ADR 0016 — Memory Explorer (`@positronic/memory-explorer`)
+
+- **Status:** Accepted
+- **Date:** 2026-09-19
+- **Phase:** F2.5
+- **Deciders:** operador + agente
+- **Companions:** ADR 0002, ADR 0003, ADR 0014
+
+## Context
+
+Memory Graphify armazena grafos declarativos isolados, mas o operador precisa
+inspecionar relacoes, pesquisar fatos e levar um no selecionado para uma
+conversa sem transformar toda memoria em contexto automatico.
+
+## Decision
+
+`@positronic/memory-explorer` e uma camada read-only sobre `MemoryGraph`. Ela
+monta views de grafo, lista e timeline por contexto, expande vizinhos apenas
+entre nos retornados no mesmo contexto e produz um payload limitado e explicito
+para "Ask agent about this node".
+
+A rota built-in da TUI e `/memory`, representada internamente pela rota plugin
+`memory`. Ela abre no contexto do projeto atual e permite alternar global,
+projeto e sessao. A leitura e local nesta etapa; a ponte TUI/Web unificada fica
+para F2.6, conforme ADR 0003.
+
+## Consequences
+
+- Nenhum segundo storage, daemon ou capability de escrita e introduzido.
+- Busca e timeline preservam o contrato do backend Graphify ou SQLite.
+- O agente recebe memoria somente quando o operador seleciona `a`, como prompt
+  inicial editavel, em vez de injecao implicita em todas as conversas.
+- Expansao ignora arestas dangling, portanto a view nunca atravessa contextos.
+
+## Alternatives Considered
+
+- Ler `graph.json` diretamente na TUI: rejeitado, pois pularia o fallback
+  SQLite e duplicaria regras de isolamento.
+- Injetar memoria em todo system prompt: rejeitado por ampliar contexto e
+  tornar a proveniencia implicita.
+- Adiar toda a TUI para F2.6: rejeitado, pois F2.5 exige exploracao local
+  navegavel e F2.6 so substitui o transporte.
+
+## References
+
+- ADR 0002
+- ADR 0003
+- ADR 0014
+- Plano F2, secao F2.5

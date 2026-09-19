@@ -16,6 +16,8 @@
 | [0012](./0012-global-agent.md) | Global Agent skeleton (`@positronic/global-agent`) | Accepted | 2026-09-18 | F1 |
 | [0013](./0013-skill-workshop.md) | Skills Workshop (`@positronic/skill-workshop`) | Accepted | 2026-09-19 | F2 |
 | [0014](./0014-memory-graphify.md) | Memory Graphify (`@positronic/memory-graphify`) | Accepted | 2026-09-19 | F2 |
+| [0015](./0015-dream-system.md) | Dream System | Accepted | 2026-09-19 | F2 |
+| [0016](./0016-memory-explorer.md) | Memory Explorer (`@positronic/memory-explorer`) | Accepted | 2026-09-19 | F2 |
 
 ## Convenções
 
@@ -30,4 +32,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0015`.
+Próximo ADR livre: `0017`.
