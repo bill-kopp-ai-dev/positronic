@@ -9,8 +9,7 @@ Per-project journal for the alternative-positronic OS agent. Markdown file at
 ```ts
 import { Journal } from "@positronic/journal"
 
-const entries = yield* Journal.Service.use((svc) => svc.read("alpha"))
-const header = yield* Journal.Service.use((svc) =>
-  svc.append("alpha", { author: "operator", body: "hello world" }),
-)
+const journal = yield* Journal.Service
+const entries = yield* journal.read("alpha")
+const header = yield* journal.append("alpha", { author: "operator", body: "hello world" })
 ```
