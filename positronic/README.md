@@ -8,9 +8,9 @@
 
 - **Fase:** **F1 em andamento** — F1.1--F1.7 implementadas; F1.8 integra os serviços Positronic ao runtime V2 de `opencode serve`.
 - **Próxima etapa:** F1.8 (V2 Runtime Integration), antes de F2
-- **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda
+- **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
 - **Plano atual:** [`docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md)
-- **Desenvolvimento:** local-only por enquanto (sem remote GitHub). Branch `positronic/dev` tracking `upstream/dev`. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
+- **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
 ## Features e status
 
@@ -54,49 +54,91 @@ Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS
 
 ## Estrutura
 
+Este repo tem **duas camadas**:
+
+- **`positronic/`** — voz do projeto: ADRs, planos, capabilities, scripts de
+  fork, config permissiva, AGENTS.md, este README. Tudo aqui é Positronic;
+  toda alteração Positronic vive aqui.
+- **`source/opencode/`** — submódulo git que carrega o fork tracking do
+  OpenCode upstream com os seis packages F1. Esse submódulo segue a branch
+  `fork-tracking-main` no próprio repo (não no upstream direto), e adiciona
+  uma camada de sync para puxar o que o `anomalyco/opencode` evoluir.
+
 ```
-alternative-positronic/
-├── .github/workflows/               # CI sanity (root)
-├── LICENSE                          # MIT
-├── package.json                     # workspaces apontam para source/opencode/packages/*
-├── source/opencode/                 # fork tracking (anomalyco/opencode) — git isolado
-│   ├── AGENTS.md                    # convenções upstream
-│   ├── packages/positronic-*        # seis packages F1 + upstream
-│   ├── packages/opencode/           # CLI + servidor V2
-│   └── ...
-└── positronic/                      # voz Positronic (este repo)
-    ├── AGENTS.md                    # convenções de engenharia
-    ├── README.md
-    ├── opencode.example.jsonc       # template de config permissivo
+alternative-positronic/                      (origin/main)
+├── .gitmodules                              # source/opencode → fork-tracking-main
+├── .github/workflows/                       # CI sanity (root)
+├── LICENSE                                  # MIT
+├── README.md                                # visão geral do fork
+├── package.json                             # workspaces → source/opencode/packages/*
+├── opencode.jsonc                           # config permissivo
+├── source/opencode/                         # SUBMÓDULO @ fork-tracking-main
+│   ├── .git/                                # (gerado) metadados do submódulo
+│   ├── packages/positronic-*                # seis packages F1 (código Positronic)
+│   ├── packages/opencode/                   # CLI + servidor V2 do upstream
+│   └── ...                                  # restante do fork tracking
+└── positronic/                              # voz Positronic (este repo)
+    ├── AGENTS.md                            # convenções de engenharia
+    ├── README.md                            # este arquivo
+    ├── opencode.example.jsonc               # template de config permissivo
     ├── docs/
-    │   ├── ARCHITECTURE.md          # topologia (v0.2)
-    │   ├── decisions/               # ADRs 0001–0012
-    │   ├── plans/                   # planos F0–F3
-    │   ├── capabilities/            # contratos de capability F1
-    │   ├── reference/               # positronic-dev-notes
-    │   └── research/                # OPENCODE_FORKS_RESEARCH
-    └── scripts/                     # positronic-setup-fork.sh, -sync-upstream.sh, etc.
+    │   ├── ARCHITECTURE.md                  # topologia (v0.2)
+    │   ├── decisions/                       # ADRs 0001–0012
+    │   ├── plans/                           # planos F0–F3
+    │   ├── capabilities/                    # contratos de capability F1
+    │   ├── reference/                       # positronic-dev-notes
+    │   └── research/                        # OPENCODE_FORKS_RESEARCH
+    └── scripts/                             # positronic-setup-fork.sh, -sync-upstream.sh, etc.
 ```
 
 ## Como começar
 
 ```bash
-# 1. Setup local do fork
+# 1. Clonar este repo E o submódulo (uma linha por vez)
+git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git
+cd alternative-positronic
+git submodule update --init --recursive
+
+# 2. Configurar remotes e branches do fork tracking
 ./positronic/scripts/positronic-setup-fork.sh
 
-# 2. Validar
+# 3. Instalar dependências e validar
 cd source/opencode
 bun install
-bun run check
+bun test packages/positronic-projects packages/positronic-journal \
+          packages/positronic-goal packages/positronic-schedule \
+          packages/positronic-policy-hierarchy packages/positronic-global-agent
 
-# 3. (Opcional) Gerenciar os serviços F1 pelo CLI
+# 4. (Opcional) Gerenciar os serviços F1 pelo CLI (a partir de source/opencode/)
 opencode projects list
 opencode journal read <project>
 opencode goal status --session <session-id>
 opencode schedule list
 
-# 4. (Opcional) Sync com upstream sob demanda
+# 5. (Opcional) Sync com upstream sob demanda (do fork tracking)
 ./positronic/scripts/positronic-sync-upstream.sh
+```
+
+## Atualizando o submódulo
+
+Quando alguém empurra novos commits para `origin/fork-tracking-main`:
+
+```bash
+# da raiz deste repo
+git submodule update --remote source/opencode
+git add source/opencode
+git commit -m "chore(repo): bump source/opencode submodule"
+```
+
+Para validar alterações locais no fork tracking antes de propagar:
+
+```bash
+cd source/opencode
+# edite normalmente
+git add -p && git commit
+git push origin main:fork-tracking-main
+# depois atualize a referência do submódulo do repo raiz
+cd ../.. && git submodule update --remote source/opencode && git commit -am "chore(repo): bump submodule"
 ```
 
 ## Documentos de leitura obrigatória
@@ -104,7 +146,7 @@ opencode schedule list
 1. [`AGENTS.md`](./AGENTS.md) — convenções de engenharia
 2. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.2)
 3. [`docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md) — fase atual e pendência F1.8
-4. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream
+4. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (via submódulo)
 5. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 
 ## Licença

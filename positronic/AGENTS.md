@@ -143,20 +143,32 @@ cd source/opencode && bun install && bun run check
 
 ## Publicando em um fork remoto (mais tarde)
 
-Por enquanto desenvolvimento é local-only (`upstream` aponta para `anomalyco/opencode`; sem `origin`). Quando quiser publicar:
+O repositório já está publicado em [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) com layout de submódulo:
+
+- `main` carrega a voz Positronic + `.gitmodules` apontando o submódulo para
+  `fork-tracking-main` no mesmo repo.
+- `fork-tracking-main` carrega o fork tracking de `anomalyco/opencode` com os
+  seis packages F1 e o CLI/server V2.
+
+Fluxo de publicação:
 
 ```bash
-# 1. Fork no GitHub (privado ou público, à sua escolha)
+# 1. Editar este repo (positronic/, docs/, scripts/, raiz)
+git add -A
+git commit -m "..."
+git push origin main
 
-# 2. Adicionar origin
+# 2. Editar o fork tracking (source/opencode/)
 cd source/opencode
-git remote add origin https://github.com/<seu-user>/alternative-positronic.git
+git checkout main && git add -p
+git commit -m "..."
+git push origin main:fork-tracking-main
 
-# 3. Push das branches
-git push -u origin positronic/dev positronic/main
-
-# 4. CI sanity já está pronto (.github/workflows/check.yml)
-#    dispara automaticamente em cada push
+# 3. Bumpar a referência do submódulo do repo raiz
+cd ../..
+git submodule update --remote source/opencode
+git commit -am "chore(repo): bump source/opencode submodule"
+git push origin main
 ```
 
 **Quando considerar publicar:**
