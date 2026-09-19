@@ -2,12 +2,9 @@
 # Most build artifacts are under source/opencode/.gitignore already.
 # This file covers only the top-level concerns.
 
-# Fork tracking lives in its own git repo (source/opencode/.git). Hide it here.
-source/opencode/.git/
-source/opencode/node_modules/
-source/opencode/bun.lock
-source/opencode/.turbo/
-source/opencode/.husky/
+# source/opencode/ is a git submodule. Its internal .git is part of the
+# submodule; do not touch it from here. The submodule's own .gitignore
+# handles node_modules, bun.lock, .turbo, .husky.
 
 # Local sync state
 .sync-state/
