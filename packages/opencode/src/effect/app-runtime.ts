@@ -63,6 +63,7 @@ import { GlobalAgent } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { MemoryGraph } from "@positronic/memory-graphify"
+import { Dream } from "@/dream"
 
 export const AppLayer = AppNodeBuilderV1.build(
   LayerNode.group([
@@ -123,6 +124,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     McpDocker.node,
     SkillWorkshop.node,
     MemoryGraph.node,
+    Dream.node,
   ]),
 ).pipe(Layer.provideMerge(AppNodeBuilderV1.build(Ripgrep.node)), Layer.provideMerge(Observability.layer))
 

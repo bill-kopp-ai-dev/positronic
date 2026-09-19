@@ -63,6 +63,12 @@ const sources = [
     owner: "@positronic/memory-graphify",
     title: "Declarative memory graph capabilities",
   },
+  {
+    file: "packages/opencode/src/dream.ts",
+    slug: "dream",
+    owner: "opencode Dream System",
+    title: "Dream System capabilities",
+  },
 ] as const
 
 const documents = await Promise.all(
@@ -227,6 +233,7 @@ function adrSlug(adr: string): string {
       "0004": "mcp-docker-direct",
       "0013": "skill-workshop",
       "0014": "memory-graphify",
+      "0015": "dream-system",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

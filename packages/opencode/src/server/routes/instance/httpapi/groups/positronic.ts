@@ -18,6 +18,7 @@ export const PositronicPaths = {
   goal: "/experimental/positronic/goal/:sessionID",
   schedule: "/experimental/positronic/schedule",
   policy: "/experimental/positronic/policy/authorize",
+  dreamStatus: "/experimental/positronic/dream/status",
 } as const
 
 const ProjectListResponse = Schema.Struct({
@@ -151,6 +152,18 @@ const PolicyAuthorizeResponse = Schema.Struct({
   ),
 }).annotate({ identifier: "PositronicPolicyDecision" })
 
+const DreamStatusResponse = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  intervalHours: Schema.Number,
+  running: Schema.Boolean,
+  lastRunAt: Schema.optional(Schema.String),
+  lastSuccessAt: Schema.optional(Schema.String),
+  lastError: Schema.optional(Schema.String),
+  sessionsConsolidated: Schema.Number,
+  workshopSignals: Schema.Number,
+  globalSuggestions: Schema.Array(Schema.String),
+}).annotate({ identifier: "PositronicDreamStatus" })
+
 const ProjectKeyOrNamePath = Schema.Struct({
   keyOrName: Schema.String,
 })
@@ -237,6 +250,16 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Authorize a permission request",
             description:
               "Run the policy hierarchy (global → project → workspace → session) for a permission/pattern pair and append a metadata-only audit record.",
+          }),
+        ),
+        HttpApiEndpoint.get("dreamStatus", PositronicPaths.dreamStatus, {
+          success: described(DreamStatusResponse, "Positronic Dream System status"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.dream.status",
+            summary: "Get Dream System status",
+            description: "Read the durable background consolidation status for the Dream TUI surface.",
           }),
         ),
       )

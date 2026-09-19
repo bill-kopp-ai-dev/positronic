@@ -49,6 +49,7 @@ import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
+import { Dream } from "@/dream"
 import { Skill } from "@/skill"
 import { Discovery } from "@/skill/discovery"
 import { Snapshot } from "@/snapshot"
@@ -284,6 +285,7 @@ const app = LayerNode.group([
   GlobalAgent.node,
   McpDocker.node,
   SkillWorkshop.node,
+  Dream.node,
 ])
 
 export function createRoutes(

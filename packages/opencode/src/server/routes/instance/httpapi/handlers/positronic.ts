@@ -6,6 +6,7 @@ import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
+import { Dream } from "@/dream"
 import { InstanceHttpApi } from "../api"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
@@ -21,6 +22,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const schedule = yield* Schedule.Service
     const policy = yield* Policy.Service
     const globalAgent = yield* GlobalAgent.Service
+    const dream = yield* Dream.Service
 
     const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
       const items = yield* projects.list().pipe(Effect.mapError(asInternal))
@@ -178,6 +180,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return response
     })
 
+    const dreamStatus = Effect.fn("PositronicHttpApi.dreamStatus")(function* () {
+      return yield* dream.status().pipe(Effect.mapError(asInternal))
+    })
+
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
@@ -186,5 +192,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("goalStatus", goalStatus)
       .handle("listSchedules", listSchedules)
       .handle("authorize", authorize)
+      .handle("dreamStatus", dreamStatus)
   }),
 )
