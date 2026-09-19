@@ -1,14 +1,13 @@
 import { ServerAuth } from "@/server/auth"
 import { Tokens } from "@positronic/global-agent"
+import { UnauthorizedError } from "@opencode-ai/protocol/errors"
+import { Authorization as ServerAuthorization } from "@opencode-ai/protocol/middleware/authorization"
 import { Effect, Encoding, Layer, Redacted } from "effect"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiError, HttpApiMiddleware } from "effect/unstable/httpapi"
 import { hasPtyConnectTicketURL } from "@/server/shared/pty-ticket"
 import { isPublicUIPath } from "@/server/shared/public-ui"
-export {
-  Authorization as ServerAuthorization,
-  authorizationLayer as serverAuthorizationLayer,
-} from "@opencode-ai/server/middleware/authorization"
+export { ServerAuthorization }
 
 const AUTH_TOKEN_QUERY = "auth_token"
 const UNAUTHORIZED = 401
@@ -168,6 +167,35 @@ export const ptyConnectAuthorizationLayer = Layer.effect(
         return yield* credentialFromURL(url, request).pipe(
           Effect.flatMap((credential) => authorize(effect, request, credential, config, tokens)),
         )
+      }),
+    )
+  }),
+)
+
+// V2 routes use the protocol Authorization service rather than the experimental
+// HttpApi middleware, so they need the same bearer-token policy explicitly.
+export const serverAuthorizationLayer = Layer.effect(
+  ServerAuthorization,
+  Effect.gen(function* () {
+    const config = yield* ServerAuth.Config
+    const tokens = yield* Tokens.Service
+    return ServerAuthorization.of((effect) =>
+      Effect.gen(function* () {
+        const request = yield* HttpServerRequest.HttpServerRequest
+        const bearer = bearerFromRequest(request)
+        if (bearer) {
+          const status = yield* tokens.authenticate({ token: bearer }).pipe(Effect.catch(() => Effect.succeed("deny" as const)))
+          if (status === "allow") return yield* effect
+        } else {
+          const credential = yield* credentialFromRequest(request)
+          if (ServerAuth.required(config) && ServerAuth.authorized(credential, config)) return yield* effect
+          const hasTokens = yield* tokens.active().pipe(Effect.catch(() => Effect.succeed(true)))
+          if (!ServerAuth.required(config) && !hasTokens) return yield* effect
+        }
+        yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+          Effect.succeed(HttpServerResponse.setHeader(response, "www-authenticate", WWW_AUTHENTICATE)),
+        )
+        return yield* new UnauthorizedError({ message: "Authentication required" })
       }),
     )
   }),

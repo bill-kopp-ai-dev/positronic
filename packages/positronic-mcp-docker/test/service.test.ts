@@ -52,6 +52,8 @@ describe("mcp docker", () => {
     expect(activation.active).toEqual(["github"])
     const config = await Effect.runPromise(service.activeConfigs(join(paths.projects, "Projects", "demo")))
     expect(config.github?.command).toEqual(["docker", "run", "--rm", "--init", "--interactive", "--network", "bridge", `example/github@${digest}`])
+    await mkdir(join(paths.projects, "Projects", "demo", "packages", "nested"), { recursive: true })
+    expect(await Effect.runPromise(service.activeConfigs(join(paths.projects, "Projects", "demo", "packages", "nested")))).toHaveProperty("github")
   })
 
   test("rejects mutable container images", async () => {
@@ -62,6 +64,16 @@ describe("mcp docker", () => {
     )
     const exit = await Effect.runPromise(make(paths).list().pipe(Effect.exit))
     expect(exit._tag).toBe("Failure")
+  })
+
+  test("rejects secret references until a resolver is available", async () => {
+    const { home, paths } = await setup()
+    await writeFile(
+      join(home, "mcp", "registry.json"),
+      JSON.stringify({ schemaVersion: 1, manifests: [{ id: "github", version: "1", displayName: "GitHub", description: "", runtime: { type: "container", image: `example/github@${digest}` }, transport: "stdio", scope: "global", secrets: [{ secretRef: "github-token", envName: "GITHUB_TOKEN" }] }] }),
+    )
+
+    await expect(Effect.runPromise(make(paths).list())).rejects.toMatchObject({ reason: "invalid-manifest" })
   })
 
   test("broker uses structured Docker arguments", async () => {
@@ -77,5 +89,21 @@ describe("mcp docker", () => {
     )
     expect(result.id).toBe("container-id")
     expect(calls[0]).toContain("type=bind,src=/tmp/source,dst=/workspace,readonly")
+  })
+
+  test("broker only operates on owned containers and bounds log tails", async () => {
+    const calls: string[][] = []
+    const broker = new ContainerBroker({
+      run: async (args) => {
+        calls.push([...args])
+        if (args[0] === "ps") return '{"ID":"owned","Image":"example/github","Status":"Up","Names":"owned","Labels":"positronic.mcp=github"}\n'
+        return "ok"
+      },
+    })
+
+    await Effect.runPromise(broker.logs("owned", 100))
+    expect(calls.at(-1)).toEqual(["logs", "--tail", "100", "owned"])
+    await expect(Effect.runPromise(broker.down("unowned"))).rejects.toMatchObject({ reason: "not-found" })
+    await expect(Effect.runPromise(broker.logs("owned", -1))).rejects.toMatchObject({ reason: "docker" })
   })
 })

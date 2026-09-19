@@ -1,4 +1,4 @@
-import { appendFile, chmod, mkdir, rename, writeFile } from "node:fs/promises"
+import { appendFile, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 import { dirname } from "node:path"
 import { Context, Effect, Layer, Schema, Semaphore } from "effect"
@@ -51,6 +51,34 @@ export class Service extends Context.Service<Service, Interface>()("@positronic/
 export function make(paths: Paths.PositronicPaths): Interface {
   const semaphore = Semaphore.makeUnsafe(1)
   const windows = new Map<string, { startedAt: number; requests: number }>()
+  const lockPath = `${tokenStorePath(paths.home)}.lock`
+
+  const withLock = <A>(effect: Effect.Effect<A, TokenError>): Effect.Effect<A, TokenError> =>
+    Effect.gen(function* () {
+      yield* Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(lockPath), { recursive: true, mode: 0o700 })
+          for (let attempt = 0; attempt < 100; attempt++) {
+            try {
+              await mkdir(lockPath, { mode: 0o700 })
+              return
+            } catch (cause) {
+              if (!isAlreadyExists(cause)) throw cause
+              await Bun.sleep(10)
+            }
+          }
+          throw new Error("token store is busy")
+        },
+        catch: (cause) => new TokenError({ message: message(cause) }),
+      })
+      return yield* Effect.ensuring(
+        effect,
+        Effect.tryPromise({
+          try: () => rm(lockPath, { recursive: true, force: true }),
+          catch: (cause) => new TokenError({ message: message(cause) }),
+        }).pipe(Effect.catch(() => Effect.void)),
+      )
+    })
 
   const read = (): Effect.Effect<Schema.Schema.Type<typeof TokenDocument>, TokenError> =>
     Effect.gen(function* () {
@@ -123,11 +151,11 @@ export function make(paths: Paths.PositronicPaths): Interface {
         hash: hash(token),
         createdAt: new Date().toISOString(),
       }
-      yield* semaphore.withPermits(1)(
+      yield* semaphore.withPermits(1)(withLock(
         read().pipe(
           Effect.flatMap((document) => write({ ...document, tokens: [...document.tokens, record] })),
         ),
-      )
+      ))
       return { id: record.id, ...(record.label ? { label: record.label } : {}), createdAt: record.createdAt, token }
     }),
     list: Effect.fn("GlobalAgentTokens.list")(function* () {
@@ -136,7 +164,7 @@ export function make(paths: Paths.PositronicPaths): Interface {
     }),
     revoke: Effect.fn("GlobalAgentTokens.revoke")(function* (id) {
       if (!id) return yield* new TokenError({ message: "token ID must not be empty" })
-      return yield* semaphore.withPermits(1)(
+      return yield* semaphore.withPermits(1)(withLock(
         read().pipe(
           Effect.flatMap((document) => {
             const found = document.tokens.find((item) => item.id === id && item.revokedAt === undefined)
@@ -148,14 +176,14 @@ export function make(paths: Paths.PositronicPaths): Interface {
             }).pipe(Effect.as(true))
           }),
         ),
-      )
+      ))
     }),
     active: Effect.fn("GlobalAgentTokens.active")(function* () {
       const document = yield* semaphore.withPermits(1)(read())
       return document.tokens.some((item) => item.revokedAt === undefined)
     }),
     authenticate: Effect.fn("GlobalAgentTokens.authenticate")(function* (input) {
-      return yield* semaphore.withPermits(1)(
+      return yield* semaphore.withPermits(1)(withLock(
         Effect.gen(function* () {
           const now = Date.now()
           const document = yield* read()
@@ -180,7 +208,7 @@ export function make(paths: Paths.PositronicPaths): Interface {
           yield* audit({ action: "allow", tokenID: found.id, remote: input.remote })
           return "allow" as const
         }),
-      )
+      ))
     }),
   }
 }
@@ -207,6 +235,10 @@ function summary(token: TokenRecord): TokenSummary {
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+function isAlreadyExists(cause: unknown): boolean {
+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EEXIST"
 }
 
 export const makeLayer = (paths: Paths.PositronicPaths) => Layer.succeed(Service, make(paths))

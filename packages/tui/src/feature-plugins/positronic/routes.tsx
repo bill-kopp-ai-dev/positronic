@@ -141,7 +141,7 @@ function JournalView(props: { api: TuiPluginApi }) {
   })
   return (
     <Frame api={props.api} title="Journal">
-      <Show when={!data.loading} fallback={<Loading error={data.error} />}>
+      <Show when={!data.loading && !data.error} fallback={<Loading error={data.error} />}>
         <Show
           when={data()}
           fallback={<text fg={props.api.theme.current.textMuted}>No Positronic project is available.</text>}

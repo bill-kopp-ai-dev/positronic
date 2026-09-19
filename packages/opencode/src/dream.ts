@@ -151,7 +151,7 @@ const layer = Layer.effect(
                 entities,
                 (entity) =>
                   memory.upsert({
-                    id: `dream-entity-${slug(entity)}`,
+                    id: dreamEntityID(entity),
                     scope: "project",
                     projectKey: project.projectKey,
                     kind: "entity",
@@ -173,7 +173,7 @@ const layer = Layer.effect(
                 updatedAt: now,
                 edges: entities.map((entity) => ({
                   sourceID: `dream-session-${session.id}`,
-                  targetID: `dream-entity-${slug(entity)}`,
+                  targetID: dreamEntityID(entity),
                   relation: "mentions",
                 })),
               })
@@ -410,6 +410,15 @@ function normalize(values: readonly string[]): string[] {
 function slug(value: string): string {
   const result = value.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-+|-+$/g, "").slice(0, 57)
   return result || "pattern"
+}
+
+export function dreamEntityID(entity: string): string {
+  let hash = 2_166_136_261
+  for (const character of entity) {
+    hash ^= character.codePointAt(0) ?? 0
+    hash = Math.imul(hash, 16_777_619)
+  }
+  return `dream-entity-${slug(entity)}-${(hash >>> 0).toString(16).padStart(8, "0")}`
 }
 
 function skillProposal(friction: string): string {

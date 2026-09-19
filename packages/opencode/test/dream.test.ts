@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { fallbackAnalysis, parseAnalysis, transcriptFor } from "../src/dream"
+import { dreamEntityID, fallbackAnalysis, parseAnalysis, transcriptFor } from "../src/dream"
 
 describe("Dream", () => {
   test("uses structured LLM analysis when the response is valid JSON", () => {
@@ -24,5 +24,11 @@ describe("Dream", () => {
         { parts: [{ type: "text", text: "second" }] },
       ]),
     ).toBe("first\nsecond")
+  })
+
+  test("uses distinct stable IDs for entities with the same slug", () => {
+    expect(dreamEntityID("API")).not.toBe(dreamEntityID("api"))
+    expect(dreamEntityID("Foo Bar")).not.toBe(dreamEntityID("foo-bar"))
+    expect(dreamEntityID("API")).toBe(dreamEntityID("API"))
   })
 })

@@ -31,6 +31,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const dream = yield* Dream.Service
 
     const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
+      yield* projects.restore()
       const items = yield* projects.list().pipe(Effect.mapError(asInternal))
       return { items }
     })

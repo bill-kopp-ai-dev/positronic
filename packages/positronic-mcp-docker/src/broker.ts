@@ -9,7 +9,12 @@ export class ContainerBroker {
   constructor(private readonly runner: DockerRunner = dockerRunner) {}
 
   pull(manifest: Manifest): Effect.Effect<{ imageID: string }, McpDockerError> {
-    return this.run(["pull", manifest.runtime.image]).pipe(Effect.map((imageID) => ({ imageID })))
+    const self = this
+    return Effect.gen(function* () {
+      yield* self.run(["pull", manifest.runtime.image])
+      const imageID = yield* self.run(["image", "inspect", "--format", "{{.Id}}", manifest.runtime.image])
+      return { imageID }
+    })
   }
 
   up(manifest: Manifest): Effect.Effect<ContainerInfo, McpDockerError> {
@@ -29,11 +34,14 @@ export class ContainerBroker {
   }
 
   down(containerID: string): Effect.Effect<void, McpDockerError> {
-    return this.run(["rm", "--force", containerID]).pipe(Effect.asVoid)
+    return this.owned(containerID).pipe(Effect.flatMap(() => this.run(["rm", "--force", containerID])), Effect.asVoid)
   }
 
   logs(containerID: string, tail = 200): Effect.Effect<string, McpDockerError> {
-    return this.run(["logs", "--tail", String(tail), containerID])
+    if (!Number.isInteger(tail) || tail < 0 || tail > 1000) {
+      return Effect.fail(new McpDockerError({ reason: "docker", message: "log tail must be an integer from 0 to 1000" }))
+    }
+    return this.owned(containerID).pipe(Effect.flatMap(() => this.run(["logs", "--tail", String(tail), containerID])))
   }
 
   list(): Effect.Effect<readonly ContainerInfo[], McpDockerError> {
@@ -67,6 +75,17 @@ export class ContainerBroker {
       try: () => this.runner.run(args),
       catch: (cause) => new McpDockerError({ reason: "docker", message: message(cause) }),
     }).pipe(Effect.map((output) => output.trim()))
+  }
+
+  private owned(containerID: string): Effect.Effect<void, McpDockerError> {
+    if (!containerID.trim()) return Effect.fail(new McpDockerError({ reason: "docker", message: "container id must not be empty" }))
+    return this.list().pipe(
+      Effect.flatMap((containers) =>
+        containers.some((container) => container.id === containerID)
+          ? Effect.void
+          : Effect.fail(new McpDockerError({ reason: "not-found", message: `broker-owned container not found: ${containerID}` })),
+      ),
+    )
   }
 }
 

@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path"
-import { mkdir, rename, writeFile } from "node:fs/promises"
+import { mkdir, rename, rm, writeFile } from "node:fs/promises"
 import { Effect, Schema } from "effect"
 import { Activation, McpDockerError, Registry, type Manifest, validateManifest } from "./schema"
 
@@ -30,19 +30,23 @@ export class McpStore {
   }
 
   activate(path: string, manifestID: string): Effect.Effect<Activation, McpDockerError> {
-    return this.readActivation(path).pipe(
-      Effect.flatMap((activation) =>
-        writeJson(path, {
-          ...activation,
-          active: activation.active.includes(manifestID) ? activation.active : [...activation.active, manifestID].toSorted(),
-        }),
+    return withLock(`${path}.lock`, () =>
+      this.readActivation(path).pipe(
+        Effect.flatMap((activation) =>
+          writeJson(path, {
+            ...activation,
+            active: activation.active.includes(manifestID) ? activation.active : [...activation.active, manifestID].toSorted(),
+          }),
+        ),
       ),
     )
   }
 
   deactivate(path: string, manifestID: string): Effect.Effect<Activation, McpDockerError> {
-    return this.readActivation(path).pipe(
-      Effect.flatMap((activation) => writeJson(path, { ...activation, active: activation.active.filter((id) => id !== manifestID) })),
+    return withLock(`${path}.lock`, () =>
+      this.readActivation(path).pipe(
+        Effect.flatMap((activation) => writeJson(path, { ...activation, active: activation.active.filter((id) => id !== manifestID) })),
+      ),
     )
   }
 
@@ -76,9 +80,13 @@ function readActivation(path: string): Effect.Effect<Activation, McpDockerError>
   return readValue(path, EMPTY_ACTIVATION).pipe(
     Effect.flatMap((value) => {
       const decoded = Schema.decodeUnknownOption(Activation)(value)
-      return decoded._tag === "Some"
-        ? Effect.succeed(decoded.value)
-        : Effect.fail(new McpDockerError({ reason: "invalid-activation", path, message: "invalid MCP activation" }))
+      if (decoded._tag === "None") {
+        return Effect.fail(new McpDockerError({ reason: "invalid-activation", path, message: "invalid MCP activation" }))
+      }
+      if (decoded.value.profiles && Object.keys(decoded.value.profiles).length > 0) {
+        return Effect.fail(new McpDockerError({ reason: "invalid-activation", path, message: "MCP activation profiles require a configured secret resolver" }))
+      }
+      return Effect.succeed(decoded.value)
     }),
   )
 }
@@ -96,8 +104,40 @@ function writeJson<A>(path: string, value: A): Effect.Effect<A, McpDockerError> 
   })
 }
 
+function withLock<A>(path: string, effect: () => Effect.Effect<A, McpDockerError>): Effect.Effect<A, McpDockerError> {
+  return Effect.gen(function* () {
+    yield* Effect.tryPromise({
+      try: async () => {
+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        for (let attempt = 0; attempt < 100; attempt++) {
+          try {
+            await mkdir(path, { mode: 0o700 })
+            return
+          } catch (cause) {
+            if (!isAlreadyExists(cause)) throw cause
+            await Bun.sleep(10)
+          }
+        }
+        throw new Error("MCP activation is busy")
+      },
+      catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
+    })
+    return yield* Effect.ensuring(
+      effect(),
+        Effect.tryPromise({
+          try: () => rm(path, { recursive: true, force: true }),
+          catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
+        }).pipe(Effect.catch(() => Effect.void)),
+    )
+  })
+}
+
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+function isAlreadyExists(cause: unknown): boolean {
+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EEXIST"
 }
 
 export * as Store from "./store"

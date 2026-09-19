@@ -1,4 +1,5 @@
 import { Context, Effect, Layer } from "effect"
+import { dirname, resolve } from "node:path"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Paths, Projects } from "@positronic/projects"
@@ -141,6 +142,19 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
       )
       return project.projectRoot
     })
+  const projectRoot = (directory: string) =>
+    Effect.tryPromise({
+      try: async () => {
+        let current = resolve(directory)
+        while (true) {
+          if (await Bun.file(`${current}/.positronic/project.json`).exists()) return current
+          const parent = dirname(current)
+          if (parent === current) return resolve(directory)
+          current = parent
+        }
+      },
+      catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
+    })
 
   return {
     list: Effect.fn("McpDocker.list")(function* () {
@@ -170,7 +184,8 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
     logs: broker.logs.bind(broker),
     containers: broker.list.bind(broker),
     activeConfigs: Effect.fn("McpDocker.activeConfigs")(function* (projectPath: string) {
-      const [available, activation] = yield* Effect.all([registry(), store.readActivation(activationPath(projectPath))])
+      const root = yield* projectRoot(projectPath)
+      const [available, activation] = yield* Effect.all([registry(), store.readActivation(activationPath(root))])
       const active = yield* Effect.forEach(activation.active, (id) => store.find(available, id))
       return Object.fromEntries(active.map((item) => [item.id, { type: "local" as const, command: ["docker", ...broker.command(item)], enabled: true as const }]))
     }),

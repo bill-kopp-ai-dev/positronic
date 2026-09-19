@@ -69,6 +69,9 @@ export function validateManifest(manifest: Manifest): McpDockerError | undefined
   if (manifest.secrets?.some((secret) => !/^[A-Z_][A-Z0-9_]*$/.test(secret.envName))) {
     return new McpDockerError({ reason: "invalid-manifest", message: "secret environment names must be uppercase identifiers" })
   }
+  if (manifest.secrets?.length) {
+    return new McpDockerError({ reason: "invalid-manifest", message: "MCP secret references are not supported without a configured secret resolver" })
+  }
 }
 
 function isAbsoluteClean(value: string): boolean {

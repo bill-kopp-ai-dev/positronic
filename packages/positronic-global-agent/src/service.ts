@@ -92,6 +92,7 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     context: Effect.fn("GlobalAgent.context")(function* () {
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
+    yield* projects.restore()
     const [soul, user, items, opened] = yield* Effect.all([
       fs.readFileStringSafe(soulPath(paths.home)).pipe(Effect.catch(() => Effect.succeed(undefined))),
       fs.readFileStringSafe(userPath(paths.home)).pipe(Effect.catch(() => Effect.succeed(undefined))),

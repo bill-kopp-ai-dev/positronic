@@ -109,4 +109,27 @@ export function validateTraversal(options: TraversalOptions): MemoryGraphError |
   }
 }
 
+// Backends persist a context-qualified identity so a caller-controlled node ID
+// can be reused safely in different project and session scopes.
+export function storageID(node: Pick<MemoryNode, "id" | "scope" | "projectKey" | "sessionID">): string {
+  return [node.scope, node.projectKey ?? "", node.sessionID ?? "", node.id].join("\u0000")
+}
+
+export function publicID(id: string): string {
+  const separator = id.lastIndexOf("\u0000")
+  return separator === -1 ? id : id.slice(separator + 1)
+}
+
+export function storageEdge(node: MemoryNode, edge: MemoryEdge): MemoryEdge {
+  return {
+    ...edge,
+    sourceID: storageID(node),
+    targetID: storageID({ ...node, id: edge.targetID }),
+  }
+}
+
+export function publicEdge(edge: MemoryEdge): MemoryEdge {
+  return { ...edge, sourceID: publicID(edge.sourceID), targetID: publicID(edge.targetID) }
+}
+
 export * as MemorySchema from "./schema"

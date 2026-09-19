@@ -3,7 +3,7 @@ import { dirname } from "node:path"
 import { Database } from "bun:sqlite"
 import { Effect } from "effect"
 import type { MemoryGraph } from "./adapter"
-import { contextFor, MemoryGraphError, type MemoryEdge, type MemoryNode, type RetrievalQuery, type TraversalOptions, validateNode, validateQuery, validateTraversal } from "./schema"
+import { contextFor, MemoryGraphError, publicEdge, publicID, storageEdge, storageID, type MemoryEdge, type MemoryNode, type RetrievalQuery, type TraversalOptions, validateNode, validateQuery, validateTraversal } from "./schema"
 
 export class SqliteAdapter implements MemoryGraph {
   private database: Database | undefined
@@ -46,12 +46,16 @@ export class SqliteAdapter implements MemoryGraph {
     const context = contextFor(input)
     if (context instanceof MemoryGraphError) return Effect.fail(context)
     return this.use((database) => {
+      const id = storageID(input)
       database.transaction(() => {
-        database.query("INSERT OR REPLACE INTO memory_node (id, context, scope, project_key, session_id, kind, content, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(input.id, context, input.scope, input.projectKey ?? null, input.sessionID ?? null, input.kind, input.content, JSON.stringify(input.metadata ?? {}), input.createdAt, input.updatedAt)
-        database.query("DELETE FROM memory_node_fts WHERE id = ?").run(input.id)
-        database.query("INSERT INTO memory_node_fts (id, context, content) VALUES (?, ?, ?)").run(input.id, context, input.content)
-        database.query("DELETE FROM memory_edge WHERE source_id = ?").run(input.id)
-        for (const edge of input.edges ?? []) database.query("INSERT OR REPLACE INTO memory_edge (source_id, target_id, relation, metadata) VALUES (?, ?, ?, ?)").run(edge.sourceID, edge.targetID, edge.relation, JSON.stringify(edge.metadata ?? {}))
+        database.query("INSERT OR REPLACE INTO memory_node (id, context, scope, project_key, session_id, kind, content, metadata, created_at, updated_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)").run(id, context, input.scope, input.projectKey ?? null, input.sessionID ?? null, input.kind, input.content, JSON.stringify(input.metadata ?? {}), input.createdAt, input.updatedAt)
+        database.query("DELETE FROM memory_node_fts WHERE id = ?").run(id)
+        database.query("INSERT INTO memory_node_fts (id, context, content) VALUES (?, ?, ?)").run(id, context, `${input.content} ${Object.values(input.metadata ?? {}).join(" ")}`)
+        database.query("DELETE FROM memory_edge WHERE source_id = ?").run(id)
+        for (const edge of input.edges ?? []) {
+          const stored = storageEdge(input, edge)
+          database.query("INSERT OR REPLACE INTO memory_edge (source_id, target_id, relation, metadata) VALUES (?, ?, ?, ?)").run(stored.sourceID, stored.targetID, stored.relation, JSON.stringify(stored.metadata ?? {}))
+        }
       })()
       return input
     })
@@ -60,10 +64,13 @@ export class SqliteAdapter implements MemoryGraph {
   delete(id: string): Effect.Effect<void, MemoryGraphError> {
     if (!id.trim()) return Effect.fail(new MemoryGraphError({ reason: "invalid-input", message: "memory id must not be empty" }))
     return this.use((database) => {
-      const result = database.query("DELETE FROM memory_node WHERE id = ?").run(id)
+      const matches = database.query<{ id: string }, []>("SELECT id FROM memory_node").all().filter((node) => publicID(node.id) === id)
+      if (matches.length !== 1) throw new MemoryGraphError({ reason: matches.length === 0 ? "not-found" : "invalid-input", message: `memory node is not uniquely identified: ${id}` })
+      const stored = matches[0].id
+      const result = database.query("DELETE FROM memory_node WHERE id = ?").run(stored)
       if (result.changes === 0) throw new MemoryGraphError({ reason: "not-found", message: `memory node not found: ${id}` })
-      database.query("DELETE FROM memory_node_fts WHERE id = ?").run(id)
-      database.query("DELETE FROM memory_edge WHERE source_id = ? OR target_id = ?").run(id, id)
+      database.query("DELETE FROM memory_node_fts WHERE id = ?").run(stored)
+      database.query("DELETE FROM memory_edge WHERE source_id = ? OR target_id = ?").run(stored, stored)
     })
   }
 
@@ -71,10 +78,10 @@ export class SqliteAdapter implements MemoryGraph {
     const invalid = validateTraversal(options)
     if (invalid) return Effect.fail(invalid)
     return this.use((database) => {
-      const exists = database.query<{ id: string }, [string]>("SELECT id FROM memory_node WHERE id = ?").get(start)
-      if (!exists) throw new MemoryGraphError({ reason: "not-found", message: `memory node not found: ${start}` })
+      const matches = database.query<{ id: string }, []>("SELECT id FROM memory_node").all().filter((node) => publicID(node.id) === start)
+      if (matches.length !== 1) throw new MemoryGraphError({ reason: matches.length === 0 ? "not-found" : "invalid-input", message: `memory node is not uniquely identified: ${start}` })
       const edges = database.query<EdgeRow, []>("SELECT * FROM memory_edge").all().map(edge)
-      return traverse(edges, start, options)
+      return traverse(edges, matches[0].id, options).map(publicEdge)
     })
   }
 
@@ -99,7 +106,7 @@ type NodeRow = { id: string; context: string; scope: MemoryNode["scope"]; projec
 type EdgeRow = { source_id: string; target_id: string; relation: string; metadata: string }
 
 function node(row: NodeRow, database: Database): MemoryNode {
-  return { id: row.id, scope: row.scope, ...(row.project_key ? { projectKey: row.project_key } : {}), ...(row.session_id ? { sessionID: row.session_id } : {}), kind: row.kind, content: row.content, metadata: JSON.parse(row.metadata), createdAt: row.created_at, updatedAt: row.updated_at, edges: database.query<EdgeRow, [string]>("SELECT * FROM memory_edge WHERE source_id = ?").all(row.id).map(edge) }
+  return { id: publicID(row.id), scope: row.scope, ...(row.project_key ? { projectKey: row.project_key } : {}), ...(row.session_id ? { sessionID: row.session_id } : {}), kind: row.kind, content: row.content, metadata: JSON.parse(row.metadata), createdAt: row.created_at, updatedAt: row.updated_at, edges: database.query<EdgeRow, [string]>("SELECT * FROM memory_edge WHERE source_id = ?").all(row.id).map(edge).map(publicEdge) }
 }
 
 function edge(row: EdgeRow): MemoryEdge {

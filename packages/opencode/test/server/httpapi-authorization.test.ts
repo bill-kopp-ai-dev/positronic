@@ -73,7 +73,8 @@ const it = testEffect(apiLayer.pipe(Layer.provide([noAuthLayer, tokensLayer])))
 const itSecret = testEffect(apiLayer.pipe(Layer.provide([secretLayer, tokensLayer])))
 const itKitSecret = testEffect(apiLayer.pipe(Layer.provide([kitSecretLayer, tokensLayer])))
 const itBearer = testEffect(apiLayer.pipe(Layer.provide([noAuthLayer, bearerTokensLayer])))
-const itV2Secret = testEffect(v2ApiLayer.pipe(Layer.provide(secretLayer)))
+const itV2Secret = testEffect(v2ApiLayer.pipe(Layer.provide([secretLayer, tokensLayer])))
+const itV2Bearer = testEffect(v2ApiLayer.pipe(Layer.provide([noAuthLayer, bearerTokensLayer])))
 
 const basic = (username: string, password: string) => ServerAuth.header({ username, password }) ?? ""
 
@@ -192,6 +193,23 @@ describe("HttpApi authorization middleware", () => {
       expect(response.status).toBe(401)
       expect(response.headers["www-authenticate"] ?? "").toContain("Basic")
       expect(body).toEqual({ _tag: "UnauthorizedError", message: "Authentication required" })
+    }),
+  )
+
+  itV2Bearer.live("enforces bearer tokens on V2 routes", () =>
+    Effect.gen(function* () {
+      const [missing, allowed, denied] = yield* Effect.all(
+        [
+          HttpClient.get("/api/probe"),
+          HttpClient.get("/api/probe", { headers: { authorization: "Bearer ptok_valid" } }),
+          HttpClient.get("/api/probe", { headers: { authorization: "Bearer ptok_invalid" } }),
+        ],
+        { concurrency: "unbounded" },
+      )
+
+      expect(missing.status).toBe(401)
+      expect(allowed.status).toBe(200)
+      expect(denied.status).toBe(401)
     }),
   )
 })

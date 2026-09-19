@@ -46,6 +46,31 @@ describe("MemoryGraph", () => {
     await expect(Effect.runPromise(service.upsert({ ...node("three", "three"), projectKey: "project-c" }))).rejects.toMatchObject({ reason: "context-limit" })
   })
 
+  test("serializes concurrent writes to one Graphify context", async () => {
+    const service = await memory()
+    await Effect.runPromise(Effect.all([service.upsert(node("one", "one")), service.upsert(node("two", "two"))], { concurrency: "unbounded" }))
+
+    expect((await Effect.runPromise(service.retrieve({ scope: "project", projectKey: "project-a", limit: 10 }))).map((item) => item.id).toSorted()).toEqual(["one", "two"])
+  })
+
+  test.each(["graphify", "sqlite"] as const)("%s keeps same node IDs isolated between sessions", async (backend) => {
+    const service = await memory(backend)
+    const first = { ...node("shared", "first"), scope: "session" as const, sessionID: "one" }
+    const second = { ...node("shared", "second"), scope: "session" as const, sessionID: "two" }
+    await Effect.runPromise(service.upsert(first))
+    await Effect.runPromise(service.upsert(second))
+
+    expect(await Effect.runPromise(service.retrieve({ scope: "session", projectKey: "project-a", sessionID: "one" }))).toEqual([expect.objectContaining({ id: "shared", content: "first" })])
+    expect(await Effect.runPromise(service.retrieve({ scope: "session", projectKey: "project-a", sessionID: "two" }))).toEqual([expect.objectContaining({ id: "shared", content: "second" })])
+  })
+
+  test.each(["graphify", "sqlite"] as const)("%s searches memory metadata", async (backend) => {
+    const service = await memory(backend)
+    await Effect.runPromise(service.upsert({ ...node("one", "release"), metadata: { owner: "operations" } }))
+
+    expect((await Effect.runPromise(service.retrieve({ scope: "project", projectKey: "project-a", text: "operations" }))).map((item) => item.id)).toEqual(["one"])
+  })
+
   test("rejects project keys that could escape the Graphify context root", async () => {
     const service = await memory()
     await expect(Effect.runPromise(service.upsert({ ...node("one", "one"), projectKey: "../escape" }))).rejects.toMatchObject({ reason: "invalid-input" })

@@ -62,6 +62,23 @@ describe("global agent", () => {
     }
   })
 
+  test("restores the persisted active project before building context", async () => {
+    const { paths, root } = await setup()
+    try {
+      const first = Projects.make(paths)
+      await run(first.create({ name: "alpha", instructions: "Use bun test." }), first)
+      await run(first.open("alpha"), first)
+
+      const restarted = Projects.make(paths)
+      const context = await run(make(paths).context(), restarted)
+
+      expect(context).toContain("<positronic_active_project>")
+      expect(context).toContain("Use bun test.")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("bounds operator-controlled identity and instructions", async () => {
     const { home, paths, root } = await setup()
     try {
