@@ -5,6 +5,27 @@
 - **Phase:** F1
 - **Depends:** F0 completa
 
+## Quick start
+
+```bash
+# Em ~/.bashrc ou ~/.zshrc:
+alias positronic='opencode'
+
+# Subcomandos Positronic:
+positronic projects create demo --display-name "Demo"
+positronic projects open demo
+positronic journal append demo -b "first entry" --author operator
+positronic goal create demo --session ses_001 --objective "Ship F1"
+positronic schedule add poll --cron "*/5 * * * *" --trigger notify_only --prompt "ping"
+
+# Servidor V2 com rotas Positronic:
+POSITRONIC_HOME=~/.positronic POSITRONIC_PROJECTS=~/Projects \
+  positronic serve --port 4096
+curl http://127.0.0.1:4096/experimental/positronic/projects
+```
+
+O binário continua sendo `opencode` (fork de `anomalyco/opencode`); o alias é conveniência. Não há plano para um binário `<positronic>` separado. Após F2.7 a TUI completa fica acessível via `positronic` (sem subcomando) com painéis `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`, `/agent`.
+
 ## Goal
 
 Entregar o **fluxo vertical mínimo** do OS agent: o agente central conhece múltiplos projetos, cada projeto tem Journal, Goal ativo, schedules, e permission policy per-project.

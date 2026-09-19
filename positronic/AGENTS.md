@@ -139,6 +139,11 @@ alternative-positronic/
 
 # Validar fork idêntico
 cd source/opencode && bun install && bun run check
+
+# Alias recomendado (adicione a ~/.bashrc ou ~/.zshrc):
+alias positronic='opencode'
+# A partir daí, `positronic projects ...`, `positronic journal ...`,
+# `positronic serve ...` e (após F2.7) `positronic` para subir a TUI.
 ```
 
 ## Publicando em um fork remoto (mais tarde)

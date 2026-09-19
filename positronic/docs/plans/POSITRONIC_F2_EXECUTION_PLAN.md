@@ -9,6 +9,23 @@
 
 Robustez e features "agent-resident": MCP Docker gerenciado, Skills Workshop, memory declarativa via Graphify, Global Agent completo (daemon unificado), TUI estendido com Memory Explorer.
 
+## Quick start
+
+```bash
+# Em ~/.bashrc ou ~/.zshrc, adicione o alias:
+alias positronic='opencode'
+
+# Após F2.7, isto vira o entry point canônico:
+positronic projects list
+positronic journal append demo -b "ship it"
+positronic goal create demo --session ses_001 --objective "..."
+positronic schedule add poll --cron "*/5 * * * *" --trigger notify_only --prompt "ping"
+# (sem subcomando = sobe a TUI com painéis /projects, /journal, /goal, /schedule, /mcp, /workshop, /memory, /agent)
+positronic
+```
+
+O binário continua sendo `opencode` (build do fork `anomalyco/opencode`); o alias é apenas conveniência para destacar a voz Positronic no shell do operador. Não há plano para um binário `<positronic>` separado — toda integração passa pelo `opencode serve` estendido (ADR 0003).
+
 ## Filosofia
 
 - **MCP Docker-first** — toda integração nova roda em container (ADR 0004)
