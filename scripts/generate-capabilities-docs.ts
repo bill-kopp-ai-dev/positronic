@@ -11,7 +11,7 @@ type Capability = {
 }
 
 const repositoryRoot = resolve(import.meta.dir, "..", "..", "..")
-const outputDirectory = join(repositoryRoot, "docs", "capabilities")
+const outputDirectory = join(repositoryRoot, "positronic", "docs", "capabilities")
 const check = Bun.argv.includes("--check")
 
 const sources = [
