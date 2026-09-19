@@ -1,0 +1,4 @@
+[submodule "source/opencode"]
+	path = source/opencode
+	url = git@github.com:bill-kopp-ai-dev/alternative-positronic.git
+	branch = main
