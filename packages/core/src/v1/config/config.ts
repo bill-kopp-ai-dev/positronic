@@ -29,6 +29,21 @@ const LogLevelRef = Schema.Literals(["DEBUG", "INFO", "WARN", "ERROR"]).annotate
   description: "Log level",
 })
 
+const PositronicMemory = Schema.Struct({
+  backend: Schema.optional(Schema.Literals(["graphify", "sqlite"])),
+  graphify_endpoint: Schema.optional(Schema.String),
+  graphify_max_contexts: Schema.optional(PositiveInt),
+  dream_interval_hours: Schema.optional(PositiveInt),
+  fallback_sqlite_path: Schema.optional(Schema.String),
+})
+
+const PositronicExperimental = Schema.StructWithRest(
+  Schema.Struct({
+    memory: Schema.optional(PositronicMemory),
+  }),
+  [Schema.Record(Schema.String, Schema.Json)],
+)
+
 export const Info = Schema.Struct({
   $schema: Schema.optional(Schema.String).annotate({
     description: "JSON schema reference for configuration validation",
@@ -184,6 +199,9 @@ export const Info = Schema.Struct({
       }),
       policies: Schema.optional(Schema.mutable(Schema.Array(ConfigExperimental.Policy))).annotate({
         description: "Policy statements applied to supported resources, such as provider access",
+      }),
+      positronic: Schema.optional(PositronicExperimental).annotate({
+        description: "Alternative-Positronic experimental feature configuration",
       }),
     }),
   ),

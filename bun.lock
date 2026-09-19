@@ -622,6 +622,7 @@
         "@positronic/goal": "workspace:*",
         "@positronic/journal": "workspace:*",
         "@positronic/mcp-docker": "workspace:*",
+        "@positronic/memory-graphify": "workspace:*",
         "@positronic/policy-hierarchy": "workspace:*",
         "@positronic/projects": "workspace:*",
         "@positronic/schedule": "workspace:*",
@@ -771,6 +772,20 @@
     },
     "packages/positronic-mcp-docker": {
       "name": "@positronic/mcp-docker",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
+    "packages/positronic-memory-graphify": {
+      "name": "@positronic/memory-graphify",
       "version": "0.1.0",
       "dependencies": {
         "@opencode-ai/core": "workspace:*",
@@ -2461,6 +2476,8 @@
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
 
     "@positronic/mcp-docker": ["@positronic/mcp-docker@workspace:packages/positronic-mcp-docker"],
+
+    "@positronic/memory-graphify": ["@positronic/memory-graphify@workspace:packages/positronic-memory-graphify"],
 
     "@positronic/policy-hierarchy": ["@positronic/policy-hierarchy@workspace:packages/positronic-policy-hierarchy"],
 

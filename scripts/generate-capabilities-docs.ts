@@ -57,6 +57,12 @@ const sources = [
     owner: "@positronic/skill-workshop",
     title: "Skills Workshop capabilities",
   },
+  {
+    file: "packages/positronic-memory-graphify/src/service.ts",
+    slug: "memory",
+    owner: "@positronic/memory-graphify",
+    title: "Declarative memory graph capabilities",
+  },
 ] as const
 
 const documents = await Promise.all(
@@ -220,6 +226,7 @@ function adrSlug(adr: string): string {
       "0011": "policy-hierarchy",
       "0004": "mcp-docker-direct",
       "0013": "skill-workshop",
+      "0014": "memory-graphify",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

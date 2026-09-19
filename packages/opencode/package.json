@@ -94,6 +94,7 @@
     "@positronic/global-agent": "workspace:*",
     "@positronic/mcp-docker": "workspace:*",
     "@positronic/skill-workshop": "workspace:*",
+    "@positronic/memory-graphify": "workspace:*",
     "@opencode-ai/plugin": "workspace:*",
     "@opencode-ai/protocol": "workspace:*",
     "@opencode-ai/schema": "workspace:*",
