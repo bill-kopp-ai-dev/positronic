@@ -1,0 +1,260 @@
+import { Schema } from "effect"
+import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
+import { Projects } from "@positronic/projects"
+import { Journal } from "@positronic/journal"
+import { Goal } from "@positronic/goal"
+import { Schedule } from "@positronic/schedule"
+import { Policy } from "@positronic/policy-hierarchy"
+import { GlobalAgent } from "@positronic/global-agent"
+import { InstanceContextMiddleware } from "../middleware/instance-context"
+import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware/workspace-routing"
+import { described } from "./metadata"
+
+export const PositronicPaths = {
+  projects: "/experimental/positronic/projects",
+  project: "/experimental/positronic/projects/:keyOrName",
+  context: "/experimental/positronic/context",
+  journal: "/experimental/positronic/journal/:keyOrName",
+  goal: "/experimental/positronic/goal/:sessionID",
+  schedule: "/experimental/positronic/schedule",
+  policy: "/experimental/positronic/policy/authorize",
+} as const
+
+const ProjectListResponse = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      projectRoot: Schema.String,
+      summary: Schema.optional(
+        Schema.Struct({
+          name: Schema.String,
+          displayName: Schema.String,
+          projectKey: Schema.String,
+          projectRoot: Schema.String,
+          createdAt: Schema.Number,
+          trust: Schema.Literals(["full", "minimal", "default"]),
+          open: Schema.Boolean,
+          description: Schema.optional(Schema.String),
+        }),
+      ),
+      issue: Schema.optional(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "PositronicProjectList" })
+
+const ProjectSummarySchema = Schema.Struct({
+  name: Schema.String,
+  displayName: Schema.String,
+  projectKey: Schema.String,
+  projectRoot: Schema.String,
+  createdAt: Schema.Number,
+  trust: Schema.Literals(["full", "minimal", "default"]),
+  open: Schema.Boolean,
+  description: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicProjectSummary" })
+
+const ContextResponse = Schema.Struct({
+  payload: Schema.String,
+}).annotate({ identifier: "PositronicContext" })
+
+const JournalListResponse = Schema.Struct({
+  header: Schema.Struct({
+    schemaVersion: Schema.Literal(1),
+    projectKey: Schema.String,
+    journalPointer: Schema.String,
+    projectPath: Schema.String,
+    displayName: Schema.String,
+    createdAt: Schema.Number,
+    lastEntryAt: Schema.Number,
+  }),
+  entries: Schema.Array(
+    Schema.Struct({
+      timestamp: Schema.Number,
+      author: Schema.String,
+      body: Schema.String,
+      preview: Schema.String,
+    }),
+  ),
+}).annotate({ identifier: "PositronicJournalList" })
+
+const GoalReadResponse = Schema.Struct({
+  goal: Schema.optional(
+    Schema.Struct({
+      schemaVersion: Schema.Literal(1),
+      id: Schema.String,
+      sessionID: Schema.String,
+      projectKey: Schema.String,
+      projectPath: Schema.String,
+      displayName: Schema.String,
+      objective: Schema.String,
+      status: Schema.Literals(["active", "paused", "blocked", "budget_limited", "complete"]),
+      createdAt: Schema.Number,
+      updatedAt: Schema.Number,
+      progress: Schema.Struct({
+        turns: Schema.Number,
+        tokens: Schema.Number,
+        noProgressTurns: Schema.Number,
+      }),
+      limits: Schema.Struct({
+        maxTurns: Schema.Number,
+        maxDurationSeconds: Schema.Number,
+        maxTokens: Schema.Number,
+        maxNoProgressTurns: Schema.Number,
+        minProgressTokens: Schema.Number,
+      }),
+      reason: Schema.optional(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "PositronicGoalRead" })
+
+const ScheduleSummarySchema = Schema.Struct({
+  schedule: Schema.Struct({
+    id: Schema.String,
+    name: Schema.String,
+    enabled: Schema.Boolean,
+    kind: Schema.Literals(["cron", "interval", "once"]),
+    trigger: Schema.Literals(["wake_session", "run_skill", "notify_only"]),
+    prompt: Schema.String,
+    cron: Schema.optional(Schema.String),
+    intervalMs: Schema.optional(Schema.Number),
+    runAt: Schema.optional(Schema.Number),
+    projectKey: Schema.optional(Schema.String),
+    projectPath: Schema.optional(Schema.String),
+    sessionID: Schema.optional(Schema.String),
+    skill: Schema.optional(Schema.String),
+  }),
+  nextRunAt: Schema.optional(Schema.Number),
+}).annotate({ identifier: "PositronicScheduleSummary" })
+
+const ScheduleListResponse = Schema.Struct({
+  schedules: Schema.Array(ScheduleSummarySchema),
+}).annotate({ identifier: "PositronicScheduleList" })
+
+const PolicyAuthorizeRequest = Schema.Struct({
+  permission: Schema.String,
+  pattern: Schema.String,
+  projectPath: Schema.optional(Schema.String),
+  workspaceID: Schema.optional(Schema.String),
+  sessionID: Schema.optional(Schema.String),
+  callID: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicPolicyAuthorizeRequest" })
+
+const PolicyAuthorizeResponse = Schema.Struct({
+  action: Schema.Literals(["allow", "deny", "ask"]),
+  scope: Schema.Literals(["global", "project", "workspace", "session", "inherited"]),
+  trust: Schema.Literals(["full", "minimal", "default"]),
+  matched: Schema.optional(
+    Schema.Struct({
+      permission: Schema.String,
+      pattern: Schema.String,
+      action: Schema.Literals(["allow", "deny", "ask", "inherit"]),
+    }),
+  ),
+}).annotate({ identifier: "PositronicPolicyDecision" })
+
+const ProjectKeyOrNamePath = Schema.Struct({
+  keyOrName: Schema.String,
+})
+
+const SessionIDPath = Schema.Struct({
+  sessionID: Schema.String,
+})
+
+export const PositronicApi = HttpApi.make("positronic")
+  .add(
+    HttpApiGroup.make("positronic")
+      .add(
+        HttpApiEndpoint.get("listProjects", PositronicPaths.projects, {
+          success: described(ProjectListResponse, "Discovered Positronic projects"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.projects.list",
+            summary: "List Positronic projects",
+            description: "Enumerate every project capsule under $POSITRONIC_PROJECTS/Projects.",
+          }),
+        ),
+        HttpApiEndpoint.get("infoProject", PositronicPaths.project, {
+          params: ProjectKeyOrNamePath,
+          success: described(ProjectSummarySchema, "Positronic project summary"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.projects.info",
+            summary: "Show Positronic project",
+            description: "Resolve a project by name, key, or absolute path and return its summary.",
+          }),
+        ),
+        HttpApiEndpoint.get("globalContext", PositronicPaths.context, {
+          success: described(ContextResponse, "Positronic global agent context"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.context.get",
+            summary: "Get global agent context",
+            description:
+              "Rebuild the global agent context payload (SOUL/USER identity, project metadata, active project capsule).",
+          }),
+        ),
+        HttpApiEndpoint.get("journalEntries", PositronicPaths.journal, {
+          params: ProjectKeyOrNamePath,
+          success: described(JournalListResponse, "Positronic journal entries"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.journal.list",
+            summary: "List journal entries",
+            description: "Return the project's journal header and lightweight entry summaries.",
+          }),
+        ),
+        HttpApiEndpoint.get("goalStatus", PositronicPaths.goal, {
+          params: SessionIDPath,
+          success: described(GoalReadResponse, "Positronic session goal"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.read",
+            summary: "Read a session goal",
+            description: "Return the active or terminal goal for a session, or `{ goal: undefined }` when missing.",
+          }),
+        ),
+        HttpApiEndpoint.get("listSchedules", PositronicPaths.schedule, {
+          success: described(ScheduleListResponse, "Positronic schedules"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.schedule.list",
+            summary: "List Positronic schedules",
+            description: "Return every durable schedule definition with its next eligible run.",
+          }),
+        ),
+        HttpApiEndpoint.post("authorize", PositronicPaths.policy, {
+          payload: PolicyAuthorizeRequest,
+          success: described(PolicyAuthorizeResponse, "Positronic policy decision"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.policy.authorize",
+            summary: "Authorize a permission request",
+            description:
+              "Run the policy hierarchy (global → project → workspace → session) for a permission/pattern pair and append a metadata-only audit record.",
+          }),
+        ),
+      )
+      .annotateMerge(
+        OpenApi.annotations({
+          title: "positronic",
+          description: "alternative-positronic HTTP surface for projects, journal, goal, schedule, and policy.",
+        }),
+      )
+      .middleware(InstanceContextMiddleware)
+      .middleware(WorkspaceRoutingMiddleware),
+  )
+  .annotateMerge(
+    OpenApi.annotations({
+      title: "opencode positronic HttpApi",
+      version: "0.0.1",
+      description: "alternative-positronic V2 HTTP surface for F1 capabilities.",
+    }),
+  )
+
+export const Positronic = { PositronicPaths } as const

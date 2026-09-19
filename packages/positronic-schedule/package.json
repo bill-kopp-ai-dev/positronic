@@ -16,6 +16,7 @@
   },
   "dependencies": {
     "@opencode-ai/core": "workspace:*",
+    "@positronic/policy-hierarchy": "workspace:*",
     "@positronic/projects": "workspace:*",
     "effect": "catalog:"
   },

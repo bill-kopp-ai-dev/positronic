@@ -1,0 +1,190 @@
+import { Effect } from "effect"
+import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
+import { Projects } from "@positronic/projects"
+import { Journal } from "@positronic/journal"
+import { Goal } from "@positronic/goal"
+import { Schedule } from "@positronic/schedule"
+import { Policy } from "@positronic/policy-hierarchy"
+import { GlobalAgent } from "@positronic/global-agent"
+import { InstanceHttpApi } from "../api"
+
+const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
+  void cause
+  return new HttpApiError.InternalServerError({})
+}
+
+export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positronic", (handlers) =>
+  Effect.gen(function* () {
+    const projects = yield* Projects.Service
+    const journal = yield* Journal.Service
+    const goal = yield* Goal.Service
+    const schedule = yield* Schedule.Service
+    const policy = yield* Policy.Service
+    const globalAgent = yield* GlobalAgent.Service
+
+    const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
+      const items = yield* projects.list().pipe(Effect.mapError(asInternal))
+      return { items }
+    })
+
+    const infoProject = Effect.fn("PositronicHttpApi.infoProject")(function* (ctx: {
+      params: { keyOrName: string }
+    }) {
+      const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
+      const summary: {
+        name: string
+        displayName: string
+        projectKey: string
+        projectRoot: string
+        createdAt: number
+        trust: "full" | "minimal" | "default"
+        open: boolean
+        description?: string
+      } = {
+        name: result.name,
+        displayName: result.displayName,
+        projectKey: result.projectKey,
+        projectRoot: result.projectRoot,
+        createdAt: result.createdAt,
+        trust: result.trust,
+        open: result.open,
+        ...(result.description !== undefined ? { description: result.description } : {}),
+      }
+      return summary
+    })
+
+    const globalContext = Effect.fn("PositronicHttpApi.globalContext")(function* () {
+      const payload = yield* globalAgent.context().pipe(Effect.mapError(asInternal))
+      return { payload }
+    })
+
+    const journalEntries = Effect.fn("PositronicHttpApi.journalEntries")(function* (ctx: {
+      params: { keyOrName: string }
+    }) {
+      const [header, entries] = yield* Effect.all(
+        [journal.header(ctx.params.keyOrName), journal.list(ctx.params.keyOrName)],
+        { concurrency: "unbounded" },
+      ).pipe(Effect.mapError(asInternal))
+      return {
+        header: {
+          schemaVersion: 1 as const,
+          projectKey: header.projectKey,
+          journalPointer: header.journalPointer,
+          projectPath: header.projectPath,
+          displayName: header.displayName,
+          createdAt: header.createdAt,
+          lastEntryAt: header.lastEntryAt,
+        },
+        entries: entries.map((entry) => ({
+          timestamp: entry.timestamp,
+          author: entry.author,
+          body: "",
+          preview: entry.preview,
+        })),
+      }
+    })
+
+    const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: {
+      params: { sessionID: string }
+    }) {
+      const current = yield* goal.read(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
+      if (!current) return { goal: undefined }
+      const limits = current.limits
+      const progress = current.progress
+      return {
+        goal: {
+          schemaVersion: 1 as const,
+          id: current.id,
+          sessionID: current.sessionID,
+          projectKey: current.projectKey,
+          projectPath: current.projectPath,
+          displayName: current.displayName,
+          objective: current.objective,
+          status: current.status,
+          createdAt: current.createdAt,
+          updatedAt: current.updatedAt,
+          progress: {
+            turns: progress.turns,
+            tokens: progress.tokens,
+            noProgressTurns: progress.noProgressTurns,
+          },
+          limits: {
+            maxTurns: limits.maxTurns,
+            maxDurationSeconds: limits.maxDurationSeconds,
+            maxTokens: limits.maxTokens,
+            maxNoProgressTurns: limits.maxNoProgressTurns,
+            minProgressTokens: limits.minProgressTokens,
+          },
+          ...(current.reason !== undefined ? { reason: current.reason } : {}),
+        },
+      }
+    })
+
+    const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
+      const all = yield* schedule.list().pipe(Effect.mapError(asInternal))
+      return {
+        schedules: all.map((item) => ({
+          schedule: {
+            id: item.schedule.id,
+            name: item.schedule.name,
+            enabled: item.schedule.enabled,
+            kind: item.schedule.kind,
+            trigger: item.schedule.trigger,
+            prompt: item.schedule.prompt,
+            ...(item.schedule.cron !== undefined ? { cron: item.schedule.cron } : {}),
+            ...(item.schedule.intervalMs !== undefined ? { intervalMs: item.schedule.intervalMs } : {}),
+            ...(item.schedule.runAt !== undefined ? { runAt: item.schedule.runAt } : {}),
+            ...(item.schedule.projectKey !== undefined ? { projectKey: item.schedule.projectKey } : {}),
+            ...(item.schedule.projectPath !== undefined ? { projectPath: item.schedule.projectPath } : {}),
+            ...(item.schedule.sessionID !== undefined ? { sessionID: item.schedule.sessionID } : {}),
+            ...(item.schedule.skill !== undefined ? { skill: item.schedule.skill } : {}),
+          },
+          ...(item.nextRunAt !== undefined ? { nextRunAt: item.nextRunAt } : {}),
+        })),
+      }
+    })
+
+    const authorize = Effect.fn("PositronicHttpApi.authorize")(function* (ctx: {
+      payload: {
+        permission: string
+        pattern: string
+        projectPath?: string
+        workspaceID?: string
+        sessionID?: string
+        callID?: string
+      }
+    }) {
+      const decision = yield* policy
+        .authorize({
+          permission: ctx.payload.permission,
+          pattern: ctx.payload.pattern,
+          ...(ctx.payload.projectPath !== undefined ? { projectPath: ctx.payload.projectPath } : {}),
+          ...(ctx.payload.workspaceID !== undefined ? { workspaceID: ctx.payload.workspaceID } : {}),
+          ...(ctx.payload.sessionID !== undefined ? { sessionID: ctx.payload.sessionID } : {}),
+          ...(ctx.payload.callID !== undefined ? { callID: ctx.payload.callID } : {}),
+        })
+        .pipe(Effect.mapError(asInternal))
+      const response: {
+        action: "allow" | "deny" | "ask"
+        scope: "global" | "project" | "workspace" | "session" | "inherited"
+        trust: "full" | "minimal" | "default"
+        matched?: { permission: string; pattern: string; action: "allow" | "deny" | "ask" | "inherit" }
+      } = {
+        action: decision.action,
+        scope: decision.scope,
+        trust: decision.trust,
+        ...(decision.matched !== undefined ? { matched: decision.matched } : {}),
+      }
+      return response
+    })
+
+    return handlers
+      .handle("listProjects", listProjects)
+      .handle("infoProject", infoProject)
+      .handle("globalContext", globalContext)
+      .handle("journalEntries", journalEntries)
+      .handle("goalStatus", goalStatus)
+      .handle("listSchedules", listSchedules)
+      .handle("authorize", authorize)
+  }),
+)

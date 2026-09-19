@@ -4,6 +4,7 @@ import { lstat, realpath } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
 import * as Paths from "./paths"
+import * as State from "./state"
 
 export const ProjectSummary = Schema.Struct({
   name: Schema.String,
@@ -99,6 +100,7 @@ export interface Interface {
   readonly close: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
   readonly isOpen: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
   readonly opened: () => Effect.Effect<readonly ProjectSummary[]>
+  readonly restore: () => Effect.Effect<readonly ProjectSummary[], never, Requirements>
   readonly resolveKey: (projectKeyOrName: string) => Effect.Effect<string, RegistryErrorOrFs, Requirements>
 }
 
@@ -125,6 +127,20 @@ export class RegistryImpl implements Interface {
 
   constructor(paths: Paths.PositronicPaths) {
     this.paths = paths
+  }
+
+  private persistActiveProject(active: string | undefined): Effect.Effect<void, never, Requirements> {
+    return State.writeActiveState({
+      home: this.paths.home,
+      state: { schemaVersion: State.STATE_SCHEMA_VERSION, ...(active ? { activeProjectPath: active } : {}) },
+    }).pipe(Effect.ignore)
+  }
+
+  private loadPersistedActive(): Effect.Effect<string | undefined, never, Requirements> {
+    return State.readActiveState(this.paths.home).pipe(
+      Effect.map((state) => state.activeProjectPath),
+      Effect.catch(() => Effect.succeed(undefined)),
+    )
   }
 
   list(): Effect.Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements> {
@@ -206,6 +222,7 @@ export class RegistryImpl implements Interface {
       const open: ProjectSummary = { ...summary, open: true }
       self.openedProjects.clear()
       self.openedProjects.set(resolved, open)
+      yield* self.persistActiveProject(resolved)
       return open
     })
   }
@@ -214,7 +231,39 @@ export class RegistryImpl implements Interface {
     const self = this
     return Effect.gen(function* () {
       const resolved = yield* self.resolveKey(projectKeyOrName)
-      return self.openedProjects.delete(resolved)
+      const removed = self.openedProjects.delete(resolved)
+      if (removed) yield* self.persistActiveProject(undefined)
+      return removed
+    })
+  }
+
+  restore(): Effect.Effect<readonly ProjectSummary[], never, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const persisted = yield* self.loadPersistedActive()
+      if (!persisted) return yield* self.opened()
+      const projectsRoot = Paths.projectsRoot(self.paths)
+      if (!Paths.isDirectChild(projectsRoot, persisted)) {
+        yield* self.persistActiveProject(undefined)
+        return []
+      }
+      const fs = yield* FSUtil.Service
+      const exists = yield* fs.existsSafe(persisted)
+      if (!exists) {
+        yield* self.persistActiveProject(undefined)
+        return []
+      }
+      const restored = yield* self.summaryFor(persisted).pipe(
+        Effect.map((summary) => ({ ...summary, open: true })),
+        Effect.catch(() => Effect.succeed(undefined)),
+      )
+      if (!restored) {
+        yield* self.persistActiveProject(undefined)
+        return []
+      }
+      self.openedProjects.clear()
+      self.openedProjects.set(persisted, restored)
+      return [restored]
     })
   }
 

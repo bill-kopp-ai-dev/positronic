@@ -124,8 +124,8 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Schedule") {}
 
-export const make = (paths: Paths.PositronicPaths): Interface => {
-  const store = new ScheduleStore({ home: paths.home })
+export const make = (paths: Paths.PositronicPaths, options?: { now?: () => number }): Interface => {
+  const store = new ScheduleStore({ home: paths.home, ...(options?.now ? { now: options.now } : {}) })
   return {
     create: store.create.bind(store),
     get: store.get.bind(store),
@@ -153,3 +153,5 @@ export const node = makeGlobalNode({
 export * from "./paths"
 export * from "./schema"
 export * from "./store"
+export * from "./dispatcher"
+export * from "./policy-decision"

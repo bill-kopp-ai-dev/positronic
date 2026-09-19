@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { mkdir, mkdtemp, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -155,6 +155,80 @@ describe("registry", () => {
     await run(registry.create({ name: "alpha" }))
     const exit = await run(registry.create({ name: "alpha" }).pipe(Effect.exit))
     expect(exit._tag).toBe("Failure")
+  })
+
+  test("open() persists the active project and restore() reloads it", async () => {
+    const { paths, home } = await setup()
+    try {
+      const writer = new RegistryImpl(paths)
+      await run(writer.create({ name: "alpha" }))
+      await run(writer.open("alpha"))
+
+      const onDisk = await readFile(join(home, "state.json"), "utf8")
+      const persisted = JSON.parse(onDisk)
+      expect(persisted).toMatchObject({
+        schemaVersion: 1,
+        activeProjectPath: join(paths.projects, "Projects", "alpha"),
+      })
+
+      const reader = new RegistryImpl(paths)
+      const restored = await run(reader.restore())
+      expect(restored).toHaveLength(1)
+      expect(restored[0]?.open).toBe(true)
+      expect(restored[0]?.name).toBe("alpha")
+
+      const info = await run(reader.info("alpha"))
+      expect(info.open).toBe(true)
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  test("close() clears the persisted active project", async () => {
+    const { paths, home } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      await run(registry.open("alpha"))
+      await run(registry.close("alpha"))
+
+      const reader = new RegistryImpl(paths)
+      const restored = await run(reader.restore())
+      expect(restored).toEqual([])
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  test("restore() drops the persisted path when the project is outside Projects", async () => {
+    const { paths, home } = await setup()
+    try {
+      await writeFile(join(home, "state.json"), JSON.stringify({ schemaVersion: 1, activeProjectPath: "/etc/passwd" }))
+      const reader = new RegistryImpl(paths)
+      const restored = await run(reader.restore())
+      expect(restored).toEqual([])
+      const persisted = JSON.parse(await readFile(join(home, "state.json"), "utf8"))
+      expect(persisted.activeProjectPath).toBeUndefined()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
+  test("restore() drops the persisted path when the project directory is gone", async () => {
+    const { paths, home } = await setup()
+    try {
+      await writeFile(
+        join(home, "state.json"),
+        JSON.stringify({ schemaVersion: 1, activeProjectPath: join(paths.projects, "Projects", "ghost") }),
+      )
+      const reader = new RegistryImpl(paths)
+      const restored = await run(reader.restore())
+      expect(restored).toEqual([])
+      const persisted = JSON.parse(await readFile(join(home, "state.json"), "utf8"))
+      expect(persisted.activeProjectPath).toBeUndefined()
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
   })
 
   test("cleanup", async () => {

@@ -18,6 +18,7 @@ const stubProjects: Projects.Registry.Interface = {
   close: () => Effect.succeed(false),
   isOpen: () => Effect.succeed(false),
   opened: () => Effect.succeed([]),
+  restore: () => Effect.succeed([]),
   resolveKey: () => Effect.die(new Error("not used")),
 }
 

@@ -1,5 +1,7 @@
 export * as Cron from "./cron"
+export * as Dispatcher from "./dispatcher"
 export * as Paths from "./paths"
+export * as Policy from "./policy-decision"
 export * as Schema from "./schema"
 export * as Store from "./store"
 export * from "./service"

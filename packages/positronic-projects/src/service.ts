@@ -18,5 +18,6 @@ export const node = makeGlobalNode({
 export * from "./paths"
 export * from "./capsule"
 export * from "./registry"
+export * from "./state"
 
 export * as Projects from "."

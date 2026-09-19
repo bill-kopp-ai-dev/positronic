@@ -41,6 +41,12 @@ import { SessionSummary } from "@/session/summary"
 import { Todo } from "@/session/todo"
 import { SessionShare } from "@/share/session"
 import { ShareNext } from "@/share/share-next"
+import { Projects } from "@positronic/projects"
+import { Journal } from "@positronic/journal"
+import { Goal } from "@positronic/goal"
+import { Schedule } from "@positronic/schedule"
+import { Policy } from "@positronic/policy-hierarchy"
+import { GlobalAgent } from "@positronic/global-agent"
 import { Skill } from "@/skill"
 import { Discovery } from "@/skill/discovery"
 import { Snapshot } from "@/snapshot"
@@ -91,6 +97,7 @@ import { globalHandlers } from "./handlers/global"
 import { instanceHandlers } from "./handlers/instance"
 import { mcpHandlers } from "./handlers/mcp"
 import { permissionHandlers } from "./handlers/permission"
+import { positronicHandlers } from "./handlers/positronic"
 import { projectHandlers } from "./handlers/project"
 import { projectCopyHandlers } from "./handlers/project-copy"
 import { providerHandlers } from "./handlers/provider"
@@ -158,6 +165,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
     fileHandlers,
     instanceHandlers,
     mcpHandlers,
+    positronicHandlers,
     projectHandlers,
     projectCopyHandlers,
     ptyHandlers,
@@ -266,6 +274,12 @@ const app = LayerNode.group([
   ProjectV2.node,
   ProjectCopy.node,
   PtyTicket.node,
+  Projects.node,
+  Journal.node,
+  Goal.node,
+  Schedule.node,
+  Policy.node,
+  GlobalAgent.node,
 ])
 
 export function createRoutes(

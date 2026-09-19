@@ -72,6 +72,7 @@ export const PositronicProjectsListCommand = effectCmd({
     const items = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
+        yield* svc.restore()
         return yield* svc.list()
       }),
     )
@@ -113,6 +114,7 @@ export const PositronicProjectsInfoCommand = effectCmd({
     const summary = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
+        yield* svc.restore()
         return yield* svc.info(args.name)
       }),
     )
@@ -159,6 +161,7 @@ export const PositronicProjectsCloseCommand = effectCmd({
     const removed = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
+        yield* svc.restore()
         return yield* svc.close(args.name)
       }),
     )

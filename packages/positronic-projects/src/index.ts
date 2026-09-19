@@ -1,5 +1,6 @@
 export * as Capsule from "./capsule"
 export * as Paths from "./paths"
 export * as Registry from "./registry"
+export * as State from "./state"
 export * from "./service"
 export * as Projects from "."

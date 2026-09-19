@@ -799,6 +799,7 @@
       "version": "0.1.0",
       "dependencies": {
         "@opencode-ai/core": "workspace:*",
+        "@positronic/policy-hierarchy": "workspace:*",
         "@positronic/projects": "workspace:*",
         "effect": "catalog:",
       },
