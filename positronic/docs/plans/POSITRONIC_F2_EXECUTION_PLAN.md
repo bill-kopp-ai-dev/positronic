@@ -113,6 +113,11 @@ atual e alterna os scopes global/projeto/sessao.
 
 ### F2.6 — Global Agent completo (`@positronic/global-agent`)
 
+**Estado:** concluida. `opencode serve` permanece a autoridade unica para TUI,
+Web e clientes remotos; SOUL e relido a cada turno, edicoes autenticadas geram
+snapshot versionado e o acesso remoto usa bearer tokens com hash persistido,
+rate limit por token e auditoria metadata-only.
+
 Complementa o skeleton de F1.6 com:
 - **Daemon TUI/Web/Mobile unificado**:
   - TUI cliente conecta via WebSocket ao `opencode serve`
