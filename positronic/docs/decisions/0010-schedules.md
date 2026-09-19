@@ -1,0 +1,104 @@
+# ADR 0010 — Schedules (`@positronic/schedule`)
+
+- **Status:** Accepted (F1)
+- **Date:** 2026-09-18
+- **Phase:** F1.4
+- **Deciders:** operador + agente
+- **Companions:** ADR 0003 (server mode), ADR 0005 (project organization), ADR 0006 (permissive default), ADR 0009 (goals)
+
+## Context
+
+O agente precisa de automações duráveis legíveis pelo operador: prompts em
+horários cron, por intervalo e one-shot. F1.4 exige arquivos Markdown em
+`$POSITRONIC_HOME/schedules/`, banco SQLite para metadados/histórico e três
+tipos de trigger: `wake_session`, `run_skill` e `notify_only`.
+
+O desenho foi informado conceitualmente pelo projeto MIT
+[`jdormit/opencode-tasks`](https://github.com/jdormit/opencode-tasks): Markdown
+com frontmatter como fonte humana de verdade e `bun:sqlite` para o estado de
+execução. Nenhum código é copiado. Não adotamos seu daemon standalone, pois
+isso conflita com ADR 0003.
+
+## Decision
+
+### Package and storage
+
+`@positronic/schedule` vive em
+`source/opencode/packages/positronic-schedule/`.
+
+```text
+$POSITRONIC_HOME/schedules/
+├── <schedule-name>.md        # definição canônica, editável pelo operador
+└── schedules.sqlite           # índice, próximo run e run history
+```
+
+O nome é um slug minúsculo de até 63 caracteres. O arquivo usa frontmatter
+YAML emitido de forma determinística (valores JSON válidos), seguido do prompt:
+
+```markdown
+---
+schema_version: 1
+id: "<uuid>"
+name: "deploy-poll"
+enabled: true
+kind: "interval"
+trigger: "wake_session"
+interval_ms: 300000
+session_id: "ses_123"
+created_at: 1760000000000
+updated_at: 1760000000000
+---
+Check the deployment status.
+```
+
+Leituras fazem ressincronização do Markdown para SQLite. O banco contém a
+definição fingerprint, `next_run_at`, `last_run_at` e `schedule_runs`; não é a
+fonte de verdade da configuração. Deletar uma definição remove seu índice, mas
+preserva o histórico de runs para auditoria futura.
+
+### Timing and lifecycle
+
+- `cron` aceita cinco campos locais: minuto, hora, dia do mês, mês e dia da
+  semana. Suporta `*`, listas, ranges e steps; precisão é de um minuto.
+- `interval` exige no mínimo 60 segundos.
+- `once` roda no máximo uma vez, no timestamp Unix `run_at` em milissegundos.
+- `enabled: false` pausa a definição sem remover arquivo nem histórico.
+
+`due()` apenas descobre definições vencidas. `claimDue()` abre uma entrada de
+histórico `running` e avança a próxima ocorrência transacionalmente; chamadas
+concorrentes não podem obter o mesmo run. `completeRun()` registra
+`succeeded`, `failed` ou `skipped`.
+
+### Trigger dispatch
+
+F1.4 **não** cria daemon nem subprocesso `opencode run`. O serviço modela e
+persiste o trigger, mas a execução é responsabilidade do dispatcher de
+`opencode serve`. Este deverá chamar `due`/`claimDue`, resolver a capability e
+aplicar a policy normal antes de acordar sessão, rodar skill ou notificar.
+Assim não existe um caminho de execução que contorne F1.5 policy/audit, e não
+há um segundo daemon em desacordo com ADR 0003.
+
+### Interfaces
+
+- Service: `Schedule.Service` expõe `create`, `get`, `list`, `pause`,
+  `resume`, `delete`, `due`, `claimDue`, `completeRun` e `history`.
+- CLI: `opencode schedule add`, `list`, `pause`, `resume`, `delete`, `history`.
+- Slash: `/schedule-add`, `/schedule-list`, `/schedule-pause`.
+- Capabilities: `experimental.positronic.schedule.*`; criação e mutação são
+  operator-only. O enforcement centralizado será conectado em F1.5.
+
+## Consequences
+
+- O operador consegue inspecionar e editar automações sem depender de uma UI.
+- O histórico e o claim atômico permitem que um dispatcher futuro seja idempotente.
+- Schedules não executam até o dispatcher policy-aware ser integrado; isso é
+  intencional e evita executar permissões fora da cadeia normal.
+
+## Alternatives Considered
+
+- Daemon próprio ou systemd user unit agora: rejeitado pelo ADR 0003 e adiado
+   para a integração do `opencode serve` em F1.8.
+- SQLite como única fonte de definição: rejeitado, pois perde a revisão humana
+  e a portabilidade de Markdown.
+- Dependência de um parser YAML/cron externo: rejeitada para manter F1 pequena;
+  o parser cobre o subconjunto documentado e valida estritamente.

@@ -1,0 +1,192 @@
+# alternative-positronic — Agent Instructions
+
+## Project identity
+
+`alternative-positronic` é um **fork do OpenCode (`anomalyco/opencode`)** que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
+
+A tese central:
+
+> Linux é o OS técnico. alternative-positronic é o ambiente operacional
+> cognitivo do agente. O agente é a interface primária, persistindo entre
+> múltiplos projetos, com journal, memory, goals, cron, MCPs Docker-izados
+> e modo permissivo por padrão.
+
+## Decisões vigentes (leia antes de implementar)
+
+| # | Decisão | Implicação prática |
+|---|---|---|
+| [ADR 0001](./docs/decisions/0001-fork-strategy.md) | Cherry-pick modular + rebase opcional | Não criar cadência fixa de sync; usar `positronic/scripts/positronic-sync-upstream.sh` sob demanda |
+| [ADR 0002](./docs/decisions/0002-graphify-from-start.md) | Graphify desde F0 | `@positronic/memory-graphify` referencia `Graphify-Labs/graphify`; SQLite + FTS5 só como fallback |
+| [ADR 0003](./docs/decisions/0003-server-mode.md) | `opencode serve` extendido, sem daemon próprio | Adicionar rotas em `packages/server/`; não criar `positronicd` |
+| [ADR 0004](./docs/decisions/0004-mcp-docker-direct.md) | MCP Docker via broker próprio, sem Gateway | `@positronic/mcp-docker` com `Container Broker`; manifest JSON próprio |
+| [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite do OpenCode; journal em `$POSITRONIC_HOME/journals/<key>/` |
+| [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
+
+## Status atual
+
+- **Fase:** F1 em andamento
+- **Entregue:** F1.1--F1.7 — seis packages, CLIs, ADRs e documentação de capabilities
+- **Próxima etapa:** F1.8 — integrar policy, global-agent e goal ao runtime V2 de `opencode serve`; só então iniciar F2
+
+## Workflow do agente
+
+### Antes de implementar features grandes
+
+1. Identifique em qual fase a feature vive (F1, F2, F3)
+2. Revise os ADRs vigentes para ver se conflita
+3. Se houver conflito, escreva/atualize um ADR antes de implementar
+4. Busque forks/plugins maduros em [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md)
+5. Importe código maduro quando viável (com atribuição)
+6. Planeje verificação (tests + manual smoke)
+
+### Estilo de código
+
+**Reusa convenções OpenCode upstream** (`AGENTS.md` em `source/opencode/`):
+
+- TypeScript strict
+- Effect-based services
+- Bun runtime
+- Drizzle ORM + SQLite
+- Solid + OpenTUI para UI
+- Zero `try/catch` (use `Effect.try` / `Effect.catch`)
+- Sem aliases em imports
+- Sem `any`
+- Namespace exports (`export * as Foo from "./foo"`)
+
+**Convenções nossas** (diferenças do upstream):
+
+- Packages em `source/opencode/packages/positronic-*/` (não `packages/opencode-*/`)
+- Naming: `@positronic/<feature>` para todos
+- Toda capability nova: prefix `experimental.positronic.<namespace>.*`
+- Toda permission nova: registrada em `Permission.V1.Rule`
+- Commit: conventional commits com scope `positronic-<pkg>` quando relevante
+
+### Testes
+
+- Não rodar tests da raiz (rule do upstream)
+- Rodar tests por package: `bun test packages/positronic-goals/test/`
+- Integration tests em `tests/integration/`
+- Architecture check: `bun run check:arch` antes de commit (quando implementado em F1)
+
+### Reuso antes da implementação
+
+Para cada feature, nesta ordem:
+
+1. Existe no OpenCode upstream? → reusa via `@opencode-ai/*`
+2. Existe em fork/plugin maduro? → ver [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md); embed com atribuição
+3. Existe em positronic-dev? → ver [`docs/reference/positronic-dev-notes.md`](./docs/reference/positronic-dev-notes.md); adaptar conceito (não código)
+4. Não existe em nenhum lugar? → implementar, mas com ADR assinado
+
+### Sync com upstream
+
+- **Manual, sob demanda.** Sem cron job.
+- Quando: bugfix crítico no upstream, feature interessante, antes de release
+- Comando: `./positronic/scripts/positronic-sync-upstream.sh`
+- Conflitos: resolvidos em branch `positronic/sync/<date>`, merge via PR
+
+## Estrutura do repositório
+
+```
+alternative-positronic/
+├── .github/workflows/               # CI sanity (root)
+├── LICENSE                          # MIT
+├── package.json                     # workspaces apontam para source/opencode/packages/*
+├── source/opencode/                 # fork tracking (anomalyco/opencode) — git isolado
+│   ├── AGENTS.md                    # convenções upstream
+│   ├── packages/positronic-*        # seis packages F1 + upstream
+│   ├── packages/opencode/           # CLI + servidor V2
+│   └── ...
+└── positronic/                      # voz Positronic (este repo)
+    ├── AGENTS.md                    # este arquivo
+    ├── README.md
+    ├── opencode.example.jsonc       # template de config permissivo
+    ├── docs/
+    │   ├── ARCHITECTURE.md          # topologia (v0.2)
+    │   ├── decisions/               # ADRs 0001–0012
+    │   ├── plans/                   # planos F0–F3
+    │   ├── capabilities/            # contratos de capability F1
+    │   ├── reference/               # positronic-dev-notes
+    │   └── research/                # OPENCODE_FORKS_RESEARCH
+    └── scripts/                     # positronic-setup-fork.sh, -sync-upstream.sh, etc.
+```
+
+## Variáveis de ambiente
+
+| Nome | Default | Função |
+|---|---|---|
+| `POSITRONIC_HOME` | `$HOME/.positronic` | raiz do estado global |
+| `POSITRONIC_PROJECTS` | `$HOME/Projects` | raiz dos projetos (parent folder `Projects/`) |
+| `POSITRONIC_OPENCODE_PORT` | `4096` | porta do `opencode serve` |
+| `GRAPHIFY_MAX_CONTEXTS` | `16` | contextos simultâneos no Graphify |
+| `GRAPHIFY_ENDPOINT` | `http://localhost:8742` | endpoint do Graphify |
+| `OPENCODE_PROJECT` | n/a | projeto ativo na sessão |
+| `EXPERIMENTAL_POSITRONIC` | `true` | força ativação sem checar flag no config |
+
+## Comandos úteis
+
+```bash
+# Setup inicial (uma vez)
+./positronic/scripts/positronic-setup-fork.sh
+
+# Sync upstream (sob demanda)
+./positronic/scripts/positronic-sync-upstream.sh
+
+# Cherry-pick de commit específico do upstream
+./positronic/scripts/positronic-cherry-pick.sh <commit-sha>
+
+# Diff stats vs upstream
+./positronic/scripts/positronic-check-fork.sh
+
+# Validar fork idêntico
+cd source/opencode && bun install && bun run check
+```
+
+## Publicando em um fork remoto (mais tarde)
+
+Por enquanto desenvolvimento é local-only (`upstream` aponta para `anomalyco/opencode`; sem `origin`). Quando quiser publicar:
+
+```bash
+# 1. Fork no GitHub (privado ou público, à sua escolha)
+
+# 2. Adicionar origin
+cd source/opencode
+git remote add origin https://github.com/<seu-user>/alternative-positronic.git
+
+# 3. Push das branches
+git push -u origin positronic/dev positronic/main
+
+# 4. CI sanity já está pronto (.github/workflows/check.yml)
+#    dispara automaticamente em cada push
+```
+
+**Quando considerar publicar:**
+- F1 funcional (Packages `@positronic/*` básicos rodando)
+- Quando quiser CI em GitHub Actions
+- Quando quiser compartilhar com colaboradores
+- Quando quiser abrir PR para upstream (raro — nossas features são opinionated)
+
+## Quando NÃO criar ADR
+
+- Adicionar uma capability trivial (sempre que possível, reusa namespace existente)
+- Corrigir typo em código
+- Atualizar versão de dep (sem mudança semântica)
+- Adicionar test case
+
+## Quando criar/atualizar ADR
+
+- Adicionar namespace de capability novo (`docker.*`, `git.*`, etc.)
+- Mudar schema de storage
+- Mudar política default
+- Introduzir dep externa significativa
+- Divergir de uma decisão anterior (Superseded)
+
+## Limites de Fase (não implementar antes)
+
+| Fase | Features permitidas |
+|---|---|
+| F0 | Setup, ADRs, scripts sync, docs fundacionais, **zero código de runtime** ✅ entregue |
+| F1 | `@positronic/projects`, `@positronic/journal`, `@positronic/goal`, `@positronic/schedule`, `@positronic/policy-hierarchy`, `@positronic/global-agent` (skeleton) |
+| F2 | `@positronic/mcp-docker`, `@positronic/skill-workshop`, `@positronic/memory-graphify`, `@positronic/memory-explorer` |
+| F3 | Installer, systemd --user, release pipeline, skills/MCP marketplace, remote clients, documentation site |
+
+Não antecipe features de fase posterior sem alinhamento explícito.

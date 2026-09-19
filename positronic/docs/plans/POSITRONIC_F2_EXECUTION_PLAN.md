@@ -1,0 +1,125 @@
+# Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
+
+- **Status:** esboço (pós-F1)
+- **Date:** 2026-09-18
+- **Phase:** F2
+- **Depends:** F1 completa
+
+## Goal
+
+Robustez e features "agent-resident": MCP Docker gerenciado, Skills Workshop, memory declarativa via Graphify, Global Agent completo (daemon unificado), TUI estendido com Memory Explorer.
+
+## Filosofia
+
+- **MCP Docker-first** — toda integração nova roda em container (ADR 0004)
+- **Skills com gate humano** — workshop staging area; nunca auto-promove a registry
+- **Graphify como memória declarativa** — divergimos de positronic-dev (ADR 0002); SQLite + FTS5 apenas como fallback
+- **Dream system é background loop** — consolidação periódica, não intervenção
+- **Multi-interface unificada** — TUI, Web, Mobile compartilham mesmo daemon (F2.6)
+
+## Cherry-pick map
+
+| Pacote novo | Fork/plugin fonte | Fase |
+|---|---|---|
+| `@positronic/mcp-docker` | próprio (Container Broker + manifests JSON, ADR 0004) | F2 |
+| `@positronic/skill-workshop` | próprio (estende `skill` discovery do OpenCode) | F2 |
+| `@positronic/memory-graphify` | embed patterns de [`code3hr/cyxcode`](https://github.com/code3hr/cyxcode) (19⭐ MIT) — `/remember`, `/dream`, recall, drift detection | F2 |
+| `@positronic/memory-explorer` | próprio (TUI route) | F2 |
+| `@positronic/global-agent` (completo) | mesma inspiração de F1.6 + WebSocket bridge + bearer tokens | F2 |
+
+(Continuações de F1: skeleton do global-agent é completado em F2.6.)
+
+## Entregas F2
+
+### F2.1 — MCP Docker (`@positronic/mcp-docker`)
+
+- `ContainerBroker` (Drizzle-style service, único caller de Docker CLI)
+- Manifest registry em `$POSITRONIC_HOME/mcp/registry.json`
+- Per-project activation em `<projectPath>/.positronic/mcp.json`
+- Capabilities: `mcp.*`, `docker.*` (todas operator-only)
+- Tool descriptions filtradas por projeto ativo
+- Capabilities `docker.pull/up/down/logs`
+
+### F2.2 — Skills Workshop (`@positronic/skill-workshop`)
+
+- Estende `Skill.Service` upstream
+- Staging area: `$POSITRONIC_HOME/agents/<id>/workshop/`
+- Capabilities:
+  - `skill.workshop.propose` (agent)
+  - `skill.workshop.list/inspect/approve/reject` (operator-only)
+- Approval workflow: agent → staging → operator → registry
+- Approved skills em `$POSITRONIC_HOME/skills/` ou `<projectPath>/.positronic/skills/`
+
+### F2.3 — Memory Graphify (`@positronic/memory-graphify`)
+
+- Interface `MemoryGraph` (retrieve/upsert/delete/traverse)
+- `GraphifyAdapter` (backend primário)
+- `SqliteAdapter` (fallback)
+- Config: `experimental.positronic.memory.backend = "graphify" | "sqlite"`
+- Multi-context: 1 graph por projeto + 1 global
+- `GRAPHIFY_MAX_CONTEXTS=16` default
+
+### F2.4 — Dream System
+
+- Background loop (a cada N horas)
+- Pipeline: sessions antigas → LLM summary → entity extraction → graph write
+- Detecção de fricção repetida → sinaliza skill workshop
+- Detecção de padrões cross-project → sugere promoção a global
+- Status surface em TUI (`/dream status`)
+
+### F2.5 — Memory Explorer (`@positronic/memory-explorer`)
+
+- TUI route `/memory/<scope>` — Graph view, List view, Timeline
+- Neighbor expansion
+- Search
+- "Ask agent about this node"
+
+### F2.6 — Global Agent completo (`@positronic/global-agent`)
+
+Complementa o skeleton de F1.6 com:
+- **Daemon TUI/Web/Mobile unificado**:
+  - TUI cliente conecta via WebSocket ao `opencode serve`
+  - Web UI herdada do upstream com features positronic expostas
+  - Mobile-friendly (PWA-ready)
+- **Authorization surface**:
+  - `alternative-positronic token create` / `revoke` / `list`
+  - Bearer tokens com rate limiting
+  - Audit log de acessos remotos
+- **SOUL.md runtime**:
+  - Carregado em toda conversa (não só setup)
+  - Watch para hot-reload (mudou SOUL.md → reativa sem restart)
+  - Versionamento básico em `$POSITRONIC_HOME/identity/`
+- Capabilities:
+  - `agent.identity.read` (auto-injected, exibe SOUL)
+  - `agent.identity.edit` (operator-only)
+
+### F2.7 — TUI routes consolidadas
+
+- `/projects` (F1)
+- `/journal` (F1)
+- `/goal` (F1)
+- `/schedule` (F1)
+- `/mcp` (F2.1)
+- `/workshop` (F2.2)
+- `/memory` (F2.5)
+- `/agent` (F2.6)
+- Keybindings finais: Ctrl+Shift+P/J/G/S/M/K/E/A
+
+## Definition of Done (F2)
+
+- [ ] 5 packages novos operacionais: mcp-docker, skill-workshop, memory-graphify, memory-explorer, global-agent (completo)
+- [ ] Container Broker funcionando com pelo menos 2 MCPs reais (github + filesystem)
+- [ ] Skill Workshop com pelo menos 1 skill aprovada end-to-end
+- [ ] Graphify rodando com pelo menos 1 context populado
+- [ ] Dream System detectando pelo menos 1 padrão em projeto demo
+- [ ] TUI Memory Explorer navegável
+- [ ] Global Agent daemon TUI/Web unificado funcional
+- [ ] Audit log captura capabilities `docker.*`, `mcp.*`, `memory.*` (continuação de F1.5)
+- [ ] `bun run check` verde em todos packages
+- [ ] ADRs publicados para cada package/conceito principal (numeração contínua)
+
+## Riscos / Pendências
+
+- **R-Alt-05** — Graphify deployment: single-host vs container. Avaliar em F2.3.
+- **R-Alt-06** — Dream System roda como background process. Validar que não bloqueia shutdown.
+- **R-Alt-07** — WebSocket bridge pode introduzir nova attack surface. Mitigação: bearer tokens + audit.

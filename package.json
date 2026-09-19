@@ -1,0 +1,25 @@
+{
+  "name": "alternative-positronic",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "license": "MIT",
+  "scripts": {
+    "setup": "./positronic/scripts/positronic-setup-fork.sh",
+    "sync": "./positronic/scripts/positronic-sync-upstream.sh",
+    "check:fork": "./positronic/scripts/positronic-check-fork.sh",
+    "check:fork:json": "./positronic/scripts/positronic-check-fork.sh --json",
+    "lint": "echo 'Lint runs inside source/opencode via bun run check'",
+    "typecheck": "echo 'Typecheck runs inside source/opencode via bun run check'",
+    "test": "echo 'Tests run inside source/opencode via bun test'",
+    "check": "echo 'Top-level check delegates to source/opencode'"
+  },
+  "workspaces": [
+    "source/opencode/packages/*",
+    "source/opencode/packages/console/*",
+    "source/opencode/packages/stats/*"
+  ],
+  "engines": {
+    "bun": ">=1.3.0"
+  }
+}

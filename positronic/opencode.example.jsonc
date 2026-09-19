@@ -1,0 +1,84 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  // alternative-positronic — permissive + experimental.positronic feature flags
+  //
+  // This config activates the @positronic/* packages when their runtime
+  // detection sees these flags. Set EXPERIMENTAL_POSITRONIC=true to force
+  // activation even if the flag block is missing.
+
+  "permission": {
+    "edit": "allow",
+    "bash": "allow",
+    "webfetch": "allow",
+    "websearch": "allow",
+    "task": "allow",
+    "external_directory": "ask",
+    "doom_loop": "ask"
+  },
+
+  // Storage reuses OpenCode upstream. We do not override <cwd>/.opencode/.
+  // Positronic additions live under:
+  //   $POSITRONIC_HOME/             global state
+  //   <projectPath>/.positronic/    per-project state
+
+  // experimental.positronic feature block.
+  // Each @positronic/* package reads from this block at startup.
+  "experimental": {
+    "positronic": {
+      "enabled": true,
+
+      // Path overrides (env vars win if set)
+      "home": "${POSITRONIC_HOME:-$HOME/.positronic}",
+      "projects_root": "${POSITRONIC_PROJECTS:-$HOME/Projects}",
+
+      // Agent mode — permissive by default
+      "trust_default": "full",
+
+      // MCP Docker broker configuration
+      "mcp_docker_broker": {
+        "enabled": false,            // F2.1 — not active yet
+        "registry_path": "${POSITRONIC_HOME:-$HOME/.positronic}/mcp/registry.json",
+        "default_network": "bridge",
+        "require_digest_pinning": true
+      },
+
+      // Memory / Graphify configuration
+      "memory": {
+        "backend": "graphify",       // "graphify" | "sqlite" (fallback)
+        "graphify_endpoint": "${GRAPHIFY_ENDPOINT:-http://localhost:8742}",
+        "graphify_max_contexts": 16,
+        "dream_interval_hours": 6,
+        "fallback_sqlite_path": "${POSITRONIC_HOME:-$HOME/.positronic}/memory.sqlite"
+      },
+
+      // Journal configuration
+      "journal": {
+        "root_path": "${POSITRONIC_HOME:-$HOME/.positronic}/journals",
+        "auto_append_on_completion": true
+      },
+
+      // Schedule configuration
+      "schedule": {
+        "root_path": "${POSITRONIC_HOME:-$HOME/.positronic}/schedules",
+        "max_concurrent": 16,
+        "max_attention_failures": 3
+      },
+
+      // Goal configuration
+      "goal": {
+        "default_max_turns": 25,
+        "default_max_duration_seconds": 1800,
+        "default_max_tokens": 200000,
+        "no_progress_threshold": 50,
+        "evidence_required": true
+      }
+    }
+  },
+
+  // Default agent remains OpenCode upstream's "build" agent
+  // (defined natively in source/opencode/packages/opencode/src/agent/agent.ts).
+  // No override here in F0 — keeps upstream's prompt and tool defaults intact.
+  // Future @positronic/* agents (e.g. @positronic/global-agent in F2) will be
+  // registered by their own package init, not by this config file.
+}

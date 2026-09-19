@@ -1,0 +1,174 @@
+# Plano F3 — Installer, Release, Marketplace, Remote Clients
+
+- **Status:** esboço (pós-F2)
+- **Date:** 2026-09-18
+- **Phase:** F3
+- **Depends:** F2 completa
+
+## Goal
+
+Transformar `alternative-positronic` de um fork funcional em um **produto distribuível**: instalável headless em NAS/VPS, com pipeline de release, ecossistema de skills/MCPs, e capacidade de acesso remoto.
+
+## Filosofia
+
+- **Distribuição self-hosted first** — single-binary, single-binary install, sem dependências externas obrigatórias
+- **Boot integration nativo** — `systemd --user` é o caminho recomendado (não Docker)
+- **Provenance verificável** — sigstore/cosign em tudo publicado
+- **Marketplace opt-in** — skills/MCPs de terceiros nunca auto-instalam
+- **Docs user-facing ≠ docs de arquitetura** — separar público de dev
+
+## Cherry-pick map
+
+F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline, etc.
+
+## Cherry-pick map
+
+F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline, etc.
+
+| Componente | Fonte | Status |
+|---|---|---|
+| Install script | OpenCode upstream `install` | reusar |
+| Binary build (Bun compile) | OpenCode upstream `script/build.ts` | reusar |
+| `opencode web` (browser UI) | OpenCode upstream | já existe |
+| `opencode desktop` (Electron) | OpenCode upstream | já existe |
+| `opencode acp` (agent protocol) | OpenCode upstream | já existe |
+| `opencode slack` | OpenCode upstream `packages/slack` | já existe |
+| Marketplace / registry | próprio (ou Graphify-Labs como referência) | F3 |
+| Remote TUI client | próprio (over WebSocket) | F3 |
+| systemd `--user` integration | próprio (relies on `opencode serve`) | F3 |
+
+## Entregas F3
+
+### F3.1 — Installer
+
+- **Install script** reusado do upstream OpenCode, customizado para nosso fork:
+  - `$ curl -fsSL https://alternative-positronic.dev/install | bash`
+  - Detecta arquitetura (linux-x64, linux-arm64, darwin-arm64, etc.)
+  - Resolve PATH (XDG-compliant)
+  - Não inclui GUI (deskitless)
+- **Package managers**: `npm i -g @alternative-positronic/cli`, `brew install`, `paru -S alternative-positronic-bin`
+- **Verificação do ambiente**: detecta se Docker daemon disponível, warns se ausente, sugere instalação
+- **Smoke test pos-install**: roda `alternative-positronic --version` e `--check`
+
+### F3.2 — Boot integration (headless mode)
+
+- **systemd --user service** opcional:
+  - `alternative-positronic start` (foreground ou daemon)
+  - `alternative-positronic stop`, `--status`
+  - Unit file em `$HOME/.config/systemd/user/alternative-positronic.service`
+  - Auto-restart on failure
+  - Boot integration: `systemctl --user enable alternative-positronic`
+- **Logs estruturados**: journald-friendly, correlation IDs, JSON output opcional para syslog
+- **PID + socket authority**: arquivo PID em `$POSITRONIC_HOME/run/`, socket em `/tmp/` ou `$POSITRONIC_HOME/run/`
+
+### F3.3 — Release pipeline
+
+- **Versioning**: SemVer (compat com OpenCode upstream quando possível)
+- **Git tags**: `positronic-vX.Y.Z`
+- **CI release workflow** (`.github/workflows/release.yml`):
+  - Build binários para todas arquiteturas suportadas
+  - Sign com cosign (ou sigstore)
+  - Generate SBOM
+  - Publica em GitHub Releases
+  - Atualiza `install` script para apontar para nova versão
+- **Update channel**:
+  - Stable (latest tag)
+  - Canary (pre-release, opted-in)
+  - Self-update: `alternative-positronic update` consulta registry
+
+### F3.4 — Marketplace / Registry
+
+- **Skills Registry** público:
+  - `~/.config/alternative-positronic/skills/registry.json` lista skills aprovadas
+  - `alternative-positronic skill install <name>` baixa + aprova
+  - Versionamento, provenance, signing
+  - Categorias: coding, research, ops, devops, security, etc.
+- **MCP Catalog** público:
+  - Reusa Docker MCP Catalog se possível
+  - Senão: registry próprio em `$POSITRONIC_HOME/mcp/catalog.json`
+  - `alternative-positronic mcp install <name>` baixa manifest + pull image + ativa
+  - Trust levels: `official`, `community`, `experimental`
+- **Imagens Docker próprias**:
+  - Build multi-arch images para os MCPs "first-class" (github, postgres, redis, s3, etc.)
+  - Push para ghcr.io/alternative-positronic/mcp-<name>
+  - Signed com cosign
+
+### F3.5 — Remote Access
+
+- **WebSocket bridge**: clientes TUI remotos conectam ao `opencode serve` via WS
+  - Auth: bearer token (gerado por `alternative-positronic token create`)
+  - Rate limiting por token
+  - Audit log de acessos remotos
+- **Web UI** já existe no upstream — expor nossas features (`/projects`, `/journal`, `/goal`, etc.) na UI web
+- **Mobile-friendly**: PWA-ready, com janelas separadas por projeto
+- **SSH tunnel mode** (alternativa ao WS para usuários avançados)
+
+### F3.6 — Documentation site
+
+- Site estático (Astro ou Docusaurus) em `docs-site/`
+- Documentação user-facing separada da arquitetura:
+  - Getting started
+  - Configuração (opencode.jsonc)
+  - Capabilities (project.*, goal.*, etc.)
+  - MCP Docker setup
+  - Skills authoring
+  - Troubleshooting
+- Deploy via GitHub Pages ou Cloudflare Pages
+
+### F3.7 — Operações
+
+- `alternative-positronic doctor`:
+  - Verifica Docker daemon
+  - Verifica Graphify endpoint
+  - Verifica permissões filesystem (`$POSITRONIC_HOME`, `$POSITRONIC_PROJECTS`)
+  - Verifica journal integridade
+  - Sugere correções
+- Backup/restore: `alternative-positronic export` e `import`
+- Migration tools: entre versões do schema SQLite
+
+## Definition of Done (F3)
+
+- [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
+- [ ] Binários publicados para linux-x64, linux-arm64, darwin-arm64, darwin-x64
+- [ ] systemd --user unit funcional
+- [ ] Release CI dispara em push de tag e publica artefatos assinados
+- [ ] Pelo menos 5 skills públicas no marketplace
+- [ ] Pelo menos 3 MCPs "first-class" no catalog (imagens Docker próprias)
+- [ ] WebSocket bridge funcional com auth bearer
+- [ ] Site de documentação deployado
+- [ ] `alternative-positronic doctor` reporta issues conhecidas
+- [ ] Backup/restore preserva sessões + journal + memory graph
+- [ ] ADRs publicados para cada entrega principal (numeração contínua)
+
+## Riscos / Pendências
+
+- **R-Alt-12** — Cross-compile com Bun para ARM pode falhar em Macs Apple Silicon; mitigação: matrix CI com runners ARM dedicados.
+- **R-Alt-13** — `cosign`/sigstore keys devem ser geridas com secret manager; risco de key leak se commitadas.
+- **R-Alt-14** — Marketplace público vira vetor de supply chain; mitigação: scanning + signing obrigatório em skills/MCPs oficiais.
+- **R-Alt-15** — WebSocket bridge expõe nova attack surface; mitigação: bearer tokens rotacionáveis + audit + rate limit.
+
+## Maturity Levels
+
+F3 entrega três níveis de maturidade:
+
+| Nível | O que inclui | Quem usa |
+|---|---|---|
+| **Self-hosted personal** | F3.1 + F3.2 + F3.7 | operador solo, NAS local |
+| **Power-user self-hosted** | + F3.3 + F3.5 (SSH tunnel) | operador técnico, VPS |
+| **Multi-operator** | + F3.4 + F3.5 (full WebSocket) + F3.6 | pequena equipe, sharing de skills/MCPs |
+
+## Out of Scope (Não F3)
+
+- Multi-tenancy (uma instalação = um operador)
+- Cloud-hosted control plane
+- Marketplace com payments
+- Skills runtime privacy tiers
+- Cross-machine session migration
+- Web push notifications (futuro)
+
+## References
+
+- positronic-dev `plans/POSITRONIC_F3_EXECUTION_PLAN.md` (referência conceitual)
+- OpenCode upstream `install`, `packages/desktop/`, `packages/slack/`
+- ADR 0001 (fork strategy) — release pipeline respeita "cherry-pick sob demanda"
+- ADR 0006 (permissive default) — marketplace respeita "user opt-in per skill"

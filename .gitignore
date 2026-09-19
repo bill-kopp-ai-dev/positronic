@@ -1,0 +1,38 @@
+# alternative-positronic — top-level ignore
+# Most build artifacts are under source/opencode/.gitignore already.
+# This file covers only the top-level concerns.
+
+# Fork tracking lives in its own git repo (source/opencode/.git). Hide it here.
+source/opencode/.git/
+source/opencode/node_modules/
+source/opencode/bun.lock
+source/opencode/.turbo/
+source/opencode/.husky/
+
+# Local sync state
+.sync-state/
+
+# Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+
+# OS
+.DS_Store
+Thumbs.db
+
+# Local logs
+*.log
+logs/
+
+# Backup files
+*.bak
+*.tmp
+
+# Generated
+.cache/
+dist/
+
+# Personal override of opencode.jsonc
+opencode.local.jsonc

@@ -1,0 +1,240 @@
+# ADR 0007 — Projects registry (`@positronic/projects`)
+
+- **Status:** Accepted (F1)
+- **Date:** 2026-09-18
+- **Phase:** F1.1
+- **Deciders:** operador + agente
+- **Companions:** positronic-dev [ADR 0007](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0007-project-identity.md) (referência), [ADR 0008](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0008-storage-partition.md), [ADR 0010](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0010-journal-location.md); ADR 0005 (próprio, projeto + storage partition)
+
+## Context
+
+O OS agent precisa manter uma noção de "projeto ativo" e permitir que o
+operador navegue, abra, feche e crie projetos. ADR 0005 já fixou o layout do
+project capsule em `$POSITRONIC_PROJECTS/Projects/<name>/.positronic/` e a
+identidade do projeto = canonical path.
+
+Falta o **service** que materializa essas decisões num runtime Effect-friendly
+no fork do OpenCode, exposto como:
+
+- `Projects.Service` (Effect Context tag) para uso programático
+- CLI subcommand `opencode projects list|info|open|close|create`
+- Slash commands `/projects`, `/project <name>`, `/project-close`,
+  `/project-create`
+- (futuro F1.x) rotas HTTP em `/experimental/positronic/projects/*`
+- (futuro F1.x) rota TUI `/projects` (ProjectBrowser)
+
+## Decision
+
+### 1. Pacote novo `@positronic/projects`
+
+Vive em `source/opencode/packages/positronic-projects/` como package privado
+do monorepo. Convenção: nome `@positronic/<feature>` para todos os pacotes
+positronic.
+
+```text
+packages/positronic-projects/
+├── package.json                # @positronic/projects, workspace:*
+├── tsconfig.json               # extends @tsconfig/bun
+├── bunfig.toml
+├── README.md
+├── src/
+│   ├── paths.ts                # resolvePositronicPaths, projectKeyForPath, isDirectChild
+│   ├── capsule.ts              # read/create capsule (project.json + PROJECT.md + policy.json)
+│   ├── registry.ts             # scan + list + info + open + close + create
+│   ├── service.ts              # Service tag + Layer + node (LayerNode)
+│   └── index.ts                # namespace exports
+└── test/
+    ├── paths.test.ts
+    ├── capsule.test.ts
+    └── registry.test.ts
+```
+
+### 2. API do service
+
+```ts
+// src/registry.ts
+export const ProjectSummary = Schema.Struct({
+  name: Schema.String,
+  displayName: Schema.String,
+  projectKey: Schema.String,            // base64url(sha256(canonical path))
+  projectRoot: Schema.String,
+  createdAt: Schema.Number,
+  description: Schema.optional(Schema.String),
+  trust: Schema.Literals(["full", "minimal", "default"]),
+  open: Schema.Boolean,
+})
+
+export interface Interface {
+  readonly list: () => Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements>
+  readonly info: (projectKeyOrName: string) => Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  readonly create: (input: CreateInput) => Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  readonly open: (projectKeyOrName: string) => Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  readonly close: (projectKeyOrName: string) => Effect<boolean, RegistryErrorOrFs, Requirements>
+  readonly isOpen: (projectKeyOrName: string) => Effect<boolean, RegistryErrorOrFs, Requirements>
+  readonly opened: () => Effect<readonly ProjectSummary[]>
+  readonly resolveKey: (projectKeyOrName: string) => Effect<string, RegistryErrorOrFs, Requirements>
+}
+```
+
+`resolveKey` aceita (em ordem):
+- `global` — rejeitado
+- path absoluto começando com `/` — validado contra `Projects/`
+- base64url sha256 (43 chars) — procurado no scan
+- nome simples — resolvido via scan + name lookup
+
+### 3. Capsule schema (v1)
+
+```jsonc
+// <projectRoot>/.positronic/project.json
+{
+  "schemaVersion": 1,
+  "displayName": "alternative-positronic",
+  "createdAt": 1700000000000,
+  "description": "optional"
+}
+
+// <projectRoot>/.positronic/policy.json
+{ "trust": "full" }
+
+// <projectRoot>/.positronic/PROJECT.md
+"# <displayName>\n\nProject instructions for alternative-positronic.\n..."
+```
+
+`CAPSULE_SCHEMA_VERSION = 1`. Escritas atômicas (`.tmp` + rename, mode 0o600).
+
+### 4. Path resolution
+
+Reusa ADR 0005 §5 + positronic-dev `paths.ts` (algoritmo):
+
+```
+$POSITRONIC_HOME     = $POSITRONIC_HOME ?? $HOME/.positronic
+$POSITRONIC_PROJECTS = $POSITRONIC_PROJECTS ?? $HOME/Projects
+$projectsRoot        = $POSITRONIC_PROJECTS/Projects
+projectKey           = base64url(sha256(canonical project path))   // "global" para / ou vazio
+```
+
+Rejeita paths relativos, escapes `..`, diretórios que existem mas não são
+diretórios e links simbólicos usados como raiz de projeto. A validação compara
+`realpath` contra o `projectsRoot` para impedir escrita fora de `Projects/`.
+
+### 5. Storage
+
+- Reusa `FSUtil.Service` (`@opencode-ai/core/fs-util`) — não cria camada de FS nova
+- Reusa `Database` upstream para SQLite (futuro, quando journals/memoria
+  entrarem em cena) — ADR 0005 §6 já fixou isso
+- Per-project `state.sqlite` ainda não é criado em F1.1 — virá com F1.2 (Journal)
+- Global `projects.json` registry index é mantido in-memory pelo registry; um
+  arquivo materializado fica para F1.x (opcional, cache)
+
+### 6. Active project tracking
+
+Em F1.1, o registry mantém um `Map<projectRoot, ProjectSummary>` em memória
+(process-local) — `open()` adiciona, `close()` remove, `opened()` lista.
+
+Persistência cross-session e integração com o upstream `Project.Service` (que
+já tem SQLite-backed tracking) fica para F1.x. Por ora:
+
+- `OPENCODE_PROJECT` env var continua sendo respeitado pelo upstream
+- O registry positronic adiciona uma camada paralela de "active set"
+- O agent central (`@positronic/global-agent` em F1.6) vai unificar
+
+### 7. Wiring
+
+```ts
+// packages/opencode/src/effect/app-runtime.ts
+import { Projects } from "@positronic/projects"
+// ...
+LayerNode.group([
+  // ...
+  Projects.node,
+])
+```
+
+CLI subcommand:
+
+```ts
+// packages/opencode/src/cli/cmd/positronic-projects.ts
+yargs.command(PositronicProjectsCommand)  // list | info | open | close | create
+```
+
+Slash commands (templates em `command/template/positronic/`):
+- `/projects` — listar
+- `/project <name>` — info + open
+- `/project-close <name>` — close
+- `/project-create <name>` — create
+
+### 8. Capabilities registradas
+
+Namespace `experimental.positronic.project.*` (ADR 0006 convention):
+
+| Capability | Quem invoca | Descrição |
+|---|---|---|
+| `project.list` | operator (slash) + agent (auto-inject) | Enumerate registry |
+| `project.info` | operator + agent | Read capsule |
+| `project.open` | operator only (F1.1) | Mark active |
+| `project.close` | operator only (F1.1) | Unmark active |
+| `project.create` | operator only | Init capsule |
+| `project.coordinate` | (futuro F1.6) | Fan-out |
+
+F1.1 não implementa autorização separada — toda chamada vem do
+`PositronicProjectsService` que vive no AppRuntime permissivo. A integração com
+`Permission.Service` para gating fino fica para F1.5 (policy-hierarchy).
+
+### 9. Testes
+
+31 testes em `test/`:
+
+- `paths.test.ts` (12 casos) — resolução de paths, projectKey, isDirectChild
+- `capsule.test.ts` (5 casos) — round-trip, atomic writes, missing config
+- `registry.test.ts` (12 casos) — list, create, info (name/key/path),
+  open/close, corrupt capsule handling, rejects
+
+`bun test --timeout 30000` em `packages/positronic-projects/`.
+
+## Consequences
+
+**Positivas**
+- API coerente com upstream (`Service` + `node` + `LayerNode`)
+- Zero duplicação de FS layer — reusa `@opencode-ai/core/fs-util`
+- Slash commands alinhados com a convenção `/projects`, `/project`
+- Testes cobrem happy path + corruption + boundary errors
+- Path resolution rejeita configurações inválidas cedo (no startup)
+
+**Negativas**
+- Active project é process-local — não sobrevive a restart do `opencode serve`
+  (deferido para F1.x via persistência SQLite)
+- Sem reconciliação com o upstream `Project.Service` ainda — pode haver
+  divergência entre "upstream project" e "positronic project"
+- Sem TUI route ainda (F1.x)
+- Sem HTTP routes ainda (F1.x)
+
+**Riscos operacionais**
+- Scan em `$POSITRONIC_PROJECTS` com muitos projetos pode ficar lento —
+  mitigação: cache em memória + lazy scan (atual)
+- File watcher não é usado em F1.1 — projects novos precisam de `list()`
+  explícito ou restart — aceitável para F1.1 (operador é quem cria)
+
+## Alternatives Considered
+
+- **Singleton em vez de Context Service** — rejeitado: quebra testabilidade
+  e o contrato upstream
+- **Reuso direto de `Project.Service` upstream** — rejeitado: conflita com
+  a decisão de identidade = path (ADR 0005); upstream usa SHA-1 do worktree,
+  nós usamos SHA-256 do canonical path
+- **Persistir `opened` em SQLite global desde já** — rejeitado para F1.1
+  (adiar para F1.x quando journal/goal também precisarem de SQLite)
+- **Usar chokidar para watch do Projects dir** — rejeitado para F1.1
+  (complexidade sem ganho imediato; scan sob demanda é suficiente)
+
+## References
+
+- ADR 0005 (próprio) — project organization, layout, journal location
+- ADR 0006 (próprio) — permissive default mode
+- positronic-dev [ADR 0007](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0007-project-identity.md) — identity = path
+- positronic-dev [ADR 0008](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0008-storage-partition.md) — storage partition
+- positronic-dev [ADR 0010](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/docs/decisions/0010-journal-location.md) — journal location
+- positronic-dev [`registry.ts`](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/packages/core/src/project/registry.ts) — referência de design (reimplementado, não importado)
+- positronic-dev [`paths.ts`](https://github.com/bill-kopp-ai-dev/positronic-dev/blob/main/positronic/packages/core/src/paths.ts) — algoritmo de resolução
+- OpenCode upstream `packages/opencode/src/project/project.ts` — efeito service pattern
+- OpenCode upstream `packages/core/src/fs-util.ts` — `FSUtil.Service` reusado
+- OpenCode upstream `packages/opencode/src/effect/layer-node.ts` — `LayerNode.make` pattern

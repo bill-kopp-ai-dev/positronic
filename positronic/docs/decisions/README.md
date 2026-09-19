@@ -1,0 +1,31 @@
+# Decisões Arquiteturais — alternative-positronic
+
+| # | Título | Status | Data | Fase |
+|---|---|---|---|---|
+| [0001](./0001-fork-strategy.md) | Fork strategy (cherry-pick modular + rebase opcional) | Accepted | 2026-09-18 | F0 |
+| [0002](./0002-graphify-from-start.md) | Graphify from the start (diverges from positronic-dev ADR 0030) | Accepted | 2026-09-18 | F0 |
+| [0003](./0003-server-mode.md) | Server mode over separate daemon | Accepted | 2026-09-18 | F0 |
+| [0004](./0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Accepted | 2026-09-18 | F0 |
+| [0005](./0005-project-organization.md) | Project organization (directory convention) | Accepted | 2026-09-18 | F0 |
+| [0006](./0006-permissive-default.md) | Permissive default mode | Accepted | 2026-09-18 | F0 |
+| [0007](./0007-projects-registry.md) | Projects registry (`@positronic/projects`) | Accepted | 2026-09-18 | F1 |
+| [0008](./0008-journal.md) | Journal (`@positronic/journal`) | Accepted | 2026-09-18 | F1 |
+| [0009](./0009-goals.md) | Goals (`@positronic/goal`) | Accepted | 2026-09-18 | F1 |
+| [0010](./0010-schedules.md) | Schedules (`@positronic/schedule`) | Accepted | 2026-09-18 | F1 |
+| [0011](./0011-policy-hierarchy.md) | Policy hierarchy (`@positronic/policy-hierarchy`) | Accepted | 2026-09-18 | F1 |
+| [0012](./0012-global-agent.md) | Global Agent skeleton (`@positronic/global-agent`) | Accepted | 2026-09-18 | F1 |
+
+## Convenções
+
+Cada ADR segue:
+- **Status:** `Proposed` / `Accepted` / `Superseded by ADR NNNN` / `Deprecated`
+- **Date:** ISO 8601
+- **Phase:** F0 / F1 / F2 / F3
+- **Deciders:** quem assinou
+- **Companions:** ADRs relacionadas (positronic-dev ou próprias)
+
+Estrutura: Context → Decision → Consequences → Alternatives Considered → References.
+
+## Numeração
+
+Próximo ADR livre: `0013`.

@@ -1,0 +1,96 @@
+# ADR 0009 — Goals (`@positronic/goal`)
+
+- **Status:** Accepted (F1)
+- **Date:** 2026-09-18
+- **Phase:** F1.3
+- **Deciders:** operador + agente
+- **Companions:** ADR 0005 (project organization), ADR 0006 (permissive default), ADR 0007 (projects), ADR 0008 (journal)
+
+## Context
+
+O agente precisa manter um objetivo focado entre turnos e compaction sem
+permitir que uma simples declaração textual marque trabalho como concluído.
+O plano F1.3 exige lifecycle explícito, evidence-gated completion, limites de
+segurança, shards por sessão e auto-injeção no system context.
+
+Foram reutilizados conceitualmente dois projetos MIT: o formato de estado,
+prompt hygiene e controle de concorrência do
+[`prevalentWare/opencode-goal-plugin`](https://github.com/prevalentWare/opencode-goal-plugin),
+e a validação de completion claims do
+[`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin).
+Nenhum código é importado diretamente.
+
+## Decision
+
+### Package and persistence
+
+`@positronic/goal` vive em `source/opencode/packages/positronic-goal/`. Há no
+máximo um goal não-terminal por `sessionID`; cada um é persistido em:
+
+```text
+$POSITRONIC_HOME/goals/<sessionID>.json
+```
+
+O shard contém project key/path, objetivo, lifecycle, limites, consumo e
+evidence. Escritas são serializadas por sessão e atômicas (`temp` + `rename`),
+com diretório `0700` e arquivo `0600`. Isto segue o requisito de shards do
+plano F1.3 e evita uma migração prematura no `state.sqlite` compartilhado.
+O storage definitivo consolidado em SQLite será avaliado quando F1.5 introduzir
+policy/audit e o server expuser as rotas de goals.
+
+### Lifecycle
+
+```text
+active -> paused | blocked | budget_limited | complete
+paused | blocked | budget_limited -> active
+complete -> terminal
+```
+
+`edit` é permitido para todos os estados não-terminais. `pause` somente sai de
+`active`; `block` exige bloqueador não-vazio; `resume` só aceita os três estados
+interrompidos. `clear` remove o shard e é a única exclusão física de F1.3.
+
+### Completion evidence
+
+`complete` aceita somente estado `active` e requer `GoalEvidence` estruturado:
+
+- summary não vazio
+- ao menos um par `criterion` + `evidence`
+- checks com status `passed | not-run`
+- lista de changed files
+
+Uma chamada sem evidence é rejeitada com `GoalError: evidence-required` e a
+mensagem canônica `[goal:complete] requires [goal:evidence]`. Completion não é
+inferido de output textual do modelo.
+
+### Limits and context
+
+Defaults: 25 turns, 1800 segundos, 200000 tokens, dois turnos consecutivos
+abaixo de 50 output tokens. `recordUsage` move um goal ativo para
+`budget_limited` ao exceder turnos, duração, tokens ou no-progress. A F1.3
+persiste e expõe esses limites, mas não agenda uma continuação automática: o
+runtime V2 não tem um ponto de dispatch seguro para acordar uma sessão sem
+interferir com entrada humana. Esse loop será uma decisão explícita posterior.
+
+`Goal.Service.context(sessionID)` produz contexto somente para goals `active`,
+com objetivo limitado a 2000 caracteres dentro de
+`<positronic_active_goal>`. O conteúdo é rotulado como dados não confiáveis,
+não como instrução privilegiada. A injeção desse texto no system context V2 e o
+encaminhamento de usage pelo processor ainda são pendências de F1.8.
+
+### Interfaces
+
+- CLI: `opencode goal create <project> --session <id> --objective <text>`;
+  `status`, `pause`, `resume`, `clear` usam `--session <id>`.
+- Slash: `/goal <objective>`, `/goal status`, `/goal pause`, `/goal resume`,
+  `/goal clear`.
+- Service: `Goal.Service` expõe `create/read/edit/pause/resume/clear/complete/block/recordUsage/context`.
+
+## Consequences
+
+- Objetivos sobrevivem restart/compaction sem entrar no prompt quando estão
+  pausados, bloqueados, limitados ou completos.
+- O operador mantém controle sobre mudança de objetivo e lifecycle básico;
+  completion/block são APIs separadas para a capacidade do agente.
+- As capabilities são documentadas neste commit. O enforcement centralizado de
+  policy e audit fica para F1.5, conforme ADR 0006.

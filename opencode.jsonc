@@ -1,0 +1,53 @@
+{
+  "$schema": "https://opencode.ai/config.json",
+
+  "//": "alternative-positronic — permissive + experimental.positronic feature flags. Copy to opencode.jsonc next to source/opencode/ to enable Positronic at runtime.",
+
+  "permission": {
+    "edit": "allow",
+    "bash": "allow",
+    "webfetch": "allow",
+    "websearch": "allow",
+    "task": "allow",
+    "external_directory": "ask",
+    "doom_loop": "ask"
+  },
+
+  "experimental": {
+    "positronic": {
+      "enabled": true,
+      "home": "${POSITRONIC_HOME:-$HOME/.positronic}",
+      "projects_root": "${POSITRONIC_PROJECTS:-$HOME/Projects}",
+      "trust_default": "full",
+      "mcp_docker_broker": {
+        "enabled": false,
+        "registry_path": "${POSITRONIC_HOME:-$HOME/.positronic}/mcp/registry.json",
+        "default_network": "bridge",
+        "require_digest_pinning": true
+      },
+      "memory": {
+        "backend": "graphify",
+        "graphify_endpoint": "${GRAPHIFY_ENDPOINT:-http://localhost:8742}",
+        "graphify_max_contexts": 16,
+        "dream_interval_hours": 6,
+        "fallback_sqlite_path": "${POSITRONIC_HOME:-$HOME/.positronic}/memory.sqlite"
+      },
+      "journal": {
+        "root_path": "${POSITRONIC_HOME:-$HOME/.positronic}/journals",
+        "auto_append_on_completion": true
+      },
+      "schedule": {
+        "root_path": "${POSITRONIC_HOME:-$HOME/.positronic}/schedules",
+        "max_concurrent": 16,
+        "max_attention_failures": 3
+      },
+      "goal": {
+        "default_max_turns": 25,
+        "default_max_duration_seconds": 1800,
+        "default_max_tokens": 200000,
+        "no_progress_threshold": 50,
+        "evidence_required": true
+      }
+    }
+  }
+}

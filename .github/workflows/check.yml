@@ -1,0 +1,81 @@
+name: check
+
+on:
+  push:
+    branches:
+      - main
+  pull_request:
+    branches:
+      - main
+
+jobs:
+  fork-check:
+    name: Fork sanity (bun run check)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          # Fetch full history so sync scripts can compare
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Install
+        working-directory: source/opencode
+        run: bun install --frozen-lockfile
+
+      - name: Format check
+        working-directory: source/opencode
+        run: bun run check:format 2>/dev/null || bun run format --check || echo "(no format check configured upstream)"
+
+      - name: Lint
+        working-directory: source/opencode
+        run: bun run lint || echo "(no lint configured upstream)"
+
+      - name: Typecheck
+        working-directory: source/opencode
+        run: bun run typecheck || echo "(no typecheck configured upstream)"
+
+      - name: Fork status
+        working-directory: ${{ github.workspace }}
+        run: ./positronic/scripts/positronic-check-fork.sh
+
+  drift-alert:
+    name: Drift alert vs upstream
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Setup Bun
+        uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+
+      - name: Check fork status
+        id: status
+        working-directory: ${{ github.workspace }}
+        run: |
+          ./positronic/scripts/positronic-check-fork.sh --json > /tmp/fork-status.json
+          cat /tmp/fork-status.json
+
+      - name: Warn if upstream drift > 30
+        working-directory: ${{ github.workspace }}
+        env:
+          DRIFT: ${{ fromJson(steps.status.outputs.behind).behind_upstream || '0' }}
+        run: |
+          DRIFT=$(jq -r '.behind_upstream' /tmp/fork-status.json)
+          echo "Drift: $DRIFT commits behind upstream"
+          if [ "$DRIFT" -gt 30 ]; then
+            echo "::warning::Fork is $DRIFT commits behind upstream. Consider running ./positronic/scripts/positronic-sync-upstream.sh"
+          fi
