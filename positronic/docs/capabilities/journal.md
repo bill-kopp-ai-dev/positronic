@@ -5,7 +5,7 @@ Owner: `@positronic/journal`
 Registry namespace: `experimental.positronic.project.journal.*`
 ADR: [0008](../decisions/0008-journal.md)
 Source: [`packages/positronic-journal/src/service.ts`](../../../source/opencode/packages/positronic-journal/src/service.ts)
-Runtime status: TSDoc service contract only. It is not a registered V2 tool or HTTP action until F1.8 wires it into `opencode serve`.
+Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.project.journal.read`
 

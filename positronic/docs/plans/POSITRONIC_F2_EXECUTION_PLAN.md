@@ -1,6 +1,6 @@
 # Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
 
-- **Status:** esboço (pós-F1)
+- **Status:** em andamento — F2.1 e F2.2 concluídas
 - **Date:** 2026-09-18
 - **Phase:** F2
 - **Depends:** F1 completa
@@ -50,6 +50,10 @@ O binário continua sendo `opencode` (build do fork `anomalyco/opencode`); o ali
 
 ### F2.1 — MCP Docker (`@positronic/mcp-docker`)
 
+**Estado:** concluída. Registry JSON com imagens pinned por digest, ativações por
+projeto, broker com argumentos Docker estruturados, CLI `mcp-docker` e injeção
+de MCPs ativos no contexto upstream.
+
 - `ContainerBroker` (Drizzle-style service, único caller de Docker CLI)
 - Manifest registry em `$POSITRONIC_HOME/mcp/registry.json`
 - Per-project activation em `<projectPath>/.positronic/mcp.json`
@@ -58,6 +62,9 @@ O binário continua sendo `opencode` (build do fork `anomalyco/opencode`); o ali
 - Capabilities `docker.pull/up/down/logs`
 
 ### F2.2 — Skills Workshop (`@positronic/skill-workshop`)
+
+**Estado:** concluída. Propostas ficam em staging por agente, passam por
+aprovação/rejeição atômica e apenas skills aprovadas participam do discovery.
 
 - Estende `Skill.Service` upstream
 - Staging area: `$POSITRONIC_HOME/agents/<id>/workshop/`

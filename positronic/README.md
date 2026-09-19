@@ -6,10 +6,10 @@
 
 ## Status
 
-- **Fase:** **F1 em andamento** — F1.1--F1.7 implementadas; F1.8 integra os serviços Positronic ao runtime V2 de `opencode serve`.
-- **Próxima etapa:** F1.8 (V2 Runtime Integration), antes de F2
+- **Fase:** **F2 em andamento** — F2.1 MCP Docker e F2.2 Skills Workshop concluídas.
+- **Próxima etapa:** F2.3 (Memory Graphify)
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
-- **Plano atual:** [`docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md)
+- **Plano atual:** [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
 ## Features e status
@@ -25,8 +25,8 @@ Herdadas do `positronic-dev` mas implementadas como extensões do OpenCode:
 | Permissive mode (trust-by-default) | `@positronic/policy-hierarchy` | F1.5 | dispatcher V1 implementado; integração V2 pendente |
 | Global agent skeleton | `@positronic/global-agent` | F1.6 | service implementado; injeção V2 pendente |
 | Capability documentation | `docs/capabilities/` | F1.7 | gerada a partir de TSDoc |
-| MCP Docker (per-project activation) | `@positronic/mcp-docker` | F2 | planejado |
-| Skill workshop (propose/approve) | `@positronic/skill-workshop` | F2 | planejado |
+| MCP Docker | `@positronic/mcp-docker` | F2.1 | registry pinned, broker e ativação por projeto |
+| Skills Workshop | `@positronic/skill-workshop` | F2.2 | staging, aprovação humana e discovery de skills aprovadas |
 | Memory + dream system (Graphify) | `@positronic/memory-graphify` | F2 | planejado |
 
 Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) para o survey completo de forks maduros.

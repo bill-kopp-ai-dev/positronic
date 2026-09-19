@@ -14,6 +14,7 @@
 | [0010](./0010-schedules.md) | Schedules (`@positronic/schedule`) | Accepted | 2026-09-18 | F1 |
 | [0011](./0011-policy-hierarchy.md) | Policy hierarchy (`@positronic/policy-hierarchy`) | Accepted | 2026-09-18 | F1 |
 | [0012](./0012-global-agent.md) | Global Agent skeleton (`@positronic/global-agent`) | Accepted | 2026-09-18 | F1 |
+| [0013](./0013-skill-workshop.md) | Skills Workshop (`@positronic/skill-workshop`) | Accepted | 2026-09-19 | F2 |
 
 ## Convenções
 
@@ -28,4 +29,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0013`.
+Próximo ADR livre: `0014`.
