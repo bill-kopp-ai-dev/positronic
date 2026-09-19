@@ -1,6 +1,6 @@
 # Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
 
-- **Status:** em andamento — F2.1 e F2.2 concluídas
+- **Status:** em andamento — F2.1, F2.2 e F2.3 concluídas
 - **Date:** 2026-09-18
 - **Phase:** F2
 - **Depends:** F1 completa
@@ -75,6 +75,10 @@ aprovação/rejeição atômica e apenas skills aprovadas participam do discover
 - Approved skills em `$POSITRONIC_HOME/skills/` ou `<projectPath>/.positronic/skills/`
 
 ### F2.3 — Memory Graphify (`@positronic/memory-graphify`)
+
+**Estado:** concluída. Memory graph declarativa com grafos `graph.json`
+compatíveis com Graphify por contexto, isolamento global/projeto/sessão,
+limite de contextos e fallback SQLite+FTS5.
 
 - Interface `MemoryGraph` (retrieve/upsert/delete/traverse)
 - `GraphifyAdapter` (backend primário)

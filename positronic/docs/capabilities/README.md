@@ -56,6 +56,10 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.approve` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.reject` | operator-only | [workshop.md](./workshop.md) |
+| `experimental.positronic.memory.retrieve` | agent, operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.delete` | operator, retention runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory.md](./memory.md) |
 
 ## Regeneração
 
