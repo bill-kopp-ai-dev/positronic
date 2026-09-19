@@ -20,6 +20,16 @@ import { Global } from "@opencode-ai/core/global"
 import { modify, applyEdits } from "jsonc-parser"
 import { Filesystem } from "@/util/filesystem"
 import { Effect } from "effect"
+import {
+  PositronicMcpActivateCommand,
+  PositronicMcpContainersCommand,
+  PositronicMcpDeactivateCommand,
+  PositronicMcpDownCommand,
+  PositronicMcpLogsCommand,
+  PositronicMcpPullCommand,
+  PositronicMcpRegistryCommand,
+  PositronicMcpUpCommand,
+} from "./positronic-mcp-docker"
 
 function getAuthStatusIcon(status: MCP.AuthStatus): string {
   switch (status) {
@@ -102,6 +112,14 @@ export const McpCommand = cmd({
       .command(McpAuthCommand)
       .command(McpLogoutCommand)
       .command(McpDebugCommand)
+      .command(PositronicMcpRegistryCommand)
+      .command(PositronicMcpActivateCommand)
+      .command(PositronicMcpDeactivateCommand)
+      .command(PositronicMcpPullCommand)
+      .command(PositronicMcpUpCommand)
+      .command(PositronicMcpDownCommand)
+      .command(PositronicMcpLogsCommand)
+      .command(PositronicMcpContainersCommand)
       .demandCommand(),
   async handler() {},
 })

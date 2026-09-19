@@ -621,9 +621,11 @@
         "@positronic/global-agent": "workspace:*",
         "@positronic/goal": "workspace:*",
         "@positronic/journal": "workspace:*",
+        "@positronic/mcp-docker": "workspace:*",
         "@positronic/policy-hierarchy": "workspace:*",
         "@positronic/projects": "workspace:*",
         "@positronic/schedule": "workspace:*",
+        "@positronic/skill-workshop": "workspace:*",
         "@silvia-odwyer/photon-node": "0.3.4",
         "@solid-primitives/event-bus": "1.1.2",
         "@solid-primitives/scheduled": "1.5.2",
@@ -767,6 +769,20 @@
         "@typescript/native-preview": "catalog:",
       },
     },
+    "packages/positronic-mcp-docker": {
+      "name": "@positronic/mcp-docker",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
     "packages/positronic-policy-hierarchy": {
       "name": "@positronic/policy-hierarchy",
       "version": "0.1.0",
@@ -800,6 +816,20 @@
       "dependencies": {
         "@opencode-ai/core": "workspace:*",
         "@positronic/policy-hierarchy": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
+    "packages/positronic-skill-workshop": {
+      "name": "@positronic/skill-workshop",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
         "@positronic/projects": "workspace:*",
         "effect": "catalog:",
       },
@@ -2430,11 +2460,15 @@
 
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
 
+    "@positronic/mcp-docker": ["@positronic/mcp-docker@workspace:packages/positronic-mcp-docker"],
+
     "@positronic/policy-hierarchy": ["@positronic/policy-hierarchy@workspace:packages/positronic-policy-hierarchy"],
 
     "@positronic/projects": ["@positronic/projects@workspace:packages/positronic-projects"],
 
     "@positronic/schedule": ["@positronic/schedule@workspace:packages/positronic-schedule"],
+
+    "@positronic/skill-workshop": ["@positronic/skill-workshop@workspace:packages/positronic-skill-workshop"],
 
     "@preact/signals-core": ["@preact/signals-core@1.14.3", "", {}, "sha512-m0K3vnbSLC5rHs2ZVfeAMvBtT1zIyq4mxx5OlNncSgMj5Iz6W5Rn3kPrDxAC+iIKmiVe0lSl6U37t5ZkEWoVAw=="],
 

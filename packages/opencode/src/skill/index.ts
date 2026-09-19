@@ -17,6 +17,7 @@ import { Glob } from "@opencode-ai/core/util/glob"
 import { Discovery } from "./discovery"
 import { isRecord } from "@/util/record"
 import { escapeHtml } from "@/util/html"
+import { SkillWorkshop } from "@positronic/skill-workshop"
 
 const CLAUDE_EXTERNAL_DIR = ".claude"
 const AGENTS_EXTERNAL_DIR = ".agents"
@@ -175,6 +176,7 @@ const discoverSkills = Effect.fnUntraced(function* (
   discovery: Discovery.Interface,
   fsys: FSUtil.Interface,
   global: Global.Interface,
+  workshop: SkillWorkshop.Interface,
   disableExternalSkills: boolean,
   disableClaudeCodeSkills: boolean,
   directory: string,
@@ -205,6 +207,11 @@ const discoverSkills = Effect.fnUntraced(function* (
   const configDirs = yield* config.directories()
   for (const dir of configDirs) {
     yield* scan(state, dir, OPENCODE_SKILL_PATTERN)
+  }
+
+  for (const dir of yield* workshop.approvedDirectories(directory)) {
+    if (!(yield* fsys.isDir(dir))) continue
+    yield* scan(state, dir, SKILL_PATTERN, { dot: true, scope: "positronic workshop" })
   }
 
   const cfg = yield* config.get()
@@ -256,6 +263,7 @@ const layer = Layer.effect(
     const fsys = yield* FSUtil.Service
     const global = yield* Global.Service
     const flags = yield* RuntimeFlags.Service
+    const workshop = yield* SkillWorkshop.Service
     const discovered = yield* InstanceState.make(
       Effect.fn("Skill.discovery")(function* (ctx) {
         return yield* discoverSkills(
@@ -263,6 +271,7 @@ const layer = Layer.effect(
           discovery,
           fsys,
           global,
+          workshop,
           flags.disableExternalSkills,
           flags.disableClaudeCodeSkills,
           ctx.directory,
@@ -348,7 +357,7 @@ export function fmt(list: Info[], opts: { verbose: boolean }) {
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [Discovery.node, Config.node, EventV2Bridge.node, FSUtil.node, Global.node, RuntimeFlags.node],
+  deps: [Discovery.node, Config.node, EventV2Bridge.node, FSUtil.node, Global.node, RuntimeFlags.node, SkillWorkshop.node],
 })
 
 export * as Skill from "."

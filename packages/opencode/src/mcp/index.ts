@@ -34,6 +34,7 @@ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { McpCatalog } from "./catalog"
 import { McpEvent } from "@opencode-ai/schema/mcp-event"
 import { McpBrowser } from "./browser"
+import { McpDocker } from "@positronic/mcp-docker"
 
 const DEFAULT_TIMEOUT = 30_000
 const CLIENT_OPTIONS = {
@@ -208,6 +209,7 @@ const layer = Layer.effect(
     const auth = yield* McpAuth.Service
     const events = yield* EventV2Bridge.Service
     const browser = yield* McpBrowser.Service
+    const mcpDocker = yield* McpDocker.Service
 
     type Transport = StdioClientTransport | StreamableHTTPClientTransport | SSEClientTransport
 
@@ -493,7 +495,14 @@ const layer = Layer.effect(
       Effect.fn("MCP.state")(function* () {
         const cfg = yield* cfgSvc.get()
         const bridge = yield* EffectBridge.make()
-        const config = cfg.mcp ?? {}
+        const dockerConfig = yield* mcpDocker.activeConfigs(yield* InstanceState.directory).pipe(
+          Effect.catch((error) =>
+            Effect.logWarning("failed to load project Docker MCP activation", { error }).pipe(
+              Effect.as({} as Record<string, McpDocker.LocalMcpConfig>),
+            ),
+          ),
+        )
+        const config = { ...dockerConfig, ...(cfg.mcp ?? {}) }
         const s: State = {
           config: {},
           status: {},
@@ -515,6 +524,8 @@ const layer = Layer.effect(
                 s.status[key] = { status: "disabled" }
                 return
               }
+
+              if (dockerConfig[key]) s.config[key] = mcp
 
               const result = yield* create(key, mcp)
               s.status[key] = result.status
@@ -998,7 +1009,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [CrossSpawnSpawner.node, McpAuth.node, EventV2Bridge.node, Config.node, McpBrowser.node],
+  deps: [CrossSpawnSpawner.node, McpAuth.node, EventV2Bridge.node, Config.node, McpBrowser.node, McpDocker.node],
 })
 
 export * as MCP from "."

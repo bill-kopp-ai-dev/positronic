@@ -92,6 +92,8 @@
     "@positronic/schedule": "workspace:*",
     "@positronic/policy-hierarchy": "workspace:*",
     "@positronic/global-agent": "workspace:*",
+    "@positronic/mcp-docker": "workspace:*",
+    "@positronic/skill-workshop": "workspace:*",
     "@opencode-ai/plugin": "workspace:*",
     "@opencode-ai/protocol": "workspace:*",
     "@opencode-ai/schema": "workspace:*",
