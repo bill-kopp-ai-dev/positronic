@@ -1,22 +1,95 @@
-import { Context, Effect, Layer } from "effect"
+import { mkdir, rename, writeFile } from "node:fs/promises"
+import { dirname, join } from "node:path"
+import { randomBytes } from "node:crypto"
+import { Context, Effect, Layer, Schema, Semaphore } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Capsule, Paths, Projects } from "@positronic/projects"
-import { soulPath, userPath } from "./paths"
+import { soulPath, soulVersionsPath, userPath } from "./paths"
 
 const MAX_IDENTITY_CHARS = 6_000
 const MAX_CAPSULE_CHARS = 8_000
 const MAX_PROJECTS = 100
 
 export interface Interface {
-  /** Rebuilds global identity, project metadata, and the active-project capsule for every provider turn. */
+  /**
+   * Rebuilds global identity, project metadata, and the active-project capsule for every provider turn.
+   * @capability experimental.positronic.agent.identity.read
+   * @invoker system, operator
+   * @input none
+   * @output XML system-context payload
+   * @example yield* globalAgent.context()
+   * @adr 0017
+   */
   readonly context: () => Effect.Effect<string, never, FSUtil.Service | Projects.Service>
+  /** Returns the current identity files without exposing their version snapshots. */
+  readonly identity: () => Effect.Effect<Identity>
+  /**
+   * Operator-only mutation surface for SOUL.md; retains the prior revision before replacing it.
+   * @capability experimental.positronic.agent.identity.edit
+   * @invoker operator-only
+   * @input SOUL.md string up to 6000 characters
+   * @output updated identity and version snapshot
+   * @example yield* globalAgent.writeSoul("Act deliberately.")
+   * @adr 0017
+   */
+  readonly writeSoul: (soul: string) => Effect.Effect<Identity, IdentityError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/GlobalAgent") {}
 
-export const make = (paths: Paths.PositronicPaths): Interface => ({
-  context: Effect.fn("GlobalAgent.context")(function* () {
+export interface Identity {
+  readonly soul?: string
+  readonly user?: string
+}
+
+export class IdentityError extends Schema.TaggedErrorClass<IdentityError>()("PositronicIdentityError", {
+  message: Schema.String,
+}) {}
+
+export const make = (paths: Paths.PositronicPaths): Interface => {
+  const writeSemaphore = Semaphore.makeUnsafe(1)
+  const identity = Effect.fn("GlobalAgent.identity")(function* () {
+    const [soul, user] = yield* Effect.all([
+      readIdentityFile(soulPath(paths.home)),
+      readIdentityFile(userPath(paths.home)),
+    ])
+    return { ...(soul !== undefined ? { soul } : {}), ...(user !== undefined ? { user } : {}) }
+  })
+
+  return {
+    identity,
+    writeSoul: Effect.fn("GlobalAgent.writeSoul")(function* (soul) {
+      if (soul.length > MAX_IDENTITY_CHARS) {
+        return yield* new IdentityError({ message: `SOUL.md must not exceed ${MAX_IDENTITY_CHARS} characters` })
+      }
+      return yield* writeSemaphore.withPermits(1)(
+        Effect.gen(function* () {
+          const path = soulPath(paths.home)
+          const previous = yield* readIdentityFile(path)
+          yield* Effect.tryPromise({
+            try: async () => {
+              await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+              if (previous !== undefined) {
+                const versions = soulVersionsPath(paths.home)
+                await mkdir(versions, { recursive: true, mode: 0o700 })
+                await writeFile(
+                  join(versions, `SOUL-${new Date().toISOString().replaceAll(/[:.]/g, "-")}-${randomBytes(6).toString("hex")}.md`),
+                  previous,
+                  { encoding: "utf8", mode: 0o600 },
+                )
+              }
+              const temporary = `${path}.${randomBytes(6).toString("hex")}.tmp`
+              await writeFile(temporary, soul, { encoding: "utf8", mode: 0o600 })
+              await rename(temporary, path)
+            },
+            catch: (cause) => new IdentityError({ message: cause instanceof Error ? cause.message : String(cause) }),
+          })
+          return yield* identity()
+        }),
+      )
+    }),
+    context: Effect.fn("GlobalAgent.context")(function* () {
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
     const [soul, user, items, opened] = yield* Effect.all([
@@ -41,13 +114,13 @@ export const make = (paths: Paths.PositronicPaths): Interface => ({
       "<user>",
       xml(bounded(user, MAX_IDENTITY_CHARS) || "not configured"),
       "</user>",
-      `<projects total=\"${summaries.length}\">`,
+      `<projects total="${summaries.length}">`,
       ...summaries.map(
         (project) =>
-          `  <project name=\"${xml(project.name)}\" display_name=\"${xml(project.displayName)}\" trust=\"${project.trust}\" active=\"${project.open ? "true" : "false"}\" />`,
+          `  <project name="${xml(project.name)}" display_name="${xml(project.displayName)}" trust="${project.trust}" active="${project.open ? "true" : "false"}" />`,
       ),
       ...(items.length > MAX_PROJECTS ? [`  <omitted_projects count="${items.length - MAX_PROJECTS}" />`] : []),
-      ...unavailable.map((project) => `  <unavailable_project path=\"${xml(project.projectRoot)}\" />`),
+      ...unavailable.map((project) => `  <unavailable_project path="${xml(project.projectRoot)}" />`),
       "</projects>",
       active && capsule
         ? [
@@ -65,8 +138,20 @@ export const make = (paths: Paths.PositronicPaths): Interface => ({
           : "<positronic_active_project>none</positronic_active_project>",
       "</positronic_global_agent>",
     ].join("\n")
-  }),
-})
+    }),
+  }
+}
+
+function readIdentityFile(path: string): Effect.Effect<string | undefined> {
+  return Effect.tryPromise({
+    try: async () => {
+      const file = Bun.file(path)
+      if (!(await file.exists())) return undefined
+      return await file.text()
+    },
+    catch: () => new IdentityError({ message: "identity file could not be read" }),
+  }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+}
 
 function xml(value: string): string {
   return value.replaceAll("&", "&amp;").replaceAll("<", "&lt;").replaceAll(">", "&gt;").replaceAll('"', "&quot;")
@@ -86,7 +171,7 @@ export const layer = makeLayer(Paths.resolvePositronicPaths())
 
 export const node = makeGlobalNode({
   service: Service,
-  layer: layer as Layer.Layer<Service, never, never>,
+  layer,
   deps: [FSUtil.node, Projects.node],
 })
 

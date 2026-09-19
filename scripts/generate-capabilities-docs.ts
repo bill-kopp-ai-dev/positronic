@@ -69,6 +69,12 @@ const sources = [
     owner: "opencode Dream System",
     title: "Dream System capabilities",
   },
+  {
+    file: "packages/positronic-global-agent/src/service.ts",
+    slug: "agent",
+    owner: "@positronic/global-agent",
+    title: "Global Agent capabilities",
+  },
 ] as const
 
 const documents = await Promise.all(
@@ -234,6 +240,7 @@ function adrSlug(adr: string): string {
       "0013": "skill-workshop",
       "0014": "memory-graphify",
       "0015": "dream-system",
+      "0017": "global-agent-runtime",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

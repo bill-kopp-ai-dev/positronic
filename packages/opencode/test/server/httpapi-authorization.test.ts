@@ -4,6 +4,7 @@ import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/unstable/http"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiError, HttpApiGroup } from "effect/unstable/httpapi"
 import { ServerAuth } from "../../src/server/auth"
+import { Tokens } from "@positronic/global-agent"
 import {
   Authorization,
   authorizationLayer,
@@ -59,10 +60,19 @@ const v2ApiLayer = HttpRouter.serve(
 const noAuthLayer = ServerAuth.Config.configLayer({ password: Option.none(), username: "opencode" })
 const secretLayer = ServerAuth.Config.configLayer({ password: Option.some("secret"), username: "opencode" })
 const kitSecretLayer = ServerAuth.Config.configLayer({ password: Option.some("secret"), username: "kit" })
+const tokensLayer = Layer.mock(Tokens.Service, {
+  active: () => Effect.succeed(false),
+  authenticate: () => Effect.succeed("deny" as const),
+})
+const bearerTokensLayer = Layer.mock(Tokens.Service, {
+  active: () => Effect.succeed(true),
+  authenticate: (input) => Effect.succeed(input.token === "ptok_valid" ? ("allow" as const) : ("deny" as const)),
+})
 
-const it = testEffect(apiLayer.pipe(Layer.provide(noAuthLayer)))
-const itSecret = testEffect(apiLayer.pipe(Layer.provide(secretLayer)))
-const itKitSecret = testEffect(apiLayer.pipe(Layer.provide(kitSecretLayer)))
+const it = testEffect(apiLayer.pipe(Layer.provide([noAuthLayer, tokensLayer])))
+const itSecret = testEffect(apiLayer.pipe(Layer.provide([secretLayer, tokensLayer])))
+const itKitSecret = testEffect(apiLayer.pipe(Layer.provide([kitSecretLayer, tokensLayer])))
+const itBearer = testEffect(apiLayer.pipe(Layer.provide([noAuthLayer, bearerTokensLayer])))
 const itV2Secret = testEffect(v2ApiLayer.pipe(Layer.provide(secretLayer)))
 
 const basic = (username: string, password: string) => ServerAuth.header({ username, password }) ?? ""
@@ -121,6 +131,19 @@ describe("HttpApi authorization middleware", () => {
       const response = yield* HttpClient.get(`/probe?auth_token=${encodeURIComponent(token("opencode", "secret"))}`)
 
       expect(response.status).toBe(200)
+    }),
+  )
+
+  itBearer.live("accepts bearer tokens and rejects invalid bearer tokens", () =>
+    Effect.gen(function* () {
+      const [allowed, denied] = yield* Effect.all(
+        [getProbe({ authorization: "Bearer ptok_valid" }), getProbe({ authorization: "Bearer ptok_invalid" })],
+        { concurrency: "unbounded" },
+      )
+
+      expect(allowed.status).toBe(200)
+      expect(denied.status).toBe(401)
+      expect(denied.headers["www-authenticate"] ?? "").toContain("Bearer")
     }),
   )
 

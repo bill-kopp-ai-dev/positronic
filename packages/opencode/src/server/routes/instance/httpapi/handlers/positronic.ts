@@ -60,6 +60,14 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { payload }
     })
 
+    const identity = Effect.fn("PositronicHttpApi.identity")(function* () {
+      return yield* globalAgent.identity().pipe(Effect.mapError(asInternal))
+    })
+
+    const updateIdentity = Effect.fn("PositronicHttpApi.updateIdentity")(function* (ctx: { payload: { soul: string } }) {
+      return yield* globalAgent.writeSoul(ctx.payload.soul).pipe(Effect.mapError(asInternal))
+    })
+
     const journalEntries = Effect.fn("PositronicHttpApi.journalEntries")(function* (ctx: {
       params: { keyOrName: string }
     }) {
@@ -188,6 +196,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
       .handle("globalContext", globalContext)
+      .handle("identity", identity)
+      .handle("updateIdentity", updateIdentity)
       .handle("journalEntries", journalEntries)
       .handle("goalStatus", goalStatus)
       .handle("listSchedules", listSchedules)

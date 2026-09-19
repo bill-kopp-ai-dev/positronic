@@ -1,4 +1,5 @@
 import { ServerAuth } from "@/server/auth"
+import { Tokens } from "@positronic/global-agent"
 import { Effect, Encoding, Layer, Redacted } from "effect"
 import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "effect/unstable/http"
 import { HttpApiError, HttpApiMiddleware } from "effect/unstable/httpapi"
@@ -11,7 +12,7 @@ export {
 
 const AUTH_TOKEN_QUERY = "auth_token"
 const UNAUTHORIZED = 401
-const WWW_AUTHENTICATE = 'Basic realm="Secure Area"'
+const WWW_AUTHENTICATE = 'Basic realm="Secure Area", Bearer'
 
 // Avoid HttpApiSecurity alternatives here: Effect security middleware wraps the
 // full handler, so a downstream failure can make the next auth alternative run
@@ -35,23 +36,6 @@ function emptyCredential() {
     username: "",
     password: Redacted.make(""),
   }
-}
-
-function validateCredential<A, E, R>(
-  effect: Effect.Effect<A, E, R>,
-  credential: ServerAuth.DecodedCredentials,
-  config: ServerAuth.Info,
-) {
-  return Effect.gen(function* () {
-    if (!ServerAuth.required(config)) return yield* effect
-    if (!ServerAuth.authorized(credential, config)) {
-      yield* HttpEffect.appendPreResponseHandler((_request, response) =>
-        Effect.succeed(HttpServerResponse.setHeader(response, "www-authenticate", WWW_AUTHENTICATE)),
-      )
-      return yield* new HttpApiError.Unauthorized({})
-    }
-    return yield* effect
-  })
 }
 
 function decodeCredential(input: string) {
@@ -82,26 +66,66 @@ function credentialFromURL(url: URL, request: HttpServerRequest.HttpServerReques
   return Effect.succeed(emptyCredential())
 }
 
-function validateRawCredential<A, E, R>(
+function bearerFromRequest(request: HttpServerRequest.HttpServerRequest): string | undefined {
+  const match = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? "")
+  return match?.[1]
+}
+
+function unauthorized() {
+  return Effect.gen(function* () {
+    yield* HttpEffect.appendPreResponseHandler((_request, response) =>
+      Effect.succeed(HttpServerResponse.setHeader(response, "www-authenticate", WWW_AUTHENTICATE)),
+    )
+    return yield* new HttpApiError.Unauthorized({})
+  })
+}
+
+function authorize<A, E, R>(
   effect: Effect.Effect<A, E, R>,
+  request: HttpServerRequest.HttpServerRequest,
   credential: ServerAuth.DecodedCredentials,
   config: ServerAuth.Info,
+  tokens: Tokens.Interface,
 ) {
-  if (!ServerAuth.required(config)) return effect
-  if (!ServerAuth.authorized(credential, config))
-    return Effect.succeed(
-      HttpServerResponse.empty({
-        status: UNAUTHORIZED,
-        headers: { "www-authenticate": WWW_AUTHENTICATE },
-      }),
-    )
-  return effect
+  return Effect.gen(function* () {
+    const bearer = bearerFromRequest(request)
+    if (bearer) {
+      const status = yield* tokens.authenticate({ token: bearer }).pipe(Effect.catch(() => Effect.succeed("deny" as const)))
+      if (status === "allow") return yield* effect
+      return yield* unauthorized()
+    }
+    if (ServerAuth.required(config) && ServerAuth.authorized(credential, config)) return yield* effect
+    const hasTokens = yield* tokens.active().pipe(Effect.catch(() => Effect.succeed(true)))
+    if (!ServerAuth.required(config) && !hasTokens) return yield* effect
+    return yield* unauthorized()
+  })
+}
+
+function validateRawCredential<A, E, R>(
+  effect: Effect.Effect<A, E, R>,
+  request: HttpServerRequest.HttpServerRequest,
+  credential: ServerAuth.DecodedCredentials,
+  config: ServerAuth.Info,
+  tokens: Tokens.Interface,
+) {
+  return Effect.gen(function* () {
+    const bearer = bearerFromRequest(request)
+    if (bearer) {
+      const status = yield* tokens.authenticate({ token: bearer }).pipe(Effect.catch(() => Effect.succeed("deny" as const)))
+      if (status === "allow") return yield* effect
+      return HttpServerResponse.empty({ status: UNAUTHORIZED, headers: { "www-authenticate": WWW_AUTHENTICATE } })
+    }
+    if (ServerAuth.required(config) && ServerAuth.authorized(credential, config)) return yield* effect
+    const hasTokens = yield* tokens.active().pipe(Effect.catch(() => Effect.succeed(true)))
+    if (!ServerAuth.required(config) && !hasTokens) return yield* effect
+    return HttpServerResponse.empty({ status: UNAUTHORIZED, headers: { "www-authenticate": WWW_AUTHENTICATE } })
+  })
 }
 
 export const authorizationRouterMiddleware = HttpRouter.middleware()(
   Effect.gen(function* () {
     const config = yield* ServerAuth.Config
-    if (!ServerAuth.required(config)) return (effect) => effect
+    const tokens = yield* Tokens.Service
 
     return (effect) =>
       Effect.gen(function* () {
@@ -109,7 +133,7 @@ export const authorizationRouterMiddleware = HttpRouter.middleware()(
         const url = new URL(request.url, "http://localhost")
         if (isPublicUIPath(request.method, url.pathname)) return yield* effect
         return yield* credentialFromURL(url, request).pipe(
-          Effect.flatMap((credential) => validateRawCredential(effect, credential, config)),
+          Effect.flatMap((credential) => validateRawCredential(effect, request, credential, config, tokens)),
         )
       })
   }),
@@ -119,12 +143,12 @@ export const authorizationLayer = Layer.effect(
   Authorization,
   Effect.gen(function* () {
     const config = yield* ServerAuth.Config
-    if (!ServerAuth.required(config)) return Authorization.of((effect) => effect)
+    const tokens = yield* Tokens.Service
     return Authorization.of((effect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         return yield* credentialFromRequest(request).pipe(
-          Effect.flatMap((credential) => validateCredential(effect, credential, config)),
+          Effect.flatMap((credential) => authorize(effect, request, credential, config, tokens)),
         )
       }),
     )
@@ -135,14 +159,14 @@ export const ptyConnectAuthorizationLayer = Layer.effect(
   PtyConnectAuthorization,
   Effect.gen(function* () {
     const config = yield* ServerAuth.Config
-    if (!ServerAuth.required(config)) return PtyConnectAuthorization.of((effect) => effect)
+    const tokens = yield* Tokens.Service
     return PtyConnectAuthorization.of((effect) =>
       Effect.gen(function* () {
         const request = yield* HttpServerRequest.HttpServerRequest
         const url = new URL(request.url, "http://localhost")
         if (hasPtyConnectTicketURL(url)) return yield* effect
         return yield* credentialFromURL(url, request).pipe(
-          Effect.flatMap((credential) => validateCredential(effect, credential, config)),
+          Effect.flatMap((credential) => authorize(effect, request, credential, config, tokens)),
         )
       }),
     )

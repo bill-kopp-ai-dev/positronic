@@ -1,19 +1,14 @@
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
-import { Projects } from "@positronic/projects"
-import { Journal } from "@positronic/journal"
-import { Goal } from "@positronic/goal"
-import { Schedule } from "@positronic/schedule"
-import { Policy } from "@positronic/policy-hierarchy"
-import { GlobalAgent } from "@positronic/global-agent"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
-import { WorkspaceRoutingMiddleware, WorkspaceRoutingQuery } from "../middleware/workspace-routing"
+import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
 
 export const PositronicPaths = {
   projects: "/experimental/positronic/projects",
   project: "/experimental/positronic/projects/:keyOrName",
   context: "/experimental/positronic/context",
+  identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
   goal: "/experimental/positronic/goal/:sessionID",
   schedule: "/experimental/positronic/schedule",
@@ -56,6 +51,15 @@ const ProjectSummarySchema = Schema.Struct({
 const ContextResponse = Schema.Struct({
   payload: Schema.String,
 }).annotate({ identifier: "PositronicContext" })
+
+const IdentityResponse = Schema.Struct({
+  soul: Schema.optional(Schema.String),
+  user: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicAgentIdentity" })
+
+const IdentityUpdateRequest = Schema.Struct({
+  soul: Schema.String,
+}).annotate({ identifier: "PositronicAgentIdentityUpdate" })
 
 const JournalListResponse = Schema.Struct({
   header: Schema.Struct({
@@ -206,6 +210,28 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Get global agent context",
             description:
               "Rebuild the global agent context payload (SOUL/USER identity, project metadata, active project capsule).",
+          }),
+        ),
+        HttpApiEndpoint.get("identity", PositronicPaths.identity, {
+          success: described(IdentityResponse, "Positronic agent identity"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.agent.identity.read",
+            summary: "Read agent identity",
+            description: "Return the current SOUL.md and USER.md identity files injected into every conversation.",
+          }),
+        ),
+        HttpApiEndpoint.put("updateIdentity", PositronicPaths.identity, {
+          payload: IdentityUpdateRequest,
+          success: described(IdentityResponse, "Updated Positronic agent identity"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.agent.identity.edit",
+            summary: "Update agent SOUL",
+            description:
+              "Operator-only identity mutation. The previous SOUL.md revision is retained under $POSITRONIC_HOME/identity/versions.",
           }),
         ),
         HttpApiEndpoint.get("journalEntries", PositronicPaths.journal, {

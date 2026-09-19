@@ -59,7 +59,7 @@ import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Policy } from "@positronic/policy-hierarchy"
-import { GlobalAgent } from "@positronic/global-agent"
+import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { MemoryGraph } from "@positronic/memory-graphify"
@@ -121,6 +121,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     Schedule.node,
     Policy.node,
     GlobalAgent.node,
+    Tokens.node,
     McpDocker.node,
     SkillWorkshop.node,
     MemoryGraph.node,

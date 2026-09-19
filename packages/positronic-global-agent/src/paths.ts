@@ -8,4 +8,16 @@ export function userPath(home: string): string {
   return resolve(home, "identity", "USER.md")
 }
 
+export function soulVersionsPath(home: string): string {
+  return resolve(home, "identity", "versions")
+}
+
+export function tokenStorePath(home: string): string {
+  return resolve(home, "identity", "tokens.json")
+}
+
+export function auditLogPath(home: string): string {
+  return resolve(home, "logs", "audit.jsonl")
+}
+
 export * as Paths from "./paths"

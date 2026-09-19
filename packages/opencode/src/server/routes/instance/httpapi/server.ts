@@ -46,7 +46,7 @@ import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Policy } from "@positronic/policy-hierarchy"
-import { GlobalAgent } from "@positronic/global-agent"
+import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Dream } from "@/dream"
@@ -79,6 +79,8 @@ import { lazy } from "@/util/lazy"
 import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
 import { serveUIEffect } from "@/server/shared/ui"
 import { ServerAuth } from "@/server/auth"
+import { PositronicSystemContext } from "@/system-context/positronic"
+import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { InstanceHttpApi, RootHttpApi } from "./api"
 import { Api } from "@opencode-ai/server/api"
 import { PublicApi } from "./public"
@@ -283,6 +285,7 @@ const app = LayerNode.group([
   Schedule.node,
   Policy.node,
   GlobalAgent.node,
+  Tokens.node,
   McpDocker.node,
   SkillWorkshop.node,
   Dream.node,
@@ -291,7 +294,7 @@ const app = LayerNode.group([
 export function createRoutes(
   corsOptions?: CorsOptions,
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
-  const locationServiceMapV2 = buildLocationServiceMap()
+  const locationServiceMapV2 = buildLocationServiceMap([[SystemContextExtension.node, PositronicSystemContext.node]])
 
   return Layer.mergeAll(
     rootApiRoutes,
