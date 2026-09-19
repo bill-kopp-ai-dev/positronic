@@ -1,5 +1,6 @@
 import type { TuiDialogSelectOption, TuiPluginApi, TuiSlotProps } from "@opencode-ai/plugin/tui"
 import type { TuiConfig } from "../config"
+import type { PromptInfo } from "../prompt/history"
 import type { useEvent } from "../context/event"
 import type { useRoute } from "../context/route"
 import type { useSDK } from "../context/sdk"
@@ -40,7 +41,11 @@ type Input = {
 
 function routeNavigate(route: ReturnType<typeof useRoute>, name: string, params?: Record<string, unknown>) {
   if (name === "home") {
-    route.navigate({ type: "home" })
+    const prompt = params?.prompt
+    route.navigate({
+      type: "home",
+      ...(isPromptInfo(prompt) ? { prompt } : {}),
+    })
     return
   }
 
@@ -52,6 +57,10 @@ function routeNavigate(route: ReturnType<typeof useRoute>, name: string, params?
   }
 
   route.navigate({ type: "plugin", id: name, data: params })
+}
+
+function isPromptInfo(value: unknown): value is PromptInfo {
+  return typeof value === "object" && value !== null && "input" in value && typeof value.input === "string" && "parts" in value && Array.isArray(value.parts)
 }
 
 function routeCurrent(route: ReturnType<typeof useRoute>): TuiPluginApi["route"]["current"] {

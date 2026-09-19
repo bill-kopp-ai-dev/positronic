@@ -44,12 +44,12 @@ export function Home() {
   const bind = (r: PromptRef | undefined) => {
     setRef(r)
     promptRef.set(r)
-    if (once || !r) return
+    if (!r) return
     if (route.prompt) {
       r.set(route.prompt)
-      once = true
       return
     }
+    if (once) return
     if (!args.prompt) return
     r.set({ input: args.prompt, parts: [] })
     once = true

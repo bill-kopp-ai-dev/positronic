@@ -784,6 +784,20 @@
         "@typescript/native-preview": "catalog:",
       },
     },
+    "packages/positronic-memory-explorer": {
+      "name": "@positronic/memory-explorer",
+      "version": "0.1.0",
+      "dependencies": {
+        "@positronic/memory-graphify": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@positronic/projects": "workspace:*",
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
     "packages/positronic-memory-graphify": {
       "name": "@positronic/memory-graphify",
       "version": "0.1.0",
@@ -1083,6 +1097,9 @@
         "@opentui/core": "catalog:",
         "@opentui/keymap": "catalog:",
         "@opentui/solid": "catalog:",
+        "@positronic/memory-explorer": "workspace:*",
+        "@positronic/memory-graphify": "workspace:*",
+        "@positronic/projects": "workspace:*",
         "clipboardy": "4.0.0",
         "diff": "catalog:",
         "effect": "catalog:",
@@ -2476,6 +2493,8 @@
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
 
     "@positronic/mcp-docker": ["@positronic/mcp-docker@workspace:packages/positronic-mcp-docker"],
+
+    "@positronic/memory-explorer": ["@positronic/memory-explorer@workspace:packages/positronic-memory-explorer"],
 
     "@positronic/memory-graphify": ["@positronic/memory-graphify@workspace:packages/positronic-memory-graphify"],
 
