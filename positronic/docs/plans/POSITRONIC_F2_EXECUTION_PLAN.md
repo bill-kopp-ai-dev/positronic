@@ -89,6 +89,10 @@ limite de contextos e fallback SQLite+FTS5.
 
 ### F2.4 — Dream System
 
+**Estado:** concluida. Loop scoped por instancia, consolidacao LLM com fallback
+local, escrita declarativa em MemoryGraph, sinais staged para o Workshop,
+sugestoes cross-project e status duravel em CLI/HTTP para a superficie TUI.
+
 - Background loop (a cada N horas)
 - Pipeline: sessions antigas → LLM summary → entity extraction → graph write
 - Detecção de fricção repetida → sinaliza skill workshop

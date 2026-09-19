@@ -1,0 +1,48 @@
+# ADR 0015 — Dream System
+
+- **Status:** Accepted
+- **Date:** 2026-09-19
+- **Phase:** F2.4
+- **Deciders:** operador + agente
+- **Companions:** ADR 0002, ADR 0003, ADR 0013, ADR 0014
+
+## Context
+
+Memoria declarativa precisa ser consolidada sem interromper conversas. O Dream
+System precisa resumir sessoes inativas, extrair entidades e relacoes, sinalizar
+friccao recorrente ao Workshop e identificar temas em mais de um projeto.
+
+## Decision
+
+O Dream System e um servico do `opencode`, iniciado por instancia de projeto no
+bootstrap existente. Seu fiber usa o escopo da instancia e e interrompido no
+shutdown ou dispose, sem criar daemon ou processo paralelo.
+
+- O intervalo vem de `experimental.positronic.memory.dream_interval_hours`, com
+  default de seis horas.
+- Sessoes inativas ha pelo menos uma hora sao consolidadas via modelo pequeno;
+  se o modelo estiver indisponivel, a extracao local mantem o pipeline operante.
+- Resumos e entidades sao escritos com `MemoryGraph`, portanto Graphify continua
+  sendo o backend primario e SQLite permanece apenas fallback.
+- Friccao repetida gera uma proposta `SKILL.md` em staging do `dream-system`;
+  nenhuma skill e promovida sem aprovacao humana.
+- Entidades presentes em dois ou mais project keys sao persistidas como sugestao
+  global. A promocao de memoria continua explicita para o operador.
+- Status e checkpoint ficam em `$POSITRONIC_HOME/dream/`, e sao expostos por
+  `opencode dream status` e `GET /experimental/positronic/dream/status` para a
+  superficie TUI `/dream status`.
+
+## Consequences
+
+- Consolidacao nao bloqueia startup, prompts ou shutdown.
+- Falhas de LLM degradam para extracao local e ficam visiveis no status.
+- O estado de checkpoint evita reconsolidar sessoes a cada ciclo; `dream run
+  --force` permite revisao manual.
+
+## Alternatives Considered
+
+- Daemon dedicado: rejeitado pelo ADR 0003.
+- Auto-promover skill ao detectar friccao: rejeitado pelo gate humano do ADR
+  0013.
+- Depender exclusivamente do LLM: rejeitado para manter consolidacao disponivel
+  offline ou durante falhas de provider.
