@@ -12,6 +12,7 @@ import Notifications from "./system/notifications"
 import PluginManager from "./system/plugins"
 import WhichKey from "./system/which-key"
 import PositronicMemoryExplorer from "./positronic/memory-explorer"
+import PositronicRoutes from "./positronic/routes"
 
 export type BuiltinTuiPlugin = Omit<TuiPluginModule, "id"> & {
   id: string
@@ -34,5 +35,6 @@ export function createBuiltinPlugins(options: { experimentalEventSystem: boolean
     WhichKey,
     DiffViewer,
     PositronicMemoryExplorer,
+    PositronicRoutes,
   ]
 }

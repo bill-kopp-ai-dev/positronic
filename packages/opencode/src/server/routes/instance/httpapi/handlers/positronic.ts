@@ -6,6 +6,9 @@ import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
+import { Tokens } from "@positronic/global-agent/tokens"
+import { McpDocker } from "@positronic/mcp-docker"
+import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Dream } from "@/dream"
 import { InstanceHttpApi } from "../api"
 
@@ -22,6 +25,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const schedule = yield* Schedule.Service
     const policy = yield* Policy.Service
     const globalAgent = yield* GlobalAgent.Service
+    const tokens = yield* Tokens.Service
+    const mcpDocker = yield* McpDocker.Service
+    const workshop = yield* SkillWorkshop.Service
     const dream = yield* Dream.Service
 
     const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
@@ -29,9 +35,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { items }
     })
 
-    const infoProject = Effect.fn("PositronicHttpApi.infoProject")(function* (ctx: {
-      params: { keyOrName: string }
-    }) {
+    const infoProject = Effect.fn("PositronicHttpApi.infoProject")(function* (ctx: { params: { keyOrName: string } }) {
       const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
       const summary: {
         name: string
@@ -64,7 +68,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* globalAgent.identity().pipe(Effect.mapError(asInternal))
     })
 
-    const updateIdentity = Effect.fn("PositronicHttpApi.updateIdentity")(function* (ctx: { payload: { soul: string } }) {
+    const updateIdentity = Effect.fn("PositronicHttpApi.updateIdentity")(function* (ctx: {
+      payload: { soul: string }
+    }) {
       return yield* globalAgent.writeSoul(ctx.payload.soul).pipe(Effect.mapError(asInternal))
     })
 
@@ -94,9 +100,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }
     })
 
-    const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: {
-      params: { sessionID: string }
-    }) {
+    const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: { params: { sessionID: string } }) {
       const current = yield* goal.read(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
       if (!current) return { goal: undefined }
       const limits = current.limits
@@ -192,6 +196,22 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* dream.status().pipe(Effect.mapError(asInternal))
     })
 
+    const mcpStatus = Effect.fn("PositronicHttpApi.mcpStatus")(function* () {
+      const [manifests, containers] = yield* Effect.all([
+        mcpDocker.list(),
+        mcpDocker.containers().pipe(Effect.catch(() => Effect.succeed([]))),
+      ]).pipe(Effect.mapError(asInternal))
+      return { manifests, containers }
+    })
+
+    const workshopList = Effect.fn("PositronicHttpApi.workshopList")(function* () {
+      return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
+    })
+
+    const tokenList = Effect.fn("PositronicHttpApi.tokenList")(function* () {
+      return { tokens: yield* tokens.list().pipe(Effect.mapError(asInternal)) }
+    })
+
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
@@ -203,5 +223,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("listSchedules", listSchedules)
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
+      .handle("mcpStatus", mcpStatus)
+      .handle("workshopList", workshopList)
+      .handle("tokenList", tokenList)
   }),
 )

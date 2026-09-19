@@ -581,6 +581,8 @@ export type TuiWorkspace = {
 export type TuiPluginApi = {
   app: TuiApp
   attention: TuiAttention
+  /** Performs an authenticated request against the connected OpenCode server. */
+  request: (path: string, init?: RequestInit) => Promise<Response>
   /**
    * Legacy `api.command` API kept so v1 plugins can initialize. Remove in v2.
    *

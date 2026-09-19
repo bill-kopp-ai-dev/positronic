@@ -63,6 +63,8 @@ test("resolves host-neutral defaults", () => {
   expect(config.mouse).toBe(true)
   expect(config.keybinds.has("terminal.suspend")).toBe(true)
   expect(config.keybinds.has("session.list")).toBe(true)
+  expect(config.keybinds.get("positronic.projects.open")).toMatchObject([{ key: "ctrl+shift+p" }])
+  expect(config.keybinds.get("positronic.agent.open")).toMatchObject([{ key: "ctrl+shift+a" }])
   expect(config.cursor).toBeUndefined()
 })
 

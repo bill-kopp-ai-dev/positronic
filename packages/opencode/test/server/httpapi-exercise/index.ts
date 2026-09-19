@@ -372,6 +372,19 @@ const scenarios: Scenario[] = [
       "status",
     ),
   http.protected.get("/mcp", "mcp.status").json(),
+  http.protected.get("/experimental/positronic/mcp", "positronic.mcp.status").json(200, (body) => {
+    object(body)
+    array(body.manifests)
+    array(body.containers)
+  }),
+  http.protected.get("/experimental/positronic/workshop", "positronic.workshop.list").json(200, (body) => {
+    object(body)
+    array(body.proposals)
+  }),
+  http.protected.get("/experimental/positronic/agent/tokens", "positronic.agent.tokens.list").json(200, (body) => {
+    object(body)
+    array(body.tokens)
+  }),
   http.protected
     .post("/mcp", "mcp.add")
     .mutating()

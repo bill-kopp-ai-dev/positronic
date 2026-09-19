@@ -201,6 +201,7 @@ export function createTuiPluginApi(opts: Opts = {}): HostPluginApi {
         list: () => opts.attention?.soundboard?.list?.() ?? [],
       },
     },
+    request: async () => new Response(null, { status: 404 }),
     keys: {
       formatSequence: () => "",
       formatBindings: () => undefined,

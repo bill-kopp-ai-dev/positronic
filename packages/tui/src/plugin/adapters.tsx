@@ -60,7 +60,14 @@ function routeNavigate(route: ReturnType<typeof useRoute>, name: string, params?
 }
 
 function isPromptInfo(value: unknown): value is PromptInfo {
-  return typeof value === "object" && value !== null && "input" in value && typeof value.input === "string" && "parts" in value && Array.isArray(value.parts)
+  return (
+    typeof value === "object" &&
+    value !== null &&
+    "input" in value &&
+    typeof value.input === "string" &&
+    "parts" in value &&
+    Array.isArray(value.parts)
+  )
 }
 
 function routeCurrent(route: ReturnType<typeof useRoute>): TuiPluginApi["route"]["current"] {
@@ -183,6 +190,7 @@ export function createTuiApiAdapters(input: Input): Omit<TuiPluginApi, "lifecycl
   return {
     app: appApi(input.version),
     attention: input.attention,
+    request: input.sdk.request,
     // Keep deprecated `api.command` working for v1 plugins; remove in v2.
     command: createCommandShim(input.keymap, input.dialog, input.tuiConfig.keybinds),
     keys: {

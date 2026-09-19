@@ -32,6 +32,12 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
 
     let sdk = createSDK()
 
+    const request = (path: string, init?: RequestInit) => {
+      const headers = new Headers(props.headers)
+      new Headers(init?.headers).forEach((value, key) => headers.set(key, value))
+      return (props.fetch ?? fetch)(new URL(path, props.url), { ...init, headers })
+    }
+
     const handlers = new Set<(event: GlobalEvent) => void>()
     const emitter = {
       emit(_type: "event", event: GlobalEvent) {
@@ -142,6 +148,7 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
       get client() {
         return sdk
       },
+      request,
       directory: props.directory,
       event: emitter,
       fetch: props.fetch ?? fetch,

@@ -1,5 +1,6 @@
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
+import { ContainerInfo, Manifest } from "@positronic/mcp-docker"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
@@ -14,6 +15,9 @@ export const PositronicPaths = {
   schedule: "/experimental/positronic/schedule",
   policy: "/experimental/positronic/policy/authorize",
   dreamStatus: "/experimental/positronic/dream/status",
+  mcp: "/experimental/positronic/mcp",
+  workshop: "/experimental/positronic/workshop",
+  tokens: "/experimental/positronic/agent/tokens",
 } as const
 
 const ProjectListResponse = Schema.Struct({
@@ -168,6 +172,40 @@ const DreamStatusResponse = Schema.Struct({
   globalSuggestions: Schema.Array(Schema.String),
 }).annotate({ identifier: "PositronicDreamStatus" })
 
+const McpStatusResponse = Schema.Struct({
+  manifests: Schema.Array(Manifest),
+  containers: Schema.Array(ContainerInfo),
+}).annotate({ identifier: "PositronicMcpStatus" })
+
+const WorkshopListResponse = Schema.Struct({
+  proposals: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      agentID: Schema.String,
+      name: Schema.String,
+      description: Schema.optional(Schema.String),
+      scope: Schema.Literals(["global", "project"]),
+      projectPath: Schema.optional(Schema.String),
+      status: Schema.Literals(["staged", "approved", "rejected"]),
+      createdAt: Schema.String,
+      decidedAt: Schema.optional(Schema.String),
+      decisionNote: Schema.optional(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "PositronicWorkshopList" })
+
+const TokenListResponse = Schema.Struct({
+  tokens: Schema.Array(
+    Schema.Struct({
+      id: Schema.String,
+      label: Schema.optional(Schema.String),
+      createdAt: Schema.String,
+      lastUsedAt: Schema.optional(Schema.String),
+      revokedAt: Schema.optional(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "PositronicTokenList" })
+
 const ProjectKeyOrNamePath = Schema.Struct({
   keyOrName: Schema.String,
 })
@@ -286,6 +324,36 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.dream.status",
             summary: "Get Dream System status",
             description: "Read the durable background consolidation status for the Dream TUI surface.",
+          }),
+        ),
+        HttpApiEndpoint.get("mcpStatus", PositronicPaths.mcp, {
+          success: described(McpStatusResponse, "Positronic MCP Docker registry and containers"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.status",
+            summary: "List Positronic MCP Docker state",
+            description: "Return registered digest-pinned MCP manifests and broker-owned containers.",
+          }),
+        ),
+        HttpApiEndpoint.get("workshopList", PositronicPaths.workshop, {
+          success: described(WorkshopListResponse, "Positronic workshop proposals"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.workshop.list",
+            summary: "List skill workshop proposals",
+            description: "Return proposal metadata without untrusted skill content.",
+          }),
+        ),
+        HttpApiEndpoint.get("tokenList", PositronicPaths.tokens, {
+          success: described(TokenListResponse, "Positronic remote access tokens"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.agent.tokens.list",
+            summary: "List remote access token metadata",
+            description: "Return bearer token metadata without token secrets.",
           }),
         ),
       )
