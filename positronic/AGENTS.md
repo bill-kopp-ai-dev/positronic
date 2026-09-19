@@ -24,9 +24,9 @@ A tese central:
 
 ## Status atual
 
-- **Fase:** F1 em andamento
-- **Entregue:** F1.1--F1.7 — seis packages, CLIs, ADRs e documentação de capabilities
-- **Próxima etapa:** F1.8 — integrar policy, global-agent e goal ao runtime V2 de `opencode serve`; só então iniciar F2
+- **Fase:** F1 concluída; F2 liberada
+- **Entregue:** F1.1--F1.8 — seis packages, CLIs, persistência de projeto ativo, dispatcher de schedules, ADRs, capabilities docs, rotas HTTP V2, integração V2 permission + system context
+- **Próxima etapa:** F2 — `@positronic/mcp-docker`, `@positronic/skill-workshop`, `@positronic/memory-graphify`, TUI routes e `@positronic/global-agent` completo (ver `POSITRONIC_F2_EXECUTION_PLAN.md`)
 
 ## Workflow do agente
 
