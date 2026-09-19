@@ -1,6 +1,6 @@
 # Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
 
-- **Status:** em andamento — F2.1, F2.2 e F2.3 concluídas
+- **Status:** concluída — F2.1--F2.7 concluídas
 - **Date:** 2026-09-18
 - **Phase:** F2
 - **Depends:** F1 completa
@@ -136,6 +136,10 @@ Complementa o skeleton de F1.6 com:
   - `agent.identity.edit` (operator-only)
 
 ### F2.7 — TUI routes consolidadas
+
+**Estado:** concluída. As superfícies operacionais foram consolidadas nas rotas
+`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`
+e `/agent`, com atalhos globais Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 - `/projects` (F1)
 - `/journal` (F1)
