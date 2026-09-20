@@ -7,6 +7,47 @@
 | [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) | implementação concluída; aceite operacional pendente | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |
 | [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) | esboço | F3 — Installer + Release + Marketplace + Remote Clients |
 
+## Plans por capability
+
+Melhorias, refactors e novos comportamentos de uma capability específica
+vivem em **plans individuais**, ao lado dos F-plans, no formato
+`POSITRONIC_CAPABILITY_<NAME>_PLAN.md`. Eles existem para dar
+rastreabilidade por feature sem poluir o plano de fase.
+
+| Plan | Capability | Status |
+|---|---|---|
+| [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) | `experimental.positronic.project.*` | em execução |
+
+Convenção para criar um plan individual:
+
+- **Nome do arquivo:** `POSITRONIC_CAPABILITY_<NAME>_PLAN.md`, onde
+  `<NAME>` é o namespace em MAIÚSCULAS (ex.: `PROJECTS`, `JOURNAL`,
+  `GOAL`, `SCHEDULE`, `POLICY`, `MCP`, `WORKSHOP`, `MEMORY`, `DREAM`,
+  `AGENT`).
+- **Estrutura mínima** (ver template em qualquer plan já criado):
+  1. Contexto e motivação
+  2. Estado atual (links para a capability em
+     `../capabilities/<namespace>.md` e a ADR vigente)
+  3. Escopo (o que entra / o que fica fora)
+  4. Mudanças propostas (lista numerada, cada item vinculado a uma ADR
+     ou a um item do checklist)
+  5. Plano de testes (comandos exatos + cenário manual)
+  6. Definition of Done
+  7. Rollback / plano B
+  8. Status atual e histórico de mudanças
+- **Status:** o plan passa por `rascunho → em aprovação → em execução →
+  concluído`. Status é atualizado pelo agente ao final de cada item da
+  checklist, com data e commit hash.
+- **Quem cria:** o agente, **antes** de tocar código de uma capability
+  nova ou modificação estrutural de uma existente.
+- **Quem consome:** o operador (para priorização) e o próprio agente
+  (como checklist de execução).
+- **Relação com F-plans:** os F-plans (F0–F3) continuam existindo e
+  descrevem fases inteiras. Os plans por capability são **filhos** dessas
+  fases e podem ser concluídos fora de ordem, desde que mantenhamos a
+  invariante "código alterado → plan individual correspondente já
+  existia ou foi atualizado no mesmo PR".
+
 ## Cobertura completa
 
 As quatro fases juntas cobrem o projeto todo:
@@ -30,7 +71,9 @@ F0 → F1 → F2 → F3
 
 ## Convenções
 
-- Cada plan tem **Definition of Done** explícita
+- Cada F-plan tem **Definition of Done** explícita
 - **Cherry-pick map** aponta para forks maduros a reusar
 - Status atualizado pelo agente ao final de cada etapa
 - ADRs criados durante o plan ganham numeração sequencial em `docs/decisions/`
+- Toda alteração de comportamento em uma capability gera ou atualiza o
+  plan individual correspondente em **antes** do código ser tocado
