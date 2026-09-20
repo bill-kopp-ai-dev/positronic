@@ -6,31 +6,49 @@
 
 ## Status
 
-- **Fase:** **F2 concluída** — F2.1--F2.8 implementadas, endurecidas e com rebranding visual `<positronic>`.
-- **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos.
+- **Fase:** validação interativa pré-F3. F1.1--F2.8 estão implementadas,
+  incluindo o rebranding visual `<positronic>`, mas o aceite operacional de
+  F2 está em andamento.
+- **Objetivo imediato:** testar e ajustar Projects, Journal, Goal, Schedule,
+  MCP Docker, Skill Workshop, Memory Explorer e Global Agent em ciclos curtos
+  com evidência reproduzível.
+- **Próxima etapa:** F3 permanece planejada para installer, systemd user,
+  release pipeline, marketplace e clientes remotos. Ela só começa após a
+  conclusão ou aceite explícito dos achados pré-F3.
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
 - **Plano atual:** [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)
+- **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
+  em máquina de testes, roteiro por feature e ciclo após alterações.
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
+
+## Ciclo Pré-F3
+
+1. Execute um cenário do [`../TEST-GUIDE.md`](../TEST-GUIDE.md) e registre o
+   resultado observado.
+2. Corrija um problema por vez e valide o pacote afetado antes da TUI.
+3. Reinicie a instância, repita o cenário e registre a evidência da correção.
+4. Mantenha F3 fora do escopo até encerrar ou aceitar explicitamente os
+   achados da rodada.
 
 ## Features e status
 
 Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 
-| Feature | Pacote | Fase | Fork maduro para reuso |
-|---|---|---|---|
-| Projects registry (multi-projeto) | `@positronic/projects` | F1.1 | service, CLI, HTTP V2 e TUI |
-| Journal markdown por projeto | `@positronic/journal` | F1.2 | service, CLI, HTTP V2 e TUI |
-| `/goal` long-running objectives | `@positronic/goal` | F1.3 | store, CLI, HTTP V2 e integração V2 |
-| Cron tasks / scheduler | `@positronic/schedule` | F1.4 | store, CLI, HTTP V2 e dispatcher |
-| Permissive mode (trust-by-default) | `@positronic/policy-hierarchy` | F1.5 | hierarquia, audit log e integração V2 |
-| Global agent | `@positronic/global-agent` | F1.6/F2.6 | context source, SOUL/USER, snapshots, tokens e auditoria |
-| Capability documentation | `docs/capabilities/` | F1.7 | gerada a partir de TSDoc |
-| MCP Docker | `@positronic/mcp-docker` | F2.1 | registry pinned, broker e ativação por projeto |
-| Skills Workshop | `@positronic/skill-workshop` | F2.2 | staging, aprovação humana e discovery de skills aprovadas |
-| Memory Graphify | `@positronic/memory-graphify` | F2.3 | Graphify JSON por contexto e fallback SQLite FTS5 |
-| Dream System | `packages/opencode/src/dream.ts` | F2.4 | consolidação em background e sinais para o Workshop |
-| Memory Explorer | `@positronic/memory-explorer` | F2.5 | rota TUI `/memory` (grafo, lista, timeline, vizinhos) |
-| Rotas TUI consolidadas | `packages/tui` | F2.7 | `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`, `/agent` |
+| Feature                            | Pacote                           | Fase      | Fork maduro para reuso                                                                  |
+| ---------------------------------- | -------------------------------- | --------- | --------------------------------------------------------------------------------------- |
+| Projects registry (multi-projeto)  | `@positronic/projects`           | F1.1      | service, CLI, HTTP V2 e TUI                                                             |
+| Journal markdown por projeto       | `@positronic/journal`            | F1.2      | service, CLI, HTTP V2 e TUI                                                             |
+| `/goal` long-running objectives    | `@positronic/goal`               | F1.3      | store, CLI, HTTP V2 e integração V2                                                     |
+| Cron tasks / scheduler             | `@positronic/schedule`           | F1.4      | store, CLI, HTTP V2 e dispatcher                                                        |
+| Permissive mode (trust-by-default) | `@positronic/policy-hierarchy`   | F1.5      | hierarquia, audit log e integração V2                                                   |
+| Global agent                       | `@positronic/global-agent`       | F1.6/F2.6 | context source, SOUL/USER, snapshots, tokens e auditoria                                |
+| Capability documentation           | `docs/capabilities/`             | F1.7      | gerada a partir de TSDoc                                                                |
+| MCP Docker                         | `@positronic/mcp-docker`         | F2.1      | registry pinned, broker e ativação por projeto                                          |
+| Skills Workshop                    | `@positronic/skill-workshop`     | F2.2      | staging, aprovação humana e discovery de skills aprovadas                               |
+| Memory Graphify                    | `@positronic/memory-graphify`    | F2.3      | Graphify JSON por contexto e fallback SQLite FTS5                                       |
+| Dream System                       | `packages/opencode/src/dream.ts` | F2.4      | consolidação em background e sinais para o Workshop                                     |
+| Memory Explorer                    | `@positronic/memory-explorer`    | F2.5      | rota TUI `/memory` (grafo, lista, timeline, vizinhos)                                   |
+| Rotas TUI consolidadas             | `packages/tui`                   | F2.7      | `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`, `/agent` |
 
 Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) para o survey completo de forks maduros.
 
@@ -74,6 +92,7 @@ alternative-positronic/                      (origin/main)
 ├── .github/workflows/                       # CI sanity (root)
 ├── LICENSE                                  # MIT
 ├── README.md                                # visão geral do fork
+├── TEST-GUIDE.md                            # instalação e validação pré-F3
 ├── package.json                             # workspaces → source/opencode/packages/*
 ├── opencode.jsonc                           # config permissivo
 ├── source/opencode/                         # SUBMÓDULO @ fork-tracking-main
@@ -150,10 +169,11 @@ cd ../.. && git submodule update --remote source/opencode && git commit -am "cho
 ## Documentos de leitura obrigatória
 
 1. [`AGENTS.md`](./AGENTS.md) — convenções de engenharia
-2. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
-3. [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional
-4. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (via submódulo)
-5. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
+2. [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação e ciclo de validação pré-F3
+3. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
+4. [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional
+5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (via submódulo)
+6. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 
 ## Licença
 

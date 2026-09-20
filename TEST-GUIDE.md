@@ -1,0 +1,585 @@
+# Guia de Testes do `<positronic>`
+
+Este guia configura uma maquina Omarchy Linux de testes sem OpenCode instalado
+para executar o checkout de desenvolvimento do `<positronic>` como agente
+principal. O codigo continua editavel: toda alteracao entra em vigor ao
+reiniciar a TUI, sem build ou reinstalacao.
+
+> A Fase 3 ainda nao fornece instalador ou servico systemd. Esta e a forma
+> recomendada de operar a versao de desenvolvimento hoje.
+
+## O que sera instalado
+
+- O repositorio em `~/Projects/alternative-positronic`.
+- Um comando global de usuario: `positronic`.
+- Estado Positronic isolado em `~/.local/share/positronic`.
+- Configuracao, sessoes, cache e logs upstream isolados em
+  `~/.local/share/positronic/runtime`.
+
+Nada e instalado em `/usr` e nenhum comando requer `sudo`.
+
+## Localizacao recomendada
+
+No Omarchy, mantenha o checkout editavel em:
+
+```text
+~/Projects/alternative-positronic
+```
+
+`~/Projects` e um diretorio de trabalho do usuario, adequado para repositorios
+Git que serao modificados e atualizados. Ele mantem o codigo separado dos
+diretorios XDG usados pelo sistema: `~/.config` para configuracao,
+`~/.local/share` para dados duraveis e `~/.cache` para dados descartaveis.
+
+O guia e o lancador usam esse caminho como padrao. Para instalar em outro
+diretorio, defina `POSITRONIC_REPO` com o caminho absoluto do checkout antes
+de executar `positronic`.
+
+## Pre-requisitos
+
+Instale Git e Bun 1.3 ou superior. Docker e opcional e so e necessario para
+testar MCPs Docker.
+
+Confirme o Bun antes de continuar:
+
+```bash
+bun --version
+```
+
+## Instalar o checkout editavel
+
+```bash
+git clone --recurse-submodules git@github.com:bill-kopp-ai-dev/alternative-positronic.git \
+  "$HOME/Projects/alternative-positronic"
+
+cd "$HOME/Projects/alternative-positronic"
+./positronic/scripts/positronic-setup-fork.sh
+
+cd source/opencode
+bun install
+bun --cwd packages/tui typecheck
+bun --cwd packages/opencode typecheck
+```
+
+O clone contem o codigo do projeto na raiz e o runtime do fork no submodulo
+`source/opencode`.
+
+## Criar o comando `positronic`
+
+Crie o diretorio de binarios do usuario, caso necessario:
+
+```bash
+mkdir -p "$HOME/.local/bin"
+```
+
+Crie `~/.local/bin/positronic` com o seguinte conteudo:
+
+```bash
+#!/usr/bin/env bash
+set -euo pipefail
+
+repo="${POSITRONIC_REPO:-$HOME/Projects/alternative-positronic}"
+runtime="$HOME/.local/share/positronic/runtime"
+
+export POSITRONIC_HOME="${POSITRONIC_HOME:-$HOME/.local/share/positronic}"
+# O runtime acrescenta /Projects; este valor resulta em ~/Projects/<nome>.
+export POSITRONIC_PROJECTS="${POSITRONIC_PROJECTS:-$HOME}"
+export XDG_DATA_HOME="$runtime/data"
+export XDG_CONFIG_HOME="$runtime/config"
+export XDG_STATE_HOME="$runtime/state"
+export XDG_CACHE_HOME="$runtime/cache"
+export TMPDIR="$runtime/tmp"
+export EXPERIMENTAL_POSITRONIC=true
+export OPENCODE_CONFIG="$repo/positronic/opencode.example.jsonc"
+
+mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR"
+
+exec bun "$repo/source/opencode/packages/opencode/src/index.ts" "$@"
+```
+
+Marque o lancador como executavel:
+
+```bash
+chmod +x "$HOME/.local/bin/positronic"
+```
+
+Garanta que `~/.local/bin` esta no `PATH` do shell. Em uma nova sessao de
+terminal, confirme:
+
+```bash
+command -v positronic
+positronic --version
+```
+
+O segundo comando deve imprimir `local`, indicando que o codigo-fonte do
+checkout, e nao um binario instalado, sera executado.
+
+## Executar e configurar
+
+Depois da configuracao inicial, basta abrir um terminal no projeto desejado e
+executar:
+
+```bash
+positronic
+```
+
+Na primeira execucao, conecte um provider pela TUI com `/connect`. As
+credenciais ficam no runtime isolado do Positronic. Para sair, use `Ctrl+C`.
+
+As rotas Positronic podem ser abertas por slash command, como `/projects`, ou
+pelos atalhos `Ctrl+Shift+P/J/G/S/M/K/E/A`.
+
+## Editar e testar mudancas
+
+Edite normalmente em `~/Projects/alternative-positronic`. Reinicie
+`positronic` para carregar uma alteracao. Antes de considerar uma correcao
+validada, execute os checks relevantes dentro do submodulo:
+
+```bash
+cd "$HOME/Projects/alternative-positronic/source/opencode"
+bun --cwd packages/tui typecheck
+bun --cwd packages/opencode typecheck
+```
+
+Os testes nao devem ser executados a partir da raiz do submodulo. Execute-os
+por pacote, por exemplo:
+
+```bash
+cd "$HOME/Projects/alternative-positronic/source/opencode"
+bun --cwd packages/tui test
+```
+
+## Atualizar sem perder trabalho
+
+Verifique e registre suas mudancas antes de atualizar. O repositorio raiz fixa
+a revisao compativel do submodulo, portanto atualize por ele:
+
+```bash
+cd "$HOME/Projects/alternative-positronic"
+git status --short
+git pull --ff-only
+git submodule update --init --recursive
+
+cd source/opencode
+bun install
+bun --cwd packages/tui typecheck
+bun --cwd packages/opencode typecheck
+```
+
+Nao use `git submodule update --remote` na rotina de testes: ele pode adiantar
+o runtime para uma revisao que ainda nao foi integrada no repositorio raiz.
+
+## Limites atuais
+
+- Nao execute duas TUIs no mesmo projeto durante um teste.
+- A ativacao de MCPs e a aprovacao de skills exigem reiniciar a instancia para
+  renovar caches.
+- O Memory Explorer le o armazenamento local da TUI; ele nao mostra memoria de
+  um servidor remoto.
+- Nao ha servico systemd nesta fase. A TUI deve ser iniciada no terminal com
+  `positronic`.
+
+## Roteiro de Teste por Feature
+
+Todas as rotas abaixo podem ser abertas pelo slash command indicado ou pelo
+atalho correspondente. Os paineis fecham com `q` ou `Esc`. Com excecao do
+Memory Explorer, as rotas atuais sao paineis de leitura: use a CLI para criar
+ou alterar dados e a TUI para verificar o estado resultante.
+
+Para cada achado, registre o comando executado, o projeto e sessao usados, o
+resultado esperado, o resultado observado e qualquer arquivo de estado criado
+ou alterado. Isso permite reproduzir o problema sem depender da TUI.
+
+### Projects
+
+**Objetivo:** registrar e selecionar projetos-capsula em
+`$POSITRONIC_PROJECTS/Projects/<nome>`. Cada capsula tem uma pasta
+`.positronic` com configuracao, politica e instrucoes do projeto.
+
+**Estado atual:** implementado. A TUI lista os projetos descobertos e mostra o
+ativo, mas nao cria, abre ou fecha projetos.
+
+**Como usar:** use `/projects` ou `Ctrl+Shift+P` para inspecionar o registry.
+Use a CLI para criar uma capsula antes de trabalhar nela e para definir qual
+projeto esta ativo.
+
+**Subcomandos:**
+
+```text
+positronic projects list [--format table|json]
+positronic projects info <nome>
+positronic projects create <nome> [--display-name <nome>] [--trust full|minimal|default]
+positronic projects open <nome>
+positronic projects close <nome>
+```
+
+**Comportamento esperado:**
+
+1. `projects create` cria uma capsula diretamente abaixo do registry.
+2. `projects open` marca apenas aquele projeto como ativo e persiste a escolha.
+3. `/projects` mostra todos os projetos validos, com `*` no projeto ativo,
+   nivel de confianca e caminho absoluto.
+4. `projects close` remove a selecao ativa sem apagar a capsula.
+5. Ao reiniciar a TUI, o projeto ativo continua selecionado.
+
+**Validar:**
+
+- Crie um projeto com cada nivel de `trust` e confira `.positronic/project.json`,
+  `PROJECT.md` e `policy.json`.
+- Tente criar nomes ou caminhos que escapem do registry, como `../fora`; a
+  operacao deve falhar.
+- Abra, feche e reabra um projeto; confirme a marca `*` na TUI e na CLI.
+- Introduza uma capsula invalida de proposito e confirme que a listagem relata
+  o problema sem interromper os demais projetos.
+
+### Journal
+
+**Objetivo:** manter um journal Markdown por projeto em
+`$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`, com indice SQLite no
+estado da capsula.
+
+**Estado atual:** implementado. A TUI mostra resumos do projeto ativo ou, se
+nao houver um ativo, do primeiro projeto valido. Ela nao altera entradas nem
+permite trocar o projeto exibido.
+
+**Como usar:** registre eventos, decisoes e resultados de testes pela CLI.
+Abra `/journal` ou use `Ctrl+Shift+J` para consultar os resumos recentes.
+
+**Subcomandos:**
+
+```text
+positronic journal append <projeto> -b <texto> [--author <nome>] [--reference <ref>]
+positronic journal read <projeto> [--topic <tema>] [--author <nome>] [--since <data>] [--until <data>]
+positronic journal list <projeto>
+positronic journal header <projeto>
+positronic journal markdown <projeto>
+```
+
+**Comportamento esperado:**
+
+1. `journal append` valida e grava uma nova entrada Markdown.
+2. O Markdown e o indice local sao atualizados.
+3. `journal list` e `/journal` exibem timestamp, autor e preview da entrada.
+4. `journal read` e `journal markdown` exibem o conteudo completo segundo os
+   filtros solicitados.
+
+**Validar:**
+
+- Adicione entradas com autores, referencias e temas diferentes.
+- Confirme que os filtros por autor, tema e periodo retornam apenas o esperado.
+- Compare o arquivo Markdown bruto com os resultados da CLI e os previews TUI.
+- Teste um projeto sem entradas e confirme que a TUI permanece utilizavel.
+- Mude o projeto ativo e confirme que `/journal` acompanha a nova selecao.
+
+### Goal
+
+**Objetivo:** manter um objetivo duravel, limitado por evidencia, para uma
+sessao. Cada objetivo e armazenado em
+`$POSITRONIC_HOME/goals/<sessionID>.json`.
+
+**Estado atual:** o armazenamento, os estados `active`, `paused`, `blocked`,
+`budget_limited` e `complete`, e a injecao de contexto no turno do provider
+estao implementados. A TUI e somente leitura. A progressao automatica de uso
+de tokens e turnos ainda nao esta conectada ao runtime, portanto esses
+contadores podem permanecer em zero durante uma conversa normal.
+
+**Como usar:** crie o objetivo para uma sessao existente. Abra `/goal` ou use
+`Ctrl+Shift+G` a partir dessa sessao para visualizar objetivo, estado e
+progresso. A rota aberta da Home informa que precisa de uma sessao.
+
+**Subcomandos:**
+
+```text
+positronic goal create <projeto> --session <id> --objective <texto>
+positronic goal status --session <id>
+positronic goal pause --session <id> [--reason <motivo>]
+positronic goal resume --session <id>
+positronic goal clear --session <id>
+```
+
+**Comportamento esperado:**
+
+1. `goal create` cria um objetivo ativo para a combinacao de projeto e sessao.
+2. Uma segunda criacao nao terminal para a mesma sessao e recusada.
+3. A proxima interacao do agente recebe o contexto do objetivo.
+4. `pause` e `resume` alteram o ciclo de vida preservando o objetivo.
+5. `clear` remove o arquivo duravel e a TUI passa a informar que nao ha goal.
+
+**Validar:**
+
+- Crie, pause, retome e limpe um objetivo; confira CLI, TUI e o arquivo JSON.
+- Confirme a regra de um objetivo nao terminal por sessao.
+- Abra `/goal` tanto de uma sessao quanto da Home.
+- Execute alguns turnos e registre o estado atual dos contadores de progresso;
+  qualquer atualizacao inesperada ou ausencia de injecao de contexto e um
+  achado relevante.
+
+### Schedule
+
+**Objetivo:** persistir definicoes de agendamento legiveis em
+`$POSITRONIC_HOME/schedules/*.md`, com metadados e historico SQLite. Os modos
+suportados sao cron, intervalo e execucao unica.
+
+**Estado atual:** criacao, calculo de proxima execucao, pausa, retomada,
+exclusao e historico estao implementados. A TUI lista o estado. O dispatcher
+ainda nao e inicializado pelo runtime, portanto esperar o horario nao executa
+sessao, skill ou notificacao automaticamente.
+
+**Como usar:** cadastre um agendamento e use `/schedule` ou `Ctrl+Shift+S`
+para conferir sua definicao e a proxima ocorrencia. Trate o disparo real como
+uma limitacao conhecida nesta rodada.
+
+**Subcomandos:**
+
+```text
+positronic schedule add <nome> (--cron <expr>|--interval <segundos>|--once <data>) \
+  --trigger <wake_session|run_skill|notify_only> --prompt <texto>
+positronic schedule list
+positronic schedule pause <nome>
+positronic schedule resume <nome>
+positronic schedule delete <nome>
+positronic schedule history <schedule-id>
+```
+
+**Comportamento esperado:**
+
+1. `schedule add` aceita exatamente uma forma de agendamento e persiste a
+   definicao.
+2. A CLI e `/schedule` exibem nome, habilitacao, tipo, trigger e proxima data.
+3. `pause` desabilita o agendamento sem apagar definicao ou historico.
+4. `resume` reabilita e recalcula a proxima ocorrencia.
+5. `delete` remove a definicao; a passagem do tempo, por enquanto, nao dispara
+   a acao configurada.
+
+**Validar:**
+
+- Crie exemplos cron, intervalo e unica execucao; teste entradas invalidas e
+  mais de uma forma de agendamento na mesma chamada.
+- Compare a proxima execucao calculada com o horario esperado.
+- Pause, retome e exclua cada exemplo.
+- Aguarde uma ocorrencia vencida e confirme que nenhuma sessao, skill ou
+  notificacao e executada automaticamente no estado atual.
+- Verifique que o historico fica vazio sem um dispatcher acionado externamente.
+
+### MCP Docker
+
+**Objetivo:** gerenciar manifests MCP globais com imagem fixada por digest,
+ativacao por projeto e ciclo de vida de containers por um unico broker Docker.
+
+**Estado atual:** registry, ativacao por projeto, pull, subida, parada, logs e
+listagem de containers estao implementados. `/mcp` e `Ctrl+Shift+M` mostram
+apenas manifests e containers; nao ha controles de escrita na TUI.
+
+**Como usar:** use para ativar um MCP aprovado em uma capsula de projeto.
+Depois de ativar ou desativar, reinicie o Positronic para renovar o cache de
+MCPs da instancia.
+
+**Subcomandos:**
+
+```text
+positronic mcp-docker registry [consulta]
+positronic mcp-docker activate <projeto> <manifest>
+positronic mcp-docker deactivate <projeto> <manifest>
+positronic mcp-docker pull <manifest>
+positronic mcp-docker up <manifest>
+positronic mcp-docker down <container>
+positronic mcp-docker logs <container> [--tail <n>]
+positronic mcp-docker containers
+```
+
+**Comportamento esperado:**
+
+1. O registry aceita somente imagens fixadas com `@sha256:`.
+2. `activate` grava a ativacao em `<projeto>/.positronic/mcp.json`.
+3. Depois de reiniciar, o runtime le a ativacao e disponibiliza o MCP ao
+   projeto, sujeito a configuracoes upstream que tenham precedencia.
+4. `pull`, `up`, `containers`, `logs` e `down` operam apenas containers sob
+   ownership do broker.
+5. `deactivate` seguido de reinicio remove o MCP da instancia.
+
+**Validar:**
+
+- Use um manifest valido e confirme a ativacao no arquivo da capsula.
+- Tente manifest sem digest, com `secrets` ou `profiles`; todos devem ser
+  recusados.
+- Reinicie a TUI depois de ativar e confirme a disponibilidade no runtime MCP.
+- Exercite pull, subida, logs com limite, listagem e parada do container.
+- Desative, reinicie e confirme que o MCP deixa de estar disponivel.
+
+### Skill Workshop
+
+**Objetivo:** manter skills propostas por agentes em staging imutavel e exigir
+aprovacao humana antes de publica-las globalmente ou em um projeto.
+
+**Estado atual:** listagem, inspecao, aprovacao e rejeicao por operador estao
+implementadas. `/workshop` e `Ctrl+Shift+K` exibem somente metadados. Nao ha
+CLI generica para criar propostas; o Dream System e o produtor integrado.
+
+**Como usar:** use quando uma proposta de skill estiver staged. Inspecione o
+conteudo antes de aprovar. Reinicie a instancia apos aprovar para renovar o
+cache de discovery de skills.
+
+**Subcomandos:**
+
+```text
+positronic workshop list [--agent <id>] [--status <status>]
+positronic workshop inspect <agent> <proposal>
+positronic workshop approve <agent> <proposal>
+positronic workshop reject <agent> <proposal> <motivo>
+```
+
+**Comportamento esperado:**
+
+1. Um produtor suportado cria uma proposta imutavel em staging.
+2. `workshop list` e `/workshop` mostram estado, nome, agente e escopo.
+3. `inspect` permite revisar o `SKILL.md` antes da decisao.
+4. `approve` publica atomicamente a skill global ou do projeto e nao sobrescreve
+   um destino existente.
+5. `reject` registra o motivo e mantem o material staged para auditoria.
+6. Apos reiniciar, apenas skills aprovadas sao descobertas.
+
+**Validar:**
+
+- Obtenha uma proposta pelo Dream ou por outro produtor suportado.
+- Inspecione o conteudo e confirme que ele e tratado como dado nao confiavel.
+- Aprove uma proposta global e uma de projeto; confira os arquivos publicados.
+- Tente aprovar quando ja existir o mesmo destino; ele nao deve ser sobrescrito.
+- Rejeite outra proposta, confira o motivo e confirme que ela continua
+  inspecionavel.
+- Reinicie e valide a discovery da skill aprovada.
+
+### Memory Explorer
+
+**Objetivo:** explorar em modo somente leitura a memoria declarativa local nos
+escopos global, projeto e sessao. Oferece vistas de grafo textual, lista e
+timeline, busca, vizinhos imediatos e contexto para discutir um no com o
+agente.
+
+**Estado atual:** implementado. `/memory` e `Ctrl+Shift+E` abrem no escopo do
+projeto atual. O explorer le o armazenamento local da TUI, portanto uma TUI
+remota nao mostra memoria do servidor remoto.
+
+**Como usar:** use para inspecionar memoria existente e selecionar um no para
+uma nova conversa. Ele nao cria, altera nem apaga memoria.
+
+**Subcomandos:** nao ha subcomando CLI para o Memory Explorer.
+
+**Controles TUI:** `j`/Seta para baixo e `k`/Seta para cima selecionam nos;
+`v` alterna grafo, lista e timeline; `s` muda o escopo; `/` busca; `l` ou
+`Enter` alterna vizinhos; `a` inicia uma conversa com o no selecionado.
+
+**Comportamento esperado:**
+
+1. A rota carrega os nos locais do escopo selecionado.
+2. A selecao exibe conteudo, metadados e relacoes do no.
+3. Busca, troca de escopo e troca de vista atualizam a lista visivel.
+4. A expansao mostra somente vizinhos diretos dentro do contexto carregado.
+5. `a` retorna a Home com um prompt limitado que demarca a memoria como dado
+   nao confiavel, e nao como instrucao.
+
+**Validar:**
+
+- Popule nos nos tres escopos e confirme isolamento entre global, projeto e
+  sessao.
+- Verifique ordenacao da timeline, busca e persistencia da vista escolhida.
+- Expanda e recolha vizinhos de nos com e sem relacoes.
+- Confira que o prompt de `a` e delimitado e limitado, mesmo para um no longo.
+- Quando houver acesso remoto, confirme explicitamente a limitacao de memoria
+  local da TUI.
+
+### Global Agent
+
+**Objetivo:** fornecer contexto persistente por turno com identidade SOUL,
+preferencias USER, metadados do projeto e instrucoes da capsula ativa. Tambem
+fornece tokens bearer para acesso remoto experimental.
+
+**Estado atual:** injecao de contexto por turno, snapshots atomicos da SOUL,
+tokens com hash, rate limit e auditoria de metadados estao implementados.
+`/agent` e `Ctrl+Shift+A` exibem identidade e tokens; a TUI nao edita
+identidade nem tokens. O daemon continua sendo `opencode serve`.
+
+**Como usar:** abra a rota para conferir a identidade que sera enviada ao
+agente e o estado dos tokens. Edicoes de identidade exigem a rota HTTP
+experimental; tokens sao gerenciados pela CLI.
+
+**Subcomandos:**
+
+```text
+positronic token create [--label <nome>]
+positronic token list
+positronic token revoke <id>
+```
+
+**Comportamento esperado:**
+
+1. A identidade em `$POSITRONIC_HOME/identity/SOUL.md` e USER, quando existir,
+   e relida para cada turno do provider.
+2. O contexto tambem inclui o projeto ativo e suas instrucoes em tamanho
+   limitado.
+3. `/agent` mostra SOUL, USER opcional e apenas metadados dos tokens.
+4. `token create` exibe o segredo uma unica vez e armazena somente seu hash.
+5. `token list` nunca revela o segredo; `token revoke` invalida uso posterior.
+
+**Validar:**
+
+- Altere a SOUL pela rota HTTP suportada e confirme que o turno seguinte usa a
+  nova versao sem reiniciar o servidor.
+- Confirme que a versao anterior foi salva em `identity/versions`.
+- Teste escape de caracteres e o limite de tamanho da identidade.
+- Abra e feche projetos para conferir que apenas a capsula ativa entra no
+  contexto do agente.
+- Crie, liste e revogue um token; confira que o segredo nao aparece em arquivo
+  nem na TUI.
+- Quando testar acesso bearer, registre rate limit e linhas de auditoria sem
+  incluir o segredo do token em logs ou relatorios.
+
+## Ciclo de Ajuste Apos Alteracoes de Codigo
+
+Siga este ciclo sempre que uma correcao ou melhoria for aplicada ao
+`<positronic>`. Mantenha cada alteracao pequena e ligada a um achado concreto;
+nao misture refactors amplos com a correcao em validacao.
+
+1. Registre o problema antes de editar: feature, comandos executados, projeto,
+   sessao, resultado esperado, resultado observado e logs ou screenshots.
+2. Confirme o escopo da mudanca no codigo e nos testes existentes antes de
+   editar. Preserve alteracoes nao relacionadas que ja estejam no worktree.
+3. Aplique a correcao e execute primeiro o typecheck do pacote afetado. Por
+   exemplo, para uma rota TUI:
+
+   ```bash
+   cd "$HOME/Projects/alternative-positronic/source/opencode"
+   bun --cwd packages/tui typecheck
+   bun --cwd packages/opencode typecheck
+   ```
+
+4. Execute os testes do pacote afetado, nunca da raiz do submodulo. Por
+   exemplo:
+
+   ```bash
+   cd "$HOME/Projects/alternative-positronic/source/opencode"
+   bun --cwd packages/tui test
+   ```
+
+5. Encerre e reinicie `positronic`. A TUI de desenvolvimento nao recarrega
+   alteracoes de codigo automaticamente; caches de MCPs e skills tambem exigem
+   reinicio da instancia.
+6. Repita o roteiro manual da feature neste guia, incluindo o caso que falhava
+   e ao menos um caso de uso valido proximo. Compare o resultado com a
+   sequencia de comportamento esperado.
+7. Confirme que dados duraveis continuam consistentes: arquivos em
+   `$POSITRONIC_HOME`, estado da capsula `.positronic` e, quando aplicavel,
+   registros Docker, memoria ou tokens. Nunca inclua segredos, tokens ou
+   conteudo sensivel em logs de teste.
+8. Atualize o registro do achado com a revisao testada, comandos de validacao,
+   evidencia do resultado e limitacoes que continuarem abertas.
+9. Antes de iniciar outro ajuste ou atualizar o checkout, confira o worktree:
+
+   ```bash
+   cd "$HOME/Projects/alternative-positronic"
+   git status --short
+   git -C source/opencode status --short
+   ```
+
+10. Faca commit somente quando a correcao e sua validacao estiverem completas.
+    Mantenha commits separados por problema para que uma regressao possa ser
+    localizada e revertida sem afetar outros ajustes.
