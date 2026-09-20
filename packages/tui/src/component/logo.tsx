@@ -1,10 +1,12 @@
 import { RGBA, TextAttributes } from "@opentui/core"
-import { For, type JSX } from "solid-js"
+import { For, Show, type JSX } from "solid-js"
+import { useTerminalDimensions } from "@opentui/solid"
 import { tint, useTheme } from "../context/theme"
-import { logo } from "../logo"
+import { logo, wordmarkColumns } from "../logo"
 
 export function Logo() {
   const { theme } = useTheme()
+  const dimensions = useTerminalDimensions()
 
   const renderLine = (line: string, fg: RGBA, bold: boolean): JSX.Element[] => {
     const shadow = tint(theme.background, fg, 0.25)
@@ -48,14 +50,18 @@ export function Logo() {
 
   return (
     <box>
-      <For each={logo.left}>
-        {(line, index) => (
-          <box flexDirection="row" gap={1}>
-            <box flexDirection="row">{renderLine(line, theme.textMuted, false)}</box>
-            <box flexDirection="row">{renderLine(logo.right[index()], theme.text, true)}</box>
-          </box>
-        )}
-      </For>
+      <Show
+        when={dimensions().width >= wordmarkColumns}
+        fallback={
+          <text fg={theme.primary} attributes={TextAttributes.BOLD} selectable={false}>
+            {"<positronic>_"}
+          </text>
+        }
+      >
+        <For each={logo.left}>
+          {(line) => <box flexDirection="row">{renderLine(line, theme.primary, true)}</box>}
+        </For>
+      </Show>
     </box>
   )
 }

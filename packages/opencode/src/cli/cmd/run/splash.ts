@@ -18,7 +18,7 @@ import {
   type ScrollbackWriter,
 } from "@opentui/core"
 import * as Locale from "@/util/locale"
-import { go } from "@/cli/logo"
+import { wordmark, wordmarkColumns } from "@/cli/logo"
 import type { RunSplashTheme } from "./theme"
 
 export const SPLASH_TITLE_LIMIT = 50
@@ -173,6 +173,7 @@ function draw(
 
 function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: ScrollbackRenderContext): ScrollbackSnapshot {
   const width = Math.max(1, ctx.width)
+  const brand = width >= wordmarkColumns ? wordmark : ["<positronic>_"]
   const meta = splashMeta(input)
   const lines: Array<{ left: number; top: number; text: string; fg: ColorInput; bg?: ColorInput; attrs?: number }> = []
   const left = input.theme.left
@@ -181,65 +182,62 @@ function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: Scrollback
   let height = 1
 
   if (kind === "entry") {
-    const mark = go.right.slice(1)
     const top = 1
-    const body_left = (mark[0]?.length ?? 0) + 2
 
-    for (let i = 0; i < mark.length; i += 1) {
-      draw(lines, mark[i] ?? "", {
+    for (let i = 0; i < brand.length; i += 1) {
+      draw(lines, brand[i] ?? "", {
         left: 0,
         top: top + i,
-        fg: left,
+        fg: right,
         shadow: leftShadow,
+        attrs: TextAttributes.BOLD,
       })
     }
 
-    push(lines, body_left, top, "OpenCode", right, undefined, TextAttributes.BOLD)
     if (input.detail) {
       push(
         lines,
-        body_left,
-        top + 1,
-        Locale.truncateMiddle(input.detail, Math.max(1, width - body_left)),
+        0,
+        top + brand.length,
+        Locale.truncateMiddle(input.detail, width),
         left,
         undefined,
       )
     }
-    height = top + mark.length
+    height = top + brand.length + (input.detail ? 1 : 0)
   }
 
   if (kind === "exit") {
-    const mark = go.right.slice(1)
     const top = 1
-    const body_left = (mark[0]?.length ?? 0) + 2
     const session = "Session  "
     const label = "Continue "
 
-    for (let i = 0; i < mark.length; i += 1) {
-      draw(lines, mark[i] ?? "", {
+    for (let i = 0; i < brand.length; i += 1) {
+      draw(lines, brand[i] ?? "", {
         left: 0,
         top: top + i,
-        fg: left,
+        fg: right,
         shadow: leftShadow,
+        attrs: TextAttributes.BOLD,
       })
     }
 
     if (input.showSession !== false) {
-      push(lines, body_left, top, session, left, undefined, TextAttributes.DIM)
-      push(lines, body_left + session.length, top, meta.title, right, undefined, TextAttributes.BOLD)
+      push(lines, 0, top + brand.length + 1, session, left, undefined, TextAttributes.DIM)
+      push(lines, session.length, top + brand.length + 1, meta.title, right, undefined, TextAttributes.BOLD)
     }
 
-    push(lines, body_left, top + 1, label, left, undefined, TextAttributes.DIM)
+    push(lines, 0, top + brand.length + 2, label, left, undefined, TextAttributes.DIM)
     push(
       lines,
-      body_left + label.length,
-      top + 1,
+      label.length,
+      top + brand.length + 2,
       `opencode --mini -s ${meta.session_id}`,
       right,
       undefined,
       TextAttributes.BOLD,
     )
-    height = top + mark.length
+    height = top + brand.length + 3
   }
 
   const root = new BoxRenderable(ctx.renderContext, {

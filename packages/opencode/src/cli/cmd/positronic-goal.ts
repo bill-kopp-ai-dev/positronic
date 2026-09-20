@@ -42,7 +42,7 @@ export const PositronicGoalCreateCommand = effectCmd({
   builder: (yargs) =>
     yargs
       .positional("project", { type: "string", demandOption: true })
-      .option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" })
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" }),
   handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
     const goal = yield* withCliError(
@@ -66,7 +66,7 @@ export const PositronicGoalStatusCommand = effectCmd({
   instance: false,
   builder: (yargs) =>
     yargs
-      .option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" })
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("format", { type: "string", choices: ["table", "json"], default: "table" }),
   handler: Effect.fn("Cli.positronic.goal.status")(function* (args) {
     const goal = yield* withCliError(
@@ -93,7 +93,7 @@ export const PositronicGoalPauseCommand = effectCmd({
   instance: false,
   builder: (yargs) =>
     yargs
-      .option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" })
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("reason", { type: "string", describe: "optional pause reason" }),
   handler: Effect.fn("Cli.positronic.goal.pause")(function* (args) {
     const goal = yield* withCliError(
@@ -110,7 +110,7 @@ export const PositronicGoalResumeCommand = effectCmd({
   command: "resume",
   describe: "resume a paused, blocked, or budget-limited goal",
   instance: false,
-  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" }),
+  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "Positronic session ID" }),
   handler: Effect.fn("Cli.positronic.goal.resume")(function* (args) {
     const goal = yield* withCliError(
       Effect.gen(function* () {
@@ -126,7 +126,7 @@ export const PositronicGoalClearCommand = effectCmd({
   command: "clear",
   describe: "clear the goal for a session",
   instance: false,
-  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "OpenCode session ID" }),
+  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "Positronic session ID" }),
   handler: Effect.fn("Cli.positronic.goal.clear")(function* (args) {
     const cleared = yield* withCliError(
       Effect.gen(function* () {
