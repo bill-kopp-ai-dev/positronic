@@ -1,6 +1,6 @@
 # Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
 
-- **Status:** concluída — F2.1--F2.7 concluídas
+- **Status:** implementada — F2.1--F2.8 concluídas no código; F2.8 aguarda aceite visual e documental
 - **Date:** 2026-09-18
 - **Phase:** F2
 - **Depends:** F1 completa
@@ -151,6 +151,108 @@ e `/agent`, com atalhos globais Ctrl+Shift+P/J/G/S/M/K/E/A.
 - `/agent` (F2.6)
 - Keybindings finais: Ctrl+Shift+P/J/G/S/M/K/E/A
 
+### F2.8 — Rebranding visual: OpenCode → `<positronic>`
+
+**Estado:** implementada; pendente de aceite visual e documental. Sub-tarefa de
+polish visual após F2.7 — não adiciona capabilities, apenas substitui referências
+visíveis ao nome "OpenCode" pela marca `<positronic>` na superfície do operador
+(TUI, CLI, docs e mensagens).
+
+#### Princípios
+
+- **Renomear a marca, não o produto.** O binário continua `opencode` (ADR 0003:
+  estender o upstream, não substituí-lo). Nomes de pacote `@opencode-ai/*`,
+  imports e contratos HTTP/WS permanecem como estão.
+- **Rebranding é cosmético.** Nenhuma mudança de comportamento, schema, rota ou
+  capability. Apenas strings voltadas ao operador humano.
+- **Cobertura total onde o operador lê.** Toda string que aparece em tela,
+  terminal, log de erro amigável ou documento público deve usar `<positronic>`.
+
+#### Escopo
+
+| Categoria | O que mudar | O que **não** mudar |
+|---|---|---|
+| TUI splash/logo | `packages/tui/src/logo.ts` (wordmark) + cópia em `packages/tui/src/util/presentation.ts` | binário, `bin/opencode` |
+| TUI copy | Diálogos de permissão, hints (`/help`, tips), mensagens de atenção, epílogo de sessão | keybinds internos, IDs de route |
+| CLI copy | Mensagens de erro, `--help`, exemplos em `Run <cmd>` | nomes de subcomando (`projects`, `journal`, ...) |
+| Server | `Installation` metadata exibida no footer da TUI | provider IDs (`opencode`, `opencode-go`) em runtime |
+| Themes | Renomear assets e entries default para `positronic` se forem tratados como user-facing | `$schema: https://opencode.ai/theme.json` (contrato upstream) |
+| Docs web | Páginas `packages/web/src/content/docs/**` que exibem "OpenCode" ao operador | exemplos de CLI que continuam sendo `opencode ...` |
+| README raiz + AGENTS | Referências à marca quando visíveis ao leitor | imports técnicos (`@opencode-ai/sdk`) |
+
+#### Entregas concretas
+
+1. **Wordmark da TUI** — `packages/tui/src/{logo.ts, util/presentation.ts}`:
+   - Logo principal legível em fonte proporcional (não 3-row block-art) —
+     candidatos: variante de `Colossal`, `Bigfig`, `Big Money-nw`, ou texto
+     estilizado com theme tokens.
+   - `wordmark()` em `presentation.ts` espelhando o mesmo artefato.
+   - Validar render em terminal com fonte ≥ 16 cells; rejeitar fontes que
+     quebrem glyphs em < 14 cells.
+2. **Copy review** — grep recursivo por `opencode`/`OpenCode`/openCode nas
+   strings exibidas (excluindo `node_modules`, `dist`, `dist-effect`,
+   `.git`, `patches/` e `source/opencode/packages/{sdk,plugin}/src/**`):
+   - `packages/tui/src/**/*.tsx` (tips, dialogs, footer, status, help)
+   - `packages/tui/src/**/*.ts` (keymap, util/error.ts, util/presentation.ts)
+   - `packages/opencode/src/cli/**` (help text, error messages)
+   - `packages/web/src/content/docs/**` (markdown visível)
+3. **Theme defaults** — `packages/tui/src/theme/index.ts`:
+   - Expor entry `positronic` como alias primário quando o asset for apenas
+     cosmético (preservar `opencode` para retrocompatibilidade por 1 release).
+4. **Docs Positronic** — raiz do repo:
+   - `README.md`: ajustar referências visíveis onde fala do produto.
+   - `positronic/README.md`, `positronic/AGENTS.md`: idem.
+5. **Smoke visual** — `bun run dev` em `packages/opencode` e capturar:
+   - Splash inicial mostra `<positronic>` (não "openCode")
+   - `/help` não cita "OpenCode" em copy user-facing
+   - `permission` dialog cita `<positronic>` no texto "This will allow ... until X is restarted"
+    - Sessão encerrada imprime epílogo com a nova marca
+
+#### Plano de fechamento
+
+1. Executar o smoke manual completo: splash, `/help`, diálogo de permission e
+   epílogo de sessão, em terminal padrão e em largura reduzida.
+2. Rodar o grep de regressão das superfícies user-facing e registrar exceções
+   técnicas permitidas (URLs, IDs, paths, binário e contratos upstream).
+3. Após aprovação visual, marcar o DoD F2.8 e atualizar o status global da F2.
+
+#### Out of scope (defer)
+
+- Rebrand de package names (`@opencode-ai/*`) — contrato upstream, fora do
+  escopo do fork.
+- Rebrand do nome do binário (`opencode`) — ADR 0003 veda; quebraria plugins
+  e integrações externas.
+- Rebrand de provider IDs internos (`opencode`, `opencode-go` em
+  `routes/session/index.ts`) — identificadores runtime, não copy.
+- Rebrand de identificadores de plugin (`.opencode/`, `opencode-plain-text`)
+  até existir plano de migração para `.positronic/` coordenado com a
+  comunidade upstream.
+
+#### Definition of Done (F2.8)
+
+- [ ] Wordmark legível aprovado (verificação visual em terminal padrão)
+- [ ] Zero ocorrências de `OpenCode`/`openCode` em strings visíveis ao
+      operador (smoke grep + review manual)
+- [ ] Tip strings, dialog copy e help text alinhados com `<positronic>`
+- [ ] Themes expõem entry `positronic` sem quebrar o alias `opencode`
+- [ ] README raiz + `positronic/AGENTS.md` revisados
+- [ ] `bun run typecheck` verde em `packages/tui` e `packages/opencode`
+- [ ] Nenhuma regression em capabilities, rotas ou schema (rebranding é
+      puramente textual)
+
+#### Riscos específicos
+
+- **R-Alt-08** — Fonte escolhida pode não renderizar uniformemente entre
+  terminais (especialmente Windows Terminal, Alacritty, kitty, foot). Mitigação:
+  critério mínimo de compatibilidade em cells, fallback para texto simples se
+  nenhuma fonte atender.
+- **R-Alt-09** — Substituir `OpenCode` por `<positronic>` em texto de
+  permissões pode soar estranho gramaticalmente. Revisão manual copy-by-copy
+  para garantir fluidez.
+- **R-Alt-10** — Upstream pode reintroduzir referências "OpenCode" em cherry-pick
+  futuro. Mitigação: script de smoke grep no `check:fork` (`positronic-check-fork.sh`)
+  que falha se a regressão voltar.
+
 ## Definition of Done (F2)
 
 - [ ] 5 packages novos operacionais: mcp-docker, skill-workshop, memory-graphify, memory-explorer, global-agent (completo)
@@ -160,6 +262,7 @@ e `/agent`, com atalhos globais Ctrl+Shift+P/J/G/S/M/K/E/A.
 - [ ] Dream System detectando pelo menos 1 padrão em projeto demo
 - [ ] TUI Memory Explorer navegável
 - [ ] Global Agent daemon TUI/Web unificado funcional
+- [ ] Rebranding visual (F2.8) — TUI, CLI e docs exibem `<positronic>` em vez de `OpenCode` nas superfícies user-facing
 - [ ] Audit log captura capabilities `docker.*`, `mcp.*`, `memory.*` (continuação de F1.5)
 - [ ] `bun run check` verde em todos packages
 - [ ] ADRs publicados para cada package/conceito principal (numeração contínua)

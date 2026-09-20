@@ -2,7 +2,7 @@
 
 > Linux é o sistema operacional técnico. alternative-positronic é o ambiente operacional cognitivo.
 
-`alternative-positronic` é um **fork do OpenCode** (`anomalyco/opencode`) que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
+`alternative-positronic` é o fork `<positronic>`, baseado em `anomalyco/opencode`, que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
 
 ## Status
 
@@ -14,7 +14,7 @@
 
 ## Features e status
 
-Herdadas do `positronic-dev` mas implementadas como extensões do OpenCode:
+Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 
 | Feature | Pacote | Fase | Fork maduro para reuso |
 |---|---|---|---|
@@ -38,12 +38,12 @@ Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS
 
 **Reusa, não reinventa.** Para cada feature:
 
-1. Existe no OpenCode upstream? → reusa via `@opencode-ai/*`
+1. Existe no upstream? → reusa via `@opencode-ai/*`
 2. Existe em fork/plugin maduro? → embed com atribuição
 3. Existe em positronic-dev? → adapta conceito (não código)
 4. Não existe em nenhum lugar? → implementa com ADR assinado
 
-## Stack herdado do OpenCode (não reinventar)
+## Stack herdado da base upstream (não reinventar)
 
 - Effect runtime + Schema
 - Drizzle ORM + SQLite (com WAL)
@@ -63,7 +63,7 @@ Este repo tem **duas camadas**:
   fork, config permissiva, AGENTS.md, este README. Tudo aqui é Positronic;
   toda alteração Positronic vive aqui.
 - **`source/opencode/`** — submódulo git que carrega o fork tracking do
-  OpenCode upstream com os 11 packages Positronic. Esse submódulo segue a
+  base upstream com os 11 packages Positronic. Esse submódulo segue a
   branch `fork-tracking-main` no próprio repo (não no upstream direto), e
   adiciona uma camada de sync para puxar o que o `anomalyco/opencode`
   evoluir.

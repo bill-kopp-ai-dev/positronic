@@ -4,7 +4,7 @@
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-REPO_ROOT="$(cd "$SCRIPT_DIR/.." && pwd)"
+REPO_ROOT="$(cd "$SCRIPT_DIR/../.." && pwd)"
 FORK_DIR="$REPO_ROOT/source/opencode"
 
 UPSTREAM_REMOTE="${UPSTREAM_REMOTE:-https://github.com/anomalyco/opencode.git}"

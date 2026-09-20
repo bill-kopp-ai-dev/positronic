@@ -1,10 +1,10 @@
 # alternative-positronic
 
 > Linux é o sistema operacional técnico. alternative-positronic é o ambiente
-> operacional cognitivo: um fork do OpenCode para um agente persistente,
+> operacional cognitivo: um fork `<positronic>` baseado em `anomalyco/opencode` para um agente persistente,
 > permissivo e multi-projeto.
 
-O projeto estende o OpenCode com identidade global, projetos, journal, goals,
+O projeto estende a base upstream com a identidade `<positronic>`, projetos, journal, goals,
 schedules, MCPs Docker-first, Skills Workshop, memória declarativa, Dream
 System e rotas TUI Positronic. F1 e F2 estão implementadas; F3 cobre
 distribuição e operação pública.

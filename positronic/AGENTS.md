@@ -2,7 +2,7 @@
 
 ## Project identity
 
-`alternative-positronic` é um **fork do OpenCode (`anomalyco/opencode`)** que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
+`alternative-positronic` é o fork **`<positronic>`**, baseado em `anomalyco/opencode`, que adiciona features para um OS agent dedicado, headless, permissivo. Inspirado pelo `positronic-dev` (projeto irmão construído do zero) mas implementado como fork real para reuso de updates upstream.
 
 A tese central:
 
@@ -19,7 +19,7 @@ A tese central:
 | [ADR 0002](./docs/decisions/0002-graphify-from-start.md) | Graphify desde F0 | `@positronic/memory-graphify` referencia `Graphify-Labs/graphify`; SQLite + FTS5 só como fallback |
 | [ADR 0003](./docs/decisions/0003-server-mode.md) | `opencode serve` extendido, sem daemon próprio | Adicionar rotas em `packages/server/`; não criar `positronicd` |
 | [ADR 0004](./docs/decisions/0004-mcp-docker-direct.md) | MCP Docker via broker próprio, sem Gateway | `@positronic/mcp-docker` com `Container Broker`; manifest JSON próprio |
-| [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite do OpenCode; journal em `$POSITRONIC_HOME/journals/<key>/` |
+| [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite upstream; journal em `$POSITRONIC_HOME/journals/<key>/` |
 | [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
 
 ## Status atual
@@ -41,7 +41,7 @@ A tese central:
 
 ### Estilo de código
 
-**Reusa convenções OpenCode upstream** (`AGENTS.md` em `source/opencode/`):
+**Reusa convenções upstream** (`AGENTS.md` em `source/opencode/`):
 
 - TypeScript strict
 - Effect-based services
@@ -72,7 +72,7 @@ A tese central:
 
 Para cada feature, nesta ordem:
 
-1. Existe no OpenCode upstream? → reusa via `@opencode-ai/*`
+1. Existe no upstream? → reusa via `@opencode-ai/*`
 2. Existe em fork/plugin maduro? → ver [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md); embed com atribuição
 3. Existe em positronic-dev? → ver [`docs/reference/positronic-dev-notes.md`](./docs/reference/positronic-dev-notes.md); adaptar conceito (não código)
 4. Não existe em nenhum lugar? → implementar, mas com ADR assinado
