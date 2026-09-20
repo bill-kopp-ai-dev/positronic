@@ -140,11 +140,50 @@ alternative-positronic/
 # Validar fork idêntico
 cd source/opencode && bun install && bun run check
 
+# Typecheck focado no escopo Positronic (recomendado)
+./positronic/scripts/positronic-typecheck.sh
+# Aceita pacotes extras via env: POSITRONIC_TYPECHECK_PACKAGES="packages/foo"
+
 # Alias recomendado (adicione a ~/.bashrc ou ~/.zshrc):
 alias positronic='opencode'
 # A partir daí, `positronic projects ...`, `positronic journal ...`,
 # `positronic serve ...` e (após F2.7) `positronic` para subir a TUI.
 ```
+
+### Hook pre-push e typecheck
+
+O hook `source/opencode/.husky/pre-push` versionado chama `bun typecheck`,
+que expande para `bun turbo typecheck` em todos os workspaces do fork
+(40+ pacotes, ~2.4 GB de `node_modules`, incluindo `console`, `enterprise`,
+`app`, `desktop` que não tocamos no Positronic). Em commits pequenos isso:
+
+- fica lento e infla caches que não aproveitamos;
+- pode falhar por SIGSEGV em workspaces não relacionados (já observado em
+  `@opencode-ai/console-function`).
+
+Para contornar, versionamos:
+
+- `positronic/scripts/positronic-typecheck.sh` — wrapper que roda
+  `bun turbo typecheck --filter=...` apenas em `packages/tui`,
+  `packages/opencode` e nos 11 packages `@positronic/*`. Se o turbo for
+  morto por sinal (137/139), faz fallback para `bun typecheck` por
+  pacote. Cache hit é reutilizado entre execuções.
+- `.githooks/pre-push` — hook local no repo raiz que valida a versão do
+  bun (mesma checagem do hook upstream) e delega para o wrapper.
+
+**Ativação local (uma vez por checkout):**
+
+```bash
+git config core.hooksPath .githooks
+```
+
+A configuração fica no `.git/config` local e não afeta outros clones.
+**Bypass de emergência:** `git push --no-verify`.
+
+Quando o upstream alterar `source/opencode/.husky/pre-push`, reaplique a
+ativação local — o hook do submódulo continua valendo para pushes feitos
+de dentro de `source/opencode/`, mas o push do repo raiz usa o hook em
+`.githooks/pre-push` por causa do `core.hooksPath`.
 
 ## Publicando em um fork remoto (mais tarde)
 

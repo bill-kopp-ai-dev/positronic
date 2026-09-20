@@ -1,0 +1,67 @@
+#!/usr/bin/env bash
+# .githooks/pre-push — wrapper local para o hook pre-push do submódulo.
+#
+# Por que existe: o .husky/pre-push versionado em source/opencode/ dispara
+# `bun typecheck`, que expande para `bun turbo typecheck` em todos os
+# workspaces do fork (incluindo console/enterprise/app/desktop que não
+# tocamos no Positronic). Isso fica lento, infla o cache e pode SIGSEGV em
+# workspaces não relacionados (já observado em @opencode-ai/console-function).
+#
+# Esta versão valida o bun (mesma checagem do hook upstream) e delega o
+# typecheck para o wrapper positronic-typecheck.sh, que filtra os pacotes
+# do escopo Positronic.
+#
+# Ativação local (uma vez):
+#   git config core.hooksPath .githooks
+#
+# Bypass de emergência:
+#   git push --no-verify
+
+set -euo pipefail
+
+repo_root="$(git rev-parse --show-toplevel 2>/dev/null || true)"
+if [[ -z "$repo_root" ]]; then
+  echo "pre-push: not inside a git work tree" >&2
+  exit 2
+fi
+
+# Resolve bun: o instalador padrão põe em $HOME/.bun/bin, fora do PATH de
+# shells não-login.
+if ! command -v bun >/dev/null 2>&1; then
+  for candidate in "$HOME/.bun/bin/bun" "/usr/local/bin/bun"; do
+    if [[ -x "$candidate" ]]; then
+      export PATH="$(dirname "$candidate"):$PATH"
+      break
+    fi
+  done
+fi
+if ! command -v bun >/dev/null 2>&1; then
+  echo "pre-push: bun not found in PATH" >&2
+  exit 2
+fi
+
+# Checagem de versão do bun (mantida em sincronia com .husky/pre-push e com
+# packages/script/src/index.ts).
+bun -e '
+import { semver } from "bun";
+const pkg = await Bun.file("source/opencode/package.json").json();
+const expectedBunVersion = pkg.packageManager?.split("@")[1];
+if (!expectedBunVersion) {
+  throw new Error("packageManager field not found in source/opencode/package.json");
+}
+const expectedBunVersionRange = `^${expectedBunVersion}`;
+if (!semver.satisfies(process.versions.bun, expectedBunVersionRange)) {
+  throw new Error(`This script requires bun@${expectedBunVersionRange}, but you are using bun@${process.versions.bun}`);
+}
+if (process.versions.bun !== expectedBunVersion) {
+  console.warn(`Warning: Bun version ${process.versions.bun} differs from expected ${expectedBunVersion}`);
+}
+'
+
+wrapper="$repo_root/positronic/scripts/positronic-typecheck.sh"
+if [[ ! -x "$wrapper" ]]; then
+  echo "pre-push: wrapper missing or not executable: $wrapper" >&2
+  exit 2
+fi
+
+exec "$wrapper"
