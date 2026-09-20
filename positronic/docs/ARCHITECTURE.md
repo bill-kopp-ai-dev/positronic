@@ -1,198 +1,122 @@
 # Architecture — alternative-positronic
 
-- **Version:** 0.2 (F1 implementation status)
-- **Date:** 2026-09-18
-- **Status:** F1.1--F1.7 implemented; F1.8 is pending V2 runtime integration
-- **Companions:** All ADRs in `docs/decisions/`
+- **Version:** 0.3 (F2 implementation status)
+- **Date:** 2026-09-19
+- **Status:** F1.1--F1.8 and F2.1--F2.7 implemented
+- **Companions:** [ADRs](./decisions/) 0001--0017 and [plans](./plans/)
 
-## 1. Topologia
+## Topology
 
 ```text
-                        Operator (humano)
-                             │
-                             ▼  (TUI / Web / Slack)
-                   ┌─────────────────────┐
-                    │ OpenCode TUI / CLI  │
-                    │ (Positronic CLI)    │
-                   └──────────┬──────────┘
-                              │  HTTP/SSE
-                              ▼
-                   ┌─────────────────────┐
-                    │   opencode serve    │
-                    │   (V2; F1.8 pend.)  │
-                   └──────────┬──────────┘
-                              │
-            ┌─────────────────┼─────────────────┐
-            │                 │                 │
-            ▼                 ▼                 ▼
-      @positronic/*    @opencode-ai/*    F2 packages
-      (V1 AppLayer)    (preservado)      (a implementar)
-            │                 │                 │
-            └─────────────────┼─────────────────┘
-                              │
-                              ▼
-                   ┌─────────────────────┐
-                   │   Storage           │
-                   │   $POSITRONIC_HOME/ │
-                    │   <project>/.posit/ │
-                    │   F2: Graphify       │
-                   └─────────────────────┘
+operator / TUI / web / remote client
+                |
+                v
+          opencode serve
+     (one daemon and V2 authority)
+                |
+       +--------+---------+
+       |                  |
+       v                  v
+Positronic HTTP      OpenCode V2 runtime
+/experimental/*      sessions, tools, providers
+       |
+       +------------------------------+
+       | projects | journal | goals    |
+       | schedules | policy | identity |
+       | MCP Docker | workshop         |
+       | memory | Dream                |
+       +------------------------------+
+                |
+                v
+ $POSITRONIC_HOME, project capsules, Docker, Graphify JSON/SQLite
 ```
 
-Estado da topologia:
-- **Sem daemon próprio** (`positronicd`) — extendemos `opencode serve` existente
-- **TUI overlay e rotas HTTP Positronic ainda não existem** — actions HTTP/tools V2 são F1.8; painéis TUI são pendência explícita do DoD F1 e consolidação F2
-- Os seis packages F1 estão no `AppLayer` legado e expostos pelos subcomandos CLI.
-- `opencode serve` usa o grafo V2 e ainda não consome policy, global-agent, goals ou dispatcher de schedules. F1.8 elimina essa separação.
+- Não existe `positronicd`: `opencode serve` é a única autoridade de daemon.
+- As rotas Positronic HTTP vivem em `/experimental/positronic/*` e seguem a
+  política de autenticação do servidor: Basic quando configurado, ou bearer
+  token quando há tokens ativos.
+- A TUI tem rotas `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`,
+  `/workshop`, `/memory` e `/agent`, com atalhos Ctrl+Shift+P/J/G/S/M/K/E/A.
 
-## 2. Ownership matrix
+## Ownership
 
-| Concern | Owner | Status |
+| Concern | Owner | Estado atual |
 |---|---|---|
-| Agent runtime | `opencode serve` V2 | upstream; Positronic integration pending F1.8 |
-| Projects registry | `@positronic/projects` | service + CLI implemented |
-| Journal | `@positronic/journal` | service + CLI implemented |
-| Goals | `@positronic/goal` | store + CLI implemented; context/usage V2 pending |
-| Schedules | `@positronic/schedule` | store + CLI implemented; dispatcher pending F1.8 |
-| Capabilities/policy | `@positronic/policy-hierarchy` | legacy `PermissionV1` dispatcher implemented; V2 pending |
-| Global identity | `@positronic/global-agent` | context builder implemented; V2 source pending |
-| MCP lifecycle, memory, skills, TUI | F2 packages | not implemented |
+| Runtime e daemon | `opencode serve` | V2 integrado com context source Positronic |
+| Projetos e journal | `@positronic/projects`, `@positronic/journal` | CLI, HTTP e TUI |
+| Goals e schedules | `@positronic/goal`, `@positronic/schedule` | CLI, HTTP e integração V2 |
+| Policy | `@positronic/policy-hierarchy` | hierarquia, permissões V2 e audit log |
+| Identidade/remoto | `@positronic/global-agent` | SOUL/USER, snapshots, tokens, rate limit e auditoria |
+| MCP Docker | `@positronic/mcp-docker` | manifest pinned, ativação por projeto e broker |
+| Workshop | `@positronic/skill-workshop` | staging e publicação humana |
+| Memória/Dream | `@positronic/memory-graphify`, Dream | Graphify/SQLite e consolidação em background |
+| Explorer | `@positronic/memory-explorer` | TUI read-only local |
 
-## 3. Storage map
-
-### Global (`$POSITRONIC_HOME`)
+## Storage
 
 ```text
 $POSITRONIC_HOME/
 ├── identity/
-│   ├── SOUL.md                      # agent persona
-│   └── USER.md                      # operator preferences
-├── goals/<sessionID>.json             # durable goal shards
-├── journals/
-│   └── <projectKey>/JOURNAL.md       # daemon-managed markdown
+│   ├── SOUL.md
+│   ├── USER.md
+│   ├── tokens.json                 # hashes, nunca os segredos
+│   └── versions/
+├── journals/<projectKey>/JOURNAL.md
+├── goals/<sessionID>.json
 ├── schedules/
-│   ├── <schedule-name>.md            # canonical definition
-│   └── schedules.sqlite              # index and run history
-├── logs/
-│   └── audit.jsonl                   # authorization audit (V1 dispatcher)
-└── policy.json                        # optional global policy
-```
+├── mcp/registry.json
+├── memory/
+│   └── graphify/<context>/graph.json
+├── memory.sqlite                   # somente backend SQLite
+├── dream/
+└── logs/audit.jsonl
 
-### Per-project (`<projectPath>/.positronic/`)
-
-```text
 <projectPath>/.positronic/
-├── project.json                      # schemaVersion + displayName
-├── PROJECT.md                        # durable project instructions
-├── policy.json                       # per-project permission override
-└── state.sqlite                      # journal index (`journal_entries`, `journal_metadata`)
+├── project.json
+├── PROJECT.md
+├── policy.json
+├── mcp.json
+└── skills/
 ```
 
-### Paths resolvers
+`$POSITRONIC_PROJECTS/Projects/<name>/` é a raiz de cada projeto registrado.
+`GRAPHIFY_MAX_CONTEXTS` limita grafos não globais e vale 16 por padrão.
 
-```ts
-$POSITRONIC_HOME     → $HOME/.positronic                 (default)
-$POSITRONIC_PROJECTS → $HOME/Projects                    (default)
-$POSITRONIC_PROJECTS/Projects/<name>/ → project capsule
-$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md → journal (positronic-dev ADR 0010)
-```
+## Operational Boundaries
 
-## 4. Capabilities F1
+- Imagens MCP exigem digest `@sha256:`. O broker usa argumentos Docker
+  estruturados, opera apenas containers marcados como próprios e limita logs a
+  0--1000 linhas.
+- Manifests com `secrets` e ativações com `profiles` são recusados até haver
+  resolvedor de segredos; não há passagem implícita de variáveis de ambiente.
+- Nós de memória recebem identidade interna qualificada pelo contexto para que
+  um mesmo `id` possa existir em sessões distintas. Atravessamentos e edges
+  ficam no contexto do nó de origem.
+- O conteúdo de memória selecionado para "Ask agent" é delimitado como dado
+  não confiável, não como instrução de operador.
+- Tokens são armazenados como hash, têm janela de 120 requests por minuto e
+  mutações usam lock entre processos.
 
-As capabilities são contratos TSDoc gerados em [`docs/capabilities/`](./capabilities/). Elas ainda não são tools nem rotas HTTP V2 registradas. F1.8 deve conectá-las ao runtime de `opencode serve` com o enforcement de policy correspondente.
+## Current Limitations
 
-Exemplo:
-- Registry: `experimental.positronic.project.list`
-- Slash: `/projects` (TUI prompt)
-- Doc: "the `project.list` capability"
+- Ativação/desativação MCP e aprovação de skills não invalidam caches de uma
+  instância aberta; recarregue-a para aplicar a alteração.
+- O Memory Explorer instancia o backend local na TUI, portanto clientes TUI
+  remotos não exibem a memória do servidor remoto.
+- `skill.workshop.propose` é exposto pelo serviço e pelo Dream System, mas não
+  há ferramenta/CLI genérica para uma proposta de agente comum.
 
-### `project.*`
+## Verification
 
-- `project.list` — enumera registry
-- `project.info` — lê PROJECT.md + metadata
-- `project.open` — bind active context
-- `project.close` — detach context
-- `project.create` — cria nova Context Capsule
-
-### `project.journal.*`
-
-- `project.journal.read` — lê JOURNAL.md (filtrado)
-- `project.journal.append` — append entry
-
-### `goal.*`
-
-- `goal.create` / `goal.edit` / `goal.pause` / `goal.resume` / `goal.clear` (operator-only)
-- `goal.complete` / `goal.block` (agent-only, via policy)
-- `goal.read` (disponível ao service; auto-injeção V2 pendente)
-
-### `schedule.*`
-
-- `schedule.create` / `schedule.list` / `schedule.get` (operator-only)
-- `schedule.pause` / `schedule.resume` / `schedule.delete` (operator-only)
-- `schedule.history` (operator-only)
-
-## 5. Server routes
-
-Nenhuma rota `/experimental/positronic/*` está implementada. A tabela acima era arquitetura alvo e foi removida para não representar contratos inexistentes. F1.8 define e testa as rotas/actions V2 necessárias para projects, journal, goals e schedules; MCP e memory continuam F2.
-
-## 6. TUI e slash commands
-
-Os templates slash F1 existem, mas dependem de capabilities que ainda não são tools V2. Os subcomandos `opencode projects`, `journal`, `goal` e `schedule` são a interface funcional atual. ProjectBrowser, JournalViewer, GoalPanel e ScheduleManager não foram implementados.
-
-## 7. Authority path
-
-```text
-agent / human UI / Skill-orchestrated request / MCP request
-                          │
-                          ▼
-                capability interface
-                          │
-                          ▼
-              @positronic/policy-hierarchy
-                          │
-                          ▼
-                  broker / service
-                          │
-                          ▼
-         Linux / Docker / external service
-```
-
-No `PermissionV1`, `@positronic/policy-hierarchy` aplica a chain `deny > allow > ask > inherit`. F1.8 deve preservar essa propriedade no `PermissionV2`; até então, o caminho V2 não a consulta.
-
-## 8. Bootstrapping
+Execute testes e typecheck por pacote, nunca testes da raiz:
 
 ```bash
-# 1. Setup local (idempotente)
-./positronic/scripts/positronic-setup-fork.sh
-
-# 2. Validar fork idêntico
-cd source/opencode && bun install && bun run check
-
-# 3. Sync sob demanda
-./positronic/scripts/positronic-sync-upstream.sh
-
-# 4. Usar os serviços F1 implementados
-opencode projects list
-opencode journal read <project>
-opencode goal status --session <session-id>
-opencode schedule list
+cd source/opencode
+bun --cwd packages/positronic-mcp-docker test test/service.test.ts
+bun --cwd packages/positronic-memory-graphify test test/service.test.ts
+bun --cwd packages/positronic-global-agent test test/service.test.ts
+bun --cwd packages/opencode test test/dream.test.ts test/server/httpapi-authorization.test.ts
+bun --cwd packages/opencode typecheck
 ```
 
-## 9. Status: F1
-
-| Componente | Status |
-|---|---|
-| Fork synced | ✅ clone upstream existe |
-| ADRs assinados | ✅ 12 ADRs (0001-0012) |
-| Sync infra | ✅ 4 scripts |
-| Docs fundacionais | ✅ AGENTS.md, ARCHITECTURE.md, plans e capabilities F1 |
-| Config | ✅ opencode.jsonc com bloco experimental.positronic |
-| CI sanity | ✅ check.yml com drift alert |
-| Pacotes F1 | ✅ projects, journal, goal, schedule, policy-hierarchy e global-agent |
-| Runtime V2 / `opencode serve` | ⏳ F1.8 bloqueadora |
-| HTTP e TUI Positronic | ⏳ não implementados |
-| Reuso de forks maduros | ✅ referência conceitual em goal/schedule; F2 (memory) pendente |
-| Distribution / installer | ⏸️ F3 |
-| Marketplace / registry | ⏸️ F3 |
-
-Para o quadro completo das fases e features, ver `docs/plans/README.md`.
+Para o quadro de aceite operacional, veja o [plano F2](./plans/POSITRONIC_F2_EXECUTION_PLAN.md).

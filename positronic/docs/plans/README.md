@@ -3,8 +3,8 @@
 | Plano | Status | Fase |
 |---|---|---|
 | [POSITRONIC_F0_EXECUTION_PLAN.md](./POSITRONIC_F0_EXECUTION_PLAN.md) | entregue | F0 — Skeleton + Sync Infra |
-| [POSITRONIC_F1_EXECUTION_PLAN.md](./POSITRONIC_F1_EXECUTION_PLAN.md) | em andamento (F1.1--F1.7 entregues; F1.8 pendente) | F1 — Projects + Journal + Goals + Schedules + Permissive |
-| [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) | esboço | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |
+| [POSITRONIC_F1_EXECUTION_PLAN.md](./POSITRONIC_F1_EXECUTION_PLAN.md) | concluído (F1.1--F1.8) | F1 — Projects + Journal + Goals + Schedules + Permissive |
+| [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) | implementação concluída; aceite operacional pendente | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |
 | [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) | esboço | F3 — Installer + Release + Marketplace + Remote Clients |
 
 ## Cobertura completa

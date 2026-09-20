@@ -6,11 +6,11 @@
 
 ## Status
 
-- **Fase:** **F2 em andamento** — F2.1 MCP Docker e F2.2 Skills Workshop concluídas.
-- **Próxima etapa:** F2.3 (Memory Graphify)
+- **Fase:** **F2 concluída** — F2.1--F2.7 implementadas e endurecidas.
+- **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos.
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
 - **Plano atual:** [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)
-- **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
+- **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
 ## Features e status
 
@@ -18,16 +18,19 @@ Herdadas do `positronic-dev` mas implementadas como extensões do OpenCode:
 
 | Feature | Pacote | Fase | Fork maduro para reuso |
 |---|---|---|---|
-| Projects registry (multi-projeto) | `@positronic/projects` | F1.1 | service + CLI implementados |
-| Journal markdown por projeto | `@positronic/journal` | F1.2 | service + CLI implementados |
-| `/goal` long-running objectives | `@positronic/goal` | F1.3 | store + CLI implementados; injeção V2 pendente |
-| Cron tasks / scheduler | `@positronic/schedule` | F1.4 | store + CLI implementados; dispatcher pendente |
-| Permissive mode (trust-by-default) | `@positronic/policy-hierarchy` | F1.5 | dispatcher V1 implementado; integração V2 pendente |
-| Global agent skeleton | `@positronic/global-agent` | F1.6 | service implementado; injeção V2 pendente |
+| Projects registry (multi-projeto) | `@positronic/projects` | F1.1 | service, CLI, HTTP V2 e TUI |
+| Journal markdown por projeto | `@positronic/journal` | F1.2 | service, CLI, HTTP V2 e TUI |
+| `/goal` long-running objectives | `@positronic/goal` | F1.3 | store, CLI, HTTP V2 e integração V2 |
+| Cron tasks / scheduler | `@positronic/schedule` | F1.4 | store, CLI, HTTP V2 e dispatcher |
+| Permissive mode (trust-by-default) | `@positronic/policy-hierarchy` | F1.5 | hierarquia, audit log e integração V2 |
+| Global agent | `@positronic/global-agent` | F1.6/F2.6 | context source, SOUL/USER, snapshots, tokens e auditoria |
 | Capability documentation | `docs/capabilities/` | F1.7 | gerada a partir de TSDoc |
 | MCP Docker | `@positronic/mcp-docker` | F2.1 | registry pinned, broker e ativação por projeto |
 | Skills Workshop | `@positronic/skill-workshop` | F2.2 | staging, aprovação humana e discovery de skills aprovadas |
-| Memory + dream system (Graphify) | `@positronic/memory-graphify` | F2 | planejado |
+| Memory Graphify | `@positronic/memory-graphify` | F2.3 | Graphify JSON por contexto e fallback SQLite FTS5 |
+| Dream System | `packages/opencode/src/dream.ts` | F2.4 | consolidação em background e sinais para o Workshop |
+| Memory Explorer | `@positronic/memory-explorer` | F2.5 | rota TUI `/memory` (grafo, lista, timeline, vizinhos) |
+| Rotas TUI consolidadas | `packages/tui` | F2.7 | `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`, `/agent` |
 
 Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) para o survey completo de forks maduros.
 
@@ -60,9 +63,10 @@ Este repo tem **duas camadas**:
   fork, config permissiva, AGENTS.md, este README. Tudo aqui é Positronic;
   toda alteração Positronic vive aqui.
 - **`source/opencode/`** — submódulo git que carrega o fork tracking do
-  OpenCode upstream com os seis packages F1. Esse submódulo segue a branch
-  `fork-tracking-main` no próprio repo (não no upstream direto), e adiciona
-  uma camada de sync para puxar o que o `anomalyco/opencode` evoluir.
+  OpenCode upstream com os 11 packages Positronic. Esse submódulo segue a
+  branch `fork-tracking-main` no próprio repo (não no upstream direto), e
+  adiciona uma camada de sync para puxar o que o `anomalyco/opencode`
+  evoluir.
 
 ```
 alternative-positronic/                      (origin/main)
@@ -74,7 +78,7 @@ alternative-positronic/                      (origin/main)
 ├── opencode.jsonc                           # config permissivo
 ├── source/opencode/                         # SUBMÓDULO @ fork-tracking-main
 │   ├── .git/                                # (gerado) metadados do submódulo
-│   ├── packages/positronic-*                # seis packages F1 (código Positronic)
+│   ├── packages/positronic-*                # 11 packages F1/F2 (código Positronic)
 │   ├── packages/opencode/                   # CLI + servidor V2 do upstream
 │   └── ...                                  # restante do fork tracking
 └── positronic/                              # voz Positronic (este repo)
@@ -83,9 +87,9 @@ alternative-positronic/                      (origin/main)
     ├── opencode.example.jsonc               # template de config permissivo
     ├── docs/
     │   ├── ARCHITECTURE.md                  # topologia (v0.2)
-    │   ├── decisions/                       # ADRs 0001–0012
+    │   ├── decisions/                       # ADRs 0001-0017
     │   ├── plans/                           # planos F0–F3
-    │   ├── capabilities/                    # contratos de capability F1
+    │   ├── capabilities/                    # contratos de capability F1/F2
     │   ├── reference/                       # positronic-dev-notes
     │   └── research/                        # OPENCODE_FORKS_RESEARCH
     └── scripts/                             # positronic-setup-fork.sh, -sync-upstream.sh, etc.
@@ -102,18 +106,20 @@ git submodule update --init --recursive
 # 2. Configurar remotes e branches do fork tracking
 ./positronic/scripts/positronic-setup-fork.sh
 
-# 3. Instalar dependências e validar
+# 3. Instalar dependências e validar o runtime
 cd source/opencode
 bun install
-bun test packages/positronic-projects packages/positronic-journal \
-          packages/positronic-goal packages/positronic-schedule \
-          packages/positronic-policy-hierarchy packages/positronic-global-agent
+bun --cwd packages/opencode typecheck
 
-# 4. (Opcional) Gerenciar os serviços F1 pelo CLI (a partir de source/opencode/)
+# 4. Gerenciar os serviços F1/F2 pelo CLI (a partir de source/opencode/)
 opencode projects list
 opencode journal read <project>
 opencode goal status --session <session-id>
 opencode schedule list
+opencode mcp-docker registry
+opencode workshop list
+opencode dream status
+opencode token list
 
 # 5. (Opcional) Sync com upstream sob demanda (do fork tracking)
 ./positronic/scripts/positronic-sync-upstream.sh
@@ -144,8 +150,8 @@ cd ../.. && git submodule update --remote source/opencode && git commit -am "cho
 ## Documentos de leitura obrigatória
 
 1. [`AGENTS.md`](./AGENTS.md) — convenções de engenharia
-2. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.2)
-3. [`docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md) — fase atual e pendência F1.8
+2. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
+3. [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional
 4. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (via submódulo)
 5. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 

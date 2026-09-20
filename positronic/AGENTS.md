@@ -24,9 +24,9 @@ A tese central:
 
 ## Status atual
 
-- **Fase:** F1 concluída; F2 liberada
-- **Entregue:** F1.1--F1.8 — seis packages, CLIs, persistência de projeto ativo, dispatcher de schedules, ADRs, capabilities docs, rotas HTTP V2, integração V2 permission + system context
-- **Próxima etapa:** F2 — `@positronic/mcp-docker`, `@positronic/skill-workshop`, `@positronic/memory-graphify`, TUI routes e `@positronic/global-agent` completo (ver `POSITRONIC_F2_EXECUTION_PLAN.md`)
+- **Fase:** F2 concluída no código; F3 planejada
+- **Entregue:** F1.1--F1.8 e F2.1--F2.7 — 11 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Workshop, memória, Dream e Global Agent remoto
+- **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
 
 ## Workflow do agente
 
@@ -93,7 +93,7 @@ alternative-positronic/
 ├── package.json                     # workspaces apontam para source/opencode/packages/*
 ├── source/opencode/                 # fork tracking (anomalyco/opencode) — git isolado
 │   ├── AGENTS.md                    # convenções upstream
-│   ├── packages/positronic-*        # seis packages F1 + upstream
+│   ├── packages/positronic-*        # 11 packages Positronic F1/F2 + upstream
 │   ├── packages/opencode/           # CLI + servidor V2
 │   └── ...
 └── positronic/                      # voz Positronic (este repo)
@@ -102,7 +102,7 @@ alternative-positronic/
     ├── opencode.example.jsonc       # template de config permissivo
     ├── docs/
     │   ├── ARCHITECTURE.md          # topologia (v0.2)
-    │   ├── decisions/               # ADRs 0001–0012
+    │   ├── decisions/               # ADRs 0001-0017
     │   ├── plans/                   # planos F0–F3
     │   ├── capabilities/            # contratos de capability F1
     │   ├── reference/               # positronic-dev-notes
@@ -153,7 +153,7 @@ O repositório já está publicado em [`bill-kopp-ai-dev/alternative-positronic`
 - `main` carrega a voz Positronic + `.gitmodules` apontando o submódulo para
   `fork-tracking-main` no mesmo repo.
 - `fork-tracking-main` carrega o fork tracking de `anomalyco/opencode` com os
-  seis packages F1 e o CLI/server V2.
+  11 packages F1/F2 e o CLI/server V2.
 
 Fluxo de publicação:
 

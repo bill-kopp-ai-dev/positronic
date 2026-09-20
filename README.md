@@ -1,75 +1,100 @@
 # alternative-positronic
 
 > Linux é o sistema operacional técnico. alternative-positronic é o ambiente
-> operacional cognitivo: um fork do OpenCode com identidade, projetos,
-> journal, goals, cron e policy permissiva para um OS agent dedicado.
+> operacional cognitivo: um fork do OpenCode para um agente persistente,
+> permissivo e multi-projeto.
+
+O projeto estende o OpenCode com identidade global, projetos, journal, goals,
+schedules, MCPs Docker-first, Skills Workshop, memória declarativa, Dream
+System e rotas TUI Positronic. F1 e F2 estão implementadas; F3 cobre
+distribuição e operação pública.
 
 Este repositório contém duas camadas:
 
-- **`positronic/`** — voz do projeto: ADRs, planos, arquitetura, capabilities,
-  scripts de fork e configuração permissiva. Tudo aqui é Positronic; toda
-  alteração vive aqui.
-- **`source/opencode/`** — clone de `anomalyco/opencode` usado como fork
-  tracking (ADR 0001). É um repositório git independente dentro deste repo;
-  Positronic nunca edita direto aqui fora de um `cherry-pick` ou `sync`. Os
-  seis packages `@positronic/*` vivem em
-  `source/opencode/packages/positronic-*/`.
+- **`positronic/`**: documentação, ADRs, planos, scripts e configuração da
+  camada Positronic.
+- **`source/opencode/`**: submódulo do fork tracking de `anomalyco/opencode`.
+  Os 11 pacotes `@positronic/*`, CLI, servidor e TUI vivem aqui.
 
 ## Quickstart
 
 ```bash
-# 1. Bootstrap do fork (configura remote upstream + branches positronic/dev e positronic/main)
-./positronic/scripts/positronic-setup-fork.sh
+git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git
+cd alternative-positronic
+git submodule update --init --recursive
 
-# 2. Validar e instalar
+./positronic/scripts/positronic-setup-fork.sh
 cd source/opencode
 bun install
-bun run check
+bun --cwd packages/opencode typecheck
 
-# 3. Usar os services F1 pelo CLI
-cd source/opencode
-opencode projects list
-opencode journal read <project>
-opencode goal status --session <session-id>
-opencode schedule list
+# Alias opcional para destacar a interface Positronic.
+alias positronic='opencode'
+
+positronic projects list
+positronic journal append <project> -b "ship it"
+positronic goal status --session <session-id>
+positronic schedule list
+positronic mcp-docker registry
+positronic workshop list
+positronic dream status
+positronic token list
 ```
+
+Sem subcomando, `opencode` abre a TUI. As rotas Positronic são `/projects`,
+`/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory` e `/agent`.
+
+## F2 Atual
+
+| Área | Implementação |
+|---|---|
+| MCP Docker | `@positronic/mcp-docker`: registry com imagens por digest, ativação por projeto e broker único do Docker CLI. |
+| Skills Workshop | `@positronic/skill-workshop`: staging por agente, aprovação/rejeição atômica e discovery apenas de skills aprovadas. |
+| Memória | `@positronic/memory-graphify`: Graphify JSON por contexto, isolamento global/projeto/sessão e fallback SQLite FTS5. |
+| Dream | Consolida sessões antigas em memória, gera sinais staged para o Workshop e mantém status durável. |
+| Memory Explorer | `@positronic/memory-explorer`: grafo, lista, timeline, busca, vizinhos e prompt explícito para discutir um nó. |
+| Global Agent | Identidade SOUL/USER por turno, snapshots de SOUL, bearer tokens com hash, rate limit e auditoria metadata-only. |
+| Daemon e TUI | `opencode serve` continua a autoridade única; rotas HTTP experimentais e painéis TUI compartilham os serviços Positronic. |
+
+## Limitações Conhecidas
+
+- Alterar a ativação MCP ou aprovar uma skill enquanto uma instância já está
+  aberta exige recarregar a instância para renovar caches de MCP/skills.
+- O `Memory Explorer` na TUI lê o armazenamento local do cliente; não é uma
+  visualização remota do servidor conectado.
+- A proposta genérica de skills é um contrato de serviço; a superfície CLI
+  atual cobre revisão, aprovação e rejeição. O Dream System é o proponente de
+  produção integrado.
+- Referências de segredo e perfis em manifests MCP são rejeitados até existir
+  um resolvedor de segredos explícito.
 
 ## Estrutura
 
-```
+```text
 alternative-positronic/
-├── .github/workflows/               # CI sanity (root)
-├── LICENSE                          # MIT
-├── package.json                     # workspaces → source/opencode/packages/*
-├── source/opencode/                 # fork tracking (anomalyco/opencode)
-└── positronic/                      # voz Positronic (ADRs, planos, scripts)
-    ├── AGENTS.md                    # convenções de engenharia
-    ├── README.md                    # visão geral do projeto
-    ├── opencode.example.jsonc       # template de config permissiva
+├── README.md
+├── source/opencode/                 # submódulo: fork tracking + runtime
+│   ├── packages/positronic-*/       # 11 pacotes Positronic
+│   ├── packages/opencode/           # CLI, servidor V2 e Dream System
+│   └── packages/tui/                # rotas TUI Positronic
+└── positronic/                      # documentação e automação do fork
+    ├── AGENTS.md
+    ├── README.md
     ├── docs/
     │   ├── ARCHITECTURE.md
-    │   ├── decisions/               # ADRs 0001–0012
-    │   ├── plans/                   # planos F0–F3
-    │   ├── capabilities/            # contratos de capability F1
-    │   ├── reference/               # positronic-dev-notes
-    │   └── research/                # OPENCODE_FORKS_RESEARCH
-    └── scripts/                     # positronic-setup-fork.sh, etc.
+    │   ├── capabilities/
+    │   ├── decisions/               # ADRs 0001-0017
+    │   └── plans/
+    └── scripts/
 ```
 
-## Leitura obrigatória
+## Leitura
 
-1. [`positronic/AGENTS.md`](./positronic/AGENTS.md) — convenções
-2. [`positronic/docs/ARCHITECTURE.md`](./positronic/docs/ARCHITECTURE.md) — topologia
-3. [`positronic/docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md`](./positronic/docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md) — fase atual
-4. [`positronic/docs/decisions/0001-fork-strategy.md`](./positronic/docs/decisions/0001-fork-strategy.md) — estratégia fork
-5. [`positronic/docs/research/OPENCODE_FORKS_RESEARCH.md`](./positronic/docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros
-
-## Status
-
-- **Fase:** F1 em andamento — F1.1--F1.7 implementadas; F1.8 (integração V2) é a
-  pendência bloqueadora antes de F2. Detalhes em
-  [`positronic/docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md`](./positronic/docs/plans/POSITRONIC_F1_EXECUTION_PLAN.md).
+1. [`positronic/AGENTS.md`](./positronic/AGENTS.md)
+2. [`positronic/docs/ARCHITECTURE.md`](./positronic/docs/ARCHITECTURE.md)
+3. [`positronic/docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./positronic/docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)
+4. [`positronic/docs/decisions/README.md`](./positronic/docs/decisions/README.md)
 
 ## Licença
 
-MIT — ver [`LICENSE`](./LICENSE).
+MIT. Ver [`LICENSE`](./LICENSE).

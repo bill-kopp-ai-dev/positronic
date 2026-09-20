@@ -1,11 +1,11 @@
 {
   "$schema": "https://opencode.ai/config.json",
 
-  // alternative-positronic — permissive + experimental.positronic feature flags
-  //
-  // This config activates the @positronic/* packages when their runtime
-  // detection sees these flags. Set EXPERIMENTAL_POSITRONIC=true to force
-  // activation even if the flag block is missing.
+// alternative-positronic — permissive + experimental.positronic configuration
+//
+// POSITRONIC_HOME and POSITRONIC_PROJECTS select durable storage. The runtime
+// services are built into the fork; EXPERIMENTAL_POSITRONIC=true remains an
+// opt-in override for compatibility with feature-flagged deployments.
 
   "permission": {
     "edit": "allow",
@@ -37,15 +37,18 @@
 
       // MCP Docker broker configuration
       "mcp_docker_broker": {
-        "enabled": false,            // F2.1 — not active yet
         "registry_path": "${POSITRONIC_HOME:-$HOME/.positronic}/mcp/registry.json",
         "default_network": "bridge",
         "require_digest_pinning": true
       },
 
-      // Memory / Graphify configuration
+      // Memory / Graphify configuration. GRAPHIFY_MAX_CONTEXTS in the
+      // environment overrides `graphify_max_contexts` (default 16). The
+      // runtime currently ignores `backend` and `fallback_sqlite_path` from
+      // this block; set them via environment or until F2.3 lands, fall back
+      // to the default Graphify JSON backend.
       "memory": {
-        "backend": "graphify",       // "graphify" | "sqlite" (fallback)
+        "backend": "graphify",       // "graphify" | "sqlite" (ignored at runtime today)
         "graphify_endpoint": "${GRAPHIFY_ENDPOINT:-http://localhost:8742}",
         "graphify_max_contexts": 16,
         "dream_interval_hours": 6,
@@ -78,7 +81,7 @@
 
   // Default agent remains OpenCode upstream's "build" agent
   // (defined natively in source/opencode/packages/opencode/src/agent/agent.ts).
-  // No override here in F0 — keeps upstream's prompt and tool defaults intact.
-  // Future @positronic/* agents (e.g. @positronic/global-agent in F2) will be
-  // registered by their own package init, not by this config file.
+  // Positronic augments it via system-context sources wired in
+  // `opencode serve` (identity, project metadata, MCP Docker, Workshop,
+  // memory and Dream status).
 }
