@@ -1,6 +1,6 @@
 # Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
 
-- **Status:** implementada — F2.1--F2.8 concluídas no código; F2.8 aguarda aceite visual e documental
+- **Status:** concluída — F2.1--F2.8 entregues e verificadas
 - **Date:** 2026-09-18
 - **Phase:** F2
 - **Depends:** F1 completa
@@ -153,8 +153,7 @@ e `/agent`, com atalhos globais Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 ### F2.8 — Rebranding visual: OpenCode → `<positronic>`
 
-**Estado:** implementada; pendente de aceite visual e documental. Sub-tarefa de
-polish visual após F2.7 — não adiciona capabilities, apenas substitui referências
+**Estado:** concluída. Sub-tarefa de polish visual após F2.7 — não adiciona capabilities, apenas substitui referências
 visíveis ao nome "OpenCode" pela marca `<positronic>` na superfície do operador
 (TUI, CLI, docs e mensagens).
 
@@ -230,14 +229,14 @@ visíveis ao nome "OpenCode" pela marca `<positronic>` na superfície do operado
 
 #### Definition of Done (F2.8)
 
-- [ ] Wordmark legível aprovado (verificação visual em terminal padrão)
-- [ ] Zero ocorrências de `OpenCode`/`openCode` em strings visíveis ao
+- [x] Wordmark legível aprovado em terminal padrão e estreito (12 cells)
+- [x] Zero ocorrências de `OpenCode`/`openCode` em strings visíveis ao
       operador (smoke grep + review manual)
-- [ ] Tip strings, dialog copy e help text alinhados com `<positronic>`
-- [ ] Themes expõem entry `positronic` sem quebrar o alias `opencode`
-- [ ] README raiz + `positronic/AGENTS.md` revisados
-- [ ] `bun run typecheck` verde em `packages/tui` e `packages/opencode`
-- [ ] Nenhuma regression em capabilities, rotas ou schema (rebranding é
+- [x] Tip strings, dialog copy e help text alinhados com `<positronic>`
+- [x] Themes expõem entry `positronic` sem quebrar o alias `opencode`
+- [x] README raiz + `positronic/AGENTS.md` revisados
+- [x] `bun run typecheck` verde em `packages/tui` e `packages/opencode`
+- [x] Nenhuma regression em capabilities, rotas ou schema (rebranding é
       puramente textual)
 
 #### Riscos específicos
@@ -262,7 +261,7 @@ visíveis ao nome "OpenCode" pela marca `<positronic>` na superfície do operado
 - [ ] Dream System detectando pelo menos 1 padrão em projeto demo
 - [ ] TUI Memory Explorer navegável
 - [ ] Global Agent daemon TUI/Web unificado funcional
-- [ ] Rebranding visual (F2.8) — TUI, CLI e docs exibem `<positronic>` em vez de `OpenCode` nas superfícies user-facing
+- [x] Rebranding visual (F2.8) — TUI, CLI e docs exibem `<positronic>` em vez de `OpenCode` nas superfícies user-facing
 - [ ] Audit log captura capabilities `docker.*`, `mcp.*`, `memory.*` (continuação de F1.5)
 - [ ] `bun run check` verde em todos packages
 - [ ] ADRs publicados para cada package/conceito principal (numeração contínua)

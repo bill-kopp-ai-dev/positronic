@@ -6,7 +6,7 @@
 
 ## Status
 
-- **Fase:** **F2 concluída** — F2.1--F2.7 implementadas e endurecidas.
+- **Fase:** **F2 concluída** — F2.1--F2.8 implementadas, endurecidas e com rebranding visual `<positronic>`.
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos.
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
 - **Plano atual:** [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)

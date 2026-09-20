@@ -24,8 +24,8 @@ A tese central:
 
 ## Status atual
 
-- **Fase:** F2 concluída no código; F3 planejada
-- **Entregue:** F1.1--F1.8 e F2.1--F2.7 — 11 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Workshop, memória, Dream e Global Agent remoto
+- **Fase:** F2 concluída; F3 planejada
+- **Entregue:** F1.1--F1.8 e F2.1--F2.8 — 11 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
 
 ## Workflow do agente
