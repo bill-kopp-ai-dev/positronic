@@ -54,7 +54,7 @@ export function Logo() {
         when={dimensions().width >= wordmarkColumns}
         fallback={
           <text fg={theme.primary} attributes={TextAttributes.BOLD} selectable={false}>
-            {"<positronic>_"}
+            {"<positronic>"}
           </text>
         }
       >

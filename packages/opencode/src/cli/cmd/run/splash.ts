@@ -173,7 +173,7 @@ function draw(
 
 function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: ScrollbackRenderContext): ScrollbackSnapshot {
   const width = Math.max(1, ctx.width)
-  const brand = width >= wordmarkColumns ? wordmark : ["<positronic>_"]
+  const brand = width >= wordmarkColumns ? wordmark : ["<positronic>"]
   const meta = splashMeta(input)
   const lines: Array<{ left: number; top: number; text: string; fg: ColorInput; bg?: ColorInput; attrs?: number }> = []
   const left = input.theme.left
