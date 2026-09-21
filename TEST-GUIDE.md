@@ -196,6 +196,31 @@ ou alterado. Isso permite reproduzir o problema sem depender da TUI.
 `$POSITRONIC_PROJECTS/Projects/<nome>`. Cada capsula tem uma pasta
 `.positronic` com configuracao, politica e instrucoes do projeto.
 
+**Diretorio padrao (dev e prod):** `$HOME/Projects/<nome>`. Nesta maquina,
+`positronic projects create demo` cria `/home/bill/Projects/demo`, com
+`project.json`, `PROJECT.md` e `policy.json` dentro de `.positronic/`.
+Nao cria `/home/bill/Projects/Projects/demo`.
+
+`resolvePositronicPaths()` usa `$HOME` quando `POSITRONIC_PROJECTS` esta
+ausente; `projectsRoot()` acrescenta `Projects` e `create()` acrescenta o
+nome. O lancador dev ja exporta `POSITRONIC_PROJECTS=$HOME`, com o mesmo
+resultado. O runtime usado pela futura distribuicao tem esse mesmo padrao,
+independente do cwd, de `POSITRONIC_HOME` e do estado XDG.
+
+Um override explicito continua apontando para o **pai** de `Projects/`.
+Por exemplo, `POSITRONIC_PROJECTS=/srv/work` resulta em `/srv/work/Projects`.
+Para usar o padrao, remova overrides antigos ou configure
+`POSITRONIC_PROJECTS="$HOME"`. O instalador F3 deve preservar essa regra
+usando o HOME do usuario alvo.
+
+**Projetos reais existentes:** `create` recusa qualquer pasta ja existente,
+sem sobrescrever arquivos ou importar um repositorio automaticamente.
+Diretorios sem capsula valida aparecem como problemas na descoberta do
+registry; nao sao projetos Positronic validos apenas por estarem em `~/Projects`.
+Projetos antigos em `~/Projects/Projects` nao sao movidos: para continuar
+usando esse registry, mantenha `POSITRONIC_PROJECTS="$HOME/Projects"`.
+Mover pastas muda o `projectKey`, portanto exige planejamento separado.
+
 **Estado atual:** implementado. A TUI lista os projetos descobertos e mostra o
 ativo, mas nao cria, abre ou fecha projetos.
 
@@ -213,17 +238,243 @@ positronic projects open <nome>
 positronic projects close <nome>
 ```
 
-**Comportamento esperado:**
+**Comportamento esperado (sequencia programatica):**
 
-1. `projects create` cria uma capsula diretamente abaixo do registry.
-2. `projects open` marca apenas aquele projeto como ativo e persiste a escolha.
-3. `/projects` mostra todos os projetos validos, com `*` no projeto ativo,
-   nivel de confianca e caminho absoluto.
-4. `projects close` remove a selecao ativa sem apagar a capsula.
-5. Ao reiniciar a TUI, o projeto ativo continua selecionado.
+Todos os subcomandos abaixo invocam o service Effect `Projects.Service`
+declarado em `packages/positronic-projects/src/registry.ts`. O handler
+yargs instancia o servico via `Layer.succeed(Service, make(paths))`,
+chama `Projects.Service.restore()` antes de qualquer leitura ou escrita
+para rehidratar o active set a partir de `$POSITRONIC_HOME/state.json`,
+e entao executa a operacao solicitada. Erros tipados (`RegistryError`,
+`FSUtil.Error`, `CapsuleError`) sao convertidos em `CliError` e
+exibidos verbatim no stderr; saidas bem-sucedidas passam pelo
+formatador `formatTable` no CLI, ou sao emitidas em JSON cru quando
+`--format json` e passado.
+
+### `projects create <nome> [--display-name ...] [--trust full|minimal|default]`
+
+1. Yargs parseia o posicional `<nome>` e os opcionais
+   `--display-name` e `--trust` (default `full`).
+2. Handler monta o `CreateInput` e chama
+   `Projects.Service.create({ name, displayName?, trust })`.
+3. `RegistryImpl.create`:
+   a. Resolve `canonical = resolve($POSITRONIC_PROJECTS/Projects, name)`.
+      Sem override: `resolve($HOME, "Projects", name)`, resultando em
+      `/home/bill/Projects/<nome>` nesta maquina.
+   b. Chama `Paths.isDirectChild(projectsRoot, canonical)`; falha com
+      `RegistryError({ reason: "outside-root" })` se o caminho
+      escapar de `Projects/` ou nao for filho direto.
+   c. `FSUtil.existsSafe(canonical)`; se ja existir, falha com
+      `RegistryError({ reason: "already-exists" })`.
+   d. `FSUtil.ensureDir(canonical)` cria o diretorio raiz do projeto
+      com mode `0o700`.
+   e. `Capsule.createCapsule`:
+      - `FSUtil.ensureDir(<root>/.positronic)`.
+      - Escreve `<root>/.positronic/project.json` com
+        `{ schemaVersion: 1, displayName, createdAt: Date.now() }`,
+        via `writeWithDirs` em mode `0o600`.
+      - Escreve `<root>/.positronic/PROJECT.md` com o template
+        padrao (ou com `instructions` se informado), mode `0o600`.
+      - Escreve `<root>/.positronic/policy.json` com
+        `{ trust: <nivel> }` (ou a policy completa quando vier de
+        outro caminho), mode `0o600`.
+   f. `RegistryImpl.summaryFor(canonical)` rele a capsule para montar
+      o `ProjectSummary` retornado.
+4. CLI imprime `created project <name>` e o path absoluto.
+
+### `projects open <nome>`
+
+1. Handler chama `Projects.Service.open(args.name)` (sem `restore()`
+   previo - `open` ja regrava o estado).
+2. `RegistryImpl.open`:
+   a. `resolveKey(name)` resolve o identificador de entrada:
+      - `"global"` -> `RegistryError({ reason: "not-found" })`.
+      - Caminho absoluto (`/...`): `realpath` precisa cair dentro
+        de `Projects/` via `isDirectChild`; senao, `outside-root`.
+        O caminho precisa existir e ser diretorio real (nao
+        symlink), validado por `assertProjectDirectory`
+        (`lstat` + `realpath`).
+      - 43 chars `[A-Za-z0-9_-]` (base64url sha256): faz `list()`
+        e busca o item cuja `projectKey` bate.
+      - Caso geral: trata como nome de pasta, faz
+        `resolve(Projects/<name>)` + `existsSafe` +
+        `assertProjectDirectory`; se nao existir como pasta,
+        faz fallback para `list()` e busca por `name`.
+   b. `summaryFor(resolved)` chama `Capsule.readCapsule`, que:
+      - Le `<root>/.positronic/project.json`, `PROJECT.md` e
+        `policy.json` via `FSUtil.readFileStringSafe`.
+      - Decodifica `project.json` e `policy.json` com
+        `Schema.fromJsonString` (falha -> `CapsuleError`
+        `invalid-config`/`invalid-policy`).
+      - `PROJECT.md` ausente cai no template padrao.
+   c. `openedProjects.clear()` e
+      `openedProjects.set(resolved, { ...summary, open: true })`.
+   d. `persistActiveProject(resolved)` chama
+      `State.writeActiveState({ home, state: { schemaVersion: 1,
+      activeProjectPath: resolved } })`, que faz:
+      - `mkdir($POSITRONIC_HOME, { recursive: true, mode: 0o700 })`.
+      - Escreve `$POSITRONIC_HOME/state.json.<uuid>.tmp` com o JSON
+        serializado, mode `0o600`.
+      - `rename(tmp, state.json)` - gravacao atomica.
+3. CLI imprime `opened <name>` (com destaque `TEXT_SUCCESS_BOLD`).
+
+### `projects close <nome>`
+
+1. Handler chama `restore()` (para garantir que o set em memoria
+   reflete o arquivo) e depois `Projects.Service.close(args.name)`.
+2. `RegistryImpl.close`:
+   a. `resolveKey(name)` mesmo fluxo de `open`.
+   b. `openedProjects.delete(resolved)`; retorna `true` se a chave
+      estava presente, `false` caso contrario.
+   c. Se removeu, `persistActiveProject(undefined)` regrava
+      `$POSITRONIC_HOME/state.json` com `activeProjectPath`
+      omitido (mesmo pipeline atomico).
+3. CLI imprime `closed <name>` quando removeu, ou
+   `project was not open` quando nao estava ativo.
+
+### `projects list [--format table|json]`
+
+1. Handler chama `restore()` e depois `Projects.Service.list()`.
+2. `RegistryImpl.restore()`:
+   a. `readActiveState($POSITRONIC_HOME)` le
+      `$POSITRONIC_HOME/state.json`; ausente, malformado ou
+      schemaVersion invalido cai em `{}` (sem
+      `activeProjectPath`).
+   b. Sem path persistido: retorna `opened()` em memoria
+      (vazio nesta altura).
+   c. Com path persistido:
+      - `isDirectChild(Projects, persisted)`; se escapar,
+        regrava `state.json` sem o path e retorna `[]`
+        (auto-curativo).
+      - `existsSafe(persisted)`; se sumiu, regrava sem o
+        path e retorna `[]`.
+      - `summaryFor(persisted)` (catch vira `undefined`); se
+        a capsule esta corrompida, regrava sem o path e
+        retorna `[]`.
+      - Caso ok: `openedProjects.clear()`,
+        `openedProjects.set(persisted, restored)` e retorna
+        `[restored]`.
+3. `RegistryImpl.list()`:
+   a. `existsSafe(Projects)`; ausente retorna `[]`.
+   b. `readDirectoryEntries(Projects)`.
+   c. Para cada entrada que seja diretorio (pulando arquivos
+      e symlinks):
+      - `summaryFor(<root>)`; em caso de erro, captura a
+        mensagem e produz
+        `ProjectListItem { issue: <mensagem>, projectRoot }`
+        em vez de falhar o batch inteiro.
+   d. Ordena por `projectRoot` (locale-aware) e retorna.
+4. CLI:
+   - Sem summaries validos: `no projects found under
+     $POSITRONIC_PROJECTS/Projects`.
+   - `--format json`: `console.log(JSON.stringify(items, null, 2))`
+     com o array completo (summaries + items com `issue`).
+   - Default `table`: `console.log(formatTable(summaries))` e,
+     se ha itens com `issue`, imprime uma lista adicional
+     `N project(s) failed to load:` + `  <path>: <issue>`.
+
+### `projects info <nome> [--format table|json]`
+
+1. Handler chama `restore()` e depois `Projects.Service.info(name)`.
+2. `RegistryImpl.info`:
+   a. `resolveKey(name)` mesmo fluxo de `open`.
+   b. `summaryFor(resolved)` chama `Capsule.readCapsule` (le os
+      3 arquivos, decodifica com `Schema.fromJsonString`,
+      `PROJECT.md` ausente cai no template).
+   c. Retorna `{ ...summary, open: openedProjects.has(resolved) }`,
+      sem mutar `openedProjects`.
+3. CLI imprime o summary formatado (texto simples) ou o JSON cru.
+
+### Slash commands sem argumentos: `/projects` e `/project`
+
+Os dois slash commands sem argumentos nao tem handler dedicado em
+`RegistryImpl`; eles sao interpretados pelo agente a partir do
+template.
+
+#### `/projects` (sem argumentos)
+
+1. Substituicao do template: `/projects` nao tem placeholder
+   `$ARGUMENTS`; a string e passada verbatim para o agente.
+2. O template `projects.txt` instrui o agente a listar todos os
+   projetos via `experimental.positronic.project.list`.
+3. Sequencia equivalente ao CLI
+   `positronic projects list [--format table|json]`:
+   a. `Projects.Service.restore()` rehidrata o active set.
+   b. `Projects.Service.list()` faz `readDirectoryEntries(Projects)`
+      e monta o array de `ProjectListItem` (summaries + items com
+      `issue`).
+   c. O agente renderiza como tabela markdown (mesmas colunas:
+      `name`, `displayName`, `trust`, `opened`, `created`) e
+      adiciona, abaixo, as sugestoes
+      `/project <name>`, `/project-create`, `/journal <name>`.
+
+#### `/project` (sem argumentos) - GAP documentado
+
+O template `project.txt` documenta apenas o caso
+`/project <name>`. Quando o operador digita `/project` sem
+argumentos, **nao existe handler canonico**; o agente precisa
+interpretar.
+
+Comportamento esperado (a ser formalizado no item 5 do
+[POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./positronic/docs/plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)):
+
+1. Substituicao do template: `$ARGUMENTS` fica vazio.
+2. Sem nome para resolver, o agente deve tratar como pedido para
+   **mostrar o projeto atualmente ativo** em vez de tentar
+   `resolveKey("")`.
+3. Sequencia programatica:
+   a. `Projects.Service.restore()` rehidrata o active set a partir
+      de `$POSITRONIC_HOME/state.json` (ja descrito acima).
+   b. `Projects.Service.opened()` retorna
+      `Array.from(openedProjects.values())` sem chamar FS.
+   c. Se o array tem 1 elemento: o agente renderiza o
+      `ProjectSummary` (nome, display, trust, path, journal
+      existente) e sugere `/project-close` ou `/project <outro>`.
+   d. Se o array esta vazio: o agente responde "no active
+      project", sugere `/projects` para listar e
+      `/project-create <name>` para criar.
+4. Nao tenta chamar `resolveKey("")` ou `info("")` - isso
+   produziria `RegistryError({ reason: "not-found" })` e
+   poluiria a experiencia do operador.
+5. Nao inicia goal/journal automaticamente - o operador decide"
+   via `/journal`, `/goal` ou `/schedule`.
+
+### Persistencia entre sessoes e auto-curativo
+
+- Toda chamada a `open` ou `close` regrava
+  `$POSITRONIC_HOME/state.json` atomicamente (`.tmp.<uuid>` +
+  `rename`, mode `0o600`).
+- Cada nova invocacao do CLI chama `restore()` antes de qualquer
+  leitura, validando `schemaVersion`, `isDirectChild(Projects,
+  persisted)`, existencia do path e integridade da capsule. Em
+  qualquer falha, o active set e zerado e o arquivo reescrito
+  sem `activeProjectPath` (auto-curativo).
+- O registry positronic nao consulta `OPENCODE_PROJECT`: o active
+  set e independente do upstream `Project.Service` e coexiste
+  com ele. Reconciliacao esta planejada em
+  `positronic/docs/plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
+  item 3.
+
+### Slash commands espelhados
+
+Os slash commands `/projects`, `/project <nome>`,
+`/project-close <nome>` e `/project-create <nome>` definidos em
+`packages/opencode/src/command/template/positronic/` instruem o
+agente a invocar as mesmas capabilities
+(`experimental.positronic.project.{list,info,open,close,create}`)
+descritas no TSDoc de `RegistryImpl`. A unica diferenca em relacao
+ao CLI e que o efeito e executado dentro do runtime do agente, e a
+formatacao final fica a cargo dele, nao do `formatTable`.
 
 **Validar:**
 
+- Sem override, confirme o path absoluto retornado por `projects create`:
+  `$HOME/Projects/<nome>`, sem um segundo `Projects`. Os testes automatizados
+  usam HOME temporario para nao criar projetos de teste junto dos reais.
+- Repita com `POSITRONIC_PROJECTS="$HOME"` (lancador dev); o path deve ser
+  identico. Com outro pai explicito, o override deve continuar funcionando.
+- Tente criar sobre uma pasta existente; espere `already-exists` e confira
+  que nenhum arquivo foi sobrescrito nem uma capsula adicionada.
 - Crie um projeto com cada nivel de `trust` e confira `.positronic/project.json`,
   `PROJECT.md` e `policy.json`.
 - Tente criar nomes ou caminhos que escapem do registry, como `../fora`; a

@@ -17,7 +17,7 @@
     "positronic": {
       "enabled": true,
       "home": "${POSITRONIC_HOME:-$HOME/.positronic}",
-      "projects_root": "${POSITRONIC_PROJECTS:-$HOME/Projects}",
+      "projects_root": "${POSITRONIC_PROJECTS:-$HOME}",
       "trust_default": "full",
       "mcp_docker_broker": {
         "enabled": false,

@@ -49,6 +49,13 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - **Package managers**: `npm i -g @alternative-positronic/cli`, `brew install`, `paru -S alternative-positronic-bin`
 - **Verificação do ambiente**: detecta se Docker daemon disponível, warns se ausente, sugere instalação
 - **Smoke test pos-install**: roda `alternative-positronic --version` e `--check`
+- **Diretorio de projetos (contrato obrigatorio)**: sem override,
+  `projects create <nome>` deve criar `$HOME/Projects/<nome>` no HOME do
+  usuario alvo, usando o resolver compartilhado do runtime. Nao usar HOME
+  do instalador/root, cwd, prefixo de instalacao ou estado XDG como base.
+  Nao exportar `POSITRONIC_PROJECTS=$HOME/Projects`: a variavel representa
+  o pai de `Projects/`. Deixa-la ausente ou usar `$HOME`; preservar overrides
+  explicitos do operador. Ver [plano de paths](./POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
 
 ### F3.2 — Boot integration (headless mode)
 
@@ -129,6 +136,10 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 ## Definition of Done (F3)
 
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
+- [ ] Smoke pos-install com HOME temporario e `POSITRONIC_PROJECTS` ausente:
+      criar `demo`, conferir `$HOME/Projects/demo/.positronic/project.json`,
+      ausencia de `$HOME/Projects/Projects/demo` e preservacao de repositorios
+      preexistentes; repetir com override explicito e outro HOME.
 - [ ] Binários publicados para linux-x64, linux-arm64, darwin-arm64, darwin-x64
 - [ ] systemd --user unit funcional
 - [ ] Release CI dispara em push de tag e publica artefatos assinados

@@ -9,7 +9,7 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 
 ## `experimental.positronic.project.list`
 
-Enumerates valid project capsules and reports unreadable capsules inline.
+Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod), reportando capsulas ilegiveis em cada item sem interromper a listagem.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `none`
@@ -33,7 +33,7 @@ const project = yield* registry.info("alternative-positronic")
 
 ## `experimental.positronic.project.create`
 
-Creates a project capsule directly below the configured projects root.
+Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em prod. POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>. Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `CreateInput { name, displayName?, instructions?, trust? }`

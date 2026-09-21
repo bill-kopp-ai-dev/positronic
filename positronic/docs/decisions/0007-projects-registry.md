@@ -108,10 +108,23 @@ Reusa ADR 0005 §5 + positronic-dev `paths.ts` (algoritmo):
 
 ```
 $POSITRONIC_HOME     = $POSITRONIC_HOME ?? $HOME/.positronic
-$POSITRONIC_PROJECTS = $POSITRONIC_PROJECTS ?? $HOME/Projects
+$POSITRONIC_PROJECTS = $POSITRONIC_PROJECTS ?? $HOME
 $projectsRoot        = $POSITRONIC_PROJECTS/Projects
 projectKey           = base64url(sha256(canonical project path))   // "global" para / ou vazio
 ```
+
+**Atualizacao de 2026-09-20:** dev e prod usam `$HOME/Projects/<name>` por
+padrao, inclusive sem lancador. O fallback antigo `$HOME/Projects` para o
+diretorio pai causava `Projects/Projects` e foi substituido por `$HOME`.
+Overrides explicitos mantem a semantica de diretorio pai. O instalador F3
+deve usar o HOME do usuario alvo, sem acrescentar outro `Projects` nem
+redirecionar projetos para o diretorio de instalacao ou estado XDG.
+
+Nao ha migracao automatica: quem usa o registry antigo pode manter
+`POSITRONIC_PROJECTS=$HOME/Projects`. Mover projetos altera suas projectKeys;
+capsulas existentes e journals nao sao movidos por esta correcao.
+`create` continua recusando diretorios existentes, sem sobrescrever repositorios.
+Plano: [diretorio padrao](../plans/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
 
 Rejeita paths relativos, escapes `..`, diretórios que existem mas não são
 diretórios e links simbólicos usados como raiz de projeto. A validação compara

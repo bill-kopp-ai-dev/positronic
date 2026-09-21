@@ -61,6 +61,11 @@ Sem subcomando, o lançador `positronic` abre a TUI. As rotas Positronic são
 `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`
 e `/agent`.
 
+Projetos novos sao criados em `$HOME/Projects/<nome>` por padrao, tanto no
+dev quanto no runtime usado pela futura distribuicao. `POSITRONIC_PROJECTS`
+opcional substitui o **pai** de `Projects/`; nao e necessario configura-lo
+para usar `~/Projects`. Pastas existentes nao sao sobrescritas por `create`.
+
 ## F2 Atual
 
 | Área            | Implementação                                                                                                             |

@@ -17,9 +17,12 @@ rastreabilidade por feature sem poluir o plano de fase.
 | Plan | Capability | Status |
 |---|---|---|
 | [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) | `experimental.positronic.project.*` | em execução |
+| [POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | `project.create`: padrao `$HOME/Projects` em dev e prod | concluido no runtime; aceite do instalador na F3 |
 
 Convenção para criar um plan individual:
 
+- Melhorias independentes podem usar o sufixo `<NAME>_<MELHORIA>`, com um
+  arquivo por implementacao, como `PROJECTS_DEFAULT_PATH`.
 - **Nome do arquivo:** `POSITRONIC_CAPABILITY_<NAME>_PLAN.md`, onde
   `<NAME>` é o namespace em MAIÚSCULAS (ex.: `PROJECTS`, `JOURNAL`,
   `GOAL`, `SCHEDULE`, `POLICY`, `MCP`, `WORKSHOP`, `MEMORY`, `DREAM`,

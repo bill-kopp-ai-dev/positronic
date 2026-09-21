@@ -115,7 +115,7 @@ alternative-positronic/
 | Nome | Default | Função |
 |---|---|---|
 | `POSITRONIC_HOME` | `$HOME/.positronic` | raiz do estado global |
-| `POSITRONIC_PROJECTS` | `$HOME/Projects` | raiz dos projetos (parent folder `Projects/`) |
+| `POSITRONIC_PROJECTS` | `$HOME` | pai do registry; resultado `$HOME/Projects/<name>` em dev e prod |
 | `POSITRONIC_OPENCODE_PORT` | `4096` | porta do `opencode serve` |
 | `GRAPHIFY_MAX_CONTEXTS` | `16` | contextos simultâneos no Graphify |
 | `GRAPHIFY_ENDPOINT` | `http://localhost:8742` | endpoint do Graphify |

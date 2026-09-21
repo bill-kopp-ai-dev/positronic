@@ -30,9 +30,13 @@ Precisamos definir:
 A identidade de um projeto é **o path canônico** sob `$POSITRONIC_PROJECTS/Projects/<name>/`.
 
 ```text
-POSITRONIC_PROJECTS = $HOME/Projects                # default
+POSITRONIC_PROJECTS = $HOME                         # default (dev e prod)
 POSITRONIC_PROJECTS/Projects/<name>/                # parent folder literalmente "Projects"
 ```
+
+O resultado padrao e `$HOME/Projects/<name>`, sem `Projects/Projects`.
+Atualizado em 2026-09-20 conforme [ADR 0007, secao 4](./0007-projects-registry.md#4-path-resolution).
+Overrides explicitos continuam apontando para o pai de `Projects/`.
 
 `<name>` é o projectId. Path canônico = base64url(sha256(canonical path)) usado como chave de storage.
 
@@ -105,7 +109,7 @@ POSITRONIC_HOME: string
 
 // $POSITRONIC_PROJECTS
 POSITRONIC_PROJECTS: string
-// resolve: $POSITRONIC_PROJECTS > $XDG_DATA_HOME/positronic/Projects > $HOME/Projects
+// resolve: $POSITRONIC_PROJECTS > $HOME; registry = resolve(parent, "Projects")
 
 // Override per-invocation (e.g., for tests)
 // POSITRONIC_HOME_OVERRIDE, POSITRONIC_PROJECTS_OVERRIDE

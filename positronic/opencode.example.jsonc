@@ -30,7 +30,8 @@
 
       // Path overrides (env vars win if set)
       "home": "${POSITRONIC_HOME:-$HOME/.positronic}",
-      "projects_root": "${POSITRONIC_PROJECTS:-$HOME/Projects}",
+      // Diretorio pai do registry; o runtime acrescenta /Projects.
+      "projects_root": "${POSITRONIC_PROJECTS:-$HOME}",
 
       // Agent mode — permissive by default
       "trust_default": "full",
