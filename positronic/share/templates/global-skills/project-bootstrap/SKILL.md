@@ -17,8 +17,9 @@ operator has not confirmed.
 Apply when **all** of the following hold:
 
 - The capsule exists at `<projectRoot>/.positronic/` (Fase A of
-  `projects create` already ran, or the operator pointed at an
-  existing capsule that they want to reconfigure).
+  `projects create` or `projects clone` already ran, or the
+  operator pointed at an existing capsule that they want to
+  reconfigure).
 - The operator has not yet populated `PROJECT.md`, `policy.json` or
   `project.json` with project-specific values beyond the
   `F3.1.scaffold-project` defaults.
@@ -29,6 +30,27 @@ Do not apply when the operator wants to edit one specific field
 when the project is mid-work and only needs a small tweak, or when
 the operator asked to bootstrap but immediately said "skip" / "later"
 / "default".
+
+### Cloned projects (`/projects clone <url>`)
+
+When the slash command was `/projects clone`, the capsule sits on
+top of a freshly-cloned working tree. The contract changes in two
+ways:
+
+1. **Question 1 is skipped**: the project name was set by the
+   clone. Only ask it when the slash was `/project-create`
+   (or the operator invoked `projects create --bootstrap-only`).
+2. **Questions 5 (stack) and 6 (verify) are pre-filled** from
+   `experimental.positronic.project.clone.analyze` (the
+   introspection the slash template ran during Fase A). Always
+   **confirm with the operator** before persisting — the inferred
+   defaults are best-effort heuristics, not facts.
+
+Display name (question 2) and description (question 3) are also
+pre-fillable from the cloned repo's README / package.json when the
+analysis surfaced a `hasReadme: true` flag, but the operator
+confirms. The trust level (question 4) is left at the operator's
+default unless they answered the clone-time `--trust` flag.
 
 ## How to detect that you were invoked without a name
 

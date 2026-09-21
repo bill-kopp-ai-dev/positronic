@@ -43,6 +43,30 @@ Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em pro
 const project = yield* registry.create({ name: "demo", trust: "full" })
 ```
 
+## `experimental.positronic.project.clone`
+
+Clones a remote git repository into a fresh Positronic project capsule. The clone happens first; the capsule is scaffolded on top of the cloned tree. The optional bootstrap commit is added with the same fail-open contract as F3.2 (only `--no-verify` bypasses `pre-commit`). Phase A of the `/projects clone` experience: deterministic. Phase B (interactive) is driven by the `project-bootstrap` skill. Fail-closed by design: a non-zero `git clone` exit, an invalid URL, or a pre-existing target directory yields `RegistryError` / `CloneError` and **never** leaves a partial directory under `$POSITRONIC_PROJECTS/Projects/<name>/`. The operator can retry the clone or pick a different `--name`. url, name?,                  // override URL-derived slug displayName?, instructions?, trust?, git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? }, analyze?,               // default: true skipBootstrap?,         // mirrors --skip-bootstrap }
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `CloneInput {`
+- **Schema de output:** `ProjectSummary (inclui `git: boolean`; the cloned repo always has `.git/`)`
+
+```ts
+const project = yield* registry.clone({ url: "https://github.com/anomalyco/opencode" })
+```
+
+## `experimental.positronic.project.clone.analyze`
+
+Read-only introspection of a freshly-cloned (or any) Positronic project tree. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/projects clone`.
+
+- **Quem invoca:** `agent`
+- **Schema de input:** `{ projectRoot: string }`
+- **Schema de output:** `CloneAnalysis`
+
+```ts
+const analysis = yield* registry.analyzeClone({ projectRoot })
+```
+
 ## `experimental.positronic.project.open`
 
 Marks one resolved project as active in the process-local registry.

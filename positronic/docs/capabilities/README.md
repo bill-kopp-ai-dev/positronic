@@ -12,6 +12,8 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.project.list` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.info` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.create` | operator | [project.md](./project.md) |
+| `experimental.positronic.project.clone` | operator | [project.md](./project.md) |
+| `experimental.positronic.project.clone.analyze` | agent | [project.md](./project.md) |
 | `experimental.positronic.project.open` | operator | [project.md](./project.md) |
 | `experimental.positronic.project.close` | operator | [project.md](./project.md) |
 | `experimental.positronic.project.journal.read` | operator, agent | [journal.md](./journal.md) |
