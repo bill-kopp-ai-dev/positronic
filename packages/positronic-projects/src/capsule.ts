@@ -12,21 +12,25 @@ export const CAPSULE_SCHEMA_VERSION = 1
  *
  * The package source lives at
  * `source/opencode/packages/positronic-projects/src/capsule.ts` inside the
- * `alternative-positronic` repo, so the templates are six levels up.
+ * `alternative-positronic` repo, so the templates are five levels up.
  * `path`-relative resolution keeps the lookup independent of `cwd`, and
  * an env override (`POSITRONIC_PROJECT_TEMPLATES_DIR`) lets forks and
  * tests point at a different directory.
  *
  * The lookup is intentionally fail-soft: the directory can be absent
- * (e.g. a slim fork checkout), in which case `createCapsule` falls back
- * to the hard-coded literals below.
+ * (e.g. a slim fork checkout, a single-binary build before F3.3 wires
+ * `--embed`), in which case `createCapsule` falls back to the hard-coded
+ * literals below.
  */
 export function projectTemplatesDir(): string | undefined {
   const fromEnv = process.env["POSITRONIC_PROJECT_TEMPLATES_DIR"]
   if (fromEnv && fromEnv.length > 0) return resolve(fromEnv)
   const candidates = [
-    resolve(import.meta.dir, "..", "..", "..", "..", "..", "..", "positronic", "share", "templates", "project"),
+    // Source-tree layout: <repo>/source/opencode/packages/positronic-projects/src/capsule.ts
     resolve(import.meta.dir, "..", "..", "..", "..", "..", "positronic", "share", "templates", "project"),
+    // Compiled layout (e.g. `bun build` output next to package.json):
+    // <repo>/source/opencode/packages/positronic-projects/dist/capsule.js
+    resolve(import.meta.dir, "..", "..", "..", "..", "..", "..", "positronic", "share", "templates", "project"),
   ]
   for (const candidate of candidates) {
     if (existsSync(candidate) && statSync(candidate).isDirectory()) return candidate
@@ -97,6 +101,9 @@ async function loadProjectTemplate(
   if (!(await file.exists())) return undefined
   let text = await file.text()
   for (const [key, value] of Object.entries(substitutions)) {
+    // Guard against missing substitutions: replacing with the literal
+    // string "undefined" would silently leak into the operator's capsule.
+    if (typeof value !== "string") continue
     text = text.replaceAll(`{{${key}}}`, value)
   }
   return text

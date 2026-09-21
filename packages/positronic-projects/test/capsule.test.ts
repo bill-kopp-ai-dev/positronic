@@ -50,6 +50,25 @@ describe("capsule", () => {
     })
   })
 
+  test("projectTemplatesDir() resolves to <repo>/positronic/share/templates/project", () => {
+    const dir = projectTemplatesDir()
+    expect(dir).toBeDefined()
+    expect(dir).toContain("/positronic/share/templates/project")
+    expect(dir).not.toMatch(/\/home\/bill\/Projects\/positronic\//)
+  })
+
+  test("projectTemplatesDir() honours POSITRONIC_PROJECT_TEMPLATES_DIR", () => {
+    const previous = process.env["POSITRONIC_PROJECT_TEMPLATES_DIR"]
+    const target = join(tmpdir(), "positronic-projects-tpl-override")
+    try {
+      process.env["POSITRONIC_PROJECT_TEMPLATES_DIR"] = target
+      expect(projectTemplatesDir()).toBe(resolve(target))
+    } finally {
+      if (previous === undefined) delete process.env["POSITRONIC_PROJECT_TEMPLATES_DIR"]
+      else process.env["POSITRONIC_PROJECT_TEMPLATES_DIR"] = previous
+    }
+  })
+
   test("seeds the capsule from F3.1.scaffold-project install templates when present", async () => {
     const dir = await projectTemplatesDir()
     if (!dir) return
