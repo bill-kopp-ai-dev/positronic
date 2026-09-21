@@ -47,6 +47,33 @@ describe("git init integration", () => {
       )
       expect(gitignore).toContain(".positronic/cache/")
       expect(gitignore).toContain(".positronic/journal.lock")
+
+      // The runtime should honour the .gitignore. Plant a marker
+      // inside `.positronic/cache/` and verify that `git check-ignore`
+      // reports it as ignored — that proves git is actually loading
+      // the .gitignore (not just that the file exists on disk).
+      await fs.mkdir(join(root, "projects-parent", "Projects", "demo", ".positronic", "cache"), {
+        recursive: true,
+      })
+      await fs.writeFile(
+        join(root, "projects-parent", "Projects", "demo", ".positronic", "cache", "marker.txt"),
+        "scratch",
+      )
+      const { spawnSync } = await import("node:child_process")
+      const ignored = spawnSync(
+        "git",
+        [
+          "-C",
+          join(root, "projects-parent", "Projects", "demo"),
+          "check-ignore",
+          "-v",
+          ".positronic/cache/marker.txt",
+        ],
+        { encoding: "utf8" },
+      )
+      expect(ignored.status).toBe(0)
+      expect(ignored.stdout).toContain(".gitignore")
+      expect(ignored.stdout).toContain(".positronic/cache/")
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -90,6 +117,46 @@ describe("git init integration", () => {
       )
       expect(log.status).toBe(0)
       expect(log.stdout).toMatch(/chore\(positronic\): bootstrap project committed/)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("initGit rejects empty author/branch strings and stays fail-open", async () => {
+    const { root, paths } = await setup()
+    try {
+      // Empty strings are rejected by the GitInitOptions schema (we
+      // refuse to spawn `git init -c user.name=` because the result
+      // is a confusing error). The fail-open contract still holds:
+      // the caller sees `initialized: false, reason: <text>` and
+      // can fall back to a follow-up attempt.
+      const result = await run(
+        initGit({
+          projectRoot: join(root, "projects-parent", "Projects", "demo"),
+          options: { authorName: "", authorEmail: "", branch: "" },
+        }),
+      )
+      expect(result.initialized).toBe(false)
+      expect(result.committed).toBe(false)
+      expect(result.reason).toContain("invalid git options")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("create() with empty git author/branch strings skips git init without aborting the capsule", async () => {
+    const { root, paths } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      const created = await run(
+        registry.create({
+          name: "empty-git-options",
+          git: { authorName: "", authorEmail: "", branch: "" },
+        }),
+      )
+      // Capsule must still exist; git init must be skipped (fail-open).
+      expect(created.name).toBe("empty-git-options")
+      expect(created.git).toBe(false)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

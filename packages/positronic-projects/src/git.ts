@@ -1,6 +1,7 @@
 import { spawnSync } from "node:child_process"
 import { Effect, Schema } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
+import { projectTemplatesDir } from "./capsule"
 
 const DEFAULT_AUTHOR_NAME = "Positronic"
 const DEFAULT_AUTHOR_EMAIL = "positronic@local"
@@ -19,10 +20,10 @@ const DEFAULT_GITIGNORE = `# Positronic runtime state — never tracked.
 export const GitInitOptions = Schema.Struct({
   enabled: Schema.optional(Schema.Boolean),
   commitInitial: Schema.optional(Schema.Boolean),
-  authorName: Schema.optional(Schema.String),
-  authorEmail: Schema.optional(Schema.String),
+  authorName: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  authorEmail: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
   gitignore: Schema.optional(Schema.String),
-  branch: Schema.optional(Schema.String),
+  branch: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
 })
 export interface GitInitOptions extends Schema.Schema.Type<typeof GitInitOptions> {}
 
@@ -92,7 +93,6 @@ function isGitMissing(result: SpawnResult): boolean {
  * do not need the `Effect` machinery here.
  */
 export async function loadGitignoreTemplate(substitutions: Record<string, string>): Promise<string> {
-  const { projectTemplatesDir } = await import("./capsule")
   const dir = projectTemplatesDir()
   if (!dir) return DEFAULT_GITIGNORE
   try {
@@ -125,23 +125,38 @@ export const initGit = Effect.fn("Projects.initGit")(function* (input: {
   projectRoot: string
   options?: GitInitOptions
 }) {
+  // Validate the caller-supplied options before doing anything. We
+  // do this at the entry point so that direct callers (other
+  // Effect services, scripts, future MCP backends) get the same
+  // guarantee as the CLI yargs `.check()`. When validation fails
+  // we honour the fail-open contract and skip git init rather than
+  // aborting the surrounding `projects create`.
   const options = input.options ?? {}
-  const enabled = options.enabled ?? true
+  const validation = Schema.decodeUnknownOption(GitInitOptions)(options)
+  if (validation._tag === "None") {
+    const reason = `invalid git options: ${JSON.stringify(options)} did not match GitInitOptions`
+    console.warn(`[positronic-projects] ${reason}; skipping git init for ${input.projectRoot}`)
+    return { initialized: false, committed: false, reason } satisfies GitInitResult
+  }
+  const validatedOptions = validation.value
+  const enabled = validatedOptions.enabled ?? true
   if (!enabled) {
     return { initialized: false, committed: false } satisfies GitInitResult
   }
 
   const fs = yield* FSUtil.Service
   const projectRoot = input.projectRoot
-  const authorName = options.authorName ?? DEFAULT_AUTHOR_NAME
-  const authorEmail = options.authorEmail ?? DEFAULT_AUTHOR_EMAIL
-  const branch = options.branch ?? DEFAULT_BRANCH
+  const authorName = validatedOptions.authorName ?? DEFAULT_AUTHOR_NAME
+  const authorEmail = validatedOptions.authorEmail ?? DEFAULT_AUTHOR_EMAIL
+  const branch = validatedOptions.branch ?? DEFAULT_BRANCH
+  // `loadGitignoreTemplate` already handles its own errors (missing
+  // directory, unreadable file) and returns `DEFAULT_GITIGNORE` in
+  // those cases. We still wrap it in `Effect.promise` so the
+  // template load runs off the synchronous path and the rest of
+  // the function stays an `Effect.fn` generator.
   const gitignore =
-    options.gitignore ??
-    (yield* Effect.tryPromise({
-      try: () => loadGitignoreTemplate({}),
-      catch: () => DEFAULT_GITIGNORE,
-    }))
+    validatedOptions.gitignore ??
+    (yield* Effect.promise(() => loadGitignoreTemplate({})))
 
   // 1) git init (no-op if .git/ already exists; succeeds either way).
   const initArgs = [
@@ -188,7 +203,7 @@ export const initGit = Effect.fn("Projects.initGit")(function* (input: {
   // 3) Optional initial commit. We always stage so the commit lands
   // whether the operator wants `.positronic/` in their first commit
   // or not — the working tree is empty otherwise.
-  const commitInitial = options.commitInitial ?? false
+  const commitInitial = validatedOptions.commitInitial ?? false
   if (!commitInitial) {
     return { initialized: true, committed: false } satisfies GitInitResult
   }
