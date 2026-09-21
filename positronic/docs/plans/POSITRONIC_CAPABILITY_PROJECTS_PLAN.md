@@ -301,3 +301,18 @@ Cenário manual end-to-end:
   install templates when present`, `capsule overrides: caller options
   win over the F3 templates`); defaults permissivos `trust: full`,
   `default: allow`, `rules: []`.
+- **2026-09-21** — Item 6 (criação interativa via skill global
+  `project-bootstrap`) planejado em
+  [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)
+  e implementado: skill versionada em
+  `positronic/share/templates/global-skills/project-bootstrap/SKILL.md`,
+  asset embarcado em
+  `packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md`,
+  `SKILL_PROJECT_BOOTSTRAP_CONTENT` exportado por
+  `@positronic/skill-workshop` (com testes em `meta-skill.test.ts`),
+  `/project-create $ARGUMENTS` agora entrega o conteúdo da skill junto
+  com o template da Fase A em `command/index.ts`. CLI
+  `projects create` ganhou `--no-bootstrap` e `--bootstrap-only`
+  (mutuamente exclusivos) e imprime dica para `/project <name>` no
+  caminho headless. `F3.1` DoD atualizado para incluir a skill
+  `project-bootstrap` na lista do install scaffold.

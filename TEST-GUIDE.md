@@ -286,13 +286,19 @@ exibidos verbatim no stderr; saidas bem-sucedidas passam pelo
 formatador `formatTable` no CLI, ou sao emitidas em JSON cru quando
 `--format json` e passado.
 
-### `projects create <nome> [--display-name ...] [--trust full|minimal|default]`
+### `projects create <nome> [--display-name ...] [--trust full|minimal|default] [--no-bootstrap | --bootstrap-only]`
 
-1. Yargs parseia o posicional `<nome>` e os opcionais
-   `--display-name` e `--trust` (default `full`).
-2. Handler monta o `CreateInput` e chama
+CLI (Fase A deterministica, com Fase B opcional via skill):
+
+1. Yargs parseia o posicional `<nome>` (obrigatorio para CI/scripts) e os
+   opcionais `--display-name`, `--trust` (default `full`), `--no-bootstrap`
+   e `--bootstrap-only` (mutuamente exclusivos via `.check()`).
+2. Se `--bootstrap-only` foi passado, CLI imprime a dica para o
+   operador abrir `/project-create` ou `/project <name>` no agente.
+   Nenhum arquivo e criado; nenhuma skill e invocada pela CLI.
+3. Handler monta o `CreateInput` e chama
    `Projects.Service.create({ name, displayName?, trust })`.
-3. `RegistryImpl.create`:
+4. `RegistryImpl.create`:
    a. Resolve `canonical = resolve($POSITRONIC_PROJECTS/Projects, name)`.
       Sem override: `resolve($HOME, "Projects", name)`, resultando em
       `/home/bill/Projects/<nome>` nesta maquina.
@@ -335,15 +341,63 @@ formatador `formatTable` no CLI, ou sao emitidas em JSON cru quando
         em testes).
    f. `RegistryImpl.summaryFor(canonical)` rele a capsule para montar
       o `ProjectSummary` retornado.
-4. CLI imprime `created project <name>` e o path absoluto.
+5. CLI imprime `created project <name>` e o path absoluto. A menos que
+   `--no-bootstrap` tenha sido passado, imprime tambem a dica para o
+   operador abrir `/project <name>` no agente — a Fase B nao acontece
+   na CLI (headless). A Fase B ocorre no turno do agente, conduzida
+   pela skill global `project-bootstrap`.
 
-**Origem dos templates**: `positronic/share/templates/project/` no
-repositorio, versionado junto ao codigo. Os templates foram
+Slash command `/project-create $ARGUMENTS` (Fase A + Fase B no mesmo
+turno do agente):
+
+1. O operador digita `/project-create <name>` (com flags opcionais) ou
+   apenas `/project-create` (sem argumentos).
+2. `command/index.ts` resolve `template = PROMPT_POSITRONIC_PROJECT_CREATE
+   + SKILL_PROJECT_BOOTSTRAP_CONTENT`. O agente recebe o template e a
+   skill juntos.
+3. Se `<name>` foi fornecido, a Fase A (chamada para
+   `experimental.positronic.project.create`) e executada imediatamente
+   com os argumentos parseados; em caso de erro, a skill nao e
+   iniciada.
+4. Se `<name>` nao foi fornecido, a Fase A e adiada ate a skill
+   capturar o nome via pergunta "Qual e o nome do projeto?".
+5. A skill `project-bootstrap` assume a Fase B:
+   - Chama `experimental.positronic.project.info` para detectar
+     capsulas ja configuradas (`description`/`displayName` populados
+     ou secoes `## Stack`/`## Verify`/`## Conventions` em `PROJECT.md`).
+     Se ja configurada, pergunta "reconfigurar? (s/n)" antes de
+     continuar.
+   - Faz uma pergunta por turno, em ordem:
+     `display name -> description -> trust -> stack -> verify ->
+      lint/format -> MCPs do projeto -> Local Skills`.
+   - Persiste cada resposta via capability dedicada
+     (`updateInstructions`, `updatePolicy`,
+     `experimental.positronic.mcp.set`,
+     `experimental.positronic.skill.workshop.propose scope: project`).
+     Nunca escreve diretamente em `<projectRoot>/.positronic/*` via
+     `write` cru, e nunca invoca `/goal`, `/schedule`, `/journal` ou
+     `/memory`.
+   - Ao final, faz verificacao: `info` retorna valores novos; secoes
+     esperadas em `PROJECT.md`; proposals de local skills visiveis em
+     `/skill-workshop`.
+6. Apos a Fase B, o agente sugere `/project <name>` ou `/journal <name>`
+   ao operador.
+
+**Origem dos templates de capsula**: `positronic/share/templates/project/`
+no repositorio, versionado junto ao codigo. Os templates foram
 introduzidos pelo item 5 do `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
 (`F3.1.scaffold-project`); o instalador nao precisa copiá-los porque
 o binario resolve o path a partir de `import.meta.dir` em runtime.
 Forks ou instalacoes customizadas podem sobrescrever via
 `POSITRONIC_PROJECT_TEMPLATES_DIR=/path/to/templates`.
+
+**Origem da skill `project-bootstrap`**: asset embarcado em
+`packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md`
+(mirror do template versionado em
+`positronic/share/templates/global-skills/project-bootstrap/SKILL.md`).
+Quando o instalador da F3.1 for estendido (item 6 do
+`POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md`), o template
+versionado e copiado para `$POSITRONIC_HOME/global-skills/`.
 
 ### `projects open <nome>`
 

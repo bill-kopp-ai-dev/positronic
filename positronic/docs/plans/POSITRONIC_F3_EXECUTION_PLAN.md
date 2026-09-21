@@ -215,7 +215,8 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
 - [ ] Install script scaffolda `$HOME/.positronic` (AGENTS.md,
       identity/SOUL.md, identity/USER.md, identity/versions/, journals/global,
-      global-skills/ e `global-skills/skill-creator/SKILL.md`)
+      global-skills/ e `global-skills/skill-creator/SKILL.md` e
+      `global-skills/project-bootstrap/SKILL.md`)
       com permissoes 0o700/0o600, sem sobrescrever arquivos existentes.
       Validado em HOME temporario e re-execucao do install.
 - [ ] `projects create <nome>` scaffolda `<projectRoot>/.positronic/`
@@ -234,6 +235,13 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
       criar `demo`, conferir `$HOME/Projects/demo/.positronic/project.json`,
       ausencia de `$HOME/Projects/Projects/demo` e preservacao de repositorios
       preexistentes; repetir com override explicito e outro HOME.
+- [ ] Slash command `/project-create $ARGUMENTS` (com e sem `<name>`)
+      delega para a skill global `project-bootstrap` apos a Fase A, e a
+      CLI `projects create` aceita `--no-bootstrap` e `--bootstrap-only`
+      (mutuamente exclusivos via `.check()`). Validar o fluxo
+      end-to-end via `/project-create foo` em HOME temporario +
+      `bun dev` (smoke manual registrado no plan
+      [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)).
 - [ ] Binários publicados para linux-x64, linux-arm64, darwin-arm64, darwin-x64
 - [ ] systemd --user unit funcional
 - [ ] Release CI dispara em push de tag e publica artefatos assinados
