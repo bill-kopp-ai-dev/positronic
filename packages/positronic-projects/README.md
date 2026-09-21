@@ -5,6 +5,18 @@ Each capsule carries its own `policy.json`, durable instructions in
 `PROJECT.md`, and a stable `projectKey` derived from the canonical project
 path. See [ADR 0007](../../../../docs/decisions/0007-projects-registry.md).
 
+## Diretorio padrao
+
+Sem override, `POSITRONIC_PROJECTS` usa `$HOME` como diretorio pai:
+o registry fica em `$HOME/Projects` e `create({ name: "demo" })` cria
+`$HOME/Projects/demo/.positronic/`. Dev e prod usam o mesmo resolver.
+`POSITRONIC_HOME`, XDG e o diretorio de execucao nao alteram esse padrao.
+
+Overrides explicitos mantem a semantica de pai de `Projects/`. Para manter
+um registry antigo em `$HOME/Projects/Projects`, configure
+`POSITRONIC_PROJECTS=$HOME/Projects`. Nao ha movimentacao automatica de
+projetos nem sobrescrita de diretorios existentes.
+
 ## Public API
 
 ```ts

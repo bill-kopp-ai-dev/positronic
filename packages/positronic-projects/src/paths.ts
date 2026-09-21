@@ -65,7 +65,8 @@ export function resolvePositronicPaths(env: NodeJS.ProcessEnv = process.env): Po
     ensureDirectoryIfExists(projectsValue, "POSITRONIC_PROJECTS")
     projectsSource = "env"
   } else {
-    projectsValue = resolve(home, "Projects")
+    // projectsRoot acrescenta Projects; o padrao compartilhado por dev e prod e ~/Projects.
+    projectsValue = resolve(home)
     projectsSource = "home-default"
   }
 

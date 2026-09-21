@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { mkdir, mkdtemp, readFile, rm, symlink, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, readdir, rm, symlink, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -29,6 +29,41 @@ const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service>): Promise<A> =>
   Effect.runPromise(effect.pipe(Effect.provide(fsLayer)))
 
 describe("registry", () => {
+  test.each(["runtime", "lancador-dev"])("%s cria em HOME/Projects sem duplicacao", async (mode) => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-default-home-"))
+    try {
+      const paths = resolvePositronicPaths({
+        HOME: home,
+        POSITRONIC_HOME: join(home, "isolated-state"),
+        ...(mode === "lancador-dev" ? { POSITRONIC_PROJECTS: home } : {}),
+      })
+      const registry = new RegistryImpl(paths)
+      const created = await run(registry.create({ name: "demo" }))
+      const projectRoot = join(home, "Projects", "demo")
+      expect(created.projectRoot).toBe(projectRoot)
+      expect(created.projectKey).toBe(projectKeyForPath(projectRoot))
+      expect(await readdir(join(home, "Projects"))).toEqual(["demo"])
+      expect((await readdir(join(projectRoot, ".positronic"))).sort()).toEqual([
+        "PROJECT.md",
+        "policy.json",
+        "project.json",
+      ])
+      expect(await run(registry.list())).toMatchObject([{ projectRoot, summary: { name: "demo" } }])
+      expect((await run(registry.info("demo"))).projectRoot).toBe(projectRoot)
+      await run(registry.open("demo"))
+      expect(await run(new RegistryImpl(paths).restore())).toMatchObject([{ projectRoot, open: true }])
+
+      const existing = join(home, "Projects", "real-repo")
+      await mkdir(existing)
+      await writeFile(join(existing, "work.txt"), "trabalho existente")
+      expect((await run(registry.create({ name: "real-repo" }).pipe(Effect.exit)))._tag).toBe("Failure")
+      expect(await readdir(existing)).toEqual(["work.txt"])
+      expect(await readFile(join(existing, "work.txt"), "utf8")).toBe("trabalho existente")
+    } finally {
+      await rm(home, { recursive: true, force: true })
+    }
+  })
+
   test("empty projects root yields empty list", async () => {
     const { paths } = await setup()
     const list = await run(new RegistryImpl(paths).list())

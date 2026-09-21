@@ -44,7 +44,8 @@ export type RegistryErrorOrFs = RegistryError | FSUtil.Error
 
 export interface Interface {
   /**
-   * Enumerates valid project capsules and reports unreadable capsules inline.
+   * Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod),
+   * reportando capsulas ilegiveis em cada item sem interromper a listagem.
    *
    * @capability experimental.positronic.project.list
    * @invoker operator, agent
@@ -66,7 +67,9 @@ export interface Interface {
    */
   readonly info: (projectKeyOrName: string) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
   /**
-   * Creates a project capsule directly below the configured projects root.
+   * Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em prod.
+   * POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>.
+   * Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente.
    *
    * @capability experimental.positronic.project.create
    * @invoker operator

@@ -6,9 +6,29 @@ describe("resolvePositronicPaths", () => {
   test("defaults from $HOME", () => {
     const paths = resolvePositronicPaths({ HOME: "/home/positronic" })
     expect(paths.home).toBe("/home/positronic/.positronic")
-    expect(paths.projects).toBe("/home/positronic/Projects")
-    expect(projectsRoot(paths)).toBe("/home/positronic/Projects/Projects")
+    expect(paths.projects).toBe("/home/positronic")
+    expect(projectsRoot(paths)).toBe("/home/positronic/Projects")
     expect(paths.source).toEqual({ home: "home-default", projects: "home-default" })
+  })
+
+  test.each(["/home/bill", "/home/another-user", "/Users/operator"])(
+    "dev e prod usam Projects diretamente no HOME %s",
+    (home) => {
+      const production = resolvePositronicPaths({ HOME: home })
+      const development = resolvePositronicPaths({ HOME: home, POSITRONIC_PROJECTS: home })
+      expect(projectsRoot(production)).toBe(resolve(home, "Projects"))
+      expect(projectsRoot(development)).toBe(projectsRoot(production))
+    },
+  )
+
+  test("estado global e XDG nao alteram o diretorio de projetos", () => {
+    const paths = resolvePositronicPaths({
+      HOME: "/home/positronic",
+      POSITRONIC_HOME: "/srv/positronic-state",
+      XDG_DATA_HOME: "/srv/xdg-data",
+      POSITRONIC_PROJECTS: "",
+    })
+    expect(projectsRoot(paths)).toBe("/home/positronic/Projects")
   })
 
   test("env vars win when set", () => {
