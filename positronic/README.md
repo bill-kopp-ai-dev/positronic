@@ -32,6 +32,15 @@
 
 ## Features e status
 
+Persistencia geral do agente em `$HOME/.positronic` no dev e em prod:
+`AGENTS.md`, `identity/{SOUL,USER}.md`, `journals/` e demais estados.
+O lancador dev versionado em `scripts/positronic-dev.sh` isola o estado
+upstream em `runtime/` dentro dessa raiz. Identidade e instrucoes globais
+entram no contexto mesmo sem projeto; journals sao selecionados por escopo.
+Capsulas/indices continuam em `<projeto>/.positronic/`. Nao ha migracao
+automatica do estado dev antigo. Ver
+[plano de persistencia](./docs/plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+
 Projetos usam `$HOME/Projects/<nome>` por padrao em dev e prod, sem
 duplicar `Projects`. `POSITRONIC_PROJECTS`, quando explicito, continua sendo
 o pai do registry `Projects/`. O instalador F3 deve preservar esse contrato

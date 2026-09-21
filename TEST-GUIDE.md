@@ -12,9 +12,9 @@ reiniciar a TUI, sem build ou reinstalacao.
 
 - O repositorio em `~/Projects/alternative-positronic`.
 - Um comando global de usuario: `positronic`.
-- Estado Positronic isolado em `~/.local/share/positronic`.
+- Estado Positronic isolado em `~/.positronic` (padrao dev e prod).
 - Configuracao, sessoes, cache e logs upstream isolados em
-  `~/.local/share/positronic/runtime`.
+  `~/.positronic/runtime`.
 
 Nada e instalado em `/usr` e nenhum comando requer `sudo`.
 
@@ -79,22 +79,7 @@ Crie `~/.local/bin/positronic` com o seguinte conteudo:
 set -euo pipefail
 
 repo="${POSITRONIC_REPO:-$HOME/Projects/alternative-positronic}"
-runtime="$HOME/.local/share/positronic/runtime"
-
-export POSITRONIC_HOME="${POSITRONIC_HOME:-$HOME/.local/share/positronic}"
-# O runtime acrescenta /Projects; este valor resulta em ~/Projects/<nome>.
-export POSITRONIC_PROJECTS="${POSITRONIC_PROJECTS:-$HOME}"
-export XDG_DATA_HOME="$runtime/data"
-export XDG_CONFIG_HOME="$runtime/config"
-export XDG_STATE_HOME="$runtime/state"
-export XDG_CACHE_HOME="$runtime/cache"
-export TMPDIR="$runtime/tmp"
-export EXPERIMENTAL_POSITRONIC=true
-export OPENCODE_CONFIG="$repo/positronic/opencode.example.jsonc"
-
-mkdir -p "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR"
-
-exec bun "$repo/source/opencode/packages/opencode/src/index.ts" "$@"
+exec bash "$repo/positronic/scripts/positronic-dev.sh" "$@"
 ```
 
 Marque o lancador como executavel:
@@ -113,6 +98,56 @@ positronic --version
 
 O segundo comando deve imprimir `local`, indicando que o codigo-fonte do
 checkout, e nao um binario instalado, sera executado.
+
+## Persistencia global e por projeto
+
+O lancador versionado usa `POSITRONIC_HOME=${POSITRONIC_HOME:-$HOME/.positronic}`.
+Na maquina de Bill isso resulta em `/home/bill/.positronic`; em prod,
+`$HOME/.positronic` no home do usuario alvo, nunca `~/home/.positronic`.
+Overrides absolutos continuam suportados.
+
+```text
+~/.positronic/
+  AGENTS.md                         # instrucoes globais opcionais
+  identity/SOUL.md                  # identidade opcional
+  identity/USER.md                  # preferencias opcionais
+  identity/versions/                # revisoes de SOUL via API
+  journals/global/JOURNAL.md         # historico global opcional
+  journals/<projectKey>/JOURNAL.md   # historico separado por projeto
+  state.json                       # projeto ativo
+  runtime/                         # dados e configuracao upstream isolados
+~/Projects/<nome>/.positronic/      # capsula e indice SQLite do projeto
+```
+
+Sequencia por turno (prompt legado e System Context V2):
+
+1. Restaurar o projeto ativo de `state.json`.
+2. Reler AGENTS, SOUL e USER globais, independentemente do projeto.
+3. Sem projeto ativo, ler somente o final de `journals/global/JOURNAL.md`.
+   Com um projeto ativo, ler somente seu journal e a capsula `PROJECT.md`.
+4. Escapar XML e limitar AGENTS/capsula a aproximadamente 8000 caracteres,
+   SOUL/USER a aproximadamente 6000 e o journal aos ultimos 8 KiB.
+5. Entregar o payload ao contexto; V2 publica a diferenca quando ele muda.
+
+Arquivos ausentes nao sao inventados nem preenchidos automaticamente.
+O journal global e editavel pelo operador; `journal append global` ainda nao
+e suportado pela API de journals de projetos. Tokens, logs, snapshots de SOUL
+e journals de outros projetos nao sao carregados no prompt.
+AGENTS do repositorio segue a descoberta upstream pelo diretorio de trabalho,
+independente do projeto ativo no registry. `positronic` sem argumentos abre
+no HOME, evitando assumir o checkout do runtime como diretorio de trabalho;
+para flags TUI, explicite o diretorio, por exemplo `positronic "$HOME" --continue`.
+
+**Validar:** use arquivos com marcadores distintos para o global e dois
+projetos. Abra, troque e feche projetos; confira que apenas o journal do
+escopo atual e incluido. Edite AGENTS/USER/journal e confira hot reload.
+Os testes automatizados fazem isso em HOME temporario, inclusive via V2.
+
+O antigo `~/.local/share/positronic` nao e apagado nem migrado automaticamente.
+Sessoes/configuracoes antigas permanecem ali; a nova raiz inicia separada.
+Para voltar ao estado anterior use
+`POSITRONIC_HOME="$HOME/.local/share/positronic" positronic`.
+Migrar bancos requer parar os processos e validar a copia separadamente.
 
 ## Executar e configurar
 

@@ -16,6 +16,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 
 | Plan | Capability | Status |
 |---|---|---|
+| [POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | `agent.identity.read`: persistencia e contexto global | em execucao |
 | [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) | `experimental.positronic.project.*` | em execução |
 | [POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | `project.create`: padrao `$HOME/Projects` em dev e prod | concluido no runtime; aceite do instalador na F3 |
 

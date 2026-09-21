@@ -122,6 +122,13 @@ alternative-positronic/
 | `OPENCODE_PROJECT` | n/a | projeto ativo na sessão |
 | `EXPERIMENTAL_POSITRONIC` | `true` | força ativação sem checar flag no config |
 
+Dev e prod compartilham `$HOME/.positronic`: `AGENTS.md` global na raiz,
+SOUL/USER em `identity/` e journals em `journals/global/` ou por projectKey.
+O lancador dev versionado e `scripts/positronic-dev.sh`; o comando local
+deve delegar a ele. Estado upstream fica em `$POSITRONIC_HOME/runtime/`.
+Capsulas/indices continuam nos projetos. Nao mover bancos ou identidade
+existentes automaticamente. Contexto global e relido mesmo sem projeto ativo.
+
 ## Comandos úteis
 
 ```bash

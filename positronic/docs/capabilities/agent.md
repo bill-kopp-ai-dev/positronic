@@ -9,7 +9,7 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 
 ## `experimental.positronic.agent.identity.read`
 
-Rebuilds global identity, project metadata, and the active-project capsule for every provider turn.
+Rele AGENTS.md, identity/SOUL.md e identity/USER.md em $POSITRONIC_HOME (padrao $HOME/.positronic em dev e prod) a cada turno, inclusive sem projeto. Injeta ate 8 KiB finais do journal global sem projeto ativo, ou somente o journal e a capsula do projeto ativo. Nao injeta segredos ou outros journals.
 
 - **Quem invoca:** `system`, `operator`
 - **Schema de input:** `none`

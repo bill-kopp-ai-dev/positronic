@@ -40,6 +40,29 @@ namespace `experimental.positronic.agent.*`; a segunda permanece operator-only.
 
 ## Consequences
 
+### Persistencia unificada (2026-09-20)
+
+Dev e prod usam `$HOME/.positronic`, com override absoluto por
+`POSITRONIC_HOME`. O lancador dev e o instalador F3 devem isolar tambem
+o estado upstream em `$POSITRONIC_HOME/runtime/{data,config,state,cache,tmp}`
+via XDG e TMPDIR, antes de carregar o runtime. O HOME e o do usuario alvo.
+
+`$POSITRONIC_HOME/AGENTS.md`, `identity/SOUL.md` e `identity/USER.md`
+sao relidos e injetados em cada turno, inclusive sem projeto ativo.
+O contexto inclui o trecho final (ate 8 KiB) de
+`journals/global/JOURNAL.md` sem projeto ativo, ou o journal do unico
+projeto ativo em `journals/<projectKey>/JOURNAL.md`. Nunca inclui journals
+de outros projetos nem tokens, logs ou snapshots de identidade.
+Os textos sao escapados como XML, e journals sao explicitamente dados
+historicos, nao instrucoes. Arquivos ausentes sao opcionais.
+
+Capsulas e indices de projeto permanecem em `<projectRoot>/.positronic/`;
+AGENTS do repositorio continua sob a descoberta upstream por diretorio,
+distinta da selecao do projeto Positronic. O journal global e editavel
+pelo operador; nao se adiciona suporte a `journal append global` nesta rodada.
+Nao ha migracao automatica do antigo estado dev em `~/.local/share/positronic`.
+Plano: [GLOBAL_AGENT_HOME](../plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+
 - Nao ha daemon paralelo, sincronizacao de estado ou credenciais duplicadas.
 - Um token ativo torna a superficie remota autenticada mesmo sem Basic auth.
 - Rate limits sao deliberadamente locais ao processo e reiniciam com o servidor.

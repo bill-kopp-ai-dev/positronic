@@ -33,6 +33,12 @@ resolvidos ou registrados como limitações aceitas.
 
 ## Quickstart
 
+Estado global do agente em `$HOME/.positronic` no dev e em prod, com override
+por `POSITRONIC_HOME`. O lancador dev isola sessoes/configuracoes upstream
+em `runtime/` nessa raiz. AGENTS, SOUL e USER globais sao carregados mesmo
+sem projeto; journals e capsulas mantem separacao por projeto. Detalhes e
+compatibilidade com o estado antigo no [guia](./TEST-GUIDE.md#persistencia-global-e-por-projeto).
+
 ```bash
 git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git
 cd alternative-positronic

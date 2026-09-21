@@ -49,6 +49,15 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - **Package managers**: `npm i -g @alternative-positronic/cli`, `brew install`, `paru -S alternative-positronic-bin`
 - **Verificação do ambiente**: detecta se Docker daemon disponível, warns se ausente, sugere instalação
 - **Smoke test pos-install**: roda `alternative-positronic --version` e `--check`
+- **Persistencia global (contrato obrigatorio)**: `$HOME/.positronic` no
+  HOME do usuario alvo; preservar `POSITRONIC_HOME` absoluto explicito.
+  Antes de iniciar o binario, definir XDG_DATA_HOME, XDG_CONFIG_HOME,
+  XDG_STATE_HOME, XDG_CACHE_HOME e TMPDIR sob
+  `$POSITRONIC_HOME/runtime/{data,config,state,cache,tmp}`, como o lancador dev.
+  Nao instalar dados em `~/home/.positronic` nem no HOME de root. Manter
+  capsulas/indices nos projetos e journals separados por projectKey.
+  Nao sobrescrever identidade existente. Ver
+  [plano do agente global](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
 - **Diretorio de projetos (contrato obrigatorio)**: sem override,
   `projects create <nome>` deve criar `$HOME/Projects/<nome>` no HOME do
   usuario alvo, usando o resolver compartilhado do runtime. Nao usar HOME
@@ -136,6 +145,10 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 ## Definition of Done (F3)
 
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
+- [ ] Smoke com HOME temporario: conferir estado geral e upstream sob
+      `.positronic`, criar AGENTS/SOUL/USER/journal global de teste e validar
+      injeção V2 sem projeto ativo, hot reload e isolamento ao abrir/fechar
+      projeto. Repetir com POSITRONIC_HOME explicito; nao sobrescrever arquivos.
 - [ ] Smoke pos-install com HOME temporario e `POSITRONIC_PROJECTS` ausente:
       criar `demo`, conferir `$HOME/Projects/demo/.positronic/project.json`,
       ausencia de `$HOME/Projects/Projects/demo` e preservacao de repositorios

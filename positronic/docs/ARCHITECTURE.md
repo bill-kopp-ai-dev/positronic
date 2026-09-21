@@ -54,14 +54,21 @@ Positronic HTTP      OpenCode V2 runtime
 
 ## Storage
 
+Dev e prod usam `$HOME/.positronic` como `POSITRONIC_HOME` padrao.
+O lancador dev e o futuro instalador isolam tambem o estado upstream em
+`$POSITRONIC_HOME/runtime/` via XDG/TMPDIR. Overrides absolutos sao preservados.
+
 ```text
 $POSITRONIC_HOME/
+├── AGENTS.md
 ├── identity/
 │   ├── SOUL.md
 │   ├── USER.md
 │   ├── tokens.json                 # hashes, nunca os segredos
 │   └── versions/
 ├── journals/<projectKey>/JOURNAL.md
+├── journals/global/JOURNAL.md       # sem projeto ativo
+├── runtime/                        # dados/config/state/cache/tmp upstream
 ├── goals/<sessionID>.json
 ├── schedules/
 ├── mcp/registry.json
@@ -75,12 +82,17 @@ $POSITRONIC_HOME/
 ├── project.json
 ├── PROJECT.md
 ├── policy.json
+├── state.sqlite                    # indice do journal do projeto
 ├── mcp.json
 └── skills/
 ```
 
 `$POSITRONIC_PROJECTS/Projects/<name>/` é a raiz de cada projeto registrado.
 `GRAPHIFY_MAX_CONTEXTS` limita grafos não globais e vale 16 por padrão.
+
+AGENTS, SOUL e USER globais entram em cada turno. O journal e selecionado
+por escopo: global sem projeto, ou somente o do projeto ativo. O contexto
+usa os ultimos 8 KiB, sem carregar todos os journals, tokens ou logs.
 
 ## Operational Boundaries
 
