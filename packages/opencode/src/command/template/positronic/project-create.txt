@@ -49,6 +49,6 @@ When `<name>` is absent, the skill drives Phase A from its first
 question — only call `experimental.positronic.project.create` after
 the operator confirms the name.
 
-After Phase B completes, suggest the operator run `/project <name>`
+After Phase B completes, suggest the operator run `/projects <name>`
 to switch into the project, or `/journal <name>` to read the freshly
 initialised journal index.

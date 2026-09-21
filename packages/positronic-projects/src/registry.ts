@@ -120,7 +120,7 @@ export interface Interface {
    * with the same fail-open contract as F3.2 (only `--no-verify`
    * bypasses `pre-commit`).
    *
-   * Phase A of the `/projects clone` experience: deterministic. Phase
+   * Phase A of the `/projects-clone` experience: deterministic. Phase
    * B (interactive) is driven by the `project-bootstrap` skill.
    *
    * Fail-closed by design: a non-zero `git clone` exit, an invalid
@@ -148,7 +148,7 @@ export interface Interface {
     * Read-only introspection of a freshly-cloned (or any) Positronic
     * project tree. Produces a `CloneAnalysis` used by the
     * `project-bootstrap` skill to pre-fill questions 5 (stack) and 6
-    * (verify commands) when the slash was `/projects clone`.
+    * (verify commands) when the slash was `/projects-clone`.
     *
     * @capability experimental.positronic.project.clone.analyze
     * @invoker agent

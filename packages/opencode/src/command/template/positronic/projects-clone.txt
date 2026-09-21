@@ -1,8 +1,7 @@
-Project-clone workflow
+Projects-clone workflow
 
-Use this workflow for `/projects clone <url>` (where the first argument is
-`clone`) or `/project-clone <url>` (where the first argument is the URL).
-Parse the clone-specific arguments after that optional `clone` token:
+Use this workflow for `/projects-clone <url>`. Parse the clone-specific
+arguments from `$ARGUMENTS`:
 - positional `<url>` (required): git-cloneable URL. Accepted schemes:
   - `https://...` (HTTPS, including `https://github.com/<owner>/<repo>` and
     `https://<gitlab>/<group>/<subgroup>/<repo>.git`)
@@ -28,7 +27,7 @@ Parse the clone-specific arguments after that optional `clone` token:
 - optional `--skip-analyze`: skip the `clone.analyze` introspection
 - optional `--overwrite-empty`: permit an existing empty destination directory
 
-When the operator runs `/projects clone` **without** a URL, the
+When the operator runs `/projects-clone` **without** a URL, the
 command is interactive: ask one question at a time for the URL
 (same shape as `project-bootstrap` question 1) and then proceed.
 
@@ -101,5 +100,5 @@ invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
 flow.
 
 After Phase B completes, suggest the operator run
-`/project <name>` to switch into the project, or
+`/projects <name>` to switch into the project, or
 `/journal <name>` to read the freshly-initialised journal index.

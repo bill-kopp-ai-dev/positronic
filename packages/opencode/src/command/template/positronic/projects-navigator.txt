@@ -1,0 +1,13 @@
+/projects-navigator $ARGUMENTS
+
+The operator invoked the `/projects-navigator` slash command. List every
+project currently registered under `$POSITRONIC_PROJECTS/Projects/` via the
+`experimental.positronic.project.list` capability and present the result to
+the operator. The listing flow accepts no arguments; if `$ARGUMENTS` is
+non-empty, surface it as an error and explain that `/projects-navigator`
+does not take flags.
+
+Render as a markdown table with columns: name, display name, trust, opened,
+created. After the table, briefly suggest what the operator can do next
+(`/projects <name>`, `/projects-create`, `/journal <name>`,
+`/projects-clone <url>`).

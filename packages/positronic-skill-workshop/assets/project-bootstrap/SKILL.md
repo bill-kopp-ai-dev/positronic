@@ -25,7 +25,7 @@ Apply when **all** of the following hold:
 - The operator is available to answer questions interactively.
 
 Do not apply when the operator wants to edit one specific field
-(use the dedicated CLI commands or `/project instructions edit`),
+(use the dedicated CLI commands or `/projects instructions edit`),
 when the project is mid-work and only needs a small tweak, or when
 the operator asked to bootstrap but immediately said "skip" / "later"
 / "default".
@@ -164,7 +164,7 @@ operator did not explicitly change in this session.
   the operator confirms; it does not decide for them.
 - **Stop** after the last answered question and surface a short
   summary of what was written and where. Suggest the operator
-  continue with `/project <name>` to switch into the project, then
+  continue with `/projects <name>` to switch into the project, then
   `/journal` or `/goal create` as appropriate.
 
 ## Verification before exiting

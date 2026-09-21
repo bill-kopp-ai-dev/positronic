@@ -128,7 +128,7 @@ export async function loadGitignoreTemplate(substitutions: Record<string, string
  *
  * `initGit` is a thin orchestrator over three smaller helpers
  * (`initRepo`, `writeGitignore`, `commitBootstrap`) so that the
- * `projects clone` flow can reuse `commitBootstrap` without
+ * `projects-clone` flow can reuse `commitBootstrap` without
  * re-running `git init` (the clone already created `.git/`).
  */
 export const initGit = Effect.fn("Projects.initGit")(function* (input: {
@@ -280,7 +280,7 @@ type CommitBootstrapOutcome = BootstrapCommitted | BootstrapNoOp | BootstrapFail
 /**
  * Stages the working tree with `git add -A` and creates a
  * `chore(positronic): bootstrap project <name>` commit on top. Used
- * by both `initGit` (after a fresh `git init`) and `projects clone`
+ * by both `initGit` (after a fresh `git init`) and `projects-clone`
  * (where `.git/` is already present from the clone). Fail-open:
  * failures yield `{ kind: "failed", reason }` and are surfaced by
  * the caller. `--no-verify` only bypasses `pre-commit` /

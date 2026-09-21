@@ -329,7 +329,7 @@ export const PositronicProjectsCreateCommand = effectCmd({
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
-        "Next: in the agent, run `/project " +
+        "Next: in the agent, run `/projects " +
           summary.name +
           "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
       )
@@ -415,7 +415,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
       .option("bootstrap-only", {
         type: "boolean",
         default: false,
-        describe: "not supported for clone; use /projects clone without a URL for the interactive flow",
+        describe: "not supported for clone; use /projects-clone without a URL for the interactive flow",
       })
       .check((argv) => {
         // Same yargs caveat as `projects create`:
@@ -434,7 +434,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
 
         if (typeof argv.url !== "string" || argv.url.length === 0) {
           throw new Error(
-            "missing <url>: pass a git-cloneable URL (HTTPS, SSH, git://, ssh://). For the interactive no-URL flow, run `/projects clone` in the agent instead.",
+            "missing <url>: pass a git-cloneable URL (HTTPS, SSH, git://, ssh://). For the interactive no-URL flow, run `/projects-clone` in the agent instead.",
           )
         }
         if (argv["bootstrap-only"]) {
@@ -505,7 +505,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
-          "Next: in the agent, run `/project " +
+          "Next: in the agent, run `/projects " +
           result.summary.name +
           "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
       )

@@ -1,13 +1,19 @@
 /projects $ARGUMENTS
 
-The operator invoked the `/projects` slash command. When the first argument is
-`clone`, follow the project-clone workflow appended to this prompt, treating
-the remaining arguments as its input. Otherwise, list every project currently
-registered under `$POSITRONIC_PROJECTS/Projects/` via the
-`experimental.positronic.project.list` capability and present the result to the
-operator. The listing flow accepts no arguments; explain that `/projects clone
-<url>` starts a clone when another argument was supplied.
+The operator invoked `/projects <name>`. Fetch its details by name, key, or
+absolute path with `experimental.positronic.project.info`, then mark it as the
+active project via `experimental.positronic.project.open`. Both capabilities
+resolve the identifier themselves; do not call a separate resolve capability.
 
-Render as a markdown table with columns: name, display name, trust, opened,
-created. After the table, briefly suggest what the operator can do next
-(`/project <name>`, `/project-create`, `/journal <name>`).
+If the project cannot be resolved, surface the registry error message verbatim
+and offer the operator a `/projects-navigator` list so they can pick a valid
+name.
+
+After a successful open, summarise:
+- project name + display name
+- absolute path
+- permission trust level (`full` / `minimal` / `default`)
+- whether the journal file exists at `$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`
+
+Do not start a goal or journal automatically — the operator may invoke
+`/journal`, `/goal`, or `/schedule` separately.
