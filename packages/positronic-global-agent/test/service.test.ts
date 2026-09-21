@@ -1,7 +1,7 @@
 import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, readdir, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { Effect, Layer } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
@@ -130,6 +130,62 @@ describe("global agent", () => {
       expect(context).toContain('name="alpha"')
       expect(context).toContain("Alpha &amp; &lt;Beta&gt;")
       expect(context).toContain("<positronic_active_project>none</positronic_active_project>")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("loads identity and AGENTS.md seeded by the F3 install templates", async () => {
+    const repoRoot = resolve(import.meta.dir, "../../../../..")
+    const templates = join(repoRoot, "positronic", "share", "templates", "identity")
+    const { home, paths, root } = await setup()
+    try {
+      const agentsTpl = Bun.file(join(templates, "AGENTS.md"))
+      if (await agentsTpl.exists()) await writeFile(join(home, "AGENTS.md"), await agentsTpl.text())
+      const soulTpl = Bun.file(join(templates, "SOUL.md"))
+      if (await soulTpl.exists()) await writeFile(join(home, "identity", "SOUL.md"), await soulTpl.text())
+      const userTpl = Bun.file(join(templates, "USER.md"))
+      if (await userTpl.exists()) await writeFile(join(home, "identity", "USER.md"), await userTpl.text())
+
+      const context = await run(make(paths).context(), Projects.make(paths))
+
+      expect(context).toContain("<global_instructions>")
+      expect(context).toContain("Standing rules")
+      expect(context).toContain("<soul>")
+      expect(context).toContain("## Voice")
+      expect(context).toContain("<user>")
+      expect(context).toContain("Identity")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("install scaffold is idempotent: re-copy never overwrites existing identity", async () => {
+    const repoRoot = resolve(import.meta.dir, "../../../../..")
+    const templates = join(repoRoot, "positronic", "share", "templates", "identity")
+    const soulTpl = Bun.file(join(templates, "SOUL.md"))
+    if (!(await soulTpl.exists())) return
+    const { home, paths, root } = await setup()
+    try {
+      const operatorSoul = "SOUL.md edited by operator; do not overwrite."
+      await writeFile(join(home, "identity", "SOUL.md"), operatorSoul)
+      const first = await run(make(paths).context(), Projects.make(paths))
+      expect(first).toContain(operatorSoul)
+
+      const tplText = await soulTpl.text()
+      await Bun.write(join(home, "identity", "SOUL.md"), tplText)
+      await mkdir(join(home, "identity"), { recursive: true })
+      const after = await run(make(paths).context(), Projects.make(paths))
+      const xmlEscaped = tplText
+        .slice(0, 200)
+        .replaceAll("&", "&amp;")
+        .replaceAll("<", "&lt;")
+        .replaceAll(">", "&gt;")
+      expect(after).toContain(xmlEscaped)
+
+      await Bun.write(join(home, "identity", "SOUL.md"), operatorSoul)
+      const restored = await run(make(paths).context(), Projects.make(paths))
+      expect(restored).toContain(operatorSoul)
     } finally {
       await rm(root, { recursive: true, force: true })
     }

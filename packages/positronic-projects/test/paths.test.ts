@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
-import { isDirectChild, projectKeyForPath, projectsRoot, resolvePositronicPaths } from "../src/paths"
+import { isDirectChild, projectKeyForPath, projectLayout, projectsRoot, resolvePositronicPaths } from "../src/paths"
 
 describe("resolvePositronicPaths", () => {
   test("defaults from $HOME", () => {
@@ -18,6 +18,8 @@ describe("resolvePositronicPaths", () => {
       const development = resolvePositronicPaths({ HOME: home, POSITRONIC_PROJECTS: home })
       expect(projectsRoot(production)).toBe(resolve(home, "Projects"))
       expect(projectsRoot(development)).toBe(projectsRoot(production))
+      expect(production.home).toBe(resolve(home, ".positronic"))
+      expect(development.home).toBe(production.home)
     },
   )
 
@@ -29,6 +31,16 @@ describe("resolvePositronicPaths", () => {
       POSITRONIC_PROJECTS: "",
     })
     expect(projectsRoot(paths)).toBe("/home/positronic/Projects")
+  })
+
+  test("estado global nao depende de XDG e a capsula permanece no projeto", () => {
+    const paths = resolvePositronicPaths({ HOME: "/home/operator", XDG_DATA_HOME: "/tmp/other-data" })
+    const root = "/home/operator/Projects/demo"
+    const layout = projectLayout(root, paths)
+    expect(paths.home).toBe("/home/operator/.positronic")
+    expect(layout.stateDbPath).toBe(`${root}/.positronic/state.sqlite`)
+    expect(layout.instructionsPath).toBe(`${root}/.positronic/PROJECT.md`)
+    expect(layout.journalPath).toBe(`${paths.home}/journals/${projectKeyForPath(root)}/JOURNAL.md`)
   })
 
   test("env vars win when set", () => {
