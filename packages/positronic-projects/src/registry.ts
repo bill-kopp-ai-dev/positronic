@@ -76,8 +76,11 @@ export interface Interface {
    * projeto, local skills) acontece na Fase B conduzida pela skill global
    * `project-bootstrap` no mesmo turno do agente. O slash command
    * `/project-create $ARGUMENTS` delega a Fase B automaticamente; a CLI
-   * `projects create <name>` aceita `--no-bootstrap` para pular a Fase B e
-   * `--bootstrap-only` para entrar na Fase B sem criar a capsula.
+   * `projects create [<name>]` aceita `--skip-bootstrap` para pular a Fase B e
+   * `--bootstrap-only` para entrar na Fase B sem criar a capsula. O yargs
+   * trata `--no-X` como negacao implicita, entao o flag publico foi renomeado
+   * para `--skip-bootstrap` (caveat documentado em
+   * `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6).
    *
    * @capability experimental.positronic.project.create
    * @invoker operator

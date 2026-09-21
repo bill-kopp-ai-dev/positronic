@@ -24,9 +24,8 @@ import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
 import PROMPT_POSITRONIC_SKILL_WORKSHOP from "./template/positronic/skill-workshop.txt"
 import PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST from "./template/positronic/skill-workshop-request.txt"
 import PROMPT_POSITRONIC_WORKSHOP from "./template/positronic/workshop.txt"
-import { SKILL_CREATOR_CONTENT } from "@positronic/skill-workshop"
+import { SKILL_CREATOR_CONTENT, SKILL_PROJECT_BOOTSTRAP_CONTENT } from "@positronic/skill-workshop"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
-import { SKILL_PROJECT_BOOTSTRAP_CONTENT } from "@positronic/skill-workshop"
 
 type State = {
   commands: Record<string, Info>

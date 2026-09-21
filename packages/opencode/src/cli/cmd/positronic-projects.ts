@@ -174,12 +174,16 @@ export const PositronicProjectsCloseCommand = effectCmd({
 })
 
 export const PositronicProjectsCreateCommand = effectCmd({
-  command: "create <name>",
+  command: "create [name]",
   describe: "create a new project capsule under $POSITRONIC_PROJECTS/Projects",
   instance: false,
   builder: (yargs) =>
     yargs
-      .positional("name", { type: "string", demandOption: true })
+      .positional("name", {
+        type: "string",
+        describe:
+          "directory name under $POSITRONIC_PROJECTS/Projects (defaults to the project-bootstrap skill's first question)",
+      })
       .option("display-name", { type: "string", describe: "human-readable name (defaults to <name>)" })
       .option("trust", {
         type: "string",
@@ -187,7 +191,7 @@ export const PositronicProjectsCreateCommand = effectCmd({
         default: "full",
         describe: "permission trust level for the new project",
       })
-      .option("no-bootstrap", {
+      .option("skip-bootstrap", {
         type: "boolean",
         default: false,
         describe: "skip the interactive Fase B that would otherwise be offered by the agent",
@@ -195,26 +199,63 @@ export const PositronicProjectsCreateCommand = effectCmd({
       .option("bootstrap-only", {
         type: "boolean",
         default: false,
-        conflicts: "no-bootstrap",
         describe: "skip the deterministic Fase A and only instruct the operator to hand off to the agent",
       })
       .check((argv) => {
-        if (argv["no-bootstrap"] && argv["bootstrap-only"]) {
-          throw new Error("--no-bootstrap and --bootstrap-only are mutually exclusive")
+        // Caveats discovered while wiring this command:
+        //   1. yargs treats `--no-X` as the negation of `--X` even when no
+        //      `--X` option is registered, which silently swallows flags like
+        //      `--no-bootstrap` and breaks the operator-facing CLI. We renamed
+        //      the flag to `--skip-bootstrap` to avoid the magic. See
+        //      `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6.
+        //   2. yargs `.check()` runs *before* the positional `<name>` is
+        //      resolved to `argv.name` inside a nested command — but the
+        //      resolution still happens (we observed `argv.name === "smoketest1"`
+        //      while `argv._ === ["projects","create"]`), so we can read it
+        //      directly. The `argv._` filter below is defensive for builds
+        //      where the resolution order differs.
+        //   3. We do not use yargs `conflicts`: it fires the mutex error even
+        //      when both flags are at their `false` default, which would
+        //      make `projects create` (bare command) abort with the wrong
+        //      diagnostic.
+        const raw = argv._.filter(
+          (entry): entry is string => typeof entry === "string" && entry !== "projects" && entry !== "create",
+        )
+        const positionalFromRaw = raw[0]
+        if (positionalFromRaw !== undefined && (typeof argv.name !== "string" || argv.name.length === 0)) {
+          argv.name = positionalFromRaw
+        }
+
+        if (argv["skip-bootstrap"] && argv["bootstrap-only"]) {
+          throw new Error("--skip-bootstrap and --bootstrap-only are mutually exclusive")
+        }
+        if (argv["bootstrap-only"] && typeof argv.name === "string" && argv.name.length > 0) {
+          throw new Error("--bootstrap-only is incompatible with a positional <name> (the agent will ask for it)")
+        }
+        if (!argv["bootstrap-only"] && (typeof argv.name !== "string" || argv.name.length === 0)) {
+          throw new Error(
+            "missing <name>: either pass a project name as the positional argument, or use --bootstrap-only to enter the project-bootstrap skill without creating the capsule",
+          )
         }
         return true
       }),
   handler: Effect.fn("Cli.positronic.projects.create")(function* (args) {
     if (args["bootstrap-only"]) {
-      UI.println("bootstrap-only mode: the agent will offer the project-bootstrap skill on the next turn.")
-      UI.println("Run `/project <name>` in the agent (or type `/project-create` interactively) to start the skill.")
+      UI.println(
+        "bootstrap-only mode: the agent will offer the project-bootstrap skill on the next turn and ask for the project name first.",
+      )
+      UI.println(
+        "Run `/project-create` (no arguments) in the agent to start the skill, or `/project-create <name>` to skip the name question.",
+      )
       return
     }
+    // The yargs `.check()` above guarantees `args.name` is a non-empty string here.
+    const name = args.name as string
     const summary = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
         return yield* svc.create({
-          name: args.name,
+          name,
           ...(args.displayName !== undefined ? { displayName: args.displayName } : {}),
           trust: args.trust,
         })
@@ -222,7 +263,7 @@ export const PositronicProjectsCreateCommand = effectCmd({
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created project ${summary.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  ${summary.projectRoot}`)
-    if (!args["no-bootstrap"]) {
+    if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
         "Next: in the agent, run `/project " +

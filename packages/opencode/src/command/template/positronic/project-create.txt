@@ -7,6 +7,8 @@ The operator invoked `/project-create`. Parse the arguments:
 - optional `--no-bootstrap` (suppresses the interactive Fase B)
 - positional `<name>` is **optional**: when absent, the
   `project-bootstrap` skill runs first and asks for the name.
+- `--bootstrap-only` was the CLI flag; in slash form this maps to
+  the operator invoking `/project-create` without a name.
 
 Operate in two phases:
 
@@ -17,16 +19,17 @@ success, echo the returned summary (name, display name, trust,
 project key, absolute path). On failure, surface the registry error
 message verbatim and stop — never proceed to Phase B.
 
-**Phase B (interactive, default).** Unless `--no-bootstrap` was set,
+**Phase B (interactive, default).** Unless `--skip-bootstrap` was set,
 hand off to the `project-bootstrap` skill shipped at the bottom of
 this prompt. Follow its inputs (one question at a time, in order:
-display name, description, trust level, primary stack, verify
-commands, lint/format, project MCPs, local skills) and use the
-listed capabilities (`updateInstructions`, `updatePolicy`,
-`experimental.positronic.mcp.set`,
-`experimental.positronic.skill.workshop.propose scope: project`)
-to persist each answer. Never write directly to
-`<projectRoot>/.positronic/*` and never invoke `/goal`,
+project name — only if missing, display name, description, trust
+level, primary stack, verify commands, lint/format, project MCPs,
+local skills) and use the listed capabilities (`updateInstructions`,
+`experimental.positronic.project.policy.edit`,
+`experimental.positronic.skill.workshop.propose scope: project`) to
+persist each answer. Never write directly to
+`<projectRoot>/.positronic/*` (except the narrow `description`
+exception documented in the skill) and never invoke `/goal`,
 `/schedule`, `/journal`, or `/memory` from this flow.
 
 When `<name>` is absent, the skill drives Phase A from its first
