@@ -205,6 +205,86 @@ describe("clone integration", () => {
     }
   })
 
+  test("clone() with --git-branch checks out the named branch", async () => {
+    const { root, paths } = await setup()
+    const remoteRoot = await setupFakeRemote("branch-fixture")
+    // Push an `experimental` branch onto the remote so the clone
+    // can request it via --branch without needing remote config.
+    spawnSync("git", ["-C", remoteRoot, "branch", "experimental"], { stdio: "ignore" }).status
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(
+        registry.clone({
+          url: `file://${remoteRoot}`,
+          git: { branch: "experimental" },
+          skipBootstrap: true,
+          name: "branch-target",
+        }),
+      )
+      const target = join(root, "projects-parent", "Projects", "branch-target")
+      const current = spawnSync("git", ["-C", target, "branch", "--show-current"], { encoding: "utf8" })
+      expect(current.status).toBe(0)
+      expect(current.stdout.trim()).toBe("experimental")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(remoteRoot, { recursive: true, force: true })
+    }
+  })
+
+  test("clone() with --git-branch when the branch does not exist yields CloneError(checkout-failed)", async () => {
+    const { root, paths } = await setup()
+    const remoteRoot = await setupFakeRemote("branch-missing")
+    try {
+      const registry = new RegistryImpl(paths)
+      const failure = await run(
+        registry.clone({
+          url: `file://${remoteRoot}`,
+          git: { branch: "definitely-not-a-real-branch" },
+          skipBootstrap: true,
+          name: "branch-missing-target",
+        }).pipe(Effect.flip),
+      )
+      // `git clone --branch X --single-branch` fails with exit 128
+      // and stderr mentioning the missing branch; we map this to
+      // either `clone-failed` (the modern git behaviour) or
+      // `checkout-failed` (the post-clone verification path).
+      const reason = (failure as { reason?: string }).reason ?? ""
+      expect(["clone-failed", "checkout-failed"]).toContain(reason)
+      // cloneRepo always removes the partial directory on failure.
+      const target = join(root, "projects-parent", "Projects", "branch-missing-target")
+      const exists = await import("node:fs/promises").then(({ stat }) => stat(target).then(() => true).catch(() => false))
+      expect(exists).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(remoteRoot, { recursive: true, force: true })
+    }
+  })
+
+  test("clone() removes the partial directory when git clone fails (clean target)", async () => {
+    const { root, paths } = await setup()
+    // The target has nothing in it, but we point `git clone` at a
+    // URL that does not exist on the local filesystem. After the
+    // failure the partial directory must have been removed.
+    const bogus = join(root, "does-not-exist-remote")
+    try {
+      const registry = new RegistryImpl(paths)
+      const failure = await run(
+        registry.clone({
+          url: `file://${bogus}`,
+          skipBootstrap: true,
+          name: "cleanup-target",
+        }).pipe(Effect.flip),
+      )
+      expect((failure as { reason?: string }).reason).toBe("clone-failed")
+      const target = join(root, "projects-parent", "Projects", "cleanup-target")
+      const { stat } = await import("node:fs/promises")
+      const exists = await stat(target).then(() => true).catch(() => false)
+      expect(exists).toBe(false)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("clone() does not write .gitignore when upstream already has one", async () => {
     const { root, paths } = await setup()
     const remoteRoot = await setupFakeRemote("upstream-ignore")
@@ -282,7 +362,12 @@ describe("analyzeClonedRepo", () => {
       expect(analysis.hasReadme).toBe(true)
       expect(analysis.hasLicense).toBe(true)
       expect(analysis.inferredVerify).toEqual(
-        expect.arrayContaining(["bun run test", "bun run typecheck", "bun run lint"]),
+        // The fixture ships no lockfile, so the analyzer falls
+        // back to npm. A real Positronic clone with a bun.lock* /
+        // pnpm-lock.yaml / yarn.lock would map to the matching
+        // runner; that path is covered by the lockfile-specific
+        // tests below.
+        expect.arrayContaining(["npm run test", "npm run typecheck", "npm run lint"]),
       )
     } finally {
       await rm(remoteRoot, { recursive: true, force: true })
@@ -314,5 +399,57 @@ describe("analyzeClonedRepo", () => {
       await rm(remoteRoot, { recursive: true, force: true })
       await rm(root, { recursive: true, force: true })
     }
+  })
+
+  test("selects bun / pnpm / yarn runner based on the lockfile in the clone", async () => {
+    // Each lockfile branch needs an isolated project root because
+    // `RegistryImpl.clone` refuses to overwrite an existing target.
+    // We re-build the environment per lockfile so the assertions
+    // can run independently.
+    async function inferVerifyWithLockfile(lockfile: string | null): Promise<readonly string[]> {
+      const env = await setup()
+      const remoteRoot = await setupFakeRemote("runner")
+      await rm(join(remoteRoot, "README.md"), { force: true })
+      await writeFile(
+        join(remoteRoot, "package.json"),
+        JSON.stringify({ name: "runner", scripts: { test: "echo test", lint: "echo lint" } }),
+      )
+      if (lockfile !== null) await writeFile(join(remoteRoot, lockfile), "lockfile\n")
+      const runGit = (args: readonly string[]) =>
+        spawnSync("git", args, { cwd: remoteRoot, stdio: "ignore" }).status
+      // Always amend the initial commit so the cloned tree
+      // contains the package.json (and optional lockfile) on
+      // HEAD. `setupFakeRemote` already commits `README.md` +
+      // `.gitignore`; without the amend, the clone would not see
+      // the package.json and `inferredVerify` would be empty.
+      runGit(["add", "-A"])
+      runGit(["commit", "--amend", "-q", "--no-edit"])
+      const registry = new RegistryImpl(env.paths)
+      try {
+        await run(registry.clone({ url: `file://${remoteRoot}`, skipBootstrap: true, analyze: true, name: "runner" }))
+        const target = join(env.root, "projects-parent", "Projects", "runner")
+        const analysis = await run(registry.analyzeClone({ projectRoot: target }))
+        return analysis.inferredVerify
+      } finally {
+        await rm(env.root, { recursive: true, force: true })
+        await rm(remoteRoot, { recursive: true, force: true })
+      }
+    }
+
+    const bunVerify = await inferVerifyWithLockfile("bun.lockb")
+    expect(bunVerify).toContain("bun run test")
+    expect(bunVerify).toContain("bun run lint")
+
+    const pnpmVerify = await inferVerifyWithLockfile("pnpm-lock.yaml")
+    expect(pnpmVerify).toContain("pnpm run test")
+    expect(pnpmVerify).toContain("pnpm run lint")
+
+    const yarnVerify = await inferVerifyWithLockfile("yarn.lock")
+    expect(yarnVerify).toContain("yarn test")
+    expect(yarnVerify).toContain("yarn lint")
+
+    const npmVerify = await inferVerifyWithLockfile(null)
+    expect(npmVerify).toContain("npm run test")
+    expect(npmVerify).toContain("npm run lint")
   })
 })

@@ -125,9 +125,13 @@ export interface Interface {
    *
    * Fail-closed by design: a non-zero `git clone` exit, an invalid
    * URL, or a pre-existing target directory yields `RegistryError`
-   * / `CloneError` and **never** leaves a partial directory under
-   * `$POSITRONIC_PROJECTS/Projects/<name>/`. The operator can
-   * retry the clone or pick a different `--name`.
+   * / `CloneError` and **never** leaves a half-cloned directory
+   * under `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo`
+   * removes the partial directory on failure. The capsule step
+   * (after a successful clone) does **not** undo the clone on
+   * failure: the operator is left with the cloned tree + a
+   * partially-scaffolded capsule so they can inspect the cause
+   * without re-running a long network operation.
    *
    * @capability experimental.positronic.project.clone
    * @invoker operator
@@ -294,15 +298,11 @@ export class RegistryImpl implements Interface {
           ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
         },
       }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
-      // git init is fail-open: missing binary or non-zero exit does
-      // not abort the capsule. The outcome is reflected via
-      // `summary.git` so the CLI and the project-bootstrap skill can
-      // surface it to the operator.
-      // `initGit` is fail-open (`Effect<_, never, FSUtil.Service>`); it
-      // returns `{ initialized: false, committed: false, reason }` when
-      // `git` is missing or any step fails, and never throws. The
-      // outcome is reflected via `summary.git` so the CLI and the
-      // project-bootstrap skill can surface it to the operator.
+      // `initGit` is fail-open (`Effect<_, never, FSUtil.Service>`);
+      // it returns `{ initialized: false, committed: false, reason }`
+      // when `git` is missing or any step fails, and never throws.
+      // The outcome is reflected via `summary.git` so the CLI and
+      // the project-bootstrap skill can surface it to the operator.
       yield* Git.initGit({ projectRoot: canonical, ...(input.git !== undefined ? { options: input.git } : {}) })
       return yield* self.summaryFor(canonical)
     })
@@ -311,24 +311,22 @@ export class RegistryImpl implements Interface {
   clone(input: Clone.CloneInput): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
     const self = this
     return Effect.gen(function* () {
-      // Validate the URL at the entry point (mirrors Git.initGit).
-      // `validateCloneInput` throws a CloneError on bad URLs; we
-      // surface it verbatim because clone is fail-closed.
-      const validation = yield* Effect.try({
-        try: () => {
-          Clone.validateCloneInput(input)
-          return input
-        },
+      // 0) Validate the URL and derive the project slug. The pure
+      // helper throws `CloneError(invalid-url)` on bad URLs /
+      // unrecognised schemes / a slug that does not match the
+      // project-name shape. We surface that error verbatim because
+      // `clone` is fail-closed — no directory is created until we
+      // know we have a usable slug and a usable URL.
+      const derivedName: string = yield* Effect.try({
+        try: () => Clone.deriveProjectNameFromUrl(input.url),
         catch: (cause) =>
           cause instanceof Clone.CloneError
             ? cause
             : new Clone.CloneError({ reason: "invalid-url", message: String(cause) }),
       })
-      input = validation
 
       const projectsRoot = Paths.projectsRoot(self.paths)
-      const derived = Clone.deriveProjectNameFromUrl(input.url)
-      const name = input.name ?? derived
+      const name = input.name ?? derivedName
       const canonical = resolve(projectsRoot, name)
       if (!Paths.isDirectChild(projectsRoot, canonical)) {
         return yield* new RegistryError({
@@ -362,9 +360,12 @@ export class RegistryImpl implements Interface {
       })
 
       // 2) Scaffold the capsule on top of the cloned tree. We do
-      // **not** call `Git.initGit` here — `.git/` is already present
-      // from the clone. The optional bootstrap commit is added in
-      // step 3.
+      // **not** call `Git.initGit` here — `.git/` is already
+      // present from the clone. The optional `.gitignore` write
+      // and bootstrap commit are added in step 3. A capsule failure
+      // here leaves the cloned tree in place so the operator can
+      // inspect / fix / finish manually; the clone itself is the
+      // recoverable artifact.
       yield* Capsule.createCapsule({
         projectRoot: canonical,
         options: {
@@ -374,22 +375,22 @@ export class RegistryImpl implements Interface {
         },
       }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
 
-      // 2b) Only write our baseline `.gitignore` when upstream
-      // didn't ship one. `Git.writeGitignore` checks `existsSafe`
-      // internally and skips when the file is already present.
-      // Skip both the .gitignore write and the bootstrap commit
-      // when `git.enabled === false`.
+      // 3) When the operator passed `--skip-git`, do nothing else:
+      //   the cloned repo's `.git/` and `.gitignore` are kept as
+      //   upstream shipped them, and no bootstrap commit is added.
+      //   Otherwise, write our baseline `.gitignore` (only when
+      //   upstream lacks one) and — if `--git-commit` was passed —
+      //   add the optional `chore(positronic): bootstrap project
+      //   <name>` commit on top of upstream HEAD.
       if (input.git?.enabled !== false) {
         yield* Git.writeGitignore({ projectRoot: canonical })
-      }
-
-      // 3) Optional bootstrap commit on top of upstream HEAD.
-      if (input.git?.enabled !== false && input.git?.commitInitial === true) {
-        yield* Git.commitBootstrap({
-          projectRoot: canonical,
-          authorName: input.git.authorName ?? Git.DEFAULT_AUTHOR_NAME,
-          authorEmail: input.git.authorEmail ?? Git.DEFAULT_AUTHOR_EMAIL,
-        }).pipe(Effect.ignore)
+        if (input.git?.commitInitial === true) {
+          yield* Git.commitBootstrap({
+            projectRoot: canonical,
+            authorName: input.git.authorName ?? Git.DEFAULT_AUTHOR_NAME,
+            authorEmail: input.git.authorEmail ?? Git.DEFAULT_AUTHOR_EMAIL,
+          }).pipe(Effect.ignore)
+        }
       }
 
       return yield* self.summaryFor(canonical)
@@ -397,9 +398,12 @@ export class RegistryImpl implements Interface {
   }
 
   analyzeClone(input: { projectRoot: string }): Effect.Effect<Clone.CloneAnalysis, RegistryErrorOrFs, Requirements> {
-    return Clone.analyzeClonedRepo(input).pipe(
-      Effect.mapError((cause) => ioError(input.projectRoot, cause)),
-    )
+    // `analyzeClonedRepo` is total (`Effect<_, never, FSUtil.Service>`):
+    // every code path returns a `CloneAnalysis` even when the tree
+    // looks nothing like any known stack or the repo is corrupt.
+    // We expose this method as `Effect<_, RegistryErrorOrFs, _>` so
+    // callers stay symmetric with the other capability methods.
+    return Clone.analyzeClonedRepo(input)
   }
 
   open(projectKeyOrName: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {

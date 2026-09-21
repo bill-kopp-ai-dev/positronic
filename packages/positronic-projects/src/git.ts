@@ -77,11 +77,16 @@ function runGit(args: readonly string[], cwd: string): SpawnResult {
 }
 
 function isGitMissing(result: SpawnResult): boolean {
+  // Only the `ENOENT` spawn error reliably means the `git` binary
+  // is not on `PATH`. Matching stderr text would map legitimate
+  // git errors like "fatal: pathspec 'X' did not match any file(s)
+  // known to git" to a false positive `git-missing` and skip the
+  // surrounding create/clone flow with the wrong diagnostic.
   if (result.error) {
     const code = (result.error as NodeJS.ErrnoException).code
     if (code === "ENOENT") return true
   }
-  return /command not found|not found|No such file/i.test(result.stderr)
+  return false
 }
 
 /**

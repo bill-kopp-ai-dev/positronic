@@ -132,11 +132,18 @@ function runGit(args: readonly string[], cwd?: string): SpawnResult {
 }
 
 function isGitMissing(result: SpawnResult): boolean {
+  // Only the `ENOENT` spawn error reliably means the `git` binary
+  // is not on `PATH`. Substrings like "not found" or "No such
+  // file" also appear in legitimate git stderr (e.g. `fatal:
+  // Remote branch X not found in upstream origin` or `could not
+  // find remote ref ...`), so matching the stderr text would
+  // produce false positives and map a missing-branch / 404 to
+  // `git-missing` instead of `clone-failed` / `checkout-failed`.
   if (result.error) {
     const code = (result.error as NodeJS.ErrnoException).code
     if (code === "ENOENT") return true
   }
-  return /command not found|not found|No such file/i.test(result.stderr)
+  return false
 }
 
 /**
@@ -206,12 +213,17 @@ export const cloneRepo = Effect.fn("Projects.cloneRepo")(function* (input: {
   }
 
   if (typeof input.branch === "string" && input.branch.length > 0) {
-    const head = runGit(["-C", input.target, "symbolic-ref", "--short", "HEAD"])
+    // `git branch --show-current` returns the current branch name or
+    // the empty string when the worktree is in detached HEAD state.
+    // We use this instead of `symbolic-ref --short HEAD` because the
+    // latter errors out (exit 1) on detached HEAD instead of giving
+    // us a string we can compare.
+    const head = runGit(["-C", input.target, "branch", "--show-current"])
     if (head.error || head.exitCode !== 0 || head.stdout.trim() !== input.branch) {
       return yield* new CloneError({
         reason: "checkout-failed",
         path: input.target,
-        message: `expected branch ${input.branch} after clone, got ${head.stdout.trim() || "(unknown)"}`,
+        message: `expected branch ${input.branch} after clone, got ${head.stdout.trim() || "(detached HEAD)"}`,
       })
     }
   }
@@ -248,14 +260,24 @@ function inferStackFromExistingFlags(flags: ReadonlyMap<string, boolean>): reado
   return Array.from(stack).sort()
 }
 
-function inferVerifyFromPackageScripts(pkg: unknown): readonly string[] {
+function inferVerifyFromPackageScripts(pkg: unknown, flags: ReadonlyMap<string, boolean>): readonly string[] {
   if (!pkg || typeof pkg !== "object") return []
   const scripts = (pkg as { scripts?: unknown }).scripts
   if (!scripts || typeof scripts !== "object") return []
+  // Pick the package manager based on which lockfile is present.
+  // `bun.lockb` / `bun.lock` beat `pnpm-lock.yaml` / `yarn.lock`
+  // because bun reuses those formats; otherwise we fall back to npm.
+  const runner = flags.get("bun.lockb") || flags.get("bun.lock")
+    ? "bun"
+    : flags.get("pnpm-lock.yaml")
+      ? "pnpm"
+      : flags.get("yarn.lock")
+        ? "yarn"
+        : "npm"
   const out: string[] = []
   for (const name of ["test", "typecheck", "lint", "check", "verify"]) {
     if (typeof (scripts as Record<string, unknown>)[name] === "string") {
-      out.push(`bun run ${name}`)
+      out.push(runner === "yarn" ? `${runner} ${name}` : `${runner} run ${name}`)
     }
   }
   return out
@@ -296,8 +318,14 @@ export const analyzeClonedRepo = Effect.fn("Projects.analyzeClonedRepo")(functio
   const headCommit = runGit(["-C", input.projectRoot, "rev-parse", "HEAD"]).stdout.trim() || "(unknown)"
   const remoteUrl =
     runGit(["-C", input.projectRoot, "remote", "get-url", "origin"]).stdout.trim() || "(no origin)"
+  // `git branch --show-current` works whether or not the worktree is
+  // in detached HEAD state (it returns the empty string in the
+  // detached case). `symbolic-ref --short HEAD` would error out on
+  // detached, breaking the analysis for repos that point at a tag
+  // rather than a branch (common when the operator cloned with
+  // `--branch <tag>` or after an explicit `git checkout <tag>`).
   const defaultBranch =
-    runGit(["-C", input.projectRoot, "symbolic-ref", "--short", "HEAD"]).stdout.trim() ||
+    runGit(["-C", input.projectRoot, "branch", "--show-current"]).stdout.trim() ||
     runGit(["-C", input.projectRoot, "config", "--get", "init.defaultBranch"]).stdout.trim() ||
     "main"
   const isClean = runGit(["-C", input.projectRoot, "status", "--porcelain"]).stdout.trim().length === 0
@@ -351,7 +379,7 @@ const inferVerify: (
     if (pkgRaw) {
       try {
         const pkg = JSON.parse(pkgRaw)
-        out.push(...inferVerifyFromPackageScripts(pkg))
+        out.push(...inferVerifyFromPackageScripts(pkg, flags))
       } catch {
         // ignore malformed package.json
       }
