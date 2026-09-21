@@ -239,7 +239,7 @@ Nao cria `/home/bill/Projects/Projects/demo`.
 `resolvePositronicPaths()` usa `$HOME` quando `POSITRONIC_PROJECTS` esta
 ausente; `projectsRoot()` acrescenta `Projects` e `create()` acrescenta o
 nome. O lancador dev ja exporta `POSITRONIC_PROJECTS=$HOME`, com o mesmo
-resultado. O runtime usado pela futura distribuicao tem esse mesmo padrao,
+resultado. O runtime usado pela futura distribuicao tem esse mesmo padrao,https://agencia.fapesp.br/fapesp-anuncia-cinco-novos-cepids/59228
 independente do cwd, de `POSITRONIC_HOME` e do estado XDG.
 
 Um override explicito continua apontando para o **pai** de `Projects/`.
@@ -286,7 +286,7 @@ exibidos verbatim no stderr; saidas bem-sucedidas passam pelo
 formatador `formatTable` no CLI, ou sao emitidas em JSON cru quando
 `--format json` e passado.
 
-### `projects create [<nome>] [--display-name ...] [--trust full|minimal|default] [--skip-bootstrap | --bootstrap-only]`
+### `projects create [<nome>] [--display-name ...] [--trust full|minimal|default] [--skip-bootstrap | --bootstrap-only] [--skip-git | --git-commit] [--git-author-name ...] [--git-author-email ...] [--git-branch ...]`
 
 CLI (Fase A deterministica, com Fase B opcional via skill):
 
@@ -346,8 +346,47 @@ CLI (Fase A deterministica, com Fase B opcional via skill):
       - O `displayName` efetivo e o do caller, ou `basename(projectRoot)`
         quando ausente. O `createdAt` e `Date.now()` (ou `options.now()`
         em testes).
-   f. `RegistryImpl.summaryFor(canonical)` rele a capsule para montar
-      o `ProjectSummary` retornado.
+   f. `Git.initGit({ projectRoot: canonical, options: input.git })`
+      (novo passo na Fase A — ver
+      `POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md`):
+      - **Fail-open**: `initGit` e `Effect<_, never, FSUtil.Service>`
+        e nunca aborta a Fase A. Se `git` nao estiver em `PATH`,
+        `git init` retornar non-zero, ou a escrita de `.gitignore`
+        falhar, a capsula ja esta em disco; o resultado
+        `{ initialized, committed, reason? }` e apenas registrado
+        para o passo `summaryFor`.
+      - Quando `input.git === undefined`, defaults sao:
+        `enabled: true`, `commitInitial: false`, `authorName:
+        "Positronic"`, `authorEmail: "positronic@local"`,
+        `branch: "main"`, `gitignore` carregado de
+        `positronic/share/templates/project/.gitignore` (fallback
+        hard-coded identico a `DEFAULT_GITIGNORE` em `git.ts`).
+      - CLI flags `--skip-git` e `--git-commit` mapeiam
+        respectivamente para `git.enabled = false` e
+        `git.commitInitial = true`. `--skip-git --git-commit`
+        aborta com mutex error (yargs `.check()`).
+      - `--git-author-name` / `--git-author-email` /
+        `--git-branch` sobrescrevem os defaults; valores vazios
+        sao rejeitados. Identidade e branch sao passados via
+        `git -c user.name=... -c user.email=...` apenas para o
+        `git init` e o eventual `git commit`; o `~/.gitconfig` do
+        operador nao e tocado.
+      - `git init` cria `.git/` com `init.defaultBranch=<branch>`
+        e `user.{name,email}` injetados no mesmo call (subprocess
+        `spawnSync("git", [...])`). O `.gitignore` e escrito
+        apenas se nao existir (nao sobrescreve arquivo editado
+        pelo operador).
+      - Quando `commitInitial: true`: `git add -A` + `git commit
+        -m "chore(positronic): bootstrap project <name>"
+        --no-verify`, novamente com `-c user.{name,email}`
+        injetados. `--no-verify` evita que o hook `pre-commit`
+        do operador aborte o bootstrap (decisao registrada no
+        plano de git init). Se nao houver nada staged, o commit e
+        pulado e `committed: true` (no-op success).
+   g. `RegistryImpl.summaryFor(canonical)` rele a capsule para
+      montar o `ProjectSummary` retornado. Inclui o campo
+      `git: boolean` (presenca de `<root>/.git/`) que a CLI imprime
+      na linha `git: initialized` / `git: not initialized`.
 5. CLI imprime `created project <name>` e o path absoluto. A menos que
    `--skip-bootstrap` tenha sido passado, imprime tambem a dica para o
    operador abrir `/project <name>` no agente — a Fase B nao acontece

@@ -1,0 +1,8 @@
+# Positronic runtime state — never tracked.
+# Override per-project by passing `git.gitignore` through
+# `experimental.positronic.project.create` or by editing the file after
+# `projects create` returns.
+.positronic/cache/
+.positronic/journal.lock
+.positronic/scratch/
+.positronic/*.local.*

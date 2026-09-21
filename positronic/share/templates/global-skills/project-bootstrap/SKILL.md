@@ -104,6 +104,21 @@ current session.
    each via `experimental.positronic.skill.workshop.propose` with
    `scope: "project"` and `projectPath: <projectRoot>` so the
    operator can approve later in `/skill-workshop`.
+10. **Git state of the project.** If
+    `experimental.positronic.project.info` reports
+    `git: false`, the operator either skipped `git init` during
+    Fase A or the runtime could not find `git` in `PATH`. Offer to
+    run `git init` and write the baseline `.gitignore` (template at
+    `positronic/share/templates/project/.gitignore`). If `git:
+    true` but the operator wants a different `.gitignore`, replace
+    `<projectRoot>/.gitignore` via the generic `write` tool and
+    commit the change with a clear message; never edit the
+    operator's `.gitignore` silently. If the operator wants an
+    initial commit on the freshly-initialised repo, run
+    `git -c user.name=<...> -c user.email=<...> add -A && commit
+    -m "chore(positronic): bootstrap project <name>" --no-verify`
+    inside `<projectRoot>` — never touch the operator's global
+    `~/.gitconfig`.
 
 After each answer, **persist immediately** using the capability
 listed above — do not batch. If a persistence call fails, surface

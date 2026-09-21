@@ -242,6 +242,11 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
       end-to-end via `/project-create foo` em HOME temporario +
       `bun dev` (smoke manual registrado no plan
       [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)).
+- [ ] Fase A da `projects create` tambem chama `Git.initGit` (fail-open)
+      e cria `<root>/.git/` com `.gitignore` baseline. CLI expoe
+      `--skip-git`, `--git-commit`, `--git-author-name`,
+      `--git-author-email`, `--git-branch`. Plan:
+      [POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md).
 - [ ] Binários publicados para linux-x64, linux-arm64, darwin-arm64, darwin-x64
 - [ ] systemd --user unit funcional
 - [ ] Release CI dispara em push de tag e publica artefatos assinados
