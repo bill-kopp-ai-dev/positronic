@@ -1,5 +1,9 @@
 import { resolve } from "node:path"
 
+export function agentsPath(home: string): string {
+  return resolve(home, "AGENTS.md")
+}
+
 export function soulPath(home: string): string {
   return resolve(home, "identity", "SOUL.md")
 }

@@ -2,10 +2,20 @@
 
 Builds the central agent's system-context payload:
 
+- `$POSITRONIC_HOME/AGENTS.md`: instrucoes globais, inclusive sem projeto ativo
 - `$POSITRONIC_HOME/identity/SOUL.md` for agent identity
 - `$POSITRONIC_HOME/identity/USER.md` for operator preferences
 - Compact metadata for every registered project
 - The active project's capsule instructions when exactly one project is open
+- Ultimos 8 KiB de `journals/global/JOURNAL.md` sem projeto ativo, ou somente
+  de `journals/<projectKey>/JOURNAL.md` para o projeto ativo
+
+O padrao dev/prod e `$HOME/.positronic`, com override absoluto por
+`POSITRONIC_HOME`. AGENTS, SOUL, USER e journal sao opcionais e relidos
+por `context()`; nao sao criados durante a leitura. O journal global e um
+arquivo do operador, nao um projeto aceito pela API `journal.append`.
+Textos sao escapados como XML; o journal e contexto historico, nao comandos.
+Tokens, logs e snapshots de identidade nunca sao incluidos.
 
 Identity files are intentionally read on every `context()` call, so changing
 `SOUL.md` takes effect on the next provider turn without restarting `opencode

@@ -25,6 +25,96 @@ const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service | Projects.Service
   Effect.runPromise(effect.pipe(Effect.provide(Layer.merge(Layer.succeed(Projects.Service, projects), fsLayer))))
 
 describe("global agent", () => {
+  test("injeta arquivos globais sem projeto, relendo mudancas e sem criar arquivos ausentes", async () => {
+    const { home, paths, root } = await setup()
+    try {
+      const projects = Projects.make(paths)
+      const agent = make(paths)
+      expect(await run(agent.context(), projects)).toContain("not configured")
+      expect(await readdir(home)).toEqual(["identity"])
+      await writeFile(join(home, "AGENTS.md"), "Regras globais <operador>")
+      await writeFile(join(home, "identity", "SOUL.md"), "Identidade global")
+      await writeFile(join(home, "identity", "USER.md"), "Preferencias globais")
+      await mkdir(join(home, "journals", "global"), { recursive: true })
+      await writeFile(join(home, "journals", "global", "JOURNAL.md"), "Historico global </positronic_journal>")
+      await writeFile(join(home, "identity", "tokens.json"), "SEGREDO_NAO_INJETAR")
+      const initial = await run(agent.context(), projects)
+      expect(initial).toContain("Regras globais &lt;operador&gt;")
+      expect(initial).toContain("Identidade global")
+      expect(initial).toContain("Preferencias globais")
+      expect(initial).toContain('scope="global"')
+      expect(initial).toContain("Historico global &lt;/positronic_journal&gt;")
+      expect(initial).not.toContain("SEGREDO_NAO_INJETAR")
+
+      await writeFile(join(home, "AGENTS.md"), "Regras atualizadas")
+      await writeFile(join(home, "identity", "USER.md"), "Preferencias atualizadas")
+      await writeFile(join(home, "journals", "global", "JOURNAL.md"), "Historico atualizado")
+      const updated = await run(agent.context(), projects)
+      expect(updated).toContain("Regras atualizadas")
+      expect(updated).toContain("Preferencias atualizadas")
+      expect(updated).toContain("Historico atualizado")
+      expect(updated).not.toContain("Historico global")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("separa journals ao abrir, trocar e fechar projeto", async () => {
+    const { home, paths, root } = await setup()
+    try {
+      const projects = Projects.make(paths)
+      await mkdir(join(home, "journals", "global"), { recursive: true })
+      await writeFile(join(home, "journals", "global", "JOURNAL.md"), "GLOBAL_ONLY")
+      await writeFile(join(home, "AGENTS.md"), "GLOBAL_RULES")
+      for (const name of ["alpha", "beta"]) {
+        const project = await run(projects.create({ name, instructions: `${name}_RULES` }), projects)
+        const directory = join(home, "journals", project.projectKey)
+        await mkdir(directory, { recursive: true })
+        await writeFile(join(directory, "JOURNAL.md"), `${name}_ONLY`)
+      }
+      const agent = make(paths)
+      for (const name of ["alpha", "beta"]) {
+        await run(projects.open(name), projects)
+        const context = await run(agent.context(), projects)
+        expect(context).toContain("GLOBAL_RULES")
+        expect(context).toContain(`${name}_ONLY`)
+        expect(context).toContain(`${name}_RULES`)
+        expect(context).toContain('scope="project"')
+        expect(context).not.toContain("GLOBAL_ONLY")
+        expect(context).not.toContain(`${name === "alpha" ? "beta" : "alpha"}_ONLY`)
+      }
+      await run(projects.close("beta"), projects)
+      const closed = await run(agent.context(), projects)
+      expect(closed).toContain("GLOBAL_ONLY")
+      expect(closed).not.toContain("alpha_ONLY")
+      expect(closed).not.toContain("beta_ONLY")
+      expect(closed).not.toContain("beta_RULES")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("limita instrucoes globais e usa somente o final do journal", async () => {
+    const { home, paths, root } = await setup()
+    try {
+      await writeFile(join(home, "AGENTS.md"), "a".repeat(9_000))
+      await mkdir(join(home, "journals", "global"), { recursive: true })
+      await writeFile(
+        join(home, "journals", "global", "JOURNAL.md"),
+        "INICIO_ANTIGO" + "x".repeat(10_000) + "FIM_RECENTE",
+      )
+      const context = await run(make(paths).context(), Projects.make(paths))
+      expect(context).toContain("a".repeat(7_999) + "...")
+      expect(context).not.toContain("a".repeat(8_000))
+      expect(context).toContain("[historico anterior omitido]")
+      expect(context).toContain("FIM_RECENTE")
+      expect(context).not.toContain("INICIO_ANTIGO")
+      expect(context).not.toContain("x".repeat(8_193))
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("loads identity and compact project metadata", async () => {
     const { home, paths, root } = await setup()
     try {
