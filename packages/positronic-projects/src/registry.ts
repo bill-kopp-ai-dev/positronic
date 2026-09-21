@@ -1,10 +1,11 @@
 import { Effect, Layer, Schema, Context } from "effect"
-import { resolve } from "node:path"
+import { resolve, join } from "node:path"
 import { lstat, realpath } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
 import * as Paths from "./paths"
 import * as State from "./state"
+import * as Git from "./git"
 
 export const ProjectSummary = Schema.Struct({
   name: Schema.String,
@@ -15,6 +16,7 @@ export const ProjectSummary = Schema.Struct({
   description: Schema.optional(Schema.String),
   trust: Schema.Literals(["full", "minimal", "default"]),
   open: Schema.Boolean,
+  git: Schema.Boolean,
 })
 export interface ProjectSummary extends Schema.Schema.Type<typeof ProjectSummary> {}
 
@@ -36,11 +38,12 @@ export interface CreateInput {
   readonly displayName?: string
   readonly instructions?: string
   readonly trust?: "full" | "minimal" | "default"
+  readonly git?: Git.GitInitOptions
 }
 
 export type Requirements = FSUtil.Service
 
-export type RegistryErrorOrFs = RegistryError | FSUtil.Error
+export type RegistryErrorOrFs = RegistryError | FSUtil.Error | string
 
 export interface Interface {
   /**
@@ -224,6 +227,16 @@ export class RegistryImpl implements Interface {
           ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
         },
       }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
+      // git init is fail-open: missing binary or non-zero exit does
+      // not abort the capsule. The outcome is reflected via
+      // `summary.git` so the CLI and the project-bootstrap skill can
+      // surface it to the operator.
+      // `initGit` is fail-open (`Effect<_, never, FSUtil.Service>`); it
+      // returns `{ initialized: false, committed: false, reason }` when
+      // `git` is missing or any step fails, and never throws. The
+      // outcome is reflected via `summary.git` so the CLI and the
+      // project-bootstrap skill can surface it to the operator.
+      yield* Git.initGit({ projectRoot: canonical, ...(input.git !== undefined ? { options: input.git } : {}) })
       return yield* self.summaryFor(canonical)
     })
   }
@@ -361,10 +374,12 @@ export class RegistryImpl implements Interface {
   private summaryFor(projectRoot: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
     const self = this
     return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
       const capsule = yield* Capsule.readCapsule(projectRoot).pipe(
         Effect.mapError((cause) => ioError(projectRoot, cause)),
       )
       const name = projectRoot.split("/").pop() ?? projectRoot
+      const git = yield* fs.existsSafe(join(projectRoot, ".git"))
       const base = {
         name,
         displayName: capsule.config.displayName,
@@ -373,6 +388,7 @@ export class RegistryImpl implements Interface {
         createdAt: capsule.config.createdAt,
         trust: capsule.policy.trust ?? "default",
         open: self.openedProjects.has(projectRoot),
+        git,
       } satisfies Omit<ProjectSummary, "description">
       return {
         ...base,

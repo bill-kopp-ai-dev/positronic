@@ -201,6 +201,34 @@ export const PositronicProjectsCreateCommand = effectCmd({
         default: false,
         describe: "skip the deterministic Fase A and only instruct the operator to hand off to the agent",
       })
+      // Git-init flags. yargs treats `--no-X` as the negation of `--X`,
+      // which is why we use `--skip-git` instead of `--no-git`. The git
+      // init step is fail-open in `RegistryImpl.create`: if `git` is
+      // missing or any step fails, the project is still created and
+      // `summary.git` reports `false`.
+      .option("skip-git", {
+        type: "boolean",
+        default: false,
+        describe: "skip the git init step (no .git/ is created inside the project)",
+      })
+      .option("git-commit", {
+        type: "boolean",
+        default: false,
+        describe: "after git init, create an initial commit on the new repo",
+      })
+      .option("git-author-name", {
+        type: "string",
+        describe: "override the author name used for git init + initial commit (default: Positronic)",
+      })
+      .option("git-author-email", {
+        type: "string",
+        describe: "override the author email used for git init + initial commit (default: positronic@local)",
+      })
+      .option("git-branch", {
+        type: "string",
+        default: "main",
+        describe: "initial branch for the new git repository (default: main)",
+      })
       .check((argv) => {
         // Caveats discovered while wiring this command:
         //   1. yargs treats `--no-X` as the negation of `--X` even when no
@@ -237,6 +265,15 @@ export const PositronicProjectsCreateCommand = effectCmd({
             "missing <name>: either pass a project name as the positional argument, or use --bootstrap-only to enter the project-bootstrap skill without creating the capsule",
           )
         }
+        if (argv["skip-git"] && argv["git-commit"]) {
+          throw new Error("--skip-git and --git-commit are mutually exclusive")
+        }
+        if (typeof argv["git-author-name"] === "string" && argv["git-author-name"].length === 0) {
+          throw new Error("--git-author-name cannot be empty")
+        }
+        if (typeof argv["git-author-email"] === "string" && argv["git-author-email"].length === 0) {
+          throw new Error("--git-author-email cannot be empty")
+        }
         return true
       }),
   handler: Effect.fn("Cli.positronic.projects.create")(function* (args) {
@@ -258,11 +295,21 @@ export const PositronicProjectsCreateCommand = effectCmd({
           name,
           ...(args.displayName !== undefined ? { displayName: args.displayName } : {}),
           trust: args.trust,
+          git: {
+            enabled: !args["skip-git"],
+            ...(args["git-commit"] ? { commitInitial: true } : {}),
+            ...(typeof args["git-author-name"] === "string" ? { authorName: args["git-author-name"] } : {}),
+            ...(typeof args["git-author-email"] === "string"
+              ? { authorEmail: args["git-author-email"] }
+              : {}),
+            ...(typeof args["git-branch"] === "string" ? { branch: args["git-branch"] } : {}),
+          },
         })
       }),
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created project ${summary.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  ${summary.projectRoot}`)
+    console.log(`  git: ${summary.git ? "initialized" : "not initialized"}`)
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
