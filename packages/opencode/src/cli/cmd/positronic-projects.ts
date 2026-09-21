@@ -7,7 +7,8 @@ import { UI } from "../ui"
 
 export const PositronicProjectsCommand = cmd({
   command: "projects",
-  describe: "manage alternative-positronic projects (alternative to /projects)",
+  describe:
+    "manage alternative-positronic projects (alternative to /project-open, /projects-list, /project-close, /project-create, /projects-clone)",
   builder: (yargs: Argv) =>
     yargs
       .command(PositronicProjectsListCommand)

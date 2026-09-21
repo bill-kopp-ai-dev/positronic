@@ -25,7 +25,7 @@ Apply when **all** of the following hold:
 - The operator is available to answer questions interactively.
 
 Do not apply when the operator wants to edit one specific field
-(use the dedicated CLI commands or `/projects instructions edit`),
+(use the dedicated CLI commands or `positronic project instructions edit <name>`),
 when the project is mid-work and only needs a small tweak, or when
 the operator asked to bootstrap but immediately said "skip" / "later"
 / "default".
