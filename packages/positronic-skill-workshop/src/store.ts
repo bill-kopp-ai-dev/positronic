@@ -73,6 +73,12 @@ export class WorkshopStore {
     })
   }
 
+  listApproved(): Effect.Effect<readonly string[], never> {
+    // Discovery loads later files last, so the canonical root follows the
+    // legacy root and wins when both contain the same skill name.
+    return Effect.succeed([Paths.legacyGlobalSkillsRoot(this.home), Paths.globalSkillsRoot(this.home)])
+  }
+
   approve(input: ApproveInput): Effect.Effect<Proposal, WorkshopError> {
     const self = this
     return Effect.gen(function* () {
@@ -509,7 +515,7 @@ function validateProjectPath(projectPath: string | undefined): Effect.Effect<str
   })
 }
 
-function validateSkillContent(name: string, content: string): Effect.Effect<string, WorkshopError> {
+export function validateSkillContent(name: string, content: string): Effect.Effect<string, WorkshopError> {
   if (typeof content !== "string") {
     return Effect.fail(new WorkshopError({ reason: "invalid-input", message: "skill content must be a string" }))
   }
@@ -575,7 +581,7 @@ function approved(proposal: Proposal, decidedAt: string, note: string | undefine
 
 function summary(proposal: Proposal): ProposalSummary {
   const { content: _content, schemaVersion: _schemaVersion, ...metadata } = proposal
-  return metadata
+  return { ...metadata, scopeLabel: proposal.scope === "global" ? "Global Skill" : "Local Skill" }
 }
 
 function filterProposals(

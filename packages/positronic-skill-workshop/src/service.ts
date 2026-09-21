@@ -1,7 +1,9 @@
 import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { Paths } from "@positronic/projects"
+import { mkdir } from "node:fs/promises"
 import { resolve } from "node:path"
+import { globalSkillsRoot } from "./paths"
 import { WorkshopStore } from "./store"
 import type {
   ApproveInput,
@@ -27,7 +29,7 @@ export interface Interface {
    */
   readonly propose: (input: ProposeInput) => Effect.Effect<Proposal, WorkshopError>
   /**
-   * Lists staged, approved, and rejected proposal metadata. Use `inspect` to read skill content.
+   * Lists staged, approved, and rejected proposal metadata with a derived Global Skill or Local Skill label. Use `inspect` to read skill content.
    *
    * @capability experimental.positronic.skill.workshop.list
    * @invoker operator-only
@@ -84,11 +86,20 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     approve: store.approve.bind(store),
     reject: store.reject.bind(store),
     approvedDirectories: (projectPath) =>
-      Effect.succeed([resolve(paths.home, "skills"), resolve(projectPath, ".positronic", "skills")]),
+      store.listApproved().pipe(
+        Effect.map((globalDirectories) => [...globalDirectories, resolve(projectPath, ".positronic", "skills")]),
+      ),
   }
 }
 
-export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> => Layer.succeed(Service, make(paths))
+export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> =>
+  Layer.effect(
+    Service,
+    Effect.tryPromise({
+      try: () => mkdir(globalSkillsRoot(paths.home), { recursive: true, mode: 0o700 }),
+      catch: (cause) => cause,
+    }).pipe(Effect.orDie, Effect.as(make(paths))),
+  )
 
 export const layer = makeLayer(Paths.resolvePositronicPaths())
 

@@ -185,6 +185,7 @@ const WorkshopListResponse = Schema.Struct({
       name: Schema.String,
       description: Schema.optional(Schema.String),
       scope: Schema.Literals(["global", "project"]),
+      scopeLabel: Schema.Literals(["Global Skill", "Local Skill"]),
       projectPath: Schema.optional(Schema.String),
       status: Schema.Literals(["staged", "approved", "rejected"]),
       createdAt: Schema.String,

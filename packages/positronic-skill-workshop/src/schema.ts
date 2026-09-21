@@ -65,7 +65,11 @@ export interface Proposal extends ProposalMetadata {
   readonly content: string
 }
 
-export type ProposalSummary = Omit<ProposalMetadata, "schemaVersion">
+export type ProposalScopeLabel = "Global Skill" | "Local Skill"
+
+export type ProposalSummary = Omit<ProposalMetadata, "schemaVersion"> & {
+  readonly scopeLabel: ProposalScopeLabel
+}
 
 export class WorkshopError extends Schema.TaggedErrorClass<WorkshopError>()("WorkshopError", {
   reason: Schema.Literals([

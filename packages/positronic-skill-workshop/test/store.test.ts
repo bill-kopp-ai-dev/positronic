@@ -46,7 +46,7 @@ describe("WorkshopStore", () => {
     const approved = await Effect.runPromise(
       workshop.approve({ agentID: "agent-1", proposalID: proposal.id, note: "Reviewed." }),
     )
-    const skillsRoot = join(home, "skills")
+    const skillsRoot = join(home, "global-skills")
 
     expect(approved).toMatchObject({ status: "approved", decisionNote: "Reviewed." })
     expect(await readFile(join(skillsRoot, "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
@@ -54,6 +54,12 @@ describe("WorkshopStore", () => {
     expect((await Effect.runPromise(workshop.inspect({ agentID: "agent-1", proposalID: proposal.id }))).status).toBe(
       "approved",
     )
+  })
+
+  test("loads the legacy root before the canonical root so the canonical skill wins", async () => {
+    const { home, workshop } = await store()
+
+    expect(await Effect.runPromise(workshop.listApproved())).toEqual([join(home, "skills"), join(home, "global-skills")])
   })
 
   test("approves a project skill only at the requested project path", async () => {
@@ -75,7 +81,7 @@ describe("WorkshopStore", () => {
     expect(await readFile(join(projectPath, ".positronic", "skills", "project-guide", "SKILL.md"), "utf8")).toBe(
       content("project-guide"),
     )
-    expect(await Bun.file(join(home, "skills", "project-guide", "SKILL.md")).exists()).toBeFalse()
+    expect(await Bun.file(join(home, "global-skills", "project-guide", "SKILL.md")).exists()).toBeFalse()
   })
 
   test("rejects a proposal without publishing it and preserves it for inspection", async () => {
@@ -86,7 +92,7 @@ describe("WorkshopStore", () => {
     )
 
     expect(rejected).toMatchObject({ status: "rejected", decisionNote: "Missing safety guidance." })
-    expect(await Bun.file(join(home, "skills", "release-notes", "SKILL.md")).exists()).toBeFalse()
+    expect(await Bun.file(join(home, "global-skills", "release-notes", "SKILL.md")).exists()).toBeFalse()
     expect((await Effect.runPromise(workshop.inspect({ agentID: "agent-1", proposalID: proposal.id }))).content).toBe(
       content("release-notes"),
     )
@@ -107,7 +113,7 @@ describe("WorkshopStore", () => {
   test("never replaces an existing skill destination", async () => {
     const { home, workshop } = await store()
     const proposal = await propose(workshop)
-    const destination = join(home, "skills", "release-notes")
+    const destination = join(home, "global-skills", "release-notes")
     await mkdir(destination, { recursive: true })
     await writeFile(join(destination, "SKILL.md"), content("different-skill"))
 
@@ -131,7 +137,7 @@ describe("WorkshopStore", () => {
     ])
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
-    expect(await readFile(join(home, "skills", "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
+    expect(await readFile(join(home, "global-skills", "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
   })
 
   test("rejects traversal names, mismatched frontmatter, and an invalid scope payload", async () => {

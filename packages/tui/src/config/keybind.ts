@@ -420,7 +420,7 @@ export const CommandMap = {
   positronic_goal: "positronic.goal.open",
   positronic_schedule: "positronic.schedule.open",
   positronic_mcp: "positronic.mcp.open",
-  positronic_workshop: "positronic.workshop.open",
+  positronic_workshop: "positronic.skill-workshop.open",
   positronic_memory: "positronic.memory.open",
   positronic_agent: "positronic.agent.open",
   which_key_toggle: "which-key.toggle",

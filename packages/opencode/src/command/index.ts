@@ -21,6 +21,10 @@ import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list
 import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
 import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
 import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
+import PROMPT_POSITRONIC_SKILL_WORKSHOP from "./template/positronic/skill-workshop.txt"
+import PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST from "./template/positronic/skill-workshop-request.txt"
+import PROMPT_POSITRONIC_WORKSHOP from "./template/positronic/workshop.txt"
+import { SKILL_CREATOR_CONTENT } from "@positronic/skill-workshop"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
 
 type State = {
@@ -73,6 +77,9 @@ export const Positronic = {
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
   AGENT: "agent",
+  SKILL_WORKSHOP: "skill-workshop",
+  SKILL_WORKSHOP_REQUEST: "skill-workshop:request",
+  WORKSHOP: "workshop",
 } as const
 
 export interface Interface {
@@ -261,6 +268,27 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_AGENT,
         hints: hints(PROMPT_POSITRONIC_AGENT),
+      }
+      commands[Positronic.SKILL_WORKSHOP] = {
+        name: Positronic.SKILL_WORKSHOP,
+        description: "review staged Global Skills and Local Skills",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_WORKSHOP,
+        hints: hints(PROMPT_POSITRONIC_SKILL_WORKSHOP),
+      }
+      commands[Positronic.SKILL_WORKSHOP_REQUEST] = {
+        name: Positronic.SKILL_WORKSHOP_REQUEST,
+        description: "ask the agent to draft a Global Skill or Local Skill for review",
+        source: "command",
+        template: `${PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST}\n\n${SKILL_CREATOR_CONTENT}`,
+        hints: hints(PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST),
+      }
+      commands[Positronic.WORKSHOP] = {
+        name: Positronic.WORKSHOP,
+        description: "deprecated alias for /skill-workshop",
+        source: "command",
+        template: PROMPT_POSITRONIC_WORKSHOP,
+        hints: hints(PROMPT_POSITRONIC_WORKSHOP),
       }
 
       return {

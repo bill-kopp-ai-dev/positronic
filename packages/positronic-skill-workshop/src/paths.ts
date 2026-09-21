@@ -33,7 +33,15 @@ export function proposalDirectory(home: string, agentID: string, proposalID: str
 }
 
 export function globalSkillDirectory(home: string, name: string): string {
-  return resolve(assertWorkshopHome(home), "skills", assertSkillName(name))
+  return resolve(globalSkillsRoot(home), assertSkillName(name))
+}
+
+export function globalSkillsRoot(home: string): string {
+  return resolve(assertWorkshopHome(home), "global-skills")
+}
+
+export function legacyGlobalSkillsRoot(home: string): string {
+  return resolve(assertWorkshopHome(home), "skills")
 }
 
 export function projectSkillDirectory(projectPath: string, name: string): string {

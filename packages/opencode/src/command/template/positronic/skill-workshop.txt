@@ -1,0 +1,6 @@
+/skill-workshop
+
+The operator wants to review staged skill proposals. List them through
+`experimental.positronic.skill.workshop.list`, clearly labelling each as a
+Global Skill or Local Skill. Explain that approval remains an operator action
+and that `/skill-workshop:request [global|local] [name]` starts a guided draft.

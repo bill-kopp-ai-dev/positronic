@@ -39,14 +39,22 @@ type McpResponse = {
   containers: { id: string; manifestID: string; status: string }[]
 }
 type WorkshopResponse = {
-  proposals: { id: string; agentID: string; name: string; scope: string; status: string; createdAt: string }[]
+  proposals: {
+    id: string
+    agentID: string
+    name: string
+    scope: string
+    scopeLabel: "Global Skill" | "Local Skill"
+    status: string
+    createdAt: string
+  }[]
 }
 type AgentResponse = {
   identity: { soul?: string; user?: string }
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
 }
 
-const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "workshop", "agent"] as const
+const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "skill-workshop", "workshop", "agent"] as const
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -243,15 +251,15 @@ function McpView(props: { api: TuiPluginApi }) {
   )
 }
 
-function WorkshopView(props: { api: TuiPluginApi }) {
+function WorkshopView(props: { api: TuiPluginApi; deprecated?: boolean }) {
   const [data] = createResource(() => request<WorkshopResponse>(props.api, "/experimental/positronic/workshop"))
   return (
-    <Frame api={props.api} title="Skill Workshop">
+    <Frame api={props.api} title={props.deprecated ? "Skill Workshop — use /skill-workshop" : "Skill Workshop"}>
       <Show when={data()} fallback={<Loading error={data.error} />}>
         <For each={data()!.proposals}>
           {(item) => (
             <text>
-              {item.status} {item.name} by {item.agentID} [{item.scope}]
+              {item.status} {item.name} by {item.agentID} [{item.scopeLabel}]
             </text>
           )}
         </For>
@@ -306,8 +314,11 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       <Match when={props.route === "mcp"}>
         <McpView api={props.api} />
       </Match>
-      <Match when={props.route === "workshop"}>
+      <Match when={props.route === "skill-workshop"}>
         <WorkshopView api={props.api} />
+      </Match>
+      <Match when={props.route === "workshop"}>
+        <WorkshopView api={props.api} deprecated />
       </Match>
       <Match when={props.route === "agent"}>
         <AgentView api={props.api} />
@@ -350,7 +361,7 @@ const tui: TuiPlugin = async (api) => {
       "positronic.goal.open",
       "positronic.schedule.open",
       "positronic.mcp.open",
-      "positronic.workshop.open",
+      "positronic.skill-workshop.open",
       "positronic.memory.open",
       "positronic.agent.open",
     ]),
