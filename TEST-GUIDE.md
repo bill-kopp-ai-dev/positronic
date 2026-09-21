@@ -695,11 +695,35 @@ positronic mcp-docker containers
 ### Skill Workshop
 
 **Objetivo:** manter skills propostas por agentes em staging imutavel e exigir
-aprovacao humana antes de publica-las globalmente ou em um projeto.
+aprovacao humana antes de publica-las globalmente ou em um projeto. A staging
+impede que o conteudo seja editado depois de enviado, e o ato de aprovar
+copia o material para o destino final somente apos a decisao do operador.
+
+**Diretorio de staging (dev e prod):** `$POSITRONIC_HOME/agents/<agentID>/workshop/<proposalID>/`,
+onde `proposalID` e um UUID v4 e `agentID` segue o regex
+`^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$`. Cada proposta e uma pasta com `SKILL.md`
+(o conteudo original, nao confiavel) e `proposal.json` com metadados
+serializados por `Effect` (`schemaVersion: 1`, `id`, `agentID`, `name`,
+`description?`, `scope`, `projectPath?`, `status`, `createdAt`, `decidedAt?`,
+`decisionNote?`). A staging usa arquivos temporarios com sufixo `.tmp` e
+`rename` atomico, modo `0o700` para diretorios e `0o600` para arquivos, e locks
+baseados em diretorio (`.lock`, expiram apos 60s sem atualizacao) para evitar
+condicoes de corrida entre `approve` concorrentes sobre o mesmo destino.
+
+**Destinos de publicacao:** escopo `global` grava em
+`$POSITRONIC_HOME/skills/<name>/SKILL.md`; escopo `project` grava em
+`<projectPath>/.positronic/skills/<name>/SKILL.md`. O nome da skill segue o
+regex `^[a-z0-9][a-z0-9-]{0,62}$` e deve coincidir com o `name` declarado no
+frontmatter YAML do `SKILL.md`. O servico
+`Service.approvedDirectories(projectPath)` retorna exatamente esses dois
+caminhos e o pipeline de discovery de skills do runtime os adiciona ao indice
+somente depois que a instancia e reiniciada.
 
 **Estado atual:** listagem, inspecao, aprovacao e rejeicao por operador estao
 implementadas. `/workshop` e `Ctrl+Shift+K` exibem somente metadados. Nao ha
-CLI generica para criar propostas; o Dream System e o produtor integrado.
+CLI generica para criar propostas; o Dream System e o produtor integrado que
+invoca `SkillWorkshop.Service.propose` por tras. A TUI nunca edita identidade
+do agente nem o conteudo das propostas.
 
 **Como usar:** use quando uma proposta de skill estiver staged. Inspecione o
 conteudo antes de aprovar. Reinicie a instancia apos aprovar para renovar o
@@ -714,15 +738,132 @@ positronic workshop approve <agent> <proposal>
 positronic workshop reject <agent> <proposal> <motivo>
 ```
 
-**Comportamento esperado:**
+**Comportamento esperado (sequencia programatica):**
 
-1. Um produtor suportado cria uma proposta imutavel em staging.
-2. `workshop list` e `/workshop` mostram estado, nome, agente e escopo.
-3. `inspect` permite revisar o `SKILL.md` antes da decisao.
-4. `approve` publica atomicamente a skill global ou do projeto e nao sobrescreve
-   um destino existente.
-5. `reject` registra o motivo e mantem o material staged para auditoria.
-6. Apos reiniciar, apenas skills aprovadas sao descobertas.
+Todos os subcomandos acima invocam o service Effect `SkillWorkshop.Service`
+declarado em
+`packages/positronic-skill-workshop/src/service.ts`. Os handlers yargs em
+`packages/opencode/src/cli/cmd/positronic-workshop.ts` obtem o servico via
+`yield* SkillWorkshop.Service`, envolvem o efeito com `withCliError` para
+converter `WorkshopError` em `CliError` e imprimem o JSON cru em stdout; o
+subcomando raiz `workshop` exige um subcomando via `demandCommand()`. O layer
+padrao e construido por `makeLayer(Paths.resolvePositronicPaths())`, que resolve
+`$POSITRONIC_HOME` (com fallback para `Paths.resolvePositronicPaths()`) e
+instancia `WorkshopStore` por tras de cada metodo.
+
+### `workshop list [--agent <id>] [--status <status>]`
+
+**Descritivo:** lista os metadados das propostas staged, aprovadas ou rejeitadas,
+opcionalmente filtradas por agente e/ou status, sem expor o conteudo do
+`SKILL.md`. Serve para triagem rapida antes de inspecionar ou decidir uma
+proposta, e nao altera estado.
+
+1. Yargs parseia `--agent` e `--status` (`staged`, `approved` ou `rejected`).
+2. Handler chama `workshop.list({ agentID?, status? })`.
+3. `WorkshopStore.list`:
+   a. Se `agentID` for informado, valida via `validateAgentID` e le apenas
+      `$POSITRONIC_HOME/agents/<id>/workshop`; diretorios ausentes retornam
+      `[]`.
+   b. Caso contrario, enumera `agentIDs()` lendo `$POSITRONIC_HOME/agents/`
+      e filtra por regex de `agentID`.
+   c. Para cada agente, `listForAgent` coleta diretorios filhos cujo nome
+      casa o regex UUID de `proposalID`, ordena alfabeticamente e carrega
+      cada `Proposal` para derivar um `ProposalSummary` (metadados sem
+      `content` nem `schemaVersion`).
+   d. `filterProposals` aplica o filtro de status e ordena por
+      `createdAt` decrescente e, em empate, por `id` crescente.
+4. CLI imprime o array resultante em JSON cru no stdout.
+
+### `workshop inspect <agent> <proposal>`
+
+**Descritivo:** le uma proposta staged e retorna o `Proposal` completo
+(metadados + conteudo bruto do `SKILL.md`). E usado para revisar o material
+nao confiavel antes de aprovar ou rejeitar, e tambem para diagnosticar
+problemas de staging quando `list` mostra a proposta mas o conteudo parece
+invalido. Nao altera estado.
+
+1. Yargs exige os posicionais `<agent>` e `<proposal>` (UUID).
+2. Handler chama `workshop.inspect({ agentID, proposalID })`.
+3. `WorkshopStore.inspect` valida a referencia e chama `readProposal`:
+   a. Le `proposal.json` e decodifica via `Schema.decodeUnknownEffect`
+      para `ProposalMetadata`; falha com `WorkshopError({ reason:
+      "corrupt-staging" })` em JSON invalido ou campos fora do schema.
+   b. Confere que `metadata.id` e `metadata.agentID` batem com o caminho;
+      divergencias viram `corrupt-staging`.
+   c. Le `SKILL.md` em UTF-8; ausencia do arquivo resulta em `corrupt-staging`.
+   d. `validateSkillContent` exige frontmatter YAML inicial, com exatamente
+      uma chave `name` cujo valor slug bate com o `metadata.name`; caso
+      contrario, `WorkshopError({ reason: "invalid-input" })`.
+4. CLI imprime o `Proposal` completo (metadados + `content`) em JSON.
+
+### `workshop approve <agent> <proposal>`
+
+**Descritivo:** publica atomicamente o `SKILL.md` da proposta staged no destino
+final (`$POSITRONIC_HOME/skills/<name>/` ou `<projectPath>/.positronic/skills/<name>/`).
+Recusa sobrescrever um destino existente com conteudo divergente; a aprovacao
+com conteudo identico e idempotente. E o unico caminho que move uma proposta
+de `staged` para `approved` e a torna discoverable apos reinicio.
+
+1. Yargs exige os posicionais `<agent>` e `<proposal>`.
+2. Handler chama `workshop.approve({ agentID, proposalID })`.
+3. `WorkshopStore.approve`:
+   a. Valida a referencia e abre `withProposalLock` sobre
+      `<staging-dir>.lock` para serializar decisoes na mesma proposta.
+   b. Recarrega a proposta; se `status !== "staged"`, retorna
+      `WorkshopError({ reason: "invalid-transition" })`.
+   c. Resolve o destino via `destinationFor`:
+      - `scope === "global"` -> `$POSITRONIC_HOME/skills/<name>`
+      - `scope === "project"` -> `<projectPath>/.positronic/skills/<name>`;
+        `projectPath` ausente gera `corrupt-staging`.
+   d. Abre `withSkillLock` sobre `<destino-parent>/.<destino>.lock`.
+   e. Se o destino existir, le o `SKILL.md` atual; quando o conteudo
+      divergir do conteudo da proposta, retorna
+      `WorkshopError({ reason: "already-exists" })` e nao sobrescreve.
+      Quando o conteudo for identico, a aprovacao e idempotente.
+   f. Caso o destino nao exista, `publish` grava via arquivo temporario
+      (sufixo `.tmp` + UUID) seguido de `rename` atomico para
+      `<destino>/SKILL.md`.
+   g. Escreve `proposal.json` com `status: "approved"`, `decidedAt` em ISO 8601
+      e `decisionNote?` preservando o `note` opcional.
+4. CLI imprime o `Proposal` aprovado em JSON.
+
+### `workshop reject <agent> <proposal> <motivo>`
+
+**Descritivo:** descarta a publicacao de uma proposta staged, registrando o
+motivo em `decisionNote` e mantendo o `SKILL.md` original intacto para
+auditoria. Nao remove arquivos e nao impede uma nova `propose` com o mesmo
+nome; serve para fechar o ciclo de decisao quando a skill nao deve seguir
+para discovery.
+
+1. Yargs exige os posicionais `<agent>`, `<proposal>` e `<reason>` (nao vazio
+   apos `trim`).
+2. Handler chama `workshop.reject({ agentID, proposalID, reason })`.
+3. `WorkshopStore.reject` abre `withProposalLock`, recarrega a proposta e
+   rejeita transicoes que nao partem de `staged` com
+   `WorkshopError({ reason: "invalid-transition" })`.
+4. Atualiza `proposal.json` com `status: "rejected"`, `decidedAt` e
+   `decisionNote: reason`; o `SKILL.md` original permanece intacto para
+   auditoria.
+5. CLI imprime o `Proposal` rejeitado em JSON.
+
+**Erros tipados:**
+
+`WorkshopError` e um `Schema.TaggedErrorClass` com os reasons abaixo; cada um
+aparece verbatim no stderr via `withCliError`:
+
+- `already-exists`: destino de aprovacao ocupado por conteudo divergente ou
+  malformado.
+- `conflict`: lock ocupado por outra operacao ainda dentro da janela de 60s.
+- `corrupt-staging`: `proposal.json` invalido, `SKILL.md` ausente ou metadados
+  inconsistentes com o caminho.
+- `invalid-input`: `agentID`/`proposalID`/`name` fora do regex, `scope`
+  incompativel com `projectPath`, `reason`/`description`/`note` vazios apos
+  `trim`, ou `SKILL.md` sem frontmatter valido.
+- `invalid-transition`: operacao sobre proposta que nao esta `staged`.
+- `io`: falha de `mkdir`, `readFile`, `rename`, `writeFile` ou `stat` que nao
+  e ENOENT.
+- `missing`: alvo nao encontrado; ignorado por `list`, `agentIDs` e `exists`
+  para responder com `[]`/`false`.
 
 **Validar:**
 

@@ -58,6 +58,50 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
   capsulas/indices nos projetos e journals separados por projectKey.
   Nao sobrescrever identidade existente. Ver
   [plano do agente global](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+- **Scaffolding de `$HOME/.positronic` (F3.1.scaffold)** — tarefa
+  obrigatoria do instalador, executada apos deteccao de PATH e antes do
+  primeiro `--check`:
+  1. Resolve `$POSITRONIC_HOME` com `resolvePositronicPaths({ HOME: targetUserHome })`
+     exatamente como o runtime faz. Nao aceitar `~$USER`, `~/home`,
+     `$SUDO_USER` nem `$HOME` do instalador; usar `getent passwd $TARGET_USER`
+     ou equivalente POSIX.
+  2. Cria a arvore abaixo com `mkdir(..., { recursive: true, mode: 0o700 })`
+     e **somente** quando os arquivos nao existem (idempotente; nunca
+     sobrescrever identidade existente):
+     ```
+     $POSITRONIC_HOME/
+     ├── AGENTS.md                   <- copiado de templates/identity/AGENTS.md
+     ├── identity/
+     │   ├── SOUL.md                 <- copiado de templates/identity/SOUL.md
+     │   ├── USER.md                 <- copiado de templates/identity/USER.md
+     │   └── versions/                (mkdir vazio, mode 0o700)
+     └── journals/global/             (mkdir, mode 0o700; JOURNAL.md criado
+                                       na primeira escrita pelo agent runtime)
+     ```
+  3. Define ownership ao `$TARGET_USER:$TARGET_GROUP` quando rodando com
+     `sudo` (uid/gid vindos do passwd entry, nao de `$SUDO_UID`).
+  4. Copia os templates do repo de distribuicao
+     (`share/positronic/templates/identity/*.md`) na ordem
+     `AGENTS.md`, `SOUL.md`, `USER.md`. Falha de copia nao deve abortar o
+     install: registrar warning e seguir com arvore vazia para o operador
+     popular manualmente.
+  5. Re-executa o install: nenhum dos arquivos acima deve ser sobrescrito
+     (atributo `--preserve=timestamps,mode`; documentado no `doctor`).
+  6. Validacao pos-install (smoke obrigatorio no Definition of Done):
+     ```bash
+     HOME=$(mktemp -d)
+     curl -fsSL https://alternative-positronic.dev/install | bash
+     test -f "$HOME/.positronic/AGENTS.md"
+     test -f "$HOME/.positronic/identity/SOUL.md"
+     test -f "$HOME/.positronic/identity/USER.md"
+     test -d "$HOME/.positronic/identity/versions"
+     test -d "$HOME/.positronic/journals/global"
+     stat -c '%a' "$HOME/.positronic" "$HOME/.positronic/identity" | grep -q 700
+     stat -c '%a' "$HOME/.positronic/AGENTS.md" | grep -q 600
+     # Re-executar install: nenhum dos arquivos foi sobrescrito
+     curl -fsSL https://alternative-positronic.dev/install | bash
+     [ "$(sha256sum "$HOME/.positronic/AGENTS.md" | cut -d' ' -f1)" = "$EXPECTED_SHA" ]
+     ```
 - **Diretorio de projetos (contrato obrigatorio)**: sem override,
   `projects create <nome>` deve criar `$HOME/Projects/<nome>` no HOME do
   usuario alvo, usando o resolver compartilhado do runtime. Nao usar HOME
@@ -145,6 +189,10 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 ## Definition of Done (F3)
 
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
+- [ ] Install script scaffolda `$HOME/.positronic` (AGENTS.md,
+      identity/SOUL.md, identity/USER.md, identity/versions/, journals/global)
+      com permissoes 0o700/0o600, sem sobrescrever arquivos existentes.
+      Validado em HOME temporario e re-execucao do install.
 - [ ] Smoke com HOME temporario: conferir estado geral e upstream sob
       `.positronic`, criar AGENTS/SOUL/USER/journal global de teste e validar
       injeção V2 sem projeto ativo, hot reload e isolamento ao abrir/fechar
