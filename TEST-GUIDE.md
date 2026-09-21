@@ -449,6 +449,186 @@ Quando o instalador da F3.1 for estendido (item 6 do
 `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md`), o template
 versionado e copiado para `$POSITRONIC_HOME/global-skills/`.
 
+### `projects clone <url> [--name <slug>] [--display-name ...] [--trust full|minimal|default] [--skip-bootstrap] [--skip-git | --git-commit] [--git-author-name ...] [--git-author-email ...] [--git-branch ...] [--recurse-submodules] [--skip-analyze]`
+
+> Clone a remote git repository into a fresh Positronic project.
+> Fase A (deterministic, runs in the CLI/slash turn) does the
+> `git clone`, scaffolds `.positronic/` on top of the cloned tree
+> (never overwrites an upstream `.gitignore`), and optionally adds a
+> `chore(positronic): bootstrap project <name>` commit on top of
+> upstream HEAD. Fase B (interactive, slash-only) hands off to the
+> `project-bootstrap` skill with questions 1, 2, 3, 5, and 6
+> pre-filled from the cloned tree (skill confirms before
+> persisting). See
+> `POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md` for the design.
+
+CLI `projects clone <url>`:
+
+1. Builder exige o positional `<url>` via `.check()` (URL schemes
+   reconhecidas: `https?://`, `ssh://`, `git://`, `file://` (so
+   testes), `git@host:owner/repo.git`). Sem URL -> erro com hint
+   para abrir `/projects clone` no agente (fluxo interativo).
+   Aceita `--name <slug>` para sobrescrever o segmento derivado da
+   URL (validado contra `^[a-z0-9][a-z0-9-]{0,62}$`), `--display-name`,
+   `--trust` (default `full`), `--skip-bootstrap`,
+   `--recurse-submodules`, `--skip-analyze`. Os opcionais de git
+   sao `--git-commit` (default off), `--git-author-name`,
+   `--git-author-email`, `--git-branch`. `--skip-git` e
+   `--git-commit` sao mutuamente exclusivos via `.check()`. Strings
+   vazias em `--git-author-name`/`--git-author-email`/`--git-branch`
+   sao rejeitadas (mesmo caveat que F3.2).
+   > **Caveat do yargs**: `--no-X` e tratado como negacao de
+   > `--X`. Usamos `--skip-bootstrap`, `--skip-git`, `--skip-analyze`
+   > para que os opt-outs nao sejam engolidos em silencio.
+2. Handler monta o `CloneInput` e chama
+   `Projects.Service.clone({ url, name?, displayName?, trust, git?,
+   analyze?, skipBootstrap? })`.
+3. `RegistryImpl.clone`:
+   a. `validateCloneInput` (em `clone.ts`) parseia o input via
+      `Schema.decodeUnknownOption(CloneInput)`; URL ruim ou slug
+      invalido -> `CloneError({ reason: "invalid-url" })`. Clone
+      e **fail-closed**: o erro sobe para a CLI sem mutar
+      `$POSITRONIC_PROJECTS/Projects/`.
+   b. `deriveProjectNameFromUrl(url)` extrai o slug da URL
+      (`https://github.com/anomalyco/opencode.git` -> `opencode`;
+      `ssh://git@gitlab/.../MyRepo` -> `myrepo`; `git@host:x/y.git`
+      -> `y`; com kebab-case + lowercase + shape
+      `^[a-z0-9][a-z0-9-]{0,62}$`). O caller pode sobrescrever via
+      `--name`.
+   c. `Paths.isDirectChild(projectsRoot, canonical)`; falha com
+      `RegistryError({ reason: "outside-root" })` se escapar de
+      `Projects/`.
+   d. `FSUtil.existsSafe(canonical)`; se ja existir (incluindo
+      `.positronic/` pre-existente), falha com
+      `RegistryError({ reason: "already-exists" })` e o conteudo
+      existente e preservado (clone nao toca diretorios pre-existentes).
+   e. `Clone.cloneRepo({ url, target, recurseSubmodules?, branch? })`:
+      - monta os args (`git clone [--recurse-submodules]
+        [--branch X --single-branch] <url> <target>`),
+      - executa via `spawnSync` em `process.cwd()`,
+      - em falha: `FSUtil.remove(target, { recursive, force })`
+        para limpar o diretorio parcial + `CloneError({ reason:
+        "clone-failed" | "git-missing" })` propagado de volta.
+      - se `--branch X` foi passada e o checkout resultante nao
+        casou, emite `CloneError({ reason: "checkout-failed" })`.
+   f. `Capsule.createCapsule` scaffolded sobre a arvore clonada
+      (mesma precedencia caller option > template versionado >
+      literal hard-coded do F3.1; `mode 0o700` no diretorio,
+      `0o600` nos arquivos). Falha aqui ja nao desfaz o clone —
+      fica a arvore clonada + capsule parcial para diagnostico.
+   g. Se `git.enabled !== false`, `Git.writeGitignore` e chamado:
+      o helper e fail-open e so escreve quando `<target>/.gitignore`
+      nao existir (preserva o `.gitignore` do upstream quando
+      presente).
+   h. Se `git.enabled !== false && git.commitInitial === true`,
+      `Git.commitBootstrap` adiciona o commit opcional com os
+      mesmos `-q` defaults de F3.2 (`Positronic <positronic@local>`)
+      ou os overrides `--git-author-name`/`--git-author-email`.
+      Fail-open: erro no `git add`/`git commit` nao aborta o clone
+      (um warning aparece no stderr; `ProjectSummary.git: true`
+      continua valido).
+   i. `RegistryImpl.summaryFor(canonical)` retorna o
+      `ProjectSummary`. O campo `git: boolean` reflete a presenca
+      do `.git/` criado pelo clone (sempre `true` apos `cloneRepo`
+      bem-sucedido).
+4. CLI imprime `cloned project <name>`, o path absoluto e a linha
+   `git: initialized`. A menos que `--skip-bootstrap` tenha sido
+   passado, imprime tambem a dica para o operador abrir
+   `/project <name>` no agente — a Fase B nao acontece na CLI
+   (headless).
+
+Slash command `/projects clone $ARGUMENTS`:
+
+1. O operador digita `/projects clone <url>` (com flags opcionais)
+   ou apenas `/projects clone` (sem argumentos). O agente recebe o
+   template `PROMPT_POSITRONIC_PROJECT_CLONE +
+   SKILL_PROJECT_BOOTSTRAP_CONTENT`.
+2. **Quando `<url>` esta ausente**, o agente segue o padrao de
+   "uma pergunta por turno" da skill `project-bootstrap` e pergunta
+   interativamente pelo URL. Nenhum arquivo e criado ate o operador
+   responder.
+3. **Quando `<url>` esta presente**, a Fase A e executada
+   imediatamente (mesmo handler da CLI). Em caso de erro
+   (`CloneError` ou `RegistryError`), o agente surfaceia a mensagem
+   e para — a Fase B nao comeca.
+4. Em sucesso, o agente ecoa o `ProjectSummary` retornado mais os
+   campos da analise (`defaultBranch`, `headCommit` short SHA,
+   `inferredStack[]`, `inferredVerify[]`, `hasGitignore`,
+   `hasReadme`, `hasLicense`) — vem da capability
+   `experimental.positronic.project.clone.analyze`.
+5. A menos que `--skip-bootstrap` tenha sido passado, o agente
+   passa o bastão para a skill `project-bootstrap` (Fase B). A
+   skill detecta que a capsule veio de `/projects clone` e:
+   - Pula a pergunta 1 (o nome ja foi definido pelo clone).
+   - Pre-popula as perguntas 2/3 (display name + description) do
+     README / `package.json` quando `hasReadme: true` ou o caller
+     nao respondeu; **sempre confirma com o operador** antes de
+     persistir.
+   - Pre-popula as perguntas 5/6 (stack + verify) do
+     `clone.analyze` (heuristicas para `package.json`/`bun.lock*`/
+     `pnpm-lock.yaml`/`yarn.lock`/`go.mod`/`Cargo.toml`/
+     `pyproject.toml`/`setup.py`/`Gemfile`/`mix.exs`/
+     `build.gradle*`/`pom.xml`; `Makefile`/`tox.ini`/`noxfile.py`
+     para verify). **Sempre confirma.**
+   - Roda as perguntas 4 (trust), 7 (lint/format), 8 (MCPs), 9
+     (local skills) e 10 (git state) normalmente.
+   - Mesmo contrato da Fase B do `/projects create`: nunca escreve
+     em `<projectRoot>/.positronic/*` direto via `write`; nunca
+     invoca `/goal`, `/schedule`, `/journal`, `/memory` deste
+     contexto.
+6. Apos a Fase B, o agente sugere `/project <name>` ou
+   `/journal <name>`.
+
+Plano de teste (curl de um repo local, sem rede):
+
+```
+# Em /tmp, levantar um "remote" falso:
+tmp=$(mktemp -d)
+git -C "$tmp" init -q --initial-branch=main
+git -C "$tmp" config user.email "f@local"
+git -C "$tmp" config user.name "F"
+echo "# Demo" > "$tmp/README.md"
+echo "node_modules/" > "$tmp/.gitignore"
+git -C "$tmp" add -A
+git -C "$tmp" commit -qm "init"
+remote="$tmp"
+
+# 1) clone happy path
+HOME=/tmp/clone-smoke bun ... opencode projects clone "file://$remote"
+# Esperado: .git/ + .positronic/ em /tmp/clone-smoke/Projects/...
+# Esperado: .gitignore preservado (era "node_modules/\n" do upstream).
+
+# 2) clone com --skip-git
+HOME=/tmp/clone-smoke bun ... opencode projects clone "file://$remote" \
+  --name=demo-skipgit --skip-git
+# Esperado: .gitignore preservado E nenhum commit bootstrap no log.
+
+# 3) clone com --git-commit + author override
+HOME=/tmp/clone-smoke bun ... opencode projects clone "file://$remote" \
+  --name=demo-commit --git-commit --git-author-name="Smoke" \
+  --git-author-email="smoke@local"
+# Esperado: git log mostra 2 entradas; a de cima e
+#   "chore(positronic): bootstrap project demo-commit" por Smoke <smoke@local>.
+
+# 4) URL invalida
+HOME=/tmp/clone-smoke bun ... opencode projects clone "not a url"
+# Esperado: "Error: not a recognised git URL: ..." exit != 0.
+
+# 5) target pre-existente (criar antes com marker)
+mkdir -p /tmp/clone-smoke/Projects/existing
+echo "marker" > /tmp/clone-smoke/Projects/existing/marker.txt
+HOME=/tmp/clone-smoke bun ... opencode projects clone "file://$remote" \
+  --name=existing
+# Esperado: "Error: project already exists: ..."; marker.txt preservado.
+
+# 6) mutex --skip-git --git-commit
+HOME=/tmp/clone-smoke bun ... opencode projects clone "file://$remote" \
+  --skip-git --git-commit
+# Esperado: "Error: --skip-git and --git-commit are mutually exclusive".
+
+rm -rf /tmp/clone-smoke "$tmp"
+```
+
 ### `projects open <nome>`
 
 1. Handler chama `Projects.Service.open(args.name)` (sem `restore()`
