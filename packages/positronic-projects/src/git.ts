@@ -3,9 +3,9 @@ import { Effect, Schema } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { projectTemplatesDir } from "./capsule"
 
-const DEFAULT_AUTHOR_NAME = "Positronic"
-const DEFAULT_AUTHOR_EMAIL = "positronic@local"
-const DEFAULT_BRANCH = "main"
+export const DEFAULT_AUTHOR_NAME = "Positronic"
+export const DEFAULT_AUTHOR_EMAIL = "positronic@local"
+export const DEFAULT_BRANCH = "main"
 
 const DEFAULT_GITIGNORE = `# Positronic runtime state — never tracked.
 # Override per-project by passing \`git.gitignore\` through
@@ -120,6 +120,11 @@ export async function loadGitignoreTemplate(substitutions: Record<string, string
  * `ProjectSummary.git` and continues without aborting the capsule
  * creation. The intent is that `projects create` always succeeds
  * when the capsule is on disk.
+ *
+ * `initGit` is a thin orchestrator over three smaller helpers
+ * (`initRepo`, `writeGitignore`, `commitBootstrap`) so that the
+ * `projects clone` flow can reuse `commitBootstrap` without
+ * re-running `git init` (the clone already created `.git/`).
  */
 export const initGit = Effect.fn("Projects.initGit")(function* (input: {
   projectRoot: string
@@ -144,107 +149,180 @@ export const initGit = Effect.fn("Projects.initGit")(function* (input: {
     return { initialized: false, committed: false } satisfies GitInitResult
   }
 
-  const fs = yield* FSUtil.Service
   const projectRoot = input.projectRoot
   const authorName = validatedOptions.authorName ?? DEFAULT_AUTHOR_NAME
   const authorEmail = validatedOptions.authorEmail ?? DEFAULT_AUTHOR_EMAIL
   const branch = validatedOptions.branch ?? DEFAULT_BRANCH
-  // `loadGitignoreTemplate` already handles its own errors (missing
-  // directory, unreadable file) and returns `DEFAULT_GITIGNORE` in
-  // those cases. We still wrap it in `Effect.promise` so the
-  // template load runs off the synchronous path and the rest of
-  // the function stays an `Effect.fn` generator.
-  const gitignore =
-    validatedOptions.gitignore ??
-    (yield* Effect.promise(() => loadGitignoreTemplate({})))
 
-  // 1) git init (no-op if .git/ already exists; succeeds either way).
-  const initArgs = [
-    "-c",
-    `user.name=${authorName}`,
-    "-c",
-    `user.email=${authorEmail}`,
-    "-c",
-    `init.defaultBranch=${branch}`,
-    "init",
-  ]
-  const initResult = runGit(initArgs, projectRoot)
-  if (initResult.error || initResult.exitCode !== 0) {
-    if (isGitMissing(initResult)) {
-      const reason = "git binary not found in PATH"
-      console.warn(`[positronic-projects] ${reason}; skipping git init for ${projectRoot}`)
-      return { initialized: false, committed: false, reason } satisfies GitInitResult
-    }
-    const reason = `git init failed: ${initResult.stderr || initResult.error?.message || "unknown error"}`
-    console.warn(`[positronic-projects] ${reason}`)
-    return { initialized: false, committed: false, reason } satisfies GitInitResult
+  const initOutcome = yield* initRepo({ projectRoot, authorName, authorEmail, branch })
+  if (initOutcome.kind === "skipped") {
+    return { initialized: false, committed: false, ...(initOutcome.reason !== undefined ? { reason: initOutcome.reason } : {}) } satisfies GitInitResult
   }
 
-  // 2) Write `.gitignore` (only if it does not already exist —
-  // never overwrite an operator's hand-edited file).
-  const gitignorePath = `${projectRoot}/.gitignore`
-  const gitignoreExists = yield* fs.existsSafe(gitignorePath)
-  if (!gitignoreExists) {
-    yield* fs
-      .writeWithDirs(gitignorePath, gitignore, 0o600)
-      .pipe(
-        Effect.tapError((cause) =>
-          Effect.sync(() => {
-            const message = cause instanceof Error ? cause.message : String(cause)
-            console.warn(
-              `[positronic-projects] failed to write .gitignore (${message}); continuing without it`,
-            )
-          }),
-        ),
-        Effect.orElseSucceed(() => undefined),
-      )
-  }
+  yield* writeGitignore({
+    projectRoot,
+    ...(validatedOptions.gitignore !== undefined ? { gitignore: validatedOptions.gitignore } : {}),
+  })
 
-  // 3) Optional initial commit. We always stage so the commit lands
-  // whether the operator wants `.positronic/` in their first commit
-  // or not — the working tree is empty otherwise.
   const commitInitial = validatedOptions.commitInitial ?? false
   if (!commitInitial) {
     return { initialized: true, committed: false } satisfies GitInitResult
   }
 
-  const addResult = runGit(["add", "-A"], projectRoot)
+  const commitOutcome = yield* commitBootstrap({ projectRoot, authorName, authorEmail })
+  if (commitOutcome.kind === "committed") {
+    return { initialized: true, committed: true } satisfies GitInitResult
+  }
+  return {
+    initialized: true,
+    committed: false,
+    ...(commitOutcome.reason !== undefined ? { reason: commitOutcome.reason } : {}),
+  } satisfies GitInitResult
+})
+
+interface InitRepoOk {
+  readonly kind: "ok"
+}
+interface InitRepoSkipped {
+  readonly kind: "skipped"
+  readonly reason: string
+}
+type InitRepoOutcome = InitRepoOk | InitRepoSkipped
+
+/**
+ * Runs `git init` inside `projectRoot` with the supplied author
+ * identity and branch. Fail-open: when `git` is missing or the
+ * command exits non-zero, logs a warning and yields
+ * `{ kind: "skipped", reason }`. Otherwise yields
+ * `{ kind: "ok" }`. The directory's `.git/` is left untouched when
+ * `git init` succeeds (the command is a no-op when `.git/` already
+ * exists).
+ */
+export const initRepo = Effect.fn("Projects.initRepo")(function* (input: {
+  projectRoot: string
+  authorName: string
+  authorEmail: string
+  branch: string
+}): Generator<Effect.Effect<InitRepoOutcome, never, never>, InitRepoOutcome, unknown> {
+  const args = [
+    "-c",
+    `user.name=${input.authorName}`,
+    "-c",
+    `user.email=${input.authorEmail}`,
+    "-c",
+    `init.defaultBranch=${input.branch}`,
+    "init",
+  ]
+  const result = runGit(args, input.projectRoot)
+  if (result.error || result.exitCode !== 0) {
+    if (isGitMissing(result)) {
+      const reason = "git binary not found in PATH"
+      console.warn(`[positronic-projects] ${reason}; skipping git init for ${input.projectRoot}`)
+      return { kind: "skipped", reason } satisfies InitRepoSkipped
+    }
+    const reason = `git init failed: ${result.stderr || result.error?.message || "unknown error"}`
+    console.warn(`[positronic-projects] ${reason}`)
+    return { kind: "skipped", reason } satisfies InitRepoSkipped
+  }
+  return { kind: "ok" } satisfies InitRepoOk
+})
+
+/**
+ * Writes `<projectRoot>/.gitignore` only when the file does not
+ * already exist. Caller can override the contents via
+ * `gitignore`; otherwise the versioned template is loaded (with
+ * the hard-coded baseline as a final fallback). Fail-open: a write
+ * failure is logged and swallowed so the surrounding git init /
+ * clone flow continues.
+ */
+export const writeGitignore = Effect.fn("Projects.writeGitignore")(function* (input: {
+  projectRoot: string
+  gitignore?: string
+}) {
+  const fs = yield* FSUtil.Service
+  const gitignorePath = `${input.projectRoot}/.gitignore`
+  const existing = yield* fs.existsSafe(gitignorePath)
+  if (existing) return
+  const text =
+    input.gitignore ?? (yield* Effect.promise(() => loadGitignoreTemplate({})))
+  yield* fs
+    .writeWithDirs(gitignorePath, text, 0o600)
+    .pipe(
+      Effect.tapError((cause) =>
+        Effect.sync(() => {
+          const message = cause instanceof Error ? cause.message : String(cause)
+          console.warn(
+            `[positronic-projects] failed to write .gitignore (${message}); continuing without it`,
+          )
+        }),
+      ),
+      Effect.orElseSucceed(() => undefined),
+    )
+})
+
+interface BootstrapCommitted {
+  readonly kind: "committed"
+}
+interface BootstrapNoOp {
+  readonly kind: "no-op"
+}
+interface BootstrapFailed {
+  readonly kind: "failed"
+  readonly reason: string
+}
+type CommitBootstrapOutcome = BootstrapCommitted | BootstrapNoOp | BootstrapFailed
+
+/**
+ * Stages the working tree with `git add -A` and creates a
+ * `chore(positronic): bootstrap project <name>` commit on top. Used
+ * by both `initGit` (after a fresh `git init`) and `projects clone`
+ * (where `.git/` is already present from the clone). Fail-open:
+ * failures yield `{ kind: "failed", reason }` and are surfaced by
+ * the caller. `--no-verify` only bypasses `pre-commit` /
+ * `pre-commit-msg`; `commit-msg`, `post-commit`, `pre-push` etc.
+ * keep running (see TEST-GUIDE.md step 4.f).
+ */
+export const commitBootstrap = Effect.fn("Projects.commitBootstrap")(function* (input: {
+  projectRoot: string
+  authorName: string
+  authorEmail: string
+}) {
+  const addResult = runGit(["add", "-A"], input.projectRoot)
   if (addResult.error || addResult.exitCode !== 0) {
     const reason = `git add failed: ${addResult.stderr || addResult.error?.message || "unknown error"}`
     console.warn(`[positronic-projects] ${reason}`)
-    return { initialized: true, committed: false, reason } satisfies GitInitResult
+    return { kind: "failed", reason } satisfies BootstrapFailed
   }
 
-  const staged = runGit(["diff", "--cached", "--name-only"], projectRoot)
+  const staged = runGit(["diff", "--cached", "--name-only"], input.projectRoot)
   if (staged.exitCode !== 0) {
     const reason = `git diff --cached failed: ${staged.stderr || "unknown error"}`
     console.warn(`[positronic-projects] ${reason}`)
-    return { initialized: true, committed: false, reason } satisfies GitInitResult
+    return { kind: "failed", reason } satisfies BootstrapFailed
   }
   if (staged.stdout.trim().length === 0) {
     // Nothing staged — treat as no-op success.
-    return { initialized: true, committed: true } satisfies GitInitResult
+    return { kind: "no-op" } satisfies BootstrapNoOp
   }
 
-  const name = projectRoot.split("/").pop() ?? projectRoot
+  const name = input.projectRoot.split("/").pop() ?? input.projectRoot
   const commitArgs = [
     "-c",
-    `user.name=${authorName}`,
+    `user.name=${input.authorName}`,
     "-c",
-    `user.email=${authorEmail}`,
+    `user.email=${input.authorEmail}`,
     "commit",
     "-m",
     `chore(positronic): bootstrap project ${name}`,
     "--no-verify",
   ]
-  const commitResult = runGit(commitArgs, projectRoot)
+  const commitResult = runGit(commitArgs, input.projectRoot)
   if (commitResult.error || commitResult.exitCode !== 0) {
     const reason = `git commit failed: ${commitResult.stderr || commitResult.error?.message || "unknown error"}`
     console.warn(`[positronic-projects] ${reason}`)
-    return { initialized: true, committed: false, reason } satisfies GitInitResult
+    return { kind: "failed", reason } satisfies BootstrapFailed
   }
-
-  return { initialized: true, committed: true } satisfies GitInitResult
+  return { kind: "committed" } satisfies BootstrapCommitted
 })
 
 export * as Git from "./git"

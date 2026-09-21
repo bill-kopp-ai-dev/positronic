@@ -1,0 +1,101 @@
+/projects clone $ARGUMENTS
+
+The operator invoked `/projects clone`. Parse the arguments:
+- positional `<url>` (required): git-cloneable URL. Accepted schemes:
+  - `https://...` (HTTPS, including `https://github.com/<owner>/<repo>` and
+    `https://<gitlab>/<group>/<subgroup>/<repo>.git`)
+  - `ssh://git@host/...`
+  - `git://host/...`
+  - `git@host:owner/repo.git` (SCP-style, the form GitHub / GitLab / Bitbucket
+    show under the "Clone with SSH" button)
+- optional `--name <slug>`: override the URL-derived directory name (must
+  match `^[a-z0-9][a-z0-9-]{0,62}$`). Defaults to the URL's last path
+  segment with `.git` stripped, lowercased, and slugified.
+- optional `--display-name <text>`
+- optional `--trust <full|minimal|default>` (default: `full`)
+- optional `--skip-bootstrap`: skip Fase B
+- optional `--skip-git`: do not add the bootstrap commit and do not
+  write the baseline `.gitignore` (the cloned `.git/` is always
+  preserved)
+- optional `--git-commit`: add `chore(positronic): bootstrap project
+  <name>` on top of upstream HEAD (`--no-verify`, same as F3.2)
+- optional `--git-author-name`, `--git-author-email`,
+  `--git-branch`: override the defaults for the optional commit /
+  branch
+- optional `--recurse-submodules`
+- optional `--skip-analyze`: skip the `clone.analyze` introspection
+
+When the operator runs `/projects clone` **without** a URL, the
+command is interactive: ask one question at a time for the URL
+(same shape as `project-bootstrap` question 1) and then proceed.
+
+Operate in two phases:
+
+**Phase A (deterministic).** Validate the URL, call
+`experimental.positronic.project.clone` with the parsed input.
+The input shape is:
+
+```ts
+{
+  url: string,
+  name?: string,
+  displayName?: string,
+  trust?: "full" | "minimal" | "default",
+  git?: {
+    enabled?: boolean,
+    commitInitial?: boolean,
+    authorName?: string,
+    authorEmail?: string,
+    branch?: string,
+    recurseSubmodules?: boolean,
+  },
+  analyze?: boolean,
+  skipBootstrap?: boolean,
+}
+```
+
+On success, echo the returned summary (name, display name, trust,
+project key, absolute path, `git: true|false`) plus the analysis
+inferred from `experimental.positronic.project.clone.analyze`
+(`defaultBranch`, `headCommit` short SHA, `inferredStack[]`,
+`inferredVerify[]`, `hasGitignore`, `hasReadme`, `hasLicense`).
+
+On failure, surface the `ProjectCloneError` / `ProjectRegistryError`
+message verbatim and **stop** — never proceed to Phase B on a
+failed clone. Common failure modes:
+
+- `ProjectRegistryError(already-exists)`: a project with the same
+  name already exists; ask the operator for a different `--name`
+  or to remove the existing project manually.
+- `ProjectCloneError(invalid-url)`: the URL did not match an
+  accepted scheme; ask for a corrected URL.
+- `ProjectCloneError(git-missing)`: the runtime could not find
+  `git` in `PATH`; surface the install hint and stop.
+- `ProjectCloneError(clone-failed)`: the clone itself failed
+  (auth, network, repository not found, ...). Surface the
+  underlying `git` stderr verbatim.
+
+**Phase B (interactive, default).** Unless `--skip-bootstrap` was
+set, hand off to the `project-bootstrap` skill shipped at the
+bottom of this prompt. The skill detects that the capsule came
+from a clone (not from `projects create`) and applies the
+following overrides:
+
+- Skip question 1 (name is already set by the clone).
+- Pre-fill question 2 (display name) and 3 (description) from
+  the cloned repo's README / package.json when the operator has
+  not answered them yet, but **always confirm before persisting**.
+- Pre-fill question 5 (stack) and 6 (verify) from
+  `experimental.positronic.project.clone.analyze`; the operator
+  confirms.
+- Run questions 4 (trust), 7 (lint/format), 8 (MCPs), 9 (local
+  skills), 10 (git state) as usual.
+
+Never write directly to `<projectRoot>/.positronic/*` (except the
+narrow `description` exception documented in the skill) and never
+invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
+flow.
+
+After Phase B completes, suggest the operator run
+`/project <name>` to switch into the project, or
+`/journal <name>` to read the freshly-initialised journal index.

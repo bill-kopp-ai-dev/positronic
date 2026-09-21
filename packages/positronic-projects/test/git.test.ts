@@ -138,7 +138,15 @@ describe("git init integration", () => {
       )
       expect(result.initialized).toBe(false)
       expect(result.committed).toBe(false)
-      expect(result.reason).toContain("invalid git options")
+      // Narrow: `result.reason` is only set when the operation did
+      // not commit. The union member `{ initialized: true, committed: true }`
+      // omits `reason`, so we have to narrow before reading it.
+      if (result.committed !== true) {
+        expect(result.reason).toBeDefined()
+        expect(result.reason ?? "").toContain("invalid git options")
+      } else {
+        throw new Error("expected initGit to skip the commit on invalid options")
+      }
     } finally {
       await rm(root, { recursive: true, force: true })
     }

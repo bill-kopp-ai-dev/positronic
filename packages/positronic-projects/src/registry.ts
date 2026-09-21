@@ -3,6 +3,7 @@ import { resolve, join } from "node:path"
 import { lstat, realpath } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
+import * as Clone from "./clone"
 import * as Paths from "./paths"
 import * as State from "./state"
 import * as Git from "./git"
@@ -43,7 +44,7 @@ export interface CreateInput {
 
 export type Requirements = FSUtil.Service
 
-export type RegistryErrorOrFs = RegistryError | FSUtil.Error | string
+export type RegistryErrorOrFs = RegistryError | Clone.CloneError | FSUtil.Error | string
 
 export interface Interface {
   /**
@@ -112,6 +113,53 @@ export interface Interface {
    * @adr 0007
    */
   readonly create: (input: CreateInput) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  /**
+   * Clones a remote git repository into a fresh Positronic project
+   * capsule. The clone happens first; the capsule is scaffolded on
+   * top of the cloned tree. The optional bootstrap commit is added
+   * with the same fail-open contract as F3.2 (only `--no-verify`
+   * bypasses `pre-commit`).
+   *
+   * Phase A of the `/projects clone` experience: deterministic. Phase
+   * B (interactive) is driven by the `project-bootstrap` skill.
+   *
+   * Fail-closed by design: a non-zero `git clone` exit, an invalid
+   * URL, or a pre-existing target directory yields `RegistryError`
+   * / `CloneError` and **never** leaves a partial directory under
+   * `$POSITRONIC_PROJECTS/Projects/<name>/`. The operator can
+   * retry the clone or pick a different `--name`.
+   *
+   * @capability experimental.positronic.project.clone
+   * @invoker operator
+   * @input CloneInput {
+   *   url,
+   *   name?,                  // override URL-derived slug
+   *   displayName?,
+   *   instructions?,
+   *   trust?,
+   *   git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? },
+   *   analyze?,               // default: true
+   *   skipBootstrap?,         // mirrors --skip-bootstrap
+   * }
+   * @output ProjectSummary (inclui `git: boolean`; the cloned repo always has `.git/`)
+   * @example const project = yield* registry.clone({ url: "https://github.com/anomalyco/opencode" })
+   * @adr 0007
+   */
+  readonly clone: (input: Clone.CloneInput) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
+  /**
+    * Read-only introspection of a freshly-cloned (or any) Positronic
+    * project tree. Produces a `CloneAnalysis` used by the
+    * `project-bootstrap` skill to pre-fill questions 5 (stack) and 6
+    * (verify commands) when the slash was `/projects clone`.
+    *
+    * @capability experimental.positronic.project.clone.analyze
+    * @invoker agent
+    * @input { projectRoot: string }
+    * @output CloneAnalysis
+    * @example const analysis = yield* registry.analyzeClone({ projectRoot })
+    * @adr 0007
+    */
+  readonly analyzeClone: (input: { projectRoot: string }) => Effect.Effect<Clone.CloneAnalysis, RegistryErrorOrFs, Requirements>
   /**
    * Marks one resolved project as active in the process-local registry.
    *
@@ -258,6 +306,100 @@ export class RegistryImpl implements Interface {
       yield* Git.initGit({ projectRoot: canonical, ...(input.git !== undefined ? { options: input.git } : {}) })
       return yield* self.summaryFor(canonical)
     })
+  }
+
+  clone(input: Clone.CloneInput): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      // Validate the URL at the entry point (mirrors Git.initGit).
+      // `validateCloneInput` throws a CloneError on bad URLs; we
+      // surface it verbatim because clone is fail-closed.
+      const validation = yield* Effect.try({
+        try: () => {
+          Clone.validateCloneInput(input)
+          return input
+        },
+        catch: (cause) =>
+          cause instanceof Clone.CloneError
+            ? cause
+            : new Clone.CloneError({ reason: "invalid-url", message: String(cause) }),
+      })
+      input = validation
+
+      const projectsRoot = Paths.projectsRoot(self.paths)
+      const derived = Clone.deriveProjectNameFromUrl(input.url)
+      const name = input.name ?? derived
+      const canonical = resolve(projectsRoot, name)
+      if (!Paths.isDirectChild(projectsRoot, canonical)) {
+        return yield* new RegistryError({
+          reason: "outside-root",
+          path: canonical,
+          message: `project must be created directly under ${projectsRoot}`,
+        })
+      }
+
+      const fs = yield* FSUtil.Service
+      const exists = yield* fs.existsSafe(canonical)
+      if (exists) {
+        // Fail-closed: never touch a directory that pre-existed.
+        return yield* new RegistryError({
+          reason: "already-exists",
+          path: canonical,
+          message: `project already exists: ${canonical} (pick a different --name or remove it first)`,
+        })
+      }
+
+      // 1) git clone (creates <canonical>/.git/ + working tree).
+      // `cloneRepo` removes the partial directory on failure and
+      // yields a `CloneError` that we surface verbatim.
+      yield* Clone.cloneRepo({
+        url: input.url,
+        target: canonical,
+        ...(input.git?.recurseSubmodules === true ? { recurseSubmodules: true } : {}),
+        ...(typeof input.git?.branch === "string" && input.git.branch.length > 0
+          ? { branch: input.git.branch }
+          : {}),
+      })
+
+      // 2) Scaffold the capsule on top of the cloned tree. We do
+      // **not** call `Git.initGit` here — `.git/` is already present
+      // from the clone. The optional bootstrap commit is added in
+      // step 3.
+      yield* Capsule.createCapsule({
+        projectRoot: canonical,
+        options: {
+          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
+          ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
+          ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
+        },
+      }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
+
+      // 2b) Only write our baseline `.gitignore` when upstream
+      // didn't ship one. `Git.writeGitignore` checks `existsSafe`
+      // internally and skips when the file is already present.
+      // Skip both the .gitignore write and the bootstrap commit
+      // when `git.enabled === false`.
+      if (input.git?.enabled !== false) {
+        yield* Git.writeGitignore({ projectRoot: canonical })
+      }
+
+      // 3) Optional bootstrap commit on top of upstream HEAD.
+      if (input.git?.enabled !== false && input.git?.commitInitial === true) {
+        yield* Git.commitBootstrap({
+          projectRoot: canonical,
+          authorName: input.git.authorName ?? Git.DEFAULT_AUTHOR_NAME,
+          authorEmail: input.git.authorEmail ?? Git.DEFAULT_AUTHOR_EMAIL,
+        }).pipe(Effect.ignore)
+      }
+
+      return yield* self.summaryFor(canonical)
+    })
+  }
+
+  analyzeClone(input: { projectRoot: string }): Effect.Effect<Clone.CloneAnalysis, RegistryErrorOrFs, Requirements> {
+    return Clone.analyzeClonedRepo(input).pipe(
+      Effect.mapError((cause) => ioError(input.projectRoot, cause)),
+    )
   }
 
   open(projectKeyOrName: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {

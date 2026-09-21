@@ -15,6 +15,7 @@ export const PositronicProjectsCommand = cmd({
       .command(PositronicProjectsOpenCommand)
       .command(PositronicProjectsCloseCommand)
       .command(PositronicProjectsCreateCommand)
+      .command(PositronicProjectsCloneCommand)
       .demandCommand(),
   async handler() {},
 })
@@ -308,6 +309,153 @@ export const PositronicProjectsCreateCommand = effectCmd({
       }),
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created project ${summary.name}` + UI.Style.TEXT_NORMAL)
+    console.log(`  ${summary.projectRoot}`)
+    console.log(`  git: ${summary.git ? "initialized" : "not initialized"}`)
+    if (!args["skip-bootstrap"]) {
+      UI.println("")
+      UI.println(
+        "Next: in the agent, run `/project " +
+          summary.name +
+          "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
+      )
+    }
+  }),
+})
+
+export const PositronicProjectsCloneCommand = effectCmd({
+  command: "clone <url>",
+  describe: "clone a remote git repository into a new Positronic project capsule",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .positional("url", {
+        type: "string",
+        demandOption: true,
+        describe:
+          "git-cloneable URL (HTTPS, SSH, git://, ssh://) — the directory name is derived from the URL's last path segment, or override with --name",
+      })
+      .option("name", {
+        type: "string",
+        describe: "override the URL-derived directory name (must match ^[a-z0-9][a-z0-9-]{0,62}$)",
+      })
+      .option("display-name", {
+        type: "string",
+        describe: "human-readable name (defaults to the URL-derived slug)",
+      })
+      .option("trust", {
+        type: "string",
+        choices: ["full", "minimal", "default"],
+        default: "full",
+        describe: "permission trust level for the new project",
+      })
+      .option("skip-bootstrap", {
+        type: "boolean",
+        default: false,
+        describe: "skip the interactive Fase B that would otherwise be offered by the agent",
+      })
+      // Git step on top of the cloned tree: clone always creates
+      // .git/ via the `git clone` subprocess. These flags only
+      // affect the optional `chore(positronic): bootstrap project
+      // <name>` commit and the baseline .gitignore write. The yargs
+      // caveat about `--no-X` is the same as in `projects create` —
+      // we use `--skip-git` to opt out cleanly.
+      .option("skip-git", {
+        type: "boolean",
+        default: false,
+        describe:
+          "skip both the bootstrap commit and the baseline .gitignore write — the cloned repo's .git/ is always preserved",
+      })
+      .option("git-commit", {
+        type: "boolean",
+        default: false,
+        describe: "after the clone, create a 'chore(positronic): bootstrap project <name>' commit on top of upstream HEAD",
+      })
+      .option("git-author-name", {
+        type: "string",
+        describe: "override the author name used for the bootstrap commit (default: Positronic)",
+      })
+      .option("git-author-email", {
+        type: "string",
+        describe: "override the author email used for the bootstrap commit (default: positronic@local)",
+      })
+      .option("git-branch", {
+        type: "string",
+        describe: "check out this branch after the clone (must exist upstream; default: the upstream HEAD branch)",
+      })
+      .option("recurse-submodules", {
+        type: "boolean",
+        default: false,
+        describe: "pass --recurse-submodules to `git clone` (default: false)",
+      })
+      .option("skip-analyze", {
+        type: "boolean",
+        default: false,
+        describe: "skip the post-clone introspection (CloneAnalysis) — useful for tests",
+      })
+      .check((argv) => {
+        // Same yargs caveat as `projects create`:
+        //   1. `--no-X` is the negation of `--X` — use `--skip-X`.
+        //   2. `.check()` runs before positional resolution in some
+        //      builds; fall back to `argv._` for the URL.
+        //   3. We don't use `conflicts` because it would fire on
+        //      default-false flags and abort the bare command.
+        const raw = argv._.filter(
+          (entry): entry is string => typeof entry === "string" && entry !== "projects" && entry !== "clone",
+        )
+        const positionalFromRaw = raw[0]
+        if (positionalFromRaw !== undefined && (typeof argv.url !== "string" || argv.url.length === 0)) {
+          argv.url = positionalFromRaw
+        }
+
+        if (typeof argv.url !== "string" || argv.url.length === 0) {
+          throw new Error(
+            "missing <url>: pass a git-cloneable URL (HTTPS, SSH, git://, ssh://). For the interactive no-URL flow, run `/projects clone` in the agent instead.",
+          )
+        }
+        if (typeof argv.name === "string" && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(argv.name)) {
+          throw new Error("--name must match ^[a-z0-9][a-z0-9-]{0,62}$")
+        }
+        if (argv["skip-git"] && argv["git-commit"]) {
+          throw new Error("--skip-git and --git-commit are mutually exclusive")
+        }
+        if (typeof argv["git-author-name"] === "string" && argv["git-author-name"].length === 0) {
+          throw new Error("--git-author-name cannot be empty")
+        }
+        if (typeof argv["git-author-email"] === "string" && argv["git-author-email"].length === 0) {
+          throw new Error("--git-author-email cannot be empty")
+        }
+        if (typeof argv["git-branch"] === "string" && argv["git-branch"].length === 0) {
+          throw new Error("--git-branch cannot be empty")
+        }
+        return true
+      }),
+  handler: Effect.fn("Cli.positronic.projects.clone")(function* (args) {
+    const summary = yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        return yield* svc.clone({
+          url: args.url,
+          ...(typeof args.name === "string" && args.name.length > 0 ? { name: args.name } : {}),
+          ...(args["display-name"] !== undefined ? { displayName: args["display-name"] } : {}),
+          trust: args.trust,
+          git: {
+            enabled: !args["skip-git"],
+            ...(args["git-commit"] ? { commitInitial: true } : {}),
+            ...(typeof args["git-author-name"] === "string" ? { authorName: args["git-author-name"] } : {}),
+            ...(typeof args["git-author-email"] === "string"
+              ? { authorEmail: args["git-author-email"] }
+              : {}),
+            ...(typeof args["git-branch"] === "string" && args["git-branch"].length > 0
+              ? { branch: args["git-branch"] }
+              : {}),
+            ...(args["recurse-submodules"] ? { recurseSubmodules: true } : {}),
+          },
+          analyze: !args["skip-analyze"],
+          skipBootstrap: args["skip-bootstrap"],
+        })
+      }),
+    )
+    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `cloned project ${summary.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  ${summary.projectRoot}`)
     console.log(`  git: ${summary.git ? "initialized" : "not initialized"}`)
     if (!args["skip-bootstrap"]) {

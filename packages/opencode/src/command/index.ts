@@ -13,6 +13,7 @@ import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
 import PROMPT_POSITRONIC_PROJECT from "./template/positronic/project.txt"
 import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
 import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
+import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/project-clone.txt"
 import PROMPT_POSITRONIC_JOURNAL from "./template/positronic/journal.txt"
 import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
 import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
@@ -69,6 +70,7 @@ export const Positronic = {
   PROJECT: "project",
   PROJECT_CLOSE: "project-close",
   PROJECT_CREATE: "project-create",
+  PROJECT_CLONE: "project-clone",
   JOURNAL: "journal",
   JOURNAL_ADD: "journal-add",
   GOAL: "goal",
@@ -212,6 +214,13 @@ const layer = Layer.effect(
         source: "command",
         template: `${PROMPT_POSITRONIC_PROJECT_CREATE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
+      }
+      commands[Positronic.PROJECT_CLONE] = {
+        name: Positronic.PROJECT_CLONE,
+        description: "clone a remote git repository into a Positronic project capsule (and bootstrap it interactively)",
+        source: "command",
+        template: `${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_CLONE),
       }
       commands[Positronic.JOURNAL] = {
         name: Positronic.JOURNAL,
