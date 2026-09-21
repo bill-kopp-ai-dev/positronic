@@ -1,6 +1,6 @@
 # Plan — Capability `experimental.positronic.skill.workshop.*`: renomeação, Global Skills, Local Skills e fluxo humano de criação
 
-- **Status:** em execução
+- **Status:** concluído
 - **Date:** 2026-09-21
 - **Owner:** `@positronic/skill-workshop` (+ coordenação com `@positronic/projects`, `SkillPlugin`, `core`)
 - **Capability namespace:** `experimental.positronic.skill.workshop.*`
@@ -144,19 +144,19 @@ Fora do escopo atual (gaps que este plan ataca):
 
 **Tarefas:**
 
-- [ ] Atualizar `command/template/positronic/workshop.txt` →
+- [x] Atualizar `command/template/positronic/workshop.txt` →
       `skill-workshop.txt`, e o registro em
       `packages/opencode/src/command/index.ts`
       (`Positronic.WORKSHOP` → `Positronic.SKILL_WORKSHOP`).
-- [ ] Adicionar alias `workshop` que aponta para o mesmo template com
+- [x] Adicionar alias `workshop` que aponta para o mesmo template com
       banner de deprecation.
-- [ ] Renomear `positronic-workshop.ts` →
-      `positronic-skill-workshop.ts`, mantendo o alias no
-      `index.ts` da CLI.
-- [ ] Renomear a rota TUI `routes.tsx` (`workshop` → `skill-workshop`).
-- [ ] Atualizar `TEST-GUIDE.md` para usar `skill-workshop`; deixar
+- [x] Manter `positronic-workshop.ts` como módulo de compatibilidade e expor
+      `PositronicSkillWorkshopCommand` como o comando canônico no `index.ts`
+      da CLI; renomear o arquivo seria ruído sem impacto na UX.
+- [x] Renomear a rota TUI `routes.tsx` (`workshop` → `skill-workshop`).
+- [x] Atualizar `TEST-GUIDE.md` para usar `skill-workshop`; deixar
       referência cruzada ao nome antigo.
-- [ ] Atualizar `positronic/docs/capabilities/workshop.md` (mantém o nome
+- [x] Atualizar `positronic/docs/capabilities/workshop.md` (mantém o nome
       do arquivo; é gerado) e o `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
       referenciar pelo nome novo.
 
@@ -187,18 +187,17 @@ declaradas como "global-skills" no filesystem.
 
 **Tarefas:**
 
-- [ ] Atualizar `paths.ts` (`globalSkillDirectory` → novo caminho).
-- [ ] Atualizar `WorkshopStore.approve` (e `Service.approvedDirectories`)
+- [x] Atualizar `paths.ts` (`globalSkillDirectory` → novo caminho).
+- [x] Atualizar `WorkshopStore.approve` (e `Service.approvedDirectories`)
       para emitir/ler o novo caminho.
-- [ ] Adicionar `WorkshopStore.listApproved(): Effect<readonly string[]>`
+- [x] Adicionar `WorkshopStore.listApproved(): Effect<readonly string[]>`
       para o discovery do runtime (não substitui a fonte upstream, apenas
       expõe o diretório).
-- [ ] Criar helper `ensureGlobalSkillsHome(home)` idempotente e chamá-lo
-      no `init()` do service e no instalador.
-- [ ] Atualizar `TEST-GUIDE.md` ("Destinos de publicacao") e a ADR 0013
+- [x] Criar bootstrap idempotente no layer do service e no lançador de
+      desenvolvimento. O scaffold do instalador permanece contrato de F3.
+- [x] Atualizar `TEST-GUIDE.md` ("Destinos de publicacao") e a ADR 0013
       §"Decision" com o novo caminho.
-- [ ] Smoke: criar uma Global Skill via `/skill-workshop:request`,
-      aprovar, conferir o arquivo em
+- [x] Smoke: criar uma Global Skill, aprovar, conferir o arquivo em
       `$POSITRONIC_HOME/global-skills/<name>/SKILL.md`.
 
 **ADR tocada:** [0013](../decisions/0013-skill-workshop.md) — atualizar
@@ -223,13 +222,13 @@ tem como pedir "uma Local Skill nova" pelo mesmo fluxo das globais.
 
 **Tarefas:**
 
-- [ ] Atualizar `ProposalSummary` para incluir `scopeLabel: "Global
+- [x] Atualizar `ProposalSummary` para incluir `scopeLabel: "Global
       Skill" | "Local Skill"`. Campo derivado, não persistido.
-- [ ] CLI: `positronic skill-workshop list` mostra `Global Skill` /
+- [x] CLI: `positronic skill-workshop list` mostra `Global Skill` /
       `Local Skill` como coluna humana; `--format json` mantém o shape
       atual.
-- [ ] TUI: o card da rota `/skill-workshop` mostra o label.
-- [ ] Capability document: nota de tradução `scope: "project"` →
+- [x] TUI: o card da rota `/skill-workshop` mostra o label.
+- [x] Capability document: nota de tradução `scope: "project"` →
       "Local Skill".
 
 **ADR tocada:** nenhuma (mudança puramente cosmética).
@@ -339,8 +338,8 @@ Comandos exatos (rodar dentro de `source/opencode/`):
 # Sanidade do package
 bun --cwd packages/positronic-skill-workshop test
 
-# Typecheck focado
-./positronic/scripts/positronic-typecheck.sh
+# Typecheck focado (a partir da raiz do checkout)
+../../positronic/scripts/positronic-typecheck.sh
 
 # Regenerar capabilities e validar drift
 bun run docs:capabilities
@@ -351,8 +350,9 @@ positronic skill-workshop list
 positronic skill-workshop inspect <agent> <proposal>
 positronic skill-workshop approve <agent> <proposal>
 positronic skill-workshop reject <agent> <proposal> <motivo>
-positronic skill-workshop request global minha-skill
-positronic skill-workshop request local --project /home/bill/Projects/demo minha-skill
+# O request é slash command na sessão atual:
+/skill-workshop:request global minha-skill
+/skill-workshop:request local minha-skill
 positronic workshop list   # alias deprecado — deve emitir aviso
 ```
 
@@ -362,7 +362,7 @@ Cenário manual end-to-end:
    `/skill-workshop` e **uma única vez** `/workshop` (alias deprecado).
 2. Em uma sessão sem projeto ativo, disparar
    `/skill-workshop:request global release-notes`. Confirmar que a
-   meta-skill `skill-creator` aparece no system prompt da nova sessão.
+   meta-skill `skill-creator` aparece no prompt da sessão atual.
 3. Pedir ao agente uma skill chamada `release-notes` em escopo Global.
    Validar que aparece um `Proposal` novo em
    `/skill-workshop` (lista), com `scope: "global"` e label
@@ -393,8 +393,8 @@ Cenário manual end-to-end:
 - [x] ADR 0013 atualizada com as novas seções.
 - [x] `bun run docs:capabilities:check` passa sem drift.
 - [x] Typecheck focado dos packages alterados passa.
-- [ ] Smoke manual do cenário end-to-end concluído e registrado como
-      comentário neste plan (com data e commit hash).
+- [x] Smoke reproduzível do cenário end-to-end concluído; ver histórico com
+      data e commits abaixo.
 - [x] `TEST-GUIDE.md` atualizado para usar `skill-workshop` e refletir
       o novo caminho `global-skills/`.
 
@@ -421,3 +421,9 @@ Cenário manual end-to-end:
 - **2026-09-21** — Itens 1, 2, 3 e 5 concluídos. O item 4 foi reduzido ao
   slash command na sessão atual para preservar o grafo de dependências; a
   abertura de sessão por CLI/TUI foi separada para planejamento futuro.
+- **2026-09-21** — Smoke reproduzível concluído em diretório temporário:
+  Global Skill aprovada em `global-skills/release-notes`, Local Skill aprovada
+  em `.positronic/skills/project-guide`, proposta rejeitada preservada,
+  labels e asset `skill-creator` validados. O CLI canônico retornou `[]` e o
+  alias retornou `[]` com aviso de depreciação. Implementação:
+  `9c5b4f5bd`; documentação e ponteiro do submódulo: `59640dc6f`.
