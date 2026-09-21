@@ -2,10 +2,17 @@ import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { join } from "node:path"
+import { join, resolve } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
-import { createCapsule, readCapsule, updateInstructions, updatePolicy, CAPSULE_SCHEMA_VERSION } from "../src/capsule"
+import {
+  CAPSULE_SCHEMA_VERSION,
+  createCapsule,
+  projectTemplatesDir,
+  readCapsule,
+  updateInstructions,
+  updatePolicy,
+} from "../src/capsule"
 
 const layer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
 
@@ -41,6 +48,68 @@ describe("capsule", () => {
       const instructions = await readFile(join(projectRoot, ".positronic", "PROJECT.md"), "utf8")
       expect(instructions.startsWith("# demo\n")).toBe(true)
     })
+  })
+
+  test("seeds the capsule from F3.1.scaffold-project install templates when present", async () => {
+    const dir = await projectTemplatesDir()
+    if (!dir) return
+    const projectRoot = join(await mkdtemp(join(tmpdir(), "positronic-projects-tpl-")), "demo")
+    try {
+      await Effect.runPromise(createCapsule({ projectRoot, options: { now: () => 1700000000000 } }).pipe(Effect.provide(layer)))
+
+      const instructions = await readFile(join(projectRoot, ".positronic", "PROJECT.md"), "utf8")
+      expect(instructions).toContain("Standing permissions (PERMISSIVE defaults)")
+      expect(instructions).toContain("trust: \"full\"")
+      expect(instructions).toContain("Standing rules")
+      expect(instructions).toContain("Operator scratchpad")
+      expect(instructions).toContain("Project memory discipline")
+      // placeholders were substituted, not leaked.
+      expect(instructions).not.toContain("{{displayName}}")
+      expect(instructions).not.toContain("{{projectRoot}}")
+      expect(instructions).not.toContain("{{name}}")
+      expect(instructions).toContain(projectRoot)
+
+      const policy = JSON.parse(await readFile(join(projectRoot, ".positronic", "policy.json"), "utf8"))
+      expect(policy).toMatchObject({ trust: "full", default: "allow" })
+      expect(policy.rules).toEqual([])
+
+      const config = JSON.parse(await readFile(join(projectRoot, ".positronic", "project.json"), "utf8"))
+      expect(config).toMatchObject({ schemaVersion: CAPSULE_SCHEMA_VERSION, displayName: "demo" })
+      expect(config.createdAt).toBe(1700000000000)
+      expect(typeof config.description).toBe("string")
+    } finally {
+      await rm(join(projectRoot, ".."), { recursive: true, force: true })
+    }
+  })
+
+  test("capsule overrides: caller options win over the F3 templates", async () => {
+    const dir = await projectTemplatesDir()
+    if (!dir) return
+    const projectRoot = join(await mkdtemp(join(tmpdir(), "positronic-projects-override-")), "demo")
+    try {
+      await Effect.runPromise(
+        createCapsule({
+          projectRoot,
+          options: {
+            displayName: "Custom Display",
+            instructions: "# Custom\n\nOperator-written instructions.",
+            policy: { trust: "minimal", default: "ask", rules: [] },
+            now: () => 1700000000000,
+          },
+        }).pipe(Effect.provide(layer)),
+      )
+
+      const instructions = await readFile(join(projectRoot, ".positronic", "PROJECT.md"), "utf8")
+      expect(instructions).toContain("# Custom\n\nOperator-written instructions.")
+
+      const policy = JSON.parse(await readFile(join(projectRoot, ".positronic", "policy.json"), "utf8"))
+      expect(policy).toEqual({ trust: "minimal", default: "ask", rules: [] })
+
+      const config = JSON.parse(await readFile(join(projectRoot, ".positronic", "project.json"), "utf8"))
+      expect(config.displayName).toBe("Custom Display")
+    } finally {
+      await rm(join(projectRoot, ".."), { recursive: true, force: true })
+    }
   })
 
   test("readCapsule round-trips", async () => {

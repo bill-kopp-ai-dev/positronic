@@ -212,7 +212,7 @@ export class RegistryImpl implements Interface {
           ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
           ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
         },
-      })
+      }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
       return yield* self.summaryFor(canonical)
     })
   }

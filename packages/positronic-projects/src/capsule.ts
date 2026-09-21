@@ -1,9 +1,38 @@
 import { mkdir, writeFile, rename } from "node:fs/promises"
-import { basename, dirname, join } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
+import { existsSync, statSync } from "node:fs"
 import { Schema, Effect } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 
 export const CAPSULE_SCHEMA_VERSION = 1
+
+/**
+ * Resolves the directory containing the versioned project templates
+ * shipped at `positronic/share/templates/project/` (F3.1.scaffold-project).
+ *
+ * The package source lives at
+ * `source/opencode/packages/positronic-projects/src/capsule.ts` inside the
+ * `alternative-positronic` repo, so the templates are six levels up.
+ * `path`-relative resolution keeps the lookup independent of `cwd`, and
+ * an env override (`POSITRONIC_PROJECT_TEMPLATES_DIR`) lets forks and
+ * tests point at a different directory.
+ *
+ * The lookup is intentionally fail-soft: the directory can be absent
+ * (e.g. a slim fork checkout), in which case `createCapsule` falls back
+ * to the hard-coded literals below.
+ */
+export function projectTemplatesDir(): string | undefined {
+  const fromEnv = process.env["POSITRONIC_PROJECT_TEMPLATES_DIR"]
+  if (fromEnv && fromEnv.length > 0) return resolve(fromEnv)
+  const candidates = [
+    resolve(import.meta.dir, "..", "..", "..", "..", "..", "..", "positronic", "share", "templates", "project"),
+    resolve(import.meta.dir, "..", "..", "..", "..", "..", "positronic", "share", "templates", "project"),
+  ]
+  for (const candidate of candidates) {
+    if (existsSync(candidate) && statSync(candidate).isDirectory()) return candidate
+  }
+  return undefined
+}
 
 export const ProjectConfig = Schema.Struct({
   schemaVersion: Schema.Literal(CAPSULE_SCHEMA_VERSION),
@@ -42,10 +71,36 @@ export class CapsuleError extends Schema.TaggedErrorClass<CapsuleError>()("Proje
   message: Schema.optional(Schema.String),
 }) {}
 
-const DEFAULT_POLICY: ProjectPolicy = { trust: "full" }
+const DEFAULT_POLICY: ProjectPolicy = { trust: "full", default: "allow", rules: [] }
 
 const PROJECT_INSTRUCTIONS_TEMPLATE = (displayName: string) =>
   `# ${displayName}\n\nProject instructions for alternative-positronic.\n\nThis file is loaded by the agent on every session. Edit it to give the\nagent durable knowledge about this project: architecture, conventions,\nrecurring tasks, and operator preferences.\n`
+
+/**
+ * Loads a template from the versioned project templates directory
+ * (see `projectTemplatesDir`) with simple `{{name}}`-style substitution.
+ * Returns `undefined` when the template is missing so callers can fall
+ * back to the hard-coded defaults below.
+ *
+ * Reserved placeholders:
+ * - `{{name}}` -> the bare project name (last path segment)
+ * - `{{displayName}}` -> the human-readable label, defaults to `name`
+ * - `{{projectRoot}}` -> the absolute project root
+ */
+async function loadProjectTemplate(
+  filename: string,
+  substitutions: Record<string, string>,
+): Promise<string | undefined> {
+  const dir = projectTemplatesDir()
+  if (!dir) return undefined
+  const file = Bun.file(join(dir, filename))
+  if (!(await file.exists())) return undefined
+  let text = await file.text()
+  for (const [key, value] of Object.entries(substitutions)) {
+    text = text.replaceAll(`{{${key}}}`, value)
+  }
+  return text
+}
 
 async function writeAtomic(path: string, value: string, mode: number): Promise<void> {
   const dir = dirname(path)
@@ -69,15 +124,70 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
   const fs = yield* FSUtil.Service
   const projectRoot = input.projectRoot
   const options = input.options ?? {}
-  const displayName = options.displayName ?? basename(projectRoot)
-  const instructions = options.instructions ?? PROJECT_INSTRUCTIONS_TEMPLATE(displayName)
-  const policy = options.policy ?? DEFAULT_POLICY
+  const name = basename(projectRoot)
+  const displayName = options.displayName ?? name
+  const substitutions = { name, displayName, projectRoot }
   const now = options.now?.() ?? Date.now()
+
+  // 1) Resolve PROJECT.md: caller override > template > hard-coded literal.
+  const instructionsFromTemplate = yield* Effect.tryPromise({
+    try: () => loadProjectTemplate("PROJECT.md", substitutions),
+    catch: (cause) =>
+      new CapsuleError({
+        reason: "io",
+        path: join(projectRoot, ".positronic", "PROJECT.md"),
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+  })
+  const instructions = options.instructions ?? instructionsFromTemplate ?? PROJECT_INSTRUCTIONS_TEMPLATE(displayName)
+
+  // 2) Resolve policy.json: caller override > template > hard-coded default.
+  const policyFromTemplate = yield* Effect.tryPromise({
+    try: async () => {
+      const text = await loadProjectTemplate("policy.json", substitutions)
+      if (!text) return undefined as ProjectPolicy | undefined
+      try {
+        return (await Schema.decodeUnknownPromise(Schema.fromJsonString(ProjectPolicy))(text)) as ProjectPolicy
+      } catch {
+        return undefined as ProjectPolicy | undefined
+      }
+    },
+    catch: (cause) =>
+      new CapsuleError({
+        reason: "io",
+        path: join(projectRoot, ".positronic", "policy.json"),
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+  })
+  const policy: ProjectPolicy = options.policy ?? policyFromTemplate ?? DEFAULT_POLICY
+
+  // 3) Resolve project.json: caller override > template > hard-coded config.
+  const configFromTemplate = yield* Effect.tryPromise({
+    try: async () => {
+      const text = await loadProjectTemplate("project.json", substitutions)
+      if (!text) return undefined as { description?: string } | undefined
+      try {
+        const raw = JSON.parse(text) as { description?: unknown }
+        return {
+          ...(typeof raw.description === "string" ? { description: raw.description } : {}),
+        }
+      } catch {
+        return undefined as { description?: string } | undefined
+      }
+    },
+    catch: (cause) =>
+      new CapsuleError({
+        reason: "io",
+        path: join(projectRoot, ".positronic", "project.json"),
+        message: cause instanceof Error ? cause.message : String(cause),
+      }),
+  })
 
   const config: ProjectConfig = {
     schemaVersion: CAPSULE_SCHEMA_VERSION,
     displayName,
     createdAt: now,
+    ...(configFromTemplate?.description !== undefined ? { description: configFromTemplate.description } : {}),
   }
 
   yield* fs.ensureDir(join(projectRoot, ".positronic"))
