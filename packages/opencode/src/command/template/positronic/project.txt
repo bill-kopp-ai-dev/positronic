@@ -1,9 +1,9 @@
 /project $ARGUMENTS
 
-The operator invoked `/project <name>`. Resolve the project by name, key, or
-absolute path via `experimental.positronic.project.resolve`, fetch its details
-with `experimental.positronic.project.info`, and then mark it as the active
-project via `experimental.positronic.project.open`.
+The operator invoked `/project <name>`. Fetch its details by name, key, or
+absolute path with `experimental.positronic.project.info`, then mark it as the
+active project via `experimental.positronic.project.open`. Both capabilities
+resolve the identifier themselves; do not call a separate resolve capability.
 
 If the project cannot be resolved, surface the registry error message verbatim
 and offer the operator a `/projects` list so they can pick a valid name.

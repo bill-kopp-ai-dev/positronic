@@ -454,12 +454,23 @@ export class RegistryImpl implements Interface {
       if (!persisted) return yield* self.opened()
       const projectsRoot = Paths.projectsRoot(self.paths)
       if (!Paths.isDirectChild(projectsRoot, persisted)) {
+        self.openedProjects.clear()
         yield* self.persistActiveProject(undefined)
         return []
       }
       const fs = yield* FSUtil.Service
       const exists = yield* fs.existsSafe(persisted)
       if (!exists) {
+        self.openedProjects.clear()
+        yield* self.persistActiveProject(undefined)
+        return []
+      }
+      const directory = yield* self.assertProjectDirectory(persisted).pipe(
+        Effect.map(() => true),
+        Effect.catch(() => Effect.succeed(false)),
+      )
+      if (!directory) {
+        self.openedProjects.clear()
         yield* self.persistActiveProject(undefined)
         return []
       }
@@ -468,6 +479,7 @@ export class RegistryImpl implements Interface {
         Effect.catch(() => Effect.succeed(undefined)),
       )
       if (!restored) {
+        self.openedProjects.clear()
         yield* self.persistActiveProject(undefined)
         return []
       }

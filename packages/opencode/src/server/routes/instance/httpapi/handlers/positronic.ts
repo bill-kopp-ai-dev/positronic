@@ -37,6 +37,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
 
     const infoProject = Effect.fn("PositronicHttpApi.infoProject")(function* (ctx: { params: { keyOrName: string } }) {
+      yield* projects.restore()
       const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
       const summary: {
         name: string
@@ -46,6 +47,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         createdAt: number
         trust: "full" | "minimal" | "default"
         open: boolean
+        git: boolean
         description?: string
       } = {
         name: result.name,
@@ -55,9 +57,27 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         createdAt: result.createdAt,
         trust: result.trust,
         open: result.open,
+        git: result.git,
         ...(result.description !== undefined ? { description: result.description } : {}),
       }
       return summary
+    })
+
+    const openedProjects = Effect.fn("PositronicHttpApi.openedProjects")(function* () {
+      yield* projects.restore()
+      return { projects: yield* projects.opened() }
+    })
+
+    const openProject = Effect.fn("PositronicHttpApi.openProject")(function* (ctx: { params: { keyOrName: string } }) {
+      yield* projects.restore()
+      return yield* projects.open(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
+    })
+
+    const closeProject = Effect.fn("PositronicHttpApi.closeProject")(function* (ctx: {
+      params: { keyOrName: string }
+    }) {
+      yield* projects.restore()
+      return { closed: yield* projects.close(ctx.params.keyOrName).pipe(Effect.mapError(asInternal)) }
     })
 
     const globalContext = Effect.fn("PositronicHttpApi.globalContext")(function* () {
@@ -216,6 +236,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     return handlers
       .handle("listProjects", listProjects)
       .handle("infoProject", infoProject)
+      .handle("openedProjects", openedProjects)
+      .handle("openProject", openProject)
+      .handle("closeProject", closeProject)
       .handle("globalContext", globalContext)
       .handle("identity", identity)
       .handle("updateIdentity", updateIdentity)

@@ -26,20 +26,23 @@ const formatTable = (
     displayName: string
     trust: string
     open: boolean
+    git: boolean
     createdAt: number
   }>,
 ): string => {
   const nameWidth = Math.max(8, ...rows.map((r) => r.name.length))
   const titleWidth = Math.max(12, ...rows.map((r) => r.displayName.length))
   const lines: string[] = []
-  const header = `${"NAME".padEnd(nameWidth)}  ${"DISPLAY".padEnd(titleWidth)}  TRUST   OPEN  CREATED`
+  const header = `${"NAME".padEnd(nameWidth)}  ${"DISPLAY".padEnd(titleWidth)}  TRUST   OPEN  GIT  CREATED`
   lines.push(header)
   lines.push("─".repeat(header.length))
   for (const row of rows) {
     const created = new Date(row.createdAt).toISOString().slice(0, 10)
     const open = row.open ? "yes" : "no"
     lines.push(
-      `${row.name.padEnd(nameWidth)}  ${row.displayName.padEnd(titleWidth)}  ${row.trust.padEnd(6)}  ${open.padEnd(4)}  ${created}`,
+      `${row.name.padEnd(nameWidth)}  ${row.displayName.padEnd(titleWidth)}  ${row.trust.padEnd(6)}  ${open.padEnd(4)}  ${
+        row.git ? "yes" : "no"
+      }   ${created}`,
     )
   }
   return lines.join("\n")
@@ -79,17 +82,22 @@ export const PositronicProjectsListCommand = effectCmd({
     )
     const summaries = items.flatMap((item) => (item.summary ? [item.summary] : []))
 
-    if (summaries.length === 0) {
-      UI.println("no projects found under $POSITRONIC_PROJECTS/Projects")
-      return
-    }
-
     if (args.format === "json") {
       console.log(JSON.stringify(items, null, 2))
       return
     }
 
-    console.log(formatTable(summaries))
+    if (items.length === 0) {
+      UI.println("no projects found under $POSITRONIC_PROJECTS/Projects")
+      return
+    }
+
+    if (summaries.length > 0) {
+      console.log(formatTable(summaries))
+    } else {
+      UI.println("no valid project capsules found under $POSITRONIC_PROJECTS/Projects")
+    }
+
     const broken = items.filter((item) => item.issue)
     if (broken.length > 0) {
       UI.println("")
@@ -98,7 +106,7 @@ export const PositronicProjectsListCommand = effectCmd({
         console.log(`  ${item.projectRoot}: ${item.issue}`)
       }
     }
-      }),
+  }),
 })
 
 export const PositronicProjectsInfoCommand = effectCmd({
@@ -129,6 +137,7 @@ export const PositronicProjectsInfoCommand = effectCmd({
         `Display:      ${summary.displayName}`,
         `Trust:        ${summary.trust}`,
         `Open:         ${summary.open ? "yes" : "no"}`,
+        `Git:          ${summary.git ? "yes" : "no"}`,
         `Project root: ${summary.projectRoot}`,
         `Project key:  ${summary.projectKey}`,
         `Created:      ${new Date(summary.createdAt).toISOString()}`,
@@ -154,23 +163,29 @@ export const PositronicProjectsOpenCommand = effectCmd({
 })
 
 export const PositronicProjectsCloseCommand = effectCmd({
-  command: "close <name>",
-  describe: "deactivate project",
+  command: "close [name]",
+  describe: "deactivate a named project or the current active project",
   instance: false,
-  builder: (yargs) => yargs.positional("name", { type: "string", demandOption: true }),
+  builder: (yargs) => yargs.positional("name", { type: "string" }),
   handler: Effect.fn("Cli.positronic.projects.close")(function* (args) {
-    const removed = yield* withCliError(
+    const result = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
         yield* svc.restore()
-        return yield* svc.close(args.name)
+        if (typeof args.name === "string") {
+          const project = yield* svc.info(args.name)
+          return { name: project.name, removed: yield* svc.close(project.projectRoot) }
+        }
+        const [project] = yield* svc.opened()
+        if (!project) return { removed: false }
+        return { name: project.name, removed: yield* svc.close(project.projectRoot) }
       }),
     )
-    if (!removed) {
+    if (!result.removed) {
       UI.println("project was not open")
       return
     }
-    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `closed ${args.name}` + UI.Style.TEXT_NORMAL)
+    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `closed ${result.name}` + UI.Style.TEXT_NORMAL)
   }),
 })
 

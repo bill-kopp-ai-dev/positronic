@@ -7,7 +7,9 @@ import { described } from "./metadata"
 
 export const PositronicPaths = {
   projects: "/experimental/positronic/projects",
+  openedProjects: "/experimental/positronic/projects/opened",
   project: "/experimental/positronic/projects/:keyOrName",
+  openProject: "/experimental/positronic/projects/:keyOrName/open",
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
@@ -20,27 +22,6 @@ export const PositronicPaths = {
   tokens: "/experimental/positronic/agent/tokens",
 } as const
 
-const ProjectListResponse = Schema.Struct({
-  items: Schema.Array(
-    Schema.Struct({
-      projectRoot: Schema.String,
-      summary: Schema.optional(
-        Schema.Struct({
-          name: Schema.String,
-          displayName: Schema.String,
-          projectKey: Schema.String,
-          projectRoot: Schema.String,
-          createdAt: Schema.Number,
-          trust: Schema.Literals(["full", "minimal", "default"]),
-          open: Schema.Boolean,
-          description: Schema.optional(Schema.String),
-        }),
-      ),
-      issue: Schema.optional(Schema.String),
-    }),
-  ),
-}).annotate({ identifier: "PositronicProjectList" })
-
 const ProjectSummarySchema = Schema.Struct({
   name: Schema.String,
   displayName: Schema.String,
@@ -49,8 +30,27 @@ const ProjectSummarySchema = Schema.Struct({
   createdAt: Schema.Number,
   trust: Schema.Literals(["full", "minimal", "default"]),
   open: Schema.Boolean,
+  git: Schema.Boolean,
   description: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicProjectSummary" })
+
+const ProjectListResponse = Schema.Struct({
+  items: Schema.Array(
+    Schema.Struct({
+      projectRoot: Schema.String,
+      summary: Schema.optional(ProjectSummarySchema),
+      issue: Schema.optional(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "PositronicProjectList" })
+
+const OpenedProjectsResponse = Schema.Struct({
+  projects: Schema.Array(ProjectSummarySchema),
+}).annotate({ identifier: "PositronicOpenedProjects" })
+
+const CloseProjectResponse = Schema.Struct({
+  closed: Schema.Boolean,
+}).annotate({ identifier: "PositronicCloseProject" })
 
 const ContextResponse = Schema.Struct({
   payload: Schema.String,
@@ -224,7 +224,7 @@ export const PositronicApi = HttpApi.make("positronic")
           error: HttpApiError.InternalServerError,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.projects.list",
+            identifier: "experimental.positronic.project.list",
             summary: "List Positronic projects",
             description: "Enumerate every project capsule under $POSITRONIC_PROJECTS/Projects.",
           }),
@@ -235,9 +235,41 @@ export const PositronicApi = HttpApi.make("positronic")
           error: HttpApiError.InternalServerError,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.projects.info",
+            identifier: "experimental.positronic.project.info",
             summary: "Show Positronic project",
             description: "Resolve a project by name, key, or absolute path and return its summary.",
+          }),
+        ),
+        HttpApiEndpoint.get("openedProjects", PositronicPaths.openedProjects, {
+          success: described(OpenedProjectsResponse, "Opened Positronic projects"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.opened",
+            summary: "List opened Positronic projects",
+            description: "Return the currently active Positronic project, if one is selected.",
+          }),
+        ),
+        HttpApiEndpoint.post("openProject", PositronicPaths.openProject, {
+          params: ProjectKeyOrNamePath,
+          success: described(ProjectSummarySchema, "Opened Positronic project"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.open",
+            summary: "Open Positronic project",
+            description: "Resolve a project and make it the active Positronic project.",
+          }),
+        ),
+        HttpApiEndpoint.delete("closeProject", PositronicPaths.openProject, {
+          params: ProjectKeyOrNamePath,
+          success: described(CloseProjectResponse, "Positronic project close result"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.close",
+            summary: "Close Positronic project",
+            description: "Deactivate a Positronic project and report whether it was active.",
           }),
         ),
         HttpApiEndpoint.get("globalContext", PositronicPaths.context, {

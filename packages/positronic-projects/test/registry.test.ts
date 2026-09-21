@@ -266,6 +266,30 @@ describe("registry", () => {
     }
   })
 
+  test("restore() rejects a persisted symlink and clears an already-open project", async () => {
+    const { paths, home, projectsRoot, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      await run(registry.open("alpha"))
+
+      const outside = join(root, "outside")
+      await mkdir(outside)
+      await symlink(outside, join(projectsRoot, "escape"))
+      await writeFile(
+        join(home, "state.json"),
+        JSON.stringify({ schemaVersion: 1, activeProjectPath: join(projectsRoot, "escape") }),
+      )
+
+      expect(await run(registry.restore())).toEqual([])
+      expect(await run(registry.opened())).toEqual([])
+      const persisted = JSON.parse(await readFile(join(home, "state.json"), "utf8"))
+      expect(persisted.activeProjectPath).toBeUndefined()
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("cleanup", async () => {
     const { root } = await setup()
     await rm(root, { recursive: true, force: true })

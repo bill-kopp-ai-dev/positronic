@@ -6,8 +6,8 @@ currently active project). Read the project's journal via
 to the operator.
 
 If `<name>` was provided:
-1. resolve it via `experimental.positronic.project.resolve`
-2. fetch its summary via `experimental.positronic.project.info`
+1. fetch its summary via `experimental.positronic.project.info` (it resolves
+   names, keys, and absolute paths directly)
 
 If no name was provided:
 1. list open projects via `experimental.positronic.project.opened`
