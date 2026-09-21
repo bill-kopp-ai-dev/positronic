@@ -56,6 +56,15 @@ Itens já implementados e aceitos:
       regenerável via `bun run docs:capabilities`.
 - [x] Testes `paths.test.ts`, `capsule.test.ts`, `registry.test.ts` em
       `packages/positronic-projects/test/`.
+- [x] Templates versionados em `positronic/share/templates/project/`
+      (`PROJECT.md`, `policy.json`, `project.json`) consumidos pelo
+      `Capsule.createCapsule` na criação (`F3.1.scaffold-project`).
+      Defaults **altamente permissivos** (`trust: full`, `default:
+      allow`, `rules: []`): `<positronic>` roda como agente autônomo
+      no host do operador. Fallback para os literais hard-coded quando
+      o diretório de templates está ausente (fork checkout slim).
+      Templates podem ser substituídos via `POSITRONIC_PROJECT_TEMPLATES_DIR`.
+      Resolução: caller options > template > literal.
 
 ## Escopo
 
@@ -284,3 +293,11 @@ Cenário manual end-to-end:
 
 - **2026-09-20** — Plan criado. Itens 1--4 em `em execução` (todos
   ainda não iniciados).
+- **2026-09-21** — Item 5 (F3.1.scaffold-project) concluído:
+  templates versionados em `positronic/share/templates/project/`,
+  `Capsule.createCapsule` resolve instruções/política/config via
+  `projectTemplatesDir()` com fallback para os literais; testes em
+  `capsule.test.ts` (`seeds the capsule from F3.1.scaffold-project
+  install templates when present`, `capsule overrides: caller options
+  win over the F3 templates`); defaults permissivos `trust: full`,
+  `default: allow`, `rules: []`.

@@ -119,6 +119,20 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
   Nao exportar `POSITRONIC_PROJECTS=$HOME/Projects`: a variavel representa
   o pai de `Projects/`. Deixa-la ausente ou usar `$HOME`; preservar overrides
   explicitos do operador. Ver [plano de paths](./POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
+- **Templates do projeto (F3.1.scaffold-project)** — `projects create
+  <nome>` semeia `<projectRoot>/.positronic/{PROJECT.md, policy.json,
+  project.json}` copiando de
+  `share/positronic/templates/project/` (mesmo padrão do
+  `F3.1.scaffold` para `$HOME/.positronic`/`identity/`). Defaults
+  **altamente permissivos** (`trust: full`, `default: allow`,
+  `rules: []`): `<positronic>` roda como agente autônomo no host do
+  operador. Idempotente na instalação (não sobrescreve arquivos do
+  operador). Override via `POSITRONIC_PROJECT_TEMPLATES_DIR`; sem o
+  diretório, fallback para os literais hard-coded. Ver
+  [plano de projects](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) item
+  5 e
+  [`packages/positronic-projects/src/capsule.ts`](../../source/opencode/packages/positronic-projects/src/capsule.ts)
+  (`projectTemplatesDir()`, `loadProjectTemplate`).
 
 ### F3.2 — Boot integration (headless mode)
 
@@ -204,6 +218,14 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
       global-skills/ e `global-skills/skill-creator/SKILL.md`)
       com permissoes 0o700/0o600, sem sobrescrever arquivos existentes.
       Validado em HOME temporario e re-execucao do install.
+- [ ] `projects create <nome>` scaffolda `<projectRoot>/.positronic/`
+      a partir de `share/positronic/templates/project/` (F3.1.scaffold-project):
+      `PROJECT.md` com permissões permissivas e standing rules
+      permissivas, `policy.json` com `trust: full` / `default: allow`,
+      `project.json` com `description` inicial. Idempotente
+      (não sobrescreve arquivos existentes). Validado em HOME temporario
+      e override `POSITRONIC_PROJECT_TEMPLATES_DIR` apontando para um
+      diretório customizado.
 - [ ] Smoke com HOME temporario: conferir estado geral e upstream sob
       `.positronic`, criar AGENTS/SOUL/USER/journal global de teste e validar
       injeção V2 sem projeto ativo, hot reload e isolamento ao abrir/fechar

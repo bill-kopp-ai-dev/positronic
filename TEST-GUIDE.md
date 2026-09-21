@@ -304,18 +304,46 @@ formatador `formatTable` no CLI, ou sao emitidas em JSON cru quando
    d. `FSUtil.ensureDir(canonical)` cria o diretorio raiz do projeto
       com mode `0o700`.
    e. `Capsule.createCapsule`:
+      - Resolve `templatesDir = projectTemplatesDir()`. Procura em
+        `POSITRONIC_PROJECT_TEMPLATES_DIR` (se setado, absoluto) e
+        depois nos candidatos `import.meta.dir`-relativos a
+        `positronic/share/templates/project/` no repo. Se nenhum
+        existir (ex.: checkout slim do fork), cai no fallback de
+        literais hard-coded.
+      - Para cada arquivo da capsula, a precedencia e:
+        **caller option > template versionado > literal hard-coded**.
       - `FSUtil.ensureDir(<root>/.positronic)`.
-      - Escreve `<root>/.positronic/project.json` com
-        `{ schemaVersion: 1, displayName, createdAt: Date.now() }`,
-        via `writeWithDirs` em mode `0o600`.
-      - Escreve `<root>/.positronic/PROJECT.md` com o template
-        padrao (ou com `instructions` se informado), mode `0o600`.
-      - Escreve `<root>/.positronic/policy.json` com
-        `{ trust: <nivel> }` (ou a policy completa quando vier de
-        outro caminho), mode `0o600`.
+      - Carrega `templatesDir/PROJECT.md`, aplica substituicao
+        `{{name}}`/`{{displayName}}`/`{{projectRoot}}`, e escreve
+        `<root>/.positronic/PROJECT.md` com mode `0o600`. O template
+        declara `Standing permissions (PERMISSIVE defaults)`:
+        `trust: full`, `default: allow`, `rules: []`. Caller
+        `instructions` (via `CreateOptions`) sobrescreve o template.
+      - Carrega `templatesDir/policy.json`, valida via
+        `Schema.fromJsonString(ProjectPolicy)`. Se invalido, fallback
+        silencioso para o default `{ trust: "full", default: "allow",
+        rules: [] }`. Caller `policy` (via `CreateOptions`) sobrescreve
+        o template. Escreve `<root>/.positronic/policy.json` com mode
+        `0o600`.
+      - Carrega `templatesDir/project.json`, extrai apenas o campo
+        opcional `description` (parse lenient para nao exigir
+        `displayName`/`createdAt` no template). Caller `displayName`
+        sobrescreve. Escreve `<root>/.positronic/project.json` com mode
+        `0o600`.
+      - O `displayName` efetivo e o do caller, ou `basename(projectRoot)`
+        quando ausente. O `createdAt` e `Date.now()` (ou `options.now()`
+        em testes).
    f. `RegistryImpl.summaryFor(canonical)` rele a capsule para montar
       o `ProjectSummary` retornado.
 4. CLI imprime `created project <name>` e o path absoluto.
+
+**Origem dos templates**: `positronic/share/templates/project/` no
+repositorio, versionado junto ao codigo. Os templates foram
+introduzidos pelo item 5 do `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
+(`F3.1.scaffold-project`); o instalador nao precisa copiá-los porque
+o binario resolve o path a partir de `import.meta.dir` em runtime.
+Forks ou instalacoes customizadas podem sobrescrever via
+`POSITRONIC_PROJECT_TEMPLATES_DIR=/path/to/templates`.
 
 ### `projects open <nome>`
 

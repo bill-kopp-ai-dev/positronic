@@ -88,6 +88,16 @@ $POSITRONIC_HOME/
 └── skills/
 ```
 
+Templates de projeto vivem em `positronic/share/templates/project/`
+(`PROJECT.md`, `policy.json`, `project.json`) e são consumidos pelo
+runtime em `projects create <nome>` via `projectTemplatesDir()`. Os
+defaults são **altamente permissivos** (`trust: full`, `default:
+allow`, `rules: []`) para refletir que `<positronic>` roda como
+agente autônomo no host do operador. Override via
+`POSITRONIC_PROJECT_TEMPLATES_DIR`; sem o diretório, fallback para
+literais hard-coded. Ver item 5 do
+[`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](./plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md).
+
 `$POSITRONIC_PROJECTS/Projects/<name>/` é a raiz de cada projeto registrado.
 `GRAPHIFY_MAX_CONTEXTS` limita grafos não globais e vale 16 por padrão.
 
