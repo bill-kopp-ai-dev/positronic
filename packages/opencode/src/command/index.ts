@@ -26,6 +26,7 @@ import PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST from "./template/positronic/skil
 import PROMPT_POSITRONIC_WORKSHOP from "./template/positronic/workshop.txt"
 import { SKILL_CREATOR_CONTENT } from "@positronic/skill-workshop"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
+import { SKILL_PROJECT_BOOTSTRAP_CONTENT } from "@positronic/skill-workshop"
 
 type State = {
   commands: Record<string, Info>
@@ -208,9 +209,9 @@ const layer = Layer.effect(
       }
       commands[Positronic.PROJECT_CREATE] = {
         name: Positronic.PROJECT_CREATE,
-        description: "create a new project capsule",
+        description: "create a new project capsule (and bootstrap it interactively)",
         source: "command",
-        template: PROMPT_POSITRONIC_PROJECT_CREATE,
+        template: `${PROMPT_POSITRONIC_PROJECT_CREATE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
       }
       commands[Positronic.JOURNAL] = {

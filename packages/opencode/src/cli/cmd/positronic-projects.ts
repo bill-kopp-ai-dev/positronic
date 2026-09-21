@@ -186,8 +186,30 @@ export const PositronicProjectsCreateCommand = effectCmd({
         choices: ["full", "minimal", "default"],
         default: "full",
         describe: "permission trust level for the new project",
+      })
+      .option("no-bootstrap", {
+        type: "boolean",
+        default: false,
+        describe: "skip the interactive Fase B that would otherwise be offered by the agent",
+      })
+      .option("bootstrap-only", {
+        type: "boolean",
+        default: false,
+        conflicts: "no-bootstrap",
+        describe: "skip the deterministic Fase A and only instruct the operator to hand off to the agent",
+      })
+      .check((argv) => {
+        if (argv["no-bootstrap"] && argv["bootstrap-only"]) {
+          throw new Error("--no-bootstrap and --bootstrap-only are mutually exclusive")
+        }
+        return true
       }),
   handler: Effect.fn("Cli.positronic.projects.create")(function* (args) {
+    if (args["bootstrap-only"]) {
+      UI.println("bootstrap-only mode: the agent will offer the project-bootstrap skill on the next turn.")
+      UI.println("Run `/project <name>` in the agent (or type `/project-create` interactively) to start the skill.")
+      return
+    }
     const summary = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
@@ -200,5 +222,13 @@ export const PositronicProjectsCreateCommand = effectCmd({
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created project ${summary.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  ${summary.projectRoot}`)
+    if (!args["no-bootstrap"]) {
+      UI.println("")
+      UI.println(
+        "Next: in the agent, run `/project " +
+          summary.name +
+          "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
+      )
+    }
   }),
 })

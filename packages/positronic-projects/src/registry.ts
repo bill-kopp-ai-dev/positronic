@@ -71,6 +71,14 @@ export interface Interface {
    * POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>.
    * Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente.
    *
+   * Fase A da experiencia `/project-create`: so cria a capsula. A customizacao
+   * interativa (display name, description, trust, stack, verify, MCPs do
+   * projeto, local skills) acontece na Fase B conduzida pela skill global
+   * `project-bootstrap` no mesmo turno do agente. O slash command
+   * `/project-create $ARGUMENTS` delega a Fase B automaticamente; a CLI
+   * `projects create <name>` aceita `--no-bootstrap` para pular a Fase B e
+   * `--bootstrap-only` para entrar na Fase B sem criar a capsula.
+   *
    * @capability experimental.positronic.project.create
    * @invoker operator
    * @input CreateInput { name, displayName?, instructions?, trust? }
