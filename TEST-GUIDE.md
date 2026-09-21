@@ -710,20 +710,21 @@ serializados por `Effect` (`schemaVersion: 1`, `id`, `agentID`, `name`,
 baseados em diretorio (`.lock`, expiram apos 60s sem atualizacao) para evitar
 condicoes de corrida entre `approve` concorrentes sobre o mesmo destino.
 
-**Destinos de publicacao:** escopo `global` grava em
-`$POSITRONIC_HOME/skills/<name>/SKILL.md`; escopo `project` grava em
-`<projectPath>/.positronic/skills/<name>/SKILL.md`. O nome da skill segue o
-regex `^[a-z0-9][a-z0-9-]{0,62}$` e deve coincidir com o `name` declarado no
-frontmatter YAML do `SKILL.md`. O servico
-`Service.approvedDirectories(projectPath)` retorna exatamente esses dois
-caminhos e o pipeline de discovery de skills do runtime os adiciona ao indice
-somente depois que a instancia e reiniciada.
+**Destinos de publicacao:** uma **Global Skill** grava em
+`$POSITRONIC_HOME/global-skills/<name>/SKILL.md`; uma **Local Skill** grava em
+`<projectPath>/.positronic/skills/<name>/SKILL.md`. O runtime cria
+`global-skills/` com modo `0o700` durante o bootstrap e continua lendo o
+legado `$POSITRONIC_HOME/skills/`, preferindo a raiz nova em caso de colisao.
+O nome da skill segue o regex `^[a-z0-9][a-z0-9-]{0,62}$` e deve coincidir com
+o `name` declarado no frontmatter YAML do `SKILL.md`.
 
 **Estado atual:** listagem, inspecao, aprovacao e rejeicao por operador estao
-implementadas. `/workshop` e `Ctrl+Shift+K` exibem somente metadados. Nao ha
-CLI generica para criar propostas; o Dream System e o produtor integrado que
-invoca `SkillWorkshop.Service.propose` por tras. A TUI nunca edita identidade
-do agente nem o conteudo das propostas.
+implementadas. `/skill-workshop` e `Ctrl+Shift+K` exibem os metadados, com os
+labels Global Skill e Local Skill. `/workshop` continua como alias deprecado.
+Use `/skill-workshop:request [global|local] [nome]` para carregar a meta-skill
+`skill-creator` na sessao atual e orientar o agente a criar uma proposta; o
+Dream System tambem pode propor skills. A TUI nunca edita identidade do agente
+nem o conteudo das propostas.
 
 **Como usar:** use quando uma proposta de skill estiver staged. Inspecione o
 conteudo antes de aprovar. Reinicie a instancia apos aprovar para renovar o
@@ -732,10 +733,11 @@ cache de discovery de skills.
 **Subcomandos:**
 
 ```text
-positronic workshop list [--agent <id>] [--status <status>]
-positronic workshop inspect <agent> <proposal>
-positronic workshop approve <agent> <proposal>
-positronic workshop reject <agent> <proposal> <motivo>
+positronic skill-workshop list [--agent <id>] [--status <status>] [--format table|json]
+positronic skill-workshop inspect <agent> <proposal>
+positronic skill-workshop approve <agent> <proposal>
+positronic skill-workshop reject <agent> <proposal> <motivo>
+positronic workshop list  # alias deprecado
 ```
 
 **Comportamento esperado (sequencia programatica):**
@@ -745,13 +747,15 @@ declarado em
 `packages/positronic-skill-workshop/src/service.ts`. Os handlers yargs em
 `packages/opencode/src/cli/cmd/positronic-workshop.ts` obtem o servico via
 `yield* SkillWorkshop.Service`, envolvem o efeito com `withCliError` para
-converter `WorkshopError` em `CliError` e imprimem o JSON cru em stdout; o
-subcomando raiz `workshop` exige um subcomando via `demandCommand()`. O layer
+converter `WorkshopError` em `CliError`; `list` mostra uma tabela humana por
+padrao e preserva o JSON legado com `--format json`. O subcomando raiz
+`skill-workshop` exige um subcomando via `demandCommand()`; `workshop` emite
+um aviso de deprecacao. O layer
 padrao e construido por `makeLayer(Paths.resolvePositronicPaths())`, que resolve
 `$POSITRONIC_HOME` (com fallback para `Paths.resolvePositronicPaths()`) e
 instancia `WorkshopStore` por tras de cada metodo.
 
-### `workshop list [--agent <id>] [--status <status>]`
+### `skill-workshop list [--agent <id>] [--status <status>]`
 
 **Descritivo:** lista os metadados das propostas staged, aprovadas ou rejeitadas,
 opcionalmente filtradas por agente e/ou status, sem expor o conteudo do
@@ -772,9 +776,10 @@ proposta, e nao altera estado.
       `content` nem `schemaVersion`).
    d. `filterProposals` aplica o filtro de status e ordena por
       `createdAt` decrescente e, em empate, por `id` crescente.
-4. CLI imprime o array resultante em JSON cru no stdout.
+4. CLI mostra uma tabela com o label Global Skill ou Local Skill; `--format
+   json` preserva o shape de metadados anterior.
 
-### `workshop inspect <agent> <proposal>`
+### `skill-workshop inspect <agent> <proposal>`
 
 **Descritivo:** le uma proposta staged e retorna o `Proposal` completo
 (metadados + conteudo bruto do `SKILL.md`). E usado para revisar o material
@@ -796,10 +801,10 @@ invalido. Nao altera estado.
       contrario, `WorkshopError({ reason: "invalid-input" })`.
 4. CLI imprime o `Proposal` completo (metadados + `content`) em JSON.
 
-### `workshop approve <agent> <proposal>`
+### `skill-workshop approve <agent> <proposal>`
 
 **Descritivo:** publica atomicamente o `SKILL.md` da proposta staged no destino
-final (`$POSITRONIC_HOME/skills/<name>/` ou `<projectPath>/.positronic/skills/<name>/`).
+final (`$POSITRONIC_HOME/global-skills/<name>/` ou `<projectPath>/.positronic/skills/<name>/`).
 Recusa sobrescrever um destino existente com conteudo divergente; a aprovacao
 com conteudo identico e idempotente. E o unico caminho que move uma proposta
 de `staged` para `approved` e a torna discoverable apos reinicio.
@@ -812,7 +817,7 @@ de `staged` para `approved` e a torna discoverable apos reinicio.
    b. Recarrega a proposta; se `status !== "staged"`, retorna
       `WorkshopError({ reason: "invalid-transition" })`.
    c. Resolve o destino via `destinationFor`:
-      - `scope === "global"` -> `$POSITRONIC_HOME/skills/<name>`
+      - `scope === "global"` -> `$POSITRONIC_HOME/global-skills/<name>`
       - `scope === "project"` -> `<projectPath>/.positronic/skills/<name>`;
         `projectPath` ausente gera `corrupt-staging`.
    d. Abre `withSkillLock` sobre `<destino-parent>/.<destino>.lock`.
@@ -827,7 +832,7 @@ de `staged` para `approved` e a torna discoverable apos reinicio.
       e `decisionNote?` preservando o `note` opcional.
 4. CLI imprime o `Proposal` aprovado em JSON.
 
-### `workshop reject <agent> <proposal> <motivo>`
+### `skill-workshop reject <agent> <proposal> <motivo>`
 
 **Descritivo:** descarta a publicacao de uma proposta staged, registrando o
 motivo em `decisionNote` e mantendo o `SKILL.md` original intacto para

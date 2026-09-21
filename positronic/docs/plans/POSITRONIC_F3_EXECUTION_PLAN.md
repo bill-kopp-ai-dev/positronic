@@ -75,8 +75,10 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
      │   ├── SOUL.md                 <- copiado de templates/identity/SOUL.md
      │   ├── USER.md                 <- copiado de templates/identity/USER.md
      │   └── versions/                (mkdir vazio, mode 0o700)
-     └── journals/global/             (mkdir, mode 0o700; JOURNAL.md criado
-                                       na primeira escrita pelo agent runtime)
+     ├── journals/global/             (mkdir, mode 0o700; JOURNAL.md criado
+     │                                 na primeira escrita pelo agent runtime)
+     └── global-skills/               (mkdir vazio, mode 0o700; destino das
+                                       Global Skills aprovadas)
      ```
   3. Define ownership ao `$TARGET_USER:$TARGET_GROUP` quando rodando com
      `sudo` (uid/gid vindos do passwd entry, nao de `$SUDO_UID`).
@@ -96,6 +98,7 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
      test -f "$HOME/.positronic/identity/USER.md"
      test -d "$HOME/.positronic/identity/versions"
      test -d "$HOME/.positronic/journals/global"
+     test -d "$HOME/.positronic/global-skills"
      stat -c '%a' "$HOME/.positronic" "$HOME/.positronic/identity" | grep -q 700
      stat -c '%a' "$HOME/.positronic/AGENTS.md" | grep -q 600
      # Re-executar install: nenhum dos arquivos foi sobrescrito
@@ -190,7 +193,8 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
 - [ ] Install script scaffolda `$HOME/.positronic` (AGENTS.md,
-      identity/SOUL.md, identity/USER.md, identity/versions/, journals/global)
+      identity/SOUL.md, identity/USER.md, identity/versions/, journals/global,
+      global-skills/)
       com permissoes 0o700/0o600, sem sobrescrever arquivos existentes.
       Validado em HOME temporario e re-execucao do install.
 - [ ] Smoke com HOME temporario: conferir estado geral e upstream sob

@@ -63,7 +63,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Memory Graphify                    | `@positronic/memory-graphify`    | F2.3      | Graphify JSON por contexto e fallback SQLite FTS5                                       |
 | Dream System                       | `packages/opencode/src/dream.ts` | F2.4      | consolidação em background e sinais para o Workshop                                     |
 | Memory Explorer                    | `@positronic/memory-explorer`    | F2.5      | rota TUI `/memory` (grafo, lista, timeline, vizinhos)                                   |
-| Rotas TUI consolidadas             | `packages/tui`                   | F2.7      | `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`, `/agent` |
+| Rotas TUI consolidadas             | `packages/tui`                   | F2.7      | `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/skill-workshop`, `/memory`, `/agent` |
 
 Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) para o survey completo de forks maduros.
 
@@ -151,7 +151,7 @@ opencode journal read <project>
 opencode goal status --session <session-id>
 opencode schedule list
 opencode mcp-docker registry
-opencode workshop list
+opencode skill-workshop list
 opencode dream status
 opencode token list
 

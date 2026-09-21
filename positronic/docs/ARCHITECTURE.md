@@ -36,7 +36,7 @@ Positronic HTTP      OpenCode V2 runtime
   política de autenticação do servidor: Basic quando configurado, ou bearer
   token quando há tokens ativos.
 - A TUI tem rotas `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`,
-  `/workshop`, `/memory` e `/agent`, com atalhos Ctrl+Shift+P/J/G/S/M/K/E/A.
+  `/skill-workshop`, `/memory` e `/agent`, com atalhos Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 ## Ownership
 
@@ -72,6 +72,7 @@ $POSITRONIC_HOME/
 ├── goals/<sessionID>.json
 ├── schedules/
 ├── mcp/registry.json
+├── global-skills/                  # skills globais aprovadas
 ├── memory/
 │   └── graphify/<context>/graph.json
 ├── memory.sqlite                   # somente backend SQLite

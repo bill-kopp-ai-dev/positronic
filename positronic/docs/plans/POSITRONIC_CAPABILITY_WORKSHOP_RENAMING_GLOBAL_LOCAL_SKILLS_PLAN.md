@@ -1,6 +1,6 @@
 # Plan — Capability `experimental.positronic.skill.workshop.*`: renomeação, Global Skills, Local Skills e fluxo humano de criação
 
-- **Status:** em rascunho
+- **Status:** em execução
 - **Date:** 2026-09-21
 - **Owner:** `@positronic/skill-workshop` (+ coordenação com `@positronic/projects`, `SkillPlugin`, `core`)
 - **Capability namespace:** `experimental.positronic.skill.workshop.*`
@@ -68,13 +68,12 @@ novos caminhos canônicos e uma nova meta-skill empacotada no repositório.
 
 Fora do escopo atual (gaps que este plan ataca):
 
-- [ ] Slash/CLI unificado em torno do nome "skill".
-- [ ] Diretório canônico de Global Skills (`$POSITRONIC_HOME/global-skills/`)
-      criado proativamente pelo instalador/runtime.
-- [ ] Local Skills (escopo de projeto) batizadas e
-      roteadas explicitamente.
-- [ ] Slash/CLI/rota para o humano pedir ao agente que componha uma skill.
-- [ ] Meta-skill empacotada `skill-creator` com template padronizado.
+- [x] Slash/CLI unificado em torno do nome "skill".
+- [x] Diretório canônico de Global Skills (`$POSITRONIC_HOME/global-skills/`)
+      criado proativamente pelo runtime de desenvolvimento.
+- [x] Local Skills (escopo de projeto) batizadas e roteadas explicitamente.
+- [x] Slash para o humano pedir ao agente que componha uma skill.
+- [x] Meta-skill empacotada `skill-creator` com template padronizado.
 
 ## Escopo
 
@@ -96,12 +95,17 @@ Fora do escopo atual (gaps que este plan ataca):
    `<projectPath>/.positronic/skills/<name>/SKILL.md` mas o operador passa
    a ver o termo "Local Skill" na UI/CLI. Não há mudança de caminho.
 
-4. **Novo slash/CLI/rota para "pedir uma skill ao agente":**
-   `/skill-workshop:request`, `positronic skill-workshop request …`, e rota
-   TUI `/skill-workshop/request`. Esse comando abre uma conversa dedicada
-   com a meta-skill `skill-creator` carregada; o agente usa os tools do
-   `SkillWorkshop.Service` para propor; o humano revisa em
+4. **Novo slash para "pedir uma skill ao agente":**
+   `/skill-workshop:request [global|local] [nome]` injeta a meta-skill
+   `skill-creator` na sessão corrente. O agente usa
+   `SkillWorkshop.Service.propose` para propor; o humano revisa em
    `/skill-workshop`.
+
+   A revisão de arquitetura removeu a criação de sessão pelo service e a
+   promessa de aguardar `propose` sincronicamente: `@positronic/skill-workshop`
+   não pode depender de `SessionV2` ou do Global Agent sem inverter o grafo de
+   dependências. Um comando CLI que abre TUI e uma rota com formulário também
+   pertencem à camada de sessão/TUI e ficam para um plan próprio dessa camada.
 
 5. **Empacotar a meta-skill `skill-creator`** em
    `packages/positronic-skill-workshop/assets/skill-creator/SKILL.md`,
@@ -235,48 +239,28 @@ tem como pedir "uma Local Skill nova" pelo mesmo fluxo das globais.
 **Problema:** o operador precisa saber que existe um fluxo; hoje só existe
 o caminho agente → workshop. Falta o caminho humano → agente → workshop.
 
-**Solução proposta:**
+**Solução adotada:**
 
-- Novo subcomando CLI `positronic skill-workshop request [global|local]
-  [nome-sugerido]`:
-  - Abre uma sessão dedicada do TUI/prompt com a meta-skill
-    `skill-creator` pré-carregada.
-  - A sessão é roteada para o agente Global Agent (não para o sub-agente
-    do projeto) — o agente escreve um esboço de skill, valida o
-    frontmatter localmente e chama `SkillWorkshop.Service.propose(…)`
-    passando `scope` correto.
-  - O resultado aparece imediatamente em `/skill-workshop` para o
-    humano revisar.
-- Slash command correspondente `/skill-workshop:request [global|local]
-  [nome-sugerido]` e entrada no popup de slash.
-- Rota TUI `/skill-workshop/request` (sub-rota) com formulário simples:
-  título curto, escopo (Global Skill / Local Skill), projeto (se Local),
-  descrição em linguagem natural. Ao confirmar, dispara o mesmo fluxo.
-- A meta-skill `skill-creator` é empacotada como asset read-only do
-  package (próximo item). Ela é **sempre read-only** no runtime: o
-  humano não pode aprovar um proposta que tenha sido gerada por uma
-  skill cujo caminho de origem é `packages/.../skill-creator/SKILL.md` —
-  o que importa é a auditoria, não a procedência. Na verdade, o que
-  vamos reforçar é que **toda** skill precisa de aprovação humana; a
-  meta-skill só padroniza a forma.
+- O slash `/skill-workshop:request [global|local] [nome-sugerido]` é a
+  entrada humana. Ele acrescenta a meta-skill `skill-creator` ao prompt da
+  sessão atual, então o operador pode esclarecer o pedido antes de o agente
+  chamar `SkillWorkshop.Service.propose(…)`.
+- O service não cria nem executa `SessionV2`: a dependência deve fluir do
+  runtime para o workshop, nunca no sentido oposto. Tampouco tenta aguardar
+  uma proposta que é produzida assincronamente pelo agente.
+- Um CLI que abre uma sessão e um formulário TUI exigem um contrato explícito
+  de criação de sessão e ficam fora deste plan; não são simulados por um
+  subcomando que apenas imprimiria instruções.
+- A meta-skill é asset read-only. Toda skill continua exigindo inspeção e
+  aprovação humana, independentemente da sua procedência.
 
 **Tarefas:**
 
-- [ ] Implementar `SkillWorkshop.Service.request(input)` que:
-    - aceita `{ scope, global, projectPath?, name?, description }`,
-    - carrega o conteúdo da meta-skill `skill-creator`,
-    - invoca o agente Global Agent em uma sessão dedicada
-      (`SessionV2` com `metadata.skill_workshop_request: true`),
-    - aguarda a chamada `propose(…)` correspondente,
-    - retorna o `Proposal` recém-criado.
-- [ ] Expor via CLI `positronic skill-workshop request …` e slash
-  `/skill-workshop:request`.
-- [ ] Implementar a rota TUI `/skill-workshop/request` com formulário
-  mínimo e botão "Disparar".
-- [ ] Atualizar a ADR 0013 com a nova capability
-  `experimental.positronic.skill.workshop.request` (`operator-only`,
-  `invoker: human-via-tui`).
-- [ ] Atualizar `docs/capabilities/workshop.md` (regenerável).
+- [x] Expor `/skill-workshop:request` no popup de slash e carregar a
+  meta-skill na sessão atual.
+- [x] Atualizar a ADR 0013 com o invariante de aprovação humana.
+- [x] Atualizar a documentação de capability sem criar uma falsa capability
+  de serviço `request`.
 
 **ADR tocada:** [0013](../decisions/0013-skill-workshop.md) — adicionar
 §"Human-initiated creation" descrevendo o novo método e o invariante
@@ -299,10 +283,10 @@ ou escrever um do zero.
   `SkillWorkshop.Service.propose` → humano aprova em
   `/skill-workshop`).
 - Carregar esse arquivo via
-  `Bun.file(import.meta.dir + "/assets/skill-creator/SKILL.md")` no
-  `Service.request` (item 4). O arquivo é read-only no build (chmod via
-  bun bundler não é necessário; basta não oferecer um sub-comando que
-  escreva nele).
+  `Bun.file(import.meta.dir + "/../assets/skill-creator/SKILL.md")` em
+  `meta-skill.ts`; o command service o injeta somente quando
+  `/skill-workshop:request` é invocado. O arquivo é read-only no build
+  (chmod via bun bundler não é necessário).
 - Estrutura do corpo, alinhada ao `nanobot/skills/skill-creator/SKILL.md`
   mas reduzida ao que o nosso agente Global Agent precisa:
   1. Quando ativar esta meta-skill (gatilhos).
@@ -321,14 +305,13 @@ ou escrever um do zero.
 
 **Tarefas:**
 
-- [ ] Escrever `assets/skill-creator/SKILL.md` (~400 linhas, com seções
-      bem demarcadas).
-- [ ] Exportar `SKILL_CREATOR_CONTENT` em
+- [x] Escrever `assets/skill-creator/SKILL.md` com seções de escopo,
+      frontmatter, naming e aprovação.
+- [x] Exportar `SKILL_CREATOR_CONTENT` em
       `packages/positronic-skill-workshop/src/meta-skill.ts` e testá-lo.
-- [ ] Documentar em ADR 0013 §"Skill format" apontando para o asset.
-- [ ] Smoke: `/skill-workshop:request global minha-skill` carrega a
-      meta-skill na sessão, propõe, e a proposta aparece em
-      `/skill-workshop`.
+- [x] Documentar em ADR 0013 §"Skill format" apontando para o asset.
+- [ ] Smoke manual: `/skill-workshop:request global minha-skill` carrega a
+      meta-skill, propõe, e a proposta aparece em `/skill-workshop`.
 
 **ADR tocada:** [0013](../decisions/0013-skill-workshop.md) — adicionar
 §"Skill format" e §"Meta-skill" descrevendo a meta-skill empacotada.
@@ -341,7 +324,7 @@ ou escrever um do zero.
 | CLI raiz | `positronic workshop …` | `positronic skill-workshop …` (+ alias deprecado) |
 | TUI route | `/workshop` | `/skill-workshop` |
 | Slash novo | — | `/skill-workshop:request [global\|local] [nome]` |
-| CLI novo | — | `positronic skill-workshop request …` |
+| CLI novo | — | (deferido: precisa de contrato de criação de sessão) |
 | Diretório global | `$POSITRONIC_HOME/skills/` | `$POSITRONIC_HOME/global-skills/` |
 | Diretório local | `<projectPath>/.positronic/skills/` | (mantido, agora chamado "Local Skills") |
 | Termo UI para global | "skill global" | "Global Skill" |
@@ -396,23 +379,23 @@ Cenário manual end-to-end:
 
 ## Definition of Done
 
-- [ ] Item 1 implementado: `/skill-workshop`, `positronic skill-workshop`,
+- [x] Item 1 implementado: `/skill-workshop`, `positronic skill-workshop`,
       rota TUI e aliases deprecados funcionando.
-- [ ] Item 2 implementado: `$POSITRONIC_HOME/global-skills/` canônico,
+- [x] Item 2 implementado: `$POSITRONIC_HOME/global-skills/` canônico,
       bootstrap idempotente, fallback de leitura do caminho antigo
       registrado.
-- [ ] Item 3 implementado: label "Global Skill" / "Local Skill" em CLI,
+- [x] Item 3 implementado: label "Global Skill" / "Local Skill" em CLI,
       TUI e capability document.
-- [ ] Item 4 implementado: `request` exposto em CLI/slash/TUI, com
-      invocação do agente Global Agent e criação da `Proposal`.
-- [ ] Item 5 implementado: meta-skill `skill-creator` empacotada e
+- [x] Item 4 revisado: request exposto como slash na sessão atual; abertura
+      de sessão por CLI/TUI fica em plan próprio da camada de runtime.
+- [x] Item 5 implementado: meta-skill `skill-creator` empacotada e
       testada.
-- [ ] ADR 0013 atualizada com as novas seções.
-- [ ] `bun run docs:capabilities:check` passa sem drift.
-- [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
+- [x] ADR 0013 atualizada com as novas seções.
+- [x] `bun run docs:capabilities:check` passa sem drift.
+- [x] Typecheck focado dos packages alterados passa.
 - [ ] Smoke manual do cenário end-to-end concluído e registrado como
       comentário neste plan (com data e commit hash).
-- [ ] `TEST-GUIDE.md` atualizado para usar `skill-workshop` e refletir
+- [x] `TEST-GUIDE.md` atualizado para usar `skill-workshop` e refletir
       o novo caminho `global-skills/`.
 
 ## Rollback / plano B
@@ -434,4 +417,7 @@ Cenário manual end-to-end:
 
 ## Status atual e histórico
 
-- **2026-09-21** — Plan criado. Itens 1--5 em `em rascunho`.
+- **2026-09-21** — Plan criado.
+- **2026-09-21** — Itens 1, 2, 3 e 5 concluídos. O item 4 foi reduzido ao
+  slash command na sessão atual para preservar o grafo de dependências; a
+  abertura de sessão por CLI/TUI foi separada para planejamento futuro.

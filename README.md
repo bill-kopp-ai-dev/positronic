@@ -58,13 +58,13 @@ bun packages/opencode/src/index.ts journal append <project> -b "ship it"
 bun packages/opencode/src/index.ts goal status --session <session-id>
 bun packages/opencode/src/index.ts schedule list
 bun packages/opencode/src/index.ts mcp-docker registry
-bun packages/opencode/src/index.ts workshop list
+bun packages/opencode/src/index.ts skill-workshop list
 bun packages/opencode/src/index.ts dream status
 bun packages/opencode/src/index.ts token list
 ```
 
 Sem subcomando, o lançador `positronic` abre a TUI. As rotas Positronic são
-`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`
+`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/skill-workshop`, `/memory`
 e `/agent`.
 
 Projetos novos sao criados em `$HOME/Projects/<nome>` por padrao, tanto no

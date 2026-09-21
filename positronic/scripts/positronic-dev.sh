@@ -24,7 +24,7 @@ export EXPERIMENTAL_POSITRONIC=true
 export OPENCODE_CONFIG="$repo/positronic/opencode.example.jsonc"
 
 umask 077
-mkdir -p "$POSITRONIC_HOME/identity" "$POSITRONIC_HOME/journals/global" \
+mkdir -p "$POSITRONIC_HOME/identity" "$POSITRONIC_HOME/journals/global" "$POSITRONIC_HOME/global-skills" \
   "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR"
 
 # Sem argumentos, nao abrir o checkout do runtime como projeto de trabalho.

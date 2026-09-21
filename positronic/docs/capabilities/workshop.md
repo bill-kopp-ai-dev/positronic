@@ -21,7 +21,7 @@ const proposal = yield* workshop.propose({ agentID: "agent-1", name: "release-no
 
 ## `experimental.positronic.skill.workshop.list`
 
-Lists staged, approved, and rejected proposal metadata. Use `inspect` to read skill content.
+Lists staged, approved, and rejected proposal metadata with a derived Global Skill or Local Skill label. Use `inspect` to read skill content.
 
 - **Quem invoca:** `operator-only`
 - **Schema de input:** `ListInput { agentID?, status? }`
