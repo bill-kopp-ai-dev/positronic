@@ -77,15 +77,21 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
      │   └── versions/                (mkdir vazio, mode 0o700)
      ├── journals/global/             (mkdir, mode 0o700; JOURNAL.md criado
      │                                 na primeira escrita pelo agent runtime)
-     └── global-skills/               (mkdir vazio, mode 0o700; destino das
-                                       Global Skills aprovadas)
+     └── global-skills/
+         └── skill-creator/
+             └── SKILL.md             <- copiado de templates/global-skills/
+                                         skill-creator/SKILL.md se ausente;
+                                         workflow para criar Global/Local Skills
      ```
   3. Define ownership ao `$TARGET_USER:$TARGET_GROUP` quando rodando com
      `sudo` (uid/gid vindos do passwd entry, nao de `$SUDO_UID`).
-  4. Copia os templates do repo de distribuicao
-     (`share/positronic/templates/identity/*.md`) na ordem
-     `AGENTS.md`, `SOUL.md`, `USER.md`. Falha de copia nao deve abortar o
-     install: registrar warning e seguir com arvore vazia para o operador
+  4. Copia os templates do repo de distribuicao na ordem `AGENTS.md`,
+     `SOUL.md`, `USER.md`, `global-skills/skill-creator/SKILL.md`: os tres
+     primeiros vem de `share/positronic/templates/identity/*.md` e a
+     workflow skill vem de
+     `share/positronic/templates/global-skills/skill-creator/SKILL.md`.
+     Cada copia acontece somente se o destino ainda nao existe. Falha de copia
+     nao deve abortar o install: registrar warning e seguir para o operador
      popular manualmente.
   5. Re-executa o install: nenhum dos arquivos acima deve ser sobrescrito
      (atributo `--preserve=timestamps,mode`; documentado no `doctor`).
@@ -96,6 +102,7 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
      test -f "$HOME/.positronic/AGENTS.md"
      test -f "$HOME/.positronic/identity/SOUL.md"
      test -f "$HOME/.positronic/identity/USER.md"
+     test -f "$HOME/.positronic/global-skills/skill-creator/SKILL.md"
      test -d "$HOME/.positronic/identity/versions"
      test -d "$HOME/.positronic/journals/global"
      test -d "$HOME/.positronic/global-skills"
@@ -194,7 +201,7 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
 - [ ] Install script scaffolda `$HOME/.positronic` (AGENTS.md,
       identity/SOUL.md, identity/USER.md, identity/versions/, journals/global,
-      global-skills/)
+      global-skills/ e `global-skills/skill-creator/SKILL.md`)
       com permissoes 0o700/0o600, sem sobrescrever arquivos existentes.
       Validado em HOME temporario e re-execucao do install.
 - [ ] Smoke com HOME temporario: conferir estado geral e upstream sob
