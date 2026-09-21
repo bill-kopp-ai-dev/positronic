@@ -164,7 +164,7 @@ operator did not explicitly change in this session.
   the operator confirms; it does not decide for them.
 - **Stop** after the last answered question and surface a short
   summary of what was written and where. Suggest the operator
-  continue with `/projects <name>` to switch into the project, then
+  continue with `/project-open <name>` to switch into the project, then
   `/journal` or `/goal create` as appropriate.
 
 ## Verification before exiting

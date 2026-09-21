@@ -100,5 +100,5 @@ invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
 flow.
 
 After Phase B completes, suggest the operator run
-`/projects <name>` to switch into the project, or
+`/project-open <name>` to switch into the project, or
 `/journal <name>` to read the freshly-initialised journal index.

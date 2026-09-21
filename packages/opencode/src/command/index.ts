@@ -11,6 +11,8 @@ import PROMPT_INITIALIZE from "./template/initialize.txt"
 import PROMPT_REVIEW from "./template/review.txt"
 import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
 import PROMPT_POSITRONIC_PROJECTS_NAVIGATOR from "./template/positronic/projects-navigator.txt"
+import PROMPT_POSITRONIC_PROJECTS_LIST from "./template/positronic/projects-list.txt"
+import PROMPT_POSITRONIC_PROJECT_OPEN from "./template/positronic/project-open.txt"
 import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
 import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
 import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/projects-clone.txt"
@@ -68,6 +70,8 @@ export const Default = {
 export const Positronic = {
   PROJECTS: "projects",
   PROJECTS_NAVIGATOR: "projects-navigator",
+  PROJECTS_LIST: "projects-list",
+  PROJECT_OPEN: "project-open",
   PROJECT_CLOSE: "project-close",
   PROJECT_CREATE: "project-create",
   PROJECT_CLONE: "projects-clone",
@@ -189,17 +193,31 @@ const layer = Layer.effect(
 
       commands[Positronic.PROJECTS] = {
         name: Positronic.PROJECTS,
-        description: "switch the active project",
+        description: "switch the active project (alias for /project-open)",
         source: "command",
         template: PROMPT_POSITRONIC_PROJECTS,
         hints: hints(PROMPT_POSITRONIC_PROJECTS),
       }
       commands[Positronic.PROJECTS_NAVIGATOR] = {
         name: Positronic.PROJECTS_NAVIGATOR,
-        description: "list projects (and discover what is available)",
+        description: "list projects (alias for /projects-list)",
         source: "command",
         template: PROMPT_POSITRONIC_PROJECTS_NAVIGATOR,
         hints: hints(PROMPT_POSITRONIC_PROJECTS_NAVIGATOR),
+      }
+      commands[Positronic.PROJECTS_LIST] = {
+        name: Positronic.PROJECTS_LIST,
+        description: "list projects (and discover what is available)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECTS_LIST,
+        hints: hints(PROMPT_POSITRONIC_PROJECTS_LIST),
+      }
+      commands[Positronic.PROJECT_OPEN] = {
+        name: Positronic.PROJECT_OPEN,
+        description: "open a project as the active one (name, key, or absolute path)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_OPEN,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_OPEN),
       }
       commands[Positronic.PROJECT_CLOSE] = {
         name: Positronic.PROJECT_CLOSE,

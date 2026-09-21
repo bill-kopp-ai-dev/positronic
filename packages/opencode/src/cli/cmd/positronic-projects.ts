@@ -329,7 +329,7 @@ export const PositronicProjectsCreateCommand = effectCmd({
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
-        "Next: in the agent, run `/projects " +
+        "Next: in the agent, run `/project-open " +
           summary.name +
           "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
       )
@@ -505,7 +505,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
-          "Next: in the agent, run `/projects " +
+          "Next: in the agent, run `/project-open " +
           result.summary.name +
           "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
       )
