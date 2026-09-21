@@ -124,10 +124,13 @@ export interface Interface {
    * B (interactive) is driven by the `project-bootstrap` skill.
    *
    * Fail-closed by design: a non-zero `git clone` exit, an invalid
-   * URL, or a pre-existing target directory yields `RegistryError`
-   * / `CloneError` and **never** leaves a half-cloned directory
-   * under `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo`
-   * removes the partial directory on failure. The capsule step
+   * URL, or a pre-existing non-empty target directory yields
+   * `RegistryError` / `CloneError` and **never** leaves a
+   * half-cloned directory under
+   * `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo` removes
+   * the partial directory on failure. `overwriteEmpty: true`
+   * explicitly permits an existing empty target and gives it the
+   * same cleanup contract. The capsule step
    * (after a successful clone) does **not** undo the clone on
    * failure: the operator is left with the cloned tree + a
    * partially-scaffolded capsule so they can inspect the cause
@@ -135,16 +138,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.project.clone
    * @invoker operator
-   * @input CloneInput {
-   *   url,
-   *   name?,                  // override URL-derived slug
-   *   displayName?,
-   *   instructions?,
-   *   trust?,
-   *   git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? },
-   *   analyze?,               // default: true
-   *   skipBootstrap?,         // mirrors --skip-bootstrap
-   * }
+   * @input CloneInput { url, name?, displayName?, instructions?, trust?, git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? }, analyze?, skipBootstrap?, overwriteEmpty? }
    * @output ProjectSummary (inclui `git: boolean`; the cloned repo always has `.git/`)
    * @example const project = yield* registry.clone({ url: "https://github.com/anomalyco/opencode" })
    * @adr 0007
@@ -317,8 +311,21 @@ export class RegistryImpl implements Interface {
       // project-name shape. We surface that error verbatim because
       // `clone` is fail-closed — no directory is created until we
       // know we have a usable slug and a usable URL.
+      const validatedInput: Clone.CloneInput = yield* Effect.try({
+        try: () => {
+          const decoded = Schema.decodeUnknownOption(Clone.CloneInput)(input)
+          if (decoded._tag === "None") {
+            throw new Clone.CloneError({ reason: "invalid-url", message: "invalid clone input" })
+          }
+          return decoded.value
+        },
+        catch: (cause) =>
+          cause instanceof Clone.CloneError
+            ? cause
+            : new Clone.CloneError({ reason: "invalid-url", message: String(cause) }),
+      })
       const derivedName: string = yield* Effect.try({
-        try: () => Clone.deriveProjectNameFromUrl(input.url),
+        try: () => Clone.deriveProjectNameFromUrl(validatedInput.url),
         catch: (cause) =>
           cause instanceof Clone.CloneError
             ? cause
@@ -326,7 +333,7 @@ export class RegistryImpl implements Interface {
       })
 
       const projectsRoot = Paths.projectsRoot(self.paths)
-      const name = input.name ?? derivedName
+      const name = validatedInput.name ?? derivedName
       const canonical = resolve(projectsRoot, name)
       if (!Paths.isDirectChild(projectsRoot, canonical)) {
         return yield* new RegistryError({
@@ -338,7 +345,7 @@ export class RegistryImpl implements Interface {
 
       const fs = yield* FSUtil.Service
       const exists = yield* fs.existsSafe(canonical)
-      if (exists) {
+      if (exists && !validatedInput.overwriteEmpty) {
         // Fail-closed: never touch a directory that pre-existed.
         return yield* new RegistryError({
           reason: "already-exists",
@@ -346,16 +353,27 @@ export class RegistryImpl implements Interface {
           message: `project already exists: ${canonical} (pick a different --name or remove it first)`,
         })
       }
+      if (exists) {
+        yield* self.assertProjectDirectory(canonical)
+        const entries = yield* fs.readDirectoryEntries(canonical)
+        if (entries.length > 0) {
+          return yield* new RegistryError({
+            reason: "already-exists",
+            path: canonical,
+            message: `project already exists: ${canonical} is not empty`,
+          })
+        }
+      }
 
       // 1) git clone (creates <canonical>/.git/ + working tree).
       // `cloneRepo` removes the partial directory on failure and
       // yields a `CloneError` that we surface verbatim.
       yield* Clone.cloneRepo({
-        url: input.url,
+        url: validatedInput.url.trim(),
         target: canonical,
-        ...(input.git?.recurseSubmodules === true ? { recurseSubmodules: true } : {}),
-        ...(typeof input.git?.branch === "string" && input.git.branch.length > 0
-          ? { branch: input.git.branch }
+        ...(validatedInput.git?.recurseSubmodules === true ? { recurseSubmodules: true } : {}),
+        ...(typeof validatedInput.git?.branch === "string" && validatedInput.git.branch.length > 0
+          ? { branch: validatedInput.git.branch }
           : {}),
       })
 
@@ -369,9 +387,9 @@ export class RegistryImpl implements Interface {
       yield* Capsule.createCapsule({
         projectRoot: canonical,
         options: {
-          ...(input.displayName !== undefined ? { displayName: input.displayName } : {}),
-          ...(input.instructions !== undefined ? { instructions: input.instructions } : {}),
-          ...(input.trust !== undefined ? { policy: { trust: input.trust } } : {}),
+          ...(validatedInput.displayName !== undefined ? { displayName: validatedInput.displayName } : {}),
+          ...(validatedInput.instructions !== undefined ? { instructions: validatedInput.instructions } : {}),
+          ...(validatedInput.trust !== undefined ? { policy: { trust: validatedInput.trust } } : {}),
         },
       }).pipe(Effect.mapError((cause) => ioError(canonical, cause)))
 
@@ -382,13 +400,13 @@ export class RegistryImpl implements Interface {
       //   upstream lacks one) and — if `--git-commit` was passed —
       //   add the optional `chore(positronic): bootstrap project
       //   <name>` commit on top of upstream HEAD.
-      if (input.git?.enabled !== false) {
+      if (validatedInput.git?.enabled !== false) {
         yield* Git.writeGitignore({ projectRoot: canonical })
-        if (input.git?.commitInitial === true) {
+        if (validatedInput.git?.commitInitial === true) {
           yield* Git.commitBootstrap({
             projectRoot: canonical,
-            authorName: input.git.authorName ?? Git.DEFAULT_AUTHOR_NAME,
-            authorEmail: input.git.authorEmail ?? Git.DEFAULT_AUTHOR_EMAIL,
+            authorName: validatedInput.git.authorName ?? Git.DEFAULT_AUTHOR_NAME,
+            authorEmail: validatedInput.git.authorEmail ?? Git.DEFAULT_AUTHOR_EMAIL,
           }).pipe(Effect.ignore)
         }
       }

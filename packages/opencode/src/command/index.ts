@@ -189,9 +189,9 @@ const layer = Layer.effect(
 
       commands[Positronic.PROJECTS] = {
         name: Positronic.PROJECTS,
-        description: "list projects under $POSITRONIC_PROJECTS/Projects/",
+        description: "list projects, or clone with `/projects clone <url>`",
         source: "command",
-        template: PROMPT_POSITRONIC_PROJECTS,
+        template: `${PROMPT_POSITRONIC_PROJECTS}\n\n${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECTS),
       }
       commands[Positronic.PROJECT] = {
@@ -219,7 +219,7 @@ const layer = Layer.effect(
         name: Positronic.PROJECT_CLONE,
         description: "clone a remote git repository into a Positronic project capsule (and bootstrap it interactively)",
         source: "command",
-        template: `${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
+        template: `/project-clone $ARGUMENTS\n\n${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CLONE),
       }
       commands[Positronic.JOURNAL] = {

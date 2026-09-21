@@ -5,7 +5,7 @@ import { join } from "node:path"
 
 export const CloneInput = Schema.Struct({
   url: Schema.String.check(Schema.isMinLength(1)),
-  name: Schema.optional(Schema.String.check(Schema.isMinLength(1))),
+  name: Schema.optional(Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9-]{0,62}$/))),
   displayName: Schema.optional(Schema.String),
   instructions: Schema.optional(Schema.String),
   trust: Schema.optional(Schema.Literals(["full", "minimal", "default"])),
@@ -21,6 +21,7 @@ export const CloneInput = Schema.Struct({
   ),
   analyze: Schema.optional(Schema.Boolean),
   skipBootstrap: Schema.optional(Schema.Boolean),
+  overwriteEmpty: Schema.optional(Schema.Boolean),
 })
 export interface CloneInput extends Schema.Schema.Type<typeof CloneInput> {}
 
@@ -116,7 +117,7 @@ function runGit(args: readonly string[], cwd?: string): SpawnResult {
       encoding: "utf8",
     })
     return {
-      exitCode: proc.status ?? 0,
+      exitCode: proc.status ?? (proc.signal ? 1 : 0),
       stdout: proc.stdout ?? "",
       stderr: proc.stderr ?? "",
       ...(proc.error ? { error: proc.error } : {}),
@@ -184,6 +185,7 @@ export const cloneRepo = Effect.fn("Projects.cloneRepo")(function* (input: {
   target: string
   recurseSubmodules?: boolean
   branch?: string
+  removeTargetOnFailure?: boolean
 }) {
   const fs = yield* FSUtil.Service
   const args: string[] = ["clone"]
@@ -197,7 +199,9 @@ export const cloneRepo = Effect.fn("Projects.cloneRepo")(function* (input: {
   if (result.error || result.exitCode !== 0) {
     // Best-effort cleanup: remove the partial directory so the
     // caller does not have to deal with a half-cloned tree.
-    yield* fs.remove(input.target, { recursive: true, force: true }).pipe(Effect.ignore)
+    if (input.removeTargetOnFailure !== false) {
+      yield* fs.remove(input.target, { recursive: true, force: true }).pipe(Effect.ignore)
+    }
     if (isGitMissing(result)) {
       return yield* new CloneError({
         reason: "git-missing",
@@ -220,6 +224,9 @@ export const cloneRepo = Effect.fn("Projects.cloneRepo")(function* (input: {
     // us a string we can compare.
     const head = runGit(["-C", input.target, "branch", "--show-current"])
     if (head.error || head.exitCode !== 0 || head.stdout.trim() !== input.branch) {
+      if (input.removeTargetOnFailure !== false) {
+        yield* fs.remove(input.target, { recursive: true, force: true }).pipe(Effect.ignore)
+      }
       return yield* new CloneError({
         reason: "checkout-failed",
         path: input.target,
@@ -318,13 +325,14 @@ export const analyzeClonedRepo = Effect.fn("Projects.analyzeClonedRepo")(functio
   const headCommit = runGit(["-C", input.projectRoot, "rev-parse", "HEAD"]).stdout.trim() || "(unknown)"
   const remoteUrl =
     runGit(["-C", input.projectRoot, "remote", "get-url", "origin"]).stdout.trim() || "(no origin)"
-  // `git branch --show-current` works whether or not the worktree is
-  // in detached HEAD state (it returns the empty string in the
-  // detached case). `symbolic-ref --short HEAD` would error out on
-  // detached, breaking the analysis for repos that point at a tag
-  // rather than a branch (common when the operator cloned with
-  // `--branch <tag>` or after an explicit `git checkout <tag>`).
+  // Read origin/HEAD rather than the checked-out branch: when the
+  // operator cloned `--branch release`, `defaultBranch` must still
+  // report the remote default (usually main), not release. Unlike
+  // `symbolic-ref --short HEAD`, this also works for detached HEAD.
+  const remoteHead = runGit(["-C", input.projectRoot, "symbolic-ref", "--quiet", "--short", "refs/remotes/origin/HEAD"])
+    .stdout.trim()
   const defaultBranch =
+    remoteHead.replace(/^origin\//, "") ||
     runGit(["-C", input.projectRoot, "branch", "--show-current"]).stdout.trim() ||
     runGit(["-C", input.projectRoot, "config", "--get", "init.defaultBranch"]).stdout.trim() ||
     "main"

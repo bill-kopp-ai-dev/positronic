@@ -98,7 +98,7 @@ export const PositronicProjectsListCommand = effectCmd({
         console.log(`  ${item.projectRoot}: ${item.issue}`)
       }
     }
-  }),
+      }),
 })
 
 export const PositronicProjectsInfoCommand = effectCmd({
@@ -392,6 +392,16 @@ export const PositronicProjectsCloneCommand = effectCmd({
         default: false,
         describe: "skip the post-clone introspection (CloneAnalysis) — useful for tests",
       })
+      .option("overwrite-empty", {
+        type: "boolean",
+        default: false,
+        describe: "allow cloning into an existing empty directory (the directory is removed if cloning fails)",
+      })
+      .option("bootstrap-only", {
+        type: "boolean",
+        default: false,
+        describe: "not supported for clone; use /projects clone without a URL for the interactive flow",
+      })
       .check((argv) => {
         // Same yargs caveat as `projects create`:
         //   1. `--no-X` is the negation of `--X` — use `--skip-X`.
@@ -412,6 +422,11 @@ export const PositronicProjectsCloneCommand = effectCmd({
             "missing <url>: pass a git-cloneable URL (HTTPS, SSH, git://, ssh://). For the interactive no-URL flow, run `/projects clone` in the agent instead.",
           )
         }
+        if (argv["bootstrap-only"]) {
+          throw new Error(
+            "--bootstrap-only is not supported by projects clone; the slash command handles the no-URL case interactively",
+          )
+        }
         if (typeof argv.name === "string" && !/^[a-z0-9][a-z0-9-]{0,62}$/.test(argv.name)) {
           throw new Error("--name must match ^[a-z0-9][a-z0-9-]{0,62}$")
         }
@@ -430,10 +445,10 @@ export const PositronicProjectsCloneCommand = effectCmd({
         return true
       }),
   handler: Effect.fn("Cli.positronic.projects.clone")(function* (args) {
-    const summary = yield* withCliError(
+    const result = yield* withCliError(
       Effect.gen(function* () {
         const svc = yield* Projects.Service
-        return yield* svc.clone({
+        const summary = yield* svc.clone({
           url: args.url,
           ...(typeof args.name === "string" && args.name.length > 0 ? { name: args.name } : {}),
           ...(args["display-name"] !== undefined ? { displayName: args["display-name"] } : {}),
@@ -452,17 +467,31 @@ export const PositronicProjectsCloneCommand = effectCmd({
           },
           analyze: !args["skip-analyze"],
           skipBootstrap: args["skip-bootstrap"],
+          overwriteEmpty: args["overwrite-empty"],
         })
+        if (args["skip-analyze"]) return { summary }
+        const analysis = yield* svc.analyzeClone({ projectRoot: summary.projectRoot })
+        return { summary, analysis }
       }),
     )
-    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `cloned project ${summary.name}` + UI.Style.TEXT_NORMAL)
-    console.log(`  ${summary.projectRoot}`)
-    console.log(`  git: ${summary.git ? "initialized" : "not initialized"}`)
+    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `cloned project ${result.summary.name}` + UI.Style.TEXT_NORMAL)
+    console.log(`  ${result.summary.projectRoot}`)
+    console.log(`  git: ${result.summary.git ? "initialized" : "not initialized"}`)
+    if (result.analysis) {
+      console.log(`  default branch: ${result.analysis.defaultBranch}`)
+      console.log(`  head: ${result.analysis.headCommit.slice(0, 12)}`)
+      if (result.analysis.inferredStack.length > 0) {
+        console.log(`  inferred stack: ${result.analysis.inferredStack.join(", ")}`)
+      }
+      if (result.analysis.inferredVerify.length > 0) {
+        console.log(`  inferred verify: ${result.analysis.inferredVerify.join(", ")}`)
+      }
+    }
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
-        "Next: in the agent, run `/project " +
-          summary.name +
+          "Next: in the agent, run `/project " +
+          result.summary.name +
           "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
       )
     }

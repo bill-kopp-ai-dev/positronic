@@ -135,6 +135,29 @@ describe("clone integration", () => {
     }
   })
 
+  test("clone() accepts an existing empty target only with overwriteEmpty", async () => {
+    const { root, paths, projectsRoot } = await setup()
+    const remoteRoot = await setupFakeRemote("empty-target")
+    const target = join(projectsRoot, "empty-target")
+    try {
+      await mkdir(target)
+      const registry = new RegistryImpl(paths)
+      const rejected = await run(
+        registry.clone({ url: `file://${remoteRoot}`, skipBootstrap: true }).pipe(Effect.flip),
+      )
+      expect((rejected as { reason?: string }).reason).toBe("already-exists")
+
+      const summary = await run(
+        registry.clone({ url: `file://${remoteRoot}`, overwriteEmpty: true, skipBootstrap: true }),
+      )
+      expect(summary.projectRoot).toBe(target)
+      expect(await readFile(join(target, "README.md"), "utf8")).toContain("empty-target")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(remoteRoot, { recursive: true, force: true })
+    }
+  })
+
   test("clone() with invalid URL yields CloneError(invalid-url)", async () => {
     const { root, paths } = await setup()
     try {
@@ -145,6 +168,24 @@ describe("clone integration", () => {
       expect((failure as { reason?: string }).reason).toBe("invalid-url")
     } finally {
       await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("clone() validates its runtime input and trims a valid URL", async () => {
+    const { root, paths } = await setup()
+    const remoteRoot = await setupFakeRemote("trimmed-url")
+    try {
+      const registry = new RegistryImpl(paths)
+      const invalid = await run(
+        registry.clone({ url: `file://${remoteRoot}`, name: "Invalid_Name", skipBootstrap: true } as never).pipe(Effect.flip),
+      )
+      expect((invalid as { reason?: string }).reason).toBe("invalid-url")
+
+      const summary = await run(registry.clone({ url: ` file://${remoteRoot} `, skipBootstrap: true }))
+      expect(summary.name).toBe("trimmed-url")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(remoteRoot, { recursive: true, force: true })
     }
   })
 
@@ -225,6 +266,35 @@ describe("clone integration", () => {
       const current = spawnSync("git", ["-C", target, "branch", "--show-current"], { encoding: "utf8" })
       expect(current.status).toBe(0)
       expect(current.stdout.trim()).toBe("experimental")
+      const analysis = await run(registry.analyzeClone({ projectRoot: target }))
+      // `--single-branch` does not create refs/remotes/origin/HEAD,
+      // so the analyzer falls back to the checked-out branch when
+      // the remote default is not locally available.
+      expect(analysis.defaultBranch).toBe("experimental")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+      await rm(remoteRoot, { recursive: true, force: true })
+    }
+  })
+
+  test("clone() removes a clone that resolves to a tag instead of the requested branch", async () => {
+    const { root, paths } = await setup()
+    const remoteRoot = await setupFakeRemote("tag-fixture")
+    const target = join(root, "projects-parent", "Projects", "tag-target")
+    try {
+      spawnSync("git", ["-C", remoteRoot, "tag", "v1.0.0"], { stdio: "ignore" }).status
+      const registry = new RegistryImpl(paths)
+      const failure = await run(
+        registry.clone({
+          url: `file://${remoteRoot}`,
+          git: { branch: "v1.0.0" },
+          name: "tag-target",
+          skipBootstrap: true,
+        }).pipe(Effect.flip),
+      )
+      expect((failure as { reason?: string }).reason).toBe("checkout-failed")
+      const { stat } = await import("node:fs/promises")
+      expect(await stat(target).then(() => true).catch(() => false)).toBe(false)
     } finally {
       await rm(root, { recursive: true, force: true })
       await rm(remoteRoot, { recursive: true, force: true })

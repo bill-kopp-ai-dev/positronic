@@ -1,9 +1,12 @@
-/projects
+/projects $ARGUMENTS
 
-The operator invoked the /projects slash command. List every project currently
+The operator invoked the `/projects` slash command. When the first argument is
+`clone`, follow the project-clone workflow appended to this prompt, treating
+the remaining arguments as its input. Otherwise, list every project currently
 registered under `$POSITRONIC_PROJECTS/Projects/` via the
 `experimental.positronic.project.list` capability and present the result to the
-operator.
+operator. The listing flow accepts no arguments; explain that `/projects clone
+<url>` starts a clone when another argument was supplied.
 
 Render as a markdown table with columns: name, display name, trust, opened,
 created. After the table, briefly suggest what the operator can do next

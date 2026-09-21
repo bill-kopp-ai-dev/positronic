@@ -61,7 +61,7 @@ function runGit(args: readonly string[], cwd: string): SpawnResult {
       encoding: "utf8",
     })
     return {
-      exitCode: proc.status ?? 0,
+      exitCode: proc.status ?? (proc.signal ? 1 : 0),
       stdout: proc.stdout ?? "",
       stderr: proc.stderr ?? "",
       ...(proc.error ? { error: proc.error } : {}),
