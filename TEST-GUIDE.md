@@ -379,10 +379,14 @@ CLI (Fase A deterministica, com Fase B opcional via skill):
       - Quando `commitInitial: true`: `git add -A` + `git commit
         -m "chore(positronic): bootstrap project <name>"
         --no-verify`, novamente com `-c user.{name,email}`
-        injetados. `--no-verify` evita que o hook `pre-commit`
-        do operador aborte o bootstrap (decisao registrada no
-        plano de git init). Se nao houver nada staged, o commit e
-        pulado e `committed: true` (no-op success).
+        injetados. `--no-verify` desliga apenas o hook
+        `pre-commit` (e `pre-commit-msg`); os hooks `commit-msg`,
+        `post-commit`, `pre-push` etc. continuam rodando. Isso
+        basta para o cenario do bootstrap (o operador costuma
+        colocar formatadores/lints no `pre-commit`); decisao
+        registrada no plano de git init. Se nao houver nada
+        staged, o commit e pulado e `committed: true` (no-op
+        success).
    g. `RegistryImpl.summaryFor(canonical)` rele a capsule para
       montar o `ProjectSummary` retornado. Inclui o campo
       `git: boolean` (presenca de `<root>/.git/`) que a CLI imprime
