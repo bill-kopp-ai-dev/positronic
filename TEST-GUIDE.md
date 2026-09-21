@@ -286,16 +286,23 @@ exibidos verbatim no stderr; saidas bem-sucedidas passam pelo
 formatador `formatTable` no CLI, ou sao emitidas em JSON cru quando
 `--format json` e passado.
 
-### `projects create <nome> [--display-name ...] [--trust full|minimal|default] [--no-bootstrap | --bootstrap-only]`
+### `projects create [<nome>] [--display-name ...] [--trust full|minimal|default] [--skip-bootstrap | --bootstrap-only]`
 
 CLI (Fase A deterministica, com Fase B opcional via skill):
 
-1. Yargs parseia o posicional `<nome>` (obrigatorio para CI/scripts) e os
-   opcionais `--display-name`, `--trust` (default `full`), `--no-bootstrap`
-   e `--bootstrap-only` (mutuamente exclusivos via `.check()`).
+1. Yargs parseia o posicional `<nome>` (opcional na CLI; `--bootstrap-only`
+   o torna obrigatoriamente ausente, e a `.check()` no yargs falha com
+   mensagem clara quando ambos os estados sao violados) e os opcionais
+   `--display-name`, `--trust` (default `full`), `--skip-bootstrap` e
+   `--bootstrap-only` (mutuamente exclusivos via `.check()`).
+   > **Caveat do yargs**: `--no-bootstrap` e tratado pelo yargs como
+   > negacao de `--bootstrap` (flag implicita), entao o flag publico foi
+   > renomeado para `--skip-bootstrap` para nao ser engolido em silencio.
+   > Ver `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6.
 2. Se `--bootstrap-only` foi passado, CLI imprime a dica para o
-   operador abrir `/project-create` ou `/project <name>` no agente.
-   Nenhum arquivo e criado; nenhuma skill e invocada pela CLI.
+   operador abrir `/project-create` no agente (sem argumentos — a
+   skill fara a primeira pergunta). Nenhum arquivo e criado; nenhuma
+   skill e invocada pela CLI.
 3. Handler monta o `CreateInput` e chama
    `Projects.Service.create({ name, displayName?, trust })`.
 4. `RegistryImpl.create`:
@@ -342,7 +349,7 @@ CLI (Fase A deterministica, com Fase B opcional via skill):
    f. `RegistryImpl.summaryFor(canonical)` rele a capsule para montar
       o `ProjectSummary` retornado.
 5. CLI imprime `created project <name>` e o path absoluto. A menos que
-   `--no-bootstrap` tenha sido passado, imprime tambem a dica para o
+   `--skip-bootstrap` tenha sido passado, imprime tambem a dica para o
    operador abrir `/project <name>` no agente — a Fase B nao acontece
    na CLI (headless). A Fase B ocorre no turno do agente, conduzida
    pela skill global `project-bootstrap`.

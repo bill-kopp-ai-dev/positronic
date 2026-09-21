@@ -88,8 +88,12 @@ install.
 - [ ] **Skill `project-bootstrap` global empacotada** ← este plan.
 - [ ] **Slash command `/project-create` invoca a skill depois de
       criar** ← este plan.
-- [ ] **CLI `projects create` aceita modo `--no-bootstrap` e modo
-      `--bootstrap-only`** ← este plan.
+- [ ] **CLI `projects create` aceita modo `--skip-bootstrap` e modo
+      `--bootstrap-only`** ← este plan. (Originalmente propusemos
+      `--no-bootstrap`, mas o yargs consome silenciosamente qualquer
+      flag `--no-X` como negacao implicita de `--X`; o flag publico
+      foi renomeado para `--skip-bootstrap`. Veja §3 e o caveat no
+      `positronic-projects.ts` builder.)
 - [ ] **`/project-create` (sem argumentos) entra na Fase B antes da
       Fase A** ← este plan.
 
@@ -110,15 +114,22 @@ install.
      argumentos), a primeira pergunta da skill seja o nome do projeto
      e a Fase A só aconteça **depois** da coleta do nome.
 3. Modificar a CLI `projects create` para:
-   - continuar aceitando `<name>` posicional obrigatório (default
-     atual, **mantém compatibilidade com scripts/CI**);
-   - ganhar `--no-bootstrap` para suprimir a Fase B;
+   - aceitar `<name>` posicional **opcional** (default ausente, ou
+     seja, `projects create` sozinho aborta com mensagem clara —
+     "missing <name>" — apontando para `--bootstrap-only` ou para o
+     slash command `/project-create`); o yargs é o guardiao desse
+     contrato via `.check()`;
+   - ganhar `--skip-bootstrap` para suprimir a Fase B;
    - ganhar `--bootstrap-only` para entrar na Fase B sem criar a
      cápsula (útil quando o operador quer reconfigurar um projeto
      existente);
    - continuar imprimindo apenas `created project <name>` (Fase A
      conclúida) — a Fase B acontece **depois** do CLI devolver o
      controle, no mesmo turno do agente.
+   - **Caveat do yargs**: `--no-X` e interpretado pelo yargs como
+     negacao de `--X` mesmo quando `--X` nao esta registrado, o que
+     silenciosamente consumia `--no-bootstrap`. Por isso o flag
+     publico e `--skip-bootstrap` (descricao acima).
 4. Adicionar testes:
    - `positronic-projects/test/capsule.test.ts`: smoke
      `create → readCapsule` continua passando (Fase A inalterada).
@@ -256,17 +267,22 @@ Copiado pelo `F3.1.scaffold` (a ser estendido) e pelo
 
 **Mudanças:**
 
-- `--name` continua sendo posicional exigido por yargs
-  (`demandOption: true`) para preservar compatibilidade com
-  scripts/CI.
-- Adicionar `--no-bootstrap` (boolean, default `false`). Quando
+- `--name` e posicional **opcional** no yargs (`command: "create [name]"`,
+  sem `demandOption`). A `.check()` no yargs falha com mensagem clara
+  quando o operador roda `projects create` sem nome e sem
+  `--bootstrap-only` (apontando o caminho para `--bootstrap-only` ou
+  para o slash command `/project-create`).
+- Adicionar `--skip-bootstrap` (boolean, default `false`). Quando
   `true`, o CLI executa apenas a Fase A e devolve o controle; a Fase
-  B não dispara automaticamente.
-- Adicionar `--bootstrap-only` (boolean, default `false`, **mutuamente
-  exclusivo com `--no-bootstrap`**). Quando `true`, o CLI imprime
-  uma mensagem instruindo o operador a digitar `/project-create
-  <name>` (ou apenas `/project-create`) no turno atual — não tenta
-  invocar a skill (o CLI roda em modo headless).
+  B não dispara automaticamente. **Nao** usar `--no-bootstrap`: o
+  yargs consome silenciosamente flags `--no-X` como negacao de `--X`.
+- Adicionar `--bootstrap-only` (boolean, default `false`, mutuamente
+  exclusivo com `--skip-bootstrap` via `.check()`). Quando `true`, o
+  CLI imprime uma mensagem instruindo o operador a digitar
+  `/project-create` no turno atual — não tenta invocar a skill (o
+  CLI roda em modo headless). `--bootstrap-only` exige que `<name>`
+  esteja ausente; o `.check()` falha com mensagem clara quando ambos
+  aparecem.
 - Quando **nenhuma** flag de bootstrap é passada (default
   `bootstrap: true`), o CLI imprime a linha "created project <name>"
   e em seguida imprime uma **dica** ao operador: "Run `/project
@@ -328,9 +344,11 @@ bun run docs:capabilities:check
 #   /project-create                       (entra em modo skill)
 #   /project-create foo                   (cria + skill)
 #   /project-create foo --display-name Foo --trust minimal
-# opencode projects create foo --no-bootstrap
+# opencode projects create foo --skip-bootstrap
 # opencode projects create foo --bootstrap-only
 # opencode projects create foo            (default: cria + dica)
+# opencode projects create                (deve falhar com "missing <name>")
+# opencode projects create --bootstrap-only  (deve imprimir a dica bootstrap-only)
 ```
 
 Cenário manual end-to-end:
@@ -372,8 +390,10 @@ Cenário manual end-to-end:
 - [ ] Slash command `/project-create` (com ou sem `<name>`) delega
       para a skill após a Fase A (ou inicia na Fase B se `<name>`
       ausente).
-- [ ] CLI `projects create` aceita `--no-bootstrap` e
-      `--bootstrap-only` (mutuamente exclusivos); default continua
+- [ ] CLI `projects create` aceita `--skip-bootstrap` e
+      `--bootstrap-only` (mutuamente exclusivos); `<name>` é opcional
+      mas a `.check()` aborta com "missing <name>" se ausente sem
+      `--bootstrap-only`; default continua
       imprimindo "created project" + dica para `/project`.
 - [ ] Capability document `docs/capabilities/project.md`
       regenera sem diff; `bun run docs:capabilities:check` verde.
@@ -390,7 +410,7 @@ Cenário manual end-to-end:
 ## Rollback / plano B
 
 - A Fase B é estritamente aditiva — a Fase A continua funcionando
-  exatamente como hoje. `--no-bootstrap` na CLI e `<name>` explícito
+  exatamente como hoje. `--skip-bootstrap` na CLI e `<name>` explícito
   no slash command + ignorar a skill são caminhos de rollback
   imediato.
 - Se a skill `project-bootstrap` falhar em runtime (frontmatter
@@ -435,9 +455,20 @@ Cenário manual end-to-end:
   `@positronic/skill-workshop`; slash command
   `/project-create $ARGUMENTS` agora entrega o conteúdo da skill junto
   com o template da Fase A em `command/index.ts`; CLI
-  `projects create` ganhou `--no-bootstrap` e `--bootstrap-only`
+  `projects create` ganhou `--skip-bootstrap` e `--bootstrap-only`
   (mutuamente exclusivos) e imprime dica para `/project <name>` no
-  caminho headless. Pendência futura: estender o `F3.1.scaffold` para
-  copiar `global-skills/project-bootstrap/SKILL.md` em
+  caminho headless.
+- **2026-09-21** — Auditoria de bugs: flag pública `--no-bootstrap`
+  renomeada para `--skip-bootstrap` (yargs consome `--no-X` como
+  negação de `--X` mesmo sem `--X` registrado); `<name>` agora é
+  posicional opcional com `.check()` que aborta com "missing <name>"
+  quando ausente sem `--bootstrap-only`; `meta-skill.ts` agora
+  carrega os assets de forma tolerante (warning + string vazia em vez
+  de throw fatal); skill body e template do slash deixam de prometer
+  `experimental.positronic.mcp.set` (capability inexistente) e
+  listam apenas capabilities que existem hoje; 2 novos testes
+  verdes no `meta-skill.test.ts` blindando esses invariantes.
+  Pendência futura: estender o `F3.1.scaffold` para copiar
+  `global-skills/project-bootstrap/SKILL.md` em
   `$POSITRONIC_HOME/global-skills/` (item 6 da Definition of Done
   do F3).

@@ -30,6 +30,22 @@ when the project is mid-work and only needs a small tweak, or when
 the operator asked to bootstrap but immediately said "skip" / "later"
 / "default".
 
+## How to detect that you were invoked without a name
+
+The slash command template and the CLI both encode whether a
+positional `<name>` was supplied. Concretely:
+
+- The CLI prints `created project <name>` plus the project root
+  **before** this skill runs; the project root is your anchor.
+- The slash `/project-create` template passes the captured
+  `$ARGUMENTS` token literally as the first argument of the skill.
+  If `$ARGUMENTS` is the empty string, the operator did not supply
+  a name and you must ask for one (question 1).
+- The CLI flag `--bootstrap-only` was the explicit signal to skip
+  Fase A; in that mode you must ask for the name first and only
+  call `experimental.positronic.project.create` after the operator
+  confirms it.
+
 ## Inputs collected from the operator
 
 Ask **one question at a time**, in this order, reusing the operator's
@@ -37,35 +53,55 @@ language from `USER.md` (locale fallback per `AGENTS.md` rule 6).
 Never repeat a question the operator has already answered in the
 current session.
 
-1. **Project name.** Only ask if `/project-create` was invoked without
-   a positional `<name>`. Capture a kebab-case slug matching
-   `^[a-z0-9][a-z0-9-]{0,62}$`. If the operator types a name that
-   would not pass `Paths.isDirectChild($POSITRONIC_PROJECTS/Projects, name)`,
+1. **Project name.** Only ask if the operator invoked
+   `/project-create` without a positional `<name>` (or used
+   `projects create --bootstrap-only`). Capture a kebab-case slug
+   matching `^[a-z0-9][a-z0-9-]{0,62}$`. If the operator types a
+   name that would not pass
+   `Paths.isDirectChild($POSITRONIC_PROJECTS/Projects, name)`,
    surface the constraint and ask again — do not create the capsule
-   with an invalid name.
-2. **Display name.** Default to the directory name. Accept free text;
-   trim to 256 characters; persist via
-   `experimental.positronic.project.config.edit` (or whatever the
-   equivalent capability becomes in this build).
+   with an invalid name. Once the name is confirmed, call
+   `experimental.positronic.project.create` with `{ name }`
+   (plus `displayName` / `trust` if already answered in earlier
+   turns of the same session) and **only then** move to question 2.
+2. **Display name.** Default to the directory name. Accept free
+   text; trim to 256 characters; persist via the existing
+   `updateInstructions` capability (re-read
+   `<projectRoot>/.positronic/PROJECT.md`, replace the leading
+   `# <displayName>` heading, and write back atomically). There
+   is **no** `experimental.positronic.project.config.edit`
+   capability today; if one lands later, prefer it.
 3. **Description.** One short line that surfaces in the `<projects>`
-   listing. Persist to `project.json.description`.
+   listing. Persist by editing `<projectRoot>/.positronic/project.json`
+   directly (it is the only consumer of `description` until
+   `experimental.positronic.project.config.edit` ships). Preserve
+   every other key in `project.json`.
 4. **Trust level.** Confirm `full` (the F3.1 default) or step down to
-   `minimal` / `default`. Persist via `experimental.positronic.project.policy.edit`.
+   `minimal` / `default`. Persist via the existing
+   `experimental.positronic.project.policy.edit` capability, which
+   accepts the new `policy` and rewrites `policy.json` atomically.
 5. **Primary stack.** Free form: language, runtime, key libraries.
-   Append a "## Stack" section to `PROJECT.md`.
+   Append (or replace) a `## Stack` section in `PROJECT.md` via
+   `updateInstructions`.
 6. **Verify commands.** What runs locally to know the project is
    green (e.g. `bun test`, `bun run typecheck`, `cargo check`,
-   `pytest -q`). Persist as a "## Verify" section in `PROJECT.md`.
+   `pytest -q`). Persist as a `## Verify` section in `PROJECT.md`
+   via `updateInstructions`.
 7. **Lint and formatter.** Optional. Default to the language's
    community standard (e.g. `biome`, `prettier`, `gofmt`,
-   `rustfmt`). Persist as a "## Conventions" section in `PROJECT.md`.
-8. **Project MCPs.** Optional. For each MCP, ask for name, image
-   (or "reuse the global registry entry"), trust level, and
-   profiles. Persist each via `experimental.positronic.mcp.set`
-   into `<projectRoot>/.positronic/mcp.json`.
-9. **Project-scoped Local Skills.** Optional. For each skill, capture
-   name, one-line description, and a draft body. Submit each via
-   `experimental.positronic.skill.workshop.propose` with
+   `rustfmt`). Persist as a `## Conventions` section in `PROJECT.md`
+   via `updateInstructions`.
+8. **Project MCPs.** Optional. There is **no** `mcp.set`
+   capability shipped in this build (the namespace
+   `experimental.positronic.mcp.*` is reserved but empty), so do
+   **not** promise the operator an MCP-write capability. Capture
+   the MCPs the operator wants to enable and write them down in a
+   `## MCPs` section of `PROJECT.md` (via `updateInstructions`),
+   flagged for the operator to wire manually once the dedicated
+   capability lands. Never invent MCP entries.
+9. **Project-scoped Local Skills.** Optional. For each skill,
+   capture name, one-line description, and a draft body. Submit
+   each via `experimental.positronic.skill.workshop.propose` with
    `scope: "project"` and `projectPath: <projectRoot>` so the
    operator can approve later in `/skill-workshop`.
 
@@ -93,9 +129,14 @@ operator did not explicitly change in this session.
 ## Constraints and boundaries
 
 - **Never** write directly to `<projectRoot>/.positronic/*` with the
-  `write` tool. Always go through the listed capabilities so the
-  capsule stays schema-validated and the operator's audit trail is
-  preserved.
+  generic `write` tool. Always go through the listed capabilities
+  (`updateInstructions`, `experimental.positronic.project.policy.edit`,
+  `experimental.positronic.skill.workshop.propose`) so the capsule
+  stays schema-validated and the operator's audit trail is
+  preserved. The exception is `project.json` `description`, which
+  is read+write today because the dedicated config-edit capability
+  has not shipped yet — keep that exception narrow and re-evaluate
+  when `experimental.positronic.project.config.edit` lands.
 - **Never** invoke `/goal`, `/schedule`, `/journal`, or `/memory`.
   Those are separate operator commands; the bootstrap skill stops at
   the capsule.
@@ -118,8 +159,9 @@ Confirm the following before returning to the operator:
 1. `experimental.positronic.project.info` shows the new values for
    `displayName`, `description`, and `trust`.
 2. Reading `<projectRoot>/.positronic/PROJECT.md` shows the
-   expected `## Stack`, `## Verify`, `## Conventions` sections
-   (or notes that the operator skipped them).
+   expected `## Stack`, `## Verify`, `## Conventions` (and, if
+   relevant, `## MCPs`) sections (or notes that the operator
+   skipped them).
 3. If Local Skills were proposed, the proposal is visible in
    `/skill-workshop` for operator approval.
 

@@ -237,7 +237,7 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
       preexistentes; repetir com override explicito e outro HOME.
 - [ ] Slash command `/project-create $ARGUMENTS` (com e sem `<name>`)
       delega para a skill global `project-bootstrap` apos a Fase A, e a
-      CLI `projects create` aceita `--no-bootstrap` e `--bootstrap-only`
+      CLI `projects create` aceita `--skip-bootstrap` e `--bootstrap-only`
       (mutuamente exclusivos via `.check()`). Validar o fluxo
       end-to-end via `/project-create foo` em HOME temporario +
       `bun dev` (smoke manual registrado no plan

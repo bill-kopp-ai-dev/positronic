@@ -312,7 +312,7 @@ Cenário manual end-to-end:
   `@positronic/skill-workshop` (com testes em `meta-skill.test.ts`),
   `/project-create $ARGUMENTS` agora entrega o conteúdo da skill junto
   com o template da Fase A em `command/index.ts`. CLI
-  `projects create` ganhou `--no-bootstrap` e `--bootstrap-only`
+  `projects create` ganhou `--skip-bootstrap` e `--bootstrap-only`
   (mutuamente exclusivos) e imprime dica para `/project <name>` no
   caminho headless. `F3.1` DoD atualizado para incluir a skill
   `project-bootstrap` na lista do install scaffold.
