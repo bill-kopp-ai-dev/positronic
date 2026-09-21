@@ -45,7 +45,7 @@ const project = yield* registry.create({ name: "demo", trust: "full" })
 
 ## `experimental.positronic.project.clone`
 
-Clones a remote git repository into a fresh Positronic project capsule. The clone happens first; the capsule is scaffolded on top of the cloned tree. The optional bootstrap commit is added with the same fail-open contract as F3.2 (only `--no-verify` bypasses `pre-commit`). Phase A of the `/projects clone` experience: deterministic. Phase B (interactive) is driven by the `project-bootstrap` skill. Fail-closed by design: a non-zero `git clone` exit, an invalid URL, or a pre-existing non-empty target directory yields `RegistryError` / `CloneError` and **never** leaves a half-cloned directory under `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo` removes the partial directory on failure. `overwriteEmpty: true` explicitly permits an existing empty target and gives it the same cleanup contract. The capsule step (after a successful clone) does **not** undo the clone on failure: the operator is left with the cloned tree + a partially-scaffolded capsule so they can inspect the cause without re-running a long network operation.
+Clones a remote git repository into a fresh Positronic project capsule. The clone happens first; the capsule is scaffolded on top of the cloned tree. The optional bootstrap commit is added with the same fail-open contract as F3.2 (only `--no-verify` bypasses `pre-commit`). Phase A of the `/projects-clone` experience: deterministic. Phase B (interactive) is driven by the `project-bootstrap` skill. Fail-closed by design: a non-zero `git clone` exit, an invalid URL, or a pre-existing non-empty target directory yields `RegistryError` / `CloneError` and **never** leaves a half-cloned directory under `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo` removes the partial directory on failure. `overwriteEmpty: true` explicitly permits an existing empty target and gives it the same cleanup contract. The capsule step (after a successful clone) does **not** undo the clone on failure: the operator is left with the cloned tree + a partially-scaffolded capsule so they can inspect the cause without re-running a long network operation.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `CloneInput { url, name?, displayName?, instructions?, trust?, git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? }, analyze?, skipBootstrap?, overwriteEmpty? }`
@@ -57,7 +57,7 @@ const project = yield* registry.clone({ url: "https://github.com/anomalyco/openc
 
 ## `experimental.positronic.project.clone.analyze`
 
-Read-only introspection of a freshly-cloned (or any) Positronic project tree. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/projects clone`.
+Read-only introspection of a freshly-cloned (or any) Positronic project tree. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/projects-clone`.
 
 - **Quem invoca:** `agent`
 - **Schema de input:** `{ projectRoot: string }`

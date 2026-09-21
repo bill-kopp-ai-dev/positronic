@@ -393,7 +393,7 @@ CLI (Fase A deterministica, com Fase B opcional via skill):
       na linha `git: initialized` / `git: not initialized`.
 5. CLI imprime `created project <name>` e o path absoluto. A menos que
    `--skip-bootstrap` tenha sido passado, imprime tambem a dica para o
-   operador abrir `/project <name>` no agente — a Fase B nao acontece
+   operador abrir `/projects <name>` no agente — a Fase B nao acontece
    na CLI (headless). A Fase B ocorre no turno do agente, conduzida
    pela skill global `project-bootstrap`.
 
@@ -430,7 +430,7 @@ turno do agente):
    - Ao final, faz verificacao: `info` retorna valores novos; secoes
      esperadas em `PROJECT.md`; proposals de local skills visiveis em
      `/skill-workshop`.
-6. Apos a Fase B, o agente sugere `/project <name>` ou `/journal <name>`
+6. Apos a Fase B, o agente sugere `/projects <name>` ou `/journal <name>`
    ao operador.
 
 **Origem dos templates de capsula**: `positronic/share/templates/project/`
@@ -467,7 +467,7 @@ CLI `projects clone <url>`:
 1. Builder exige o positional `<url>` via `.check()` (URL schemes
    reconhecidas: `https?://`, `ssh://`, `git://`, `file://` (so
    testes), `git@host:owner/repo.git`). Sem URL -> erro com hint
-   para abrir `/projects clone` no agente (fluxo interativo).
+   para abrir `/projects-clone` no agente (fluxo interativo).
    Aceita `--name <slug>` para sobrescrever o segmento derivado da
    URL (validado contra `^[a-z0-9][a-z0-9-]{0,62}$`), `--display-name`,
    `--trust` (default `full`), `--skip-bootstrap`,
@@ -534,13 +534,13 @@ CLI `projects clone <url>`:
 4. CLI imprime `cloned project <name>`, o path absoluto e a linha
    `git: initialized`. A menos que `--skip-bootstrap` tenha sido
    passado, imprime tambem a dica para o operador abrir
-   `/project <name>` no agente — a Fase B nao acontece na CLI
+   `/projects <name>` no agente — a Fase B nao acontece na CLI
    (headless).
 
-Slash command `/projects clone $ARGUMENTS`:
+Slash command `/projects-clone $ARGUMENTS`:
 
-1. O operador digita `/projects clone <url>` (com flags opcionais)
-   ou apenas `/projects clone` (sem argumentos). O agente recebe o
+1. O operador digita `/projects-clone <url>` (com flags opcionais)
+   ou apenas `/projects-clone` (sem argumentos). O agente recebe o
    template `PROMPT_POSITRONIC_PROJECT_CLONE +
    SKILL_PROJECT_BOOTSTRAP_CONTENT`.
 2. **Quando `<url>` esta ausente**, o agente segue o padrao de
@@ -558,7 +558,7 @@ Slash command `/projects clone $ARGUMENTS`:
    `experimental.positronic.project.clone.analyze`.
 5. A menos que `--skip-bootstrap` tenha sido passado, o agente
    passa o bastão para a skill `project-bootstrap` (Fase B). A
-   skill detecta que a capsule veio de `/projects clone` e:
+   skill detecta que a capsule veio de `/projects-clone` e:
    - Pula a pergunta 1 (o nome ja foi definido pelo clone).
    - Pre-popula as perguntas 2/3 (display name + description) do
      README / `package.json` quando `hasReadme: true` ou o caller
@@ -572,11 +572,11 @@ Slash command `/projects clone $ARGUMENTS`:
      para verify). **Sempre confirma.**
    - Roda as perguntas 4 (trust), 7 (lint/format), 8 (MCPs), 9
      (local skills) e 10 (git state) normalmente.
-   - Mesmo contrato da Fase B do `/projects create`: nunca escreve
+   - Mesmo contrato da Fase B do `/project-create`: nunca escreve
      em `<projectRoot>/.positronic/*` direto via `write`; nunca
      invoca `/goal`, `/schedule`, `/journal`, `/memory` deste
      contexto.
-6. Apos a Fase B, o agente sugere `/project <name>` ou
+6. Apos a Fase B, o agente sugere `/projects <name>` ou
    `/journal <name>`.
 
 Plano de teste (curl de um repo local, sem rede):
@@ -732,19 +732,31 @@ rm -rf /tmp/clone-smoke "$tmp"
       sem mutar `openedProjects`.
 3. CLI imprime o summary formatado (texto simples) ou o JSON cru.
 
-### Slash commands sem argumentos: `/projects` e `/project`
+### Slash commands sem argumentos: `/projects`, `/projects-navigator`, `/project-close`, `/project-create`, `/projects-clone`
 
-Os dois slash commands sem argumentos nao tem handler dedicado em
+Os slash commands sem argumentos nao tem handler dedicado em
 `RegistryImpl`; eles sao interpretados pelo agente a partir do
 template.
 
-#### `/projects` (sem argumentos)
+#### `/projects` (switch active)
 
-1. Substituicao do template: `/projects` nao tem placeholder
-   `$ARGUMENTS`; a string e passada verbatim para o agente.
-2. O template `projects.txt` instrui o agente a listar todos os
-   projetos via `experimental.positronic.project.list`.
-3. Sequencia equivalente ao CLI
+1. Substituicao do template: `/projects <name>` recebe
+   `$ARGUMENTS` com o nome (ou chave, ou path absoluto) que o
+   operador digitou apos o slash.
+2. O template `projects.txt` instrui o agente a chamar
+   `experimental.positronic.project.info` para buscar o summary e
+   depois `experimental.positronic.project.open` para marcar a
+   capsula como ativa.
+3. Em sucesso, o agente renderiza o `ProjectSummary` (nome,
+   display, trust, path, existencia do journal) e sugere
+   `/journal`, `/goal`, `/schedule`.
+
+#### `/projects-navigator` (listar)
+
+1. Substituicao do template: o slash nao aceita argumentos; o
+   template `projects-navigator.txt` instrui o agente a listar
+   via `experimental.positronic.project.list`.
+2. Sequencia equivalente ao CLI
    `positronic projects list [--format table|json]`:
    a. `Projects.Service.restore()` rehidrata o active set.
    b. `Projects.Service.list()` faz `readDirectoryEntries(Projects)`
@@ -753,12 +765,13 @@ template.
    c. O agente renderiza como tabela markdown (mesmas colunas:
       `name`, `displayName`, `trust`, `opened`, `created`) e
       adiciona, abaixo, as sugestoes
-      `/project <name>`, `/project-create`, `/journal <name>`.
+      `/projects <name>`, `/project-create`,
+      `/journal <name>`, `/projects-clone <url>`.
 
-#### `/project` (sem argumentos) - GAP documentado
+#### `/projects` (sem argumentos) - GAP documentado
 
-O template `project.txt` documenta apenas o caso
-`/project <name>`. Quando o operador digita `/project` sem
+O template `projects.txt` documenta apenas o caso
+`/projects <name>`. Quando o operador digita `/projects` sem
 argumentos, **nao existe handler canonico**; o agente precisa
 interpretar.
 
@@ -776,14 +789,14 @@ Comportamento esperado (a ser formalizado no item 5 do
       `Array.from(openedProjects.values())` sem chamar FS.
    c. Se o array tem 1 elemento: o agente renderiza o
       `ProjectSummary` (nome, display, trust, path, journal
-      existente) e sugere `/project-close` ou `/project <outro>`.
+      existente) e sugere `/project-close` ou `/projects <outro>`.
    d. Se o array esta vazio: o agente responde "no active
-      project", sugere `/projects` para listar e
+      project", sugere `/projects-navigator` para listar e
       `/project-create <name>` para criar.
 4. Nao tenta chamar `resolveKey("")` ou `info("")` - isso
    produziria `RegistryError({ reason: "not-found" })` e
    poluiria a experiencia do operador.
-5. Nao inicia goal/journal automaticamente - o operador decide"
+5. Nao inicia goal/journal automaticamente - o operador decide
    via `/journal`, `/goal` ou `/schedule`.
 
 ### Persistencia entre sessoes e auto-curativo

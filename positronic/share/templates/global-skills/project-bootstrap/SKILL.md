@@ -17,7 +17,7 @@ operator has not confirmed.
 Apply when **all** of the following hold:
 
 - The capsule exists at `<projectRoot>/.positronic/` (Fase A of
-  `projects create` or `projects clone` already ran, or the
+  `projects create` or `projects-clone` already ran, or the
   operator pointed at an existing capsule that they want to
   reconfigure).
 - The operator has not yet populated `PROJECT.md`, `policy.json` or
@@ -26,14 +26,14 @@ Apply when **all** of the following hold:
 - The operator is available to answer questions interactively.
 
 Do not apply when the operator wants to edit one specific field
-(use the dedicated CLI commands or `/project instructions edit`),
+(use the dedicated CLI commands or `/projects instructions edit`),
 when the project is mid-work and only needs a small tweak, or when
 the operator asked to bootstrap but immediately said "skip" / "later"
 / "default".
 
-### Cloned projects (`/projects clone <url>`)
+### Cloned projects (`/projects-clone <url>`)
 
-When the slash command was `/projects clone`, the capsule sits on
+When the slash command was `/projects-clone`, the capsule sits on
 top of a freshly-cloned working tree. The contract changes in two
 ways:
 
@@ -186,7 +186,7 @@ operator did not explicitly change in this session.
   the operator confirms; it does not decide for them.
 - **Stop** after the last answered question and surface a short
   summary of what was written and where. Suggest the operator
-  continue with `/project <name>` to switch into the project, then
+  continue with `/projects <name>` to switch into the project, then
   `/journal` or `/goal create` as appropriate.
 
 ## Verification before exiting
