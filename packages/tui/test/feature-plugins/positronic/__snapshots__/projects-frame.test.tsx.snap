@@ -1,0 +1,7 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`Frame preserves the Positronic route chrome 1`] = `
+" Projects
+ q close
+ Project content"
+`;

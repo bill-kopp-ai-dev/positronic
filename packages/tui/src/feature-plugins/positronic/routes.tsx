@@ -1,9 +1,10 @@
 /** @jsxImportSource @opentui/solid */
-import type { TuiPlugin, TuiPluginApi, TuiRouteCurrent } from "@opencode-ai/plugin/tui"
+import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
-import { createResource, For, type JSX, Match, Show, Switch } from "solid-js"
-import { useBindings } from "../../keymap"
+import { createResource, For, Match, Show, Switch } from "solid-js"
 import type { BuiltinTuiPlugin } from "../builtins"
+import { Frame, useCloseRoute } from "./projects/frame"
+import { ProjectsLayout } from "./projects/layout"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
 type GoalResponse = {
   goal?: {
@@ -47,51 +48,10 @@ async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   return (await response.json()) as T
 }
 
-function returnRoute(api: TuiPluginApi) {
-  const value: Record<string, unknown> | undefined =
-    "params" in api.route.current ? api.route.current.params : undefined
-  return isRoute(value?.returnRoute) ? value.returnRoute : undefined
-}
-
-function isRoute(value: unknown): value is TuiRouteCurrent {
-  return typeof value === "object" && value !== null && "name" in value && typeof value.name === "string"
-}
-
 function sessionID(api: TuiPluginApi) {
   const value: Record<string, unknown> | undefined =
     "params" in api.route.current ? api.route.current.params : undefined
   return typeof value?.sessionID === "string" ? value.sessionID : undefined
-}
-
-function Frame(props: { api: TuiPluginApi; title: string; children: JSX.Element }) {
-  useBindings(() => ({
-    commands: [
-      {
-        name: "positronic.close",
-        title: "Close Positronic route",
-        category: "Positronic",
-        run() {
-          const route = returnRoute(props.api)
-          props.api.route.navigate(route?.name ?? "home", route && "params" in route ? route.params : undefined)
-        },
-      },
-    ],
-    bindings: [{ key: "q,escape", cmd: "positronic.close", desc: "Close Positronic route" }],
-  }))
-
-  return (
-    <box flexDirection="column" width="100%" height="100%" paddingLeft={1} paddingRight={1}>
-      <box flexShrink={0} justifyContent="space-between">
-        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
-          {props.title}
-        </text>
-        <text fg={props.api.theme.current.textMuted}>q close</text>
-      </box>
-      <box flexGrow={1} minHeight={0} flexDirection="column">
-        {props.children}
-      </box>
-    </box>
-  )
 }
 
 function Loading(props: { error?: unknown }) {
@@ -102,26 +62,8 @@ function Loading(props: { error?: unknown }) {
   )
 }
 
-function ProjectsView(props: { api: TuiPluginApi }) {
-  const [data] = createResource(() => request<ProjectsResponse>(props.api, "/experimental/positronic/projects"))
-  return (
-    <Frame api={props.api} title="Projects">
-      <Show when={data()} fallback={<Loading error={data.error} />}>
-        <For each={data()!.items}>
-          {(item) => (
-            <text>
-              {item.summary
-                ? `${item.summary.open ? "* " : "  "}${item.summary.displayName} [${item.summary.trust}]\n   ${item.summary.projectRoot}`
-                : `! ${item.projectRoot}: ${item.issue}`}
-            </text>
-          )}
-        </For>
-      </Show>
-    </Frame>
-  )
-}
-
 function JournalView(props: { api: TuiPluginApi }) {
+  useCloseRoute(props.api)
   const [data] = createResource(async () => {
     const projects = await request<ProjectsResponse>(props.api, "/experimental/positronic/projects")
     const project =
@@ -153,6 +95,7 @@ function JournalView(props: { api: TuiPluginApi }) {
 }
 
 function GoalView(props: { api: TuiPluginApi }) {
+  useCloseRoute(props.api)
   const id = sessionID(props.api)
   const [data] = createResource(() =>
     id ? request<GoalResponse>(props.api, `/experimental/positronic/goal/${encodeURIComponent(id)}`) : undefined,
@@ -192,6 +135,7 @@ function GoalView(props: { api: TuiPluginApi }) {
 }
 
 function ScheduleView(props: { api: TuiPluginApi }) {
+  useCloseRoute(props.api)
   const [data] = createResource(() => request<ScheduleResponse>(props.api, "/experimental/positronic/schedule"))
   return (
     <Frame api={props.api} title="Schedule">
@@ -210,6 +154,7 @@ function ScheduleView(props: { api: TuiPluginApi }) {
 }
 
 function McpView(props: { api: TuiPluginApi }) {
+  useCloseRoute(props.api)
   const [data] = createResource(() => request<McpResponse>(props.api, "/experimental/positronic/mcp"))
   return (
     <Frame api={props.api} title="MCP Docker">
@@ -237,6 +182,7 @@ function McpView(props: { api: TuiPluginApi }) {
 }
 
 function WorkshopView(props: { api: TuiPluginApi; deprecated?: boolean }) {
+  useCloseRoute(props.api)
   const [data] = createResource(() => request<WorkshopResponse>(props.api, "/experimental/positronic/workshop"))
   return (
     <Frame api={props.api} title={props.deprecated ? "Skill Workshop — use /skill-workshop" : "Skill Workshop"}>
@@ -254,6 +200,7 @@ function WorkshopView(props: { api: TuiPluginApi; deprecated?: boolean }) {
 }
 
 function AgentView(props: { api: TuiPluginApi }) {
+  useCloseRoute(props.api)
   const [data] = createResource(async () => ({
     identity: await request<AgentResponse["identity"]>(props.api, "/experimental/positronic/agent/identity"),
     tokens: (await request<{ tokens: AgentResponse["tokens"] }>(props.api, "/experimental/positronic/agent/tokens"))
@@ -285,7 +232,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
   return (
     <Switch>
       <Match when={props.route === "projects"}>
-        <ProjectsView api={props.api} />
+        <ProjectsLayout api={props.api} />
       </Match>
       <Match when={props.route === "journal"}>
         <JournalView api={props.api} />
