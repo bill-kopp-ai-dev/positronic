@@ -1,0 +1,9 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`ProjectsBrowse renders open markers, trust badges, and orphan rows 1`] = `
+"* Alternative Positronic [full]  …me/bill/Projects/alternative-positronic
+  My Project [minimal]  /home/bill/Projects/myproject
+! /home/bill/Projects/orphan  missing PROJECT.md"
+`;
+
+exports[`ProjectsBrowse applies the filter text and hides non-matching projects 1`] = `"* Alternative Positronic [full]  …me/bill/Projects/alternative-positronic"`;

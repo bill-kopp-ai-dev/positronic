@@ -1,0 +1,8 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`ProjectsFilter renders the input + filtered list 1`] = `
+"filter:
+alt
+
+* Alternative Positronic [full]  …me/bill/Projects/alternative-positronic"
+`;
