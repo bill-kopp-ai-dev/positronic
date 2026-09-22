@@ -4,22 +4,7 @@ import { TextAttributes } from "@opentui/core"
 import { createResource, For, type JSX, Match, Show, Switch } from "solid-js"
 import { useBindings } from "../../keymap"
 import type { BuiltinTuiPlugin } from "../builtins"
-
-type Project = {
-  name: string
-  displayName: string
-  projectKey: string
-  projectRoot: string
-  trust: string
-  open: boolean
-  description?: string
-}
-
-type ProjectsResponse = { items: { projectRoot: string; summary?: Project; issue?: string }[] }
-type JournalResponse = {
-  header: { displayName: string }
-  entries: { timestamp: number; author: string; preview: string }[]
-}
+import type { JournalResponse, ProjectsResponse } from "./projects/types"
 type GoalResponse = {
   goal?: {
     objective: string
