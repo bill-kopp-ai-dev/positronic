@@ -17,6 +17,15 @@ quais componentes OpenTUI renderizam cada região. Veja também a
 ASCII art consolidada em [projects-TUI-preview.txt](./projects-TUI-preview.txt)
 (estado `browse + projeto selecionado`, idêntico ao §1 abaixo).
 
+> **Nota de viabilidade (2026-09-21):** estes wireframes descrevem a UX,
+> não autorizam acesso direto ao `projectRoot`. A implementação segue o
+> [plano formal revisado](./POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md): lê e
+> persiste arquivos por endpoints autenticados, edita cópia temporária local
+> pelo helper que suspende/retoma o renderer e nunca usa `Bun.spawn` dentro do
+> view. O endpoint tree mantém `.git/`, `node_modules/`, `dist/` e `.cache/`
+> ocultos mesmo com `H`/`I`; o indicador `*` compara snapshots consecutivos,
+> não `mtime > fetchedAt`.
+
 ## Convenções comuns a todos os estados
 
 Todos os estados compartilham este esqueleto:

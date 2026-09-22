@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN
 
-> **Status:** draft (v1.0) — 2026-09-21
+> **Status:** reviewed draft (v1.1) — 2026-09-21
 > **Owner:** `@positronic/projects` + `@opencode-ai/tui`
 > **Acompanha:** [projects-TUI.md](./projects-TUI.md) (pesquisa),
 > [projects-TUI-layout.md](./projects-TUI-layout.md) (wireframes),
@@ -11,8 +11,8 @@
 > submódulo git trackeado por `origin/fork-tracking-main`
 
 Plano formal de implementação da TUI de gestão de projetos
-positronic, com **11 épicos**, **28 stories** e **definição de
-pronto (DoD)** por story. As decisões de produto estão em
+positronic, com **11 épicos** e definição de pronto (DoD) por
+story. As decisões de produto estão em
 [§11 do projects-TUI.md](./projects-TUI.md#11-decisões-para-a-v1-alinhadas-em-2026-09-21);
 este documento foca em **como** executar.
 
@@ -23,15 +23,41 @@ este documento foca em **como** executar.
 | Aspecto | Valor |
 |---|---|
 | **Objetivo** | Substituir `ProjectsView` em [routes.tsx](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx) (atualmente linear) por uma TUI split-pane com file tree do `projectRoot`, edição de arquivos via `$EDITOR`, e keybinds no estilo LazyVim/lazygit. |
-| **Entry point da TUI** | **`/projects-navigator`** (decisão 2026-09-21; era `/projects`). O `slashName` da rota muda em [routes.tsx:336](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx#L336) de `projects` para `projects-navigator`. |
+| **Entry point da TUI** | **`positronic.projects-navigator.open`**, exposto no palette e com `slashName: "projects-navigator"`. Essa renomeação já está entregue no submódulo (`28ef26e3d`); não é trabalho desta implementação. |
 | **Aliases preservados** | `/projects` continua existindo mas como **alias deprecado de `/project-open <name>`** (delega para o agente, NÃO abre TUI). `/projects-list` permanece **canônico para listar via agente** (renderiza markdown table, NÃO abre TUI). `/projects-navigator` deixa de ser alias de `/projects-list` e vira **canônico para abrir a TUI**. |
 | **Escopo v1** | browse + open + close + create (via slash) + file tree do `projectRoot` + edit `$EDITOR` (arquivos estruturados + arquivos arbitrários do tree) + footer contextual + confirmação inline `[Y/n]` |
 | **Fora do v1** | create inline, fuzzy filter, marcar com `space`, command palette `:`, auto-refresh polling, cards, multi-painel, drag&drop, edit inline (`<textarea>`) |
-| **Capabilities HTTP** | 1 nova (tree) + 5 reusadas |
-| **Capabilities CLI** | 0 nova; reusa `positronic project instructions edit <name>` e `positronic project policy edit <name>` (ver [§13 do projects-TUI.md](./projects-TUI.md#13-acessar-e-editar-arquivos-de-configuração)) |
+| **Capabilities HTTP** | 3 novas: `tree`, leitura de arquivo e escrita condicionada de arquivo; as demais são reusadas. |
+| **Capabilities CLI** | 0 nova. A TUI não deve invocar uma CLI filha: os subcomandos `project instructions edit` e `project policy edit` citados no rascunho não existem no CLI atual. |
 | **Pacotes tocados** | `packages/tui`, `packages/opencode` (handler + group), `packages/positronic-projects` (registry.tree) |
-| **Riscos principais** | (1) `$EDITOR` não definido, (2) `policy.sensitivePaths` regex injection, (3) tree em projeto com milhares de arquivos, (4) gitignore server-side ≠ client-side (drift) |
+| **Riscos principais** | (1) `$EDITOR` não definido ou sem suspensão do renderer, (2) acesso fora do `projectRoot` por path/symlink, (3) tree em projeto com milhares de arquivos, (4) gitignore server-side ≠ client-side (drift) |
 | **Linhas de código estimadas** | ~900 (TUI) + ~250 (registry.tree) + ~150 (handler + group) + ~400 (tests) |
+
+### §0.1 Resultado da revisão (baseline confirmado)
+
+Esta revisão foi feita contra `source/opencode` em `28ef26e3d`.
+Antes de iniciar qualquer story, as seguintes correções são obrigatórias:
+
+1. A rota já usa `projects-navigator`; Story 1.5 passa a ser uma
+   verificação de regressão, não uma mudança de metadata. O comando de agente
+   com o mesmo nome continua sendo apenas a orientação para abrir o palette.
+   O smoke deve registrar qual dos dois dispatches recebe `/projects-navigator`;
+   o caminho garantido para a UI é `positronic.projects-navigator.open`.
+2. `ProjectSummary` não contém `PROJECT.md` nem `policy.json`, e não há os
+   subcomandos de CLI alegados no rascunho. Edição exige um contrato HTTP de
+   leitura/escrita, inclusive para clientes remotos; a TUI jamais deve assumir
+   que `projectRoot` existe no disco do cliente.
+3. Não usar `Bun.spawn(..., { stdio: "inherit" })` diretamente em um view.
+   O helper existente `packages/tui/src/editor.ts` suspende, limpa e retoma o
+   `CliRenderer`; o fluxo novo deve reutilizá-lo ou estendê-lo para edição de
+   arquivo, preservando essa sequência em `finally`.
+4. `mtime > fetchedAt` nunca identifica uma modificação causada após o fetch.
+   O servidor retorna somente `mtime`; o cliente compara o snapshot atual com
+   o snapshot anterior para exibir `*`.
+5. `H` e `I` não podem reintroduzir `.git/`, `node_modules/`, `dist/` ou
+   `.cache/`. Esses são hard exclusions. `I` afeta somente regras vindas de
+   `.gitignore`; `.positronic/` é a única exceção de dot-directory quando
+   hidden files estão desativados.
 
 ---
 
@@ -68,8 +94,10 @@ source/opencode/packages/
 │   ├── src/
 │   │   ├── registry.ts          [edit]  + interface `tree(name, opts)`
 │   │   └── tree.ts              [new]   glob + gitignore walker
+│   │   └── files.ts             [new]   read/write confinado ao root
 │   ├── test/
-│   │   └── tree.test.ts         [new]   policy.sensitivePaths + gitignore
+│   │   ├── tree.test.ts         [new]   policy.sensitivePaths + gitignore
+│   │   └── files.test.ts        [new]   traversal, symlink e conflito
 │   └── README.md                [edit]
 ├── opencode/
 │   └── src/
@@ -77,27 +105,23 @@ source/opencode/packages/
 │           ├── groups/positronic.ts         [edit]  + endpoint tree
 │           └── handlers/positronic.ts       [edit]  + handler treeProject
 └── tui/
-    └── src/feature-plugins/positronic/
-        ├── routes.tsx                       [edit]  delega para ProjectsLayout
-        └── projects/                        [new]
-            ├── layout.tsx                   novo   Frame + breadcrumb + slots
-            ├── browse.tsx                   novo   lista de projetos (§1 do layout)
-            ├── filter.tsx                   novo   input de filtro (§2 do layout)
-            ├── confirm.tsx                  novo   prompt Y/n (§3 do layout)
-            ├── edit.tsx                     novo   spawn $EDITOR (§4 do layout)
-            ├── tree.tsx                     novo   file tree do projectRoot (§1B do layout)
-            ├── edit-file.tsx                novo   edit arbitrário (§4.1 do layout)
-            ├── journal.tsx                  novo   reuso do JournalView existente
-            ├── loading.tsx                  novo   estado loading/error
-            ├── bindings.ts                  novo   useBindings namespaced
-            ├── types.ts                     novo   tipos TS (Project, TreeNode, Mode)
-            └── __tests__/                  [new]
-                ├── browse.test.tsx
-                ├── filter.test.tsx
-                ├── confirm.test.tsx
-                ├── edit.test.tsx
-                ├── tree.test.tsx
-                └── layout.test.tsx
+    ├── src/feature-plugins/positronic/
+    │   ├── routes.tsx                       [edit]  delega para ProjectsLayout
+    │   └── projects/                        [new]
+    │       ├── layout.tsx                   novo   Frame + breadcrumb + slots
+    │       ├── browse.tsx                   novo   lista de projetos (§1 do layout)
+    │       ├── filter.tsx                   novo   input de filtro (§2 do layout)
+    │       ├── confirm.tsx                  novo   prompt Y/n (§3 do layout)
+    │       ├── edit.tsx                     novo   editor externo + persistência HTTP
+    │       ├── tree.tsx                     novo   file tree do projectRoot (§1B do layout)
+    │       ├── journal.tsx                  novo   reuso do JournalView existente
+    │       ├── loading.tsx                  novo   estado loading/error
+    │       ├── bindings.ts                  novo   useBindings namespaced
+    │       └── types.ts                     novo   tipos TS (Project, TreeNode, Mode)
+    └── test/feature-plugins/positronic/     [new]
+        ├── projects.test.tsx
+        ├── projects-tree.test.tsx
+        └── projects-editor.test.tsx
 ```
 
 ### §2.2 Fluxo de dados
@@ -145,26 +169,35 @@ source/opencode/packages/
 │   DEL  /experimental/positronic/projects/:keyOrName/open [reuse]    │
 │   GET  /experimental/positronic/journal/:keyOrName       [reuse]    │
 │   GET  /experimental/positronic/projects/:keyOrName/tree [NEW]      │
-│      └→ Projects.Service.tree(name, { depth, includeHidden })        │
-│         └→ @positronic/projects/registry.ts → tree.ts               │
+│   GET  /experimental/positronic/projects/:keyOrName/file [NEW]      │
+│   PUT  /experimental/positronic/projects/:keyOrName/file [NEW]      │
+│      └→ Projects.Service.tree/readFile/writeFile(...)                │
+│         └→ @positronic/projects/registry.ts → tree.ts / files.ts    │
 └──────────────────────────────────────────────────────────────────────┘
                               │
                               ▼
 ┌──────────────────────────────────────────────────────────────────────┐
 │ @positronic/projects (registry + tree)                               │
 │                                                                      │
-│   tree(name, { depth, includeHidden, sensitivePaths }):             │
+│   tree(name, { depth, includeHidden, includeIgnored }):              │
 │     1. resolve projectRoot via info(name)                            │
 │     2. parse .gitignore (se existir) → set de globs                  │
 │     3. walk(projectRoot, depth, {                                   │
-│          ignore: ["node_modules/**", ".git/**", "dist/**",           │
-│                   ".cache/**", ...gitignore_set],                   │
+│          hardIgnore: ["node_modules/**", ".git/**", "dist/**",       │
+│                       ".cache/**"],                                 │
+│          gitignore: includeIgnored ? [] : gitignore_set,             │
 │          sensitive: ["**/.env", "**/.env.*", "**/secrets/**",        │
 │                      "**/id_rsa", "**/id_ed25519", "**/.ssh/**",     │
 │                      "**/credentials.json"],                        │
 │          includeHidden,                                              │
 │        })                                                            │
 │     4. return { projectRoot, depth, nodes: TreeNode[] }              │
+│                                                                      │
+│   readFile/writeFile:                                                │
+│     1. normalize relpath; reject absolute, `..`, NUL and symlinks    │
+│     2. require an existing regular file below real projectRoot       │
+│     3. route .positronic/PROJECT.md and policy.json through Capsule │
+│     4. compare expected mtime; atomically persist only on match      │
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
@@ -204,6 +237,7 @@ export type TreeResponse = {
   projectRoot: string
   depth: number
   nodes: TreeNode[]
+  truncated: boolean
 }
 
 /** Nó do tree retornado pelo servidor */
@@ -216,10 +250,15 @@ export type TreeNode = {
   size: number
   /** mtime em ms desde epoch */
   mtime: number
-  /** mtime > fetchedAt indica "modificado" no render */
-  modified: boolean
   /** Match contra policy.sensitivePaths server-side */
   sensitive: boolean
+}
+
+export type FileResponse = {
+  path: string
+  content: string
+  size: number
+  mtime: number
 }
 
 /** Modos do ProjectsLayout */
@@ -228,12 +267,19 @@ export type Mode =
   | "filter"
   | "tree"
   | "confirm-close"
+  | "confirm-edit"
   | "edit-structured"
   | "edit-arbitrary"
   | "journal"
   | "loading"
   | "error"
 ```
+
+`modified` é estado derivado da TUI, não contrato HTTP: depois de um `R`, o
+view compara `path + mtime + size` da resposta nova com o snapshot anterior.
+O novo `FileResponse` contém `path`, `content`, `mtime` e `size`; a escrita
+recebe `content` e `expectedMtime`. Uma divergência retorna conflito (409) sem
+escrever e oferece reload/diff/cancel ao operador.
 
 Os tipos `ProjectsResponse`/`ProjectSummary`/`JournalResponse` que já
 existem em `routes.tsx:8-22` serão **movidos** para esse arquivo e
@@ -248,19 +294,19 @@ importa o que já está exposto pela rota.
 
 | # | Épico | Stories | DoD global |
 |---|---|---|---|
-| 1 | Fundação (tipos, layout, bindings) | 4 | Tipos TS compartilhados + `<ProjectsLayout>` + `<Frame>` reusado |
-| 2 | Lista de projetos + filtro | 2 | `ProjectsBrowse`/`ProjectsFilter` com `<select>`/`<input>`, footer contextual |
-| 3 | Ações: open / close (com confirmação) | 2 | Open via `POST /.../open`, Close com prompt `[Y/n]` inline |
-| 4 | Painel direito: metadados + journal | 3 | Tabs `PROJECT.md`/`policy.json`/`journal` reusando JournalView |
-| 5 | File tree do `projectRoot` (§1B) | 3 | Tree novo, expand/colapsa, filtros `H`/`I`, refetch `R` |
-| 6 | Endpoint HTTP `tree` (servidor) | 4 | Schema + handler + group + tests |
-| 7 | Edit `$EDITOR` (estruturado §4 + arbitrário §4.1) | 4 | spawn `$EDITOR`, exit codes, tmpfile para estruturado, absPath para arbitrário |
-| 8 | Trust gating (`policy.trust` × `policy.sensitivePaths`) | 2 | Tabela §4.1 implementada; `(sense)` no tree |
-| 9 | Estados auxiliares (loading, error, help) | 2 | `<Loading>`/`<Error>` reutilizáveis |
-| 10 | Testes E2E + smoke manual | 1 | Snapshot dos 8 wireframes + tmux smoke |
-| 11 | Documentação + commit/push | 1 | README `tui/.../projects/README.md`, CHANGELOG, ADRs |
+| 1 | Fundação (tipos, layout, bindings) | 1.1–1.5 | Tipos TS compartilhados + `<ProjectsLayout>` + `<Frame>` reusado |
+| 2 | Lista de projetos + filtro | 2.1–2.2 | `ProjectsBrowse`/`ProjectsFilter` com `<select>`/`<input>`, footer contextual |
+| 3 | Ações: open / close (com confirmação) | 3.1–3.3 | Open via `POST /.../open`, Close com prompt `[Y/n]` inline; create apenas orienta o operador |
+| 4 | Painel direito: metadados + journal | 4.1–4.2 | Tabs `PROJECT.md`/`policy.json`/`journal` via leitura autenticada |
+| 5 | File tree do `projectRoot` (§1B) | 5.1–5.3 | Tree novo, expand/colapsa, filtros `H`/`I`, refetch `R` |
+| 6 | Endpoints HTTP: tree + file | 6.1–6.4 | Schema, handler, group e testes de tree/leitura/escrita |
+| 7 | Edit `$EDITOR` | 7.1–7.4 | renderer suspenso, conteúdo temporário, conflito de mtime e persistência HTTP |
+| 8 | Trust gating (`policy.trust` × `policy.sensitivePaths`) | 8.1–8.2 | Tabela §4.1 implementada; `(sense)` no tree |
+| 9 | Estados auxiliares | 9.1 | `<Loading>`/`<Error>` reutilizáveis |
+| 10 | Testes E2E + smoke manual | 10.1 | Snapshot dos 8 wireframes + tmux smoke |
+| 11 | Documentação + commit/push | 11.1 | README, TEST-GUIDE, decisões e release notes existentes |
 
-**Total**: 11 épicos, **28 stories**.
+Stories explicitamente fora de v1 não entram na contagem nem no DoD.
 
 ---
 
@@ -300,11 +346,11 @@ importa o que já está exposto pela rota.
 - [ ] Unit test em `bindings.test.ts` verifica que cada mode retorna
       os bindings certos
 
-**Riscos:** colisão com bindings do `Frame` global (`q close`).
-Mitigação: o `Frame` atual (`routes.tsx:81-110`) já registra
-`positronic.close`. Precisamos garantir que o novo `useProjectsBindings`
-usa o mesmo `name` para `q close` no mode `browse` — isso permite que o
-`Frame` continue funcionando.
+**Riscos:** colisão com os bindings globais `q,escape` do `Frame` atual.
+Mitigação: separar o `Frame` puramente visual de `useCloseRoute`. Os outros
+views continuam usando `useCloseRoute`; `ProjectsLayout` é o único dono de
+`q`/`escape` e decide por modo se volta, cancela ou fecha a rota. Não registrar
+duas bindings com a mesma tecla esperando uma ordem implícita de prioridade.
 
 ### Story 1.3: Criar `projects/layout.tsx` (`<ProjectsLayout>` + `<Frame>` interno)
 
@@ -328,35 +374,34 @@ usa o mesmo `name` para `q close` no mode `browse` — isso permite que o
 
 **DoD:**
 
-- [ ] `<Frame>` movido de `routes.tsx:81-110` para o novo arquivo
+- [ ] `<Frame>` visual movido de `routes.tsx:81-110` para o novo arquivo
 - [ ] `routes.tsx` importa `Frame` de `./projects/frame`
+- [ ] O binding atual de fechamento vira `useCloseRoute`; views não-project
+      preservam `q,escape`, enquanto ProjectsLayout fornece a semântica modal
+      por modo da Story 1.2
 - [ ] Visual idêntico (snapshot test)
 - [ ] Nenhum comportamento quebrou em outros views (`JournalView`,
       `GoalView`, etc.)
 
-### Story 1.5: Mudar `slashName` da rota `projects` para `projects-navigator`
+### Story 1.5: Verificar a entrada `projects-navigator` já entregue
 
 **Arquivo:**
-[`packages/tui/src/feature-plugins/positronic/routes.tsx:331-345`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx#L331-L345) (edit)
+[`packages/tui/src/feature-plugins/positronic/routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx) (baseline read-only)
 
-**Decisão (2026-09-21)**: a TUI passa a ser ativada por
-`/projects-navigator`, não mais por `/projects`. Razão: nome mais
-intuitivo e elimina ambiguidade entre "abrir a TUI" e "abrir um
-projeto via agente".
+`28ef26e3d` já registra a rota interna `projects`, o command
+`positronic.projects-navigator.open`, o título "Open Projects Navigator" e
+`slashName: "projects-navigator"`. Não duplicar nem reverter essa mudança.
 
 **DoD:**
 
 - [ ] Rota interna continua chamada `projects` (mantém
       `api.route.navigate("projects", ...)` em todos os pontos do
       código)
-- [ ] `slashName` no keymap command
-      ([routes.tsx:336](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx#L336))
-      muda de `"projects"` para `"projects-navigator"`
-- [ ] `title` do command muda de `"Open projects"` para
-      `"Open Projects Navigator"` (mais bonito no autocomplete)
-- [ ] Template `command/template/positronic/projects-navigator.txt`
-      redireciona: instrui o agente a chamar o slash command que
-      abre a TUI (não mais a listar via `project.list`):
+
+O template `command/template/positronic/projects-navigator.txt` também já
+descreve o fallback do command de agente; mantenha-o como orientação e não
+como mecanismo para navegar a rota. O contrato de dispatch precisa ser
+confirmado por smoke:
 
   ```text
   /projects-navigator $ARGUMENTS
@@ -388,20 +433,16 @@ projeto via agente".
       **permanece como `projects-navigator`** — usado pelo registro
       do command.
 - [ ] Smoke test:
-  - `:positronic.projects-navigator` no prompt → abre TUI
-  - `:positronic.projects` no prompt → abre TUI? **NÃO** (deve
-    mostrar erro do agente dizendo que `/projects` é alias de
-    `/project-open`, não da TUI)
-  - autocomplete mostra `Positronic: Open Projects Navigator`
-- [ ] `TEST-GUIDE.md` atualizado com nova entry point
+  - `positronic.projects-navigator.open` no palette abre a TUI;
+  - `/projects` continua sendo alias de `/project-open`;
+  - registrar se `/projects-navigator` no prompt faz dispatch da UI ou
+    do command de agente. Se o command de agente vencer, palette/keybind é a
+    entrada canônica da UI.
+- [ ] `TEST-GUIDE.md` documenta essa precedência observada.
 
-**Risco principal:** colisão entre `/projects` (alias deprecated
-de `/project-open`) e `/projects-navigator` (entrada da TUI).
-Mitigação: o autocomplete resolve por `name` exato; como
-`projects` ≠ `projects-navigator` (registrados separadamente em
-[command/index.ts:194-241](../../../source/opencode/packages/opencode/src/command/index.ts#L194-L241)),
-não há colisão. `/projects` continua resolvendo para `open project
-by name`, `/projects-navigator` para abrir a TUI.
+**Risco principal:** colisão de dispatch para o mesmo texto de slash. O
+palette command tem nome único e é o fallback confiável; não assumir
+precedência até o smoke registrar o comportamento.
 
 ---
 
@@ -423,9 +464,8 @@ by name`, `/projects-navigator` para abrir a TUI.
   - se for open: vai para `mode = "tree"` (file tree do root)
   - se não: chama `POST /.../open` → refetch → vai para `mode = "tree"`
 - [ ] `c` em item selecionado: vai para `mode = "confirm-close"`
-- [ ] `n` em qualquer item: chama slash `/project-create` via
-      `api.keymap.run("positronic.projects.create")` (placeholder;
-      story 3.4 implementa)
+- [ ] `n` em qualquer item mostra a orientação contextual definida na Story
+      3.3; não tenta disparar o slash command do agente.
 - [ ] `r`: `data.refetch()`
 - [ ] `?`: mostra hint (futuro v2; v1 apenas placeholder
       `<text>? help (TODO v2)</text>`)
@@ -487,19 +527,15 @@ by name`, `/projects-navigator` para abrir a TUI.
 
 **DoD:**
 
-- [ ] Registra comando `positronic.projects.create` (namespace
-      `positronic.projects.view`, sem `slashName`)
-- [ ] `n` no `browse` chama esse comando
-- [ ] Comando delega para `positronic.projects.create.open` que abre
-      `/projects` no slash command system (story do épico 11)
-- [ ] Ou, alternativamente, navega para a rota `projects-create` (a
-      ser criada — manter fora do v1; v1 delega para o slash system)
-
-**Decisão pendente:** criar rota dedicada `projects-create` ou
-delegar para slash system? **Decisão v1: delegar para slash system**
-(consistente com decisão §11 do plano principal:
-"create via slash command"). Story marcada como **baixa prioridade**;
-pode ser diferida para v1.1.
+- [ ] `n` abre uma mensagem contextual que explica que a criação continua
+      no fluxo interativo `/project-create`; ela não simula uma execução do
+      slash command.
+- [ ] Não chamar `api.keymap.run` nem registrar
+      `positronic.projects.create.open`: essas APIs/comandos não existem no
+      `TuiPluginApi` atual. Se o host ganhar uma API para pré-preencher e
+      enviar um prompt, este item poderá ser promovido para uma ação real.
+- [ ] O footer e o README deixam explícito que `n` orienta o operador a abrir
+      o command palette ou fechar a rota e executar `/project-create`.
 
 ### Story 3.4: Slash command `projects-clone` (atalho `N` maiúsculo)
 
@@ -560,9 +596,8 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 - [ ] Estado de expansão: `createSignal<Map<path, boolean>>`
 - [ ] Indicadores visuais:
   - `+ ` (pasta fechada) / `- ` (pasta aberta)
-  - `* ` (modified, mtime > fetchedAt)
+  - `* ` quando o snapshot local anterior tinha `mtime` ou `size` diferente
   - `(sense)` (sensitive: true)
-  - `(hidden)` se includeHidden=false e path começa com `.`
 - [ ] `↑/↓`: move cursor
 - [ ] `enter` em arquivo: foco vai para painel direito (futuro v1.1)
 - [ ] `enter` em dir: toggle expansão
@@ -577,8 +612,9 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 **DoD:**
 
 - [ ] `createSignal<{ hidden: false, ignored: false }>` local
-- [ ] `H` toggle hidden (`.env`, `.git/`, etc.)
-- [ ] `I` toggle ignored (server-side, refetch com `includeIgnored=true`)
+- [ ] `H` toggle hidden (inclusive `.env`, mas nunca `.git/`)
+- [ ] `I` toggle ignored pelo `.gitignore` (server-side, refetch com
+      `includeIgnored=true`; não inclui hard exclusions)
 - [ ] Footer muda: `H show hidden` ↔ `H hide hidden`
 - [ ] Refetch silencioso em `I` toggle
 
@@ -617,7 +653,6 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
     type: Schema.Literals(["dir", "file"]),
     size: Schema.Number,
     mtime: Schema.Number,
-    modified: Schema.Boolean,
     sensitive: Schema.Boolean,
   }).annotate({ identifier: "PositronicTreeNode" })
 
@@ -628,11 +663,16 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
   }).annotate({ identifier: "PositronicTreeResponse" })
   ```
 
-- [ ] Novo `Schema.Struct` para params:
-  `TreeQuery = { depth: Schema.Number, includeHidden: Schema.Boolean, includeIgnored: Schema.Boolean }`
+- [ ] Query usa valores HTTP decodificáveis, não `Schema.Number`/`Boolean`
+      puros: `depth: Schema.optional(Schema.NumberFromString.check(...))` e
+      flags como `Schema.optional(Schema.Literals(["true", "false"]))`,
+      convertidos no handler. Limites: `depth` 0–8 e `limit` 1–1000.
+- [ ] Adiciona `FileQuery`, `FileResponseSchema` e `WriteFileRequest` com
+      `path`, `content`, `mtime`, `size` e `expectedMtime`; o conteúdo é
+      limitado (por exemplo 1 MiB) antes de alocação/retorno.
 - [ ] Schemas exportados
 
-### Story 6.2: Adicionar endpoint `treeProject` ao `PositronicApi`
+### Story 6.2: Adicionar endpoints `treeProject`, `readProjectFile` e `writeProjectFile` ao `PositronicApi`
 
 **Arquivo:** mesmo arquivo (edit)
 
@@ -647,6 +687,11 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
   ```ts
   PositronicPaths.projectTree = `${PositronicPaths.project}/tree`
   ```
+- [ ] Adiciona `PositronicPaths.projectFile` (o path de projeto seguido de
+      `/file`) com `GET`
+      para leitura e `PUT` para escrita condicionada. O mesmo path nunca aceita
+      um caminho absoluto, `..`, NUL ou diretório.
+- [ ] A escrita expõe conflito explícito (409); não converte todo erro em 500.
 
 ### Story 6.3: Implementar `tree` no registry
 
@@ -662,22 +707,31 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
     projectKeyOrName: string,
     opts?: { depth?: number; includeHidden?: boolean; includeIgnored?: boolean }
   ) => Effect.Effect<TreeResponse, RegistryErrorOrFs, Requirements>
+  readonly readFile: (projectKeyOrName: string, relpath: string) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
+  readonly writeFile: (
+    projectKeyOrName: string,
+    input: { relpath: string; content: string; expectedMtime: number },
+  ) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
   ```
-- [ ] Implementação chama `Capsule.resolve(info)` para obter
-      `projectRoot` e `policy`, depois delega para `tree.walk(...)`
+- [ ] Implementação usa `resolveKey` + `Capsule.readCapsule`; não há
+      `Capsule.resolve` na base atual. Em seguida delega para `tree.walk(...)`
+      ou para `files.read/write(...)`.
 
 **DoD para `tree.ts`:**
 
 - [ ] Exporta `walk(projectRoot, policy, opts): Effect.Effect<TreeResponse>`
-- [ ] Lê `.gitignore` (se existir) e mescla com set de ignore default
-- [ ] Ignora sempre: `node_modules/**`, `.git/**`, `dist/**`, `.cache/**`
+- [ ] Lê `.gitignore` com um matcher de gitignore testado (dependência direta,
+      não importação transitiva) e normaliza paths como relativos POSIX.
+- [ ] Ignora sempre: `node_modules/**`, `.git/**`, `dist/**`, `.cache/**`.
+      `includeIgnored` só ignora regras de `.gitignore`; hard exclusions nunca
+      são reintroduzidas.
 - [ ] `includeHidden=false` (default) pula dotfiles, exceto `.positronic/`
       (decisão explícita)
 - [ ] `depth` recursivo (BFS); default 4
 - [ ] `sensitive` calculado contra `policy.sensitivePaths` (com
       fallback para defaults da §8.1 abaixo)
-- [ ] `modified` calculado contra `fetchedAt` (parâmetro, default
-      `Date.now()`)
+- [ ] Retorna apenas `mtime` e `size`; a TUI calcula `modified` comparando
+      snapshots consecutivos.
 - [ ] Erro de I/O em um arquivo/dir não derruba a tree inteira;
       reporta `issue` por nó (futuro v1.1; v1 aborta o request)
 
@@ -686,8 +740,10 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 - [ ] Para projeto com 10k+ arquivos: usar `readdir` + `lstat` paralelos
       via `Effect.forEach(..., { concurrency: 16 })`
 - [ ] Não carregar conteúdo dos arquivos (só metadata)
+- [ ] Impõe máximo de 1.000 nós e informa `truncated: boolean` na resposta;
+      não faz uma varredura ilimitada para depois truncar.
 
-### Story 6.4: Implementar handler `treeProject`
+### Story 6.4: Implementar handlers de tree e arquivo
 
 **Arquivo:**
 [`packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts) (edit)
@@ -710,35 +766,41 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
   })
   ```
 - [ ] Registrado em `handlers.handle("treeProject", ...)`
+- [ ] `readProjectFile` e `writeProjectFile` fazem o mesmo `restore()` e usam
+      os guards do registry. A escrita compara `expectedMtime` antes do rename
+      atômico e devolve 409 em conflito.
+- [ ] Caminhos de arquivo são validados no servidor, inclusive quando a TUI
+      já aplicou trust gating. A TUI é UX, não fronteira de segurança.
 - [ ] Test em
   [`packages/positronic-projects/test/tree.test.ts`](../../../source/opencode/packages/positronic-projects/test/tree.test.ts) (new)
   com 3 fixtures:
   1. Projeto pequeno (5 arquivos) → match exato
   2. Projeto com `.gitignore` → ignora `node_modules/` etc.
   3. Projeto com `policy.sensitivePaths` → marca `.env` como sensitive
+  4. `../`, caminho absoluto, NUL e symlink → recusados sem escapar do root
+  5. mtime divergente → 409 e bytes originais preservados
 
 ---
 
 ## §10. Épico 7 — Edit `$EDITOR`
 
-### Story 7.1: Wrapper Bun `spawnEditor(args, { stdio: "inherit" })`
+### Story 7.1: Estender o editor compartilhado da TUI
 
 **Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/edit.tsx` (new)
 
 **DoD:**
 
-- [ ] Função `spawnEditor(absPath: string): Promise<{ exitCode: number }>`
-- [ ] Resolve `$EDITOR` via `process.env.EDITOR ?? process.env.VISUAL`
-- [ ] Se ambos undefined: throw `Error("$EDITOR not set")`
-- [ ] `Bun.spawn([editor, absPath], { stdio: "inherit" })`
-- [ ] Await `proc.exited` → resolve com `{ exitCode }`
-- [ ] Timeout 0 (sem timeout; usuário controla)
-- [ ] Ctrl+C no terminal TUI mata o `$EDITOR` filho via signal
-      propagation (Bun default)
-- [ ] Unit test com mock (Bun.spawn substituído por stub):
-  - exit 0 → resolve `{ exitCode: 0 }`
-  - exit 1 → resolve `{ exitCode: 1 }`
-  - `$EDITOR` undefined → reject com mensagem clara
+- [ ] Reusar/estender `packages/tui/src/editor.ts:openEditor`, que já resolve
+      `VISUAL || EDITOR`, suspende o `CliRenderer`, limpa o buffer e sempre
+      retoma/requestRender em `finally`.
+- [ ] Se for necessário editar um arquivo temporário explícito, criar uma API
+      nessa camada compartilhada; não fazer `Bun.spawn` dentro de um componente.
+      A API preserva erro de exit, suporta argumentos como `code --wait` e
+      deixa o renderer consistente após erro, SIGINT ou cancelamento.
+- [ ] Sem editor configurado, retornar resultado discriminado e mostrar
+      `no $EDITOR configured; set EDITOR=vim` no rodapé, sem travar a TUI.
+- [ ] Testes cobrem sucesso, exit não-zero, editor ausente e a sequência
+      suspend → resume mesmo quando a persistência posterior falha.
 
 ### Story 7.2: `<EditStructured>` (edit de `PROJECT.md` ou `policy.json`)
 
@@ -746,36 +808,36 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Mode `edit-structured`:
-  - Backup: copia conteúdo atual para
-    `$POSITRONIC_HOME/tmp/projects-edit-XXXX.md` ou `.json`
-  - Spawn `$EDITOR` no tmpfile
-  - exit 0:
-    - valida JSON (se policy)
-    - chama `positronic project instructions edit <name> --source <tmpfile>`
-      OU `positronic project policy edit <name> --source <tmpfile>`
-      via `Bun.spawn([...])` (CLI é sibling package)
-    - success: refetch → `setMode("browse")`
-    - error: `<Error>` no rodapé, tmpfile preservado
-  - exit ≠ 0: erro `editor exited <code>`, tmpfile preservado
+- [ ] Primeiro carrega `.positronic/PROJECT.md` ou `.positronic/policy.json`
+      pelo endpoint `readProjectFile`; `ProjectSummary` não contém conteúdo.
+- [ ] O helper abre uma cópia temporária local e devolve o texto editado. A
+      TUI envia `PUT projectFile { path, content, expectedMtime }`; ela não
+      chama uma CLI filha inexistente e não escreve no `projectRoot` local.
+- [ ] Para `policy.json`, o servidor valida `ProjectPolicy` e grava por
+      `Capsule.updatePolicy`; para `PROJECT.md`, usa `Capsule.updateInstructions`.
+      Em sucesso: refetch de lista, detalhe e tab atual. Em conflito: oferece
+      reload/diff/cancel; em validação ou exit falho, mantém o texto do draft
+      para nova tentativa.
 - [ ] Rodapé mostra: `(waiting for $EDITOR exit on <tmpfile>;
       ctrl+c cancela)`
 - [ ] Snapshot test com mock spawner
 
-### Story 7.3: `<EditArbitrary>` (edit de arquivo do tree)
+### Story 7.3: `<EditArbitrary>` (edição remota ou local transparente)
 
-**Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/edit-file.tsx` (new)
+**Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/edit.tsx` (edit)
 
 **DoD:**
 
-- [ ] Recebe `relpath: string` (do tree) e `projectRoot: string`
-- [ ] Resolve `absPath = projectRoot + "/" + relpath`
+- [ ] Recebe `relpath: string` (do tree), nunca um `absPath` do cliente.
 - [ ] Aplica trust gate (ver §11.1 abaixo):
   - `full`: spawn direto
   - `default`: spawn direto se não sensitive; `y confirm` se sensitive
   - `minimal`: `y confirm` se não sensitive; `n` (bloqueado) se sensitive
-- [ ] Spawn `$EDITOR <absPath>` (sem tmpfile intermediário)
-- [ ] exit 0: refetch tree (`R` implícito) → `setMode("tree")`
+- [ ] Lê o arquivo pelo endpoint, abre cópia temporária pelo helper e persiste
+      por `PUT projectFile` com `expectedMtime`. Isso funciona quando o servidor
+      não compartilha o filesystem do cliente.
+- [ ] exit 0 e persistência bem-sucedida: refetch tree (`R` implícito) →
+      `setMode("tree")`
 - [ ] exit ≠ 0: erro `editor exited <code>`, nenhuma alteração
 - [ ] Wireframe: §4.1 do layout
 
@@ -813,20 +875,27 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 - [ ] Default se `policy.sensitivePaths` ausente:
   ```ts
   const DEFAULT_SENSITIVE_PATHS = [
-    "**/.env", "**/.env.*", "**/secrets/**",
+    ".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**",
     "**/id_rsa", "**/id_ed25519", "**/.ssh/**",
     "**/credentials.json",
   ]
   ```
-- [ ] Tests em `capsule.test.ts` validam o default
+- [ ] Cada pattern é relativo POSIX e é recusado se vazio, absoluto, contém
+      NUL ou segmento `..`. O matcher não compila regex arbitrária do usuário;
+      ele trata globs com a biblioteca de match escolhida para gitignore.
+- [ ] Tests em `capsule.test.ts` validam defaults na raiz e em subdiretórios,
+      além da rejeição de patterns inválidos.
 
 ### Story 8.2: Tabela `trust × sensitive` no `tree.tsx`
 
-**Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/edit-file.tsx` (new) + `tree.tsx` (edit)
+**Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/edit.tsx` (edit) + `tree.tsx` (edit)
 
 **DoD:**
 
 - [ ] Implementa a tabela §4.1 do layout com `createMemo(() => actionFor(trust, sensitive))`
+- [ ] O mesmo `actionFor` é testado como regra de UX. A validação de caminho,
+      tamanho e conflito continua no servidor; trust não substitui autorização
+      para uma chamada HTTP autenticada.
 - [ ] `(sense)` aparece na tree (independentemente do trust)
 - [ ] Footer do tree contextual: `e edit (y confirm)` se trust=minimal
       OU `e edit (y confirm, sensitive)` se trust=default+sensitive
@@ -849,10 +918,8 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 - [ ] Reuso nos `<ProjectsBrowse>`, `<ProjectTree>`, `<JournalView>`
 - [ ] Snapshot test
 
-### Story 9.2: Help contextual (footer `? help`)
-
-**Fora do v1.** Story placeholder; v1 mantém `?` como no-op com
-placeholder visível no footer.
+`?` não é uma story separada: o próprio footer é a ajuda contextual de v1.
+Não registrar um no-op como ação do operador.
 
 ---
 
@@ -861,7 +928,7 @@ placeholder visível no footer.
 ### Story 10.1: Snapshot tests dos 8 wireframes
 
 **Arquivos:**
-`packages/tui/test/feature-plugins/positronic/projects/__tests__/*.test.tsx` (new)
+`packages/tui/test/feature-plugins/positronic/projects*.test.tsx` (new)
 
 **DoD:**
 
@@ -875,15 +942,16 @@ placeholder visível no footer.
   7. `journal` (sub-tab)
   8. `loading`/`error` (estado HTTP)
 - [ ] TTY 80x24, paleta default, fonte monospace
-- [ ] Cada test setup: mock `api.request` com fixture JSON,
-      `process.env.EDITOR = "true"` (Bun built-in noop)
-- [ ] `bun test packages/tui/test/feature-plugins/positronic/projects/` verde
+- [ ] Cada test setup usa mock de `api.request` e do helper de editor; não
+      muda `process.env` global em testes concorrentes.
+- [ ] `bun test test/feature-plugins/positronic/projects*.test.tsx` verde a
+      partir de `packages/tui/`.
 
 ### Definição de pronto global (DoD)
 
 A TUI só é considerada "v1 pronta" quando:
 
-- [ ] Todos os 28 stories acima marcados como done
+- [ ] Todas as stories de v1 da tabela §3 marcadas como done
 - [ ] `bun turbo typecheck --filter='@opencode-ai/tui' --filter='@opencode-ai/opencode' --filter='@positronic/projects'`
       limpo (erros preexistentes em `@opencode-ai/console-support/console-core`
       ignorados — não introduzidos por estas mudanças)
@@ -898,7 +966,8 @@ A TUI só é considerada "v1 pronta" quando:
   - `EDITOR=nano` → editar `policy.json`, salvar, refetch ok
   - `EDITOR=` (vazio) → erro claro no rodapé, não trava
   - `EDITOR=cat` (no-op exit 0) → refetch ok
-  - `EDITOR="false; exit 1"` → erro `editor exited 1` no rodapé
+  - `EDITOR=false` → erro `editor exited 1` no rodapé
+  - `EDITOR="code --wait"` → argumentos do editor preservados
   - Trust `minimal` + arquivo sensitive → `y/n` prompt mostrado
 - [ ] Nenhum memory leak: `bun dev` rodando por 5 min com refresh
       de tree a cada 10s, RSS estável (< 200 MB delta)
@@ -915,8 +984,8 @@ A TUI só é considerada "v1 pronta" quando:
 - `packages/tui/src/feature-plugins/positronic/projects/README.md` (new)
 - `positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`
   (este doc; marca como **stable**)
-- `positronic/docs/CHANGELOG.md` (entrada v1.0)
-- `positronic/docs/adr/0017-positronic-projects-tui.md` (new ADR)
+- `positronic/docs/decisions/0007-projects-registry.md` (edit, somente se o
+  contrato de arquivo mudar a decisão da registry)
 - `TEST-GUIDE.md` (atualizar com seção da TUI)
 
 **DoD:**
@@ -927,13 +996,15 @@ A TUI só é considerada "v1 pronta" quando:
   - mapa de keybinds por mode
   - link para este plano
   - link para os wireframes
-  - link para o ADR
-- [ ] ADR 0017: motivação, alternativas consideradas
-  (Bubble Tea, Ink, Textual), decisão por `@opentui/solid`,
-  trade-offs documentados
+  - link para ADR 0007 quando atualizado
+- [ ] Não criar `0017-positronic-projects-tui.md`: esse número e o caminho
+      `docs/adr/` estão errados; `decisions/0017-global-agent-runtime.md` já
+      existe. Uma nova ADR só é criada se a implementação tomar uma decisão
+      arquitetural além do contrato existente de projects.
 - [ ] `TEST-GUIDE.md` ganha uma seção "TUI de projetos" com smoke
   test instructions
-- [ ] CHANGELOG com bullets curtos sobre cada épico
+- [ ] Atualizar o release note/capability document já adotado no momento da
+      entrega; não criar um `CHANGELOG.md` isolado sem convenção no repositório.
 - [ ] Commit message segue padrão do projeto (veja `git log` recente):
   - submodule:
     ```
@@ -972,8 +1043,8 @@ submódulo é independente e o superproject só ganha docs/ADRs.
 
 ### Ordem sugerida de merges
 
-1. **PR #1 — Épico 1** (foundation): `feat(tui/projects): foundation` — inclui Stories 1.1, 1.2, 1.3, 1.4 e **1.5 (entry point `/projects-navigator`)**. Mergear no submodule primeiro. Story 1.5 não introduz código TUI novo, apenas muda metadata; então pode entrar no PR #1 sem bloquear.
-2. **PR #2 — Épico 6** (tree endpoint): `feat(positronic-projects): tree endpoint`. Submodule. Sem dependência de TUI.
+1. **PR #1 — Épico 1** (foundation): `feat(tui/projects): foundation` — inclui Stories 1.1–1.5. A Story 1.5 só protege a entrada já entregue.
+2. **PR #2 — Épico 6** (tree + file endpoint): `feat(positronic-projects): expose project tree and file endpoints`. Submodule. Sem dependência da TUI e obrigatório antes de tabs/edição.
 3. **PR #3 — Épico 5** (file tree TUI): `feat(tui/projects): file tree view`. Submodule. Depende de #1 + #2.
 4. **PR #4 — Épico 2** (lista + filtro): `feat(tui/projects): project list and filter`. Submodule.
 5. **PR #5 — Épico 3** (open/close): `feat(tui/projects): open and close actions`. Submodule.
@@ -1008,16 +1079,16 @@ Exemplos:
 
 | # | Risco | Probabilidade | Impacto | Mitigação |
 |---|---|---|---|---|
-| 1 | `$EDITOR` indefinido trava a TUI | Alta | Baixo | Story 7.1 verifica env antes de spawn; mostra erro claro no rodapé |
-| 2 | `policy.sensitivePaths` aceita glob injection | Média | Médio | Validação server-side: rejeita globs maliciosos (`**\0`, `..\\..\\`, etc.); log de warn |
-| 3 | Tree em projeto com 50k+ arquivos degrada TUI | Média | Alto | `depth=4` default + `concurrency=16` no `Effect.forEach` + cap de 1000 nós retornados (futuro v1.1) |
+| 1 | `$EDITOR` indefinido ou renderer em raw mode deixa o terminal quebrado | Alta | Médio | Reusar `openEditor`; `resume()` e `requestRender()` em `finally`; erro explícito sem editor |
+| 2 | Path traversal ou symlink permite leitura/escrita fora do root | Média | Alto | Normalizar relpath no servidor, recusar absoluto/`..`/NUL/symlink e conferir o root real antes de cada operação |
+| 3 | Tree em projeto com 50k+ arquivos degrada TUI | Média | Alto | `depth=4` default + `concurrency=16`, limite de 1.000 nós aplicado durante o walk e `truncated: true` |
 | 4 | Drift entre gitignore server-side vs client-side | Baixa | Médio | Server é fonte de verdade; `I` toggle refetch com `includeIgnored=true` |
-| 5 | `Bun.spawn` em ambiente sem `$EDITOR` no PATH | Alta | Baixo | Story 7.1 resolve via `which`; se falhar, mostra hint `install vim or set $EDITOR` |
-| 6 | Refetch durante `edit-structured` causa race | Média | Médio | `setMode("edit-structured")` desabilita `R`; refetch só ocorre ao voltar para `browse` ou `tree` |
+| 5 | Editor não existe ou tem argumentos | Alta | Baixo | Helper compartilhado resolve `VISUAL || EDITOR`, preserva argumentos e mostra erro acionável |
+| 6 | Refetch durante edição sobrescreve alteração concorrente | Média | Médio | `expectedMtime` no PUT; conflito 409 oferece reload/diff/cancel, nunca escreve cegamente |
 | 7 | Memory leak do `createResource` em tree grande | Baixa | Alto | Snapshot test de memory em §13 (RSS < 200 MB delta após 5 min) |
 | 8 | `<select>` da OpenTUI não suporta mouse com split-pane | Baixa | Baixo | TTY-only; mouse opcional; documentar limitação no README |
 | 9 | Colisão de keybind `e` com edição externa | Baixa | Médio | `e` só funciona quando o painel esquerdo (tree) ou direito (tab estruturada) está focado; nunca em outros modos |
-| 10 | Slash command `/project-create` tem comportamento assíncrono | Média | Baixo | Story 3.3 marcada baixa prioridade; v1 apenas navega para a rota `projects` (UX consistente) |
+| 10 | TUI não consegue disparar o slash command do agente | Alta | Baixo | `n` é orientação contextual; não fingir que uma API inexistente criou o projeto |
 | 11 | `routes.tsx` é único arquivo usado por todas as views positronic | Alta | Baixo | Story 1.4 extrai `<Frame>` com cuidado; rodar snapshot tests de **todas** as views antes/depois |
 
 ---
@@ -1095,13 +1166,13 @@ bun run build
 
 # 3. TUI watch
 cd ../tui
-bun test test/feature-plugins/positronic/projects  # 8 snapshots
-bun dev                     # abre a TUI em /projects
+bun test test/feature-plugins/positronic/projects*.test.tsx  # 8 snapshots
+bun dev                     # abra pelo palette Projects Navigator
 
 # 4. Smoke manual com editor mock
 EDITOR=true bun dev
 EDITOR=cat bun dev
-EDITOR="false; exit 1" bun dev
+EDITOR=false bun dev
 ```
 
 ## Apêndice D — Plano de rollback

@@ -435,6 +435,24 @@ Listadas apenas para documentar que foram consideradas:
 
 ## 11. Decisões para a v1 (alinhadas em 2026-09-21)
 
+### Revisão de viabilidade (2026-09-21)
+
+O plano formal revisado em
+[POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+é a fonte de verdade para contratos de implementação. Ele confirmou que a
+rota `projects-navigator` já existe no submódulo, que `ProjectSummary` não
+carrega o conteúdo de arquivos e que os subcomandos CLI de edição citados nos
+rascunhos não existem. Portanto, v1 precisa de três endpoints novos: tree,
+leitura de arquivo e escrita condicional por mtime. A TUI edita uma cópia
+temporária local com o helper compartilhado `openEditor` (que suspende/retoma o
+renderer) e persiste pelo HTTP autenticado; ela não assume que `projectRoot`
+está no filesystem do cliente.
+
+O servidor valida todo `relpath` (sem absoluto, `..`, NUL ou symlink), mantém
+`.git/`, `node_modules/`, `dist/` e `.cache/` como hard exclusions e retorna
+409 em conflito de mtime. O trust gate continua sendo proteção de UX; não é a
+fronteira de autorização HTTP.
+
 **Referências primárias**: [LazyVim](https://github.com/LazyVim/LazyVim)
 (sidebar + tabline + statusline + lazy-loading) e
 [lazygit](https://github.com/jesseduffield/lazygit) (modo por linha +
@@ -502,6 +520,15 @@ confirmação inline + footer contextual + `$EDITOR` para edit). Ver
 ---
 
 ## 13. Visualizar e editar arquivos da cápsula `.positronic/`
+
+> **Histórico de discovery — não implementar literalmente.** As subseções
+> abaixo registram a hipótese inicial de delegar a edição a subcomandos de CLI.
+> A auditoria posterior mostrou que eles não existem e que a TUI pode estar
+> conectada a um servidor cujo `projectRoot` não está no disco local. O plano
+> formal revisado substitui essa hipótese por `GET`/`PUT projectFile`, mtime
+> condicional e o helper compartilhado `openEditor`; use-o para qualquer
+> implementação ou teste. Esta seção é mantida apenas para preservar a análise
+> de UX que levou à decisão.
 
 A cápsula de cada projeto vive em `<projectRoot>/.positronic/` e tem
 três arquivos canônicos + um `.gitignore`:
