@@ -415,7 +415,7 @@ export const CommandMap = {
   tips_toggle: "tips.toggle",
   plugin_manager: "plugins.list",
   plugin_install: "plugins.install",
-  positronic_projects: "positronic.projects.open",
+  positronic_projects: "positronic.projects-navigator.open",
   positronic_journal: "positronic.journal.open",
   positronic_goal: "positronic.goal.open",
   positronic_schedule: "positronic.schedule.open",

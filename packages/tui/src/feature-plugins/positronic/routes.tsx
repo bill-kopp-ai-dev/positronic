@@ -332,9 +332,9 @@ const tui: TuiPlugin = async (api) => {
   api.keymap.registerLayer({
     commands: [
       ...ROUTES.map((route) => ({
-        name: `positronic.${route}.open`,
-        title: `Open ${route}`,
-        slashName: route,
+        name: route === "projects" ? "positronic.projects-navigator.open" : `positronic.${route}.open`,
+        title: route === "projects" ? "Open Projects Navigator" : `Open ${route}`,
+        slashName: route === "projects" ? "projects-navigator" : route,
         category: "Positronic",
         namespace: "palette" as const,
         run() {
@@ -356,7 +356,7 @@ const tui: TuiPlugin = async (api) => {
       },
     ],
     bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
-      "positronic.projects.open",
+      "positronic.projects-navigator.open",
       "positronic.journal.open",
       "positronic.goal.open",
       "positronic.schedule.open",

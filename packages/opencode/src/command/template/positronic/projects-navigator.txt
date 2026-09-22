@@ -1,18 +1,26 @@
 /projects-navigator $ARGUMENTS
 
-Deprecated alias for `/projects-list $ARGUMENTS`. The canonical command is
-`/projects-list`; this entry is kept for backward compatibility and behaves
-identically. Update muscle memory to `/projects-list` so the slash autocomplete
-stays predictable.
+Canonical entry point to the Positronic Projects TUI — a split-pane
+terminal UI for browsing, opening, closing, and editing project
+files via $EDITOR. The TUI is implemented in Solid + OpenTUI and
+registered at the route `projects` with slashName `projects-navigator`.
 
-The operator invoked the `/projects-navigator` slash command. List every
-project currently registered under `$POSITRONIC_PROJECTS/Projects/` via the
-`experimental.positronic.project.list` capability and present the result to
-the operator. The listing flow accepts no arguments; if `$ARGUMENTS` is
-non-empty, surface it as an error and explain that `/projects-navigator`
-does not take flags.
+The operator invoked the `/projects-navigator` slash command. This
+command does NOT take arguments; if `$ARGUMENTS` is non-empty,
+surface it as an error and explain that `/projects-navigator`
+accepts no flags.
 
-Render as a markdown table with columns: name, display name, trust, opened,
-created. After the table, briefly suggest what the operator can do next
-(`/project-open <name>`, `/project-create <name>`, `/journal <name>`,
-`/projects-clone <url>`).
+Because slash commands in this agent cannot directly invoke a TUI
+route, the agent should reply with a one-line confirmation and
+suggest the operator open the TUI through one of:
+
+- the keybind bound to `positronic.projects-navigator.open` (default
+  is configured in `~/.config/opencode/keybinds.json` under the
+  `positronic.routes` group),
+- or the slash command palette entry "Positronic: Open Projects
+  Navigator".
+
+Do not call `experimental.positronic.project.list` from this
+command — that path is served by `/projects-list`, which remains
+the canonical command for in-agent markdown listing. Listing via the
+HTTP API would render the data in the wrong surface.
