@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN
 
-> **Status:** rascunho (v1; aguarda aprovação) — 2026-09-22.
+> **Status:** em execução (v1; aprovado em 2026-09-22) — 2026-09-22.
 > **Owner:** `@positronic/skill-workshop` + `@positronic/projects` (TUI)
 > **Acompanha:**
 > [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md)
