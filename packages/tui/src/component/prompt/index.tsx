@@ -439,7 +439,7 @@ export function Prompt(props: PromptProps) {
           const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
 
           const value = text
-          const content = await openEditor({
+          const result = await openEditor({
             renderer,
             value,
             cwd:
@@ -447,7 +447,8 @@ export function Prompt(props: PromptProps) {
               project.instance.directory() ||
               paths.cwd,
           })
-          if (!content) return
+          if (result._tag !== "ok") return
+          const content = result.value
           const normalized = normalizePromptContent(content)
 
           input.setText(normalized)

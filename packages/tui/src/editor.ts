@@ -9,6 +9,26 @@ import { resolveZedDbPath, resolveZedSelection } from "./editor-zed"
 
 type EditorStdio = "inherit" | "pipe" | "ignore" | number | Stream
 
+export type OpenEditorInput = {
+  value: string
+  renderer: CliRenderer
+  cwd?: string
+  stdin?: EditorStdio
+  /**
+   * Optional extension override (default `md`). Used when editing a
+   * `policy.json` or any other file the caller wants the editor to
+   * syntax-highlight. Does not change the protocol — only the tmp
+   * file name.
+   */
+  extension?: string
+}
+
+export type OpenEditorResult =
+  | { readonly _tag: "ok"; readonly value: string; readonly tmpfile: string }
+  | { readonly _tag: "no-editor"; readonly message: string }
+  | { readonly _tag: "exit"; readonly code: number | null; readonly signal: NodeJS.Signals | null }
+  | { readonly _tag: "spawn-error"; readonly cause: Error }
+
 export function normalizePromptContent(content: string) {
   if (content.endsWith("\r\n")) {
     const body = content.slice(0, -2)
@@ -23,34 +43,81 @@ export function normalizePromptContent(content: string) {
   return content
 }
 
-export async function openEditor(input: { value: string; renderer: CliRenderer; cwd?: string; stdin?: EditorStdio }) {
+/**
+ * Open an external editor (`$VISUAL` || `$EDITOR`) on a tmp file seeded
+ * with `value`. The result is a discriminated union: callers MUST
+ * handle `no-editor` (missing env var), `exit` (non-zero exit / SIGINT)
+ * and `spawn-error` (the editor binary does not exist). On `ok` the
+ * returned `value` is the file contents; on every other branch the
+ * renderer is already resumed and the tmp file already removed.
+ *
+ * The renderer is always suspended, cleared, and resumed in `finally`,
+ * even when the persistence step (not part of this function) fails.
+ */
+export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResult> {
   const editor = process.env.VISUAL || process.env.EDITOR
-  if (!editor) return
-  const file = path.join(os.tmpdir(), `${Date.now()}.md`)
+  if (!editor) {
+    return {
+      _tag: "no-editor",
+      message: "no $EDITOR configured; set EDITOR=vim",
+    } satisfies OpenEditorResult
+  }
+  const extension = normalizeExtension(input.extension)
+  const file = path.join(os.tmpdir(), `${Date.now()}.${extension}`)
   await writeFile(file, input.value)
   input.renderer.suspend()
   input.renderer.currentRenderBuffer.clear()
   try {
-    await new Promise<void>((resolve, reject) => {
-      const parts = editor.split(" ")
-      const child = spawn(parts[0]!, [...parts.slice(1), file], {
-        cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
-        stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
-        shell: process.platform === "win32",
-      })
-      child.on("error", reject)
-      child.on("exit", (code, signal) => {
-        if (code === 0) return resolve()
-        reject(new Error(`Editor exited with ${signal ? `signal ${signal}` : `code ${code}`}`))
-      })
+    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
+      (resolve, reject) => {
+        const parts = editor.split(" ")
+        const child = spawn(parts[0]!, [...parts.slice(1), file], {
+          cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
+          stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
+          shell: process.platform === "win32",
+        })
+        child.on("error", reject)
+        child.on("exit", (code, signal) => {
+          resolve({ code, signal })
+        })
+      },
+    ).catch((cause: unknown) => {
+      return { __spawnError: cause instanceof Error ? cause : new Error(String(cause)) }
     })
-    return (await readFile(file, "utf8")) || undefined
+    if ("__spawnError" in exit) {
+      return { _tag: "spawn-error", cause: exit.__spawnError } satisfies OpenEditorResult
+    }
+    if (exit.code !== 0) {
+      return {
+        _tag: "exit",
+        code: exit.code,
+        signal: exit.signal,
+      } satisfies OpenEditorResult
+    }
+    // The editor might delete the tmp file (e.g. `:!rm $FILE` in
+    // vim); in that case there is nothing to read back, so we report
+    // an empty edit rather than throwing.
+    const value = await readFile(file, "utf8").catch(() => "")
+    return { _tag: "ok", value, tmpfile: file } satisfies OpenEditorResult
   } finally {
     await rm(file, { force: true }).catch(() => {})
     input.renderer.currentRenderBuffer.clear()
     input.renderer.resume()
     input.renderer.requestRender()
   }
+}
+
+function normalizeExtension(extension: string | undefined): string {
+  if (!extension) return "md"
+  const trimmed = extension.replace(/^\.+/, "").trim()
+  return trimmed.length > 0 ? trimmed : "md"
+}
+
+/** @deprecated — use {@link openEditor} and handle the discriminated result. */
+export async function openEditorLegacy(input: { value: string; renderer: CliRenderer; cwd?: string; stdin?: EditorStdio }) {
+  const result = await openEditor(input)
+  if (result._tag !== "ok") return undefined
+  return result.value
 }
 
 export function discoverEditorConnection(directory: string) {

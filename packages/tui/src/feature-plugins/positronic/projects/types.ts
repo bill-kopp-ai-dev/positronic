@@ -47,6 +47,12 @@ export type FileResponse = {
   mtime: number
 }
 
+export type WriteFileRequest = {
+  path: string
+  content: string
+  expectedMtime: number
+}
+
 export type Mode =
   | "browse"
   | "filter"

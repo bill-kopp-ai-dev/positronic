@@ -264,12 +264,14 @@ export async function createRuntimeLifecycle(input: LifecycleInput): Promise<Lif
         detachSigint()
         process.on("SIGINT", ignore)
         try {
-          return await openEditor({
+          const result = await openEditor({
             value,
             cwd: input.directory,
             renderer,
             stdin: source.stdin,
           })
+          if (result._tag === "ok") return result.value
+          return undefined
         } finally {
           process.off("SIGINT", ignore)
           attachSigint()

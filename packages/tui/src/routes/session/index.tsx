@@ -1006,8 +1006,8 @@ export function Session() {
                 project.instance.directory() ||
                 paths.cwd,
             })
-            if (result !== undefined) {
-              await writeExport(filepath, result)
+            if (result._tag === "ok") {
+              await writeExport(filepath, result.value)
             }
 
             toast.show({ message: `Session exported to ${filename}`, variant: "success" })

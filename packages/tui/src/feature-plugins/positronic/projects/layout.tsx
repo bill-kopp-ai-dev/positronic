@@ -5,12 +5,22 @@ import { navigateToReturnRoute, Frame } from "./frame"
 import { useProjectsBindings } from "./bindings"
 import { ProjectsBrowse } from "./browse"
 import { ProjectsFilter } from "./filter"
-import { ConfirmClose } from "./confirm"
+import { ConfirmClose, ConfirmEdit } from "./confirm"
 import { ProjectDetail } from "./detail"
 import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
 import { ProjectTree } from "./tree"
-import type { JournalResponse, Mode, ProjectListItem, ProjectsResponse, TreeNode, TreeResponse } from "./types"
+import { EditArbitrary, EditStructured, spawnEditorOnTmp, type EditStatus } from "./edit"
+import type {
+  FileResponse,
+  JournalResponse,
+  Mode,
+  ProjectListItem,
+  ProjectsResponse,
+  TreeNode,
+  TreeResponse,
+  WriteFileRequest,
+} from "./types"
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -23,6 +33,40 @@ async function requestNoContent(api: TuiPluginApi, path: string, init: RequestIn
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
 }
 
+async function readProjectFile(api: TuiPluginApi, projectKey: string, relpath: string): Promise<FileResponse> {
+  return request<FileResponse>(
+    api,
+    `/experimental/positronic/projects/${encodeURIComponent(projectKey)}/file?path=${encodeURIComponent(relpath)}`,
+  )
+}
+
+async function writeProjectFile(
+  api: TuiPluginApi,
+  projectKey: string,
+  payload: WriteFileRequest,
+): Promise<FileResponse> {
+  const response = await api.request(
+    `/experimental/positronic/projects/${encodeURIComponent(projectKey)}/file`,
+    {
+      method: "POST",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify(payload),
+    },
+  )
+  if (response.status === 409) {
+    const detail = (await response.json().catch(() => ({}))) as { current?: FileResponse }
+    const error = new Error("conflict") as Error & { __conflict?: { current: FileResponse } }
+    error.__conflict = detail.current ? { current: detail.current } : { current: { path: payload.path, content: "", size: 0, mtime: 0 } }
+    throw error
+  }
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  return (await response.json()) as FileResponse
+}
+
+function isConflictError(error: unknown): error is Error & { __conflict: { current: FileResponse } } {
+  return error instanceof Error && "__conflict" in error
+}
+
 export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [mode, setMode] = createSignal<Mode>("browse")
   const [selectedIndex, setSelectedIndex] = createSignal(0)
@@ -31,6 +75,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [pending, setPending] = createSignal(false)
   const [actionError, setActionError] = createSignal<string | undefined>()
   const [activeTab, setActiveTab] = createSignal<ProjectTab>("PROJECT.md")
+  const [editStatus, setEditStatus] = createSignal<EditStatus>({ _tag: "idle" })
+  const [editRelpath, setEditRelpath] = createSignal<string | undefined>()
+  const [confirmEditRelpath, setConfirmEditRelpath] = createSignal<string | undefined>()
+  const [confirmEditSensitive, setConfirmEditSensitive] = createSignal(false)
+  const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | undefined>()
   const [data, { refetch }] = createResource(() => request<ProjectsResponse>(props.api, "/experimental/positronic/projects"))
   const selected = createMemo(() => data()?.items[selectedIndex()])
   const selectedSummary = createMemo(() => selected()?.summary)
@@ -183,22 +232,141 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     })
   }
 
+  function startStructuredEdit(target: "instructions" | "policy") {
+    const key = selectedKey()
+    if (!key) return
+    setEditTarget(target)
+    setEditStatus({ _tag: "loading" })
+    setMode(target === "instructions" ? "edit-structured" : "edit-structured")
+    void runStructuredEdit(key, target)
+  }
+
+  async function runStructuredEdit(projectKey: string, target: "instructions" | "policy") {
+    const relpath = target === "instructions" ? ".positronic/PROJECT.md" : ".positronic/policy.json"
+    const extension = target === "instructions" ? "md" : "json"
+    let original: FileResponse
+    try {
+      original = await readProjectFile(props.api, projectKey, relpath)
+    } catch (error) {
+      setEditStatus({ _tag: "error", message: stringify(error) })
+      return
+    }
+    const result = await spawnEditorOnTmp({
+      api: props.api,
+      value: original.content,
+      extension,
+    })
+    if (result._tag !== "ok") {
+      if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
+      else if (result._tag === "exit") setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      else if (result._tag === "spawn-error") setEditStatus({ _tag: "spawn-error", message: result.cause.message })
+      return
+    }
+    if (result.value === original.content) {
+      setEditStatus({ _tag: "ok" })
+      return
+    }
+    try {
+      await writeProjectFile(props.api, projectKey, {
+        path: relpath,
+        content: result.value,
+        expectedMtime: original.mtime,
+      })
+      setEditStatus({ _tag: "ok" })
+      await Promise.all([refetch(), refetchTree()])
+    } catch (error) {
+      if (isConflictError(error)) {
+        setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
+        return
+      }
+      setEditStatus({ _tag: "error", message: stringify(error) })
+    }
+  }
+
+  function startArbitraryEdit(relpath: string) {
+    const summary = selectedSummary()
+    if (!summary) return
+    const sensitive = (tree()?.nodes.find((n) => n.path === relpath)?.sensitive) ?? false
+    if (needsConfirmForEdit(summary.trust, sensitive)) {
+      setConfirmEditRelpath(relpath)
+      setConfirmEditSensitive(sensitive)
+      setMode("confirm-edit")
+      return
+    }
+    setEditRelpath(relpath)
+    setEditStatus({ _tag: "loading" })
+    setMode("edit-arbitrary")
+    void runArbitraryEdit(summary.projectKey, relpath)
+  }
+
+  async function runArbitraryEdit(projectKey: string, relpath: string) {
+    const extension = relpath.includes(".") ? relpath.split(".").pop() ?? "txt" : "txt"
+    let original: FileResponse
+    try {
+      original = await readProjectFile(props.api, projectKey, relpath)
+    } catch (error) {
+      setEditStatus({ _tag: "error", message: stringify(error) })
+      return
+    }
+    const result = await spawnEditorOnTmp({
+      api: props.api,
+      value: original.content,
+      extension,
+    })
+    if (result._tag !== "ok") {
+      if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
+      else if (result._tag === "exit") setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      else if (result._tag === "spawn-error") setEditStatus({ _tag: "spawn-error", message: result.cause.message })
+      return
+    }
+    if (result.value === original.content) {
+      setEditStatus({ _tag: "ok" })
+      void refetchTree()
+      return
+    }
+    try {
+      await writeProjectFile(props.api, projectKey, {
+        path: relpath,
+        content: result.value,
+        expectedMtime: original.mtime,
+      })
+      setEditStatus({ _tag: "ok" })
+      await refetchTree()
+    } catch (error) {
+      if (isConflictError(error)) {
+        setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
+        return
+      }
+      setEditStatus({ _tag: "error", message: stringify(error) })
+    }
+  }
+
   function showEditHint(target: "instructions" | "policy" | "file") {
     setHint(
       target === "instructions"
-        ? "Editing PROJECT.md opens $EDITOR on .positronic/PROJECT.md (wired in Épico 8)."
+        ? "Editing PROJECT.md opens $EDITOR on .positronic/PROJECT.md."
         : target === "policy"
-          ? "Editing policy.json opens $EDITOR on .positronic/policy.json (wired in Épico 8)."
-          : "Press e on a tree entry to open it in $EDITOR (wired in Épico 8).",
+          ? "Editing policy.json opens $EDITOR on .positronic/policy.json."
+          : "Press e on a tree entry to open it in $EDITOR.",
     )
   }
 
   function handleEdit() {
     if (mode() === "tabs") {
       const tab = activeTab()
-      if (tab === "PROJECT.md") showEditHint("instructions")
-      else if (tab === "policy.json") showEditHint("policy")
+      if (tab === "PROJECT.md") startStructuredEdit("instructions")
+      else if (tab === "policy.json") startStructuredEdit("policy")
       else setHint("Journal is read-only in v1.")
+      return
+    }
+    if (mode() === "tree") {
+      const path = selectedTreePath()
+      const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+      if (!node || node.type !== "file") {
+        showEditHint("file")
+        return
+      }
+      startArbitraryEdit(path)
       return
     }
     showEditHint("file")
@@ -228,6 +396,19 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       return
     }
     setMode("browse")
+  }
+
+  function backFromEdit() {
+    setEditRelpath(undefined)
+    setEditTarget(undefined)
+    setEditStatus({ _tag: "idle" })
+    setMode("tabs")
+  }
+
+  function backFromStructured() {
+    setEditTarget(undefined)
+    setEditStatus({ _tag: "idle" })
+    setMode("tabs")
   }
 
   function navigateTree(direction: 1 | -1) {
@@ -265,7 +446,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
         if (!node) return
         if (node.type === "dir") toggleExpanded(path)
-        else showEditHint("file")
+        else startArbitraryEdit(path)
         return
       }
       showTabs()
@@ -336,14 +517,24 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       setMode("browse")
       setActionError(undefined)
     },
-    confirmEdit: () => undefined,
+    confirmEdit: () => {
+      const relpath = confirmEditRelpath()
+      const summary = selectedSummary()
+      if (!relpath || !summary) return
+      setEditRelpath(relpath)
+      setEditStatus({ _tag: "loading" })
+      setMode("edit-arbitrary")
+      setConfirmEditRelpath(undefined)
+      void runArbitraryEdit(summary.projectKey, relpath)
+    },
     cancelEdit: () => {
-      setMode("browse")
-      setActiveTab("PROJECT.md")
+      setConfirmEditRelpath(undefined)
+      setMode("tree")
     },
     cancelEditor: () => {
-      setMode("browse")
-      setActiveTab("PROJECT.md")
+      if (mode() === "edit-arbitrary") backFromEdit()
+      else if (mode() === "edit-structured") backFromStructured()
+      else setMode("browse")
     },
     tab1: () => {
       setMode("tabs")
@@ -419,7 +610,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 api={props.api}
                 items={data()?.items ?? []}
                 selectedIndex={selectedIndex()}
-                focusable={mode() !== "confirm-close"}
+                focusable={mode() !== "confirm-close" && mode() !== "confirm-edit"}
                 onActivate={(item) => void openProject(item)}
                 onClose={startClose}
                 onCreateHint={showCreateHint}
@@ -436,6 +627,32 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 item={selected()}
                 status={pending() ? "loading" : actionError() ? "error" : "idle"}
                 errorMessage={actionError()}
+              />
+            </Match>
+            <Match when={mode() === "confirm-edit"}>
+              <ConfirmEdit
+                api={props.api}
+                relpath={confirmEditRelpath() ?? "."}
+                sensitive={confirmEditSensitive()}
+                status={pending() ? "loading" : actionError() ? "error" : "idle"}
+                errorMessage={actionError()}
+              />
+            </Match>
+            <Match when={mode() === "edit-structured" && selectedSummary() && editTarget()}>
+              <EditStructured
+                api={props.api}
+                projectKey={selectedKey() ?? ""}
+                target={editTarget() ?? "instructions"}
+                summary={selectedSummary()!}
+                status={editStatus()}
+              />
+            </Match>
+            <Match when={mode() === "edit-arbitrary" && selectedKey() && editRelpath()}>
+              <EditArbitrary
+                api={props.api}
+                projectKey={selectedKey() ?? ""}
+                relpath={editRelpath() ?? "."}
+                status={editStatus()}
               />
             </Match>
             <Match when={mode() === "tabs" && selectedSummary()}>
@@ -489,6 +706,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   )
 }
 
+function needsConfirmForEdit(trust: "full" | "minimal" | "default", sensitive: boolean): boolean {
+  if (trust === "full") return false
+  if (trust === "minimal") return true
+  // default: confirm only when sensitive
+  return sensitive
+}
+
 function ProjectsMessage(props: { message: string; error?: boolean }) {
   return (
     <box flexGrow={1} alignItems="center" justifyContent="center">
@@ -504,8 +728,12 @@ function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {
   if (mode === "browse") return "↑/↓ move | enter open | / filter | c close | n new | r refresh | ? help | q close"
   if (mode === "filter") return "esc clear | enter open | q exit filter"
   if (mode === "confirm-close") return "y confirm | n/esc cancel"
+  if (mode === "confirm-edit") return "y confirm | n/esc cancel"
   if (mode === "tree") {
     return "↑/↓ move | enter open | l expand | h collapse | e edit | R refresh | H show hidden | I show ignored | esc back"
+  }
+  if (mode === "edit-structured" || mode === "edit-arbitrary") {
+    return "(waiting for $EDITOR exit on <tmpfile>; ctrl+c cancela)"
   }
   if (mode === "tabs") return `1/2/3 switch · e edit · h back · q close · active: ${PROJECT_TABS.join(" | ")}`
   return ""
