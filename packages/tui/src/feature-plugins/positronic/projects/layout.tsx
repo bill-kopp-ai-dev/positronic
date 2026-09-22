@@ -6,7 +6,10 @@ import { useProjectsBindings } from "./bindings"
 import { ProjectsBrowse } from "./browse"
 import { ProjectsFilter } from "./filter"
 import { ConfirmClose } from "./confirm"
-import type { Mode, ProjectListItem, ProjectsResponse } from "./types"
+import { ProjectDetail } from "./detail"
+import { PROJECT_TABS, ProjectTabs } from "./tabs"
+import type { ProjectTab } from "./tabs"
+import type { JournalResponse, Mode, ProjectListItem, ProjectsResponse } from "./types"
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -26,14 +29,32 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [hint, setHint] = createSignal<string | undefined>()
   const [pending, setPending] = createSignal(false)
   const [actionError, setActionError] = createSignal<string | undefined>()
+  const [activeTab, setActiveTab] = createSignal<ProjectTab>("PROJECT.md")
   const [data, { refetch }] = createResource(() => request<ProjectsResponse>(props.api, "/experimental/positronic/projects"))
   const selected = createMemo(() => data()?.items[selectedIndex()])
+  const selectedSummary = createMemo(() => selected()?.summary)
+  const selectedKey = createMemo(() => selectedSummary()?.projectKey)
+  const [journal] = createResource(
+    () => selectedKey(),
+    async (key) => {
+      if (!key) return undefined
+      try {
+        return await request<JournalResponse>(
+          props.api,
+          `/experimental/positronic/journal/${encodeURIComponent(key)}`,
+        )
+      } catch (error) {
+        throw error instanceof Error ? error.message : String(error)
+      }
+    },
+  )
   const viewMode = createMemo<Mode>(() => {
     if (pending()) return "loading"
     if (data.loading) return "loading"
     if (data.error) return "error"
     return mode()
   })
+  const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
 
   function setSelected(name: string) {
     const items = data()?.items ?? []
@@ -89,6 +110,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       batch(() => {
         setPending(false)
         setMode("browse")
+        setActiveTab("PROJECT.md")
       })
     } catch (error) {
       batch(() => {
@@ -115,6 +137,35 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     setHint("Help overlay is not implemented in v1 — see projects-TUI-layout.md §9 for the full keymap.")
   }
 
+  function showTabs() {
+    batch(() => {
+      setMode("tabs")
+      setActionError(undefined)
+      setHint(undefined)
+    })
+  }
+
+  function showEditHint(target: "instructions" | "policy" | "file") {
+    setHint(
+      target === "instructions"
+        ? "Editing PROJECT.md opens $EDITOR on .positronic/PROJECT.md (wired in Épico 8)."
+        : target === "policy"
+          ? "Editing policy.json opens $EDITOR on .positronic/policy.json (wired in Épico 8)."
+          : "Press e on a tree entry to open it in $EDITOR (wired in Épico 8).",
+    )
+  }
+
+  function handleEdit() {
+    if (mode() === "tabs") {
+      const tab = activeTab()
+      if (tab === "PROJECT.md") showEditHint("instructions")
+      else if (tab === "policy.json") showEditHint("policy")
+      else setHint("Journal is read-only in v1.")
+      return
+    }
+    showEditHint("file")
+  }
+
   useProjectsBindings(mode, {
     movePrevious: () => setSelectedIndex((index) => Math.max(0, index - 1)),
     moveNext: () => {
@@ -122,7 +173,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       if (length === 0) return
       setSelectedIndex((index) => Math.min(length - 1, index + 1))
     },
-    open: () => void openProject(selected()),
+    open: () => {
+      if (mode() === "browse") {
+        void openProject(selected())
+        return
+      }
+      showTabs()
+    },
     filter: () => {
       setMode("filter")
       setHint(undefined)
@@ -138,15 +195,19 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     clearFilter: () => {
       setFilterText("")
       setMode("browse")
+      setActiveTab("PROJECT.md")
       setHint(undefined)
     },
     exitFilter: () => {
       setMode("browse")
       setHint(undefined)
     },
-    expand: () => undefined,
-    collapse: () => undefined,
-    edit: () => undefined,
+    expand: () => showTabs(),
+    collapse: () => {
+      setMode("browse")
+      setActiveTab("PROJECT.md")
+    },
+    edit: handleEdit,
     toggleHidden: () => undefined,
     toggleIgnored: () => undefined,
     confirmClose: () => void closeProject(selected()),
@@ -154,9 +215,27 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       setMode("browse")
       setActionError(undefined)
     },
-    confirmEdit: () => setMode("browse"),
-    cancelEdit: () => setMode("browse"),
-    cancelEditor: () => setMode("browse"),
+    confirmEdit: () => undefined,
+    cancelEdit: () => {
+      setMode("browse")
+      setActiveTab("PROJECT.md")
+    },
+    cancelEditor: () => {
+      setMode("browse")
+      setActiveTab("PROJECT.md")
+    },
+    tab1: () => {
+      setMode("tabs")
+      setActiveTab("PROJECT.md")
+    },
+    tab2: () => {
+      setMode("tabs")
+      setActiveTab("policy.json")
+    },
+    tab3: () => {
+      setMode("tabs")
+      setActiveTab("journal")
+    },
   })
 
   return (
@@ -212,6 +291,16 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 errorMessage={actionError()}
               />
             </Match>
+            <Match when={mode() === "tabs" && selectedSummary()}>
+              <ProjectTabs
+                api={props.api}
+                summary={selectedSummary()!}
+                active={activeTab()}
+                onSelect={(next) => setActiveTab(next)}
+                journal={journal()}
+                journalError={journal.error ? String(journal.error) : undefined}
+              />
+            </Match>
             <Match when={viewMode() === "loading"}>
               <ProjectsMessage message="Loading project details..." />
             </Match>
@@ -220,19 +309,19 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
             </Match>
             <Match when={true}>
               <Show
-                when={selected()?.summary}
+                when={selectedSummary()}
                 fallback={
                   <text fg={props.api.theme.current.textMuted}>Select a project to inspect it.</text>
                 }
               >
                 {(summary) => (
-                  <>
-                    <text>{summary().displayName}</text>
-                    <text fg={props.api.theme.current.textMuted}>{summary().projectRoot}</text>
-                    <Show when={actionError()}>
-                      {(message) => <text fg="red">{message()}</text>}
-                    </Show>
-                  </>
+                  <ProjectDetail
+                    api={props.api}
+                    summary={summary()}
+                    journal={journal()}
+                    journalError={journal.error ? String(journal.error) : undefined}
+                    ageMs={Math.max(0, Date.now() - createdAt())}
+                  />
                 )}
               </Show>
             </Match>
@@ -247,7 +336,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         )}
       </Show>
       <text data-testid="footer" flexShrink={0} fg={props.api.theme.current.textMuted}>
-        {footer(viewMode(), !!hint())}
+        {footer(viewMode(), mode(), !!hint())}
       </text>
     </Frame>
   )
@@ -261,11 +350,14 @@ function ProjectsMessage(props: { message: string; error?: boolean }) {
   )
 }
 
-function footer(mode: Mode, hasHint: boolean): string {
+function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {
   if (hasHint) return "(see hint above) esc dismiss"
+  if (viewMode === "loading") return "Working..."
+  if (viewMode === "error") return "q close"
   if (mode === "browse") return "↑/↓ move | enter open | / filter | c close | n new | r refresh | ? help | q close"
   if (mode === "filter") return "esc clear | enter open | q exit filter"
   if (mode === "confirm-close") return "y confirm | n/esc cancel"
+  if (mode === "tabs") return `1/2/3 switch · e edit · h back · q close · active: ${PROJECT_TABS.join(" | ")}`
   return ""
 }
 

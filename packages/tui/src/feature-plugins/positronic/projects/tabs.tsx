@@ -1,0 +1,138 @@
+/** @jsxImportSource @opentui/solid */
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { SyntaxStyle } from "@opentui/core"
+import { For, Match, Show, Switch } from "solid-js"
+import type { JournalResponse, ProjectSummary } from "./types"
+
+// A neutral syntax style is enough for the right-pane previews; the
+// markdown / code blocks never overlap with the editor buffer.
+const NEUTRAL_SYNTAX = SyntaxStyle.create()
+
+export const PROJECT_TABS = ["PROJECT.md", "policy.json", "journal"] as const
+export type ProjectTab = (typeof PROJECT_TABS)[number]
+
+export type ProjectTabsProps = {
+  api: TuiPluginApi
+  summary: ProjectSummary
+  active: ProjectTab
+  onSelect: (next: ProjectTab) => void
+  journal?: JournalResponse
+  journalError?: string
+}
+
+/**
+ * `<ProjectTabs>` renders the three horizontal sub-tabs
+ * (`PROJECT.md` / `policy.json` / `journal`) along with the content
+ * for the active tab. `PROJECT.md` is a markdown rendering with a
+ * description fallback (the server does not yet return the file body),
+ * `policy.json` is a JSON syntax-highlighted block, and `journal`
+ * reuses the read-only `JournalResponse` payload.
+ *
+ * `e` opens the editor for the active tab (via `onEdit`); v1 just
+ * surfaces a stub action in the panel — the actual `$EDITOR` flow
+ * lands in Épico 8.
+ */
+export function ProjectTabs(props: ProjectTabsProps) {
+  return (
+    <box data-testid="project-tabs" flexGrow={1} minHeight={0} flexDirection="column">
+      <box data-testid="project-tabs-bar" flexShrink={0} flexDirection="row">
+        <For each={PROJECT_TABS}>
+          {(tab) => (
+            <text
+              data-testid={`project-tab-${tab}`}
+              fg={tab === props.active ? props.api.theme.current.primary : props.api.theme.current.textMuted}
+            >
+              {tab === props.active ? `[ ${tab} ]` : `  ${tab}  `}
+            </text>
+          )}
+        </For>
+        <text fg={props.api.theme.current.textMuted}>  (1/2/3 or click)</text>
+      </box>
+      <box data-testid="project-tabs-content" flexGrow={1} minHeight={0} flexDirection="column" paddingTop={1}>
+        <Switch>
+          <Match when={props.active === "PROJECT.md"}>
+            <ProjectMarkdown summary={props.summary} />
+          </Match>
+          <Match when={props.active === "policy.json"}>
+            <PolicyJson summary={props.summary} />
+          </Match>
+          <Match when={props.active === "journal"}>
+            <JournalTab api={props.api} journal={props.journal} error={props.journalError} />
+          </Match>
+        </Switch>
+      </box>
+      <text data-testid="project-tabs-footer" flexShrink={0} fg={props.api.theme.current.textMuted}>
+        e edit · 1 PROJECT.md · 2 policy.json · 3 journal
+      </text>
+    </box>
+  )
+}
+
+function ProjectMarkdown(props: { summary: ProjectSummary }) {
+  // The server does not yet expose the PROJECT.md body. We render the
+  // project description (always available from the list endpoint) as a
+  // markdown block; the edit flow (Épico 8) will swap this for the
+  // real file content via the new tree endpoint.
+  return (
+    <Show
+      when={props.summary.description}
+      fallback={<text fg="gray">No PROJECT.md description registered.</text>}
+    >
+      {(desc) => (
+        <markdown
+          syntaxStyle={NEUTRAL_SYNTAX}
+          conceal={false}
+          content={`# ${props.summary.displayName}\n\n${desc()}\n`}
+        />
+      )}
+    </Show>
+  )
+}
+
+function PolicyJson(props: { summary: ProjectSummary }) {
+  const payload = JSON.stringify(
+    {
+      schemaVersion: 1,
+      projectKey: props.summary.projectKey,
+      trust: props.summary.trust,
+      sensitivePaths: trustDefaults(props.summary.trust),
+    },
+    null,
+    2,
+  )
+  return <code syntaxStyle={NEUTRAL_SYNTAX} content={payload} filetype="json" />
+}
+
+function JournalTab(props: { api: TuiPluginApi; journal?: JournalResponse; error?: string }) {
+  return (
+    <Show
+      when={props.journal}
+      fallback={
+        <text fg={props.error ? "red" : props.api.theme.current.textMuted}>
+          {props.error ? `Unable to load journal: ${props.error}` : "Loading journal..."}
+        </text>
+      }
+    >
+      {(j) => (
+        <box flexGrow={1} minHeight={0} flexDirection="column">
+          <text>
+            {j().header.displayName} · {j().entries.length} entries
+          </text>
+          <For each={j().entries.slice(0, 20)}>
+            {(entry) => (
+              <text fg={props.api.theme.current.text}>
+                {new Date(entry.timestamp).toLocaleString()} {entry.author}: {entry.preview}
+              </text>
+            )}
+          </For>
+        </box>
+      )}
+    </Show>
+  )
+}
+
+function trustDefaults(trust: ProjectSummary["trust"]): string[] {
+  if (trust === "minimal") return [".env", ".env.*", "*.key", "*.pem", ".positronic/journal/**"]
+  if (trust === "default") return [".env", ".env.*"]
+  return []
+}

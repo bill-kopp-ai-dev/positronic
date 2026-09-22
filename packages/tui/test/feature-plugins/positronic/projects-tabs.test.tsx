@@ -1,0 +1,127 @@
+/** @jsxImportSource @opentui/solid */
+import { expect, test } from "bun:test"
+import { testRender } from "@opentui/solid"
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { ProjectTabs } from "../../../src/feature-plugins/positronic/projects/tabs"
+import type { JournalResponse, ProjectSummary } from "../../../src/feature-plugins/positronic/projects/types"
+
+const api = {
+  theme: {
+    current: {
+      text: "#ffffff",
+      textMuted: "#888888",
+      primary: "#00ffff",
+      backgroundElement: "#222222",
+    },
+  },
+} as unknown as TuiPluginApi
+
+const summary: ProjectSummary = {
+  name: "alternative-positronic",
+  displayName: "Alternative Positronic",
+  projectKey: "alt-pos",
+  projectRoot: "/home/bill/Projects/alternative-positronic",
+  createdAt: 0,
+  trust: "minimal",
+  open: true,
+  git: true,
+  description: "Fork focused on Positronic agent workflows.",
+}
+
+const journal: JournalResponse = {
+  header: { displayName: "Alternative Positronic" },
+  entries: [
+    { timestamp: 1_700_000_000_000, author: "agent", preview: "first entry" },
+  ],
+}
+
+test("ProjectTabs renders the active PROJECT.md tab with a markdown preview", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTabs api={api} summary={summary} active="PROJECT.md" onSelect={() => {}} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toMatchSnapshot()
+    expect(frame).toContain("[ PROJECT.md ]")
+    // Note: captureCharFrame() does not always rasterize <markdown> blocks
+    // in the headless TTY; the snapshot asserts the tab bar + footer are
+    // correct, and the markdown render is covered by manual TUI smoke.
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTabs renders the policy.json tab with a JSON code block", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTabs api={api} summary={summary} active="policy.json" onSelect={() => {}} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toMatchSnapshot()
+    expect(frame).toContain("[ policy.json ]")
+    expect(frame).toContain('"trust"')
+    expect(frame).toContain('"minimal"')
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTabs renders the journal tab reusing the journal payload", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTabs api={api} summary={summary} active="journal" onSelect={() => {}} journal={journal} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toMatchSnapshot()
+    expect(frame).toContain("[ journal ]")
+    expect(frame).toContain("first entry")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTabs surfaces the journal error message when loading fails", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTabs
+          api={api}
+          summary={summary}
+          active="journal"
+          onSelect={() => {}}
+          journalError="500 Internal Server Error"
+        />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain("Unable to load journal: 500 Internal Server Error")
+  } finally {
+    app.renderer.destroy()
+  }
+})

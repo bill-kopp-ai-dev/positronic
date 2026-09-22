@@ -51,6 +51,7 @@ export type Mode =
   | "browse"
   | "filter"
   | "tree"
+  | "tabs"
   | "confirm-close"
   | "confirm-edit"
   | "edit-structured"

@@ -6,6 +6,7 @@ test("projects bindings match each navigator mode", () => {
     { key: "up", action: "movePrevious" },
     { key: "down", action: "moveNext" },
     { key: "return", action: "open" },
+    { key: "l", action: "expand" },
     { key: "/", action: "filter" },
     { key: "c", action: "close" },
     { key: "n", action: "create" },
@@ -30,6 +31,14 @@ test("projects bindings match each navigator mode", () => {
     { key: "shift+i", action: "toggleIgnored" },
     { key: "f", action: "filter" },
     { key: "escape", action: "exitFilter" },
+  ])
+  expect(projectsBindings("tabs")).toMatchObject([
+    { key: "1", action: "tab1" },
+    { key: "2", action: "tab2" },
+    { key: "3", action: "tab3" },
+    { key: "e", action: "edit" },
+    { key: "h,escape", action: "collapse" },
+    { key: "q", action: "closeRoute" },
   ])
   expect(projectsBindings("confirm-close")).toMatchObject([
     { key: "y", action: "confirmClose" },

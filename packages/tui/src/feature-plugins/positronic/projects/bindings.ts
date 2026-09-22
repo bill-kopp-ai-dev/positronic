@@ -24,6 +24,9 @@ export type ProjectsBindingAction =
   | "confirmEdit"
   | "cancelEdit"
   | "cancelEditor"
+  | "tab1"
+  | "tab2"
+  | "tab3"
 
 export type ProjectsBindingActions = Record<ProjectsBindingAction, () => void>
 
@@ -38,6 +41,7 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "up", action: "movePrevious", desc: "Move selection up" },
     { key: "down", action: "moveNext", desc: "Move selection down" },
     { key: "return", action: "open", desc: "Open project" },
+    { key: "l", action: "expand", desc: "Show project tabs" },
     { key: "/", action: "filter", desc: "Filter projects" },
     { key: "c", action: "close", desc: "Close project" },
     { key: "n", action: "create", desc: "Create project" },
@@ -62,6 +66,14 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "shift+i", action: "toggleIgnored", desc: "Toggle ignored files" },
     { key: "f", action: "filter", desc: "Filter tree" },
     { key: "escape", action: "exitFilter", desc: "Back to projects" },
+  ],
+  tabs: [
+    { key: "1", action: "tab1", desc: "Show PROJECT.md" },
+    { key: "2", action: "tab2", desc: "Show policy.json" },
+    { key: "3", action: "tab3", desc: "Show journal" },
+    { key: "e", action: "edit", desc: "Edit current tab" },
+    { key: "h,escape", action: "collapse", desc: "Back to detail" },
+    { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
   ],
   "confirm-close": [
     { key: "y", action: "confirmClose", desc: "Confirm close" },
