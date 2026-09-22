@@ -194,28 +194,24 @@ describe("skill CLI", () => {
         yield* Effect.addFinalizer(() => Effect.promise(() => rm(tmp, { recursive: true, force: true })))
         const filePath = yield* skillFileInTmp(tmp, "release-notes", "weekly release notes (draft)")
 
-        const result = yield* withCliFixture((sfx) =>
-          sfx.opencode.spawn([
-            "skill",
-            "edit",
-            "release-notes",
-            "--scope",
-            "global",
-            "--file",
-            filePath,
-            "--expected-mtime",
-            "0",
-            "--i-understand-this-is-global",
-          ]),
-        )
+        const result = yield* fixture.opencode.spawn([
+          "skill",
+          "edit",
+          "release-notes",
+          "--scope",
+          "global",
+          "--file",
+          filePath,
+          "--expected-mtime",
+          "0",
+          "--i-understand-this-is-global",
+        ])
         fixture.opencode.expectExit(result, 0, "skill edit (global, with flag)")
         const onDisk = yield* Effect.promise(() => readFile(originalPath, "utf8"))
         expect(onDisk).toBe(original)
-        // We do not assert on the workshop listing from inside this fixture
-        // because `withCliFixture` runs the CLI in its own temp home. The
-        // global-scope staging behavior is covered by the dedicated unit
-        // test in positronic-skill.test.ts and by the skill create + skill
-        // delete flow above which use the outer fixture.
+        const list = yield* fixture.opencode.spawn(["skill-workshop", "list"])
+        fixture.opencode.expectExit(list, 0, "skill-workshop list after global edit")
+        expect(list.stdout).toContain("release-notes")
       }),
   )
 

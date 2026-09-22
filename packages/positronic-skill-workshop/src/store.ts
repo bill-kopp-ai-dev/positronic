@@ -235,7 +235,11 @@ export class WorkshopStore {
           }
           const existing = yield* self.readPublishedContent(destination)
           if (existing === proposal.content) return
-          yield* self.publish(destination, proposal.content)
+          // Replacing the directory itself is not portable: POSIX rejects
+          // a rename over a non-empty directory. Replacing SKILL.md keeps
+          // the skill directory stable and uses the existing atomic-file
+          // writer, so readers see either the old or the new document.
+          yield* self.writeAtomically(join(destination, "SKILL.md"), proposal.content)
           return
         }
         case "delete": {
@@ -346,12 +350,27 @@ export class WorkshopStore {
   }
 
   private destinationFor(proposal: Proposal): Effect.Effect<string, WorkshopError> {
-    return Effect.try({
-      try: () =>
-        proposal.scope === "global"
-          ? Paths.globalSkillDirectory(this.home, proposal.name)
-          : Paths.projectSkillDirectory(proposal.projectPath ?? "", proposal.name),
-      catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
+    const self = this
+    return Effect.gen(function* () {
+      const canonical = yield* Effect.try({
+        try: () =>
+          proposal.scope === "global"
+            ? Paths.globalSkillDirectory(self.home, proposal.name)
+            : Paths.projectSkillDirectory(proposal.projectPath ?? "", proposal.name),
+        catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
+      })
+      if (proposal.scope !== "global" || (yield* self.exists(canonical))) return canonical
+
+      // The old `$POSITRONIC_HOME/skills` root remains readable during the
+      // migration. Mutations must target that installed copy too: otherwise
+      // an update is reported as missing and a delete is incorrectly marked
+      // approved without removing anything. A canonical copy wins if both
+      // exist, matching discovery order in `listApproved()`.
+      const legacy = yield* Effect.try({
+        try: () => Paths.legacyGlobalSkillDirectory(self.home, proposal.name),
+        catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
+      })
+      return (yield* self.exists(legacy)) ? legacy : canonical
     })
   }
 
@@ -545,7 +564,7 @@ function validateProposalInput(input: ProposeInput): Effect.Effect<
     const name = yield* validateSkillName(input.name)
     const content = yield* validateSkillContent(name, input.content)
     const description = yield* validateOptionalNote(input.description, "description")
-    const operation = (input.operation ?? "create") as ProposalOperationType
+    const operation = yield* validateOperation(input.operation)
     if (input.scope === "global") {
       if (input.projectPath !== undefined) {
         return yield* new WorkshopError({
@@ -635,6 +654,12 @@ function validateSkillName(name: string): Effect.Effect<string, WorkshopError> {
     try: () => Paths.assertSkillName(name),
     catch: (cause) => new WorkshopError({ reason: "invalid-input", message: message(cause) }),
   })
+}
+
+function validateOperation(operation: unknown): Effect.Effect<ProposalOperationType, WorkshopError> {
+  const value = operation ?? "create"
+  if (value === "create" || value === "update" || value === "delete") return Effect.succeed(value)
+  return Effect.fail(new WorkshopError({ reason: "invalid-input", message: "operation must be create, update, or delete" }))
 }
 
 function validateProjectPath(projectPath: string | undefined): Effect.Effect<string, WorkshopError> {

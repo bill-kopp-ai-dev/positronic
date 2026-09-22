@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import { describe, expect, test } from "bun:test"
-import { testRender } from "@opentui/solid"
+import { testRender, type JSX } from "@opentui/solid"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SkillBrowse } from "../../../src/feature-plugins/positronic/skills/browse"
 import { ConfirmGlobal, ConfirmReject } from "../../../src/feature-plugins/positronic/skills/confirm"
@@ -104,7 +104,7 @@ const proposalStaged: ProposalSummary = {
   createdAt: "2026-09-22T03:04:05.000Z",
 }
 
-async function frameOf(node: () => unknown): Promise<string> {
+async function frameOf(node: () => JSX.Element): Promise<string> {
   const api = buildApi()
   const app = await testRender(() => <box width={WIDTH} height={HEIGHT}>{node()}</box>, {
     width: WIDTH,

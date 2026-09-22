@@ -108,12 +108,14 @@ describe("WorkshopStore v2 approval", () => {
     const { workshop, cleanup, home } = await store()
     try {
       const destination = join(home, "global-skills", "release-notes")
-      await Bun.write(join(destination, "SKILL.md"), content("release-notes"))
+      const previous = content("release-notes")
+      const replacement = `${previous}\nRevised instructions.\n`
+      await Bun.write(join(destination, "SKILL.md"), previous)
       const updateProposal = await Effect.runPromise(
         workshop.propose({
           agentID: "agent-1",
           name: "release-notes",
-          content: content("release-notes"),
+          content: replacement,
           scope: "global",
           operation: "update",
         }),
@@ -126,7 +128,7 @@ describe("WorkshopStore v2 approval", () => {
         }),
       )
       expect(approved.operation).toBe("update")
-      expect(await Bun.file(join(destination, "SKILL.md")).exists()).toBeTrue()
+      expect(await Bun.file(join(destination, "SKILL.md")).text()).toBe(replacement)
     } finally {
       await cleanup()
     }
@@ -168,6 +170,46 @@ describe("WorkshopStore v2 approval", () => {
         }),
       )
       expect(await Bun.file(join(home, "global-skills", "release-notes", "SKILL.md")).exists()).toBeFalse()
+    } finally {
+      await cleanup()
+    }
+  })
+
+  test("updates and deletes a skill installed in the legacy global root", async () => {
+    const { home, workshop, cleanup } = await store()
+    try {
+      const destination = join(home, "skills", "release-notes")
+      const previous = content("release-notes")
+      const replacement = `${previous}\nRevised legacy instructions.\n`
+      await Bun.write(join(destination, "SKILL.md"), previous)
+
+      const update = await Effect.runPromise(
+        workshop.propose({
+          agentID: "agent-1",
+          name: "release-notes",
+          content: replacement,
+          scope: "global",
+          operation: "update",
+        }),
+      )
+      await Effect.runPromise(
+        workshop.approve({ agentID: "agent-1", proposalID: update.id, acknowledgeGlobal: true }),
+      )
+      expect(await Bun.file(join(destination, "SKILL.md")).text()).toBe(replacement)
+
+      const deletion = await Effect.runPromise(
+        workshop.propose({
+          agentID: "agent-1",
+          name: "release-notes",
+          content: replacement,
+          scope: "global",
+          operation: "delete",
+        }),
+      )
+      await Effect.runPromise(
+        workshop.approve({ agentID: "agent-1", proposalID: deletion.id, acknowledgeGlobal: true }),
+      )
+      expect(await Bun.file(join(destination, "SKILL.md")).exists()).toBeFalse()
     } finally {
       await cleanup()
     }

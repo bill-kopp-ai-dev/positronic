@@ -151,7 +151,7 @@ describe("WorkshopStore", () => {
     expect(await readFile(join(home, "global-skills", "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
   })
 
-  test("rejects traversal names, mismatched frontmatter, and an invalid scope payload", async () => {
+  test("rejects traversal names, mismatched frontmatter, and invalid scope or operation payloads", async () => {
     const { workshop } = await store()
 
     await expect(
@@ -177,6 +177,17 @@ describe("WorkshopStore", () => {
           content: content("release-notes"),
           scope: "global",
           projectPath: "/tmp/project",
+        } as never),
+      ),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+    await expect(
+      Effect.runPromise(
+        workshop.propose({
+          agentID: "agent-1",
+          name: "release-notes",
+          content: content("release-notes"),
+          scope: "global",
+          operation: "rename",
         } as never),
       ),
     ).rejects.toMatchObject({ reason: "invalid-input" })

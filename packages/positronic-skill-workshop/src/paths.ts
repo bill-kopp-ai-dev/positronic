@@ -44,6 +44,10 @@ export function legacyGlobalSkillsRoot(home: string): string {
   return resolve(assertWorkshopHome(home), "skills")
 }
 
+export function legacyGlobalSkillDirectory(home: string, name: string): string {
+  return resolve(legacyGlobalSkillsRoot(home), assertSkillName(name))
+}
+
 export function projectSkillDirectory(projectPath: string, name: string): string {
   if (!isAbsolute(projectPath)) throw new Error("project path must be an absolute path")
   return resolve(projectPath, ".positronic", "skills", assertSkillName(name))

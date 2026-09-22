@@ -11,6 +11,7 @@ import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
+import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
@@ -48,6 +49,13 @@ const asConflictOrInternal = (
 }
 
 const asSkillError = (_cause: unknown): HttpApiError.InternalServerError => new HttpApiError.InternalServerError({})
+
+const asSkillReadError = (cause: unknown): HttpApiError.NotFound | HttpApiError.InternalServerError => {
+  if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag?: unknown })._tag === "WorkshopError") {
+    if ((cause as { reason?: string }).reason === "missing") return new HttpApiError.NotFound({})
+  }
+  return new HttpApiError.InternalServerError({})
+}
 
 /**
  * Maps a `SkillWorkshop.Service.list()` result into the shape declared
@@ -427,8 +435,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const skillList = Effect.fn("PositronicHttpApi.skillList")(function* (ctx: {
       query: { scope: "global" | "local"; projectPath?: string }
     }) {
+      const projectPath = ctx.query.scope === "local" ? (ctx.query.projectPath ?? (yield* InstanceState.context).directory) : undefined
       const skills = yield* skillManage
-        .list({ scope: ctx.query.scope, ...(ctx.query.projectPath ? { projectPath: ctx.query.projectPath } : {}) })
+        .list({ scope: ctx.query.scope, ...(projectPath ? { projectPath } : {}) })
         .pipe(Effect.mapError(asSkillError))
       return { skills }
     })
@@ -436,13 +445,14 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const skillShow = Effect.fn("PositronicHttpApi.skillShow")(function* (ctx: {
       query: { name: string; scope: "global" | "local"; projectPath?: string }
     }) {
+      const projectPath = ctx.query.scope === "local" ? (ctx.query.projectPath ?? (yield* InstanceState.context).directory) : undefined
       const skill = yield* skillManage
         .show({
           name: ctx.query.name,
           scope: ctx.query.scope,
-          ...(ctx.query.projectPath ? { projectPath: ctx.query.projectPath } : {}),
+          ...(projectPath ? { projectPath } : {}),
         })
-        .pipe(Effect.mapError(asSkillError))
+        .pipe(Effect.mapError(asSkillReadError))
       return {
         name: skill.name,
         scope: skill.scope,
@@ -464,11 +474,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         acknowledgeGlobal?: boolean
       }
     }) {
+      const projectPath = ctx.payload.scope === "local" ? (ctx.payload.projectPath ?? (yield* InstanceState.context).directory) : undefined
       const skill = yield* skillManage
         .edit({
           name: ctx.payload.name,
           scope: ctx.payload.scope,
-          ...(ctx.payload.projectPath ? { projectPath: ctx.payload.projectPath } : {}),
+          ...(projectPath ? { projectPath } : {}),
           content: ctx.payload.content,
           expectedMtime: ctx.payload.expectedMtime,
           acknowledgeGlobal: ctx.payload.acknowledgeGlobal,
@@ -493,11 +504,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         acknowledgeGlobal?: boolean
       }
     }) {
+      const projectPath = ctx.payload.scope === "local" ? (ctx.payload.projectPath ?? (yield* InstanceState.context).directory) : undefined
       const result = yield* skillManage
         .delete({
           name: ctx.payload.name,
           scope: ctx.payload.scope,
-          ...(ctx.payload.projectPath ? { projectPath: ctx.payload.projectPath } : {}),
+          ...(projectPath ? { projectPath } : {}),
           acknowledgeGlobal: ctx.payload.acknowledgeGlobal,
         })
         .pipe(Effect.mapError(asSkillWriteError))

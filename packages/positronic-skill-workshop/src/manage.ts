@@ -134,24 +134,40 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
 
   const showImpl = (input: SkillShowInput): Effect.Effect<SkillFile, WorkshopError> =>
     Effect.gen(function* () {
-      const directory = directoryFor(input.scope, home, input.projectPath, input.name)
+      yield* validateSkillName(input.name)
+      if (input.scope === "local" && !input.projectPath) {
+        return yield* new WorkshopError({
+          reason: "invalid-input",
+          message: "local skill shows require projectPath",
+        })
+      }
+      const canonical = directoryFor(input.scope, home, input.projectPath, input.name)
       // Local Skills live under <projectPath>/.positronic/skills/<name> —
       // that is intentionally outside `$POSITRONIC_HOME` because local
       // skills are project-scoped, not user-scoped. The asymmetric guard
       // only makes sense for the global scope; for local we require
       // `projectPath` and assert the directory resolves under it.
       if (input.scope === "global") {
-        yield* assertWithinHome(directory, home)
-      } else {
-        if (!input.projectPath) {
-          return yield* new WorkshopError({
-            reason: "invalid-input",
-            message: "local skill shows require projectPath",
-          })
+        yield* assertWithinHome(canonical, home)
+        const legacy = join(home, "skills", input.name)
+        yield* assertWithinHome(legacy, home)
+        const directory = (yield* directoryExists(canonical)) ? canonical : legacy
+        const filePath = join(directory, "SKILL.md")
+        const content = yield* readSkillFile(filePath, input.name, input.scope)
+        const mtime = yield* statMTime(filePath)
+        return {
+          name: input.name,
+          scope: input.scope,
+          path: filePath,
+          description: extractDescription(content),
+          content,
+          size: Buffer.byteLength(content, "utf8"),
+          mtime,
         }
-        yield* assertWithinParent(directory, input.projectPath)
+      } else {
+        yield* assertWithinParent(canonical, input.projectPath!)
       }
-      const filePath = join(directory, "SKILL.md")
+      const filePath = join(canonical, "SKILL.md")
       const content = yield* readSkillFile(filePath, input.name, input.scope)
       const mtime = yield* statMTime(filePath)
       return {
@@ -216,6 +232,7 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
         }
       }
       yield* assertGlobalMutationAcknowledged("global", input.acknowledgeGlobal)
+      yield* showImpl({ name: input.name, scope: "global" })
       yield* validateSkillContent(input.name, input.content)
       const proposal = yield* store.propose({
         agentID,
@@ -268,13 +285,11 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
         }
       }
       yield* assertGlobalMutationAcknowledged("global", input.acknowledgeGlobal)
-      const sentinel = `delete:${input.name}:${now().toISOString()}`
-      const body = `---\nname: ${input.name}\n---\n\n# delete\n${sentinel}\n`
-      yield* validateSkillContent(input.name, body)
+      const existing = yield* showImpl({ name: input.name, scope: "global" })
       const proposal = yield* store.propose({
         agentID,
         name: input.name,
-        content: body,
+        content: existing.content,
         operation: "delete",
         scope: "global",
         ...(input.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
@@ -433,32 +448,31 @@ function statMTime(path: string): Effect.Effect<number, WorkshopError> {
 }
 
 function directoryExists(path: string): Effect.Effect<boolean, WorkshopError> {
-  return Effect.gen(function* () {
-    const result = yield* Effect.tryPromise({
-      try: async () => {
-        await stat(path)
-        return true as boolean
-      },
-      catch: (cause) => new WorkshopError({ reason: "io", path, message: messageOf(cause) }),
-    })
-    return result
-  })
+  return Effect.tryPromise({
+    try: async () => {
+      await stat(path)
+      return true
+    },
+    catch: (cause) => {
+      if ((cause as { code?: string }).code === "ENOENT") {
+        return new WorkshopError({ reason: "missing", path, message: "directory not found" })
+      }
+      return new WorkshopError({ reason: "io", path, message: messageOf(cause) })
+    },
+  }).pipe(Effect.catch((error) => (error.reason === "missing" ? Effect.succeed(false) : Effect.fail(error))))
 }
 
 function readDirectoryEntries(path: string): Effect.Effect<readonly Dirent[], WorkshopError> {
-  return Effect.gen(function* () {
-    const entries = yield* Effect.tryPromise({
-      try: () => readdir(path, { withFileTypes: true }),
-      catch: (cause) => {
-        const code = (cause as { code?: string }).code
-        if (code === "ENOENT") {
-          return new WorkshopError({ reason: "missing", path, message: "directory not found" })
-        }
-        return new WorkshopError({ reason: "io", path, message: messageOf(cause) })
-      },
-    })
-    return entries
-  })
+  return Effect.tryPromise({
+    try: () => readdir(path, { withFileTypes: true }),
+    catch: (cause) => {
+      const code = (cause as { code?: string }).code
+      if (code === "ENOENT") {
+        return new WorkshopError({ reason: "missing", path, message: "directory not found" })
+      }
+      return new WorkshopError({ reason: "io", path, message: messageOf(cause) })
+    },
+  }).pipe(Effect.catch((error) => (error.reason === "missing" ? Effect.succeed([] as Dirent[]) : Effect.fail(error))))
 }
 
 function validateSkillName(name: string): Effect.Effect<string, WorkshopError> {

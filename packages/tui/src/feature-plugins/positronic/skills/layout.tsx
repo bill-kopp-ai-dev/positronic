@@ -99,6 +99,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   const [editScope, setEditScope] = createSignal<"global" | "local" | undefined>(undefined)
   const [editName, setEditName] = createSignal<string | undefined>(undefined)
   const [confirmOp, setConfirmOp] = createSignal<"create" | "update" | "delete" | undefined>(undefined)
+  const [confirmProposal, setConfirmProposal] = createSignal<ProposalSummary | undefined>(undefined)
   const [confirmInput, setConfirmInput] = createSignal("")
   const [confirmStatus, setConfirmStatus] = createSignal<"idle" | "loading" | "error">("idle")
   const [confirmError, setConfirmError] = createSignal<string | undefined>(undefined)
@@ -158,19 +159,21 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  async function approveProposal(agentID: string, proposalID: string, acknowledgeGlobal: boolean) {
+  async function approveProposal(agentID: string, proposalID: string, acknowledgeGlobal: boolean): Promise<string | undefined> {
     setState({ pending: true })
     const payload: ApproveRequest = { acknowledgeGlobal }
     try {
       await request<ProposalListResponse>(
         props.api,
         `/experimental/positronic/workshop/${encodeURIComponent(agentID)}/${encodeURIComponent(proposalID)}/approve`,
-        { method: "POST", body: JSON.stringify(payload) },
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) },
       )
       await refresh()
       setMode("tabs")
+      return undefined
     } catch (error) {
       setState({ pending: false, error })
+      return errorMessage(error)
     }
   }
 
@@ -182,7 +185,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       await request<ProposalListResponse>(
         props.api,
         `/experimental/positronic/workshop/${encodeURIComponent(agentID)}/${encodeURIComponent(proposalID)}/reject`,
-        { method: "POST", body: JSON.stringify(payload) },
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) },
       )
       await refresh()
       setRejectStatus("idle")
@@ -194,18 +197,25 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  async function deleteSkill(scope: "global" | "local", name: string, acknowledgeGlobal?: boolean) {
+  async function deleteSkill(
+    scope: "global" | "local",
+    name: string,
+    acknowledgeGlobal?: boolean,
+  ): Promise<string | undefined> {
     setState({ pending: true })
     const payload: SkillDeleteRequest = { name, scope, ...(acknowledgeGlobal ? { acknowledgeGlobal: true } : {}) }
     try {
       await request<SkillDeleteResponse>(props.api, "/experimental/positronic/skill/delete", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       })
       await refresh()
       setMode("tabs")
+      return undefined
     } catch (error) {
       setState({ pending: false, error })
+      return errorMessage(error)
     }
   }
 
@@ -264,6 +274,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     try {
       await request<SkillFile>(props.api, "/experimental/positronic/skill/edit", {
         method: "POST",
+        headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       })
       setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
@@ -361,6 +372,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         const skill = selectedGlobal()
         if (skill) {
           setConfirmOp("update")
+          setConfirmProposal(undefined)
           setConfirmInput("")
           setConfirmStatus("idle")
           setConfirmError(undefined)
@@ -380,6 +392,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         const skill = selectedGlobal()
         if (skill) {
           setConfirmOp("delete")
+          setConfirmProposal(undefined)
           setConfirmInput("")
           setConfirmStatus("idle")
           setConfirmError(undefined)
@@ -390,8 +403,16 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     approve() {
       const proposal = selectedProposal()
       if (!proposal) return
-      const acknowledgeGlobal = proposal.scope === "global"
-      approveProposal(proposal.agentID, proposal.id, acknowledgeGlobal)
+      if (proposal.scope !== "global") {
+        void approveProposal(proposal.agentID, proposal.id, false)
+        return
+      }
+      setConfirmOp(proposal.operation)
+      setConfirmProposal(proposal)
+      setConfirmInput("")
+      setConfirmStatus("idle")
+      setConfirmError(undefined)
+      setMode("confirm-global")
     },
     reject() {
       const proposal = selectedProposal()
@@ -402,9 +423,11 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     },
     confirmGlobal() {
       const op = confirmOp()
+      const proposal = confirmProposal()
       const skill = selectedGlobal()
-      if (!op || !skill) return
-      const expected = phraseFor(op, skill.name)
+      const name = proposal?.name ?? skill?.name
+      if (!op || !name) return
+      const expected = phraseFor(op, name)
       if (confirmInput() !== expected) {
         setConfirmStatus("error")
         setConfirmError(`Phrase must match exactly: ${expected}`)
@@ -414,18 +437,31 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       setConfirmError(undefined)
       void (async () => {
         try {
-          if (op === "delete") {
-            await deleteSkill("global", skill.name, true)
+          if (proposal) {
+            const failure = await approveProposal(proposal.agentID, proposal.id, true)
+            if (failure) {
+              setConfirmStatus("error")
+              setConfirmError(failure)
+              return
+            }
+          } else if (op === "delete") {
+            const failure = await deleteSkill("global", name, true)
+            if (failure) {
+              setConfirmStatus("error")
+              setConfirmError(failure)
+              return
+            }
           } else {
             // `update`: open $EDITOR seeded with the current SKILL.md
             // and stage an update proposal via the shared edit flow.
             // The edit flow owns its own mode transition into "edit",
             // so we intentionally do not flip mode here.
-            void runEdit("global", skill.name)
+            void runEdit("global", name)
           }
           setConfirmStatus("idle")
           setConfirmInput("")
           setConfirmOp(undefined)
+          setConfirmProposal(undefined)
           // Note: for the `update` branch we leave the mode alone —
           // `runEdit` has already switched it to "edit" so the user
           // sees the editor seed and the eventual "saved." / "staged."
@@ -442,6 +478,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       setConfirmStatus("idle")
       setConfirmError(undefined)
       setConfirmOp(undefined)
+      setConfirmProposal(undefined)
     },
     confirmReject() {
       const proposal = selectedProposal()
@@ -539,14 +576,16 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   const rightPane = (): unknown => {
     if (mode() === "confirm-global") {
       const op = confirmOp()
+      const proposal = confirmProposal()
       const skill = selectedGlobal()
-      if (!op || !skill) return null
+      const name = proposal?.name ?? skill?.name
+      if (!op || !name) return null
       return (
         <ConfirmGlobal
           api={props.api}
           operation={op}
-          name={skill.name}
-          phrase={phraseFor(op, skill.name)}
+          name={name}
+          phrase={phraseFor(op, name)}
           input={confirmInput()}
           onInputChange={setConfirmInput}
           status={confirmStatus()}
