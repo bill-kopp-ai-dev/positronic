@@ -629,16 +629,91 @@ Bugs latentes que apareceram durante o saneamento e foram corrigidos:
   4 para `forbidden-global-action`). Agora preserva o exit code
   produzido por `FormatError`.
 
+### 2026-09-22 (revisão) — Bugs latentes saneados em revisão do código
+
+Após revisão completa do código implementado em todas as camadas
+(TUI, HTTP handlers, CLI, service layer, schema), uma segunda rodada
+de saneamento corrigiu seis bugs latentes que escaparam ao
+saneamento original. Os oito gaps acima continuam fechados; nenhum
+foi reaberto.
+
+| # | Bug                                                                                       | Severidade | Arquivo |
+|---|-------------------------------------------------------------------------------------------|------------|---------|
+| 1 | `manage.show` local rejeitado por `assertWithinHome` (path está fora de `$POSITRONIC_HOME`) | Alta       | `packages/positronic-skill-workshop/src/manage.ts` |
+| 2 | `mtime` round-trip frágil (`Math.floor` em ambos os lados, perdia precisão)                | Média      | `manage.ts` (`mtimeMatches`) |
+| 3 | `workshopApprove` mapeava todos os erros para `InternalServerError` (perdendo 403 para `forbidden-global-action`) | Alta | `packages/opencode/src/server/.../handlers/positronic.ts` |
+| 4 | `workshopInspect` fallback de erro retornava `NotFound` para qualquer falha não-WorkshopError | Média      | mesmo handler |
+| 5 | `WorkshopListResponse` schema sem `operation` — quebrava o JSON schema mas o TUI/CLI consomem `proposal.operation` | Média | `packages/opencode/src/server/.../groups/positronic.ts` |
+| 6 | `runEdit` chamava `setMode("tabs")` ao terminar OK, escondendo "saved." / "staged." do operador | Média | `packages/tui/.../skills/layout.tsx` |
+| 7 | `edit` / `delete` da CLI não checavam `--i-understand-this-is-global` antes de `readContent` | Baixa (UX) | `packages/opencode/src/cli/cmd/positronic-skill.ts` |
+| 8 | `Edit` binding mapeado para `exitFilter`, que reseta o filtro desnecessariamente           | Baixa      | `packages/tui/.../skills/bindings.ts` (`exitEdit`) |
+
+Correções aplicadas:
+
+- **manage.ts**: `showImpl` decide entre `assertWithinHome` (global) e
+  `assertWithinParent` (local, sob o `projectPath`). O novo helper
+  `assertWithinParent` espelha `assertWithinHome` mas ancora sob um
+  diretório-pai arbitrário (o capsule do projeto).
+- **manage.ts**: novo `mtimeMatches(current, expected)` com tolerância
+  de 1ms para o round-trip JSON.
+- **handlers/positronic.ts**: `workshopApprove` usa `asSkillWriteError`
+  (que mapeia `forbidden-global-action` para HTTP 403). `workshopInspect`
+  fallback é `InternalServerError`, não mais `NotFound`.
+- **handlers/positronic.ts**: novo helper `listWorkshopProposals` que
+  filtra o `ProposalSummary` para o shape declarado por
+  `WorkshopListResponse`. Usado por `workshopList`, `workshopApprove`,
+  e `workshopReject`.
+- **groups/positronic.ts**: `WorkshopListResponse` schema agora inclui
+  `operation`. `workshopInspect` declara `[NotFound, InternalServerError]`.
+  `workshopApprove` declara `[Forbidden, Conflict, NotFound, InternalServerError]`.
+- **layout.tsx**: `runEdit` não chama mais `setMode("tabs")` ao
+  terminar OK — o operador permanece em "edit" vendo a mensagem de
+  sucesso até pressionar `esc`/`return`, ambas agora ligadas a
+  `exitEdit` (que reseta `editStatus`).
+- **positronic-skill.ts**: `edit` e `delete` agora falham cedo com
+  exit 4 quando o escopo é global e falta `--i-understand-this-is-global`,
+  antes de tentar ler o `--file`.
+- **bindings.ts**: novo action `exitEdit` (separado de `exitFilter`)
+  para não limpar o filtro ao sair do modo edit.
+
+Três testes adicionados no HTTP test para cobrir:
+
+- `skillShow` local (estava coberto por workaround antes, agora passa
+  direto no source).
+- `skillShow` local sem `projectPath` (fail com `invalid-input`).
+- `workshopList` retorna `operation` em cada proposal (proteção contra
+  regressão da forma do response).
+
+Cobertura de testes após revisão:
+
+- `packages/positronic-skill-workshop`: **23 pass** (sem alteração)
+- `packages/opencode/test/server/positronic-skill.test.ts`: **25 pass, 59 expect() calls** (3 novos)
+- `packages/opencode/test/cli/positronic-skill-cli.test.ts`: **14 pass** (sem alteração)
+- `packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx`: **17 pass, 17 snapshots** (sem alteração)
+- Total: **79 pass, 0 fail**
+
+`tsgo --noEmit` verde em `packages/positronic-skill-workshop` e em
+`packages/opencode` (erros remanescentes em `@opencode-ai/console-support`
+e `@opencode-ai/console-function` são pré-existentes e não relacionados
+a F4).
+
 ### Próximas etapas (sem dependências da F4)
 
 1. §3.2 — quando o gerador principal for arrumado, consolidar
    `skill-workshop.md` + `skill-manage.md` em um único `skill.md`.
 2. ADR 0019 — propor formalmente o `process.exitCode` preservation
    como efeito da `FormatError` global.
-3. Bug conhecido em `tui/.../skills/manage.ts:showImpl` —
-   `assertWithinHome` é aplicado para local scope, rejeitando
-   `scope: "local"`. Coberto por workaround no teste
-   `positronic-skill.test.ts`, mas precisa de fix no source.
+3. Erro pré-existente em `packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx`
+   (linha 109, `Type 'unknown' is not assignable to type 'Element'`):
+   o helper `frameOf` retorna `unknown` mas `testRender` espera `Element`.
+   O `bun test` passa (a tipagem é contornada pelo JSX runtime) mas o
+   `tsgo` falha. Pendente para uma janela futura — não bloqueia F4.
+4. `EditSkill` ainda não trata o resultado `conflict` de forma
+   interativa (botões `y reload`/`n keep`/`esc cancel` estão como
+   placeholder textual). O backend detecta conflito via 409 e o
+   `<EditSkill>` renderiza o status `_tag: "conflict"`, mas o
+   operador precisa recarregar manualmente com `r`. Pendente para F5
+   ou PR de polimento.
 
 ---
 
