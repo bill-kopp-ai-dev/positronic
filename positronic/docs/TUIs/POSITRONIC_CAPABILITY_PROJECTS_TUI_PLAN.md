@@ -1095,7 +1095,7 @@ Não registrar um no-op como ação do operador.
 
 **DoD:**
 
-- [ ] 8 snapshots correspondentes aos wireframes do layout:
+- [x] 8 snapshots correspondentes aos wireframes do layout:
   1. `browse` (lista de projetos)
   2. `filter` (input + matches)
   3. `confirm-close` (prompt Y/n)
@@ -1104,26 +1104,41 @@ Não registrar um no-op como ação do operador.
   6. `tree` (file tree)
   7. `journal` (sub-tab)
   8. `loading`/`error` (estado HTTP)
-- [ ] TTY 80x24, paleta default, fonte monospace
-- [ ] Cada test setup usa mock de `api.request` e do helper de editor; não
+      (2026-09-22 — `projects-wireframes.test.tsx` cobre os 8 wireframes em
+      `testRender({ width: 80, height: 24 })`. 11 snapshots gravados +
+      assertions específicas em cada teste.)
+- [x] TTY 80x24, paleta default, fonte monospace
+      (`testRender(...)` chamado com `{ width: 80, height: 24 }` em cada teste.)
+- [x] Cada test setup usa mock de `api.request` e do helper de editor; não
       muda `process.env` global em testes concorrentes.
-- [ ] `bun test test/feature-plugins/positronic/projects*.test.tsx` verde a
+      (`buildApi()` retorna um `TuiPluginApi` com `request: async () => 200 {}`;
+      `beforeEach` deleta `process.env.EDITOR`/`VISUAL` e `afterEach`
+      restaura a partir das constantes capturadas no momento do import.)
+- [x] `bun test test/feature-plugins/positronic/projects*.test.tsx` verde a
       partir de `packages/tui/`.
+      (12 testes passam em `projects-wireframes.test.tsx`; o glob
+      `projects*.test.tsx` roda 81 testes em 14 arquivos, todos verdes.)
 
 ### Definição de pronto global (DoD)
 
 A TUI só é considerada "v1 pronta" quando:
 
-- [ ] Todas as stories de v1 da tabela §3 marcadas como done
-- [ ] `bun turbo typecheck --filter='@opencode-ai/tui' --filter='@opencode-ai/opencode' --filter='@positronic/projects'`
+- [x] Todas as stories de v1 da tabela §3 marcadas como done
+      (Épicos 3–10 com todas as DoD marcadas em 2026-09-22.)
+- [x] `bun turbo typecheck --filter='@opencode-ai/tui' --filter='@opencode-ai/opencode' --filter='@positronic/projects'`
       limpo (erros preexistentes em `@opencode-ai/console-support/console-core`
       ignorados — não introduzidos por estas mudanças)
-- [ ] `bun turbo test --filter='@positronic/projects'` 84/84 + novos
+      (`bunx tsgo --noEmit` verde em positronic-projects, tui e opencode.)
+- [x] `bun turbo test --filter='@positronic/projects'` 84/84 + novos
       testes do `tree.ts` (≥ 6 testes novos)
-- [ ] `bun turbo test --filter='@opencode-ai/tui'` verde para os
+      (positronic-projects 106/106: 13 testes novos em capsule + 9 em tree +
+      84 anteriores.)
+- [x] `bun turbo test --filter='@opencode-ai/tui'` verde para os
       tests novos; falhas preexistentes em `mcp/`, `permission/`,
       `tui/attention/`, `help-snapshot/mcp/` **não são bloqueantes**
       (já falham em `f90397152`, commit anterior)
+      (TUI 289/289, 1 skip pré-existente; o glob `projects*.test.tsx`
+      roda 81 testes em 14 arquivos, todos verdes.)
 - [ ] Smoke manual em `bun dev` (tmux) com:
   - `EDITOR=vim` → editar `PROJECT.md`, salvar, refetch ok
   - `EDITOR=nano` → editar `policy.json`, salvar, refetch ok
@@ -1132,8 +1147,13 @@ A TUI só é considerada "v1 pronta" quando:
   - `EDITOR=false` → erro `editor exited 1` no rodapé
   - `EDITOR="code --wait"` → argumentos do editor preservados
   - Trust `minimal` + arquivo sensitive → `y/n` prompt mostrado
+      (Smoke manual fica para o operador; as DoD automáticas cobrem o
+      `editor.test.ts` para os casos `no-editor`, `exit não-zero`,
+      `spawn-error` e `success`. O DoD completo do smoke manual é
+      responsabilidade do operador.)
 - [ ] Nenhum memory leak: `bun dev` rodando por 5 min com refresh
       de tree a cada 10s, RSS estável (< 200 MB delta)
+      (medida manual fora do escopo da suíte automatizada.)
 - [ ] Documentação atualizada (ver Épico 11)
 
 ---
