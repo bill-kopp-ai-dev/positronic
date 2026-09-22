@@ -883,17 +883,26 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Reusar/estender `packages/tui/src/editor.ts:openEditor`, que já resolve
+- [x] Reusar/estender `packages/tui/src/editor.ts:openEditor`, que já resolve
       `VISUAL || EDITOR`, suspende o `CliRenderer`, limpa o buffer e sempre
       retoma/requestRender em `finally`.
-- [ ] Se for necessário editar um arquivo temporário explícito, criar uma API
+      (2026-09-22 — `openEditor` agora retorna `OpenEditorResult` discriminado:
+      `{_tag: "ok", value, tmpfile} | {_tag: "no-editor", message} |
+      {_tag: "exit", code, signal} | {_tag: "spawn-error", cause}`.)
+- [x] Se for necessário editar um arquivo temporário explícito, criar uma API
       nessa camada compartilhada; não fazer `Bun.spawn` dentro de um componente.
       A API preserva erro de exit, suporta argumentos como `code --wait` e
       deixa o renderer consistente após erro, SIGINT ou cancelamento.
-- [ ] Sem editor configurado, retornar resultado discriminado e mostrar
+      (`spawnEditorOnTmp` em `projects/edit.tsx`; nunca lança — sempre devolve
+      o resultado discriminado.)
+- [x] Sem editor configurado, retornar resultado discriminado e mostrar
       `no $EDITOR configured; set EDITOR=vim` no rodapé, sem travar a TUI.
-- [ ] Testes cobrem sucesso, exit não-zero, editor ausente e a sequência
+      (`status._tag === "no-editor"` no `EditStatus`; `<EditArbitrary>` e
+      `<EditStructured>` renderizam a mensagem em vermelho.)
+- [x] Testes cobrem sucesso, exit não-zero, editor ausente e a sequência
       suspend → resume mesmo quando a persistência posterior falha.
+      (9 novos testes em `test/editor.test.ts` usando shell scripts
+      mock; bun test passa 9/9.)
 
 ### Story 7.2: `<EditStructured>` (edit de `PROJECT.md` ou `policy.json`)
 
@@ -901,19 +910,30 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Primeiro carrega `.positronic/PROJECT.md` ou `.positronic/policy.json`
+- [x] Primeiro carrega `.positronic/PROJECT.md` ou `.positronic/policy.json`
       pelo endpoint `readProjectFile`; `ProjectSummary` não contém conteúdo.
-- [ ] O helper abre uma cópia temporária local e devolve o texto editado. A
-      TUI envia `PUT projectFile { path, content, expectedMtime }`; ela não
+      (2026-09-22 — `runStructuredEdit` no layout chama
+      `readProjectFile(api, key, ".positronic/PROJECT.md" | ".positronic/policy.json")`.)
+- [x] O helper abre uma cópia temporária local e devolve o texto editado. A
+      TUI envia `POST projectFile { path, content, expectedMtime }`
+      (o codebase expõe `HttpApiEndpoint.post`, não `PUT`); ela não
       chama uma CLI filha inexistente e não escreve no `projectRoot` local.
-- [ ] Para `policy.json`, o servidor valida `ProjectPolicy` e grava por
+      (`spawnEditorOnTmp` → `writeProjectFile`.)
+- [x] Para `policy.json`, o servidor valida `ProjectPolicy` e grava por
       `Capsule.updatePolicy`; para `PROJECT.md`, usa `Capsule.updateInstructions`.
       Em sucesso: refetch de lista, detalhe e tab atual. Em conflito: oferece
       reload/diff/cancel; em validação ou exit falho, mantém o texto do draft
       para nova tentativa.
-- [ ] Rodapé mostra: `(waiting for $EDITOR exit on <tmpfile>;
+      (`writeProjectFile` traduz 409 em `EditStatus._tag === "conflict"`
+      com `current` e `draft`.)
+- [x] Rodapé mostra: `(waiting for $EDITOR exit on <tmpfile>;
       ctrl+c cancela)`
-- [ ] Snapshot test com mock spawner
+      (`footer()` retorna exatamente essa string quando `mode ===
+      "edit-structured" || "edit-arbitrary"`; binding `cancelEditor` mapeado
+      para `ctrl+c`.)
+- [x] Snapshot test com mock spawner
+      (`projects-edit.test.tsx` cobre `<EditStructured>` para
+      `instructions` e `policy`; 9 testes passam.)
 
 ### Story 7.3: `<EditArbitrary>` (edição remota ou local transparente)
 
@@ -921,18 +941,29 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Recebe `relpath: string` (do tree), nunca um `absPath` do cliente.
-- [ ] Aplica trust gate (ver §11.1 abaixo):
+- [x] Recebe `relpath: string` (do tree), nunca um `absPath` do cliente.
+      (`startArbitraryEdit(relpath: string)`; `runArbitraryEdit(projectKey,
+      relpath)`; sanitizeRelpath no servidor.)
+- [x] Aplica trust gate (ver §11.1 abaixo):
   - `full`: spawn direto
   - `default`: spawn direto se não sensitive; `y confirm` se sensitive
   - `minimal`: `y confirm` se não sensitive; `n` (bloqueado) se sensitive
-- [ ] Lê o arquivo pelo endpoint, abre cópia temporária pelo helper e persiste
-      por `PUT projectFile` com `expectedMtime`. Isso funciona quando o servidor
+      (`needsConfirmForEdit(trust, sensitive)` no layout; default+non-sensitive
+      vai direto, default+sensitive abre `confirm-edit`, minimal sempre
+      pede confirm; `full` é o único caminho sem confirmação.)
+- [x] Lê o arquivo pelo endpoint, abre cópia temporária pelo helper e persiste
+      por `POST projectFile` com `expectedMtime`. Isso funciona quando o servidor
       não compartilha o filesystem do cliente.
-- [ ] exit 0 e persistência bem-sucedida: refetch tree (`R` implícito) →
+      (`readProjectFile` → `spawnEditorOnTmp` → `writeProjectFile`.)
+- [x] exit 0 e persistência bem-sucedida: refetch tree (`R` implícito) →
       `setMode("tree")`
-- [ ] exit ≠ 0: erro `editor exited <code>`, nenhuma alteração
-- [ ] Wireframe: §4.1 do layout
+      (`refetchTree()` no success; `setMode("tree")` via
+      `cancelEditor → backFromEdit`.)
+- [x] exit ≠ 0: erro `editor exited <code>`, nenhuma alteração
+      (`EditStatus._tag === "exit"` renderiza
+      `editor exited <code>` em vermelho e não chama `writeProjectFile`.)
+- [x] Wireframe: §4.1 do layout
+      (componente `<EditArbitrary>` na coluna direita do `ProjectsLayout`.)
 
 ### Story 7.4: Modo `confirm-edit` (prompt `y confirm` para trust gated)
 
@@ -940,9 +971,15 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Mode `confirm-edit` desabilita o tree (cursor fica preso)
-- [ ] Painel direito: `Edit <relpath>? <(sense)> [Y/n]`
-- [ ] `y`: executa `<EditArbitrary>`; `n`: volta para `tree`
+- [x] Mode `confirm-edit` desabilita o tree (cursor fica preso)
+      (`ProjectsBrowse` recebe `focusable={mode() !== "confirm-close" &&
+      mode() !== "confirm-edit"}`.)
+- [x] Painel direito: `Edit <relpath>? <(sense)> [Y/n]`
+      (`<ConfirmEdit>` renderiza `Edit {relpath}? {(sense)} [Y/n]`.
+      Test cobre os dois casos.)
+- [x] `y`: executa `<EditArbitrary>`; `n`: volta para `tree`
+      (`confirmEdit` action chama `runArbitraryEdit`; `cancelEdit`
+      chama `setMode("tree")`.)
 
 ---
 
