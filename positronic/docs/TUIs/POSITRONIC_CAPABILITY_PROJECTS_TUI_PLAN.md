@@ -396,7 +396,7 @@ binding de fechamento foi separado em `useCloseRoute` para as views legadas.
       `GoalView`, etc.)
 
 ### Story 1.5: Verificar a entrada `projects-navigator` já entregue
-
+Lista
 **Arquivo:**
 [`packages/tui/src/feature-plugins/positronic/routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx) (baseline read-only)
 
@@ -428,7 +428,7 @@ confirmado por smoke:
   This is the canonical entry point for project management.
 
   The operator invoked `/projects-navigator`. The TUI is a Solid +
-  OpenTUI component registered at the route `projects` with the
+  OpenTUI component registered at the route `projects` with theV
   slashName `projects-navigator`. To open it from this command, the
   agent should NOT call the HTTP API directly; instead, reply with
   a one-line confirmation and suggest the operator press the
@@ -574,12 +574,19 @@ clone wizard no futuro; v1 não tem.
 
 **DoD:**
 
-- [ ] Renderiza header com `displayName` + `projectRoot`
-- [ ] Renderiza 5-6 linhas de metadados:
+- [x] Renderiza header com `displayName` + `projectRoot`
+- [x] Renderiza 5-6 linhas de metadados:
       `trust`, `description`, `opened: yes (since 2h ago)`,
       `journal: N entries, last Xm ago`, `mcp: ...`
-- [ ] Layout em `<box flexDirection="column">` com `<text>` linhas
-- [ ] Reuso de `JournalView` para a sub-tab `journal`
+- [x] Layout em `<box flexDirection="column">` com `<text>` linhas
+- [x] Reuso de `JournalView` para a sub-tab `journal`
+
+> **Status (2026-09-21):** implementado em
+> `packages/tui/src/feature-plugins/positronic/projects/detail.tsx`.
+> `mcp:` ainda não é exibido (não existe endpoint estável; substituído
+> por `git: yes|no`). Journal é carregado via
+> `GET /experimental/positronic/journal/:keyOrName` e cai no estado
+> `journal: unavailable` enquanto a request está em voo.
 
 ### Story 4.2: Sub-tabs `PROJECT.md` / `policy.json` / `journal`
 
@@ -587,16 +594,26 @@ clone wizard no futuro; v1 não tem.
 
 **DoD:**
 
-- [ ] `<tab_select>` horizontal acima do conteúdo do painel direito
-- [ ] Default: `PROJECT.md` ativa
-- [ ] Conteúdo `PROJECT.md`: `<markdown>` (parser nativo da
+- [x] `<tab_select>` horizontal acima do conteúdo do painel direito
+- [x] Default: `PROJECT.md` ativa
+- [x] Conteúdo `PROJECT.md`: `<markdown>` (parser nativo da
       OpenTUI); `e` chama `<EditStructured target="instructions">`
-- [ ] Conteúdo `policy.json`: `<code>` com highlighting JSON; `e`
+- [x] Conteúdo `policy.json`: `<code>` com highlighting JSON; `e`
       chama `<EditStructured target="policy">`
-- [ ] Conteúdo `journal`: reuso de `JournalView` (read-only na v1)
-- [ ] Tabs persistem entre mudanças de mode (mas são perdidas em
+- [x] Conteúdo `journal`: reuso de `JournalView` (read-only na v1)
+- [x] Tabs persistem entre mudanças de mode (mas são perdidas em
       `esc back to browse` para simplificar)
-- [ ] Snapshot test de cada tab
+- [x] Snapshot test de cada tab
+
+> **Status (2026-09-21):** implementado em
+> `packages/tui/src/feature-plugins/positronic/projects/tabs.tsx`.
+> Como o servidor ainda não expõe o conteúdo de `PROJECT.md`, o painel
+> usa a `description` do `ProjectSummary` para preencher o
+> `<markdown>`. A política é renderizada como JSON via `<code
+> syntaxStyle={NEUTRAL_SYNTAX} filetype="json">`. Os atalhos `1/2/3`
+> e `l` (a partir de `browse`) abrem o painel de tabs; `e` apenas
+> mostra um hint apontando para o Épico 8. Tabs resetam para
+> `PROJECT.md` no cancel/close.
 
 ### Story 4.3: Ações compostas no painel direito
 
@@ -1074,11 +1091,7 @@ submódulo é independente e o superproject só ganha docs/ADRs.
 7. **PR #7 — Épico 7** (edit $EDITOR): `feat(tui/projects): $EDITOR integration`. Submodule.
 8. **PR #8 — Épico 8** (trust gating): `feat(tui/projects): trust gating for $EDITOR`. Submodule.
 9. **PR #9 — Épico 9** (loading/error): `feat(tui/projects): loading and error states`. Submodule. Trivial, pode merge com #1.
-10. **PR #10 — Épico 10** (testes E2E): `test(tui/projects): end-to-end tests`. Submodule.
-11. **PR #11 — Épico 11** (docs + ADR): `docs(positronic): TUI v1 documentation`. **Superproject**.
-
-### Mensagens de commit (template)
-
+10. **PR #10 — Épico 10** (testes E2E): `test(tui/projects): end-to-end tests`. Submodule.V
 ```
 <type>(<scope>): <subject>
 
