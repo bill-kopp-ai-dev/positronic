@@ -3,6 +3,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle } from "@opentui/core"
 import { For, Match, Show, Switch } from "solid-js"
 import type { JournalResponse, ProjectSummary } from "./types"
+import { Loading, ErrorView } from "./loading"
 
 // A neutral syntax style is enough for the right-pane previews; the
 // markdown / code blocks never overlap with the editor buffer.
@@ -18,6 +19,8 @@ export type ProjectTabsProps = {
   onSelect: (next: ProjectTab) => void
   journal?: JournalResponse
   journalError?: string
+  journalPending?: boolean
+  onJournalRetry?: () => void
 }
 
 /**
@@ -57,7 +60,13 @@ export function ProjectTabs(props: ProjectTabsProps) {
             <PolicyJson summary={props.summary} />
           </Match>
           <Match when={props.active === "journal"}>
-            <JournalTab api={props.api} journal={props.journal} error={props.journalError} />
+            <JournalTab
+              api={props.api}
+              journal={props.journal}
+              error={props.journalError}
+              pending={props.journalPending}
+              onRetry={props.onJournalRetry}
+            />
           </Match>
         </Switch>
       </box>
@@ -103,31 +112,38 @@ function PolicyJson(props: { summary: ProjectSummary }) {
   return <code syntaxStyle={NEUTRAL_SYNTAX} content={payload} filetype="json" />
 }
 
-function JournalTab(props: { api: TuiPluginApi; journal?: JournalResponse; error?: string }) {
+function JournalTab(props: {
+  api: TuiPluginApi
+  journal?: JournalResponse
+  error?: string
+  pending?: boolean
+  onRetry?: () => void
+}) {
   return (
-    <Show
-      when={props.journal}
-      fallback={
-        <text fg={props.error ? "red" : props.api.theme.current.textMuted}>
-          {props.error ? `Unable to load journal: ${props.error}` : "Loading journal..."}
-        </text>
-      }
-    >
-      {(j) => (
-        <box flexGrow={1} minHeight={0} flexDirection="column">
-          <text>
-            {j().header.displayName} · {j().entries.length} entries
-          </text>
-          <For each={j().entries.slice(0, 20)}>
-            {(entry) => (
-              <text fg={props.api.theme.current.text}>
-                {new Date(entry.timestamp).toLocaleString()} {entry.author}: {entry.preview}
-              </text>
-            )}
-          </For>
-        </box>
-      )}
-    </Show>
+    <Switch>
+      <Match when={props.error !== undefined}>
+        <ErrorView api={props.api} error={props.error} label="journal" retry={props.onRetry} />
+      </Match>
+      <Match when={props.pending}>
+        <Loading api={props.api} label="journal" />
+      </Match>
+      <Match when={props.journal}>
+        {(j) => (
+          <box flexGrow={1} minHeight={0} flexDirection="column">
+            <text>
+              {j().header.displayName} · {j().entries.length} entries
+            </text>
+            <For each={j().entries.slice(0, 20)}>
+              {(entry) => (
+                <text fg={props.api.theme.current.text}>
+                  {new Date(entry.timestamp).toLocaleString()} {entry.author}: {entry.preview}
+                </text>
+              )}
+            </For>
+          </box>
+        )}
+      </Match>
+    </Switch>
   )
 }
 

@@ -85,7 +85,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const selected = createMemo(() => data()?.items[selectedIndex()])
   const selectedSummary = createMemo(() => selected()?.summary)
   const selectedKey = createMemo(() => selectedSummary()?.projectKey)
-  const [journal] = createResource(
+  const [journal, { refetch: refetchJournal }] = createResource(
     () => selectedKey(),
     async (key) => {
       if (!key) return undefined
@@ -597,6 +597,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 onBack={backFromTree}
                 errorMessage={tree.error ? String(tree.error) : undefined}
                 pending={tree.loading}
+                onRetry={() => void refetchTree()}
               />
             </Match>
             <Match when={mode() === "filter"}>
@@ -618,6 +619,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 items={data()?.items ?? []}
                 selectedIndex={selectedIndex()}
                 focusable={mode() !== "confirm-close" && mode() !== "confirm-edit"}
+                pending={data.loading}
+                error={data.error}
+                onRetry={() => void refetch()}
                 onActivate={(item) => void openProject(item)}
                 onClose={startClose}
                 onCreateHint={showCreateHint}
@@ -669,7 +673,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 active={activeTab()}
                 onSelect={(next) => setActiveTab(next)}
                 journal={journal()}
+                journalPending={journal.loading}
                 journalError={journal.error ? String(journal.error) : undefined}
+                onJournalRetry={() => void refetchJournal()}
               />
             </Match>
             <Match when={viewMode() === "loading"}>

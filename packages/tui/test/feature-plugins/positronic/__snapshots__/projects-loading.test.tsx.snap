@@ -1,0 +1,29 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`Loading/ErrorView reuse snapshot of Loading 1`] = `
+"                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                loading tree...                                 
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+"
+`;
+
+exports[`Loading/ErrorView reuse snapshot of ErrorView with retry 1`] = `
+"                                                                                
+                                                                                
+                                                                                
+                                                                                
+                         unable to load tree: io error                          
+                                   [r retry]                                    
+                                                                                
+                                                                                
+                                                                                
+                                                                                
+"
+`;

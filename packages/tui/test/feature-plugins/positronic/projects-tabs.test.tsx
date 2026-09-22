@@ -111,6 +111,7 @@ test("ProjectTabs surfaces the journal error message when loading fails", async 
           active="journal"
           onSelect={() => {}}
           journalError="500 Internal Server Error"
+          onJournalRetry={() => {}}
         />
       </box>
     ),
@@ -120,7 +121,8 @@ test("ProjectTabs surfaces the journal error message when loading fails", async 
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("Unable to load journal: 500 Internal Server Error")
+    expect(frame).toContain("unable to load journal: 500 Internal Server Error")
+    expect(frame).toContain("[r retry]")
   } finally {
     app.renderer.destroy()
   }

@@ -1,8 +1,9 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { createMemo, For, Show } from "solid-js"
+import { createMemo, For, Match, Show, Switch } from "solid-js"
 import type { TreeNode } from "./types"
 import { footerHint, type Trust } from "./trust"
+import { Loading, ErrorView } from "./loading"
 
 export type ProjectTreeProps = {
   api: TuiPluginApi
@@ -28,7 +29,13 @@ export type ProjectTreeProps = {
   onRefresh: () => void
   onBack: () => void
   errorMessage?: string
+  /**
+   * Error from the most recent fetch. When present this takes priority
+   * over `errorMessage` and renders the `<ErrorView>` with retry.
+   */
+  error?: unknown
   pending?: boolean
+  onRetry?: () => void
 }
 
 /**
@@ -48,47 +55,58 @@ export function ProjectTree(props: ProjectTreeProps) {
     if (tone === "danger") return props.api.theme.current.error ?? "red"
     return props.api.theme.current.textMuted
   })
+  const isBusy = (): boolean =>
+    props.pending || props.error !== undefined || (props.errorMessage !== undefined && props.errorMessage !== "")
   return (
     <box data-testid="project-tree" flexGrow={1} minHeight={0} flexDirection="column">
-      <Show when={props.errorMessage}>
-        {(message) => <text fg="red">unable to load tree: {message()}</text>}
+      <Switch>
+        <Match when={props.error !== undefined}>
+          <ErrorView api={props.api} error={props.error} label="tree" retry={props.onRetry} />
+        </Match>
+        <Match when={props.errorMessage}>
+          <ErrorView api={props.api} error={props.errorMessage} label="tree" retry={props.onRetry} />
+        </Match>
+        <Match when={props.pending}>
+          <Loading api={props.api} label="tree" />
+        </Match>
+      </Switch>
+      <Show when={rows().length === 0 && !isBusy()}>
+        <box flexGrow={1} alignItems="center" justifyContent="center">
+          <text fg={props.api.theme.current.textMuted}>Empty tree.</text>
+        </box>
       </Show>
-      <Show when={props.pending}>
-        <text fg={props.api.theme.current.textMuted}>Refreshing tree...</text>
-      </Show>
-      <Show when={rows().length === 0 && !props.pending && !props.errorMessage}>
-        <text fg={props.api.theme.current.textMuted}>Empty tree.</text>
-      </Show>
-      <For each={rows()}>
-        {(row) => (
-          <box
-            data-testid="project-tree-row"
-            data-selected={row.path === props.selectedPath ? "true" : undefined}
-            backgroundColor={
-              row.path === props.selectedPath ? props.api.theme.current.backgroundElement : undefined
-            }
-            onMouseUp={() => props.onSelect(row.path)}
-          >
-            <text
-              fg={row.path === props.selectedPath ? props.api.theme.current.primary : props.api.theme.current.text}
+      <Show when={!isBusy()}>
+        <For each={rows()}>
+          {(row) => (
+            <box
+              data-testid="project-tree-row"
+              data-selected={row.path === props.selectedPath ? "true" : undefined}
+              backgroundColor={
+                row.path === props.selectedPath ? props.api.theme.current.backgroundElement : undefined
+              }
+              onMouseUp={() => props.onSelect(row.path)}
             >
-              {indent(row.depth)}
-              {row.node.type === "dir" ? (props.expanded.get(row.path) ? "- " : "+ ") : "  "}
-              {displayName(row.path)}
-              {isChanged(row.path, props.previous, row.node) ? " *" : ""}
-              {row.node.sensitive ? " (sense)" : ""}
-            </text>
-          </box>
-        )}
-      </For>
-      <Show when={props.truncated}>
-        <text fg={props.api.theme.current.textMuted}>
-          (truncated at depth {props.depth} — press R to refresh)
+              <text
+                fg={row.path === props.selectedPath ? props.api.theme.current.primary : props.api.theme.current.text}
+              >
+                {indent(row.depth)}
+                {row.node.type === "dir" ? (props.expanded.get(row.path) ? "- " : "+ ") : "  "}
+                {displayName(row.path)}
+                {isChanged(row.path, props.previous, row.node) ? " *" : ""}
+                {row.node.sensitive ? " (sense)" : ""}
+              </text>
+            </box>
+          )}
+        </For>
+        <Show when={props.truncated}>
+          <text fg={props.api.theme.current.textMuted}>
+            (truncated at depth {props.depth} — press R to refresh)
+          </text>
+        </Show>
+        <text data-testid="project-tree-footer-hint" fg={hintColor()}>
+          {hint().label}
         </text>
       </Show>
-      <text data-testid="project-tree-footer-hint" fg={hintColor()}>
-        {hint().label}
-      </text>
     </box>
   )
 }

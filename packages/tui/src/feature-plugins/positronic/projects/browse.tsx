@@ -1,7 +1,8 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { For, Show } from "solid-js"
+import { For, Match, Switch } from "solid-js"
 import type { ProjectListItem } from "./types"
+import { Loading, ErrorView } from "./loading"
 
 export type ProjectsBrowseProps = {
   api: TuiPluginApi
@@ -10,6 +11,11 @@ export type ProjectsBrowseProps = {
   filterText?: string
   emptyMessage?: string
   focusable?: boolean
+  /** When true the list is being fetched. Renders `<Loading>` instead of the empty state. */
+  pending?: boolean
+  /** Error from the most recent fetch. Renders `<ErrorView>` with `[r retry]`. */
+  error?: unknown
+  onRetry?: () => void
   onActivate?: (item: ProjectListItem, index: number) => void
   onClose?: (item: ProjectListItem, index: number) => void
   onCreateHint?: () => void
@@ -53,45 +59,51 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
 
   return (
     <box data-testid="projects-browse" flexGrow={1} minHeight={0} flexDirection="column">
-      <Show
-        when={visible().length > 0}
-        fallback={
+      <Switch>
+        <Match when={props.error !== undefined}>
+          <ErrorView api={props.api} error={props.error} label="projects" retry={props.onRetry} />
+        </Match>
+        <Match when={props.pending}>
+          <Loading api={props.api} label="projects" />
+        </Match>
+        <Match when={visible().length > 0}>
+          <scrollbox
+            data-testid="projects-browse-scrollbox"
+            flexGrow={1}
+            minHeight={0}
+            verticalScrollbarOptions={{ visible: false }}
+          >
+            <For each={visible()}>
+              {(item, index) => (
+                <box
+                  data-testid="projects-browse-item"
+                  data-selected={index() === props.selectedIndex ? "true" : undefined}
+                  backgroundColor={
+                    index() === props.selectedIndex ? props.api.theme.current.backgroundElement : undefined
+                  }
+                >
+                  <text
+                    fg={
+                      index() === props.selectedIndex ? props.api.theme.current.primary : props.api.theme.current.text
+                    }
+                  >
+                    {item.summary
+                      ? `${item.summary.open ? "* " : "  "}${item.summary.displayName} [${item.summary.trust}]  ${truncate(item.summary.projectRoot, 40)}`
+                      : `! ${item.projectRoot}  ${item.issue ?? "unavailable"}`}
+                  </text>
+                </box>
+              )}
+            </For>
+          </scrollbox>
+        </Match>
+        <Match when={true}>
           <box flexGrow={1} alignItems="center" justifyContent="center">
             <text fg={props.api.theme.current.textMuted}>
               {props.filterText ? "no matches" : props.emptyMessage ?? "No projects registered."}
             </text>
           </box>
-        }
-      >
-        <scrollbox
-          data-testid="projects-browse-scrollbox"
-          flexGrow={1}
-          minHeight={0}
-          verticalScrollbarOptions={{ visible: false }}
-        >
-          <For each={visible()}>
-            {(item, index) => (
-              <box
-                data-testid="projects-browse-item"
-                data-selected={index() === props.selectedIndex ? "true" : undefined}
-                backgroundColor={
-                  index() === props.selectedIndex ? props.api.theme.current.backgroundElement : undefined
-                }
-              >
-                <text
-                  fg={
-                    index() === props.selectedIndex ? props.api.theme.current.primary : props.api.theme.current.text
-                  }
-                >
-                  {item.summary
-                    ? `${item.summary.open ? "* " : "  "}${item.summary.displayName} [${item.summary.trust}]  ${truncate(item.summary.projectRoot, 40)}`
-                    : `! ${item.projectRoot}  ${item.issue ?? "unavailable"}`}
-                </text>
-              </box>
-            )}
-          </For>
-        </scrollbox>
-      </Show>
+        </Match>
+      </Switch>
     </box>
   )
 }
