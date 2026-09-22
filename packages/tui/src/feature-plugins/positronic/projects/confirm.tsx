@@ -1,7 +1,9 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { Match, Show, Switch } from "solid-js"
 import type { ProjectListItem, ProjectSummary } from "./types"
+import { Card, StatusBadge, TrustBadge } from "./chrome"
 
 export type ConfirmCloseProps = {
   api: TuiPluginApi
@@ -39,15 +41,23 @@ export function ConfirmClose(props: ConfirmCloseProps) {
       >
         {(s) => (
           <>
-            <text>Close {s().displayName}? [Y/n]</text>
-            <text fg={props.api.theme.current.textMuted}>
-              (open: {s().open ? "yes" : "no"}, trust: {s().trust})
-            </text>
+            <Card api={props.api} tone="warn" title="Close project">
+              <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
+                Close {s().displayName}?
+              </text>
+              <box flexDirection="row" gap={2}>
+                <text fg={props.api.theme.current.textMuted}>open: {s().open ? "● yes" : "○ no"}</text>
+                <text fg={props.api.theme.current.textMuted}>trust </text>
+                <TrustBadge api={props.api} trust={s().trust} />
+              </box>
+              <text fg={props.api.theme.current.textMuted}>[Y confirm · n/esc cancel] (default is n)</text>
+            </Card>
             <Switch>
               <Match when={props.status === "loading"}>
-                <text fg={props.api.theme.current.textMuted}>closing...</text>
+                <StatusBadge api={props.api} kind="loading" label="closing..." />
               </Match>
               <Match when={props.status === "error"}>
+                <StatusBadge api={props.api} kind="error" label="unable to close" />
                 <text fg="red">unable to close: {props.errorMessage ?? "unknown error"}</text>
               </Match>
             </Switch>
@@ -70,19 +80,30 @@ export function ConfirmClose(props: ConfirmCloseProps) {
 export function ConfirmEdit(props: ConfirmEditProps) {
   return (
     <box data-testid="confirm-edit" flexGrow={1} minHeight={0} flexDirection="column">
-      <text>
-        Edit {props.relpath}? {props.sensitive ? "(sense) " : ""}[Y/n]
-      </text>
-      <text fg={props.api.theme.current.textMuted}>
-        {props.sensitive
-          ? "(this file is sensitive; the trust gate requires explicit confirmation)"
-          : "(trust gate requires explicit confirmation)"}
-      </text>
+      <Card api={props.api} tone={props.sensitive ? "danger" : "warn"} title={props.sensitive ? "Sensitive file" : "Trust gate"}>
+        <box flexDirection="row">
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+            Edit {props.relpath}?
+          </text>
+          <Show when={props.sensitive}>
+            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>
+              {"  ⚠ sensitive"}
+            </text>
+          </Show>
+        </box>
+        <text fg={props.api.theme.current.textMuted}>
+          {props.sensitive
+            ? "this file is sensitive; the trust gate requires explicit confirmation."
+            : "trust gate requires explicit confirmation."}{" "}
+          [Y/n]
+        </text>
+      </Card>
       <Switch>
         <Match when={props.status === "loading"}>
-          <text fg={props.api.theme.current.textMuted}>starting editor...</text>
+          <StatusBadge api={props.api} kind="loading" label="starting editor..." />
         </Match>
         <Match when={props.status === "error"}>
+          <StatusBadge api={props.api} kind="error" label="unable to start editor" />
           <text fg="red">unable to start editor: {props.errorMessage ?? "unknown error"}</text>
         </Match>
       </Switch>

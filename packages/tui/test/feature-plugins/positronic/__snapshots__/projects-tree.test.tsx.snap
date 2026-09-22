@@ -1,25 +1,25 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`ProjectTree renders the file tree with open/close markers and sensitive flag 1`] = `
-"  - src
-      main.ts
-      util.ts
-    README.md
-    secret.env (sense)
+"   ▾ src
+┃   ·· main.ts
+     · util.ts
+   · README.md
+   · secret.env ⚠ sense
 e edit"
 `;
 
 exports[`ProjectTree marks rows whose snapshot changed 1`] = `
-"  + src
-    README.md *
-    secret.env (sense)
+"   ▸ src
+   · README.md ●
+   · secret.env ⚠ sense
 e edit"
 `;
 
 exports[`ProjectTree renders the truncation hint when truncated is true 1`] = `
-"  + src
-    README.md
-    secret.env (sense)
+"   ▸ src
+   · README.md
+   · secret.env ⚠ sense
 (truncated at depth 2 — press R to refresh)
 e edit"
 `;

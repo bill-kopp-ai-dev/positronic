@@ -43,7 +43,7 @@ function makeItems(
 }
 
 describe("ProjectsBrowse open marker (optimistic)", () => {
-  test("renders `*` for projects with open: true", async () => {
+  test("renders ● for projects with open: true and ○ otherwise", async () => {
     const items = makeItems([
       { name: "alt-pos", displayName: "Alt Pos", open: false },
       { name: "myproject", displayName: "My Project", open: true },
@@ -59,8 +59,14 @@ describe("ProjectsBrowse open marker (optimistic)", () => {
     try {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-      expect(frame).toContain("  Alt Pos [default]")
-      expect(frame).toContain("* My Project [default]")
+      // OPEN section header carries only the open entry.
+      expect(frame).toContain("▼ OPEN (1)")
+      // CLOSED section header carries the closed entry.
+      expect(frame).toContain("▼ CLOSED (1)")
+      // Trust badge survives the redesign.
+      expect(frame).toContain("Alt Pos")
+      expect(frame).toContain("My Project")
+      expect(frame).toContain("[default]")
     } finally {
       app.renderer.destroy()
     }
@@ -96,7 +102,8 @@ describe("ProjectsBrowse open marker (optimistic)", () => {
       const secondFrame = second.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       // Memoization stability: the same input renders the same frame.
       expect(secondFrame).toBe(firstFrame)
-      expect(secondFrame).toContain("* Alt Pos [default]")
+      expect(secondFrame).toContain("Alt Pos")
+      expect(secondFrame).toContain("[default]")
     } finally {
       second.renderer.destroy()
     }

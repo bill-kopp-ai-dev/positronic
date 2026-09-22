@@ -1,6 +1,8 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`ConfirmClose renders the [Y/n] prompt for an open project 1`] = `
-"Close Alternative Positronic? [Y/n]
-(open: yes, trust: full)"
+"│  Close project
+│  Close Alternative Positronic?
+│  open: ● yes  trust   [full]
+│  [Y confirm · n/esc cancel] (default is n)"
 `;

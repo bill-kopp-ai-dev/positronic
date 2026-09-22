@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { createMemo, For, Match, Show, Switch } from "solid-js"
 import type { TreeNode } from "./types"
 import { footerHint, type Trust } from "./trust"
@@ -43,18 +44,27 @@ export type ProjectTreeProps = {
  * `GET /experimental/positronic/projects/:key/tree`. The component is
  * presentation-only: state (expansion, selection, filter toggles) lives
  * in the parent so `esc back to browse` can preserve it.
+ *
+ * The render path is intentionally modeled after lazygit: each row
+ * shows a 2-char left accent (`┃` for the active row), a glyph for
+ * the node type (`▸` / `▾` / `·`), the basename, and a trailing
+ * status pill (`*` for modified, `!` for sensitive).
  */
 export function ProjectTree(props: ProjectTreeProps) {
   const rows = createMemo(() => buildRows(props.nodes, props.expanded, props.depth))
   const selectedNode = createMemo(() => props.nodes.find((node) => node.path === props.selectedPath))
   const selectedSensitive = createMemo(() => selectedNode()?.sensitive ?? false)
   const hint = createMemo(() => footerHint({ trust: props.trust, sensitive: selectedSensitive() }))
-  const hintColor = createMemo(() => {
+  const hintColor = (): typeof TextAttributes.BOLD => {
     const tone = hint().tone
-    if (tone === "warn") return props.api.theme.current.warning ?? props.api.theme.current.textMuted
-    if (tone === "danger") return props.api.theme.current.error ?? "red"
-    return props.api.theme.current.textMuted
-  })
+    return tone === "danger" ? TextAttributes.BOLD : TextAttributes.NONE
+  }
+  const hintFg = (): string => {
+    const tone = hint().tone
+    if (tone === "warn") return String(props.api.theme.current.warning ?? props.api.theme.current.textMuted)
+    if (tone === "danger") return String(props.api.theme.current.error ?? "red")
+    return String(props.api.theme.current.textMuted)
+  }
   const isBusy = (): boolean =>
     props.pending || props.error !== undefined || (props.errorMessage !== undefined && props.errorMessage !== "")
   return (
@@ -70,47 +80,87 @@ export function ProjectTree(props: ProjectTreeProps) {
           <Loading api={props.api} label="tree" />
         </Match>
       </Switch>
-      <Show when={!isBusy()}>
-        <Show
-          when={rows().length > 0}
-          fallback={
+      <Show
+        when={!isBusy() && rows().length > 0}
+        fallback={
+          <Show when={!isBusy()}>
             <box flexGrow={1} alignItems="center" justifyContent="center">
               <text fg={props.api.theme.current.textMuted}>Empty tree.</text>
             </box>
-          }
-        >
-          <For each={rows()}>
-            {(row) => (
-              <box
-                data-testid="project-tree-row"
-                data-selected={row.path === props.selectedPath ? "true" : undefined}
-                backgroundColor={
-                  row.path === props.selectedPath ? props.api.theme.current.backgroundElement : undefined
-                }
-                onMouseUp={() => props.onSelect(row.path)}
-              >
-                <text
-                  fg={row.path === props.selectedPath ? props.api.theme.current.primary : props.api.theme.current.text}
-                >
-                  {indent(row.depth)}
-                  {row.node.type === "dir" ? (props.expanded.get(row.path) ? "- " : "+ ") : "  "}
-                  {displayName(row.path)}
-                  {isChanged(row.path, props.previous, row.node) ? " *" : ""}
-                  {row.node.sensitive ? " (sense)" : ""}
-                </text>
-              </box>
-            )}
-          </For>
-        </Show>
+          </Show>
+        }
+      >
+        <For each={rows()}>
+          {(row) => (
+            <TreeRow
+              api={props.api}
+              row={row}
+              selected={row.path === props.selectedPath}
+              expanded={row.node.type === "dir" ? (props.expanded.get(row.path) ?? false) : false}
+              previous={props.previous}
+              onSelect={() => props.onSelect(row.path)}
+            />
+          )}
+        </For>
         <Show when={props.truncated}>
           <text fg={props.api.theme.current.textMuted}>
             (truncated at depth {props.depth} — press R to refresh)
           </text>
         </Show>
-        <text data-testid="project-tree-footer-hint" fg={hintColor()}>
+        <text data-testid="project-tree-footer-hint" attributes={hintColor()} fg={hintFg()}>
           {hint().label}
         </text>
       </Show>
+    </box>
+  )
+}
+
+function TreeRow(props: {
+  api: TuiPluginApi
+  row: ProjectTreeRow
+  selected: boolean
+  expanded: boolean
+  previous: Map<string, { size: number; mtime: number }> | undefined
+  onSelect: () => void
+}) {
+  return (
+    <box
+      data-testid="project-tree-row"
+      data-selected={props.selected ? "true" : undefined}
+      backgroundColor={props.selected ? props.api.theme.current.backgroundElement : undefined}
+      onMouseUp={() => props.onSelect()}
+    >
+      <box flexDirection="row">
+        <text attributes={TextAttributes.BOLD} fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel}>
+          {props.selected ? "┃ " : "  "}
+        </text>
+        <text fg={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}>
+          {indentGuides(props.row.depth, props.selected)}
+        </text>
+        <text
+          attributes={TextAttributes.BOLD}
+          fg={
+            props.row.node.type === "dir"
+              ? props.api.theme.current.secondary ?? props.api.theme.current.primary
+              : props.api.theme.current.textMuted
+          }
+        >
+          {icon(props.row.node.type, props.expanded)}{" "}
+        </text>
+        <text fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.text}>
+          {displayName(props.row.path)}
+        </text>
+        <Show when={isChanged(props.row.path, props.previous, props.row.node)}>
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
+            {" "}●{" "}
+          </text>
+        </Show>
+        <Show when={props.row.node.sensitive}>
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>
+            {" "}⚠ sense
+          </text>
+        </Show>
+      </box>
     </box>
   )
 }
@@ -149,15 +199,22 @@ export function buildRows(
   return rows
 }
 
-function indent(depth: number): string {
-  if (depth <= 0) return ""
-  return "  ".repeat(depth)
+/** Indent + vertical guide for tree depth. The last cell uses `┃`/`·`. */
+function indentGuides(depth: number, selected: boolean): string {
+  if (depth <= 1) return ""
+  // 1 indent unit = 2 chars: a guide + a space
+  return "  ".repeat(depth - 1) + (selected ? "·" : " ")
+}
+
+function icon(type: TreeNode["type"], expanded: boolean): string {
+  if (type === "dir") return expanded ? "▾" : "▸"
+  return "·"
 }
 
 function displayName(path: string): string {
   if (path === ".") return "."
   const segments = path.split("/")
-  return segments[segments.length - 1]
+  return segments[segments.length - 1] ?? path
 }
 
 function isChanged(

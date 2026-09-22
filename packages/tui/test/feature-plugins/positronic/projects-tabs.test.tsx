@@ -49,7 +49,8 @@ test("ProjectTabs renders the active PROJECT.md tab with a markdown preview", as
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("[ PROJECT.md ]")
+    // Active tab marker is now `▸ PROJECT.md` (instead of `[ PROJECT.md ]`).
+    expect(frame).toContain("▸ PROJECT.md")
     // Note: captureCharFrame() does not always rasterize <markdown> blocks
     // in the headless TTY; the snapshot asserts the tab bar + footer are
     // correct, and the markdown render is covered by manual TUI smoke.
@@ -72,7 +73,7 @@ test("ProjectTabs renders the policy.json tab with a JSON code block", async () 
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("[ policy.json ]")
+    expect(frame).toContain("▸ policy.json")
     expect(frame).toContain('"trust"')
     expect(frame).toContain('"minimal"')
   } finally {
@@ -121,7 +122,7 @@ test("ProjectTabs renders the journal tab reusing the journal payload", async ()
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("[ journal ]")
+    expect(frame).toContain("▸ journal")
     expect(frame).toContain("first entry")
   } finally {
     app.renderer.destroy()

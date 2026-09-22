@@ -163,9 +163,17 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("Alternative Positronic [full]")
-      expect(frame).toContain("Demo Capsule [default]")
-      expect(frame).toContain("*")
+      // Section headers split open vs closed projects.
+      expect(frame).toContain("▼ OPEN (1)")
+      expect(frame).toContain("▼ CLOSED (1)")
+      // The redesigned rows still carry displayName + trust badge.
+      expect(frame).toContain("Alternative Positronic")
+      expect(frame).toContain("[full]")
+      expect(frame).toContain("Demo Capsule")
+      expect(frame).toContain("[default]")
+      // Open marker: `●` for the open project, `○` for the closed one.
+      expect(frame).toContain("●")
+      expect(frame).toContain("○")
     } finally {
       app.renderer.destroy()
     }
@@ -218,8 +226,8 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("Close Alternative Positronic? [Y/n]")
-      expect(frame).toContain("(open: yes, trust: full)")
+      expect(frame).toContain("Close Alternative Positronic?")
+      expect(frame).toContain("[Y confirm · n/esc cancel]")
     } finally {
       app.renderer.destroy()
     }
@@ -241,9 +249,9 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("Edit .positronic/PROJECT.md")
-      expect(frame).toContain("waiting for $EDITOR exit on /tmp/12345.md")
-      expect(frame).toContain("ctrl+c cancela")
+      expect(frame).toContain(".positronic/PROJECT.md")
+      expect(frame).toContain("waiting for editor exit on /tmp/12345.md")
+      expect(frame).toContain("ESC")
     } finally {
       app.renderer.destroy()
     }
@@ -265,8 +273,8 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("Edit src/main.ts")
-      expect(frame).toContain("waiting for $EDITOR exit on /tmp/12345.ts")
+      expect(frame).toContain("src/main.ts")
+      expect(frame).toContain("waiting for editor exit on /tmp/12345.ts")
     } finally {
       app.renderer.destroy()
     }
@@ -304,7 +312,7 @@ describe("projects wireframes (80x24)", () => {
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain(".env")
-      expect(frame).toContain("(sense)")
+      expect(frame).toContain("sense")
       expect(frame).toContain("e edit")
     } finally {
       app.renderer.destroy()
@@ -326,7 +334,7 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("[ journal ]")
+      expect(frame).toContain("▸ journal")
       expect(frame).toContain("Alternative Positronic · 3 entries")
       expect(frame).toContain("scaffolded project")
       expect(frame).toContain("set trust to full")
@@ -417,8 +425,8 @@ describe("projects wireframes (80x24)", () => {
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("Alternative Positronic")
-      expect(frame).toContain("trust: full")
-      expect(frame).toContain("git: yes")
+      expect(frame).toContain("[full]")
+      expect(frame).toContain("⎇ git repo")
     } finally {
       app.renderer.destroy()
     }
@@ -439,7 +447,8 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("Edit .env? (sense) [Y/n]")
+      expect(frame).toContain("Edit .env?")
+      expect(frame).toContain("⚠ sensitive")
     } finally {
       app.renderer.destroy()
     }

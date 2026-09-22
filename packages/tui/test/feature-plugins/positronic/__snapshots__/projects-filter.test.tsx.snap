@@ -4,5 +4,8 @@ exports[`ProjectsFilter renders the input + filtered list 1`] = `
 "filter:
 alt
 
-* Alternative Positronic [full]  …me/bill/Projects/alternative-positronic"
+
+▼ OPEN (1)
+
+┃ ● Alternative Positronic  [full] ⎇ git  …ill/Projects/alternative-positronic"
 `;

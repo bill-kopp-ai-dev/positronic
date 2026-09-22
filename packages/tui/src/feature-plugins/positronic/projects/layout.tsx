@@ -635,7 +635,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   })
 
   return (
-    <Frame api={props.api} title="Positronic Projects">
+    <Frame
+      api={props.api}
+      title="Positronic Projects"
+      hint={hint()}
+      status={`${mode()} · ${data()?.items?.length ?? 0} project(s)`}
+      keymap={footer(viewMode(), mode(), !!hint())}
+    >
       <box data-testid="breadcrumb" flexShrink={0}>
         <Show when={selected()?.summary}>
           {(summary) => (
@@ -799,9 +805,6 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
           </text>
         )}
       </Show>
-      <text data-testid="footer" flexShrink={0} fg={props.api.theme.current.textMuted}>
-        {footer(viewMode(), mode(), !!hint())}
-      </text>
     </Frame>
   )
 }
@@ -815,23 +818,24 @@ function ProjectsMessage(props: { message: string; error?: boolean }) {
 }
 
 function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {
-  if (hasHint) return "(see hint above) esc dismiss"
-  if (viewMode === "loading") return "Working..."
-  if (viewMode === "error") return "q close"
-  if (mode === "browse") return "↑/↓ move | enter open | / filter | c close | n new | r refresh | ? help | q close"
-  if (mode === "filter") return "esc clear | enter open | q exit filter"
-  if (mode === "confirm-close") return "y confirm | n/esc cancel"
-  if (mode === "confirm-edit") return "y confirm | n/esc cancel"
-  if (mode === "tree") {
-    return "↑/↓ move | enter open | l expand | h collapse | e edit | R refresh | H show hidden | I show ignored | esc back"
-  }
-  // Footer é construído no <ProjectTree> via `footerHint()` para refletir
-  // o estado (trust, sensitive) do nó selecionado. Mantemos este branch
-  // como fallback quando `mode` já transitou para outro estado.
+  if (hasHint) return "↑/↓ select · enter open · esc dismiss"
+  if (viewMode === "loading") return "Working…"
+  if (viewMode === "error") return "r retry · q close"
+  if (mode === "browse")
+    return "↑/↓ move · ↵ open · / filter · c close · n new · r refresh · ? help · q close"
+  if (mode === "filter") return "esc clear · ↵ open · q exit filter"
+  if (mode === "confirm-close") return "y confirm · n/esc cancel"
+  if (mode === "confirm-edit") return "y confirm · n/esc cancel"
+  if (mode === "tree")
+    return "↑/↓ move · ↵ open · l expand · h collapse · e edit · R refresh · H hidden · I ignored · esc back"
+  // Footer do editor: deixa a chamada clara do ESC (que resolve o bug do
+  // Vim sem saída no editor) e das alternativas (`:cq` para descartar,
+  // `:wq` / `:x` para salvar e voltar).
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
-    return "(waiting for $EDITOR exit on <tmpfile>; ctrl+c cancela)"
+    return "$EDITOR open · ESC cancel · :wq/:x save · :cq discard · ctrl+c fallback"
   }
-  if (mode === "tabs") return `1/2/3 switch · e edit · h back · q close · active: ${PROJECT_TABS.join(" | ")}`
+  if (mode === "tabs")
+    return `1/2/3 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`
   return ""
 }
 

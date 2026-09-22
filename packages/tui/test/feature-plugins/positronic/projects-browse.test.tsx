@@ -63,9 +63,18 @@ test("ProjectsBrowse renders open markers, trust badges, and orphan rows", async
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("* Alternative Positronic [full]")
-    expect(frame).toContain("  My Project [minimal]")
-    expect(frame).toContain("! /home/bill/Projects/orphan  missing PROJECT.md")
+    // OPEN/CLOSED section headers — visual separation lazygit-style.
+    expect(frame).toContain("▼ OPEN (1)")
+    expect(frame).toContain("▼ CLOSED (2)")
+    // Open project: trust badge + name + projectRoot.
+    expect(frame).toContain("Alternative Positronic")
+    expect(frame).toContain("[full]")
+    // Closed project uses the ○ marker and the muted badge.
+    expect(frame).toContain("My Project")
+    expect(frame).toContain("[minimal]")
+    // Orphan (no summary) renders with `!` and the failure reason.
+    expect(frame).toContain("! /home/bill/Projects/orphan")
+    expect(frame).toContain("missing PROJECT.md")
   } finally {
     app.renderer.destroy()
   }

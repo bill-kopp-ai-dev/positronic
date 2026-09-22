@@ -35,17 +35,71 @@ export function useCloseRoute(api: TuiPluginApi) {
   }))
 }
 
-export function Frame(props: { api: TuiPluginApi; title: string; children: JSX.Element }) {
+/**
+ * Frame provides the chrome that wraps the Projects Navigator content.
+ *
+ * Layout (top to bottom):
+ *   ┌───────────────────────────────────────────────┐
+ *   │  ❮ Title                          ⓘ Close  │   ← header (border bottom)
+ *   ├───────────────────────────────────────────────┤
+ *   │  body (flexGrow=1)                           │
+ *   │                                               │
+ *   ├───────────────────────────────────────────────┤
+ *   │  hint  •  status  •  keymap                   │   ← footer (border top)
+ *   └───────────────────────────────────────────────┘
+ *
+ * Renderers are free to inject any `body` content: <ProjectsBrowse>,
+ * <ProjectTree>, etc. The footer is split in three zones so the
+ * operator can scan keymaps at a glance without scrolling.
+ */
+export function Frame(props: {
+  api: TuiPluginApi
+  title: string
+  hint?: string
+  status?: string
+  keymap?: string
+  children: JSX.Element
+}): JSX.Element {
   return (
-    <box flexDirection="column" width="100%" height="100%" paddingLeft={1} paddingRight={1}>
-      <box flexShrink={0} justifyContent="space-between">
-        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
-          {props.title}
+    <box
+      data-testid="positronic-frame"
+      flexDirection="column"
+      width="100%"
+      height="100%"
+      border={["left", "right"]}
+      borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+    >
+      <box
+        data-testid="positronic-frame-header"
+        flexShrink={0}
+        flexDirection="row"
+        justifyContent="space-between"
+        paddingLeft={2}
+        paddingRight={1}
+        border={["bottom"]}
+        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+      >
+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+          ❮ {props.title}
         </text>
-        <text fg={props.api.theme.current.textMuted}>q close</text>
+        <text fg={props.api.theme.current.textMuted}>[esc close]</text>
       </box>
-      <box flexGrow={1} minHeight={0} flexDirection="column">
+      <box data-testid="positronic-frame-body" flexGrow={1} minHeight={0} flexDirection="column" paddingLeft={1} paddingRight={1}>
         {props.children}
+      </box>
+      <box
+        data-testid="positronic-frame-footer"
+        flexShrink={0}
+        flexDirection="row"
+        justifyContent="space-between"
+        paddingLeft={2}
+        paddingRight={1}
+        border={["top"]}
+        borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+      >
+        <text fg={props.api.theme.current.textMuted}>{props.hint ?? ""}</text>
+        <text fg={props.api.theme.current.text}>{props.status ?? ""}</text>
+        <text fg={props.api.theme.current.textMuted}>{props.keymap ?? ""}</text>
       </box>
     </box>
   )

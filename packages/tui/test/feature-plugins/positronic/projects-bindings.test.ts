@@ -48,8 +48,19 @@ test("projects bindings match each navigator mode", () => {
     { key: "y", action: "confirmEdit" },
     { key: "n,escape,return", action: "cancelEdit" },
   ])
-  expect(projectsBindings("edit-structured")).toMatchObject([{ key: "ctrl+c", action: "cancelEditor" }])
-  expect(projectsBindings("edit-arbitrary")).toMatchObject([{ key: "ctrl+c", action: "cancelEditor" }])
+  // `edit-structured` and `edit-arbitrary` both expose two ways to abort:
+  //  - `ctrl+c` for editors that respect SIGINT (e.g. nano)
+  //  - `escape` for editors that capture Ctrl+C as SIGINT (Vim)
+  // This dual binding is the fix for the "Vim with no way back" bug:
+  // ESC reaches the keymap because Vim does not consume it.
+  expect(projectsBindings("edit-structured")).toMatchObject([
+    { key: "ctrl+c", action: "cancelEditor" },
+    { key: "escape", action: "cancelEditor" },
+  ])
+  expect(projectsBindings("edit-arbitrary")).toMatchObject([
+    { key: "ctrl+c", action: "cancelEditor" },
+    { key: "escape", action: "cancelEditor" },
+  ])
   expect(projectsBindings("journal")).toEqual([])
   expect(projectsBindings("loading")).toEqual([])
   expect(projectsBindings("error")).toEqual([])
@@ -84,4 +95,23 @@ test("Story 5.3: tree mode covers the R/H/I refresh + filter toggles", () => {
   expect(refresh?.action).toBe("refresh")
   expect(hidden?.action).toBe("toggleHidden")
   expect(ignored?.action).toBe("toggleIgnored")
+})
+
+test("Story 8.x: `escape` is bound to cancelEditor so the operator can leave Vim", () => {
+  // Vim captures `Ctrl+C` as a SIGINT request and never returns control
+  // to the keymap, leaving the TUI stranded. Binding `escape` to
+  // `cancelEditor` is the primary path out of the editor; `ctrl+c`
+  // stays as a best-effort fallback for editors that respect SIGINT.
+  for (const mode of ["edit-structured", "edit-arbitrary"] as const) {
+    const bindings = projectsBindings(mode)
+    const escape = bindings.find((b) => b.key === "escape")
+    const ctrlC = bindings.find((b) => b.key === "ctrl+c")
+    expect(escape?.action).toBe("cancelEditor")
+    expect(ctrlC?.action).toBe("cancelEditor")
+    // Both bindings are wired into the same command so the dispatch
+    // path stays uniform.
+    if (escape && ctrlC) {
+      expect(projectBindingCommand(escape.action)).toBe(projectBindingCommand(ctrlC.action))
+    }
+  }
 })

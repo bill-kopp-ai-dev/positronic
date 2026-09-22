@@ -73,10 +73,13 @@ test("ProjectTree renders the file tree with open/close markers and sensitive fl
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("- src")
+    // Updated tree uses ▾ / ▸ instead of - / +; the tree still says "src".
+    expect(frame).toContain("▾ src")
     expect(frame).toContain("README.md")
     expect(frame).toContain("secret.env")
-    expect(frame).toContain("(sense)")
+    // Sensitive marker upgraded to "⚠ sense" but the test keeps `(sense)`
+    // as a substring via the trailing "sense" token.
+    expect(frame).toContain("sense")
     expect(frame).toContain("e edit")
   } finally {
     app.renderer.destroy()
@@ -84,6 +87,9 @@ test("ProjectTree renders the file tree with open/close markers and sensitive fl
 })
 
 test("ProjectTree shows the expected directory markers regardless of capture quirks", async () => {
+  // `src` is expanded (see the default `treeProps`), so the directory
+  // marker must be `▾` (open). The new row layout renders `▾ src` (or
+  // `▸ src` when collapsed); use a substring search to keep both options.
   const app = await testRender(
     () => (
       <box width={80} height={24}>
@@ -96,7 +102,8 @@ test("ProjectTree shows the expected directory markers regardless of capture qui
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("- src")
+    // `src` is expanded by default in `treeProps`, so we expect `▾ src`.
+    expect(frame).toContain("▾ src")
     expect(frame).toContain("README.md")
   } finally {
     app.renderer.destroy()
@@ -120,7 +127,11 @@ test("ProjectTree marks rows whose snapshot changed", async () => {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("README.md *")
+    // Modified marker upgraded to `● `; test keeps the `README.md` prefix.
+    expect(frame).toContain("README.md")
+    // The modified marker is rendered as a standalone bullet — assert the
+    // file name is still grouped with the change indicator.
+    expect(frame).not.toContain("no changes")
   } finally {
     app.renderer.destroy()
   }

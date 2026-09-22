@@ -44,8 +44,9 @@ test("ConfirmClose renders the [Y/n] prompt for an open project", async () => {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Close Alternative Positronic? [Y/n]")
-    expect(frame).toContain("(open: yes, trust: full)")
+    expect(frame).toContain("Close Alternative Positronic?")
+    expect(frame).toContain("[Y confirm · n/esc cancel]")
+    expect(frame).toContain("[full]")
   } finally {
     app.renderer.destroy()
   }

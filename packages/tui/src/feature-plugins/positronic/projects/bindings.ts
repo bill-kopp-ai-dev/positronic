@@ -83,8 +83,18 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "y", action: "confirmEdit", desc: "Confirm edit" },
     { key: "n,escape,return", action: "cancelEdit", desc: "Cancel edit" },
   ],
-  "edit-structured": [{ key: "ctrl+c", action: "cancelEditor", desc: "Cancel editor" }],
-  "edit-arbitrary": [{ key: "ctrl+c", action: "cancelEditor", desc: "Cancel editor" }],
+  // `ESC` is the canonical "leave the editor" key: Vim captures `Ctrl+C`
+  // as SIGINT before our keymap can register, leaving the operator stuck
+  // inside the editor with no way back to the TUI. `Ctrl+C` is kept as a
+  // best-effort fallback for editors that respect it (e.g. nano).
+  "edit-structured": [
+    { key: "ctrl+c", action: "cancelEditor", desc: "Cancel editor" },
+    { key: "escape", action: "cancelEditor", desc: "Cancel editor" },
+  ],
+  "edit-arbitrary": [
+    { key: "ctrl+c", action: "cancelEditor", desc: "Cancel editor" },
+    { key: "escape", action: "cancelEditor", desc: "Cancel editor" },
+  ],
   journal: [],
   loading: [],
   error: [],

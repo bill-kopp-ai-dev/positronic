@@ -1,11 +1,14 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`ProjectDetail renders the header + metadata lines 1`] = `
-"Alternative Positronic
-/home/bill/Projects/alternative-positronic
-trust: full
-description: Fork of opencode focused on Positronic agent workflows.
-opened: yes (since 5m ago)
-journal: unavailable
-git: yes"
+"│  Alternative Positronic
+│  /home/bill/Projects/alternative-positronic
+│  ● opened  since 5m ago
+
+│  meta
+│  trust [full]  ⎇ git repo
+│  Fork of opencode focused on Positronic agent workflows.
+
+│  journal
+│  journal: unavailable"
 `;

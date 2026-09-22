@@ -80,9 +80,14 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
       (resolve, reject) => {
         const parts = editor.split(" ")
+        // `stdio: "ignore"` (instead of "inherit") on stdin prevents Vim
+        // (and other editors) from hijacking the TUI's controlling TTY
+        // — important because we want `ESC` to flow back to the keymap,
+        // not be absorbed by the editor. stdout/stderr stay inherited
+        // so the editor can draw the document normally.
         const child = spawn(parts[0]!, [...parts.slice(1), file], {
           cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
-          stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
+          stdio: ["ignore", "inherit", "inherit"],
           shell: process.platform === "win32",
         })
         child.on("error", reject)
@@ -96,6 +101,9 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     if ("__spawnError" in exit) {
       return { _tag: "spawn-error", cause: exit.__spawnError } satisfies OpenEditorResult
     }
+    // A non-zero exit (e.g. SIGINT from Ctrl+C inside Vim, or `:cq`)
+    // is reported back to the caller as `exit` so the UI can show the
+    // proper reason — but the tmp file is still cleaned up in `finally`.
     if (exit.code !== 0) {
       return {
         _tag: "exit",

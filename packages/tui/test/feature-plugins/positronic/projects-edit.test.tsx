@@ -47,7 +47,7 @@ test("ConfirmEdit renders [Y/n] for a sensitive file", async () => {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toContain("Edit .env?")
-    expect(frame).toContain("(sense)")
+    expect(frame).toContain("⚠ sensitive")
     expect(frame).toContain("[Y/n]")
     expect(frame).toContain("sensitive")
   } finally {
@@ -68,8 +68,9 @@ test("ConfirmEdit hides the (sense) marker for non-sensitive files", async () =>
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("Edit src/main.ts? [Y/n]")
-    expect(frame).not.toContain("(sense)")
+    expect(frame).toContain("Edit src/main.ts?")
+    expect(frame).toContain("[Y/n]")
+    expect(frame).not.toContain("⚠ sensitive")
   } finally {
     app.renderer.destroy()
   }
@@ -89,9 +90,11 @@ test("EditArbitrary shows the loading hint with the tmpfile path", async () => {
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("Edit src/main.ts")
-    expect(frame).toContain("waiting for $EDITOR exit on /tmp/12345.md")
-    expect(frame).toContain("ctrl+c cancela")
+    expect(frame).toContain("src/main.ts")
+    // The redesigned editor hint now uses English + mentions both ESC and ctrl+c.
+    expect(frame).toContain("waiting for editor exit")
+    expect(frame).toContain("/tmp/12345.md")
+    expect(frame).toContain("ESC")
   } finally {
     app.renderer.destroy()
   }
@@ -184,7 +187,10 @@ test("EditStructured targets .positronic/PROJECT.md when kind=instructions", asy
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("Edit .positronic/PROJECT.md")
+    // Card title + path: the redesign splits the label and the relpath
+    // across two lines of the "Edit capsule" card.
+    expect(frame).toContain("Edit capsule")
+    expect(frame).toContain(".positronic/PROJECT.md")
     expect(frame).toContain("saved.")
   } finally {
     app.renderer.destroy()
@@ -211,8 +217,10 @@ test("EditStructured targets .positronic/policy.json when kind=policy", async ()
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("Edit .positronic/policy.json")
-    expect(frame).toContain("waiting for $EDITOR exit on /tmp/12345.json")
+    expect(frame).toContain(".positronic/policy.json")
+    // Structured edit loading hint carries the same English phrasing.
+    expect(frame).toContain("waiting for editor exit")
+    expect(frame).toContain("/tmp/12345.json")
   } finally {
     app.renderer.destroy()
   }

@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { SyntaxStyle } from "@opentui/core"
+import { SyntaxStyle, TextAttributes } from "@opentui/core"
 import { For, Match, Show, Switch } from "solid-js"
 import type { JournalResponse, ProjectSummary } from "./types"
 import { Loading, ErrorView } from "./loading"
@@ -31,33 +31,36 @@ export type ProjectTabsProps = {
 }
 
 /**
- * `<ProjectTabs>` renders the three horizontal sub-tabs
- * (`PROJECT.md` / `policy.json` / `journal`) along with the content
- * for the active tab. `PROJECT.md` is a markdown rendering with a
- * description fallback (the server does not yet return the file body),
- * `policy.json` is a JSON syntax-highlighted block, and `journal`
- * reuses the read-only `JournalResponse` payload.
- *
- * `e` opens the editor for the active tab (via `onEdit`); v1 just
- * surfaces a stub action in the panel — the actual `$EDITOR` flow
- * lands in Épico 8.
+ * `<ProjectTabs>` renders the three vertical tabs at the top of the
+ * right pane (PROJECT.md / policy.json / journal) and the content for
+ * the active tab. The tab indicator uses a `▸` arrow on the active
+ * entry plus an `active` color, lazygit-style, so the active tab is
+ * obvious even on a busy right pane.
  */
 export function ProjectTabs(props: ProjectTabsProps) {
   return (
     <box data-testid="project-tabs" flexGrow={1} minHeight={0} flexDirection="column">
-      <box data-testid="project-tabs-bar" flexShrink={0} flexDirection="row">
+      <box
+        data-testid="project-tabs-bar"
+        flexShrink={0}
+        flexDirection="row"
+        gap={2}
+        border={["bottom"]}
+        borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+        paddingBottom={1}
+      >
         <For each={PROJECT_TABS}>
           {(tab) => (
             <text
               data-testid={`project-tab-${tab}`}
+              attributes={TextAttributes.BOLD}
               fg={tab === props.active ? props.api.theme.current.primary : props.api.theme.current.textMuted}
               onMouseUp={() => props.onSelect(tab)}
             >
-              {tab === props.active ? `[ ${tab} ]` : `  ${tab}  `}
+              {tab === props.active ? `▸ ${tab}` : `  ${tab}`}
             </text>
           )}
         </For>
-        <text fg={props.api.theme.current.textMuted}>  (1/2/3 or click)</text>
       </box>
       <box data-testid="project-tabs-content" flexGrow={1} minHeight={0} flexDirection="column" paddingTop={1}>
         <Switch>
@@ -90,7 +93,12 @@ export function ProjectTabs(props: ProjectTabsProps) {
           </Match>
         </Switch>
       </box>
-      <text data-testid="project-tabs-footer" flexShrink={0} fg={props.api.theme.current.textMuted}>
+      <text
+        data-testid="project-tabs-footer"
+        flexShrink={0}
+        fg={props.api.theme.current.textMuted}
+        paddingTop={1}
+      >
         e edit · 1 PROJECT.md · 2 policy.json · 3 journal
       </text>
     </box>
@@ -114,7 +122,7 @@ function ProjectMarkdown(props: {
   return (
     <Show
       when={props.summary.description}
-      fallback={<text fg="gray">No PROJECT.md description registered.</text>}
+      fallback={<text fg={props.api.theme.current.textMuted}>No PROJECT.md description registered.</text>}
     >
       {(desc) => (
         <markdown
@@ -168,7 +176,7 @@ function JournalTab(props: {
       <Match when={props.journal}>
         {(j) => (
           <box flexGrow={1} minHeight={0} flexDirection="column">
-            <text>
+            <text fg={props.api.theme.current.primary}>
               {j().header.displayName} · {j().entries.length} entries
             </text>
             <For each={j().entries.slice(0, 20)}>

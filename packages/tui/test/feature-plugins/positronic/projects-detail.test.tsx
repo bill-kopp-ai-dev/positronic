@@ -52,9 +52,14 @@ test("ProjectDetail renders the header + metadata lines", async () => {
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("Alternative Positronic")
     expect(frame).toContain(summary.projectRoot)
-    expect(frame).toContain("trust: full")
-    expect(frame).toContain("description: Fork of opencode focused on Positronic agent workflows.")
-    expect(frame).toContain("opened: yes (since 5m ago)")
+    // Trust badge now lives on the meta card; trust value is still printed.
+    expect(frame).toContain("trust")
+    expect(frame).toContain("[full]")
+    expect(frame).toContain("Fork of opencode focused on Positronic agent workflows.")
+    // Opened marker now uses bullets instead of "yes/no" prose.
+    expect(frame).toContain("opened")
+    expect(frame).toContain("since 5m ago")
+    // Journal fallback text moved to the dedicated journal card.
     expect(frame).toContain("journal: unavailable")
   } finally {
     app.renderer.destroy()

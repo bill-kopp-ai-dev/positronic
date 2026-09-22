@@ -1,8 +1,10 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { createMemo, For, Match, Switch } from "solid-js"
+import { TextAttributes } from "@opentui/core"
+import { createMemo, For, Match, Show, Switch } from "solid-js"
 import type { ProjectListItem } from "./types"
 import { Loading, ErrorView } from "./loading"
+import { SectionHeader, TrustBadge } from "./chrome"
 
 export type ProjectsBrowseProps = {
   api: TuiPluginApi
@@ -35,17 +37,18 @@ export function filterProjects(items: readonly ProjectListItem[], filterText: st
 }
 
 /**
- * `<ProjectsBrowse>` renders the virtual list of projects using a
- * `<scrollbox>`. Each item exposes the open marker (`*`), the trust
- * label (`[full|minimal|default]`), the display name, and a truncated
- * `projectRoot`. Orphan entries (no `summary`) show `!` + root + issue.
+ * `<ProjectsBrowse>` renders the project list as a virtualized
+ * scrollbox. Each project becomes a single row with a left accent,
+ * an open/closed marker, the display name (in bold), a trust badge,
+ * and a muted projectRoot.
  *
- * `selectedIndex` is controlled by the parent so that `↑/↓` keybindings
- * can be wired through `useProjectsBindings("browse")`.
+ * The list is split visually into two sections: open projects (if any)
+ * and closed projects. Each section header carries a section count so
+ * the operator can scan the navigator at a glance, lazygit-style.
  *
- * When `filterText` is provided, items whose name/displayName/projectRoot
- * do not match the filter are hidden; the parent is responsible for the
- * underlying signal so the cursor stays stable across re-renders.
+ * Orphan entries (no `summary`) are surfaced at the bottom of the
+ * closed section with a warning-colored `!` marker and the failure
+ * reason, so they never silently disappear.
  */
 export function ProjectsBrowse(props: ProjectsBrowseProps) {
   const visible = createMemo<ProjectListItem[]>(() => filterProjects(props.items, props.filterText))
@@ -60,34 +63,7 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
           <Loading api={props.api} label="projects" />
         </Match>
         <Match when={visible().length > 0}>
-          <scrollbox
-            data-testid="projects-browse-scrollbox"
-            flexGrow={1}
-            minHeight={0}
-            verticalScrollbarOptions={{ visible: false }}
-          >
-            <For each={visible()}>
-              {(item, index) => (
-                <box
-                  data-testid="projects-browse-item"
-                  data-selected={index() === props.selectedIndex ? "true" : undefined}
-                  backgroundColor={
-                    index() === props.selectedIndex ? props.api.theme.current.backgroundElement : undefined
-                  }
-                >
-                  <text
-                    fg={
-                      index() === props.selectedIndex ? props.api.theme.current.primary : props.api.theme.current.text
-                    }
-                  >
-                    {item.summary
-                      ? `${item.summary.open ? "* " : "  "}${item.summary.displayName} [${item.summary.trust}]  ${truncate(item.summary.projectRoot, 40)}`
-                      : `! ${item.projectRoot}  ${item.issue ?? "unavailable"}`}
-                  </text>
-                </box>
-              )}
-            </For>
-          </scrollbox>
+          <ProjectList api={props.api} items={visible()} selectedIndex={props.selectedIndex} />
         </Match>
         <Match when={true}>
           <box flexGrow={1} alignItems="center" justifyContent="center">
@@ -97,6 +73,83 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
           </box>
         </Match>
       </Switch>
+    </box>
+  )
+}
+
+function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selectedIndex: number }) {
+  const open = createMemo(() => props.items.filter((item) => item.summary?.open === true))
+  const closed = createMemo(() => props.items.filter((item) => item.summary?.open !== true))
+  return (
+    <scrollbox
+      data-testid="projects-browse-scrollbox"
+      flexGrow={1}
+      minHeight={0}
+      verticalScrollbarOptions={{ visible: false }}
+    >
+      <Show when={open().length > 0}>
+        <box flexShrink={0} paddingTop={1} paddingBottom={1}>
+          <SectionHeader api={props.api} label="OPEN" count={open().length} />
+        </box>
+        <For each={open()}>
+          {(item) => (
+            <ProjectRow api={props.api} item={item} />
+          )}
+        </For>
+      </Show>
+      <Show when={closed().length > 0}>
+        <box flexShrink={0} paddingTop={1} paddingBottom={1}>
+          <SectionHeader api={props.api} label="CLOSED" count={closed().length} />
+        </box>
+        <For each={closed()}>
+          {(item) => (
+            <ProjectRow api={props.api} item={item} />
+          )}
+        </For>
+      </Show>
+    </scrollbox>
+  )
+}
+
+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
+  const item = props.item
+  const summary = item.summary
+  const selected = (): boolean => !!summary
+  return (
+    <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
+      {(s) => (
+        <box data-testid="projects-browse-item" flexDirection="row" alignItems="center">
+          <text attributes={TextAttributes.BOLD} fg={s().open ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel}>{"┃ "}</text>
+          <text
+            attributes={TextAttributes.BOLD}
+            fg={s().open ? (props.api.theme.current.accent ?? props.api.theme.current.primary) : props.api.theme.current.textMuted}
+          >
+            {s().open ? "● " : "○ "}
+          </text>
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
+            {s().displayName}{"  "}
+          </text>
+          <TrustBadge api={props.api} trust={s().trust} />
+          <Show when={s().git}>
+            <text fg={props.api.theme.current.textMuted}>  ⎇ git</text>
+          </Show>
+          <text fg={props.api.theme.current.textMuted}>{"  "}{truncate(s().projectRoot, 36)}</text>
+        </box>
+      )}
+    </Show>
+  )
+}
+
+function OrphanRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
+  const item = props.item
+  return (
+    <box data-testid="projects-browse-orphan" flexDirection="row">
+      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.backgroundPanel}>{"  "}</text>
+      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
+        !{" "}
+      </text>
+      <text fg={props.api.theme.current.text}>{truncate(item.projectRoot, 36)}{"  "}</text>
+      <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>{item.issue ?? "unavailable"}</text>
     </box>
   )
 }

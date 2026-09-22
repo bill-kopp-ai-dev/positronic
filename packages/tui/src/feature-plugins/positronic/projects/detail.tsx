@@ -1,8 +1,9 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { Show } from "solid-js"
-import type { ProjectSummary } from "./types"
-import type { JournalResponse } from "./types"
+import type { ProjectSummary, JournalResponse } from "./types"
+import { Card, TrustBadge } from "./chrome"
 
 export type ProjectDetailProps = {
   api: TuiPluginApi
@@ -14,9 +15,15 @@ export type ProjectDetailProps = {
 
 /**
  * `<ProjectDetail>` renders the right pane when no special mode is
- * active: the project header (displayName + projectRoot) followed by a
- * 5-6 line metadata block. The age (`since X ago`) is computed once by
- * the parent from `Date.now()` so this component stays pure.
+ * active. The pane is split into three cards:
+ *
+ *  - **Header card** — displayName (h1), projectRoot, opened marker.
+ *  - **Meta card** — trust badge, description, git marker, age.
+ *  - **Journal card** — entry count + last activity (or unavailable).
+ *
+ * The card pattern keeps the visual density of the original layout
+ * (5–6 lines per metadata block) while making each group scannable at
+ * a glance.
  */
 export function ProjectDetail(props: ProjectDetailProps) {
   const age = (): string => formatAge(props.ageMs)
@@ -29,18 +36,46 @@ export function ProjectDetail(props: ProjectDetailProps) {
   }
   return (
     <box data-testid="project-detail" flexGrow={1} minHeight={0} flexDirection="column">
-      <text>{props.summary.displayName}</text>
-      <text fg={props.api.theme.current.textMuted}>{props.summary.projectRoot}</text>
-      <text>trust: {props.summary.trust}</text>
-      <Show when={props.summary.description}>
-        {(desc) => <text>description: {desc()}</text>}
-      </Show>
-      <text>opened: {props.summary.open ? `yes (since ${age()})` : "no"}</text>
-      <text>{journalSummary()}</text>
-      <text>git: {props.summary.git ? "yes" : "no"}</text>
-      <Show when={props.journalError}>
-        {(message) => <text fg="red">journal error: {message()}</text>}
-      </Show>
+      {/* Header card: identity + root + opened state */}
+      <Card api={props.api} tone="info">
+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+          {props.summary.displayName}
+        </text>
+        <text fg={props.api.theme.current.textMuted}>{props.summary.projectRoot}</text>
+        <box flexDirection="row">
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.accent ?? props.api.theme.current.primary}>
+            {props.summary.open ? "● opened" : "○ closed"}
+          </text>
+          <Show when={props.summary.open}>
+            <text fg={props.api.theme.current.textMuted}>{"  "}since {age()}</text>
+          </Show>
+        </box>
+      </Card>
+
+      {/* Meta card: trust + description + git */}
+      <Card api={props.api} tone="muted" title="meta">
+        <box flexDirection="row">
+          <text fg={props.api.theme.current.textMuted}>trust </text>
+          <TrustBadge api={props.api} trust={props.summary.trust} />
+          <Show when={props.summary.git}>
+            <text fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}>{"  "}⎇ git repo</text>
+          </Show>
+        </box>
+        <Show
+          when={props.summary.description}
+          fallback={<text fg={props.api.theme.current.textMuted}>(no description)</text>}
+        >
+          {(desc) => <text fg={props.api.theme.current.text}>{desc()}</text>}
+        </Show>
+      </Card>
+
+      {/* Journal card: count + last activity */}
+      <Card api={props.api} tone="muted" title="journal">
+        <text fg={props.api.theme.current.text}>{journalSummary()}</text>
+        <Show when={props.journalError}>
+          {(message) => <text fg={props.api.theme.current.error ?? "red"}>journal error: {message()}</text>}
+        </Show>
+      </Card>
     </box>
   )
 }
