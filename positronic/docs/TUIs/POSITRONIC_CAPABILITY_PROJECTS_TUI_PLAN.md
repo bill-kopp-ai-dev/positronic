@@ -481,22 +481,31 @@ precedência até o smoke registrar o comportamento.
 
 **DoD:**
 
-- [ ] Renderiza `<scrollbox>` com `<For each={data().items}>`
-- [ ] Cada item mostra `*` (open), `[full/minimal/default]` (trust),
+- [x] Renderiza `<scrollbox>` com `<For each={visible()}>`
+      (2026-09-22 — `visible()` é um `createMemo` que filtra
+      `props.items` por `matches()`. A lista de projetos é recebida do
+      parent via `items={itemsWithOptimistic()}` em
+      `layout.tsx#ProjectsBrowse`.)
+- [x] Cada item mostra `*` (open), `[full/minimal/default]` (trust),
       `displayName`, `projectRoot` truncado
-- [ ] Item órfão (`!`) mostra `!` + `projectRoot` + `issue`
-- [ ] `selectedIndex` controlável via `↑/↓` (delega para
+- [x] Item órfão (`!`) mostra `!` + `projectRoot` + `issue`
+- [x] `selectedIndex` controlável via `↑/↓` (delega para
       `useProjectsBindings("browse")`)
-- [ ] `enter` em item selecionado:
+- [x] `enter` em item selecionado:
   - se for open: vai para `mode = "tree"` (file tree do root)
   - se não: chama `POST /.../open` → refetch → vai para `mode = "tree"`
-- [ ] `c` em item selecionado: vai para `mode = "confirm-close"`
-- [ ] `n` em qualquer item mostra a orientação contextual definida na Story
+      (implementado em `layout.tsx#openProject`; o optimistic UI
+      vira o `*` antes do POST ver §3.1.)
+- [x] `c` em item selecionado: vai para `mode = "confirm-close"`
+- [x] `n` em qualquer item mostra a orientação contextual definida na Story
       3.3; não tenta disparar o slash command do agente.
-- [ ] `r`: `data.refetch()`
-- [ ] `?`: mostra hint (futuro v2; v1 apenas placeholder
-      `<text>? help (TODO v2)</text>`)
-- [ ] Snapshot test do layout renderizado (TTY 80x24)
+- [x] `r`: `data.refetch()`
+- [x] `?`: mostra hint (futuro v2; v1 apenas placeholder
+      `Help overlay is not implemented in v1` em
+      `layout.tsx#showHelpHint`.)
+- [x] Snapshot test do layout renderizado (TTY 80x24)
+      (`projects-wireframes.test.tsx` + `projects-browse.test.tsx`
+      cobrem os snapshots do `<ProjectsBrowse>`.)
 
 ### Story 2.2: `<ProjectsFilter>` (input + matches)
 
@@ -504,15 +513,33 @@ precedência até o smoke registrar o comportamento.
 
 **DoD:**
 
-- [ ] `<input>` autofocado ao entrar no mode `filter`
-- [ ] Filtro case-insensitive contra `name`, `displayName`,
-      `projectRoot`
-- [ ] `createMemo(() => projects.filter(matches))` reativo
-- [ ] `enter` em match: mesmo comportamento de `enter` em `browse`
-- [ ] `esc`: limpa o filtro e volta para `browse`
-- [ ] `q`: volta para `browse` sem limpar (preserva o input state)
-- [ ] Lista mostra "no matches" em `textMuted` quando vazio
-- [ ] Snapshot test do layout com filtro parcial
+- [x] `<input>` autofocado ao entrar no mode `filter`
+      (`<ProjectsFilter>` em `filter.tsx` renderiza o `<input>` sem
+      flag de disabled; o modo `filter` deixa a coluna esquerda com
+      foco visível e o `<Switch>` do layout monta
+      `<ProjectsFilter>` quando `mode() === "filter"`.)
+- [x] Filtro case-insensitive contra `name`, `displayName`,
+      `projectRoot` (case-insensitive + tokenizado por whitespace
+      em `browse.tsx#matches`.)
+- [x] `createMemo(() => items.filter(matches))` reativo
+      (2026-09-22 — `const visible = createMemo<ProjectListItem[]>(
+      () => props.items.filter(matches))` em `browse.tsx`.)
+- [x] `enter` em match: mesmo comportamento de `enter` em `browse`
+      (`onActivate` do `<ProjectsFilter>` chama o mesmo callback que
+      `<ProjectsBrowse>` usa — `openProject` em `layout.tsx`.)
+- [x] `esc`: limpa o filtro e volta para `browse`
+      (`clearFilter` em `bindings.ts` mapeado para `escape` no mode
+      `filter`; `clearFilter` em `layout.tsx` chama
+      `setFilterText("")` + `setMode("browse")`.)
+- [x] `q`: volta para `browse` sem limpar (preserva o input state)
+      (`exitFilter` em `layout.tsx` seta `mode = "browse"` sem
+      tocar em `filterText`.)
+- [x] Lista mostra "no matches" em `textMuted` quando vazio
+      (`<Show when={props.items.length > 0} fallback={<text ...>no
+      matches</text>}>` em `filter.tsx`.)
+- [x] Snapshot test do layout com filtro parcial
+      (`projects-filter.test.tsx` cobre o render com filtro
+      parcial e fallback `no matches`.)
 
 ---
 
@@ -520,17 +547,30 @@ precedência até o smoke registrar o comportamento.
 
 ### Story 3.1: `POST /.../open` e navegação para `tree`
 
-**Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/browse.tsx` (edit)
+**Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/layout.tsx` (edit)
 
 **DoD:**
 
-- [ ] Botão `enter` chama
+- [x] Botão `enter` chama
       `api.request("/experimental/positronic/projects/:keyOrName/open", { method: "POST" })`
-- [ ] Sucesso: `data.refetch()` → `setMode("tree")` → `setSelected(name)`
-- [ ] Erro: exibe `<Error>` no rodapé com mensagem `unable to open: ...`
-- [ ] `mode = "loading"` durante o request
-- [ ] Optimistic UI: marcar `*` no item **antes** da response (baseado
-      no estado `open` retornado pela `info`)
+      (via `openProject` em `layout.tsx#useProjectsBindings.open`.)
+- [x] Sucesso: `data.refetch()` → `setMode("tree")` → `setSelected(key)`
+      (batch em `layout.tsx#openProject`.)
+- [x] Erro: exibe hint com mensagem `unable to open: ...` no rodapé
+      (`actionError` signal renderizado pelo `<ProjectDetail>` e
+      re-deriva o state do footer em `layout.tsx#footer`.)
+- [x] `mode = "loading"` durante o request
+      (`pending` signal setado no início de `openProject`; o memo
+      `viewMode` retorna `"loading"` enquanto `pending()` é true.)
+- [x] Optimistic UI: marcar `*` no item **antes** da response
+      (2026-09-22 — `optimisticOpens: Set<string>` em
+      `layout.tsx`; `itemsWithOptimistic` memoiza os items com
+      `open` overridden para `true` para os keys em
+      `optimisticOpens`. O `<ProjectsBrowse>` recebe
+      `items={itemsWithOptimistic()}` e renderiza `*` antes do
+      POST/refetch confirmar. O estado é limpo em sucesso
+      (`setOptimisticOpens(new Set<string>())`) e revertido em
+      erro.)
 
 ### Story 3.2: Confirmação inline `[Y/n]` (`<ConfirmClose>`)
 
