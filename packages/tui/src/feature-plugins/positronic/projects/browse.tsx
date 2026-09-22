@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { For, Match, Switch } from "solid-js"
+import { createMemo, For, Match, Switch } from "solid-js"
 import type { ProjectListItem } from "./types"
 import { Loading, ErrorView } from "./loading"
 
@@ -55,7 +55,7 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
       .every((needle) => haystack.includes(needle))
   }
 
-  const visible = (): ProjectListItem[] => props.items.filter(matches)
+  const visible = createMemo<ProjectListItem[]>(() => props.items.filter(matches))
 
   return (
     <box data-testid="projects-browse" flexGrow={1} minHeight={0} flexDirection="column">
