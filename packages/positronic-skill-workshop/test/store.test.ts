@@ -44,7 +44,12 @@ describe("WorkshopStore", () => {
     const { home, workshop } = await store()
     const proposal = await propose(workshop)
     const approved = await Effect.runPromise(
-      workshop.approve({ agentID: "agent-1", proposalID: proposal.id, note: "Reviewed." }),
+      workshop.approve({
+        agentID: "agent-1",
+        proposalID: proposal.id,
+        note: "Reviewed.",
+        acknowledgeGlobal: true,
+      }),
     )
     const skillsRoot = join(home, "global-skills")
 
@@ -76,7 +81,9 @@ describe("WorkshopStore", () => {
       }),
     )
 
-    await Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id }))
+    await Effect.runPromise(
+      workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: undefined }),
+    )
 
     expect(await readFile(join(projectPath, ".positronic", "skills", "project-guide", "SKILL.md"), "utf8")).toBe(
       content("project-guide"),
@@ -118,7 +125,9 @@ describe("WorkshopStore", () => {
     await writeFile(join(destination, "SKILL.md"), content("different-skill"))
 
     await expect(
-      Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id })),
+      Effect.runPromise(
+        workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }),
+      ),
     ).rejects.toMatchObject({
       reason: "already-exists",
     })
@@ -132,8 +141,10 @@ describe("WorkshopStore", () => {
     const proposal = await propose(workshop)
     const other = new WorkshopStore({ home })
     const results = await Promise.allSettled([
-      Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id })),
-      Effect.runPromise(other.approve({ agentID: "agent-1", proposalID: proposal.id })),
+      Effect.runPromise(
+        workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }),
+      ),
+      Effect.runPromise(other.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })),
     ])
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)

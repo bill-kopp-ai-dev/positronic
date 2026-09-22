@@ -49,6 +49,7 @@ import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
+import * as SkillManage from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
 import { Skill } from "@/skill"
 import { Discovery } from "@/skill/discovery"
@@ -288,6 +289,7 @@ const app = LayerNode.group([
   Tokens.node,
   McpDocker.node,
   SkillWorkshop.node,
+  SkillManage.node,
   Dream.node,
 ])
 

@@ -9,6 +9,7 @@ import { GlobalAgent } from "@positronic/global-agent"
 import { Tokens } from "@positronic/global-agent/tokens"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
+import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
 import { InstanceHttpApi } from "../api"
 
@@ -46,6 +47,23 @@ const asConflictOrInternal = (
   return new HttpApiError.InternalServerError({})
 }
 
+const asSkillError = (_cause: unknown): HttpApiError.InternalServerError => new HttpApiError.InternalServerError({})
+
+const asSkillWriteError = (
+  cause: unknown,
+): HttpApiError.Forbidden | HttpApiError.Conflict | HttpApiError.NotFound | HttpApiError.InternalServerError => {
+  if (cause && typeof cause === "object" && "_tag" in cause) {
+    const tag = (cause as { _tag: unknown })._tag
+    if (tag === "WorkshopError") {
+      const reason = (cause as { reason?: string }).reason
+      if (reason === "forbidden-global-action") return new HttpApiError.Forbidden({})
+      if (reason === "missing") return new HttpApiError.NotFound({})
+      if (reason === "conflict" || reason === "already-exists") return new HttpApiError.Conflict({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
 export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positronic", (handlers) =>
   Effect.gen(function* () {
     const projects = yield* Projects.Service
@@ -57,6 +75,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const tokens = yield* Tokens.Service
     const mcpDocker = yield* McpDocker.Service
     const workshop = yield* SkillWorkshop.Service
+    const skillManage = yield* SkillManage
     const dream = yield* Dream.Service
 
     const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
@@ -296,6 +315,155 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
     })
 
+    const workshopInspect = Effect.fn("PositronicHttpApi.workshopInspect")(function* (ctx: {
+      params: { agentID: string; proposalID: string }
+    }) {
+      const proposal = yield* workshop
+        .inspect({ agentID: ctx.params.agentID, proposalID: ctx.params.proposalID })
+        .pipe(
+          Effect.mapError((cause) => {
+            if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "WorkshopError") {
+              const reason = (cause as { reason?: string }).reason
+              if (reason === "missing" || reason === "corrupt-staging") {
+                return new HttpApiError.NotFound({})
+              }
+            }
+            return new HttpApiError.NotFound({})
+          }),
+        )
+      const scopeLabel: "Global Skill" | "Local Skill" = proposal.scope === "global" ? "Global Skill" : "Local Skill"
+      return {
+        id: proposal.id,
+        agentID: proposal.agentID,
+        name: proposal.name,
+        scope: proposal.scope,
+        scopeLabel,
+        status: proposal.status,
+        operation: proposal.operation,
+        createdAt: proposal.createdAt,
+        ...(proposal.decidedAt !== undefined ? { decidedAt: proposal.decidedAt } : {}),
+        ...(proposal.decisionNote !== undefined ? { decisionNote: proposal.decisionNote } : {}),
+        content: proposal.content,
+        ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
+        ...(proposal.description !== undefined ? { description: proposal.description } : {}),
+        ...(proposal.projectPath !== undefined ? { projectPath: proposal.projectPath } : {}),
+      }
+    })
+
+    const workshopApprove = Effect.fn("PositronicHttpApi.workshopApprove")(function* (ctx: {
+      params: { agentID: string; proposalID: string }
+      payload: { note?: string; acknowledgeGlobal?: boolean }
+    }) {
+      yield* workshop
+        .approve({
+          agentID: ctx.params.agentID,
+          proposalID: ctx.params.proposalID,
+          ...(ctx.payload.note ? { note: ctx.payload.note } : {}),
+          acknowledgeGlobal: ctx.payload.acknowledgeGlobal,
+        })
+        .pipe(Effect.mapError(asSkillError))
+      return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
+    })
+
+    const workshopReject = Effect.fn("PositronicHttpApi.workshopReject")(function* (ctx: {
+      params: { agentID: string; proposalID: string }
+      payload: { reason: string }
+    }) {
+      yield* workshop
+        .reject({
+          agentID: ctx.params.agentID,
+          proposalID: ctx.params.proposalID,
+          reason: ctx.payload.reason,
+        })
+        .pipe(Effect.mapError(asInternal))
+      return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
+    })
+
+    const skillList = Effect.fn("PositronicHttpApi.skillList")(function* (ctx: {
+      query: { scope: "global" | "local"; projectPath?: string }
+    }) {
+      const skills = yield* skillManage
+        .list({ scope: ctx.query.scope, ...(ctx.query.projectPath ? { projectPath: ctx.query.projectPath } : {}) })
+        .pipe(Effect.mapError(asSkillError))
+      return { skills }
+    })
+
+    const skillShow = Effect.fn("PositronicHttpApi.skillShow")(function* (ctx: {
+      query: { name: string; scope: "global" | "local"; projectPath?: string }
+    }) {
+      const skill = yield* skillManage
+        .show({
+          name: ctx.query.name,
+          scope: ctx.query.scope,
+          ...(ctx.query.projectPath ? { projectPath: ctx.query.projectPath } : {}),
+        })
+        .pipe(Effect.mapError(asSkillError))
+      return {
+        name: skill.name,
+        scope: skill.scope,
+        path: skill.path,
+        ...(skill.description !== undefined ? { description: skill.description } : {}),
+        content: skill.content,
+        size: skill.size,
+        mtime: skill.mtime,
+      }
+    })
+
+    const skillEdit = Effect.fn("PositronicHttpApi.skillEdit")(function* (ctx: {
+      payload: {
+        name: string
+        scope: "global" | "local"
+        projectPath?: string
+        content: string
+        expectedMtime: number
+        acknowledgeGlobal?: boolean
+      }
+    }) {
+      const skill = yield* skillManage
+        .edit({
+          name: ctx.payload.name,
+          scope: ctx.payload.scope,
+          ...(ctx.payload.projectPath ? { projectPath: ctx.payload.projectPath } : {}),
+          content: ctx.payload.content,
+          expectedMtime: ctx.payload.expectedMtime,
+          acknowledgeGlobal: ctx.payload.acknowledgeGlobal,
+        })
+        .pipe(Effect.mapError(asSkillWriteError))
+      return {
+        name: skill.name,
+        scope: skill.scope,
+        path: skill.path,
+        ...(skill.description !== undefined ? { description: skill.description } : {}),
+        content: skill.content,
+        size: skill.size,
+        mtime: skill.mtime,
+      }
+    })
+
+    const skillDelete = Effect.fn("PositronicHttpApi.skillDelete")(function* (ctx: {
+      payload: {
+        name: string
+        scope: "global" | "local"
+        projectPath?: string
+        acknowledgeGlobal?: boolean
+      }
+    }) {
+      const result = yield* skillManage
+        .delete({
+          name: ctx.payload.name,
+          scope: ctx.payload.scope,
+          ...(ctx.payload.projectPath ? { projectPath: ctx.payload.projectPath } : {}),
+          acknowledgeGlobal: ctx.payload.acknowledgeGlobal,
+        })
+        .pipe(Effect.mapError(asSkillWriteError))
+      return {
+        name: result.name,
+        scope: result.scope,
+        path: result.path,
+        deletedAt: result.deletedAt,
+      }
+    })
+
     const tokenList = Effect.fn("PositronicHttpApi.tokenList")(function* () {
       return { tokens: yield* tokens.list().pipe(Effect.mapError(asInternal)) }
     })
@@ -319,6 +487,13 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("dreamStatus", dreamStatus)
       .handle("mcpStatus", mcpStatus)
       .handle("workshopList", workshopList)
+      .handle("workshopInspect", workshopInspect)
+      .handle("workshopApprove", workshopApprove)
+      .handle("workshopReject", workshopReject)
+      .handle("skillList", skillList)
+      .handle("skillShow", skillShow)
+      .handle("skillEdit", skillEdit)
+      .handle("skillDelete", skillDelete)
       .handle("tokenList", tokenList)
   }),
 )

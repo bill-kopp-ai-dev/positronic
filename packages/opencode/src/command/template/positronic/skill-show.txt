@@ -1,0 +1,9 @@
+/skill-show $ARGUMENTS
+
+Show the SKILL.md of `<scope> <name>` using `experimental.positronic.skill.show`.
+Include the YAML frontmatter (name, description) and the full body so the
+operator can read the proposal before approving, editing, or deleting.
+
+`scope` is `global` or `local`; for `local` pass the active project path. If the
+skill is missing, surface a clear "not found" message and suggest running
+`/skill-list` to discover available skills.

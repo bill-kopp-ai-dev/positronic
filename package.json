@@ -16,6 +16,7 @@
     "typecheck": "bun turbo typecheck",
     "docs:capabilities": "bun scripts/generate-capabilities-docs.ts",
     "docs:capabilities:check": "bun scripts/generate-capabilities-docs.ts --check",
+    "docs:capabilities:skills": "bun scripts/generate-skills-capabilities-docs.ts",
     "upgrade-opentui": "bun run script/upgrade-opentui.ts",
     "postinstall": "bun run --cwd packages/core fix-node-pty",
     "prepare": "husky",

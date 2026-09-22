@@ -3,11 +3,18 @@ import { basename, dirname, join } from "node:path"
 import type { Dirent } from "node:fs"
 import { Effect, Schema } from "effect"
 import { Paths } from "./paths"
-import { ProposalMetadata, WorkshopError, WORKSHOP_SCHEMA_VERSION } from "./schema"
+import { assertGlobalMutationAcknowledged } from "./protect"
+import {
+  ProposalMetadata,
+  ProposalOperation,
+  WorkshopError,
+  WORKSHOP_SCHEMA_VERSION,
+} from "./schema"
 import type {
   ApproveInput,
   ListInput,
   Proposal,
+  ProposalOperation as ProposalOperationType,
   ProposalReference,
   ProposalStatus,
   ProposalSummary,
@@ -22,6 +29,69 @@ export interface WorkshopStoreOptions {
   readonly now?: () => Date
 }
 
+const LEGACY_PROPOSAL_METADATA = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  id: Schema.String,
+  agentID: Schema.String,
+  name: Schema.String,
+  description: Schema.optional(Schema.String),
+  scope: Schema.Literals(["global", "project"]),
+  projectPath: Schema.optional(Schema.String),
+  status: Schema.Literals(["staged", "approved", "rejected"]),
+  createdAt: Schema.String,
+  decidedAt: Schema.optional(Schema.String),
+  decisionNote: Schema.optional(Schema.String),
+})
+
+const decodeMetadata = (value: unknown, path: string): Effect.Effect<ProposalMetadata, WorkshopError> => {
+  return Effect.try({
+    try: () => {
+      try {
+        return Schema.decodeUnknownSync(ProposalMetadata)(value)
+      } catch (v2Error) {
+        try {
+          const v1 = Schema.decodeUnknownSync(LEGACY_PROPOSAL_METADATA)(value)
+          return v1 as unknown as ProposalMetadata
+        } catch {
+          throw v2Error
+        }
+      }
+    },
+    catch: (cause) =>
+      new WorkshopError({
+        reason: "corrupt-staging",
+        path,
+        message: message(cause),
+      }),
+  })
+}
+const promoteLegacy = (value: {
+  schemaVersion: 1
+  id: string
+  agentID: string
+  name: string
+  description?: string
+  scope: "global" | "project"
+  projectPath?: string
+  status: "staged" | "approved" | "rejected"
+  createdAt: string
+  decidedAt?: string
+  decisionNote?: string
+}): ProposalMetadata => ({
+  schemaVersion: WORKSHOP_SCHEMA_VERSION as 2,
+  id: value.id,
+  agentID: value.agentID,
+  name: value.name,
+  ...(value.description !== undefined ? { description: value.description } : {}),
+  scope: value.scope,
+  ...(value.projectPath !== undefined ? { projectPath: value.projectPath } : {}),
+  status: value.status,
+  createdAt: value.createdAt,
+  ...(value.decidedAt !== undefined ? { decidedAt: value.decidedAt } : {}),
+  ...(value.decisionNote !== undefined ? { decisionNote: value.decisionNote } : {}),
+  operation: "create" as const,
+})
+
 export class WorkshopStore {
   private readonly home: string
   private readonly now: () => Date
@@ -35,6 +105,7 @@ export class WorkshopStore {
     const self = this
     return Effect.gen(function* () {
       const proposal = yield* validateProposalInput(input)
+      const operation = (proposal.operation ?? "create") as ProposalOperationType
       const metadata: ProposalMetadata = {
         schemaVersion: WORKSHOP_SCHEMA_VERSION,
         id: crypto.randomUUID(),
@@ -45,6 +116,8 @@ export class WorkshopStore {
         ...(proposal.projectPath ? { projectPath: proposal.projectPath } : {}),
         status: "staged",
         createdAt: self.now().toISOString(),
+        operation,
+        ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
       }
       yield* self.stage(metadata, proposal.content)
       return { ...metadata, content: proposal.content }
@@ -89,26 +162,15 @@ export class WorkshopStore {
         Effect.gen(function* () {
           const proposal = yield* self.readProposal(reference)
           if (proposal.status !== "staged") return yield* invalidTransition(proposal, "approve")
+          yield* assertGlobalMutationAcknowledged(proposal.scope, input.acknowledgeGlobal)
           const destination = yield* self.destinationFor(proposal)
           return yield* self.withSkillLock(
             destination,
             Effect.gen(function* () {
-              const exists = yield* self.exists(destination)
-              if (exists) {
-                const existing = yield* self.readPublishedContent(destination)
-                if (existing !== proposal.content) {
-                  return yield* new WorkshopError({
-                    reason: "already-exists",
-                    path: destination,
-                    message: `skill ${proposal.name} already exists at the approval destination`,
-                  })
-                }
-              } else {
-                yield* self.publish(destination, proposal.content)
-              }
-              const metadata = approved(proposal, self.now().toISOString(), note)
-              yield* self.writeMetadata(reference, metadata)
-              return { ...metadata, content: proposal.content }
+              const metadata = yield* self.applyApprovedOperation(proposal, destination)
+              const updated = approved(proposal, self.now().toISOString(), note)
+              yield* self.writeMetadata(reference, updated)
+              return { ...updated, content: proposal.content }
             }),
           )
         }),
@@ -136,6 +198,53 @@ export class WorkshopStore {
           return { ...metadata, content: proposal.content }
         }),
       )
+    })
+  }
+
+  private applyApprovedOperation(
+    proposal: Proposal,
+    destination: string,
+  ): Effect.Effect<void, WorkshopError> {
+    const self = this
+    return Effect.gen(function* () {
+      switch (proposal.operation) {
+        case "create": {
+          const exists = yield* self.exists(destination)
+          if (exists) {
+            const existing = yield* self.readPublishedContent(destination)
+            if (existing !== proposal.content) {
+              return yield* new WorkshopError({
+                reason: "already-exists",
+                path: destination,
+                message: `skill ${proposal.name} already exists at the approval destination`,
+              })
+            }
+            return
+          }
+          yield* self.publish(destination, proposal.content)
+          return
+        }
+        case "update": {
+          const exists = yield* self.exists(destination)
+          if (!exists) {
+            return yield* new WorkshopError({
+              reason: "missing",
+              path: destination,
+              message: `skill ${proposal.name} does not exist; create it before updating`,
+            })
+          }
+          const existing = yield* self.readPublishedContent(destination)
+          if (existing === proposal.content) return
+          yield* self.publish(destination, proposal.content)
+          return
+        }
+        case "delete": {
+          const exists = yield* self.exists(destination)
+          if (!exists) return
+          yield* self.remove(destination)
+          return
+        }
+      }
     })
   }
 
@@ -218,9 +327,13 @@ export class WorkshopStore {
         try: () => JSON.parse(raw),
         catch: (cause) => new WorkshopError({ reason: "corrupt-staging", path, message: message(cause) }),
       })
-      return yield* Schema.decodeUnknownEffect(ProposalMetadata)(value).pipe(
-        Effect.mapError((cause) => new WorkshopError({ reason: "corrupt-staging", path, message: message(cause) })),
-      )
+      const decoded = yield* decodeMetadata(value, path)
+      if ((decoded as { schemaVersion?: unknown }).schemaVersion === 1) {
+        const promoted = promoteLegacy(decoded as unknown as Parameters<typeof promoteLegacy>[0])
+        yield* self.writeFile(path, JSON.stringify(promoted, null, 2) + "\n")
+        return promoted
+      }
+      return decoded
     })
   }
 
@@ -422,6 +535,8 @@ function validateProposalInput(input: ProposeInput): Effect.Effect<
     readonly description?: string
     readonly scope: "global" | "project"
     readonly projectPath?: string
+    readonly operation: ProposalOperationType
+    readonly acknowledgeGlobal?: boolean
   },
   WorkshopError
 > {
@@ -430,6 +545,7 @@ function validateProposalInput(input: ProposeInput): Effect.Effect<
     const name = yield* validateSkillName(input.name)
     const content = yield* validateSkillContent(name, input.content)
     const description = yield* validateOptionalNote(input.description, "description")
+    const operation = (input.operation ?? "create") as ProposalOperationType
     if (input.scope === "global") {
       if (input.projectPath !== undefined) {
         return yield* new WorkshopError({
@@ -437,11 +553,27 @@ function validateProposalInput(input: ProposeInput): Effect.Effect<
           message: "global skill proposals must not include a project path",
         })
       }
-      return { agentID, name, content, ...(description ? { description } : {}), scope: "global" }
+      return {
+        agentID,
+        name,
+        content,
+        ...(description ? { description } : {}),
+        scope: "global",
+        operation,
+        ...(input.acknowledgeGlobal ? { acknowledgeGlobal: input.acknowledgeGlobal } : {}),
+      }
     }
     if (input.scope === "project") {
       const projectPath = yield* validateProjectPath(input.projectPath)
-      return { agentID, name, content, ...(description ? { description } : {}), scope: "project", projectPath }
+      return {
+        agentID,
+        name,
+        content,
+        ...(description ? { description } : {}),
+        scope: "project",
+        projectPath,
+        operation,
+      }
     }
     return yield* new WorkshopError({ reason: "invalid-input", message: "scope must be global or project" })
   })
@@ -565,7 +697,7 @@ function validateRequiredNote(value: string, label: string): Effect.Effect<strin
 
 function approved(proposal: Proposal, decidedAt: string, note: string | undefined): ProposalMetadata {
   return {
-    schemaVersion: proposal.schemaVersion,
+    schemaVersion: WORKSHOP_SCHEMA_VERSION,
     id: proposal.id,
     agentID: proposal.agentID,
     name: proposal.name,
@@ -575,6 +707,8 @@ function approved(proposal: Proposal, decidedAt: string, note: string | undefine
     status: "approved",
     createdAt: proposal.createdAt,
     decidedAt,
+    operation: proposal.operation,
+    ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
     ...(note ? { decisionNote: note } : {}),
   }
 }

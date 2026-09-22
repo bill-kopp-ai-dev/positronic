@@ -62,6 +62,7 @@ import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
+import * as SkillManage from "@positronic/skill-workshop/manage"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Dream } from "@/dream"
 
@@ -124,6 +125,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     Tokens.node,
     McpDocker.node,
     SkillWorkshop.node,
+    SkillManage.node,
     MemoryGraph.node,
     Dream.node,
   ]),

@@ -21,6 +21,13 @@ export const PositronicPaths = {
   dreamStatus: "/experimental/positronic/dream/status",
   mcp: "/experimental/positronic/mcp",
   workshop: "/experimental/positronic/workshop",
+  workshopInspect: "/experimental/positronic/workshop/:agentID/:proposalID",
+  workshopApprove: "/experimental/positronic/workshop/:agentID/:proposalID/approve",
+  workshopReject: "/experimental/positronic/workshop/:agentID/:proposalID/reject",
+  skillList: "/experimental/positronic/skill/list",
+  skillShow: "/experimental/positronic/skill/show",
+  skillEdit: "/experimental/positronic/skill/edit",
+  skillDelete: "/experimental/positronic/skill/delete",
   tokens: "/experimental/positronic/agent/tokens",
 } as const
 
@@ -247,6 +254,96 @@ const TokenListResponse = Schema.Struct({
   ),
 }).annotate({ identifier: "PositronicTokenList" })
 
+const SkillSummarySchema = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.Literals(["global", "local"]),
+  path: Schema.String,
+  description: Schema.optional(Schema.String),
+  size: Schema.Number,
+  mtime: Schema.Number,
+}).annotate({ identifier: "PositronicSkillSummary" })
+
+const SkillListResponse = Schema.Struct({
+  skills: Schema.Array(SkillSummarySchema),
+}).annotate({ identifier: "PositronicSkillList" })
+
+const SkillListQuery = Schema.Struct({
+  scope: Schema.Literals(["global", "local"]),
+  projectPath: Schema.optional(Schema.String),
+})
+
+const SkillShowResponse = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.Literals(["global", "local"]),
+  path: Schema.String,
+  description: Schema.optional(Schema.String),
+  content: Schema.String,
+  size: Schema.Number,
+  mtime: Schema.Number,
+}).annotate({ identifier: "PositronicSkillShow" })
+
+const SkillShowQuery = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.Literals(["global", "local"]),
+  projectPath: Schema.optional(Schema.String),
+})
+
+const SkillEditRequestSchema = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.Literals(["global", "local"]),
+  projectPath: Schema.optional(Schema.String),
+  content: Schema.String,
+  expectedMtime: Schema.Number,
+  acknowledgeGlobal: Schema.optional(Schema.Boolean),
+}).annotate({ identifier: "PositronicSkillEditRequest" })
+
+const SkillEditResponse = SkillShowResponse
+
+const SkillDeleteRequestSchema = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.Literals(["global", "local"]),
+  projectPath: Schema.optional(Schema.String),
+  acknowledgeGlobal: Schema.optional(Schema.Boolean),
+}).annotate({ identifier: "PositronicSkillDeleteRequest" })
+
+const SkillDeleteResponse = Schema.Struct({
+  name: Schema.String,
+  scope: Schema.Literals(["global", "local"]),
+  path: Schema.String,
+  deletedAt: Schema.String,
+}).annotate({ identifier: "PositronicSkillDeleteResponse" })
+
+const WorkshopInspectResponse = Schema.Struct({
+  id: Schema.String,
+  agentID: Schema.String,
+  name: Schema.String,
+  scope: Schema.Literals(["global", "project"]),
+  scopeLabel: Schema.Literals(["Global Skill", "Local Skill"]),
+  status: Schema.Literals(["staged", "approved", "rejected"]),
+  operation: Schema.Literals(["create", "update", "delete"]),
+  createdAt: Schema.String,
+  decidedAt: Schema.optional(Schema.String),
+  decisionNote: Schema.optional(Schema.String),
+  content: Schema.String,
+  acknowledgeGlobal: Schema.optional(Schema.Boolean),
+  description: Schema.optional(Schema.String),
+  projectPath: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicWorkshopInspect" })
+
+const WorkshopApproveRequestSchema = Schema.Struct({
+  note: Schema.optional(Schema.String),
+  acknowledgeGlobal: Schema.optional(Schema.Boolean),
+}).annotate({ identifier: "PositronicWorkshopApproveRequest" })
+
+const WorkshopProposalPath = Schema.Struct({
+  agentID: Schema.String,
+  proposalID: Schema.String,
+})
+
+const WorkshopRejectRequestSchema = Schema.Struct({
+  reason: Schema.String,
+}).annotate({ identifier: "PositronicWorkshopRejectRequest" })
+
 const ProjectKeyOrNamePath = Schema.Struct({
   keyOrName: Schema.String,
 })
@@ -456,6 +553,88 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.skill.workshop.list",
             summary: "List skill workshop proposals",
             description: "Return proposal metadata without untrusted skill content.",
+          }),
+        ),
+        HttpApiEndpoint.get("workshopInspect", PositronicPaths.workshopInspect, {
+          params: WorkshopProposalPath,
+          success: described(WorkshopInspectResponse, "Positronic workshop proposal"),
+          error: HttpApiError.NotFound,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.workshop.inspect",
+            summary: "Inspect a staged skill proposal",
+            description: "Read the full SKILL.md content plus metadata for one proposal.",
+          }),
+        ),
+        HttpApiEndpoint.post("workshopApprove", PositronicPaths.workshopApprove, {
+          params: WorkshopProposalPath,
+          payload: WorkshopApproveRequestSchema,
+          success: described(WorkshopListResponse, "Positronic workshop proposals after approval"),
+          error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.workshop.approve",
+            summary: "Approve a staged skill proposal",
+            description:
+              "Atomic publish/replace/remove. Global approvals require `acknowledgeGlobal: true` (HTTP 403 otherwise).",
+          }),
+        ),
+        HttpApiEndpoint.post("workshopReject", PositronicPaths.workshopReject, {
+          params: WorkshopProposalPath,
+          payload: WorkshopRejectRequestSchema,
+          success: described(WorkshopListResponse, "Positronic workshop proposals after rejection"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.workshop.reject",
+            summary: "Reject a staged skill proposal",
+            description: "Records the rejection reason while keeping the staging material for inspection.",
+          }),
+        ),
+        HttpApiEndpoint.get("skillList", PositronicPaths.skillList, {
+          query: SkillListQuery,
+          success: described(SkillListResponse, "Positronic installed skills"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.list",
+            summary: "List installed skills",
+            description: "List installed Global Skills (`scope=global`) or Local Skills (`scope=local`).",
+          }),
+        ),
+        HttpApiEndpoint.get("skillShow", PositronicPaths.skillShow, {
+          query: SkillShowQuery,
+          success: described(SkillShowResponse, "Positronic skill content"),
+          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.show",
+            summary: "Show an installed skill",
+            description: "Read SKILL.md content plus metadata for a single skill.",
+          }),
+        ),
+        HttpApiEndpoint.post("skillEdit", PositronicPaths.skillEdit, {
+          payload: SkillEditRequestSchema,
+          success: described(SkillEditResponse, "Positronic skill after edit"),
+          error: [HttpApiError.Forbidden, HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.edit",
+            summary: "Edit an installed skill",
+            description:
+              "Local Skills are edited in place (with `expectedMtime` check). Global Skills stage an update proposal; `acknowledgeGlobal: true` is forwarded to the proposal.",
+          }),
+        ),
+        HttpApiEndpoint.post("skillDelete", PositronicPaths.skillDelete, {
+          payload: SkillDeleteRequestSchema,
+          success: described(SkillDeleteResponse, "Positronic skill delete result"),
+          error: [HttpApiError.Forbidden, HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.skill.delete",
+            summary: "Delete an installed skill",
+            description:
+              "Local Skills are removed atomically. Global Skills stage a delete proposal; `acknowledgeGlobal: true` is forwarded to the proposal.",
           }),
         ),
         HttpApiEndpoint.get("tokenList", PositronicPaths.tokens, {

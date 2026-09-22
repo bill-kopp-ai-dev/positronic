@@ -22,7 +22,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.skill.workshop.propose
    * @invoker agent-only
-   * @input ProposeInput { agentID, name, content, description?, scope, projectPath? }
+   * @input ProposeInput { agentID, name, content, description?, scope, projectPath?, operation?, acknowledgeGlobal? }
    * @output Proposal
    * @example const proposal = yield* workshop.propose({ agentID: "agent-1", name: "release-notes", content, scope: "global" })
    * @adr 0013
@@ -53,11 +53,16 @@ export interface Interface {
   /**
    * Atomically publishes a staged proposal to its approved global or project skill destination.
    *
+   * The asymmetric `--i-understand-this-is-global` policy is enforced by
+   * `assertGlobalMutationAcknowledged`: approvals that mutate a Global
+   * Skill require `acknowledgeGlobal: true` or this call fails with
+   * `WorkshopError({ reason: "forbidden-global-action" })`.
+   *
    * @capability experimental.positronic.skill.workshop.approve
    * @invoker operator-only
-   * @input ApproveInput { agentID, proposalID, note? }
+   * @input ApproveInput { agentID, proposalID, note?, acknowledgeGlobal? }
    * @output Proposal
-   * @example const proposal = yield* workshop.approve({ agentID: "agent-1", proposalID })
+   * @example const proposal = yield* workshop.approve({ agentID: "agent-1", proposalID, acknowledgeGlobal: true })
    * @adr 0013
    */
   readonly approve: (input: ApproveInput) => Effect.Effect<Proposal, WorkshopError>
@@ -112,3 +117,4 @@ export const node = makeGlobalNode({
 export * from "./paths"
 export * from "./schema"
 export * from "./store"
+export * as Manage from "./manage"

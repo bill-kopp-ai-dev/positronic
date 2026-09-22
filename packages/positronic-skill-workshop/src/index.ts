@@ -1,6 +1,8 @@
 export * as Paths from "./paths"
 export * as Schema from "./schema"
 export * as Store from "./store"
+export * as Protect from "./protect"
+export * as Manage from "./manage"
 export * from "./service"
 export * from "./meta-skill"
 export * as SkillWorkshop from "."

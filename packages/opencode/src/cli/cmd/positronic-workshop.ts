@@ -6,7 +6,16 @@ import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
 
 const withCliError = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, CliError, R> =>
-  effect.pipe(Effect.mapError((cause) => new CliError({ message: cause instanceof Error ? cause.message : String(cause) })))
+  effect.pipe(
+    Effect.mapError((cause) => {
+      const reason = (cause as { reason?: string }).reason
+      const isForbidden = (cause as { _tag?: string })._tag === "WorkshopError" && reason === "forbidden-global-action"
+      return new CliError({
+        message: cause instanceof Error ? cause.message : String(cause),
+        ...(isForbidden ? { exitCode: 4 } : {}),
+      })
+    }),
+  )
 
 const subcommands = (yargs: Argv) =>
   yargs
@@ -65,12 +74,30 @@ export const PositronicWorkshopInspectCommand = effectCmd({
 
 export const PositronicWorkshopApproveCommand = effectCmd({
   command: "approve <agent> <proposal>",
-  describe: "approve a staged skill proposal",
+  describe: "approve a staged skill proposal (global approvals require --i-understand-this-is-global)",
   instance: false,
-  builder: (yargs) => yargs.positional("agent", { type: "string", demandOption: true }).positional("proposal", { type: "string", demandOption: true }),
+  builder: (yargs) =>
+    yargs
+      .positional("agent", { type: "string", demandOption: true })
+      .positional("proposal", { type: "string", demandOption: true })
+      .option("note", { type: "string" })
+      .option("i-understand-this-is-global", { type: "boolean", default: false }),
   handler: Effect.fn("Cli.positronic.workshop.approve")(function* (args) {
     const workshop = yield* SkillWorkshop.Service
-    console.log(JSON.stringify(yield* withCliError(workshop.approve({ agentID: args.agent, proposalID: args.proposal })), null, 2))
+    console.log(
+      JSON.stringify(
+        yield* withCliError(
+          workshop.approve({
+            agentID: args.agent,
+            proposalID: args.proposal,
+            ...(args.note ? { note: args.note as string } : {}),
+            acknowledgeGlobal: args.iUnderstandThisIsGlobal === true,
+          }),
+        ),
+        null,
+        2,
+      ),
+    )
   }),
 })
 

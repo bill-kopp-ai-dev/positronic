@@ -5,6 +5,7 @@ import { createResource, For, Match, Show, Switch } from "solid-js"
 import type { BuiltinTuiPlugin } from "../builtins"
 import { Frame, useCloseRoute } from "./projects/frame"
 import { ProjectsLayout } from "./projects/layout"
+import { SkillsLayout } from "./skills/layout"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
 type GoalResponse = {
   goal?: {
@@ -247,7 +248,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
         <McpView api={props.api} />
       </Match>
       <Match when={props.route === "skill-workshop"}>
-        <WorkshopView api={props.api} />
+        <SkillsLayout api={props.api} />
       </Match>
       <Match when={props.route === "workshop"}>
         <WorkshopView api={props.api} deprecated />

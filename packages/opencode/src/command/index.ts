@@ -26,6 +26,11 @@ import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
 import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
 import PROMPT_POSITRONIC_SKILL_WORKSHOP from "./template/positronic/skill-workshop.txt"
 import PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST from "./template/positronic/skill-workshop-request.txt"
+import PROMPT_POSITRONIC_SKILL_LIST from "./template/positronic/skill-list.txt"
+import PROMPT_POSITRONIC_SKILL_SHOW from "./template/positronic/skill-show.txt"
+import PROMPT_POSITRONIC_SKILL_CREATE from "./template/positronic/skill-create.txt"
+import PROMPT_POSITRONIC_SKILL_EDIT from "./template/positronic/skill-edit.txt"
+import PROMPT_POSITRONIC_SKILL_DELETE from "./template/positronic/skill-delete.txt"
 import PROMPT_POSITRONIC_WORKSHOP from "./template/positronic/workshop.txt"
 import { SKILL_CREATOR_CONTENT, SKILL_PROJECT_BOOTSTRAP_CONTENT } from "@positronic/skill-workshop"
 import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
@@ -85,6 +90,11 @@ export const Positronic = {
   AGENT: "agent",
   SKILL_WORKSHOP: "skill-workshop",
   SKILL_WORKSHOP_REQUEST: "skill-workshop:request",
+  SKILL_LIST: "skill-list",
+  SKILL_SHOW: "skill-show",
+  SKILL_CREATE: "skill-create",
+  SKILL_EDIT: "skill-edit",
+  SKILL_DELETE: "skill-delete",
   WORKSHOP: "workshop",
 } as const
 
@@ -309,6 +319,41 @@ const layer = Layer.effect(
         source: "command",
         template: `${PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST}\n\n${SKILL_CREATOR_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_SKILL_WORKSHOP_REQUEST),
+      }
+      commands[Positronic.SKILL_LIST] = {
+        name: Positronic.SKILL_LIST,
+        description: "list installed Global Skills and Local Skills",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_LIST,
+        hints: hints(PROMPT_POSITRONIC_SKILL_LIST),
+      }
+      commands[Positronic.SKILL_SHOW] = {
+        name: Positronic.SKILL_SHOW,
+        description: "show the SKILL.md of a Global Skill or Local Skill",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_SHOW,
+        hints: hints(PROMPT_POSITRONIC_SKILL_SHOW),
+      }
+      commands[Positronic.SKILL_CREATE] = {
+        name: Positronic.SKILL_CREATE,
+        description: "draft a new Global Skill or Local Skill for review (alias of /skill-workshop:request)",
+        source: "command",
+        template: `${PROMPT_POSITRONIC_SKILL_CREATE}\n\n${SKILL_CREATOR_CONTENT}`,
+        hints: hints(PROMPT_POSITRONIC_SKILL_CREATE),
+      }
+      commands[Positronic.SKILL_EDIT] = {
+        name: Positronic.SKILL_EDIT,
+        description: "edit a Local Skill in place or stage a Global Skill update",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_EDIT,
+        hints: hints(PROMPT_POSITRONIC_SKILL_EDIT),
+      }
+      commands[Positronic.SKILL_DELETE] = {
+        name: Positronic.SKILL_DELETE,
+        description: "delete a Local Skill in place or stage a Global Skill delete",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_DELETE,
+        hints: hints(PROMPT_POSITRONIC_SKILL_DELETE),
       }
       commands[Positronic.WORKSHOP] = {
         name: Positronic.WORKSHOP,
