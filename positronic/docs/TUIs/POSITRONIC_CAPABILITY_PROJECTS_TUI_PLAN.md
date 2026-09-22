@@ -1062,12 +1062,24 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] `<Loading label="projects..." />` mostra
+- [x] `<Loading label="projects..." />` mostra
       `loading <label>...` em `textMuted`
-- [ ] `<Error error={err} retry?={fn} />` mostra
+      (2026-09-22 — `<Loading>` em
+      [`projects/loading.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/loading.tsx)
+      usa `theme.current.textMuted`.)
+- [x] `<Error error={err} retry?={fn} />` mostra
       `unable to load: <message>` em `red` + `[r retry]` se retry fn fornecido
-- [ ] Reuso nos `<ProjectsBrowse>`, `<ProjectTree>`, `<JournalView>`
-- [ ] Snapshot test
+      (`<ErrorView>` em `loading.tsx`; `errorMessage(unknown)` normaliza
+      `Error | string | nullish | object` para um único texto.)
+- [x] Reuso nos `<ProjectsBrowse>`, `<ProjectTree>`, `<JournalView>`
+      (`<ProjectsBrowse>` mostra Loading/ErrorView via Switch com base em
+      `pending | error`; `<ProjectTree>` cobre `error | errorMessage |
+      pending`; `<JournalTab>` (dentro de `<ProjectTabs>`) cobre
+      `error | pending | journal`.)
+- [x] Snapshot test
+      (`projects-loading.test.tsx` cobre ambos os componentes com
+      snapshots e asserções específicas; `projects-loading-integration.test.tsx`
+      cobre o reuso em `<ProjectsBrowse>`, `<ProjectTree>` e `<ProjectTabs>`.)
 
 `?` não é uma story separada: o próprio footer é a ajuda contextual de v1.
 Não registrar um no-op como ação do operador.
