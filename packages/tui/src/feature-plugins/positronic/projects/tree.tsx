@@ -2,6 +2,7 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { createMemo, For, Show } from "solid-js"
 import type { TreeNode } from "./types"
+import { footerHint, type Trust } from "./trust"
 
 export type ProjectTreeProps = {
   api: TuiPluginApi
@@ -14,6 +15,12 @@ export type ProjectTreeProps = {
   showHidden: boolean
   showIgnored: boolean
   depth: number
+  /**
+   * Project trust surface (`full` / `default` / `minimal`). When the
+   * operator presses `e` the trust + selected node sensitivity decide
+   * whether the edit is direct, confirmed, or blocked.
+   */
+  trust: Trust
   onSelect: (path: string) => void
   onToggle: (path: string) => void
   onToggleHidden: () => void
@@ -32,6 +39,15 @@ export type ProjectTreeProps = {
  */
 export function ProjectTree(props: ProjectTreeProps) {
   const rows = createMemo(() => buildRows(props.nodes, props.expanded, props.depth))
+  const selectedNode = createMemo(() => props.nodes.find((node) => node.path === props.selectedPath))
+  const selectedSensitive = createMemo(() => selectedNode()?.sensitive ?? false)
+  const hint = createMemo(() => footerHint({ trust: props.trust, sensitive: selectedSensitive() }))
+  const hintColor = createMemo(() => {
+    const tone = hint().tone
+    if (tone === "warn") return props.api.theme.current.warning ?? props.api.theme.current.textMuted
+    if (tone === "danger") return props.api.theme.current.error ?? "red"
+    return props.api.theme.current.textMuted
+  })
   return (
     <box data-testid="project-tree" flexGrow={1} minHeight={0} flexDirection="column">
       <Show when={props.errorMessage}>
@@ -70,6 +86,9 @@ export function ProjectTree(props: ProjectTreeProps) {
           (truncated at depth {props.depth} — press R to refresh)
         </text>
       </Show>
+      <text data-testid="project-tree-footer-hint" fg={hintColor()}>
+        {hint().label}
+      </text>
     </box>
   )
 }

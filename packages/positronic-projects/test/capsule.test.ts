@@ -8,10 +8,14 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import {
   CAPSULE_SCHEMA_VERSION,
   createCapsule,
+  DEFAULT_SENSITIVE_PATHS,
   projectTemplatesDir,
   readCapsule,
+  SensitivePathError,
   updateInstructions,
   updatePolicy,
+  validateSensitivePath,
+  validateSensitivePaths,
 } from "../src/capsule"
 
 const layer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
@@ -185,5 +189,88 @@ describe("capsule", () => {
     } finally {
       await rm(dir, { recursive: true, force: true })
     }
+  })
+})
+
+describe("DEFAULT_SENSITIVE_PATHS", () => {
+  test("covers .env files both at the root and inside subdirectories", () => {
+    expect(DEFAULT_SENSITIVE_PATHS).toContain(".env")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/.env")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain(".env.*")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/.env.*")
+  })
+
+  test("covers ssh keys and credentials", () => {
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/id_rsa")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/id_ed25519")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/.ssh/**")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/credentials.json")
+  })
+
+  test("includes a secrets directory marker at any depth", () => {
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("secrets/**")
+    expect(DEFAULT_SENSITIVE_PATHS).toContain("**/secrets/**")
+  })
+
+  test("every default is itself a valid pattern", () => {
+    for (const pattern of DEFAULT_SENSITIVE_PATHS) {
+      expect(validateSensitivePath(pattern)).toBeUndefined()
+    }
+  })
+})
+
+describe("validateSensitivePath", () => {
+  test("accepts a plain relative POSIX pattern", () => {
+    expect(validateSensitivePath(".env")).toBeUndefined()
+    expect(validateSensitivePath("**/.ssh/id_rsa")).toBeUndefined()
+    expect(validateSensitivePath("secrets/**")).toBeUndefined()
+  })
+
+  test("rejects empty patterns", () => {
+    const error = validateSensitivePath("")
+    expect(error).toBeInstanceOf(SensitivePathError)
+    expect(error?.reason).toBe("empty")
+  })
+
+  test("rejects NUL bytes", () => {
+    const error = validateSensitivePath(".env\u0000.txt")
+    expect(error).toBeInstanceOf(SensitivePathError)
+    expect(error?.reason).toBe("nul")
+  })
+
+  test("rejects absolute paths (POSIX, Windows, UNC)", () => {
+    expect(validateSensitivePath("/etc/passwd")?.reason).toBe("absolute")
+    expect(validateSensitivePath("C:/secrets")?.reason).toBe("absolute")
+    expect(validateSensitivePath("C:\\secrets")?.reason).toBe("absolute")
+    expect(validateSensitivePath("\\secrets")?.reason).toBe("absolute")
+  })
+
+  test("rejects .. segments", () => {
+    const error = validateSensitivePath("../secrets")
+    expect(error).toBeInstanceOf(SensitivePathError)
+    expect(error?.reason).toBe("traversal")
+  })
+
+  test("rejects middle empty segments", () => {
+    const error = validateSensitivePath("a//b")
+    expect(error).toBeInstanceOf(SensitivePathError)
+    expect(error?.reason).toBe("empty")
+  })
+
+  test("allows a trailing slash (directory marker)", () => {
+    expect(validateSensitivePath("secrets/")).toBeUndefined()
+  })
+})
+
+describe("validateSensitivePaths", () => {
+  test("returns undefined when every pattern is acceptable", () => {
+    expect(validateSensitivePaths([".env", "**/.ssh/**"])).toBeUndefined()
+  })
+
+  test("returns the first invalid pattern", () => {
+    const error = validateSensitivePaths([".env", "/abs", "**/id_rsa"])
+    expect(error).toBeInstanceOf(SensitivePathError)
+    expect(error?.pattern).toBe("/abs")
+    expect(error?.reason).toBe("absolute")
   })
 })

@@ -4,6 +4,7 @@ import { testRender } from "@opentui/solid"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ProjectTree, buildRows } from "../../../src/feature-plugins/positronic/projects/tree"
 import type { TreeNode } from "../../../src/feature-plugins/positronic/projects/types"
+import type { Trust } from "../../../src/feature-plugins/positronic/projects/trust"
 
 const api = {
   theme: {
@@ -25,6 +26,27 @@ const baseNodes: TreeNode[] = [
   { path: "secret.env", type: "file", size: 12, mtime: 1, sensitive: true },
 ]
 
+function treeProps(overrides: Record<string, unknown> = {}) {
+  return {
+    api,
+    nodes: (overrides.nodes as TreeNode[] | undefined) ?? baseNodes,
+    previous: overrides.previous as Map<string, { size: number; mtime: number }> | undefined,
+    expanded: (overrides.expanded as Map<string, boolean> | undefined) ?? new Map([["src", true]]),
+    selectedPath: (overrides.selectedPath as string | undefined) ?? "src/main.ts",
+    truncated: (overrides.truncated as boolean | undefined) ?? false,
+    showHidden: (overrides.showHidden as boolean | undefined) ?? false,
+    showIgnored: (overrides.showIgnored as boolean | undefined) ?? false,
+    depth: (overrides.depth as number | undefined) ?? 3,
+    trust: (overrides.trust as Trust | undefined) ?? ("full" as const),
+    onSelect: () => {},
+    onToggle: () => {},
+    onToggleHidden: () => {},
+    onToggleIgnored: () => {},
+    onRefresh: () => {},
+    onBack: () => {},
+  } as const
+}
+
 test("buildRows flattens an expanded directory", () => {
   const expanded = new Map<string, boolean>([["src", true]])
   const rows = buildRows(baseNodes, expanded, 3)
@@ -38,27 +60,10 @@ test("buildRows hides children of a collapsed directory", () => {
 })
 
 test("ProjectTree renders the file tree with open/close markers and sensitive flag", async () => {
-  let toggleCalls: string[] = []
-  let refreshCalls = 0
   const app = await testRender(
     () => (
       <box width={80} height={24}>
-        <ProjectTree
-          api={api}
-          nodes={baseNodes}
-          expanded={new Map([["src", true]])}
-          selectedPath="src/main.ts"
-          truncated={false}
-          showHidden={false}
-          showIgnored={false}
-          depth={3}
-          onSelect={() => {}}
-          onToggle={(path) => toggleCalls.push(path)}
-          onToggleHidden={() => {}}
-          onToggleIgnored={() => {}}
-          onRefresh={() => (refreshCalls += 1)}
-          onBack={() => {}}
-        />
+        <ProjectTree {...treeProps({})} />
       </box>
     ),
     { width: 80, height: 24 },
@@ -72,34 +77,17 @@ test("ProjectTree renders the file tree with open/close markers and sensitive fl
     expect(frame).toContain("README.md")
     expect(frame).toContain("secret.env")
     expect(frame).toContain("(sense)")
+    expect(frame).toContain("e edit")
   } finally {
     app.renderer.destroy()
   }
 })
 
 test("ProjectTree shows the expected directory markers regardless of capture quirks", async () => {
-  // Some renderers strip the trailing space after `+ ` / `- `, so the
-  // snapshot above is the canonical truth; this case only checks the
-  // visible substrings that downstream assertions rely on.
   const app = await testRender(
     () => (
       <box width={80} height={24}>
-        <ProjectTree
-          api={api}
-          nodes={baseNodes}
-          expanded={new Map([["src", true]])}
-          selectedPath="."
-          truncated={false}
-          showHidden={false}
-          showIgnored={false}
-          depth={3}
-          onSelect={() => {}}
-          onToggle={() => {}}
-          onToggleHidden={() => {}}
-          onToggleIgnored={() => {}}
-          onRefresh={() => {}}
-          onBack={() => {}}
-        />
+        <ProjectTree {...treeProps({ selectedPath: "." })} />
       </box>
     ),
     { width: 80, height: 24 },
@@ -122,23 +110,7 @@ test("ProjectTree marks rows whose snapshot changed", async () => {
   const app = await testRender(
     () => (
       <box width={80} height={24}>
-        <ProjectTree
-          api={api}
-          nodes={baseNodes}
-          previous={previous}
-          expanded={new Map()}
-          selectedPath="."
-          truncated={false}
-          showHidden={false}
-          showIgnored={false}
-          depth={3}
-          onSelect={() => {}}
-          onToggle={() => {}}
-          onToggleHidden={() => {}}
-          onToggleIgnored={() => {}}
-          onRefresh={() => {}}
-          onBack={() => {}}
-        />
+        <ProjectTree {...treeProps({ previous, expanded: new Map(), selectedPath: "." })} />
       </box>
     ),
     { width: 80, height: 24 },
@@ -158,22 +130,7 @@ test("ProjectTree renders the truncation hint when truncated is true", async () 
   const app = await testRender(
     () => (
       <box width={80} height={24}>
-        <ProjectTree
-          api={api}
-          nodes={baseNodes}
-          expanded={new Map()}
-          selectedPath="."
-          truncated={true}
-          showHidden={false}
-          showIgnored={false}
-          depth={2}
-          onSelect={() => {}}
-          onToggle={() => {}}
-          onToggleHidden={() => {}}
-          onToggleIgnored={() => {}}
-          onRefresh={() => {}}
-          onBack={() => {}}
-        />
+        <ProjectTree {...treeProps({ expanded: new Map(), selectedPath: ".", truncated: true, depth: 2 })} />
       </box>
     ),
     { width: 80, height: 24 },
@@ -184,6 +141,83 @@ test("ProjectTree renders the truncation hint when truncated is true", async () 
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("(truncated at depth 2")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTree footer hint reflects full trust on non-sensitive file", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTree {...treeProps({ selectedPath: "README.md", trust: "full" })} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain("e edit")
+    expect(frame).not.toContain("y confirm")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTree footer hint says (y confirm, sensitive) for default + sensitive", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTree {...treeProps({ selectedPath: "secret.env", trust: "default" })} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain("e edit (y confirm, sensitive)")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTree footer hint says (y confirm) for minimal + non-sensitive", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTree {...treeProps({ selectedPath: "README.md", trust: "minimal" })} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain("e edit (y confirm)")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectTree footer hint says (blocked by trust) for minimal + sensitive", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTree {...treeProps({ selectedPath: "secret.env", trust: "minimal" })} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain("e edit (blocked by trust)")
   } finally {
     app.renderer.destroy()
   }

@@ -11,6 +11,7 @@ import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
 import { ProjectTree } from "./tree"
 import { EditArbitrary, EditStructured, spawnEditorOnTmp, type EditStatus } from "./edit"
+import { actionFor, describeAction } from "./trust"
 import type {
   FileResponse,
   JournalResponse,
@@ -287,7 +288,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     const summary = selectedSummary()
     if (!summary) return
     const sensitive = (tree()?.nodes.find((n) => n.path === relpath)?.sensitive) ?? false
-    if (needsConfirmForEdit(summary.trust, sensitive)) {
+    const action = actionFor({ trust: summary.trust, sensitive })
+    if (action._tag === "block") {
+      setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
+      return
+    }
+    if (action._tag === "confirm") {
       setConfirmEditRelpath(relpath)
       setConfirmEditSensitive(sensitive)
       setMode("confirm-edit")
@@ -582,6 +588,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 showHidden={showHidden()}
                 showIgnored={showIgnored()}
                 depth={treeDepth()}
+                trust={selectedSummary()?.trust ?? "default"}
                 onSelect={(path) => setSelectedTreePath(path)}
                 onToggle={(path) => toggleExpanded(path)}
                 onToggleHidden={toggleHiddenFiles}
@@ -706,13 +713,6 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   )
 }
 
-function needsConfirmForEdit(trust: "full" | "minimal" | "default", sensitive: boolean): boolean {
-  if (trust === "full") return false
-  if (trust === "minimal") return true
-  // default: confirm only when sensitive
-  return sensitive
-}
-
 function ProjectsMessage(props: { message: string; error?: boolean }) {
   return (
     <box flexGrow={1} alignItems="center" justifyContent="center">
@@ -732,6 +732,9 @@ function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {
   if (mode === "tree") {
     return "↑/↓ move | enter open | l expand | h collapse | e edit | R refresh | H show hidden | I show ignored | esc back"
   }
+  // Footer é construído no <ProjectTree> via `footerHint()` para refletir
+  // o estado (trust, sensitive) do nó selecionado. Mantemos este branch
+  // como fallback quando `mode` já transitou para outro estado.
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "(waiting for $EDITOR exit on <tmpfile>; ctrl+c cancela)"
   }

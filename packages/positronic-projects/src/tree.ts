@@ -248,15 +248,13 @@ function readGitignoreLines(
 }
 
 function loadSensitivePatterns(policy: Capsule.ProjectPolicy): readonly string[] {
+  const declared = policy.sensitivePaths ?? Capsule.DEFAULT_SENSITIVE_PATHS
   const fromRules = (policy.rules ?? []).map((rule) => rule.pattern)
-  const fromTrust = trustDefaults(policy.trust)
-  return [...fromTrust, ...fromRules]
-}
-
-function trustDefaults(trust: Capsule.ProjectPolicy["trust"]): string[] {
-  if (trust === "minimal") return [".env", ".env.*", "*.key", "*.pem", ".positronic/journal/**"]
-  if (trust === "full") return []
-  return [".env", ".env.*"]
+  // Order matters: explicit `sensitivePaths` first so an operator can
+  // tighten the defaults; rules last so a deny-style rule with
+  // `action: "deny"` doesn't accidentally re-flag something the
+  // operator removed from `sensitivePaths`.
+  return [...declared, ...fromRules]
 }
 
 export function isSensitive(patterns: readonly string[], relPath: string): boolean {

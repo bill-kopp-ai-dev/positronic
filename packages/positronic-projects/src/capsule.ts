@@ -59,8 +59,87 @@ export const ProjectPolicy = Schema.Struct({
       }),
     ),
   ),
+  sensitivePaths: Schema.optional(Schema.Array(Schema.String)),
 })
 export interface ProjectPolicy extends Schema.Schema.Type<typeof ProjectPolicy> {}
+
+export const DEFAULT_SENSITIVE_PATHS: ReadonlyArray<string> = [
+  ".env",
+  ".env.*",
+  "**/.env",
+  "**/.env.*",
+  "secrets/**",
+  "**/secrets/**",
+  "**/id_rsa",
+  "**/id_ed25519",
+  "**/.ssh/**",
+  "**/credentials.json",
+]
+
+export class SensitivePathError extends Schema.TaggedErrorClass<SensitivePathError>()("SensitivePathError", {
+  reason: Schema.Literals(["empty", "absolute", "nul", "traversal"]),
+  pattern: Schema.String,
+  message: Schema.optional(Schema.String),
+}) {}
+
+/**
+ * Validate a single sensitive path pattern. POSIX-relative, non-empty,
+ * no NUL, no segment equal to `..`. Returns `undefined` on success or
+ * a {@link SensitivePathError} describing the failure.
+ *
+ * Patterns are intentionally constrained: this is the *policy surface*,
+ * not an arbitrary regex entry point. The matcher that consumes them
+ * is the same glob-style matcher used by `.gitignore` (see `tree.ts`),
+ * so `*`, `**`, `?` and `[..]` work as expected.
+ */
+export function validateSensitivePath(pattern: string): SensitivePathError | undefined {
+  if (pattern.length === 0) {
+    return new SensitivePathError({ reason: "empty", pattern, message: "pattern is empty" })
+  }
+  if (pattern.includes("\u0000")) {
+    return new SensitivePathError({ reason: "nul", pattern, message: "pattern contains a NUL byte" })
+  }
+  if (pattern.startsWith("/") || /^[a-zA-Z]:[\\/]/.test(pattern) || pattern.startsWith("\\")) {
+    return new SensitivePathError({ reason: "absolute", pattern, message: "pattern must be relative POSIX" })
+  }
+  const segments = pattern.split("/")
+  for (const segment of segments) {
+    if (segment === "..") {
+      return new SensitivePathError({
+        reason: "traversal",
+        pattern,
+        message: "pattern must not contain '..' segments",
+      })
+    }
+    if (segment === "") {
+      // Allow a trailing slash (directory marker); reject empty
+      // middle segments (`a//b`).
+      if (segments.length > 1 && segments.indexOf(segment) !== segments.length - 1) {
+        return new SensitivePathError({
+          reason: "empty",
+          pattern,
+          message: "pattern must not contain empty segments",
+        })
+      }
+    }
+  }
+  return undefined
+}
+
+/**
+ * Validate every pattern in `sensitivePaths`. Returns the first failing
+ * pattern as a {@link SensitivePathError}, or `undefined` when all
+ * patterns are acceptable. Used both at decode time (via {@link
+ * ProjectPolicy.safeParse}) and inside the TUI before persisting an
+ * operator edit.
+ */
+export function validateSensitivePaths(patterns: ReadonlyArray<string>): SensitivePathError | undefined {
+  for (const pattern of patterns) {
+    const error = validateSensitivePath(pattern)
+    if (error) return error
+  }
+  return undefined
+}
 
 export interface Capsule {
   readonly projectRoot: string
