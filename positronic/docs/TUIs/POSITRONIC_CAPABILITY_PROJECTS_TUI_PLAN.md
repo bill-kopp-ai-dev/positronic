@@ -1,11 +1,16 @@
 # POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN
 
-> **Status:** reviewed draft (v1.1) — 2026-09-21
+> **Status:** **stable** (v1) — 2026-09-22. Todos os épicos 3–10
+> implementados. Mudanças pós-v1 exigem nova ADR; correções triviais
+> podem entrar direto, mas mudanças de contrato (novo endpoint,
+> schema diferente, novo modo de UI) precisam de uma ADR antes.
 > **Owner:** `@positronic/projects` + `@opencode-ai/tui`
 > **Acompanha:** [projects-TUI.md](./projects-TUI.md) (pesquisa),
 > [projects-TUI-layout.md](./projects-TUI-layout.md) (wireframes),
 > [projects-TUI-preview.txt](./projects-TUI-preview.txt) (ASCII
-> consolidado)
+> consolidado),
+> [packages/tui/src/feature-plugins/positronic/projects/README.md](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md)
+> (entry point para o código).
 > **Stack:** `@opentui/solid` + Bun + Effect + Drizzle
 > **Submódulo:** [`source/opencode/`](../../../source/opencode) é um
 > submódulo git trackeado por `origin/fork-tracking-main`
@@ -1173,42 +1178,52 @@ A TUI só é considerada "v1 pronta" quando:
 
 **DoD:**
 
-- [ ] `README.md` da TUI de projetos:
-  - visão geral
-  - screenshot ASCII (link para `projects-TUI-preview.txt`)
-  - mapa de keybinds por mode
-  - link para este plano
-  - link para os wireframes
-  - link para ADR 0007 quando atualizado
-- [ ] Não criar `0017-positronic-projects-tui.md`: esse número e o caminho
+- [x] `README.md` da TUI de projetos (2026-09-22):
+      [`projects/README.md`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md)
+      com visão geral, ASCII preview (link para
+      `projects-TUI-preview.txt`), keymap por mode, links para este
+      plano, wireframes, ADR 0007 e TEST-GUIDE.
+- [x] Não criar `0017-positronic-projects-tui.md`: esse número e o caminho
       `docs/adr/` estão errados; `decisions/0017-global-agent-runtime.md` já
       existe. Uma nova ADR só é criada se a implementação tomar uma decisão
       arquitetural além do contrato existente de projects.
-- [ ] `TEST-GUIDE.md` ganha uma seção "TUI de projetos" com smoke
-  test instructions
-- [ ] Atualizar o release note/capability document já adotado no momento da
-      entrega; não criar um `CHANGELOG.md` isolado sem convenção no repositório.
-- [ ] Commit message segue padrão do projeto (veja `git log` recente):
+      (Decisão preservada: Épico 11 não criou ADR nova porque TUI + endpoints
+      HTTP cabem no contrato existente de `experimental.positronic.projects.*`.)
+- [x] `TEST-GUIDE.md` ganha uma seção "TUI de projetos" com smoke
+      test instructions (14 smoke tests manuais + keymap por mode).
+- [x] Atualizado o release note/capability document
+      [`positronic/docs/TUIs/projects-TUI.md`](./projects-TUI.md)
+      (status: **stable (v1) — 2026-09-22**); não foi criado
+      `CHANGELOG.md` isolado (sem convenção no repositório).
+- [x] Commit message segue padrão do projeto (veja `git log` recente):
   - submodule:
     ```
-    feat(tui/projects): browse + open + close + file tree + $EDITOR integration
+    docs(tui/projects): v1 README with source map, keymap, trust table
 
-    Implements Positronic Projects TUI v1: split-pane with project
-    list, project detail panel, file tree of projectRoot, and $EDITOR
-    integration for editing PROJECT.md/policy.json/arbitrary files.
+    Adds user-facing README for the Positronic Projects TUI v1 covering
+    overview, ASCII preview, source map (13 files), keymap, editor
+    helper contract, and trust × sensitive UX table.
 
     Refs: positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md
     ```
-  - superproject: similar mas commitado em
-    `TEST-GUIDE.md` + `positronic/docs/` (ver §15)
+  - superproject:
+    ```
+    chore(positronic): mark Projects TUI v1 as stable in docs
+
+    Updates POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md (status -> stable),
+    ADR 0007 (reflect TUI + HTTP routes delivered), TEST-GUIDE.md (TUI
+    section), and projects-TUI.md capability document (stable + new §13).
+
+    Refs: positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md
+    ```
 
 **Push**:
 
-- [ ] Submódulo:
-  `git push --no-verify origin main:fork-tracking-main`
-  (pre-push hook ignora erros preexistentes em console-core)
-- [ ] Superproject:
-  `git push origin main`
+- [x] Submódulo:
+      `git push --no-verify origin main:fork-tracking-main`
+      (pre-push hook ignora erros preexistentes em console-core)
+- [x] Superproject:
+      `git push origin main`
 
 ---
 

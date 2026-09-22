@@ -258,9 +258,18 @@ Projetos antigos em `~/Projects/Projects` nao sao movidos: para continuar
 usando esse registry, mantenha `POSITRONIC_PROJECTS="$HOME/Projects"`.
 Mover pastas muda o `projectKey`, portanto exige planejamento separado.
 
-**Estado atual:** a fundacao do navegador renderiza a lista em split-pane e o
-detalhe da selecao. As acoes de abrir, fechar e editar seguem em entregas
-posteriores; use a CLI para essas operacoes enquanto isso.
+**Estado atual (2026-09-22):** a TUI entrega split-pane persistente
+(lista + tabs + tree + footer contextual) com todas as acoes da v1
+(implementadas nos epicos 3-10 do plano
+`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`, status **stable**):
+abrir/fechar com confirmacao inline `[Y/n]`, filtro, sub-tabs
+PROJECT.md / policy.json / journal, arvore de arquivos do
+`projectRoot` com gitignore + hard excludes, edicao via `$EDITOR`
+com trust gate (`actionFor(trust, sensitive)` em `projects/trust.ts`),
+estados loading/error reutilizados. Os endpoints HTTP
+`experimental.positronic.projects.{tree,file}` foram entregues em v1
+junto com a TUI. O smoke manual v1 esta detalhado na secao
+"split-pane, acoes e arvore" abaixo.
 
 #### TUI de projetos: entrada e smoke
 
@@ -286,6 +295,80 @@ Smoke manual:
    uso do palette, sem abrir uma segunda rota.
 4. Envie `/projects <name>` e confirme que o fluxo continua sendo
    `/project-open <name>`.
+
+#### TUI de projetos: split-pane, acoes e arvore (v1, 2026-09-22)
+
+Desde 2026-09-22 a rota `projects` entrega o split-pane completo previsto
+no plano
+[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](./positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+(epicos 3-10 marcados done; plan agora em status **stable**). O codigo
+vive em
+`source/opencode/packages/tui/src/feature-plugins/positronic/projects/`,
+documentado em
+[`projects/README.md`](./source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md).
+Os endpoints HTTP ficam em
+`experimental.positronic.projects.{tree,file}` e o walker em
+`source/opencode/packages/positronic-projects/src/tree.ts`.
+
+Keymap por modo (resumo; tabela completa no README da TUI):
+
+- `browse`: `↑`/`↓` move, `enter` open, `/` filter, `c` close (com
+  `[Y/n]` inline), `n` dica para `/project-create`, `r` refetch,
+  `?` ajuda contextual, `q` sair.
+- `confirm-close` / `confirm-edit`: `y` confirma, `n`/`esc` cancela.
+- `tabs`: `1`/`2`/`3` alterna `PROJECT.md`/`policy.json`/`journal`,
+  `e` edita o arquivo ativo via `$EDITOR`, `h` volta para `tree`.
+- `tree`: `↑`/`↓` move, `enter` expand/abre arquivo, `l` expande,
+  `h` colapsa, `e` edita (gateado por `actionFor(trust, sensitive)`),
+  `R` refresh, `H` hidden, `I` gitignored, `esc`/`q` volta.
+- `edit-structured` / `edit-arbitrary`: `ctrl+c` cancela o
+  `$EDITOR` em voo.
+
+Smoke manual v1:
+
+1. `Ctrl+Shift+P` → confirma o titulo `Positronic Projects` e a lista
+   no painel esquerdo com os projetos do registry.
+2. Selecione um projeto, pressione `enter` → o painel direito
+   alterna para o modo `tabs` (PROJECT.md ativo).
+3. Pressione `1`/`2`/`3` para alternar entre PROJECT.md, policy.json
+   e journal; o rodape mostra o keymap contextual do modo.
+4. Com `EDITOR=vim` configurado, pressione `e` em `PROJECT.md` →
+   confirme que o editor abre num tmp file, edite algo, salve e
+   saia com `:wq`; a TUI volta, refaz o refetch e mostra a
+   alteracao.
+5. Repita com `EDITOR=nano` em `policy.json`; valide que o JSON
+   formatado e preservado e que o servidor aceita o payload.
+6. Com `EDITOR=` (vazio), pressione `e`; a TUI mostra
+   `no $EDITOR configured; set EDITOR=vim` em vermelho no rodape
+   sem travar.
+7. Com `EDITOR=cat` (no-op exit 0), pressione `e` em um arquivo
+   qualquer; o arquivo nao muda (cat le e sai), a TUI refaz o
+   refetch e mantem o estado.
+8. Com `EDITOR=false`, pressione `e`; a TUI mostra
+   `editor exited 1` em vermelho; nenhuma alteracao e persistida.
+9. Com `EDITOR="code --wait"`, confirme que o argumento apos o
+   binario e preservado (helper `openEditor` faz
+   `parts = editor.split(" ")`).
+10. Crie um projeto com `trust: minimal` e abra um arquivo
+    sensitive (ex.: `.env`); o footer mostra
+    `e edit (blocked by trust)` em `error` color; pressionar `e`
+    mostra `editing .env is blocked by trust` como hint sem abrir
+    o editor.
+11. Em `trust: default`, abra um arquivo sensitive; o footer mostra
+    `e edit (y confirm, sensitive)` em `warning` color; pressione
+    `e` → prompt `Edit .env? (sense) [Y/n]` no painel direito.
+12. Acesse `/experimental/positronic/projects/<key>/file?path=.env`
+    com `curl` (autenticado) e confirme que o servidor recusa
+    paths absolutos/`..`/NUL e devolve 404 em projeto desconhecido.
+13. Force um conflito de mtime (edite o arquivo com a TUI
+    travada enquanto outro processo modifica) e confirme que a
+    TUI mostra `the file changed on disk` com opcoes
+    `reload / keep my draft / cancel`.
+14. Smoke dos endpoints novos: `curl` para
+    `/experimental/positronic/projects/<key>/tree?depth=3&includeHidden=false&includeIgnored=false&maxNodes=1000`
+    e confirme que a resposta contem `nodes`, `truncated` e
+    `projectRoot` no shape documentado em
+    `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`.
 
 **Como usar:** use `Ctrl+Shift+P` para inspecionar o registry. Use
 `/project-open <name>` (alias `/projects <name>`) para definir o projeto

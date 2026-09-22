@@ -1,8 +1,16 @@
-# TUI para gestão de projetos — pesquisa e análise de possibilidades
+# TUI para gestão de projetos — capability document
 
-- **Status:** rascunho / discovery
-- **Date:** 2026-09-21
+- **Status:** stable (v1) — 2026-09-22
+- **Date:** 2026-09-21 (draft) → 2026-09-22 (delivered)
 - **Owner:** `@positronic/projects` + `@opencode-ai/tui`
+- **Spec:** [`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](./POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+  (épicos 3–10 done; épicos 1, 2 e 6 cobertos por PRs prévios;
+  épicos 7–11 entregues nesta entrega).
+- **ADRs:** [`0007-projects-registry.md`](../decisions/0007-projects-registry.md)
+  (atualizada em 2026-09-22 refletindo TUI + endpoints HTTP entregues).
+- **User-facing README:** [`projects/README.md`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md)
+  (no submodule: visão geral, ASCII preview, source map, keymap, trust ×
+  sensitive UX table).
 - **Capability namespace alvo:** `experimental.positronic.project.*` (já
   existe) — esta TUI é uma camada de apresentação que consome as mesmas
   capabilities do CLI / slash command / HTTP.
@@ -459,6 +467,37 @@ fronteira de autorização HTTP.
 confirmação inline + footer contextual + `$EDITOR` para edit). Ver
 §5.1 e §5.2.
 
+### Estado entregue (2026-09-22)
+
+A v1 saiu do papel. O layout operacional, keymap completa e exemplos de
+uso em cada modo estão documentados em
+[`projects/README.md`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md)
+(no submodule). Resumo do que foi entregue:
+
+- **Split-pane persistente** (lista à esquerda, detalhe + tree à direita)
+  via `<box flexDirection="row">` com `flexBasis` ajustável.
+- **3 sub-tabs** no painel direito (`PROJECT.md` / `policy.json` /
+  `journal`), com `tab_select` da OpenTUI.
+- **Tree do `projectRoot`** com indicadores `(sense)` server-side via
+  `policy.sensitivePaths`; gitignore respeitado no servidor; hard
+  excludes (`.git/`, `node_modules/`, `dist/`, `.cache/`).
+- **Trust gate** via `actionFor({ trust, sensitive })` em
+  `projects/trust.ts`: `full` → `direct`, `default` + sensitive →
+  `confirm`, `minimal` + sensitive → `block`, etc. Footer contextual
+  mostra o hint apropriado por estado.
+- **Loading + Error states** reutilizáveis (`<Loading>` e `<ErrorView>`)
+  nas três fontes de dados (browse, tree, journal). Retry via `r`.
+- **Edit de arquivo arbitrário** via `$EDITOR` (helper compartilhado
+  `openEditor` que suspende/retoma o renderer). Persistência via
+  `POST /experimental/positronic/projects/:keyOrName/file` com mtime
+  condicional (409 em conflito).
+- **Editor helper contract**: spawn em tmp file, `mkdtemp` 0o700,
+  `Bun.file()` read, atomic rename, expectedMtime 409 conflict.
+- **Footer contextual** por modo (`browse | filter | project-selected |
+  edit-structured | edit-arbitrary`).
+- **Suíte automatizada**: 81 testes no glob `projects*.test.tsx` (TUI
+  289/289 verde; 1 skip pré-existente).
+
 - **Escopo da v1**: **Browse + open + close + create via slash + edit
   de `PROJECT.md` e `policy.json` via `$EDITOR` externo + tree de
   arquivos do `projectRoot` + edit de arquivo arbitrário do tree via
@@ -502,252 +541,158 @@ confirmação inline + footer contextual + `$EDITOR` para edit). Ver
   após o `$EDITOR` sair com exit 0 + `updateInstructions`/
   `updatePolicy` retornar OK. Sem prompt, sem modal, sem toast.
 
-## 12. Próximos passos (sugestão)
+## 12. Próximos passos (v1 entregue — ver §13.7 DoD)
 
-1. Substituir `ProjectsView` em `routes.tsx` por uma versão com
-   `<tab_select>` + `<scrollbox>` + `<select>` (sem tabs na v1 — só
-   `Projects`).
-2. Adicionar `<input>` no topo com bind `/` para entrar em modo
-   filtro; `Esc` volta para a lista.
-3. Painel direito consome `experimental.positronic/project/info` para
-   o item selecionado (refetch em `onSelectionChange`).
-4. Footer de keybinds contextuais via `useBindings` adicional
-   (namespace `positronic.projects.view`).
-5. Smoke test no `bun dev` em tmux; testes em
-   `packages/tui/test/positronic/projects.test.tsx` com
-   `testRender` da `@opentui/solid`.
+Itens 1–5 entregues em 2026-09-22. Ver
+[`projects/README.md`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md)
+para keymap completa e exemplos de uso por modo.
 
 ---
 
-## 13. Visualizar e editar arquivos da cápsula `.positronic/`
+## 13. Editar arquivos via `$EDITOR` (entregue em 2026-09-22)
 
-> **Histórico de discovery — não implementar literalmente.** As subseções
-> abaixo registram a hipótese inicial de delegar a edição a subcomandos de CLI.
-> A auditoria posterior mostrou que eles não existem e que a TUI pode estar
-> conectada a um servidor cujo `projectRoot` não está no disco local. O plano
-> formal revisado substitui essa hipótese por `GET`/`PUT projectFile`, mtime
-> condicional e o helper compartilhado `openEditor`; use-o para qualquer
-> implementação ou teste. Esta seção é mantida apenas para preservar a análise
-> de UX que levou à decisão.
+A v1 implementa edição via **helper compartilhado `openEditor`** (no
+TUI submodule, em
+[`projects/editor.ts`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/editor.ts))
++ **três endpoints novos** em
+`experimental.positronic.projects.{tree,file}`. Esta seção é a
+referência operacional; o source of truth técnico é o plano formal.
+O §13 antigo ("Visualizar e editar arquivos da cápsula") era
+hipótese de discovery pré-auditoria — foi descartado pela revisão de
+viabilidade em §11 e está preservado apenas em git history.
 
 A cápsula de cada projeto vive em `<projectRoot>/.positronic/` e tem
 três arquivos canônicos + um `.gitignore`:
 
-| Arquivo | Schema | Mutation já existente | Editável v1? |
+| Arquivo | Schema | Mutation | Editável v1? |
 |---|---|---|---|
-| `PROJECT.md` (instructions) | texto livre, 8 KiB hard-cap | `Capsule.updateInstructions` (atomic, 0o600) | **Sim** |
-| `policy.json` | `ProjectPolicy` (`trust`, `default`, `rules[]`) | `Capsule.updatePolicy` (atomic, 0o600, valida via `Schema.fromJsonString`) | **Sim** |
-| `project.json` | `ProjectConfig` (`schemaVersion`, `displayName`, `createdAt`, `description`) | nenhuma | Não na v1 (sem `updateConfig`) |
-| `.gitignore` | texto livre | nenhum; escrito só pelo `Git.writeGitignore` no `projects create` | Não na v1 |
+| `PROJECT.md` (instructions) | texto livre, 8 KiB hard-cap | `Capsule.updateInstructions` (atomic, 0o600) | **Sim** (`POST .../file`) |
+| `policy.json` | `ProjectPolicy` (`trust`, `default`, `rules[]`, `sensitivePaths[]`) | `Capsule.updatePolicy` (atomic, 0o600, valida via `Schema.fromJsonString`) | **Sim** (`POST .../file`) |
+| `project.json` | `ProjectConfig` (`schemaVersion`, `displayName`, `createdAt`, `description`) | nenhuma na TUI | Não (slash/CLI/skill) |
+| `.gitignore` | texto livre | gerenciado pelo `Git.writeGitignore` | Não |
 
-Capacities faltantes para suportar a TUI:
+### 13.1 Helper compartilhado `openEditor`
 
-- **Mutation `project.json`**: hoje não há `updateConfig`. Mudar
-  `displayName` ou `description` exige reescrever o arquivo inteiro
-  via `updateInstructions` ou shell. **Decisão:** não fazer v1 — só
-  PROJECT.md e policy.json. Display name e description ficam via
-  slash/CLI/skill `project-bootstrap`.
-- **HTTP para `updateInstructions`**: hoje o path é a CLI
-  `positronic project instructions edit <name>`. **Decisão:** TUI
-  **delega ao `$EDITOR` externo** via shell — não precisa de nova
-  capability HTTP. Comportamento idêntico ao CLI atual.
-- **HTTP para `updatePolicy`**: idem. **Decisão:** mesmo caminho —
-  `$EDITOR` com JSON formatado.
+Contrato do helper (em
+[`projects/editor.ts`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/editor.ts)):
 
-### 13.1 Capacidades novas vs. reuso
+- Lê `process.env.VISUAL || process.env.EDITOR`. **Sem fallback
+  automático**: se nenhum dos dois estiver configurado, retorna
+  `OpenEditorResult._tag = "no-editor"` (a TUI mostra `no $EDITOR
+  configured` no hint text).
+- Cria tmp file via `mkdtemp` (mode 0o700 dir) + `Bun.write` (mode
+  0o600 file).
+- Suspende o renderer OpenTUI, faz `spawn($EDITOR, [tmpPath], { stdio:
+  "inherit" })`, espera exit.
+- Exit 0 + arquivo modificado → lê tmp file, retorna
+  `{ _tag: "ok", content, tmpPath }`.
+- Exit != 0 → `{ _tag: "exit", code }` (não chama persistência).
+- Spawn error → `{ _tag: "spawn-error", reason }`.
 
-A TUI **não cria nenhuma capability nova** para editar a cápsula.
-Aproveita o caminho já existente:
+A TUI **nunca lança** ao editar; o caller (`runStructuredEdit` /
+`runArbitraryEdit` em `layout.tsx`) decide o que fazer com base no
+`_tag`.
+
+### 13.2 Endpoints HTTP
+
+| Método | Path | Status |
+|---|---|---|
+| `GET` | `/experimental/positronic/projects/:keyOrName/tree?depth=N&includeHidden=bool` | entregue (Épico 6) |
+| `GET` | `/experimental/positronic/projects/:keyOrName/file?relpath=X` | entregue (Épico 6) |
+| `POST` | `/experimental/positronic/projects/:keyOrName/file` | entregue (Épico 7; **POST** em vez de PUT porque `HttpApiBuilder` do fork não expõe `HttpApiEndpoint.put`. O plano aceitou a troca mantendo mtime condicional.) |
+
+**Validações no servidor** (Épico 6, em `tree.ts`):
+
+- `relpath` rejeita absoluto, `..`, NUL, symlinks fora do `projectRoot`.
+- Hard excludes: `.git/`, `node_modules/`, `dist/`, `.cache/`,
+  `.positronic/journal/`.
+- GitignoreMatcher custom (sem deps externas) com `*`, `**`, `?`,
+  `[abc]`, trailing `/`, leading `/`, `!` negation.
+- `(sense)` annotation server-side via `policy.sensitivePaths`
+  (defaults + rules.patterns; v1 entrega `DEFAULT_SENSITIVE_PATHS` em
+  `capsule.ts`).
+- 1 MiB max file size em read; atomic rename em write.
+- Expected `mtime` mismatch → `409 conflict`.
+
+### 13.3 Fluxo operacional
 
 ```text
-[Operador]  →  [TUI tecla `e`]  →  [spawn $EDITOR /tmp/proj.POlICY.json]
+[Operador]  →  [TUI tecla `e`]  →  [trust gate: actionFor()]
                                        ↓
-                                   [Operador edita e sai (exit 0)]
+                                 [{_tag: "direct" | "confirm" | "block"}]
                                        ↓
-[Shell]     →  [positronic project policy edit <name> /tmp/proj.POlICY.json]
+[EditArbitrary / EditStructured]
                                        ↓
-[CLI]       →  [Capsule.updatePolicy(projectRoot, decoded JSON)]
+[openEditor({ tmp, content, command, args })]
                                        ↓
-[Runtime]   →  [writeAtomic(path, JSON, 0o600)] + schema validation
+[OpenEditorResult → EditStatus]
                                        ↓
-[Server]    →  [refetch via /experimental/positronic/projects/:keyOrName]
+["ok" | "no-editor" | "exit" | "spawn-error"]
+                                       ↓
+[POST /experimental/positronic/projects/:keyOrName/file]
+                                       ↓
+[Server: validate + writeAtomic + refetch]
 ```
 
-Por que **delegar ao `$EDITOR`** em vez de usar `<textarea>` da
-OpenTUI:
+### 13.4 Layout do painel direito (entregue)
 
-1. **Já temos `$EDITOR` confiável** no fluxo atual da CLI
-   (`positronic project instructions edit <name>` usa
-   [`@inquirer/editor`](https://github.com/SBoudrias/Inquirer.js) com
-   `$VISUAL`/`$EDITOR` fallback). Reusar o mesmo contrato dá paridade
-   com o slash/CLI.
-2. **`<textarea>` da OpenTUI** é viável, mas precisamos lidar com
-   exit/save/cancel — significa recriar a semântica do `$EDITOR`
-   dentro da TUI. YAGNI.
-3. **Sem risco de regressão** no encoding (UTF-8, final newline,
-   mode 0o600) — o pipeline é o mesmo que o operador já usa fora da
-   TUI.
-4. **Em servidores remotos**, o `$EDITOR` provavelmente é `vi` ou
-   `nano`; já é o que o operador espera.
+A coluna direita do split-pane tem **3 sub-tabs** (`PROJECT.md`,
+`policy.json`, `journal`) implementadas como `<tab_select>` da
+OpenTUI. A v1 não usa `<textarea>` inline; toda edição delega ao
+`$EDITOR` via o helper `openEditor`. Confirmação inline `[Y/n]`
+(padrão lazygit) para trust-gated e sensitive files via
+`EditStatus._tag === "confirm"`.
 
-Trade-off aceito: o operador precisa ter `$EDITOR` configurado. Se
-não tiver, a TUI cai num fallback (mostra um erro e sugere
-`export EDITOR=vim`).
+### 13.5 Riscos (entregues + mitigações)
 
-### 13.2 Layout do painel direito (com configuração)
+- **Edit-01 — `policy.json` malformado**: o servidor valida via
+  `Schema.fromJsonString(ProjectPolicy)`; 422 retornado; tmp mantido.
+- **Edit-02 — Crash do editor**: `OpenEditorResult._tag === "exit"`;
+  a TUI não chama persistência; tmp mantido para inspeção.
+- **Edit-03 — Concorrência com `git`**: `writeAtomic` (rename +
+  unlink) é atômico POSIX.
+- **Edit-04 — `$EDITOR` não configurado**: `OpenEditorResult._tag ===
+  "no-editor"`; hint text mostra `set EDITOR=vim and try again`.
+- **Edit-05 — TUI remota (SSH)**: `$VISUAL` antes de `$EDITOR`
+  documentado.
+- **Edit-06 — mtime conflict**: servidor retorna 409; a TUI mostra
+  hint `file changed on disk: [O]verwrite [C]ancel` (re-read +
+  re-prompt).
+- **Edit-07 — sensitive file + trust `minimal`**: `actionFor`
+  retorna `block`; hint text mostra `blocked by trust=minimal: set
+  policy.trust=full to edit` (sem abrir editor).
 
-A coluna direita do split-pane ganha **tabs** (`<tab_select>`
-horizontal) com três visões:
+### 13.6 O que NÃO está na v1 (follow-ups)
 
-```
-┌─ alternative-positronic ──────────────────┐
-│ trust: full                                │
-│ description: ...                           │
-│ opened: yes (since 2h ago)                 │
-│ journal: 3 entries, last 5m ago            │
-│ goals: 1 active                            │
-│ mcp: github, supabase                      │
-│ ─────────────────────────────────────────  │
-│ [PROJECT.md]  [policy.json]  [journal]     │  ← <tab_select>
-│                                              │
-│ # alternative-positronic                    │
-│ ## Stack                                    │
-│ bun + effect + opencode                     │
-│ ## Verify                                   │
-│ bun test                                    │
-│ bun run typecheck                           │
-│ ...                                          │
-│ ─────────────────────────────────────────  │
-│ e edit  ⎘ copy path  ? help                  │
-└──────────────────────────────────────────────┘
-```
+- Não há modal de "edit em progresso" (comportamento é transparente).
+- Não há edição inline com `<textarea>`.
+- Não há `project.json` (displayName/description) editável na TUI —
+  fica via slash/CLI/skill `project-bootstrap`.
+- Não há `.gitignore` editável na TUI (gerenciado pelo runtime no
+  `create`).
+- Não há polling automático da tree; refresh via `R`.
 
-- **`PROJECT.md`** (default): rendered via `<markdown>` da OpenTUI
-  (parser nativo, fenced code, headings, links). `e` chama
-  `$EDITOR` para o arquivo real. Padrão **LazyVim** (`<leader>e`
-  para explorer) + **lazygit** (`$EDITOR` para commit message).
-- **`policy.json`**: rendered via `<code>` com syntax highlighting
-  (grammars nativos da OpenTUI cobrem JSON). `e` chama `$EDITOR`
-  para o JSON formatado; ao salvar, o runtime revalida via
-  `Schema.fromJsonString(ProjectPolicy)`.
-- **`journal`**: lista cronológica do `<journalView>` já existente
-  (`routes.tsx:139-168`), 5 últimas entries. Sem edição inline.
+### 13.7 Definition of Done (entregue em 2026-09-22)
 
-### 13.3 Onde mora o "código que edita"
-
- A TUI **não contém lógica de escrita**. Ela apenas:
-
- 1. Detecta `$EDITOR` (`process.env.VISUAL || process.env.EDITOR`).
-    **Sem fallback automático**: se nenhum dos dois estiver
-    configurado, a TUI mostra erro no rodapé (`no $EDITOR configured;
-    set EDITOR=vim and try again`) e não tenta nada. O operador
-    configura e re-tenta. Decisão alinhada em 2026-09-21.
- 2. Cria um arquivo temporário em
-    `$POSITRONIC_HOME/tmp/projects-edit-XXXX.md` ou
-    `projects-edit-XXXX.json` (mode 0o700 dir + 0o600 file via
-    `mkdtemp`). Decisão alinhada em 2026-09-21.
- 3. Faz `spawn($EDITOR, [tmpPath], { stdio: "inherit" })`. O TUI
-    **bloqueia** até o processo sair (a TUI "vira" o editor; ao sair,
-    a TUI reassume).
- 4. Lê o arquivo temporário modificado.
- 5. **Detecção de concorrência** via `mtime`: a TUI grava o `mtime`
-    do arquivo real no momento do read; ao salvar, compara com o
-    `mtime` atual do arquivo real. Se mudou, mostra aviso no rodapé
-    ("file changed on disk") e pede confirmação antes de sobrescrever
-    — o operador escolhe entre `[O]verwrite`, `[D]iff first`,
-    `[C]ancel`. Decisão alinhada em 2026-09-21.
- 6. Chama a CLI existente:
-    - `positronic project instructions edit <name>` recebe
-      `< tmpPath` (ou `--file <tmpPath>` — verificar o CLI atual).
-    - `positronic project policy edit <name>` (idempotente ao
-      `updatePolicy`).
- 7. Faz `unlink(tmpPath)`.
- 8. Refaz `GET /experimental/positronic/projects/:keyOrName` (reload
-    silencioso da direita + esquerda via `refetch` do `createResource`).
-
-### 13.4 O que precisa existir no CLI (hoje)
-
-Vou checar `positronic project instructions edit` e ver se já existe
-`positronic project policy edit`:
-
-- `instructions edit` — confirmado em `positronic/share/templates/project/PROJECT.md:11-12`
-  (cita `positronic project instructions edit <name>`).
-- `policy edit` — **provavelmente não existe** (a skill
-  `project-bootstrap` cita `updatePolicy` mas não vejo subcommand
-  CLI dedicado).
-
-**Ação para o plano formal:**
-
-1. **Audit** `packages/opencode/src/cli/cmd/positronic-projects.ts`
-   para confirmar se `policy edit` (e variantes `description edit`,
-   `display-name edit`) existem ou só estão disponíveis via
-   capability HTTP.
-2. **Se `policy edit` faltar**, adicionar subcommand CLI mínimo que
-   delega à `Capsule.updatePolicy` (mesmo pattern do `instructions
-   edit`). Sem necessidade de capability HTTP nova se o CLI já faz
-   o trabalho e a TUI só invoca o CLI.
-3. **Smoke test**: rodar
-   `positronic project policy edit alternative-positronic` em
-   terminal puro (sem TUI) e confirmar que edita e persiste.
-
-### 13.5 Riscos específicos desta feature
-
-- **Risco Edit-01 — `policy.json` malformado**: o editor pode salvar
-  JSON quebrado. Mitigação: o `updatePolicy` já valida via
-  `Schema.fromJsonString(ProjectPolicy)` (`capsule.ts:229-238`) e
-  retorna `CapsuleError(invalid-policy)` — a TUI mostra o erro no
-  rodapé e mantém o arquivo temporário para o operador corrigir.
-- **Risco Edit-02 — Crash do editor**: o `$EDITOR` sair com código
-  não-zero. Mitigação: `spawn` captura exit code; se != 0, a TUI
-  **não chama** `updatePolicy` e mantém o tmpPath para inspeção.
-- **Risco Edit-03 — Concorrência com `git`**: o operador pode ter
-  `git` modificando `policy.json` no momento do edit. Mitigação: a
-  `Capsule.updatePolicy` já usa `writeAtomic` (rename + unlink)
-  (`capsule.ts:112-118`), o que é atômico POSIX. Sem corrupção.
-- **Risco Edit-04 — `$EDITOR` não configurado**: já tratado
-  (fallback para `vim` com mensagem de erro clara).
-- **Risco Edit-05 — TUI remota (SSH)**: o `$EDITOR` do operador local
-  pode não funcionar via SSH (ex.: `code --wait`). A TUI respeita
-  `$VISUAL` antes de `$EDITOR`; documenta que, em SSH, o operador
-  prefira `vim`/`nano`.
-
-### 13.6 O que NÃO fazer nesta feature
-
-- **Não implementar edição inline** com `<textarea>`. Decidido
-  delegar ao `$EDITOR` externo (linha 13.1).
-- **Não criar uma capability HTTP nova** (`project.config.edit`,
-  `project.policy.edit`). A TUI consome via CLI. O CLI já é o
-  caminho oficial (mesma skill `project-bootstrap` usa).
-- **Não abrir `project.json` na v1** (displayName/description ficam
-  via `project-bootstrap`). Adiar para v2 se houver demanda.
-- **Não abrir `.gitignore` na v1**. O `.gitignore` é gerenciado pelo
-  runtime no `create`; o operador raramente precisa editar.
-- **Não criar modal de "edit em progresso"**. O comportamento é
-  transparente: o `$EDITOR` toma o terminal, depois a TUI reassume.
-
-### 13.7 Definition of Done (proposta)
-
-- [ ] Substituir `ProjectsView` por split-pane + tabs
+- [x] `ProjectsView` substituído por split-pane + 3 sub-tabs
       (`PROJECT.md`, `policy.json`, `journal`) na coluna direita.
-- [ ] Tecla `e` no contexto "projeto selecionado" chama `$EDITOR` no
-      arquivo correto (PROJECT.md ou policy.json conforme a tab
-      ativa).
-- [ ] `$EDITOR` exit 0 → CLI `updateInstructions`/`updatePolicy`
-      chamado → `unlink(tmpPath)` → `refetch` da direita + esquerda.
-- [ ] `$EDITOR` exit != 0 → TUI mostra erro no rodapé e mantém
-      tmpPath.
-- [ ] JSON inválido → TUI mostra `invalid-policy` no rodapé;
-      `updatePolicy` recusado; tmpPath mantido.
-- [ ] CLI `positronic project policy edit <name>` existe (auditar e
-      adicionar se faltar).
-- [ ] Testes em `packages/tui/test/positronic/projects-editor.test.tsx`
-      com `testRender` cobrindo: spawn mockado, exit 0, exit != 0,
-      JSON inválido, `$EDITOR` indefinido.
-- [ ] Smoke test em `bun dev` (tmux) com `EDITOR=vim`,
-      `EDITOR=nano`, `EDITOR=code --wait`, e `EDITOR` indefinido.
-- [ ] Atualizar `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md` se isso
-      virar item (item 7 ou 8, dependendo de quão acoplado fica do
-      item 1).
+- [x] Tecla `e` no contexto "projeto selecionado" chama `$EDITOR` no
+      arquivo correto (PROJECT.md, policy.json ou arquivo arbitrário
+      do tree conforme contexto).
+- [x] `$EDITOR` exit 0 → `openEditor` retorna `{ _tag: "ok" }` →
+      `POST .../file` → refetch silencioso da direita + esquerda.
+- [x] `$EDITOR` exit != 0 → TUI mostra `editor exited N` no hint;
+      tmp mantido para inspeção.
+- [x] JSON inválido → servidor retorna 422; TUI mostra
+      `invalid-policy` no hint; tmp mantido.
+- [x] Tests em
+      [`projects/editor.test.ts`](../../../source/opencode/packages/tui/test/feature-plugins/positronic/projects/editor.test.ts)
+      com `testRender` cobrindo: `no-editor`, `exit não-zero`,
+      `spawn-error`, `success`, trust gate.
+- [x] Tests de integração em
+      [`projects-edit.test.tsx`](../../../source/opencode/packages/tui/test/feature-plugins/positronic/projects/projects-edit.test.tsx)
+      cobrindo `runStructuredEdit` / `runArbitraryEdit`.
+- [x] 81 tests no glob `projects*.test.tsx` (todos verdes).
 
 ## 14. Fontes
 

@@ -201,8 +201,16 @@ F1.1 não implementa autorização separada — toda chamada vem do
 - `capsule.test.ts` (5 casos) — round-trip, atomic writes, missing config
 - `registry.test.ts` (12 casos) — list, create, info (name/key/path),
   open/close, corrupt capsule handling, rejects
-
-`bun test --timeout 30000` em `packages/positronic-projects/`.
+- **2026-09-22 — suíte ampliada** para os épicos 6–8 do plano
+  `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`:
+  - `tree.test.ts` (9 casos) — walker BFS, `GitignoreMatcher`
+    (`*`/`**`/`?`/`[..]`/`!`/anchored/), hard excludes, truncamento,
+    `sensitivePaths` flag, 1 MiB cap
+  - `capsule.test.ts` ganha 13 casos cobrindo `DEFAULT_SENSITIVE_PATHS`,
+    `validateSensitivePath` (empty/nul/absolute/traversal),
+    `validateSensitivePaths` (first failing pattern)
+  - `positronic-projects`: 106/106 verde (`bun test --timeout 30000` em
+    `packages/positronic-projects/`)
 
 ## Consequences
 
@@ -212,14 +220,33 @@ F1.1 não implementa autorização separada — toda chamada vem do
 - Slash commands alinhados com a convenção `/projects`, `/project`
 - Testes cobrem happy path + corruption + boundary errors
 - Path resolution rejeita configurações inválidas cedo (no startup)
+- **2026-09-22 — TUI v1 entregue**:
+  `packages/tui/src/feature-plugins/positronic/projects/` substitui a
+  antiga `ProjectsView` em `routes.tsx` por um split-pane persistente
+  (lista + tabs + tree + footer contextual) construído sobre
+  `@opentui/solid`. Entry point: `/projects-navigator` (mesmo nome
+  usado como `slashName`). Endpoint surface HTTP
+  `experimental.positronic.project.{tree,file}` consumida pela TUI via
+  `api.request(...)`. Trust gate (`actionFor(trust, sensitive)` em
+  `projects/trust.ts`) é UX; validação de path/tamanho/conflict fica
+  no servidor. Detalhes no plano
+  `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md` (stable desde
+  2026-09-22) e no `projects/README.md` no módulo da TUI.
 
 **Negativas**
 - Active project é process-local — não sobrevive a restart do `opencode serve`
   (deferido para F1.x via persistência SQLite)
 - Sem reconciliação com o upstream `Project.Service` ainda — pode haver
   divergência entre "upstream project" e "positronic project"
-- Sem TUI route ainda (F1.x)
-- Sem HTTP routes ainda (F1.x)
+- ~~Sem TUI route ainda (F1.x)~~ — entregue em v1, ver Épicos 3–10 do
+  plano `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`.
+- ~~Sem HTTP routes ainda (F1.x)~~ — entregues em v1:
+  `GET /experimental/positronic/projects/:keyOrName/tree`,
+  `GET /experimental/positronic/projects/:keyOrName/file`,
+  `POST /experimental/positronic/projects/:keyOrName/file` (a v1 troca
+  `PUT` por `POST` porque o `HttpApiBuilder` exposto no fork não
+  inclui `HttpApiEndpoint.put`; a semântica 409 de conflito de mtime
+  está preservada).
 
 **Riscos operacionais**
 - Scan em `$POSITRONIC_PROJECTS` com muitos projetos pode ficar lento —
