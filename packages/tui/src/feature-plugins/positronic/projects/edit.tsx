@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { Match, Show, Switch } from "solid-js"
 import { openEditor, type OpenEditorResult } from "../../../editor"
 import type { FileResponse, ProjectSummary } from "./types"
@@ -17,7 +18,11 @@ export type EditStatus =
   | { readonly _tag: "loading"; readonly tmpfile?: string }
   | { readonly _tag: "ok" }
   | { readonly _tag: "no-editor"; readonly message: string }
-  | { readonly _tag: "exit"; readonly code: number | null; readonly signal: string | null }
+  // `NodeJS.Signals` (the type used by `OpenEditorResult`) is a string
+  // union on the platform runtime; carrying it as `string | null`
+  // erases the variant. Either is acceptable for the user-facing hint,
+  // but the wider type keeps callers honest.
+  | { readonly _tag: "exit"; readonly code: number | null; readonly signal: NodeJS.Signals | null }
   | { readonly _tag: "spawn-error"; readonly message: string }
   | { readonly _tag: "conflict"; readonly current: FileResponse; readonly draft: string }
   | { readonly _tag: "validation-error"; readonly message: string }
@@ -40,7 +45,7 @@ export type EditArbitraryProps = {
 export function EditArbitrary(props: EditArbitraryProps) {
   return (
     <box data-testid="edit-arbitrary" flexGrow={1} minHeight={0} flexDirection="column">
-      <text attributes={3 as never} fg={props.api.theme.current.text}>
+      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
         Edit {props.relpath}
       </text>
       <Show when={props.status._tag === "loading"}>
@@ -103,7 +108,7 @@ export function EditStructured(props: EditStructuredProps) {
   const label = props.target === "instructions" ? ".positronic/PROJECT.md" : ".positronic/policy.json"
   return (
     <box data-testid="edit-structured" flexGrow={1} minHeight={0} flexDirection="column">
-      <text attributes={3 as never} fg={props.api.theme.current.text}>
+      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
         Edit {label}
       </text>
       <Show when={props.status._tag === "loading"}>

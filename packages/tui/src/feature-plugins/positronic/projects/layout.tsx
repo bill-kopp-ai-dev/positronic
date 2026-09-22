@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { batch, createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
+import { batch, createEffect, createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
 import { navigateToReturnRoute, Frame } from "./frame"
 import { useProjectsBindings } from "./bindings"
 import { ProjectsBrowse } from "./browse"
@@ -55,9 +55,17 @@ async function writeProjectFile(
     },
   )
   if (response.status === 409) {
+    // The server returns the *current* file in the conflict body so the
+    // TUI can show a diff or prompt the operator to reload. When the
+    // body is missing or malformed (e.g. an HTTP intermediary stripped
+    // the payload) we surface a synthetic placeholder so the caller can
+    // still render `<ConflictView>`; `mtime: 0` is an unambiguous
+    // signal that this is a server response we couldn't decode.
     const detail = (await response.json().catch(() => ({}))) as { current?: FileResponse }
-    const error = new Error("conflict") as Error & { __conflict?: { current: FileResponse } }
-    error.__conflict = detail.current ? { current: detail.current } : { current: { path: payload.path, content: "", size: 0, mtime: 0 } }
+    const error = new Error("conflict") as Error & { __conflict: { current: FileResponse } }
+    error.__conflict = {
+      current: detail.current ?? { path: payload.path, content: "", size: 0, mtime: 0 },
+    }
     throw error
   }
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
@@ -142,8 +150,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     },
   )
   // Snapshot the previous tree before each successful fetch so the
-  // component can mark rows whose size/mtime changed.
-  createMemo(() => {
+  // component can mark rows whose size/mtime changed. This is a
+  // `createEffect` rather than a `createMemo` because the snapshot is
+  // a side effect: we write the previous snapshot to a signal but the
+  // memo itself has no consumer. A `createMemo` with side effects is
+  // semantically suspect and can confuse the reactive graph.
+  createEffect(() => {
     const value = tree()
     if (!value) return
     const map = new Map<string, { size: number; mtime: number }>()
@@ -279,7 +291,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     if (!key) return
     setEditTarget(target)
     setEditStatus({ _tag: "loading" })
-    setMode(target === "instructions" ? "edit-structured" : "edit-structured")
+    setMode("edit-structured")
     void runStructuredEdit(key, target)
   }
 
@@ -463,7 +475,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     if (nodes.length === 0) return
     const index = nodes.findIndex((node) => node.path === selectedTreePath())
     const target = direction === 1 ? Math.min(nodes.length - 1, index + 1) : Math.max(0, index - 1)
-    if (target >= 0) setSelectedTreePath(nodes[target].path)
+    // `target` is always in [0, nodes.length - 1]: when no item is
+    // selected (`findIndex` returns -1) the clamp above still yields a
+    // valid boundary, so the guard is unnecessary.
+    setSelectedTreePath(nodes[target].path)
   }
 
   useProjectsBindings(mode, {

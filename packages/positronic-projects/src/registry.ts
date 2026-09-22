@@ -739,13 +739,17 @@ export class RegistryImpl implements Interface {
           message: `write exceeds ${Tree.MAX_FILE_BYTES} bytes`,
         })
       }
-      const currentStat = yield* Effect.gen(function* () {
-        const value = yield* Effect.tryPromise({
-          try: async () => await lstat(absolute),
-          catch: () => null as unknown as Awaited<ReturnType<typeof lstat>> | null,
-        }).pipe(Effect.orElseSucceed(() => null as Awaited<ReturnType<typeof lstat>> | null))
-        return value ?? (undefined as Awaited<ReturnType<typeof lstat>> | undefined)
-      })
+      // Probe the existing file. `lstat` raises ENOENT for the "no such
+      // file" outcome (i.e. the operator is creating a brand-new file);
+      // any other failure surfaces here as a RegistryError. We use
+      // `orElseSucceed` because `catch`'s `null` return on ENOENT plus
+      // the RegistryError return on other failures would otherwise
+      // widen the success channel to `Stats | RegistryError`, and the
+      // caller cannot pattern-match on the success value alone.
+      const currentStat: Awaited<ReturnType<typeof lstat>> | null = yield* Effect.tryPromise({
+        try: async () => await lstat(absolute),
+        catch: () => null as Awaited<ReturnType<typeof lstat>> | null,
+      }).pipe(Effect.orElseSucceed(() => null as Awaited<ReturnType<typeof lstat>> | null))
       if (currentStat && Number(currentStat.mtimeMs) !== input.expectedMtime) {
         return yield* new RegistryError({
           reason: "io",

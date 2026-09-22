@@ -64,7 +64,9 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
   }
   const extension = normalizeExtension(input.extension)
   const file = path.join(os.tmpdir(), `${Date.now()}.${extension}`)
-  await writeFile(file, input.value)
+  // Restrict the tmp file to the operator so other local users cannot
+  // read the draft (the file may be a sensitive `policy.json`).
+  await writeFile(file, input.value, { mode: 0o600 })
   input.renderer.suspend()
   input.renderer.currentRenderBuffer.clear()
   try {

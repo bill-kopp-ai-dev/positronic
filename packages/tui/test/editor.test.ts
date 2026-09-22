@@ -152,3 +152,32 @@ test("readFile is invoked even when the file was deleted by the editor", async (
   await expect(readFile(file, "utf8")).rejects.toThrow()
   await rm(dir, { recursive: true, force: true }).catch(() => {})
 })
+
+test("the tmp file is created with 0o600 (operator-only) permissions", async () => {
+  // Sensitive content (e.g. policy.json secrets) must not leak to other
+  // local users via a world-readable tmp file. We verify by passing a
+  // custom editor that simply captures the tmp path it was given.
+  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
+  const captured = path.join(dir, "captured.txt")
+  const script = path.join(dir, "capture-editor.sh")
+  await writeFile(
+    script,
+    `#!/bin/sh
+set -e
+echo "$1" > "${captured}"
+stat -c '%a' "$1" > "${captured}.mode"
+exit 0
+`,
+    { mode: 0o755 },
+  )
+  delete process.env.VISUAL
+  process.env.EDITOR = script
+  try {
+    const result = await openEditor({ value: "secret policy content", renderer: fakeRenderer() })
+    expect(result._tag).toBe("ok")
+    const mode = (await readFile(`${captured}.mode`, "utf8")).trim()
+    expect(mode).toBe("600")
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+})

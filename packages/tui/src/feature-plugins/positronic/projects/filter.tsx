@@ -1,6 +1,5 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { Show } from "solid-js"
 import { ProjectsBrowse } from "./browse"
 import type { ProjectListItem } from "./types"
 
@@ -21,7 +20,9 @@ export type ProjectsFilterProps = {
  * `<ProjectsFilter>` renders an autofocused `<input>` plus the
  * `<ProjectsBrowse>` view filtered by the input value. The component is
  * purely presentational: the parent owns `filterText` and `selectedIndex`
- * so that toggling between `browse` and `filter` preserves state.
+ * so that toggling between `browse` and `filter` preserves state. The
+ * empty / no-match copy is delegated to `<ProjectsBrowse>` so the two
+ * surfaces never disagree.
  */
 export function ProjectsFilter(props: ProjectsFilterProps) {
   return (
@@ -39,26 +40,17 @@ export function ProjectsFilter(props: ProjectsFilterProps) {
           cursorColor={props.api.theme.current.primary}
         />
       </box>
-      <Show
-        when={props.items.length > 0}
-        fallback={
-          <box flexGrow={1} alignItems="center" justifyContent="center">
-            <text fg={props.api.theme.current.textMuted}>no matches</text>
-          </box>
-        }
-      >
-        <ProjectsBrowse
-          api={props.api}
-          items={props.items}
-          selectedIndex={props.selectedIndex}
-          filterText={props.filterText}
-          emptyMessage="No projects registered."
-          onActivate={props.onActivate}
-          onClose={props.onClose}
-          onCreateHint={props.onCreateHint}
-          onHelpHint={props.onHelpHint}
-        />
-      </Show>
+      <ProjectsBrowse
+        api={props.api}
+        items={props.items}
+        selectedIndex={props.selectedIndex}
+        filterText={props.filterText}
+        emptyMessage="No projects registered."
+        onActivate={props.onActivate}
+        onClose={props.onClose}
+        onCreateHint={props.onCreateHint}
+        onHelpHint={props.onHelpHint}
+      />
     </box>
   )
 }

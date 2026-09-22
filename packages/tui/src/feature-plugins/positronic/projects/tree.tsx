@@ -70,34 +70,38 @@ export function ProjectTree(props: ProjectTreeProps) {
           <Loading api={props.api} label="tree" />
         </Match>
       </Switch>
-      <Show when={rows().length === 0 && !isBusy()}>
-        <box flexGrow={1} alignItems="center" justifyContent="center">
-          <text fg={props.api.theme.current.textMuted}>Empty tree.</text>
-        </box>
-      </Show>
       <Show when={!isBusy()}>
-        <For each={rows()}>
-          {(row) => (
-            <box
-              data-testid="project-tree-row"
-              data-selected={row.path === props.selectedPath ? "true" : undefined}
-              backgroundColor={
-                row.path === props.selectedPath ? props.api.theme.current.backgroundElement : undefined
-              }
-              onMouseUp={() => props.onSelect(row.path)}
-            >
-              <text
-                fg={row.path === props.selectedPath ? props.api.theme.current.primary : props.api.theme.current.text}
-              >
-                {indent(row.depth)}
-                {row.node.type === "dir" ? (props.expanded.get(row.path) ? "- " : "+ ") : "  "}
-                {displayName(row.path)}
-                {isChanged(row.path, props.previous, row.node) ? " *" : ""}
-                {row.node.sensitive ? " (sense)" : ""}
-              </text>
+        <Show
+          when={rows().length > 0}
+          fallback={
+            <box flexGrow={1} alignItems="center" justifyContent="center">
+              <text fg={props.api.theme.current.textMuted}>Empty tree.</text>
             </box>
-          )}
-        </For>
+          }
+        >
+          <For each={rows()}>
+            {(row) => (
+              <box
+                data-testid="project-tree-row"
+                data-selected={row.path === props.selectedPath ? "true" : undefined}
+                backgroundColor={
+                  row.path === props.selectedPath ? props.api.theme.current.backgroundElement : undefined
+                }
+                onMouseUp={() => props.onSelect(row.path)}
+              >
+                <text
+                  fg={row.path === props.selectedPath ? props.api.theme.current.primary : props.api.theme.current.text}
+                >
+                  {indent(row.depth)}
+                  {row.node.type === "dir" ? (props.expanded.get(row.path) ? "- " : "+ ") : "  "}
+                  {displayName(row.path)}
+                  {isChanged(row.path, props.previous, row.node) ? " *" : ""}
+                  {row.node.sensitive ? " (sense)" : ""}
+                </text>
+              </box>
+            )}
+          </For>
+        </Show>
         <Show when={props.truncated}>
           <text fg={props.api.theme.current.textMuted}>
             (truncated at depth {props.depth} — press R to refresh)

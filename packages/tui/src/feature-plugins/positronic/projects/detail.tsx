@@ -29,7 +29,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
   }
   return (
     <box data-testid="project-detail" flexGrow={1} minHeight={0} flexDirection="column">
-      <text attributes={undefined}>{props.summary.displayName}</text>
+      <text>{props.summary.displayName}</text>
       <text fg={props.api.theme.current.textMuted}>{props.summary.projectRoot}</text>
       <text>trust: {props.summary.trust}</text>
       <Show when={props.summary.description}>
