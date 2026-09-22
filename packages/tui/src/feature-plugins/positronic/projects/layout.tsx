@@ -1,10 +1,11 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
+import { batch, createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
 import { navigateToReturnRoute, Frame } from "./frame"
 import { useProjectsBindings } from "./bindings"
 import { ProjectsBrowse } from "./browse"
 import { ProjectsFilter } from "./filter"
+import { ConfirmClose } from "./confirm"
 import type { Mode, ProjectListItem, ProjectsResponse } from "./types"
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
@@ -13,43 +14,104 @@ async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   return (await response.json()) as T
 }
 
+async function requestNoContent(api: TuiPluginApi, path: string, init: RequestInit): Promise<void> {
+  const response = await api.request(path, init)
+  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+}
+
 export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [mode, setMode] = createSignal<Mode>("browse")
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [filterText, setFilterText] = createSignal("")
   const [hint, setHint] = createSignal<string | undefined>()
+  const [pending, setPending] = createSignal(false)
+  const [actionError, setActionError] = createSignal<string | undefined>()
   const [data, { refetch }] = createResource(() => request<ProjectsResponse>(props.api, "/experimental/positronic/projects"))
   const selected = createMemo(() => data()?.items[selectedIndex()])
   const viewMode = createMemo<Mode>(() => {
+    if (pending()) return "loading"
     if (data.loading) return "loading"
     if (data.error) return "error"
     return mode()
   })
 
-  const activate = (item: ProjectListItem | undefined) => {
-    if (!item) return
-    // Story 2.1 / 3.1: enter → optimistic toggle → POST /open → navigate to tree mode.
-    // For v1 we navigate to `tree` directly when the project is already open
-    // and POST otherwise. The tree resource will be wired in Épico 5.
-    setSelected(item.summary?.name ?? item.projectRoot)
-    setMode("tree")
-    setHint(undefined)
+  function setSelected(name: string) {
+    const items = data()?.items ?? []
+    const index = items.findIndex((item) => item.summary?.name === name)
+    if (index >= 0) setSelectedIndex(index)
   }
 
-  const close = (item: ProjectListItem | undefined) => {
+  async function openProject(item: ProjectListItem | undefined) {
+    if (!item) return
+    const key = item.summary?.name ?? item.projectRoot
+    batch(() => {
+      setPending(true)
+      setActionError(undefined)
+      setHint(undefined)
+    })
+    if (!item.summary?.open) {
+      try {
+        await requestNoContent(
+          props.api,
+          `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
+          { method: "POST" },
+        )
+      } catch (error) {
+        batch(() => {
+          setPending(false)
+          setActionError(`unable to open: ${stringify(error)}`)
+        })
+        return
+      }
+      await refetch()
+    }
+    batch(() => {
+      setSelected(key)
+      setPending(false)
+      setMode("tree")
+    })
+  }
+
+  async function closeProject(item: ProjectListItem | undefined) {
+    if (!item?.summary) return
+    const key = item.summary.name
+    batch(() => {
+      setPending(true)
+      setActionError(undefined)
+    })
+    try {
+      await requestNoContent(
+        props.api,
+        `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
+        { method: "DELETE" },
+      )
+      await refetch()
+      batch(() => {
+        setPending(false)
+        setMode("browse")
+      })
+    } catch (error) {
+      batch(() => {
+        setPending(false)
+        setActionError(`unable to close: ${stringify(error)}`)
+      })
+    }
+  }
+
+  function startClose(item: ProjectListItem | undefined) {
     if (!item?.summary) return
     setSelected(item.summary.name)
     setMode("confirm-close")
-    setHint(undefined)
+    setActionError(undefined)
   }
 
-  const showCreateHint = () => {
+  function showCreateHint() {
     setHint(
       "To create a project, run /project-create from the agent prompt (or open it via the command palette).",
     )
   }
 
-  const showHelpHint = () => {
+  function showHelpHint() {
     setHint("Help overlay is not implemented in v1 — see projects-TUI-layout.md §9 for the full keymap.")
   }
 
@@ -60,12 +122,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       if (length === 0) return
       setSelectedIndex((index) => Math.min(length - 1, index + 1))
     },
-    open: () => activate(selected()),
+    open: () => void openProject(selected()),
     filter: () => {
       setMode("filter")
       setHint(undefined)
     },
-    close: () => close(selected()),
+    close: () => startClose(selected()),
     create: showCreateHint,
     refresh: () => {
       void refetch()
@@ -87,19 +149,15 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     edit: () => undefined,
     toggleHidden: () => undefined,
     toggleIgnored: () => undefined,
-    confirmClose: () => setMode("browse"),
-    cancelClose: () => setMode("browse"),
+    confirmClose: () => void closeProject(selected()),
+    cancelClose: () => {
+      setMode("browse")
+      setActionError(undefined)
+    },
     confirmEdit: () => setMode("browse"),
     cancelEdit: () => setMode("browse"),
     cancelEditor: () => setMode("browse"),
   })
-
-  function setSelected(name: string) {
-    // Keep selectedIndex aligned with the name so the right panel can resolve it.
-    const items = data()?.items ?? []
-    const index = items.findIndex((item) => item.summary?.name === name)
-    if (index >= 0) setSelectedIndex(index)
-  }
 
   return (
     <Frame api={props.api} title="Positronic Projects">
@@ -112,7 +170,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         <box data-testid="left-panel" width="45%" minHeight={0} flexDirection="column" paddingRight={1}>
           <Switch>
             <Match when={viewMode() === "loading"}>
-              <ProjectsMessage message="Loading projects..." />
+              <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
             </Match>
             <Match when={viewMode() === "error"}>
               <ProjectsMessage message={`Unable to load: ${String(data.error)}`} error />
@@ -124,8 +182,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 filterText={filterText()}
                 selectedIndex={Math.min(selectedIndex(), Math.max((data()?.items.length ?? 1) - 1, 0))}
                 onFilterChange={setFilterText}
-                onActivate={activate}
-                onClose={close}
+                onActivate={(item) => void openProject(item)}
+                onClose={startClose}
                 onCreateHint={showCreateHint}
                 onHelpHint={showHelpHint}
               />
@@ -135,8 +193,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 api={props.api}
                 items={data()?.items ?? []}
                 selectedIndex={selectedIndex()}
-                onActivate={activate}
-                onClose={close}
+                focusable={mode() !== "confirm-close"}
+                onActivate={(item) => void openProject(item)}
+                onClose={startClose}
                 onCreateHint={showCreateHint}
                 onHelpHint={showHelpHint}
               />
@@ -145,6 +204,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         </box>
         <box data-testid="right-panel" flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={1}>
           <Switch>
+            <Match when={mode() === "confirm-close"}>
+              <ConfirmClose
+                api={props.api}
+                item={selected()}
+                status={pending() ? "loading" : actionError() ? "error" : "idle"}
+                errorMessage={actionError()}
+              />
+            </Match>
             <Match when={viewMode() === "loading"}>
               <ProjectsMessage message="Loading project details..." />
             </Match>
@@ -162,6 +229,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                   <>
                     <text>{summary().displayName}</text>
                     <text fg={props.api.theme.current.textMuted}>{summary().projectRoot}</text>
+                    <Show when={actionError()}>
+                      {(message) => <text fg="red">{message()}</text>}
+                    </Show>
                   </>
                 )}
               </Show>
@@ -197,4 +267,9 @@ function footer(mode: Mode, hasHint: boolean): string {
   if (mode === "filter") return "esc clear | enter open | q exit filter"
   if (mode === "confirm-close") return "y confirm | n/esc cancel"
   return ""
+}
+
+function stringify(error: unknown): string {
+  if (error instanceof Error) return error.message
+  return String(error)
 }

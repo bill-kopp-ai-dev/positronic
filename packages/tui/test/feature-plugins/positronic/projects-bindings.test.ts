@@ -51,3 +51,18 @@ test("projects bindings use the dedicated command namespace", () => {
     expect(projectBindingCommand(binding.action)).toStartWith("positronic.projects.view.")
   }
 })
+
+test("Story 3.3: `n` in browse maps to create (handled by layout, no slash command)", () => {
+  const binding = projectsBindings("browse").find((b) => b.key === "n")
+  expect(binding?.action).toBe("create")
+  // Layout renders the contextual hint; it never calls api.keymap.run.
+})
+
+test("Story 3.2: confirm-close treats enter as cancel (default action is `n`)", () => {
+  const bindings = projectsBindings("confirm-close")
+  const y = bindings.find((b) => b.key === "y")
+  const cancel = bindings.find((b) => b.key === "n,escape,return")
+  expect(y?.action).toBe("confirmClose")
+  expect(cancel?.action).toBe("cancelClose")
+  // `return` is part of the cancel binding so an accidental Enter does NOT close.
+})

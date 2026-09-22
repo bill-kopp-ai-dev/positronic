@@ -9,6 +9,7 @@ export type ProjectsBrowseProps = {
   selectedIndex: number
   filterText?: string
   emptyMessage?: string
+  focusable?: boolean
   onActivate?: (item: ProjectListItem, index: number) => void
   onClose?: (item: ProjectListItem, index: number) => void
   onCreateHint?: () => void
