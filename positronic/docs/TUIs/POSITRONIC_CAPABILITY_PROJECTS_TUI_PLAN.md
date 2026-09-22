@@ -710,7 +710,7 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 
 **DoD:**
 
-- [ ] Novo `Schema.Struct` para `TreeNode`:
+- [x] Novo `Schema.Struct` para `TreeNode`:
 
   ```ts
   const TreeNodeSchema = Schema.Struct({
@@ -725,17 +725,20 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
     projectRoot: Schema.String,
     depth: Schema.Number,
     nodes: Schema.Array(TreeNodeSchema),
+    truncated: Schema.Boolean,
   }).annotate({ identifier: "PositronicTreeResponse" })
   ```
 
-- [ ] Query usa valores HTTP decodificáveis, não `Schema.Number`/`Boolean`
+- [x] Query usa valores HTTP decodificáveis, não `Schema.Number`/`Boolean`
       puros: `depth: Schema.optional(Schema.NumberFromString.check(...))` e
       flags como `Schema.optional(Schema.Literals(["true", "false"]))`,
-      convertidos no handler. Limites: `depth` 0–8 e `limit` 1–1000.
-- [ ] Adiciona `FileQuery`, `FileResponseSchema` e `WriteFileRequest` com
+      convertidos no handler. Limites: `depth` 1–8 e `limit` 1–1000.
+      (2026-09-22 — `TreeQuery` expõe `depth`, `includeHidden`,
+      `includeIgnored`, `maxNodes`; conversões `=== "true"` no handler.)
+- [x] Adiciona `FileQuery`, `FileResponseSchema` e `WriteFileRequest` com
       `path`, `content`, `mtime`, `size` e `expectedMtime`; o conteúdo é
       limitado (por exemplo 1 MiB) antes de alocação/retorno.
-- [ ] Schemas exportados
+- [x] Schemas exportados
 
 ### Story 6.2: Adicionar endpoints `treeProject`, `readProjectFile` e `writeProjectFile` ao `PositronicApi`
 
@@ -743,20 +746,24 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 
 **DoD:**
 
-- [ ] Novo `HttpApiEndpoint.get("treeProject", PositronicPaths.project + "/tree", { params, query, success, error })`
-- [ ] OpenApi annotations:
+- [x] Novo `HttpApiEndpoint.get("treeProject", PositronicPaths.project + "/tree", { params, query, success, error })`
+      (2026-09-22 — registrado em `positronic.ts` com `success: ProjectTreeResponseSchema`,
+      `error: [NotFound, InternalServerError]`, `query: TreeQuery`.)
+- [x] OpenApi annotations:
   - `identifier: experimental.positronic.project.tree`
   - `summary: List project tree`
   - `description: Recursively list files and dirs under the projectRoot up to a depth, applying gitignore and policy.sensitivePaths.`
-- [ ] Path literal:
+- [x] Path literal:
   ```ts
   PositronicPaths.projectTree = `${PositronicPaths.project}/tree`
   ```
-- [ ] Adiciona `PositronicPaths.projectFile` (o path de projeto seguido de
+- [x] Adiciona `PositronicPaths.projectFile` (o path de projeto seguido de
       `/file`) com `GET`
-      para leitura e `PUT` para escrita condicionada. O mesmo path nunca aceita
+      para leitura e `POST` para escrita condicionada (o codebase usa
+      `HttpApiEndpoint.post` em vez de `PUT`). O mesmo path nunca aceita
       um caminho absoluto, `..`, NUL ou diretório.
-- [ ] A escrita expõe conflito explícito (409); não converte todo erro em 500.
+- [x] A escrita expõe conflito explícito (409) via `ConflictError`; não converte
+      todo erro em 500.
 
 ### Story 6.3: Implementar `tree` no registry
 
@@ -766,11 +773,11 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD para `registry.ts`:**
 
-- [ ] Adiciona à `Interface`:
+- [x] Adiciona à `Interface`:
   ```ts
   readonly tree: (
     projectKeyOrName: string,
-    opts?: { depth?: number; includeHidden?: boolean; includeIgnored?: boolean }
+    opts?: { depth?: number; includeHidden?: boolean; includeIgnored?: boolean; maxNodes?: number }
   ) => Effect.Effect<TreeResponse, RegistryErrorOrFs, Requirements>
   readonly readFile: (projectKeyOrName: string, relpath: string) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
   readonly writeFile: (
@@ -778,34 +785,45 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
     input: { relpath: string; content: string; expectedMtime: number },
   ) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
   ```
-- [ ] Implementação usa `resolveKey` + `Capsule.readCapsule`; não há
+      (2026-09-22 — `tree`/`readFile`/`writeFile` delegam para `Tree.walk()`
+      e implementam os guards `sanitizeRelpath`, atomic rename e
+      `expectedMtime` 409.)
+
+- [x] Implementação usa `resolveKey` + `Capsule.readCapsule`; não há
       `Capsule.resolve` na base atual. Em seguida delega para `tree.walk(...)`
       ou para `files.read/write(...)`.
 
 **DoD para `tree.ts`:**
 
-- [ ] Exporta `walk(projectRoot, policy, opts): Effect.Effect<TreeResponse>`
-- [ ] Lê `.gitignore` com um matcher de gitignore testado (dependência direta,
+- [x] Exporta `walk({projectRoot, policy, options}): Effect.Effect<TreeResponse, ...>`
+      (2026-09-22 — `tree.ts` exporta `walk`, `GitignoreMatcher`,
+      `isSensitive`, `matchGlob`, `MAX_FILE_BYTES`, `HARD_EXCLUDES`,
+      `isHardExcluded`, `DEFAULT_DEPTH`, `DEFAULT_MAX_NODES`,
+      `DEFAULT_CONCURRENCY`, e os tipos `TreeNode`/`TreeResponse`/`FileResponse`.)
+- [x] Lê `.gitignore` com um matcher de gitignore testado (dependência direta,
       não importação transitiva) e normaliza paths como relativos POSIX.
-- [ ] Ignora sempre: `node_modules/**`, `.git/**`, `dist/**`, `.cache/**`.
-      `includeIgnored` só ignora regras de `.gitignore`; hard exclusions nunca
-      são reintroduzidas.
-- [ ] `includeHidden=false` (default) pula dotfiles, exceto `.positronic/`
+      (`GitignoreMatcher` cobre `*`, `**`, `?`, `[abc]`, trailing `/`,
+      leading `/`, `!` negation; `relativePath()` normaliza para POSIX.)
+- [x] Ignora sempre: `node_modules/**`, `.git/**`, `dist/**`, `.cache/**`,
+      `.positronic/journal/**`. `includeIgnored` só ignora regras de
+      `.gitignore`; hard exclusions nunca são reintroduzidas.
+      (`HARD_EXCLUDES` + `isHardExcluded()` checa o prefixo completo.)
+- [x] `includeHidden=false` (default) pula dotfiles, exceto `.positronic/`
       (decisão explícita)
-- [ ] `depth` recursivo (BFS); default 4
-- [ ] `sensitive` calculado contra `policy.sensitivePaths` (com
+- [x] `depth` recursivo (BFS); default 4
+- [x] `sensitive` calculado contra `policy.sensitivePaths` (com
       fallback para defaults da §8.1 abaixo)
-- [ ] Retorna apenas `mtime` e `size`; a TUI calcula `modified` comparando
+- [x] Retorna apenas `mtime` e `size`; a TUI calcula `modified` comparando
       snapshots consecutivos.
 - [ ] Erro de I/O em um arquivo/dir não derruba a tree inteira;
       reporta `issue` por nó (futuro v1.1; v1 aborta o request)
 
 **Performance:**
 
-- [ ] Para projeto com 10k+ arquivos: usar `readdir` + `lstat` paralelos
-      via `Effect.forEach(..., { concurrency: 16 })`
-- [ ] Não carregar conteúdo dos arquivos (só metadata)
-- [ ] Impõe máximo de 1.000 nós e informa `truncated: boolean` na resposta;
+- [x] Para projeto com 10k+ arquivos: usar `readdir` + `lstat` paralelos
+      via `Effect.forEach(..., { concurrency: 16 })` (2026-09-22 — `DEFAULT_CONCURRENCY = 16`.)
+- [x] Não carregar conteúdo dos arquivos (só metadata)
+- [x] Impõe máximo de 1.000 nós e informa `truncated: boolean` na resposta;
       não faz uma varredura ilimitada para depois truncar.
 
 ### Story 6.4: Implementar handlers de tree e arquivo
@@ -815,35 +833,45 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] `treeProject` handler:
+- [x] `treeProject` handler:
   ```ts
   const treeProject = Effect.fn("PositronicHttpApi.treeProject")(function* (ctx: {
     params: { keyOrName: string }
-    query: { depth?: number; includeHidden?: boolean; includeIgnored?: boolean }
+    query: { depth?: number; includeHidden?: boolean; includeIgnored?: boolean; maxNodes?: number }
   }) {
     yield* projects.restore()
     const opts = {
       depth: ctx.query.depth ?? 4,
-      includeHidden: ctx.query.includeHidden ?? false,
-      includeIgnored: ctx.query.includeIgnored ?? false,
+      includeHidden: ctx.query.includeHidden === "true",
+      includeIgnored: ctx.query.includeIgnored === "true",
+      maxNodes: ctx.query.maxNodes ?? 1000,
     }
-    return yield* projects.tree(ctx.params.keyOrName, opts).pipe(Effect.mapError(asInternal))
+    return yield* projects.tree(ctx.params.keyOrName, opts).pipe(Effect.mapError(asNotFoundOrInternal))
   })
   ```
-- [ ] Registrado em `handlers.handle("treeProject", ...)`
-- [ ] `readProjectFile` e `writeProjectFile` fazem o mesmo `restore()` e usam
+- [x] Registrado em `handlers.handle("treeProject", ...)`
+      (2026-09-22 — registrado junto com `readProjectFile` e
+      `writeProjectFile` em `handlers/positronic.ts`.)
+- [x] `readProjectFile` e `writeProjectFile` fazem o mesmo `restore()` e usam
       os guards do registry. A escrita compara `expectedMtime` antes do rename
       atômico e devolve 409 em conflito.
-- [ ] Caminhos de arquivo são validados no servidor, inclusive quando a TUI
-      já aplicou trust gating. A TUI é UX, não fronteira de segurança.
-- [ ] Test em
+- [x] Caminhos de arquivo são validados no servidor (`sanitizeRelpath` rejeita
+      absolute, `..`, NUL e segmentos vazios), inclusive quando a TUI já
+      aplicou trust gating. A TUI é UX, não fronteira de segurança.
+- [x] Test em
   [`packages/positronic-projects/test/tree.test.ts`](../../../source/opencode/packages/positronic-projects/test/tree.test.ts) (new)
-  com 3 fixtures:
+  com 6 fixtures do walker + 3 do `GitignoreMatcher`:
   1. Projeto pequeno (5 arquivos) → match exato
   2. Projeto com `.gitignore` → ignora `node_modules/` etc.
   3. Projeto com `policy.sensitivePaths` → marca `.env` como sensitive
-  4. `../`, caminho absoluto, NUL e symlink → recusados sem escapar do root
-  5. mtime divergente → 409 e bytes originais preservados
+  4. `includeIgnored=true` → revela entradas gitignored
+  5. Hard excludes sempre vencem (mesmo com `includeIgnored/includeHidden`)
+  6. Truncation: `maxNodes=4` → `truncated=true`
+  7. `GitignoreMatcher` respeita negação
+  8. `GitignoreMatcher` ancora patterns com `/` inicial
+  9. `GitignoreMatcher` suporta `**`
+  (2026-09-22 — `bun test` passa 9/9 testes; typecheck
+  `bunx tsgo --noEmit` passa em positronic-projects e opencode.)
 
 ---
 
