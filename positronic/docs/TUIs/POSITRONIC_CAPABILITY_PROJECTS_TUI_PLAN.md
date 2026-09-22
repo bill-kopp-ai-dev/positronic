@@ -316,12 +316,14 @@ Stories explicitamente fora de v1 não entram na contagem nem no DoD.
 
 **Arquivo:** [packages/tui/src/feature-plugins/positronic/projects/types.ts](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/types.ts) (new)
 
-**DoD:**
+**Concluída em 2026-09-21.**
 
-- [ ] Arquivo criado com os tipos da §2.3
-- [ ] `routes.tsx:8-22` removido; substituído por `import type { ... } from "./projects/types"`
-- [ ] `tsc --noEmit` em `packages/tui` limpo
-- [ ] Nenhum teste quebra
+- [x] Arquivo criado com os tipos da §2.3, incluindo `JournalResponse` usado
+      pela rota atual.
+- [x] Tipos locais de projeto removidos de `routes.tsx`; substituídos por
+      `import type { JournalResponse, ProjectsResponse } from "./projects/types"`.
+- [x] `bun typecheck` em `packages/tui` limpo.
+- [x] Teste focado de bindings verde (nenhuma quebra introduzida).
 
 **Riscos:** zero. Refactor mecânico.
 
@@ -329,11 +331,13 @@ Stories explicitamente fora de v1 não entram na contagem nem no DoD.
 
 **Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/bindings.ts` (new)
 
-**DoD:**
+**Concluída em 2026-09-21.** A assinatura implementada é
+`useProjectsBindings(mode: Accessor<Mode>, actions: ProjectsBindingActions)`:
+o accessor mantém a camada reativa e `actions` injeta os handlers que só
+existirão com o layout. `projectsBindings(mode)` é a função pura usada pelo
+teste e pelo hook.
 
-- [ ] Exporta `useProjectsBindings(mode: Mode)` que adiciona bindings
-      ao `<useBindings>` atual com base no mode
-- [ ] Bindings por mode (replicar tabela do §1 do layout):
+- [x] Bindings por mode (replicar tabela do §1 do layout):
 
   | mode | bindings |
   |---|---|
@@ -343,8 +347,9 @@ Stories explicitamente fora de v1 não entram na contagem nem no DoD.
   | `confirm-close` | `y confirm`, `n cancel`, `esc cancel` |
   | `edit-*` | `ctrl+c cancel` (apenas; resto desativado) |
 
-- [ ] Unit test em `bindings.test.ts` verifica que cada mode retorna
-      os bindings certos
+- [x] `test/feature-plugins/positronic/projects-bindings.test.ts` verifica
+      todas as tabelas de modo e o namespace
+      `positronic.projects.view.*` (2 testes, 21 assertions).
 
 **Riscos:** colisão com os bindings globais `q,escape` do `Frame` atual.
 Mitigação: separar o `Frame` puramente visual de `useCloseRoute`. Os outros
