@@ -21,6 +21,13 @@ export type ProjectTabsProps = {
   journalError?: string
   journalPending?: boolean
   onJournalRetry?: () => void
+  /** Real capsule content fetched through the project-file endpoint. */
+  instructions?: string
+  instructionsLoading?: boolean
+  instructionsError?: string
+  policyContent?: string
+  policyLoading?: boolean
+  policyError?: string
 }
 
 /**
@@ -44,6 +51,7 @@ export function ProjectTabs(props: ProjectTabsProps) {
             <text
               data-testid={`project-tab-${tab}`}
               fg={tab === props.active ? props.api.theme.current.primary : props.api.theme.current.textMuted}
+              onMouseUp={() => props.onSelect(tab)}
             >
               {tab === props.active ? `[ ${tab} ]` : `  ${tab}  `}
             </text>
@@ -54,10 +62,22 @@ export function ProjectTabs(props: ProjectTabsProps) {
       <box data-testid="project-tabs-content" flexGrow={1} minHeight={0} flexDirection="column" paddingTop={1}>
         <Switch>
           <Match when={props.active === "PROJECT.md"}>
-            <ProjectMarkdown summary={props.summary} />
+            <ProjectMarkdown
+              api={props.api}
+              summary={props.summary}
+              content={props.instructions}
+              pending={props.instructionsLoading}
+              error={props.instructionsError}
+            />
           </Match>
           <Match when={props.active === "policy.json"}>
-            <PolicyJson summary={props.summary} />
+            <PolicyJson
+              api={props.api}
+              summary={props.summary}
+              content={props.policyContent}
+              pending={props.policyLoading}
+              error={props.policyError}
+            />
           </Match>
           <Match when={props.active === "journal"}>
             <JournalTab
@@ -77,11 +97,20 @@ export function ProjectTabs(props: ProjectTabsProps) {
   )
 }
 
-function ProjectMarkdown(props: { summary: ProjectSummary }) {
-  // The server does not yet expose the PROJECT.md body. We render the
-  // project description (always available from the list endpoint) as a
-  // markdown block; the edit flow (Épico 8) will swap this for the
-  // real file content via the new tree endpoint.
+function ProjectMarkdown(props: {
+  api: TuiPluginApi
+  summary: ProjectSummary
+  content?: string
+  pending?: boolean
+  error?: string
+}) {
+  if (props.error !== undefined) return <ErrorView api={props.api} error={props.error} label="PROJECT.md" />
+  if (props.pending) return <Loading api={props.api} label="PROJECT.md" />
+  if (props.content !== undefined) {
+    return <markdown syntaxStyle={NEUTRAL_SYNTAX} conceal={false} content={props.content} />
+  }
+  // The optional fallback keeps the presentation component usable in
+  // isolation; the navigator always supplies the endpoint-backed content.
   return (
     <Show
       when={props.summary.description}
@@ -98,7 +127,16 @@ function ProjectMarkdown(props: { summary: ProjectSummary }) {
   )
 }
 
-function PolicyJson(props: { summary: ProjectSummary }) {
+function PolicyJson(props: {
+  api: TuiPluginApi
+  summary: ProjectSummary
+  content?: string
+  pending?: boolean
+  error?: string
+}) {
+  if (props.error !== undefined) return <ErrorView api={props.api} error={props.error} label="policy.json" />
+  if (props.pending) return <Loading api={props.api} label="policy.json" />
+  if (props.content !== undefined) return <code syntaxStyle={NEUTRAL_SYNTAX} content={props.content} filetype="json" />
   const payload = JSON.stringify(
     {
       schemaVersion: 1,

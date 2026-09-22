@@ -192,6 +192,73 @@ describe("registry", () => {
     expect(exit._tag).toBe("Failure")
   })
 
+  test("file endpoints only read and atomically replace existing regular files", async () => {
+    const { paths, projectsRoot, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      const projectRoot = join(projectsRoot, "alpha")
+      await writeFile(join(projectRoot, "notes.txt"), "before")
+
+      const original = await run(registry.readFile("alpha", "notes.txt"))
+      const written = await run(
+        registry.writeFile("alpha", {
+          relpath: "notes.txt",
+          content: "after",
+          expectedMtime: original.mtime,
+        }),
+      )
+      expect(written.content).toBe("after")
+      expect(await readFile(join(projectRoot, "notes.txt"), "utf8")).toBe("after")
+
+      const missing = await run(
+        registry.writeFile("alpha", { relpath: "new.txt", content: "no", expectedMtime: 0 }).pipe(Effect.exit),
+      )
+      expect(missing._tag).toBe("Failure")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("file endpoints reject symlinks in every path component", async () => {
+    const { paths, projectsRoot, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      const outside = join(root, "outside")
+      await mkdir(outside)
+      await writeFile(join(outside, "secret.txt"), "do not expose")
+      await symlink(outside, join(projectsRoot, "alpha", "linked"))
+
+      const result = await run(registry.readFile("alpha", "linked/secret.txt").pipe(Effect.exit))
+      expect(result._tag).toBe("Failure")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("policy.json writes validate capsule policy before replacing the file", async () => {
+    const { paths, projectsRoot, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      const before = await run(registry.readFile("alpha", ".positronic/policy.json"))
+      const invalid = await run(
+        registry
+          .writeFile("alpha", {
+            relpath: ".positronic/policy.json",
+            content: '{"trust":"minimal","sensitivePaths":["../secret"]}',
+            expectedMtime: before.mtime,
+          })
+          .pipe(Effect.exit),
+      )
+      expect(invalid._tag).toBe("Failure")
+      expect(await readFile(join(projectsRoot, "alpha", ".positronic", "policy.json"), "utf8")).toBe(before.content)
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("open() persists the active project and restore() reloads it", async () => {
     const { paths, home } = await setup()
     try {

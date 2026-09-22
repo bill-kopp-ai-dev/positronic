@@ -3,13 +3,13 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { batch, createEffect, createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
 import { navigateToReturnRoute, Frame } from "./frame"
 import { useProjectsBindings } from "./bindings"
-import { ProjectsBrowse } from "./browse"
+import { filterProjects, ProjectsBrowse } from "./browse"
 import { ProjectsFilter } from "./filter"
 import { ConfirmClose, ConfirmEdit } from "./confirm"
 import { ProjectDetail } from "./detail"
 import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
-import { ProjectTree } from "./tree"
+import { buildRows, ProjectTree } from "./tree"
 import { EditArbitrary, EditStructured, spawnEditorOnTmp, type EditStatus } from "./edit"
 import { actionFor, describeAction } from "./trust"
 import type {
@@ -90,23 +90,25 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [confirmEditSensitive, setConfirmEditSensitive] = createSignal(false)
   const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | undefined>()
   const [data, { refetch }] = createResource(() => request<ProjectsResponse>(props.api, "/experimental/positronic/projects"))
-  // Optimistic UI: keys the user has just opened/closed, but the server
-  // hasn't confirmed yet. The browse list renders `*` for these keys
-  // before the refetch lands so the operator gets immediate feedback.
-  const [optimisticOpens, setOptimisticOpens] = createSignal<Set<string>>(new Set())
+  // Optimistic UI keeps the desired open state (not merely a set of opened
+  // keys), so closing the sole open project can immediately remove `*` too.
+  const [optimisticOpenStates, setOptimisticOpenStates] = createSignal<Map<string, boolean>>(new Map())
   const itemsWithOptimistic = createMemo<ProjectListItem[]>(() => {
     const items = data()?.items ?? []
-    const optimistic = optimisticOpens()
+    const optimistic = optimisticOpenStates()
     if (optimistic.size === 0) return items
     return items.map((item) => {
       const key = item.summary?.name ?? item.projectRoot
-      const isOpen = optimistic.has(key)
       if (!item.summary) return item
+      const isOpen = optimistic.get(key)
+      if (isOpen === undefined) return item
       if (item.summary.open === isOpen) return item
       return { ...item, summary: { ...item.summary, open: isOpen } }
     })
   })
-  const selected = createMemo(() => itemsWithOptimistic().at(selectedIndex()))
+  const filteredItems = createMemo(() => filterProjects(itemsWithOptimistic(), filterText()))
+  const navigableItems = createMemo(() => (mode() === "filter" ? filteredItems() : itemsWithOptimistic()))
+  const selected = createMemo(() => navigableItems().at(selectedIndex()))
   const selectedSummary = createMemo(() => selected()?.summary)
   const selectedKey = createMemo(() => selectedSummary()?.projectKey)
   const [journal, { refetch: refetchJournal }] = createResource(
@@ -122,6 +124,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         throw error instanceof Error ? error.message : String(error)
       }
     },
+  )
+  const [instructionsFile, { refetch: refetchInstructions }] = createResource(
+    () => selectedKey(),
+    (key) => (key ? readProjectFile(props.api, key, ".positronic/PROJECT.md") : undefined),
+  )
+  const [policyFile, { refetch: refetchPolicy }] = createResource(
+    () => selectedKey(),
+    (key) => (key ? readProjectFile(props.api, key, ".positronic/policy.json") : undefined),
   )
   const [showHidden, setShowHidden] = createSignal(false)
   const [showIgnored, setShowIgnored] = createSignal(false)
@@ -149,20 +159,17 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       }
     },
   )
-  // Snapshot the previous tree before each successful fetch so the
-  // component can mark rows whose size/mtime changed. This is a
-  // `createEffect` rather than a `createMemo` because the snapshot is
-  // a side effect: we write the previous snapshot to a signal but the
-  // memo itself has no consumer. A `createMemo` with side effects is
-  // semantically suspect and can confuse the reactive graph.
-  createEffect(() => {
+  // Keep the preceding successful snapshot: comparing the current tree with
+  // itself would prevent modified markers from ever rendering after refresh.
+  createEffect((previous: Map<string, { size: number; mtime: number }> | undefined) => {
     const value = tree()
-    if (!value) return
+    if (!value) return previous
     const map = new Map<string, { size: number; mtime: number }>()
     for (const node of value.nodes) {
       map.set(node.path, { size: node.size, mtime: node.mtime })
     }
-    setPreviousTree(map)
+    setPreviousTree(previous)
+    return map
   })
   const viewMode = createMemo<Mode>(() => {
     if (pending()) return "loading"
@@ -191,9 +198,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       // so the operator sees the `*` immediately. The refetch below
       // reconciles; the optimistic entry is cleared as soon as the new
       // data arrives (see `clearOptimisticOnRefetch` below).
-      const optimistic = new Set(optimisticOpens())
-      optimistic.add(key)
-      setOptimisticOpens(optimistic)
+      const optimistic = new Map(optimisticOpenStates())
+      optimistic.set(key, true)
+      setOptimisticOpenStates(optimistic)
       try {
         await requestNoContent(
           props.api,
@@ -201,22 +208,29 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
           { method: "POST" },
         )
       } catch (error) {
-        const filtered = new Set<string>()
-        for (const entry of optimisticOpens()) {
-          if (entry !== key) filtered.add(entry)
-        }
-        setOptimisticOpens(filtered)
+        const restored = new Map(optimisticOpenStates())
+        restored.delete(key)
+        setOptimisticOpenStates(restored)
         batch(() => {
           setPending(false)
           setActionError(`unable to open: ${stringify(error)}`)
         })
         return
       }
-      await refetch()
+      try {
+        await refetch()
+      } catch (error) {
+        setOptimisticOpenStates(new Map())
+        batch(() => {
+          setPending(false)
+          setActionError(`unable to refresh projects: ${stringify(error)}`)
+        })
+        return
+      }
       // The server confirmed the open state. Subsequent renders
       // consult `data().items`; drop the optimistic entry so we
       // don't mask future divergence.
-      setOptimisticOpens(new Set<string>())
+      setOptimisticOpenStates(new Map())
     }
     batch(() => {
       setSelected(key)
@@ -233,9 +247,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       setActionError(undefined)
     })
     // Optimistic UI: drop the `*` locally before the DELETE/refetch.
-    const optimistic = new Set(optimisticOpens())
-    optimistic.delete(key)
-    setOptimisticOpens(optimistic)
+    const optimistic = new Map(optimisticOpenStates())
+    optimistic.set(key, false)
+    setOptimisticOpenStates(optimistic)
     try {
       await requestNoContent(
         props.api,
@@ -243,7 +257,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         { method: "DELETE" },
       )
       await refetch()
-      setOptimisticOpens(new Set<string>())
+      setOptimisticOpenStates(new Map())
       batch(() => {
         setPending(false)
         setMode("browse")
@@ -251,9 +265,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       })
     } catch (error) {
       // Revert optimistic state on failure.
-      const restored = new Set(optimisticOpens())
-      restored.add(key)
-      setOptimisticOpens(restored)
+      const restored = new Map(optimisticOpenStates())
+      restored.delete(key)
+      setOptimisticOpenStates(restored)
       batch(() => {
         setPending(false)
         setActionError(`unable to close: ${stringify(error)}`)
@@ -318,6 +332,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     }
     if (result.value === original.content) {
       setEditStatus({ _tag: "ok" })
+      setMode("tabs")
       return
     }
     try {
@@ -327,7 +342,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         expectedMtime: original.mtime,
       })
       setEditStatus({ _tag: "ok" })
-      await Promise.all([refetch(), refetchTree()])
+      await Promise.all([refetch(), refetchTree(), refetchInstructions(), refetchPolicy()])
+      setMode("tabs")
     } catch (error) {
       if (isConflictError(error)) {
         setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
@@ -381,6 +397,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     if (result.value === original.content) {
       setEditStatus({ _tag: "ok" })
       void refetchTree()
+      setMode("tree")
       return
     }
     try {
@@ -391,6 +408,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       })
       setEditStatus({ _tag: "ok" })
       await refetchTree()
+      setMode("tree")
     } catch (error) {
       if (isConflictError(error)) {
         setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
@@ -461,7 +479,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     setEditRelpath(undefined)
     setEditTarget(undefined)
     setEditStatus({ _tag: "idle" })
-    setMode("tabs")
+    setMode("tree")
   }
 
   function backFromStructured() {
@@ -471,14 +489,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   }
 
   function navigateTree(direction: 1 | -1) {
-    const nodes = tree()?.nodes ?? []
-    if (nodes.length === 0) return
-    const index = nodes.findIndex((node) => node.path === selectedTreePath())
-    const target = direction === 1 ? Math.min(nodes.length - 1, index + 1) : Math.max(0, index - 1)
+    const rows = buildRows(tree()?.nodes ?? [], expanded(), treeDepth())
+    if (rows.length === 0) return
+    const index = rows.findIndex((row) => row.path === selectedTreePath())
+    const target = direction === 1 ? Math.min(rows.length - 1, index + 1) : Math.max(0, index - 1)
     // `target` is always in [0, nodes.length - 1]: when no item is
     // selected (`findIndex` returns -1) the clamp above still yields a
     // valid boundary, so the guard is unnecessary.
-    setSelectedTreePath(nodes[target].path)
+    setSelectedTreePath(rows[target].path)
   }
 
   useProjectsBindings(mode, {
@@ -494,12 +512,16 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         navigateTree(1)
         return
       }
-      const length = data()?.items.length ?? 0
+      const length = navigableItems().length
       if (length === 0) return
       setSelectedIndex((index) => Math.min(length - 1, index + 1))
     },
     open: () => {
       if (mode() === "browse") {
+        void openProject(selected())
+        return
+      }
+      if (mode() === "filter") {
         void openProject(selected())
         return
       }
@@ -661,8 +683,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 api={props.api}
                 items={itemsWithOptimistic()}
                 filterText={filterText()}
-                selectedIndex={Math.min(selectedIndex(), Math.max(itemsWithOptimistic().length - 1, 0))}
-                onFilterChange={setFilterText}
+                selectedIndex={Math.min(selectedIndex(), Math.max(filteredItems().length - 1, 0))}
+                onFilterChange={(value) => {
+                  setFilterText(value)
+                  setSelectedIndex(0)
+                }}
                 onActivate={(item) => void openProject(item)}
                 onClose={startClose}
                 onCreateHint={showCreateHint}
@@ -732,6 +757,12 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 journalPending={journal.loading}
                 journalError={journal.error ? String(journal.error) : undefined}
                 onJournalRetry={() => void refetchJournal()}
+                instructions={instructionsFile()?.content}
+                instructionsLoading={instructionsFile.loading}
+                instructionsError={instructionsFile.error ? String(instructionsFile.error) : undefined}
+                policyContent={policyFile()?.content}
+                policyLoading={policyFile.loading}
+                policyError={policyFile.error ? String(policyFile.error) : undefined}
               />
             </Match>
             <Match when={viewMode() === "loading"}>

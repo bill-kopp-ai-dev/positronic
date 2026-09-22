@@ -1,5 +1,5 @@
 import { Effect, Layer, Schema, Context } from "effect"
-import { resolve, join, relative, sep } from "node:path"
+import { resolve, join, relative, sep, isAbsolute } from "node:path"
 import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
@@ -687,20 +687,8 @@ export class RegistryImpl implements Interface {
     const self = this
     return Effect.gen(function* () {
       const projectRoot = yield* self.resolveKey(projectKeyOrName)
-      const safeRel = sanitizeRelpath(relpath)
-      const absolute = join(projectRoot, safeRel)
-      const stat = yield* Effect.tryPromise({
-        try: async () => await lstat(absolute),
-        catch: (cause) =>
-          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
-      })
-      if (!stat.isFile()) {
-        return yield* new RegistryError({
-          reason: "not-found",
-          path: absolute,
-          message: "path is not a regular file",
-        })
-      }
+      const safeRel = yield* sanitizedRelpath(relpath)
+      const { absolute, stat } = yield* self.existingRegularFile(projectRoot, safeRel)
       if (stat.size > Tree.MAX_FILE_BYTES) {
         return yield* new RegistryError({
           reason: "io",
@@ -716,7 +704,7 @@ export class RegistryImpl implements Interface {
       return {
         path: safeRel,
         content,
-        size: stat.size,
+        size: Number(stat.size),
         mtime: Number(stat.mtimeMs),
       } satisfies FileResponse
     })
@@ -729,8 +717,8 @@ export class RegistryImpl implements Interface {
     const self = this
     return Effect.gen(function* () {
       const projectRoot = yield* self.resolveKey(projectKeyOrName)
-      const safeRel = sanitizeRelpath(input.relpath)
-      const absolute = join(projectRoot, safeRel)
+      const safeRel = yield* sanitizedRelpath(input.relpath)
+      const { absolute, stat: currentStat } = yield* self.existingRegularFile(projectRoot, safeRel)
       const bytes = Buffer.byteLength(input.content, "utf8")
       if (bytes > Tree.MAX_FILE_BYTES) {
         return yield* new RegistryError({
@@ -739,27 +727,86 @@ export class RegistryImpl implements Interface {
           message: `write exceeds ${Tree.MAX_FILE_BYTES} bytes`,
         })
       }
-      // Probe the existing file. `lstat` raises ENOENT for the "no such
-      // file" outcome (i.e. the operator is creating a brand-new file);
-      // any other failure surfaces here as a RegistryError. We use
-      // `orElseSucceed` because `catch`'s `null` return on ENOENT plus
-      // the RegistryError return on other failures would otherwise
-      // widen the success channel to `Stats | RegistryError`, and the
-      // caller cannot pattern-match on the success value alone.
-      const currentStat: Awaited<ReturnType<typeof lstat>> | null = yield* Effect.tryPromise({
-        try: async () => await lstat(absolute),
-        catch: () => null as Awaited<ReturnType<typeof lstat>> | null,
-      }).pipe(Effect.orElseSucceed(() => null as Awaited<ReturnType<typeof lstat>> | null))
-      if (currentStat && Number(currentStat.mtimeMs) !== input.expectedMtime) {
+      if (Number(currentStat.mtimeMs) !== input.expectedMtime) {
         return yield* new RegistryError({
           reason: "io",
           path: absolute,
           message: `mtime conflict: expected ${input.expectedMtime}, got ${Number(currentStat.mtimeMs)}`,
         })
       }
-      const tmp = `${absolute}.${Date.now()}.tmp`
+      // Structured capsule files have their own atomic writers and policy
+      // validation. Do not bypass them through the generic file endpoint.
+      if (safeRel === ".positronic/PROJECT.md") {
+        yield* Capsule.updateInstructions({ projectRoot, instructions: input.content }).pipe(
+          Effect.mapError((cause) => ioError(absolute, cause)),
+        )
+      } else if (safeRel === ".positronic/policy.json") {
+        const policy = yield* Effect.tryPromise({
+          try: async () => Schema.decodeUnknownSync(Schema.fromJsonString(Capsule.ProjectPolicy))(input.content),
+          catch: (cause) => new RegistryError({ reason: "io", path: absolute, message: `invalid policy: ${toMessage(cause)}` }),
+        })
+        const invalidPattern = policy.sensitivePaths && Capsule.validateSensitivePaths(policy.sensitivePaths)
+        if (invalidPattern) {
+          return yield* new RegistryError({ reason: "io", path: absolute, message: invalidPattern.message })
+        }
+        yield* Capsule.updatePolicy({ projectRoot, policy }).pipe(Effect.mapError((cause) => ioError(absolute, cause)))
+      } else {
+        yield* self.writeRegularFileAtomically(absolute, input.content)
+      }
+      const finalStat = yield* Effect.tryPromise({
+        try: async () => await lstat(absolute),
+        catch: (cause) => new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+      })
+      return {
+        path: safeRel,
+        content: input.content,
+        size: Number(finalStat.size),
+        mtime: Number(finalStat.mtimeMs),
+      } satisfies FileResponse
+    })
+  }
+
+  private existingRegularFile(
+    projectRoot: string,
+    safeRel: string,
+  ): Effect.Effect<{ absolute: string; stat: Awaited<ReturnType<typeof lstat>> }, RegistryError> {
+    const absolute = join(projectRoot, safeRel)
+    return Effect.tryPromise({
+      try: async () => {
+        // `lstat(absolute)` alone does not detect `dir` in `dir/file` being
+        // a symlink. Check every path component, then realpath the target as
+        // a final confinement guard against races and platform edge cases.
+        let current = projectRoot
+        for (const segment of safeRel.split("/")) {
+          current = join(current, segment)
+          const entry = await lstat(current)
+          if (entry.isSymbolicLink()) {
+            throw new RegistryError({ reason: "outside-root", path: current, message: "symlink paths are rejected" })
+          }
+        }
+        const stat = await lstat(absolute)
+        if (!stat.isFile()) {
+          throw new RegistryError({ reason: "not-found", path: absolute, message: "path is not a regular file" })
+        }
+        const [root, target] = await Promise.all([realpath(projectRoot), realpath(absolute)])
+        const rel = relative(root, target)
+        if (rel.startsWith("..") || isAbsolute(rel)) {
+          throw new RegistryError({ reason: "outside-root", path: absolute, message: "path is outside project root" })
+        }
+        return { absolute, stat }
+      },
+      catch: (cause) =>
+        cause instanceof RegistryError
+          ? cause
+          : new RegistryError({ reason: "not-found", path: absolute, message: toMessage(cause) }),
+    })
+  }
+
+  private writeRegularFileAtomically(absolute: string, content: string): Effect.Effect<void, RegistryError> {
+    const tmp = `${absolute}.${crypto.randomUUID()}.tmp`
+    return Effect.gen(function* () {
       yield* Effect.tryPromise({
-        try: async () => await fsWriteFile(tmp, input.content, "utf8"),
+        try: async () => await fsWriteFile(tmp, content, "utf8"),
         catch: (cause) =>
           new RegistryError({ reason: "io", path: tmp, message: toMessage(cause) }),
       }).pipe(
@@ -776,20 +823,26 @@ export class RegistryImpl implements Interface {
         try: async () => await rename(tmp, absolute),
         catch: (cause) =>
           new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
-      })
-      const finalStat = yield* Effect.tryPromise({
-        try: async () => await lstat(absolute),
-        catch: (cause) =>
-          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
-      })
-      return {
-        path: safeRel,
-        content: input.content,
-        size: bytes,
-        mtime: Number(finalStat.mtimeMs),
-      } satisfies FileResponse
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.tryPromise({
+            try: async () => await Bun.file(tmp).delete(),
+            catch: () => undefined,
+          }).pipe(Effect.orElseSucceed(() => undefined)),
+        ),
+      )
     })
   }
+}
+
+function sanitizedRelpath(relpath: string): Effect.Effect<string, RegistryError> {
+  return Effect.try({
+    try: () => sanitizeRelpath(relpath),
+    catch: (cause) =>
+      cause instanceof RegistryError
+        ? cause
+        : new RegistryError({ reason: "outside-root", path: String(relpath), message: toMessage(cause) }),
+  })
 }
 
 function sanitizeRelpath(relpath: string): string {

@@ -80,6 +80,33 @@ test("ProjectTabs renders the policy.json tab with a JSON code block", async () 
   }
 })
 
+test("ProjectTabs uses endpoint-backed capsule content instead of summary-derived placeholders", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectTabs
+          api={api}
+          summary={summary}
+          active="policy.json"
+          onSelect={() => {}}
+          policyContent={'{\n  "trust": "full",\n  "custom": true\n}'}
+        />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    expect(frame).toContain('"full"')
+    expect(frame).toContain('"custom"')
+    expect(frame).not.toContain('"minimal"')
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("ProjectTabs renders the journal tab reusing the journal payload", async () => {
   const app = await testRender(
     () => (

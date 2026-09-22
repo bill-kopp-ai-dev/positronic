@@ -32,7 +32,7 @@ const asConflictOrInternal = (
 ): HttpApiError.Conflict | HttpApiError.NotFound | HttpApiError.InternalServerError => {
   if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "ProjectRegistryError") {
     const reason = (cause as { reason?: string }).reason
-    if (reason === "outside-root") {
+    if (reason === "outside-root" || reason === "not-found") {
       return new HttpApiError.NotFound({})
     }
     const message = (cause as { message?: string }).message ?? ""
@@ -135,35 +135,17 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const writeProjectFile = Effect.fn("PositronicHttpApi.writeProjectFile")(function* (ctx: {
       params: { keyOrName: string }
-      query: { path: string }
       payload: { path: string; content: string; expectedMtime: number }
     }) {
       yield* projects.restore()
       return yield* projects
         .writeFile(ctx.params.keyOrName, {
-          relpath: ctx.query.path,
+          relpath: ctx.payload.path,
           content: ctx.payload.content,
           expectedMtime: ctx.payload.expectedMtime,
         })
-        .pipe(Effect.mapError(asConflict))
+        .pipe(Effect.mapError(asConflictOrInternal))
     })
-
-    const asConflict = (cause: unknown): HttpApiError.Conflict | HttpApiError.InternalServerError => {
-      if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "ProjectRegistryError") {
-        const reason = (cause as { reason?: string }).reason
-        if (reason === "outside-root") {
-          return new HttpApiError.Conflict({})
-        }
-        const message = (cause as { message?: string }).message ?? ""
-        if (message.includes("mtime conflict")) {
-          return new HttpApiError.Conflict({})
-        }
-        if (message.includes("exceeds")) {
-          return new HttpApiError.InternalServerError({})
-        }
-      }
-      return new HttpApiError.InternalServerError({})
-    }
 
     const globalContext = Effect.fn("PositronicHttpApi.globalContext")(function* () {
       const payload = yield* globalAgent.context().pipe(Effect.mapError(asInternal))

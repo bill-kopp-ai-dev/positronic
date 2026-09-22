@@ -63,10 +63,17 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     } satisfies OpenEditorResult
   }
   const extension = normalizeExtension(input.extension)
-  const file = path.join(os.tmpdir(), `${Date.now()}.${extension}`)
+  const file = path.join(os.tmpdir(), `${crypto.randomUUID()}.${extension}`)
   // Restrict the tmp file to the operator so other local users cannot
   // read the draft (the file may be a sensitive `policy.json`).
-  await writeFile(file, input.value, { mode: 0o600 })
+  try {
+    await writeFile(file, input.value, { mode: 0o600 })
+  } catch (cause) {
+    return {
+      _tag: "spawn-error",
+      cause: cause instanceof Error ? cause : new Error(String(cause)),
+    } satisfies OpenEditorResult
+  }
   input.renderer.suspend()
   input.renderer.currentRenderBuffer.clear()
   try {

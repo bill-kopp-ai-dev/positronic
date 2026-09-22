@@ -340,7 +340,6 @@ export const PositronicApi = HttpApi.make("positronic")
         ),
         HttpApiEndpoint.post("writeProjectFile", PositronicPaths.projectFile, {
           params: ProjectKeyOrNamePath,
-          query: FileQuery,
           payload: WriteFileRequestSchema,
           success: described(FileResponseSchema, "Positronic project file content after write"),
           error: [HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],

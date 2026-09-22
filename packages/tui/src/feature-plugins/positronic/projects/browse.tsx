@@ -22,6 +22,18 @@ export type ProjectsBrowseProps = {
   onHelpHint?: () => void
 }
 
+export function filterProjects(items: readonly ProjectListItem[], filterText: string | undefined): ProjectListItem[] {
+  if (!filterText) return [...items]
+  const needles = filterText.toLowerCase().split(/\s+/).filter(Boolean)
+  return items.filter((item) => {
+    const haystack = [item.summary?.name, item.summary?.displayName, item.summary?.projectRoot, item.projectRoot]
+      .filter((value): value is string => typeof value === "string")
+      .join("\n")
+      .toLowerCase()
+    return needles.every((needle) => haystack.includes(needle))
+  })
+}
+
 /**
  * `<ProjectsBrowse>` renders the virtual list of projects using a
  * `<scrollbox>`. Each item exposes the open marker (`*`), the trust
@@ -36,26 +48,7 @@ export type ProjectsBrowseProps = {
  * underlying signal so the cursor stays stable across re-renders.
  */
 export function ProjectsBrowse(props: ProjectsBrowseProps) {
-  const matches = (item: ProjectListItem): boolean => {
-    const text = props.filterText
-    if (!text) return true
-    const haystack = [
-      item.summary?.name,
-      item.summary?.displayName,
-      item.summary?.projectRoot,
-      item.projectRoot,
-    ]
-      .filter((value): value is string => typeof value === "string")
-      .join("\n")
-      .toLowerCase()
-    return text
-      .toLowerCase()
-      .split(/\s+/)
-      .filter(Boolean)
-      .every((needle) => haystack.includes(needle))
-  }
-
-  const visible = createMemo<ProjectListItem[]>(() => props.items.filter(matches))
+  const visible = createMemo<ProjectListItem[]>(() => filterProjects(props.items, props.filterText))
 
   return (
     <box data-testid="projects-browse" flexGrow={1} minHeight={0} flexDirection="column">

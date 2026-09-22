@@ -185,6 +185,11 @@ describe("GitignoreMatcher", () => {
     expect(matcher.match("build/keep.txt")).toBe(false)
   })
 
+  test("uses the last matching rule, including a later ignore after negation", () => {
+    const matcher = new Tree.GitignoreMatcher(["!keep.txt", "keep.txt"])
+    expect(matcher.match("keep.txt")).toBe(true)
+  })
+
   test("anchors patterns starting with /", () => {
     const matcher = new Tree.GitignoreMatcher(["/only-root.txt"])
     expect(matcher.match("only-root.txt")).toBe(true)

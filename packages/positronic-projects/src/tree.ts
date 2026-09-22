@@ -116,7 +116,13 @@ export function walk(input: {
     while (queue.length > 0) {
       const head = queue.shift()!
       if (head.remaining <= 0) continue
-      const entries = yield* fs.readDirectoryEntries(head.absolute)
+      // A vanished/unreadable child directory must not make the entire
+      // navigator unusable. The root itself is different: failing to read it
+      // means there is no tree to return, so preserve that error.
+      const entries = yield* fs.readDirectoryEntries(head.absolute).pipe(
+        Effect.catch((cause) => (head.rel === "." ? Effect.fail(cause) : Effect.succeed([]))),
+      )
+      entries.sort((left, right) => left.name.localeCompare(right.name))
       const annotated = yield* Effect.forEach(
         entries,
         (entry) =>
@@ -248,13 +254,10 @@ function readGitignoreLines(
 }
 
 function loadSensitivePatterns(policy: Capsule.ProjectPolicy): readonly string[] {
-  const declared = policy.sensitivePaths ?? Capsule.DEFAULT_SENSITIVE_PATHS
-  const fromRules = (policy.rules ?? []).map((rule) => rule.pattern)
-  // Order matters: explicit `sensitivePaths` first so an operator can
-  // tighten the defaults; rules last so a deny-style rule with
-  // `action: "deny"` doesn't accidentally re-flag something the
-  // operator removed from `sensitivePaths`.
-  return [...declared, ...fromRules]
+  // Authorization rules and the file-sensitivity presentation policy are
+  // separate concerns. In particular, a broad `allow` rule must not make a
+  // file appear sensitive merely because it happens to contain a glob.
+  return policy.sensitivePaths ?? Capsule.DEFAULT_SENSITIVE_PATHS
 }
 
 export function isSensitive(patterns: readonly string[], relPath: string): boolean {
@@ -288,8 +291,7 @@ export function matchGlob(pattern: string, value: string): boolean {
  *  - `#` comments and blank lines
  */
 export class GitignoreMatcher {
-  private readonly positive: Pattern[] = []
-  private readonly negative: Pattern[] = []
+  private readonly patterns: Pattern[] = []
 
   constructor(lines: readonly string[]) {
     for (const raw of lines) {
@@ -306,23 +308,18 @@ export class GitignoreMatcher {
       const anchored = text.startsWith("/")
       if (anchored) text = text.slice(1)
       const pattern: Pattern = { regex: compile(text, anchored), dirOnly, negate }
-      ;(negate ? this.negative : this.positive).push(pattern)
+      this.patterns.push(pattern)
     }
   }
 
   match(relPath: string, isDir = false): boolean {
     let ignored = false
-    for (const pattern of this.positive) {
-      // A trailing-slash pattern ("build/") still applies to entries
-      // that match the regex (e.g. "build/out.bin" via the unanchored
-      // `(^|/)build(/.*)?$`). The dirOnly flag is honored only to
-      // suppress matches against a same-named file at the root.
+    for (const pattern of this.patterns) {
       if (!patternMatches(pattern, relPath, isDir)) continue
-      ignored = true
-    }
-    for (const pattern of this.negative) {
-      if (!patternMatches(pattern, relPath, isDir)) continue
-      ignored = false
+      // Gitignore is ordered: the final matching rule wins. Keeping positive
+      // and negative rules in separate lists incorrectly lets an earlier
+      // negation override a later ignore rule.
+      ignored = !pattern.negate
     }
     return ignored
   }
