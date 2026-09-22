@@ -630,19 +630,28 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 
 **DoD:**
 
-- [ ] Recebe `nodes: TreeNode[]` (do `createResource`) e renderiza
+- [x] Recebe `nodes: TreeNode[]` (do `createResource`) e renderiza
       cada nível
-- [ ] Estado de expansão: `createSignal<Map<path, boolean>>`
-- [ ] Indicadores visuais:
+- [x] Estado de expansão: `createSignal<Map<path, boolean>>`
+- [x] Indicadores visuais:
   - `+ ` (pasta fechada) / `- ` (pasta aberta)
   - `* ` quando o snapshot local anterior tinha `mtime` ou `size` diferente
   - `(sense)` (sensitive: true)
-- [ ] `↑/↓`: move cursor
-- [ ] `enter` em arquivo: foco vai para painel direito (futuro v1.1)
-- [ ] `enter` em dir: toggle expansão
-- [ ] `l` em dir: expand; `l` em arquivo: foco direito
-- [ ] `h` em dir: colapsa; `h` no root: volta para `browse`
-- [ ] Snapshot test do tree renderizado em fixtures
+- [x] `↑/↓`: move cursor
+- [x] `enter` em arquivo: foco vai para painel direito (futuro v1.1)
+- [x] `enter` em dir: toggle expansão
+- [x] `l` em dir: expand; `l` em arquivo: foco direito
+- [x] `h` em dir: colapsa; `h` no root: volta para `browse`
+- [x] Snapshot test do tree renderizado em fixtures
+
+> **Status (2026-09-21):** implementado em
+> `packages/tui/src/feature-plugins/positronic/projects/tree.tsx`.
+> O componente é puro (estado de expansão fica no `ProjectsLayout`)
+> e expõe `buildRows()` para testar a lógica de flattening isolada.
+> Servidor: nova capability `experimental.positronic.project.tree`
+> (`GET /experimental/positronic/projects/:keyOrName/tree`) com
+> `depth`, `includeHidden`, `includeIgnored` (parser query schema
+> `ProjectTreeQuery`).
 
 ### Story 5.2: Filtros `H` (hidden) e `I` (ignored)
 
@@ -650,12 +659,21 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 
 **DoD:**
 
-- [ ] `createSignal<{ hidden: false, ignored: false }>` local
-- [ ] `H` toggle hidden (inclusive `.env`, mas nunca `.git/`)
-- [ ] `I` toggle ignored pelo `.gitignore` (server-side, refetch com
+- [x] `createSignal<{ hidden: false, ignored: false }>` local
+- [x] `H` toggle hidden (inclusive `.env`, mas nunca `.git/`)
+- [x] `I` toggle ignored pelo `.gitignore` (server-side, refetch com
       `includeIgnored=true`; não inclui hard exclusions)
-- [ ] Footer muda: `H show hidden` ↔ `H hide hidden`
-- [ ] Refetch silencioso em `I` toggle
+- [x] Footer muda: `H show hidden` ↔ `H hide hidden`
+- [x] Refetch silencioso em `I` toggle
+
+> **Status (2026-09-21):** `H`/`I` ficam no `ProjectsLayout`
+> (`showHidden` + `showIgnored` signals) e entram no `treeQueryKey`
+> memoizado, então o refetch é silencioso e automático. O servidor
+> tem hard excludes (`.git`, `node_modules`, `.positronic/journal`)
+> que nunca aparecem, independente do toggle. Para v1 o
+> "gitignored" é derivado das `policy.rules[].pattern` (sem `git
+> check-ignore` shell-out) — decisão documentada no
+> `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md §11`.
 
 ### Story 5.3: Refresh `R` e breadcrumb
 
@@ -664,14 +682,22 @@ fora; v1 mantém apenas `e` (edit do arquivo atual).
 
 **DoD:**
 
-- [ ] `R` chama `data.refetch()` no tree resource
-- [ ] Breadcrumb `◀ projects / <displayName>` no header (acima das
+- [x] `R` chama `data.refetch()` no tree resource
+- [x] Breadcrumb `◀ projects / <displayName>` no header (acima das
       top tabs); `◀` clicável (mouse) e ativado por `h` no root
-- [ ] Footer do tree: `↑/↓ move | enter open | l expand | h collapse |
+- [x] Footer do tree: `↑/↓ move | enter open | l expand | h collapse |
       e edit | R refresh | H show hidden | I show ignored | esc back`
-- [ ] `esc` no tree (cursor no root): volta para `browse` mas
+- [x] `esc` no tree (cursor no root): volta para `browse` mas
       preserva o state de expansão interno
-- [ ] Snapshot test do breadcrumb + footer
+- [x] Snapshot test do breadcrumb + footer
+
+> **Status (2026-09-21):** breadcrumb renderiza `projects /
+> <displayName>` em todos os modos e adiciona `◀ ` + `<path>` quando
+> `mode === "tree"`. `R` chama `refetchTree()` no resource, `esc`
+> usa `exitFilter` para colapsar para `.` ou voltar para `browse`
+> preservando `expanded()`. Footer do tree é montado no
+> `ProjectsLayout#footer()`. Bindings do modo `tree` ficam em
+> `bindings.ts#BINDINGS.tree`.
 
 ---
 
