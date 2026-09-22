@@ -1,12 +1,13 @@
 import { Effect, Layer, Schema, Context } from "effect"
 import { resolve, join, relative, sep } from "node:path"
-import { lstat, realpath } from "node:fs/promises"
+import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
 import * as Clone from "./clone"
 import * as Paths from "./paths"
 import * as State from "./state"
 import * as Git from "./git"
+import * as Tree from "./tree"
 
 export const ProjectSummary = Schema.Struct({
   name: Schema.String,
@@ -28,32 +29,10 @@ export const ProjectListItem = Schema.Struct({
 })
 export interface ProjectListItem extends Schema.Schema.Type<typeof ProjectListItem> {}
 
-export const TreeNode = Schema.Struct({
-  path: Schema.String,
-  type: Schema.Literals(["dir", "file"]),
-  size: Schema.Number,
-  mtime: Schema.Number,
-  sensitive: Schema.Boolean,
-})
-export interface TreeNode extends Schema.Schema.Type<typeof TreeNode> {}
-
-export const TreeResult = Schema.Struct({
-  projectRoot: Schema.String,
-  depth: Schema.Number,
-  nodes: Schema.Array(TreeNode),
-  truncated: Schema.Boolean,
-})
-export interface TreeResult extends Schema.Schema.Type<typeof TreeResult> {}
-
-export interface TreeOptions {
-  readonly depth?: number
-  readonly includeHidden?: boolean
-  readonly includeIgnored?: boolean
-}
-
-const DEFAULT_DEPTH = 2
-const MAX_DEPTH = 8
-const HARD_EXCLUDES = [".git", "node_modules", ".positronic/journal"]
+export const TreeNode = Tree.TreeNode
+export type TreeResult = Tree.TreeResponse
+export type TreeOptions = Tree.WalkOptions
+export type FileResponse = Tree.FileResponse
 
 export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", {
   reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]),
@@ -227,6 +206,27 @@ export interface Interface {
     projectKeyOrName: string,
     options?: TreeOptions,
   ) => Effect.Effect<TreeResult, RegistryErrorOrFs, Requirements>
+  /**
+   * Reads a single file from the project root. Returns 409 for missing
+   * files, refused paths (absolute, `..`, NUL), and 1 MiB-overflow.
+   *
+   * @capability experimental.positronic.project.file.read
+   */
+  readonly readFile: (
+    projectKeyOrName: string,
+    relpath: string,
+  ) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
+  /**
+   * Writes a single file under the project root. Compares
+   * `expectedMtime` before the atomic rename and surfaces a 409
+   * conflict when the file changed in the meantime.
+   *
+   * @capability experimental.positronic.project.file.write
+   */
+  readonly writeFile: (
+    projectKeyOrName: string,
+    input: { relpath: string; content: string; expectedMtime: number },
+  ) => Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Registry") {}
@@ -665,116 +665,148 @@ export class RegistryImpl implements Interface {
     projectKeyOrName: string,
     options?: TreeOptions,
   ): Effect.Effect<TreeResult, RegistryErrorOrFs, Requirements> {
-    const depth = clampDepth(options?.depth ?? DEFAULT_DEPTH)
-    const includeHidden = options?.includeHidden ?? false
-    const includeIgnored = options?.includeIgnored ?? false
     const self = this
     return Effect.gen(function* () {
-      const fs = yield* FSUtil.Service
       const projectRoot = yield* self.resolveKey(projectKeyOrName)
-      const exists = yield* fs.existsSafe(projectRoot)
-      if (!exists) {
-        return yield* new RegistryError({
-          reason: "not-found",
-          path: projectRoot,
-          message: "project root does not exist",
-        })
-      }
-      const projectStat = yield* Effect.tryPromise({
-        try: async () => await lstat(projectRoot),
-        catch: (cause) => ioError(projectRoot, cause),
-      })
-      const sensitivePaths = yield* self.sensitivePathsFor(projectRoot)
-      const nodes: TreeNode[] = []
-      let truncated = false
-      const walk = (
-        absoluteDir: string,
-        depthRemaining: number,
-      ): Effect.Effect<void, RegistryErrorOrFs, Requirements> =>
-        Effect.gen(function* () {
-          const entries = yield* fs.readDirectoryEntries(absoluteDir)
-          for (const entry of entries) {
-            if (entry.name.startsWith(".") && !includeHidden) continue
-            if (HARD_EXCLUDES.includes(entry.name)) continue
-            const childAbsolute = join(absoluteDir, entry.name)
-            const statResult = yield* Effect.tryPromise({
-              try: async () => await lstat(childAbsolute),
-              catch: () => undefined as unknown as Error,
-            }).pipe(Effect.orElseSucceed(() => undefined as Awaited<ReturnType<typeof lstat>> | undefined))
-            const stat = statResult
-            if (!stat) continue
-            const relPath = relative(projectRoot, childAbsolute).split(sep).join("/")
-            const mtimeMs = Number(stat.mtimeMs)
-            const sizeBytes = Number(stat.size)
-            if (stat.isDirectory() && !stat.isSymbolicLink()) {
-              nodes.push({
-                path: relPath,
-                type: "dir",
-                size: 0,
-                mtime: mtimeMs,
-                sensitive: isSensitive(sensitivePaths, relPath),
-              })
-              if (depthRemaining > 1) {
-                yield* walk(childAbsolute, depthRemaining - 1)
-              } else {
-                truncated = true
-              }
-            } else if (stat.isFile()) {
-              nodes.push({
-                path: relPath,
-                type: "file",
-                size: sizeBytes,
-                mtime: mtimeMs,
-                sensitive: isSensitive(sensitivePaths, relPath),
-              })
-            }
-          }
-        })
-      nodes.push({
-        path: ".",
-        type: "dir",
-        size: 0,
-        mtime: projectStat.mtimeMs,
-        sensitive: false,
-      })
-      yield* walk(projectRoot, depth)
-      return { projectRoot, depth, nodes, truncated } satisfies TreeResult
+      const capsule = yield* Capsule.readCapsule(projectRoot).pipe(Effect.orElseSucceed(() => null))
+      const policy = capsule?.policy ?? { schemaVersion: 1 as const }
+      return yield* Tree.walk({ projectRoot, policy, options }).pipe(
+        Effect.mapError((cause) =>
+          cause instanceof FSUtil.FileSystemError
+            ? new RegistryError({ reason: "io", path: projectRoot, message: cause.message })
+            : new RegistryError({ reason: "io", path: projectRoot, message: String(cause) }),
+        ),
+      )
     })
   }
 
-  private sensitivePathsFor(projectRoot: string): Effect.Effect<readonly string[], never, Requirements> {
-    return Capsule.readCapsule(projectRoot).pipe(
-      Effect.map((capsule) => (capsule.policy.rules ?? []).map((rule) => rule.pattern)),
-      Effect.catch(() => Effect.succeed([] as readonly string[])),
-    )
+  readFile(
+    projectKeyOrName: string,
+    relpath: string,
+  ): Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const projectRoot = yield* self.resolveKey(projectKeyOrName)
+      const safeRel = sanitizeRelpath(relpath)
+      const absolute = join(projectRoot, safeRel)
+      const stat = yield* Effect.tryPromise({
+        try: async () => await lstat(absolute),
+        catch: (cause) =>
+          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+      })
+      if (!stat.isFile()) {
+        return yield* new RegistryError({
+          reason: "not-found",
+          path: absolute,
+          message: "path is not a regular file",
+        })
+      }
+      if (stat.size > Tree.MAX_FILE_BYTES) {
+        return yield* new RegistryError({
+          reason: "io",
+          path: absolute,
+          message: `file exceeds ${Tree.MAX_FILE_BYTES} bytes`,
+        })
+      }
+      const content = yield* Effect.tryPromise({
+        try: async () => await Bun.file(absolute).text(),
+        catch: (cause) =>
+          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+      })
+      return {
+        path: safeRel,
+        content,
+        size: stat.size,
+        mtime: Number(stat.mtimeMs),
+      } satisfies FileResponse
+    })
+  }
+
+  writeFile(
+    projectKeyOrName: string,
+    input: { relpath: string; content: string; expectedMtime: number },
+  ): Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const projectRoot = yield* self.resolveKey(projectKeyOrName)
+      const safeRel = sanitizeRelpath(input.relpath)
+      const absolute = join(projectRoot, safeRel)
+      const bytes = Buffer.byteLength(input.content, "utf8")
+      if (bytes > Tree.MAX_FILE_BYTES) {
+        return yield* new RegistryError({
+          reason: "io",
+          path: absolute,
+          message: `write exceeds ${Tree.MAX_FILE_BYTES} bytes`,
+        })
+      }
+      const currentStat = yield* Effect.gen(function* () {
+        const value = yield* Effect.tryPromise({
+          try: async () => await lstat(absolute),
+          catch: () => null as unknown as Awaited<ReturnType<typeof lstat>> | null,
+        }).pipe(Effect.orElseSucceed(() => null as Awaited<ReturnType<typeof lstat>> | null))
+        return value ?? (undefined as Awaited<ReturnType<typeof lstat>> | undefined)
+      })
+      if (currentStat && Number(currentStat.mtimeMs) !== input.expectedMtime) {
+        return yield* new RegistryError({
+          reason: "io",
+          path: absolute,
+          message: `mtime conflict: expected ${input.expectedMtime}, got ${Number(currentStat.mtimeMs)}`,
+        })
+      }
+      const tmp = `${absolute}.${Date.now()}.tmp`
+      yield* Effect.tryPromise({
+        try: async () => await fsWriteFile(tmp, input.content, "utf8"),
+        catch: (cause) =>
+          new RegistryError({ reason: "io", path: tmp, message: toMessage(cause) }),
+      }).pipe(
+        Effect.tapError(() =>
+          Effect.tryPromise({
+            try: async () => {
+              await Bun.file(tmp).delete()
+            },
+            catch: () => undefined,
+          }).pipe(Effect.orElseSucceed(() => undefined)),
+        ),
+      )
+      yield* Effect.tryPromise({
+        try: async () => await rename(tmp, absolute),
+        catch: (cause) =>
+          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+      })
+      const finalStat = yield* Effect.tryPromise({
+        try: async () => await lstat(absolute),
+        catch: (cause) =>
+          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+      })
+      return {
+        path: safeRel,
+        content: input.content,
+        size: bytes,
+        mtime: Number(finalStat.mtimeMs),
+      } satisfies FileResponse
+    })
   }
 }
 
-function clampDepth(value: number): number {
-  if (!Number.isFinite(value)) return DEFAULT_DEPTH
-  if (value < 1) return 1
-  if (value > MAX_DEPTH) return MAX_DEPTH
-  return Math.floor(value)
-}
-
-function isSensitive(patterns: readonly string[], relPath: string): boolean {
-  for (const pattern of patterns) {
-    if (matchGlob(pattern, relPath)) return true
+function sanitizeRelpath(relpath: string): string {
+  if (typeof relpath !== "string") {
+    throw new RegistryError({ reason: "outside-root", message: "relpath must be a string" })
   }
-  return false
-}
-
-function matchGlob(pattern: string, value: string): boolean {
-  // Minimal glob matcher for the `sensitivePaths` entries:
-  //   * matches any sequence within a single segment
-  //   ** matches across segments
-  if (pattern === value) return true
-  const regex = pattern
-    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
-    .replace(/\*\*/g, "::DOUBLESTAR::")
-    .replace(/\*/g, "[^/]*")
-    .replace(/::DOUBLESTAR::/g, ".*")
-  return new RegExp(`^${regex}$`).test(value)
+  if (relpath.length === 0 || relpath.includes("\0")) {
+    throw new RegistryError({ reason: "outside-root", path: relpath, message: "invalid path" })
+  }
+  const normalized = relpath.replace(/\\/g, "/")
+  if (normalized.startsWith("/") || /^[A-Za-z]:\//.test(normalized)) {
+    throw new RegistryError({ reason: "outside-root", path: relpath, message: "absolute path rejected" })
+  }
+  const segments = normalized.split("/")
+  if (segments.some((segment) => segment === "..")) {
+    throw new RegistryError({ reason: "outside-root", path: relpath, message: "traversal rejected" })
+  }
+  if (segments.some((segment) => segment === "" && segments.length > 1)) {
+    throw new RegistryError({ reason: "outside-root", path: relpath, message: "empty segment rejected" })
+  }
+  return segments.join("/")
 }
 
 export const make = (paths: Paths.PositronicPaths): RegistryImpl => new RegistryImpl(paths)

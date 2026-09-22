@@ -11,6 +11,7 @@ export const PositronicPaths = {
   project: "/experimental/positronic/projects/:keyOrName",
   openProject: "/experimental/positronic/projects/:keyOrName/open",
   projectTree: "/experimental/positronic/projects/:keyOrName/tree",
+  projectFile: "/experimental/positronic/projects/:keyOrName/file",
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
@@ -59,20 +60,37 @@ const ProjectTreeNodeSchema = Schema.Struct({
   size: Schema.Number,
   mtime: Schema.Number,
   sensitive: Schema.Boolean,
-}).annotate({ identifier: "PositronicProjectTreeNode" })
+}).annotate({ identifier: "PositronicTreeNode" })
 
-const ProjectTreeQuery = Schema.Struct({
-  depth: Schema.optional(Schema.Number),
-  includeHidden: Schema.optional(Schema.Boolean),
-  includeIgnored: Schema.optional(Schema.Boolean),
-})
-
-const ProjectTreeResponse = Schema.Struct({
+const ProjectTreeResponseSchema = Schema.Struct({
   projectRoot: Schema.String,
   depth: Schema.Number,
   nodes: Schema.Array(ProjectTreeNodeSchema),
   truncated: Schema.Boolean,
-}).annotate({ identifier: "PositronicProjectTree" })
+}).annotate({ identifier: "PositronicTreeResponse" })
+
+const TreeQuery = Schema.Struct({
+  depth: Schema.optional(Schema.NumberFromString.check(Schema.isBetween({ minimum: 1, maximum: 8 }))),
+  includeHidden: Schema.optional(Schema.Literals(["true", "false"])),
+  includeIgnored: Schema.optional(Schema.Literals(["true", "false"])),
+})
+
+const FileResponseSchema = Schema.Struct({
+  path: Schema.String,
+  content: Schema.String,
+  size: Schema.Number,
+  mtime: Schema.Number,
+}).annotate({ identifier: "PositronicFileResponse" })
+
+const FileQuery = Schema.Struct({
+  path: Schema.String,
+})
+
+const WriteFileRequestSchema = Schema.Struct({
+  path: Schema.String,
+  content: Schema.String,
+  expectedMtime: Schema.Number,
+}).annotate({ identifier: "PositronicWriteFileRequest" })
 
 const ContextResponse = Schema.Struct({
   payload: Schema.String,
@@ -296,15 +314,42 @@ export const PositronicApi = HttpApi.make("positronic")
         ),
         HttpApiEndpoint.get("projectTree", PositronicPaths.projectTree, {
           params: ProjectKeyOrNamePath,
-          query: ProjectTreeQuery,
-          success: described(ProjectTreeResponse, "Positronic project file tree"),
+          query: TreeQuery,
+          success: described(ProjectTreeResponseSchema, "Positronic project file tree"),
           error: HttpApiError.InternalServerError,
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.project.tree",
             summary: "List Positronic project tree",
             description:
-              "Return a depth-limited snapshot of the project root. Honors the project's policy.sensitivePaths and never descends into hard excludes (.git, node_modules, .positronic/journal).",
+              "Recursively list files and dirs under the projectRoot up to a depth, applying gitignore and policy.sensitivePaths.",
+          }),
+        ),
+        HttpApiEndpoint.get("readProjectFile", PositronicPaths.projectFile, {
+          params: ProjectKeyOrNamePath,
+          query: FileQuery,
+          success: described(FileResponseSchema, "Positronic project file content"),
+          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.file.read",
+            summary: "Read Positronic project file",
+            description:
+              "Reads a single file from the projectRoot. The `path` query must be a relative POSIX path; absolute, `..`, NUL or symlink escapes are rejected.",
+          }),
+        ),
+        HttpApiEndpoint.post("writeProjectFile", PositronicPaths.projectFile, {
+          params: ProjectKeyOrNamePath,
+          query: FileQuery,
+          payload: WriteFileRequestSchema,
+          success: described(FileResponseSchema, "Positronic project file content after write"),
+          error: [HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.file.write",
+            summary: "Write Positronic project file",
+            description:
+              "Writes a single file under the projectRoot with atomic rename and `expectedMtime` check. Returns 409 on conflict.",
           }),
         ),
         HttpApiEndpoint.get("globalContext", PositronicPaths.context, {
