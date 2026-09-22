@@ -1,12 +1,12 @@
 # Plan — Capability `experimental.positronic.skill.*`: refatoração da gestão de skills (F4)
 
-- **Status:** rascunho (v1)
+- **Status:** rascunho (v1; aguardando aprovação para execução)
 - **Date:** 2026-09-22
 - **Owner:** `@positronic/skill-workshop` + `core` (SkillV2) + `@positronic/projects` + `SkillPlugin`
 - **Capability namespace:** `experimental.positronic.skill.*` (ampliado; o sub-namespace `skill.workshop.*` continua existindo)
 - **ADRs vigentes:** [0013 — Skills Workshop](../decisions/0013-skill-workshop.md), [0005 — Project organization](../decisions/0005-project-organization.md), [0006 — Permissive default](../decisions/0006-permissive-default.md)
 - **Capability documents:** [`../capabilities/workshop.md`](../capabilities/workshop.md) (preservado) + novo [`../capabilities/skill.md`](../capabilities/skill.md) (a criar)
-- **Plano de fase:** sucessor direto de F3 (instalador + marketplace); este plan **abre a fase F4** da capability.
+- **Plano de fase:** trabalho planejado para F4, após o aceite das dependências de F3 (em especial o installer que semeia as Global Skills). Não altera o status nem antecipa a conclusão de F3.
 - **Plans irmãos:**
   - [POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md) (concluído em 2026-09-21 — base da renomeação e do split global/local).
   - [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) (instalador scaffolda `$HOME/.positronic/global-skills/skill-creator`).
@@ -79,7 +79,8 @@ Implementado e aceito:
       `packages/tui/src/component/prompt/index.tsx`,
       `packages/tui/src/config/keybind.ts`).
 - [x] Rota HTTP `GET /experimental/positronic/workshop`
-      (`packages/server/src/handlers/skill.ts` + grupo positronic).
+      (`packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`
+      + `handlers/positronic.ts`).
 - [x] Dream System publica sinais de fricção em staging
       (`packages/opencode/src/dream.ts` →
       `SkillWorkshop.propose({ agentID: "dream-system", scope: "project" })`).
@@ -160,13 +161,14 @@ seção "Mudanças propostas" cita qual diretriz atende.
    `skill.delete`) convivem com `skill.workshop.*`. O namespace do
    workshop fica como está.
 3. **Mecanismo de confirmação explícita para Global Skills.** Toda
-   ação destrutiva ou de escrita em uma Global Skill exige uma flag
-   `--i-understand-this-is-global` (CLI) ou uma confirmação textual
-   adicional via TUI. Local Skills não exigem essa flag.
-4. **Refatorar `positronic-workshop.ts` em
-   `positronic-skill-workshop.ts`** para incluir os novos sub-comandos.
-   Manter `positronic-workshop.ts` como módulo de compatibilidade que
-   re-exporta.
+   publicação que crie, substitua ou remova uma Global Skill exige uma
+   flag `--i-understand-this-is-global` (CLI) ou uma confirmação textual
+   adicional via TUI. Local Skills não exigem essa confirmação extra.
+4. **Manter `positronic-workshop.ts` como CLI de revisão** e criar
+   `positronic-skill.ts` como CLI de gestão. O primeiro continua dono de
+   `skill-workshop {list,inspect,approve,reject}`; o segundo registra o
+   grupo `skill {list,show,create,edit,delete}`. O alias deprecado
+   `workshop` permanece limitado à compatibilidade do workshop.
 5. **Capability document unificado** em `docs/capabilities/skill.md`
    (gerado), cobrindo descoberta, workshop e gestão. O documento
    existente `workshop.md` é preservado como referência histórica e
@@ -178,7 +180,9 @@ seção "Mudanças propostas" cita qual diretriz atende.
 
 ### Fora
 
-- Mudar o schema v1 do `proposal.json` ou o formato `SKILL.md`.
+- Alterar o formato de `SKILL.md`. O `proposal.json` evolui para v2 de
+  forma compatível com leitura de propostas v1, pois revisões e remoções
+  aprováveis exigem registrar sua operação de modo auditável.
 - TUI dedicada de gestão **separada** da rota `/skill-workshop`
   (acesso/editar/deletar sem slash command e sem passar pela rota
   canônica). Mencionada na diretriz 5 como trabalho futuro; este
@@ -207,11 +211,11 @@ forma slash-driven de listar, editar ou deletar skills já publicadas.
 
 | Slash | CLI | Ação | Origem |
 |---|---|---|---|
-| `/skill-list [global\|local]` | `positronic skill list [--scope]` | Lista skills publicadas (Global e/ou Local do projeto ativo). | este plan |
-| `/skill-show <name>` | `positronic skill show <name>` | Exibe metadados e `SKILL.md` da skill publicada. | este plan |
-| `/skill-create [global\|local] [name]` | `positronic skill create [--scope] [--name]` | Carrega a meta-skill `skill-creator` na sessão para criação assistida. Substitui `/skill-workshop:request`. | este plan |
-| `/skill-edit <name> [--scope]` | `positronic skill edit <name>` | Abre o `SKILL.md` em `$EDITOR` (TUI: editor externo configurado) com cópia em staging se for Global. | este plan |
-| `/skill-delete <name> [--scope]` | `positronic skill delete <name>` | Remove a skill publicada. Global exige `--i-understand-this-is-global`. | este plan |
+| `/skill-list [global\|local]` | `positronic skill list [--scope global\|local]` | Lista skills publicadas (Global e/ou Local do projeto ativo). | este plan |
+| `/skill-show <name> [global\|local]` | `positronic skill show <name> [--scope global\|local]` | Exibe metadados e `SKILL.md` da skill publicada. | este plan |
+| `/skill-create [global\|local] [name]` | `positronic skill create <name> --scope global\|local --file <SKILL.md>` | No slash, carrega a meta-skill `skill-creator`; na CLI, envia um arquivo já validado para staging. Ambos dependem de aprovação no workshop. | este plan |
+| `/skill-edit <name> [global\|local]` | `positronic skill edit <name> --scope global\|local [--file <SKILL.md>]` | Local é editada diretamente; Global cria uma proposta de revisão no workshop. | este plan |
+| `/skill-delete <name> [global\|local]` | `positronic skill delete <name> --scope global\|local` | Local é removida; Global cria uma proposta de remoção, que só se efetiva na aprovação. | este plan |
 
 **Preservados:**
 
@@ -219,6 +223,8 @@ forma slash-driven de listar, editar ou deletar skills já publicadas.
 - `/skill-workshop` (revisão de propostas em staging).
 - `positronic skill-workshop {list,inspect,approve,reject}` (revisão
   via CLI; alinha com o ADR 0013 e o plan anterior).
+- `/skill-workshop:request` como alias deprecado de `/skill-create`
+  por uma versão, para não quebrar o fluxo F2.2 já documentado.
 
 **Tarefas:**
 
@@ -230,8 +236,9 @@ forma slash-driven de listar, editar ou deletar skills já publicadas.
       `packages/opencode/src/command/index.ts`.
 - [ ] Reaproveitar `SKILL_CREATOR_CONTENT` em `SKILL_CREATE` (já
       injetado por `skill-workshop:request`).
-- [ ] Atualizar popup de slash (`prompt/index.tsx`) para mostrar
-      `/skill-create` no lugar de `/skill-workshop:request`.
+- [ ] Atualizar popup de slash (`prompt/index.tsx`) para apresentar
+      `/skill-create` como canônico e marcar
+      `/skill-workshop:request` como deprecado.
 - [ ] Atualizar `TEST-GUIDE.md` com a nova hierarquia.
 - [ ] **TUI robusta estilo `/projects`** anexada à rota
       `/skill-workshop` com três abas (`Staging` / `Global` /
@@ -247,10 +254,10 @@ forma slash-driven de listar, editar ou deletar skills já publicadas.
 editar ou deletar uma Global Skill silenciosamente. O workshop exige
 aprovação para *publicar*, mas não para *modificar uma vez publicada*.
 
-**Solução adotada:** flag de confirmação textual explícita. Toda
-operação de escrita ou deleção em uma Global Skill exige a flag
-`--i-understand-this-is-global` na CLI ou um prompt de confirmação
-explícito na TUI que mostre:
+**Solução adotada:** confirmação textual explícita, aplicada na
+**aprovação que muta o destino global**. A CLI exige a flag
+`--i-understand-this-is-global`; a TUI exige um prompt explícito que
+mostre:
 
 1. O nome exato da skill.
 2. O caminho absoluto da skill afetada.
@@ -264,28 +271,31 @@ explícito na TUI que mostre:
 |---|---|---|
 | `/skill-show` | OK | OK |
 | `/skill-list` | OK | OK |
-| `/skill-create` | OK (proposal → workshop) | OK (proposal → workshop) |
-| `/skill-edit` | Abre editor | Abre editor **somente após** confirmar "global" e criar cópia em staging se for edição de conteúdo |
-| `/skill-delete` | Remove sem confirmação extra | Remove **somente com** `--i-understand-this-is-global` (CLI) ou prompt textual (TUI) |
+| `/skill-create` | Proposal → approve | Proposal → approve; a aprovação exige confirmação global |
+| `/skill-edit` | Edita diretamente | Cria proposta de revisão; a aprovação exige confirmação global |
+| `/skill-delete` | Remove sem confirmação extra | Cria proposta de remoção; a aprovação exige confirmação global |
 
-**Detalhe importante para `/skill-edit` em Global Skills:** a edição
-deve criar uma **nova proposta** no workshop, não sobrescrever
-diretamente. O operador revisa a proposta e aprova — exatamente como
-se a skill tivesse sido escrita por um agente. Isso preserva a
-invariante da ADR 0013 ("toda escrita em uma Global Skill passa pelo
-workshop").
+**Detalhe importante para mutações globais:** editar e remover nunca
+sobrescrevem ou apagam diretamente. Elas criam propostas `update` ou
+`delete`, com o snapshot pertinente, e somente `skill-workshop approve`
+altera o destino. Isso requer `proposal.json` v2 com `operation`
+(`create`, `update`, `delete`); propostas v1 são interpretadas como
+`create` para preservar staging existente. A aprovação global recebe a
+confirmação e preserva a invariante da ADR 0013 de autoridade humana.
 
 **Tarefas:**
 
-- [ ] Definir a flag `i-understand-this-is-global` no schema de
-      input das capabilities `skill.edit` e `skill.delete`.
-- [ ] TUI: ao selecionar `/skill-edit` ou `/skill-delete` para uma
-      Global Skill, mostrar diálogo de confirmação textual com a
-      frase exigida.
-- [ ] CLI: yargs valida a flag; ausência dela retorna erro claro com
-      hint de como proceder.
-- [ ] Cobertura de teste para os dois caminhos: Local sem flag,
-      Global com flag.
+- [ ] Adicionar `operation` ao schema v2 e um decoder compatível para
+      v1; `approve` deve publicar, substituir ou remover atomicamente
+      conforme a operação.
+- [ ] Definir `acknowledgeGlobal` no input de `workshop.approve` e
+      aplicá-lo no service layer para toda proposta global.
+- [ ] TUI: ao aprovar uma proposta global, mostrar diálogo de
+      confirmação textual adequado a create, update ou delete.
+- [ ] CLI: `skill-workshop approve` valida a flag; ausência dela
+      retorna erro claro com hint de como proceder.
+- [ ] Cobertura de teste para criação, revisão e remoção globais, além
+      dos caminhos locais sem confirmação extra.
 
 **ADR tocada:** 0018 (nova) — §"Proteção de Global Skills".
 
@@ -307,13 +317,13 @@ distintos e yargs separados.
 ```text
 positronic skill list [--scope global|local]
 positronic skill show <name> [--scope global|local]
-positronic skill create [--scope global|local] [--name <slug>]
-positronic skill edit <name> [--scope global|local] [--i-understand-this-is-global]
-positronic skill delete <name> [--scope global|local] [--i-understand-this-is-global]
+positronic skill create <name> --scope global|local --file <SKILL.md>
+positronic skill edit <name> --scope global|local [--file <SKILL.md>]
+positronic skill delete <name> --scope global|local
 
 positronic skill-workshop list [--agent] [--status]
 positronic skill-workshop inspect <agent> <proposal>
-positronic skill-workshop approve <agent> <proposal>
+positronic skill-workshop approve <agent> <proposal> [--i-understand-this-is-global]
 positronic skill-workshop reject <agent> <proposal> <reason>
 
 # Deprecated aliases
@@ -324,8 +334,9 @@ positronic workshop …
 
 - [ ] Criar `packages/opencode/src/cli/cmd/positronic-skill.ts` com
       `PositronicSkillCommand` raiz e sub-comandos.
-- [ ] Refatorar `positronic-workshop.ts` para apenas revisão de
-      staging (já está; manter como está).
+- [ ] Estender `positronic-workshop.ts` somente para encaminhar a
+      confirmação exigida por `approve`; seus sub-comandos e alias de
+      compatibilidade permanecem os mesmos.
 - [ ] Mapear capabilities novas em
       `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`
       e handlers correspondentes.
@@ -343,21 +354,26 @@ formato das outras capabilities.
 
 - `experimental.positronic.skill.list`
 - `experimental.positronic.skill.show`
-- `experimental.positronic.skill.create`
 - `experimental.positronic.skill.edit`
 - `experimental.positronic.skill.delete`
 - `experimental.positronic.skill.workshop.*` (re-derivado)
+
+`/skill-create` e `positronic skill create` são superfícies de UX: a
+criação continua sendo a capability existente
+`experimental.positronic.skill.workshop.propose`, seguida de
+`workshop.approve`. Não se deve documentar uma capability `skill.create`
+que não existe como contrato Effect independente.
 
 Manter `workshop.md` como stub que aponta para `skill.md` para evitar
 links quebrados em plans antigos.
 
 **Tarefas:**
 
-- [ ] Criar `packages/positronic-skill-workshop/src/capability.ts`
-      com a lista de capabilities e seus JSDoc padronizados (no
-      padrão do `service.ts` atual).
 - [ ] Atualizar o gerador `bun scripts/generate-capabilities-docs.ts`
-      para emitir `skill.md` e o stub de `workshop.md`.
+      para agrupar os contratos de `service.ts` e `manage.ts` em um
+      único `skill.md`; o índice deve apontar tanto `skill.*` quanto
+      `skill.workshop.*` para esse arquivo. Gerar `workshop.md` apenas
+      como stub de compatibilidade para links históricos.
 - [ ] Rodar `bun run docs:capabilities:check` até passar sem drift.
 
 **ADR tocada:** nenhuma (cosmético).
@@ -382,7 +398,8 @@ com:
      (cria proposta).
 - Consequências: fluxo humano permanece o gargalo de autoridade
   para Global Skills; Local Skills ganham ergonomia; nenhuma
-  mudança no schema v1 ou no runtime de descoberta.
+  mudança no formato de `SKILL.md` ou no runtime de descoberta; o
+  `proposal.json` v2 preserva leitura de propostas v1.
 - Alternatives considered: allowlist de `protected: true`,
   combinação de ambos — registrados como rejeitados com motivo.
 
@@ -420,9 +437,9 @@ após a seção existente de Skill Workshop, com:
 
 - Tabela dos novos comandos slash e seus equivalentes CLI.
 - Cenário end-to-end: criar uma Local Skill, aprovar via workshop,
-  editar a Local Skill sem flag, tentar editar uma Global Skill sem
-  flag (deve falhar), editar Global Skill com flag (deve propor
-  nova versão via workshop).
+  editar a Local Skill sem confirmação extra, criar uma proposta de
+  revisão Global, verificar que a aprovação sem confirmação falha e
+  aprová-la com a confirmação explícita.
 
 **Tarefas:**
 
@@ -438,7 +455,7 @@ existente** — em vez de criar uma rota paralela.
 **Por quê:**
 
 - O atalho `Ctrl+Shift+K` já mapeia `positronic.skill-workshop.open`
-  ([keybind.ts](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/config/keybind.ts#L234-L234)).
+  (`source/opencode/packages/tui/src/config/keybind.ts`).
 - O slash `/skill-workshop` já é o ponto de entrada canônico para
   revisão de staging. Estender a rota é mais coerente do que criar uma
   nova rota `/skills` (que duplicaria o atalho e confundiria o
@@ -451,22 +468,22 @@ existente** — em vez de criar uma rota paralela.
 
 | Componente `/projects` | Equivalente para Skills (F4) |
 |---|---|
-| `Frame` ([projects/frame.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/frame.tsx)) | Reaproveitado (`Frame`, `useCloseRoute`) |
-| `Layout` ([projects/layout.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/layout.tsx)) | `SkillsLayout` |
-| `Tabs` ([projects/tabs.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx)) | `Staging` / `Global` / `Local` |
-| `Browse` ([projects/browse.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/browse.tsx)) | `SkillsBrowse` (lista filtrada pela aba ativa) |
-| `Tree` ([projects/tree.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/tree.tsx)) | `SkillsTree` (Local Skills do projeto ativo) |
-| `Detail` ([projects/detail.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/detail.tsx)) | `SkillDetail` (`SKILL.md` + metadados + ações) |
-| `Filter` ([projects/filter.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/filter.tsx)) | `SkillFilter` (busca por nome/descrição) |
-| `Edit` ([projects/edit.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/edit.tsx)) | `SkillEdit` (Local: edita direto; Global: cria proposta de edição no workshop) |
-| `Confirm` ([projects/confirm.tsx](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx)) | `SkillConfirm` (dialog textual para Global Skills — frase `delete global skill <name>`) |
+| `Frame` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/frame.tsx`) | Reaproveitado (`Frame`, `useCloseRoute`) |
+| `Layout` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/layout.tsx`) | `SkillsLayout` |
+| `Tabs` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/tabs.tsx`) | `Staging` / `Global` / `Local` |
+| `Browse` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/browse.tsx`) | `SkillsBrowse` (lista filtrada pela aba ativa) |
+| `Tree` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/tree.tsx`) | `SkillsTree` (Local Skills do projeto ativo) |
+| `Detail` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/detail.tsx`) | `SkillDetail` (`SKILL.md` + metadados + ações) |
+| `Filter` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/filter.tsx`) | `SkillFilter` (busca por nome/descrição) |
+| `Edit` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/edit.tsx`) | `SkillEdit` (Local: edita direto; Global: cria proposta de edição no workshop) |
+| `Confirm` (`source/opencode/packages/tui/src/feature-plugins/positronic/projects/confirm.tsx`) | `SkillConfirm` (dialog textual para aprovação de mutação Global) |
 
 **Layout proposto da aba `SkillDetail` para Global Skills:**
 
 1. Cabeçalho com nome, descrição e label `Global Skill`.
 2. Metadados: caminho absoluto (`$POSITRONIC_HOME/global-skills/<name>/SKILL.md`), data de aprovação, agentID que propôs.
 3. Corpo do `SKILL.md` em markdown renderizado.
-4. Barra de ações: `Edit` (gera proposta de edição no workshop), `Delete` (exige confirmação textual).
+4. Barra de ações: `Edit` (gera proposta de revisão no workshop), `Delete` (gera proposta de remoção). A confirmação textual é exigida ao aprovar a proposta global.
 5. Botão `Back` → volta para a aba ativa no `SkillsBrowse`.
 
 **Layout proposto da aba `SkillDetail` para Local Skills:**
@@ -482,7 +499,7 @@ existente** — em vez de criar uma rota paralela.
 |---|---|---|
 | `GET /experimental/positronic/skill/list` | `skill.list` | `SkillsBrowse` em todas as abas |
 | `GET /experimental/positronic/skill/show?scope=&name=` | `skill.show` | `SkillDetail` |
-| `POST /experimental/positronic/skill/delete` | `skill.delete` | Ação de `Delete` |
+| `POST /experimental/positronic/skill/delete` | `skill.delete` | Ação de `Delete` (Global: cria proposta) |
 | `POST /experimental/positronic/skill/edit` | `skill.edit` | Ação de `Edit` (Global: cria proposta no workshop) |
 
 **Testes:** snapshots `__snapshots__/skills-{wireframes,frame,tabs,
@@ -498,7 +515,7 @@ três abas.
 
 | Onde | Antes (F3) | Depois (F4) |
 |---|---|---|
-| Slash — criar | `/skill-workshop:request` | `/skill-create` |
+| Slash — criar | `/skill-workshop:request` | `/skill-create` (canônico; alias deprecado por uma versão) |
 | Slash — listar publicados | (não existia) | `/skill-list` |
 | Slash — ver publicado | (não existia) | `/skill-show` |
 | Slash — editar publicado | (não existia) | `/skill-edit` |
@@ -507,7 +524,7 @@ três abas.
 | Slash — paleta TUI | `/skills` | (mantido) |
 | CLI raiz — gestão | (não existia) | `positronic skill …` |
 | CLI raiz — workshop | `positronic skill-workshop …` | (mantido) |
-| Capability doc | `workshop.md` | `skill.md` (+ stub `workshop.md`) |
+| Capability doc | `workshop.md` | `skill.md` unificado (+ stub `workshop.md`) |
 | ADR vigente | 0013 | 0013 + 0018 (extensão) |
 | Flag de proteção global | (não existia) | `--i-understand-this-is-global` |
 | Termo de classe | "skill global" / "Local Skill" | **Global Skill** / **Local Skill** (mantido) |
@@ -532,19 +549,17 @@ bun run docs:capabilities:check
 positronic skill list
 positronic skill list --scope global
 positronic skill list --scope local
-positronic skill show skill-creator
-positronic skill create --scope local release-notes
+positronic skill show skill-creator --scope global
+positronic skill create release-notes --scope local --file ./release-notes/SKILL.md
 positronic skill edit release-notes             # Local — sem flag
-positronic skill edit skill-creator             # Global — sem flag → erro
-positronic skill edit skill-creator --i-understand-this-is-global  # OK
+positronic skill edit skill-creator --scope global --file ./skill-creator/SKILL.md  # cria proposta
 positronic skill delete release-notes           # Local — sem flag → OK
-positronic skill delete skill-creator           # Global — sem flag → erro
-positronic skill delete skill-creator --i-understand-this-is-global  # OK
+positronic skill delete skill-creator --scope global  # cria proposta
 
 # Workshop continua igual
 positronic skill-workshop list
 positronic skill-workshop inspect <agent> <proposal>
-positronic skill-workshop approve <agent> <proposal>
+positronic skill-workshop approve <agent> <proposal> --i-understand-this-is-global  # obrigatório se a proposta for Global
 ```
 
 Cenário manual end-to-end:
@@ -559,18 +574,18 @@ Cenário manual end-to-end:
 4. Inspecionar e aprovar. Confirmar arquivo em
    `<projectRoot>/.positronic/skills/release-notes/SKILL.md`.
 5. `/skill-list` deve listar a Local Skill aprovada.
-6. `/skill-edit release-notes` (Local) — abre editor sem flag.
-7. Tentar `/skill-edit skill-creator` (Global, instalada pelo
-   installer) — deve pedir confirmação ou flag.
-8. `/skill-edit skill-creator --i-understand-this-is-global` (ou
-   confirmar via TUI) — deve abrir editor **e** criar proposta de
-   edição em `/skill-workshop` (não sobrescrever direto).
-9. Aprovar a proposta de edição; `/skill-show skill-creator`
+6. `/skill-edit release-notes local` (Local) — edita sem confirmação extra.
+7. `/skill-edit skill-creator global` — cria proposta de revisão em
+   `/skill-workshop`, sem sobrescrever diretamente.
+8. Aprovar a proposta global sem confirmação — deve falhar; aprová-la
+   com `--i-understand-this-is-global` (ou confirmar na TUI) deve
+   publicar a revisão.
+9. `/skill-show skill-creator global`
    reflete a nova versão.
-10. `/skill-delete skill-creator` — deve falhar sem flag.
-11. `/skill-delete skill-creator --i-understand-this-is-global` —
-    deve remover o diretório.
-12. `/skill-list --scope global` — não mostra mais `skill-creator`.
+10. `/skill-delete skill-creator global` — cria proposta de remoção.
+11. Aprovar sem confirmação deve falhar; aprovar com confirmação deve
+    remover o diretório.
+12. `/skill-list global` — não mostra mais `skill-creator`.
 
 ## Definition of Done
 
@@ -580,12 +595,13 @@ Cenário manual end-to-end:
 - [ ] `bun run docs:capabilities:check` passa sem drift; `skill.md`
       gerado e `workshop.md` aponta para ele.
 - [ ] Testes unitários cobrindo:
-  - `skill.edit` em Global Skill sem flag → erro com mensagem
-    clara.
-  - `skill.edit` em Global Skill com flag → cria proposta de
-    edição em staging, não sobrescreve direto.
-  - `skill.delete` em Global Skill sem flag → erro.
-  - `skill.delete` em Global Skill com flag → remove diretório.
+  - `skill.edit` em Global Skill → cria proposta `update` em staging,
+    não sobrescreve diretamente.
+  - `skill.delete` em Global Skill → cria proposta `delete` em staging,
+    não remove diretamente.
+  - `workshop.approve` de proposta Global sem confirmação → erro claro.
+  - `workshop.approve` de proposta Global com confirmação → publica,
+    substitui ou remove conforme a operação.
   - `skill.edit` e `skill.delete` em Local Skill → procedem sem
     flag.
 - [ ] Smoke reproduzível do cenário end-to-end concluído.
@@ -604,7 +620,7 @@ Cenário manual end-to-end:
 
 - **Hierarquia `/skill-*` (item 1) é puramente aditiva.** Rollback =
   reverter o commit; nenhum estado persistente muda.
-- **Proteção por flag (item 2) é guard de UX.** Se a mensagem de
+- **Proteção por confirmação (item 2) é guard de serviço e UX.** Se a mensagem de
   erro ou o prompt da TUI causar friction indevida, manter a flag
   mas reduzir a fricção (ex.: aceitar `--yes` como atalho, registrar
   warning em log). Rollback completo = reverter commit; a edição
