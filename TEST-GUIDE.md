@@ -161,8 +161,10 @@ positronic
 Na primeira execucao, conecte um provider pela TUI com `/connect`. As
 credenciais ficam no runtime isolado do Positronic. Para sair, use `Ctrl+C`.
 
-As rotas Positronic podem ser abertas por slash command, como `/projects`, ou
-pelos atalhos `Ctrl+Shift+P/J/G/S/M/K/E/A`.
+As rotas Positronic podem ser abertas pelo palette ou pelos atalhos
+`Ctrl+Shift+P/J/G/S/M/K/E/A`. A excecao e `/projects-navigator`: no prompt,
+ele despacha o command de agente que orienta o operador; a entrada canonica da
+TUI e o comando de palette ou o atalho `Ctrl+Shift+P`.
 
 ## Editar e testar mudancas
 
@@ -256,14 +258,39 @@ Projetos antigos em `~/Projects/Projects` nao sao movidos: para continuar
 usando esse registry, mantenha `POSITRONIC_PROJECTS="$HOME/Projects"`.
 Mover pastas muda o `projectKey`, portanto exige planejamento separado.
 
-**Estado atual:** implementado. A TUI lista os projetos descobertos e mostra o
-ativo, mas nao cria, abre ou fecha projetos.
+**Estado atual:** a fundacao do navegador renderiza a lista em split-pane e o
+detalhe da selecao. As acoes de abrir, fechar e editar seguem em entregas
+posteriores; use a CLI para essas operacoes enquanto isso.
 
-**Como usar:** use `/projects-list` (alias `/projects-navigator`) ou
-`Ctrl+Shift+P` para inspecionar o registry. Use `/project-open <name>`
-(alias `/projects <name>`) para definir o projeto ativo via TUI. Use a
-CLI (subcomandos abaixo) para criar uma capsula antes de trabalhar nela
-e para definir qual projeto esta ativo via headless.
+#### TUI de projetos: entrada e smoke
+
+`Ctrl+Shift+P` (ou o comando de palette `Positronic: Open Projects
+Navigator`) abre a rota interna `projects`. O nome da rota e deliberadamente
+curto para preservar todos os `api.route.navigate("projects", ...)` ja
+existentes; `projects-navigator` e apenas o `slashName` e o nome publico do
+comando de palette.
+
+No prompt, `/projects-navigator` tem precedencia como command de agente e
+mostra a orientacao para abrir o palette; ele nao navega a rota diretamente.
+Essa e a precedencia registrada: use o palette/atalho como entrada canonica da
+UI. `/projects` permanece o alias deprecado de `/project-open <name>` e
+`/projects-list` continua sendo a listagem canonica pelo agente.
+
+Smoke manual:
+
+1. Inicie `positronic` e pressione `Ctrl+Shift+P`; confirme o titulo
+   `Positronic Projects` e os paineis Projects/detalhe.
+2. Pressione `q`; a rota deve voltar a origem. Em modo futuro modal, o
+   navegador decide se `q` volta/cancela ou fecha a rota.
+3. Envie `/projects-navigator` no prompt; confirme que a resposta orienta o
+   uso do palette, sem abrir uma segunda rota.
+4. Envie `/projects <name>` e confirme que o fluxo continua sendo
+   `/project-open <name>`.
+
+**Como usar:** use `Ctrl+Shift+P` para inspecionar o registry. Use
+`/project-open <name>` (alias `/projects <name>`) para definir o projeto
+ativo. Use a CLI (subcomandos abaixo) para criar uma capsula antes de trabalhar
+nela e para definir qual projeto esta ativo via headless.
 
 **Slash commands** (TUI) estao documentados em
 [Slash commands de `projects`](#slash-commands-de-projects) mais abaixo.

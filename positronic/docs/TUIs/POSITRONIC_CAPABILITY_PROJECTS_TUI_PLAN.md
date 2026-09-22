@@ -361,31 +361,38 @@ duas bindings com a mesma tecla esperando uma ordem implícita de prioridade.
 
 **Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/layout.tsx` (new)
 
+**Concluída em 2026-09-21.** O layout mantém `mode` e `selectedIndex` locais,
+usa o resource de projetos para os estados de loading/erro e expõe slots
+testáveis para breadcrumb, painéis e footer.
+
 **DoD:**
 
-- [ ] `<ProjectsLayout api={api}>` retorna o split-pane (ver §1 do
+- [x] `<ProjectsLayout api={api}>` retorna o split-pane (ver §1 do
       layout) baseado em `mode()` signal
-- [ ] Reusa o `<Frame>` existente importado de `../routes.tsx`
+- [x] Reusa o `<Frame>` existente importado de `../routes.tsx`
       (extrair para `projects/frame.tsx` na Story 1.4)
-- [ ] Estado default ao montar: `mode = "browse"`, `selectedIndex = 0`
-- [ ] `loading` e `error` aparecem automaticamente quando a
+- [x] Estado default ao montar: `mode = "browse"`, `selectedIndex = 0`
+- [x] `loading` e `error` aparecem automaticamente quando a
       `createResource` está em flight ou falhou
-- [ ] `data-testid` em cada slot (left-panel, right-panel, footer,
+- [x] `data-testid` em cada slot (left-panel, right-panel, footer,
       breadcrumb) para testes
 
 ### Story 1.4: Extrair `<Frame>` para `projects/frame.tsx`
 
 **Arquivo:** `packages/tui/src/feature-plugins/positronic/projects/frame.tsx` (new)
 
+**Concluída em 2026-09-21.** O snapshot do frame cobre o chrome visual; o
+binding de fechamento foi separado em `useCloseRoute` para as views legadas.
+
 **DoD:**
 
-- [ ] `<Frame>` visual movido de `routes.tsx:81-110` para o novo arquivo
-- [ ] `routes.tsx` importa `Frame` de `./projects/frame`
-- [ ] O binding atual de fechamento vira `useCloseRoute`; views não-project
+- [x] `<Frame>` visual movido de `routes.tsx:81-110` para o novo arquivo
+- [x] `routes.tsx` importa `Frame` de `./projects/frame`
+- [x] O binding atual de fechamento vira `useCloseRoute`; views não-project
       preservam `q,escape`, enquanto ProjectsLayout fornece a semântica modal
       por modo da Story 1.2
-- [ ] Visual idêntico (snapshot test)
-- [ ] Nenhum comportamento quebrou em outros views (`JournalView`,
+- [x] Visual idêntico (snapshot test)
+- [x] Nenhum comportamento quebrou em outros views (`JournalView`,
       `GoalView`, etc.)
 
 ### Story 1.5: Verificar a entrada `projects-navigator` já entregue
@@ -397,9 +404,14 @@ duas bindings com a mesma tecla esperando uma ordem implícita de prioridade.
 `positronic.projects-navigator.open`, o título "Open Projects Navigator" e
 `slashName: "projects-navigator"`. Não duplicar nem reverter essa mudança.
 
+**Verificada em 2026-09-21.** A rota interna, o command de palette, o
+`slashName`, os aliases e o template foram preservados. O guia registra que o
+prompt despacha o command de agente; palette/keybind permanece a entrada
+canônica da UI.
+
 **DoD:**
 
-- [ ] Rota interna continua chamada `projects` (mantém
+- [x] Rota interna continua chamada `projects` (mantém
       `api.route.navigate("projects", ...)` em todos os pontos do
       código)
 
@@ -428,22 +440,27 @@ confirmado por smoke:
   if non-empty, surface as error.
   ```
 
-- [ ] Template `command/template/positronic/projects.txt` **permanece
+- [x] Template `command/template/positronic/projects.txt` **permanece
       inalterado** — é alias deprecated de `/project-open <name>`
       (decisão anterior, ver §11 do projects-TUI.md).
-- [ ] Template `command/template/positronic/projects-list.txt`
+- [x] Template `command/template/positronic/projects-list.txt`
       **permanece inalterado** — canônico para listar via agente.
-- [ ] `Positronic.PROJECTS_NAVIGATOR` constant
+- [x] `Positronic.PROJECTS_NAVIGATOR` constant
       ([command/index.ts:72](../../../source/opencode/packages/opencode/src/command/index.ts#L72))
       **permanece como `projects-navigator`** — usado pelo registro
       do command.
-- [ ] Smoke test:
+- [x] Verificação automatizada:
+  - `positronic.projects-navigator.open` continua registrado com o keybind
+    default em `packages/tui/test/config.test.tsx`;
+  - `projects-route.test.ts` garante a rota `projects`, o título, o
+    `slashName` e a navegação do command de palette.
+- [ ] Smoke manual:
   - `positronic.projects-navigator.open` no palette abre a TUI;
   - `/projects` continua sendo alias de `/project-open`;
   - registrar se `/projects-navigator` no prompt faz dispatch da UI ou
     do command de agente. Se o command de agente vencer, palette/keybind é a
     entrada canônica da UI.
-- [ ] `TEST-GUIDE.md` documenta essa precedência observada.
+- [x] `TEST-GUIDE.md` documenta essa precedência observada.
 
 **Risco principal:** colisão de dispatch para o mesmo texto de slash. O
 palette command tem nome único e é o fallback confiável; não assumir
