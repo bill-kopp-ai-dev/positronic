@@ -80,6 +80,20 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { closed: yield* projects.close(ctx.params.keyOrName).pipe(Effect.mapError(asInternal)) }
     })
 
+    const projectTree = Effect.fn("PositronicHttpApi.projectTree")(function* (ctx: {
+      params: { keyOrName: string }
+      query: { depth?: number; includeHidden?: boolean; includeIgnored?: boolean }
+    }) {
+      yield* projects.restore()
+      return yield* projects
+        .tree(ctx.params.keyOrName, {
+          depth: ctx.query.depth,
+          includeHidden: ctx.query.includeHidden,
+          includeIgnored: ctx.query.includeIgnored,
+        })
+        .pipe(Effect.mapError(asInternal))
+    })
+
     const globalContext = Effect.fn("PositronicHttpApi.globalContext")(function* () {
       const payload = yield* globalAgent.context().pipe(Effect.mapError(asInternal))
       return { payload }
@@ -239,6 +253,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("openedProjects", openedProjects)
       .handle("openProject", openProject)
       .handle("closeProject", closeProject)
+      .handle("projectTree", projectTree)
       .handle("globalContext", globalContext)
       .handle("identity", identity)
       .handle("updateIdentity", updateIdentity)

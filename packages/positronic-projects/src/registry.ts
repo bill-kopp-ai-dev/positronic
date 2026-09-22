@@ -1,5 +1,5 @@
 import { Effect, Layer, Schema, Context } from "effect"
-import { resolve, join } from "node:path"
+import { resolve, join, relative, sep } from "node:path"
 import { lstat, realpath } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
@@ -27,6 +27,33 @@ export const ProjectListItem = Schema.Struct({
   projectRoot: Schema.String,
 })
 export interface ProjectListItem extends Schema.Schema.Type<typeof ProjectListItem> {}
+
+export const TreeNode = Schema.Struct({
+  path: Schema.String,
+  type: Schema.Literals(["dir", "file"]),
+  size: Schema.Number,
+  mtime: Schema.Number,
+  sensitive: Schema.Boolean,
+})
+export interface TreeNode extends Schema.Schema.Type<typeof TreeNode> {}
+
+export const TreeResult = Schema.Struct({
+  projectRoot: Schema.String,
+  depth: Schema.Number,
+  nodes: Schema.Array(TreeNode),
+  truncated: Schema.Boolean,
+})
+export interface TreeResult extends Schema.Schema.Type<typeof TreeResult> {}
+
+export interface TreeOptions {
+  readonly depth?: number
+  readonly includeHidden?: boolean
+  readonly includeIgnored?: boolean
+}
+
+const DEFAULT_DEPTH = 2
+const MAX_DEPTH = 8
+const HARD_EXCLUDES = [".git", "node_modules", ".positronic/journal"]
 
 export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", {
   reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]),
@@ -184,6 +211,22 @@ export interface Interface {
   readonly opened: () => Effect.Effect<readonly ProjectSummary[]>
   readonly restore: () => Effect.Effect<readonly ProjectSummary[], never, Requirements>
   readonly resolveKey: (projectKeyOrName: string) => Effect.Effect<string, RegistryErrorOrFs, Requirements>
+  /**
+   * Returns a directory listing of `projectRoot` for the file tree UI.
+   * Hidden files are filtered out unless `includeHidden` is set; never
+   * returns nodes inside hard excludes (`.git`, `node_modules`,
+   * `.positronic/journal`). Sensitive files (matched by the project's
+   * `policy.sensitivePaths`) are flagged but still included.
+   *
+   * @capability experimental.positronic.project.tree
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string, options?: TreeOptions }
+   * @output TreeResult
+   */
+  readonly tree: (
+    projectKeyOrName: string,
+    options?: TreeOptions,
+  ) => Effect.Effect<TreeResult, RegistryErrorOrFs, Requirements>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Registry") {}
@@ -617,6 +660,121 @@ export class RegistryImpl implements Interface {
         cause instanceof RegistryError ? cause : ioError(projectRoot, cause),
     })
   }
+
+  tree(
+    projectKeyOrName: string,
+    options?: TreeOptions,
+  ): Effect.Effect<TreeResult, RegistryErrorOrFs, Requirements> {
+    const depth = clampDepth(options?.depth ?? DEFAULT_DEPTH)
+    const includeHidden = options?.includeHidden ?? false
+    const includeIgnored = options?.includeIgnored ?? false
+    const self = this
+    return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      const projectRoot = yield* self.resolveKey(projectKeyOrName)
+      const exists = yield* fs.existsSafe(projectRoot)
+      if (!exists) {
+        return yield* new RegistryError({
+          reason: "not-found",
+          path: projectRoot,
+          message: "project root does not exist",
+        })
+      }
+      const projectStat = yield* Effect.tryPromise({
+        try: async () => await lstat(projectRoot),
+        catch: (cause) => ioError(projectRoot, cause),
+      })
+      const sensitivePaths = yield* self.sensitivePathsFor(projectRoot)
+      const nodes: TreeNode[] = []
+      let truncated = false
+      const walk = (
+        absoluteDir: string,
+        depthRemaining: number,
+      ): Effect.Effect<void, RegistryErrorOrFs, Requirements> =>
+        Effect.gen(function* () {
+          const entries = yield* fs.readDirectoryEntries(absoluteDir)
+          for (const entry of entries) {
+            if (entry.name.startsWith(".") && !includeHidden) continue
+            if (HARD_EXCLUDES.includes(entry.name)) continue
+            const childAbsolute = join(absoluteDir, entry.name)
+            const statResult = yield* Effect.tryPromise({
+              try: async () => await lstat(childAbsolute),
+              catch: () => undefined as unknown as Error,
+            }).pipe(Effect.orElseSucceed(() => undefined as Awaited<ReturnType<typeof lstat>> | undefined))
+            const stat = statResult
+            if (!stat) continue
+            const relPath = relative(projectRoot, childAbsolute).split(sep).join("/")
+            const mtimeMs = Number(stat.mtimeMs)
+            const sizeBytes = Number(stat.size)
+            if (stat.isDirectory() && !stat.isSymbolicLink()) {
+              nodes.push({
+                path: relPath,
+                type: "dir",
+                size: 0,
+                mtime: mtimeMs,
+                sensitive: isSensitive(sensitivePaths, relPath),
+              })
+              if (depthRemaining > 1) {
+                yield* walk(childAbsolute, depthRemaining - 1)
+              } else {
+                truncated = true
+              }
+            } else if (stat.isFile()) {
+              nodes.push({
+                path: relPath,
+                type: "file",
+                size: sizeBytes,
+                mtime: mtimeMs,
+                sensitive: isSensitive(sensitivePaths, relPath),
+              })
+            }
+          }
+        })
+      nodes.push({
+        path: ".",
+        type: "dir",
+        size: 0,
+        mtime: projectStat.mtimeMs,
+        sensitive: false,
+      })
+      yield* walk(projectRoot, depth)
+      return { projectRoot, depth, nodes, truncated } satisfies TreeResult
+    })
+  }
+
+  private sensitivePathsFor(projectRoot: string): Effect.Effect<readonly string[], never, Requirements> {
+    return Capsule.readCapsule(projectRoot).pipe(
+      Effect.map((capsule) => (capsule.policy.rules ?? []).map((rule) => rule.pattern)),
+      Effect.catch(() => Effect.succeed([] as readonly string[])),
+    )
+  }
+}
+
+function clampDepth(value: number): number {
+  if (!Number.isFinite(value)) return DEFAULT_DEPTH
+  if (value < 1) return 1
+  if (value > MAX_DEPTH) return MAX_DEPTH
+  return Math.floor(value)
+}
+
+function isSensitive(patterns: readonly string[], relPath: string): boolean {
+  for (const pattern of patterns) {
+    if (matchGlob(pattern, relPath)) return true
+  }
+  return false
+}
+
+function matchGlob(pattern: string, value: string): boolean {
+  // Minimal glob matcher for the `sensitivePaths` entries:
+  //   * matches any sequence within a single segment
+  //   ** matches across segments
+  if (pattern === value) return true
+  const regex = pattern
+    .replace(/[.+^${}()|[\]\\]/g, "\\$&")
+    .replace(/\*\*/g, "::DOUBLESTAR::")
+    .replace(/\*/g, "[^/]*")
+    .replace(/::DOUBLESTAR::/g, ".*")
+  return new RegExp(`^${regex}$`).test(value)
 }
 
 export const make = (paths: Paths.PositronicPaths): RegistryImpl => new RegistryImpl(paths)

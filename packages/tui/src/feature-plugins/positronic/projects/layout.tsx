@@ -9,7 +9,8 @@ import { ConfirmClose } from "./confirm"
 import { ProjectDetail } from "./detail"
 import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
-import type { JournalResponse, Mode, ProjectListItem, ProjectsResponse } from "./types"
+import { ProjectTree } from "./tree"
+import type { JournalResponse, Mode, ProjectListItem, ProjectsResponse, TreeNode, TreeResponse } from "./types"
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -48,6 +49,43 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       }
     },
   )
+  const [showHidden, setShowHidden] = createSignal(false)
+  const [showIgnored, setShowIgnored] = createSignal(false)
+  const [treeDepth] = createSignal(3)
+  const [expanded, setExpanded] = createSignal<Map<string, boolean>>(new Map())
+  const [selectedTreePath, setSelectedTreePath] = createSignal(".")
+  const [previousTree, setPreviousTree] = createSignal<Map<string, { size: number; mtime: number }> | undefined>(
+    undefined,
+  )
+  const treeQueryKey = createMemo(() => {
+    const key = selectedKey()
+    if (!key) return undefined
+    return `${key}?hidden=${showHidden()}&ignored=${showIgnored()}&depth=${treeDepth()}` as const
+  })
+  const [tree, { refetch: refetchTree }] = createResource(
+    () => treeQueryKey(),
+    async (key): Promise<TreeResponse | undefined> => {
+      if (!key) return undefined
+      const [name] = key.split("?")
+      const url = `/experimental/positronic/projects/${encodeURIComponent(name)}/tree?depth=${treeDepth()}&includeHidden=${showHidden()}&includeIgnored=${showIgnored()}`
+      try {
+        return await request<TreeResponse>(props.api, url)
+      } catch (error) {
+        throw error instanceof Error ? error.message : String(error)
+      }
+    },
+  )
+  // Snapshot the previous tree before each successful fetch so the
+  // component can mark rows whose size/mtime changed.
+  createMemo(() => {
+    const value = tree()
+    if (!value) return
+    const map = new Map<string, { size: number; mtime: number }>()
+    for (const node of value.nodes) {
+      map.set(node.path, { size: node.size, mtime: node.mtime })
+    }
+    setPreviousTree(map)
+  })
   const viewMode = createMemo<Mode>(() => {
     if (pending()) return "loading"
     if (data.loading) return "loading"
@@ -166,9 +204,53 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     showEditHint("file")
   }
 
+  function toggleExpanded(path: string) {
+    const current = new Map(expanded())
+    current.set(path, !current.get(path))
+    setExpanded(current)
+  }
+
+  function toggleHiddenFiles() {
+    setShowHidden((value) => !value)
+  }
+
+  function toggleIgnoredFiles() {
+    setShowIgnored((value) => !value)
+  }
+
+  function refreshTree() {
+    void refetchTree()
+  }
+
+  function backFromTree() {
+    if (selectedTreePath() !== ".") {
+      setSelectedTreePath(".")
+      return
+    }
+    setMode("browse")
+  }
+
+  function navigateTree(direction: 1 | -1) {
+    const nodes = tree()?.nodes ?? []
+    if (nodes.length === 0) return
+    const index = nodes.findIndex((node) => node.path === selectedTreePath())
+    const target = direction === 1 ? Math.min(nodes.length - 1, index + 1) : Math.max(0, index - 1)
+    if (target >= 0) setSelectedTreePath(nodes[target].path)
+  }
+
   useProjectsBindings(mode, {
-    movePrevious: () => setSelectedIndex((index) => Math.max(0, index - 1)),
+    movePrevious: () => {
+      if (mode() === "tree") {
+        navigateTree(-1)
+        return
+      }
+      setSelectedIndex((index) => Math.max(0, index - 1))
+    },
     moveNext: () => {
+      if (mode() === "tree") {
+        navigateTree(1)
+        return
+      }
       const length = data()?.items.length ?? 0
       if (length === 0) return
       setSelectedIndex((index) => Math.min(length - 1, index + 1))
@@ -176,6 +258,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     open: () => {
       if (mode() === "browse") {
         void openProject(selected())
+        return
+      }
+      if (mode() === "tree") {
+        const path = selectedTreePath()
+        const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+        if (!node) return
+        if (node.type === "dir") toggleExpanded(path)
+        else showEditHint("file")
         return
       }
       showTabs()
@@ -187,6 +277,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     close: () => startClose(selected()),
     create: showCreateHint,
     refresh: () => {
+      if (mode() === "tree") {
+        refreshTree()
+        setHint(undefined)
+        return
+      }
       void refetch()
       setHint(undefined)
     },
@@ -199,17 +294,43 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       setHint(undefined)
     },
     exitFilter: () => {
+      if (mode() === "tree") {
+        backFromTree()
+        return
+      }
       setMode("browse")
       setHint(undefined)
     },
-    expand: () => showTabs(),
+    expand: () => {
+      if (mode() === "tree") {
+        toggleExpanded(selectedTreePath())
+        return
+      }
+      showTabs()
+    },
     collapse: () => {
+      if (mode() === "tree") {
+        backFromTree()
+        return
+      }
       setMode("browse")
       setActiveTab("PROJECT.md")
     },
     edit: handleEdit,
-    toggleHidden: () => undefined,
-    toggleIgnored: () => undefined,
+    toggleHidden: () => {
+      if (mode() === "tree") {
+        toggleHiddenFiles()
+        return
+      }
+      setHint("H toggles hidden files in the tree view.")
+    },
+    toggleIgnored: () => {
+      if (mode() === "tree") {
+        toggleIgnoredFiles()
+        return
+      }
+      setHint("I toggles gitignored files in the tree view.")
+    },
     confirmClose: () => void closeProject(selected()),
     cancelClose: () => {
       setMode("browse")
@@ -242,17 +363,43 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     <Frame api={props.api} title="Positronic Projects">
       <box data-testid="breadcrumb" flexShrink={0}>
         <Show when={selected()?.summary}>
-          {(summary) => <text fg={props.api.theme.current.textMuted}>projects / {summary().displayName}</text>}
+          {(summary) => (
+            <text fg={props.api.theme.current.textMuted}>
+              {mode() === "tree" ? "◀ " : ""}projects / {summary().displayName}
+              {mode() === "tree" ? ` / ${selectedTreePath()}` : ""}
+            </text>
+          )}
         </Show>
       </box>
       <box flexGrow={1} minHeight={0} flexDirection="row">
         <box data-testid="left-panel" width="45%" minHeight={0} flexDirection="column" paddingRight={1}>
           <Switch>
-            <Match when={viewMode() === "loading"}>
+            <Match when={viewMode() === "loading" && mode() !== "tree"}>
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
             </Match>
-            <Match when={viewMode() === "error"}>
+            <Match when={viewMode() === "error" && mode() !== "tree"}>
               <ProjectsMessage message={`Unable to load: ${String(data.error)}`} error />
+            </Match>
+            <Match when={mode() === "tree"}>
+              <ProjectTree
+                api={props.api}
+                nodes={tree()?.nodes ?? []}
+                previous={previousTree()}
+                expanded={expanded()}
+                selectedPath={selectedTreePath()}
+                truncated={tree()?.truncated ?? false}
+                showHidden={showHidden()}
+                showIgnored={showIgnored()}
+                depth={treeDepth()}
+                onSelect={(path) => setSelectedTreePath(path)}
+                onToggle={(path) => toggleExpanded(path)}
+                onToggleHidden={toggleHiddenFiles}
+                onToggleIgnored={toggleIgnoredFiles}
+                onRefresh={refreshTree}
+                onBack={backFromTree}
+                errorMessage={tree.error ? String(tree.error) : undefined}
+                pending={tree.loading}
+              />
             </Match>
             <Match when={mode() === "filter"}>
               <ProjectsFilter
@@ -357,6 +504,9 @@ function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {
   if (mode === "browse") return "↑/↓ move | enter open | / filter | c close | n new | r refresh | ? help | q close"
   if (mode === "filter") return "esc clear | enter open | q exit filter"
   if (mode === "confirm-close") return "y confirm | n/esc cancel"
+  if (mode === "tree") {
+    return "↑/↓ move | enter open | l expand | h collapse | e edit | R refresh | H show hidden | I show ignored | esc back"
+  }
   if (mode === "tabs") return `1/2/3 switch · e edit · h back · q close · active: ${PROJECT_TABS.join(" | ")}`
   return ""
 }

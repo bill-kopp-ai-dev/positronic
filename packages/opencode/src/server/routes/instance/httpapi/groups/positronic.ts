@@ -10,6 +10,7 @@ export const PositronicPaths = {
   openedProjects: "/experimental/positronic/projects/opened",
   project: "/experimental/positronic/projects/:keyOrName",
   openProject: "/experimental/positronic/projects/:keyOrName/open",
+  projectTree: "/experimental/positronic/projects/:keyOrName/tree",
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
@@ -51,6 +52,27 @@ const OpenedProjectsResponse = Schema.Struct({
 const CloseProjectResponse = Schema.Struct({
   closed: Schema.Boolean,
 }).annotate({ identifier: "PositronicCloseProject" })
+
+const ProjectTreeNodeSchema = Schema.Struct({
+  path: Schema.String,
+  type: Schema.Literals(["dir", "file"]),
+  size: Schema.Number,
+  mtime: Schema.Number,
+  sensitive: Schema.Boolean,
+}).annotate({ identifier: "PositronicProjectTreeNode" })
+
+const ProjectTreeQuery = Schema.Struct({
+  depth: Schema.optional(Schema.Number),
+  includeHidden: Schema.optional(Schema.Boolean),
+  includeIgnored: Schema.optional(Schema.Boolean),
+})
+
+const ProjectTreeResponse = Schema.Struct({
+  projectRoot: Schema.String,
+  depth: Schema.Number,
+  nodes: Schema.Array(ProjectTreeNodeSchema),
+  truncated: Schema.Boolean,
+}).annotate({ identifier: "PositronicProjectTree" })
 
 const ContextResponse = Schema.Struct({
   payload: Schema.String,
@@ -270,6 +292,19 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.project.close",
             summary: "Close Positronic project",
             description: "Deactivate a Positronic project and report whether it was active.",
+          }),
+        ),
+        HttpApiEndpoint.get("projectTree", PositronicPaths.projectTree, {
+          params: ProjectKeyOrNamePath,
+          query: ProjectTreeQuery,
+          success: described(ProjectTreeResponse, "Positronic project file tree"),
+          error: HttpApiError.InternalServerError,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.tree",
+            summary: "List Positronic project tree",
+            description:
+              "Return a depth-limited snapshot of the project root. Honors the project's policy.sensitivePaths and never descends into hard excludes (.git, node_modules, .positronic/journal).",
           }),
         ),
         HttpApiEndpoint.get("globalContext", PositronicPaths.context, {

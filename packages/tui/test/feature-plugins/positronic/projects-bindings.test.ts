@@ -75,3 +75,13 @@ test("Story 3.2: confirm-close treats enter as cancel (default action is `n`)", 
   expect(cancel?.action).toBe("cancelClose")
   // `return` is part of the cancel binding so an accidental Enter does NOT close.
 })
+
+test("Story 5.3: tree mode covers the R/H/I refresh + filter toggles", () => {
+  const bindings = projectsBindings("tree")
+  const refresh = bindings.find((b) => b.key === "shift+r")
+  const hidden = bindings.find((b) => b.key === "shift+h")
+  const ignored = bindings.find((b) => b.key === "shift+i")
+  expect(refresh?.action).toBe("refresh")
+  expect(hidden?.action).toBe("toggleHidden")
+  expect(ignored?.action).toBe("toggleIgnored")
+})
