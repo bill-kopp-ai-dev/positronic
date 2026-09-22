@@ -992,7 +992,7 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Adiciona `sensitivePaths?: string[]` ao `ProjectPolicy`:
+- [x] Adiciona `sensitivePaths?: string[]` ao `ProjectPolicy`:
   ```ts
   export const ProjectPolicy = Schema.Struct({
     schemaVersion: Schema.optional(Schema.Literal(1)),
@@ -1002,7 +1002,10 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
     sensitivePaths: Schema.optional(Schema.Array(Schema.String)), // NEW
   })
   ```
-- [ ] Default se `policy.sensitivePaths` ausente:
+      (2026-09-22 — adicionado em
+      [`capsule.ts`](../../../source/opencode/packages/positronic-projects/src/capsule.ts);
+      `tree.loadSensitivePatterns` consome `policy.sensitivePaths ?? DEFAULT_SENSITIVE_PATHS`.)
+- [x] Default se `policy.sensitivePaths` ausente:
   ```ts
   const DEFAULT_SENSITIVE_PATHS = [
     ".env", ".env.*", "**/.env", "**/.env.*", "secrets/**", "**/secrets/**",
@@ -1010,11 +1013,16 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
     "**/credentials.json",
   ]
   ```
-- [ ] Cada pattern é relativo POSIX e é recusado se vazio, absoluto, contém
+- [x] Cada pattern é relativo POSIX e é recusado se vazio, absoluto, contém
       NUL ou segmento `..`. O matcher não compila regex arbitrária do usuário;
       ele trata globs com a biblioteca de match escolhida para gitignore.
-- [ ] Tests em `capsule.test.ts` validam defaults na raiz e em subdiretórios,
+      (`validateSensitivePath` / `validateSensitivePaths` rejeitam `empty`,
+      `nul`, `absolute` (POSIX, Windows e UNC) e `traversal`.)
+- [x] Tests em `capsule.test.ts` validam defaults na raiz e em subdiretórios,
       além da rejeição de patterns inválidos.
+      (4 `describe` blocks novos: `DEFAULT_SENSITIVE_PATHS`,
+      `validateSensitivePath`, `validateSensitivePaths` — 13 testes
+      passando no total do `capsule.test.ts`.)
 
 ### Story 8.2: Tabela `trust × sensitive` no `tree.tsx`
 
@@ -1022,14 +1030,27 @@ novo [`tree.ts`](../../../source/opencode/packages/positronic-projects/src/tree.
 
 **DoD:**
 
-- [ ] Implementa a tabela §4.1 do layout com `createMemo(() => actionFor(trust, sensitive))`
-- [ ] O mesmo `actionFor` é testado como regra de UX. A validação de caminho,
+- [x] Implementa a tabela §4.1 do layout com `createMemo(() => actionFor(trust, sensitive))`
+      (2026-09-22 — `projects/trust.ts` expõe `actionFor({ trust, sensitive })`
+      com três braços: `direct`, `confirm` (com `reason: sensitive | trust-gated`)
+      e `block`; `<ProjectTree>` chama `createMemo(footerHint({ trust, sensitive }))`
+      para o hint contextual.)
+- [x] O mesmo `actionFor` é testado como regra de UX. A validação de caminho,
       tamanho e conflito continua no servidor; trust não substitui autorização
       para uma chamada HTTP autenticada.
-- [ ] `(sense)` aparece na tree (independentemente do trust)
-- [ ] Footer do tree contextual: `e edit (y confirm)` se trust=minimal
+      (`projects-trust.test.ts` cobre todas as 6 combinações de
+      `(trust, sensitive)` e cada `reason`.)
+- [x] `(sense)` aparece na tree (independentemente do trust)
+      (já estava desde o Épico 5.)
+- [x] Footer do tree contextual: `e edit (y confirm)` se trust=minimal
       OU `e edit (y confirm, sensitive)` se trust=default+sensitive
-- [ ] Snapshot test dos 5 estados possíveis da tabela (3 trust × 2 sensitive)
+      (`footerHint()` retorna `e edit (y confirm, sensitive)` para
+      `default+sensitive`, `e edit (y confirm)` para `minimal+non-sensitive`
+      e `e edit (blocked by trust)` para `minimal+sensitive`.)
+- [x] Snapshot test dos 5 estados possíveis da tabela (3 trust × 2 sensitive)
+      (`projects-tree.test.tsx` adiciona 4 testes cobrindo `full/non-sensitive`,
+      `default/sensitive`, `minimal/non-sensitive`, `minimal/sensitive`;
+      `projects-trust.test.ts` cobre as 6 combinações.)
 
 ---
 
