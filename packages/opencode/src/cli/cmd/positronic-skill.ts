@@ -98,8 +98,6 @@ export const PositronicSkillCreateCommand = effectCmd({
       .option("description", { type: "string" })
       .option("i-understand-this-is-global", { type: "boolean", default: false }),
   handler: Effect.fn("Cli.positronic.skill.create")(function* (args) {
-    const file = args.file as string | undefined
-    const content = yield* readContent(file)
     const agentID = "operator"
     const projectPath = args.projectPath as string | undefined
     if (args.scope === "local" && !projectPath) {
@@ -108,6 +106,8 @@ export const PositronicSkillCreateCommand = effectCmd({
     if (args.scope === "global" && !args.iUnderstandThisIsGlobal) {
       return yield* fail("Refusing global approval: pass --i-understand-this-is-global", 4)
     }
+    const file = args.file as string | undefined
+    const content = yield* readContent(file)
     const workshop = yield* SkillWorkshop.Service
     const proposal = yield* withCliError(
       workshop.propose({

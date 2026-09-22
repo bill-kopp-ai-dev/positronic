@@ -28,7 +28,7 @@ export function ConfirmGlobal(props: ConfirmGlobalProps) {
         Confirm global mutation: {props.operation} {props.name}
       </text>
       <text fg={props.api.theme.current.textMuted}>
-        Type exactly: <text fg={props.api.theme.current.text}>{props.phrase}</text>
+        Type exactly: {props.phrase}
       </text>
       <input
         value={props.input}

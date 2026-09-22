@@ -6,6 +6,7 @@ import { useSkillsBindings, type SkillsBindingActions } from "./bindings"
 import { SkillBrowse } from "./browse"
 import { ConfirmGlobal, ConfirmReject } from "./confirm"
 import { SkillDetail } from "./detail"
+import { EditSkill, spawnSkillEditor, type EditStatus } from "./edit"
 import { SkillFilter } from "./filter"
 import { Loading, ErrorView } from "./loading"
 import { SkillTabs, type SkillTab } from "./tabs"
@@ -94,6 +95,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   const [filterText, setFilterText] = createSignal("")
   const [fileState, setFileState] = createSignal<AsyncState<SkillFile>>({ pending: false })
   const [proposalState, setProposalState] = createSignal<AsyncState<ProposalInspectResponse>>({ pending: false })
+  const [editStatus, setEditStatus] = createSignal<EditStatus>({ _tag: "idle" })
+  const [editScope, setEditScope] = createSignal<"global" | "local" | undefined>(undefined)
+  const [editName, setEditName] = createSignal<string | undefined>(undefined)
   const [confirmOp, setConfirmOp] = createSignal<"create" | "update" | "delete" | undefined>(undefined)
   const [confirmInput, setConfirmInput] = createSignal("")
   const [confirmStatus, setConfirmStatus] = createSignal<"idle" | "loading" | "error">("idle")
@@ -215,6 +219,71 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     return visibleLocal()[localIndex()]
   }
 
+  async function runEdit(scope: "global" | "local", name: string) {
+    setMode("edit")
+    setEditScope(scope)
+    setEditName(name)
+    setEditStatus({ _tag: "loading" })
+    // Fetch the full SKILL.md (with content + mtime) before spawning the editor.
+    const file = await request<SkillFile>(
+      props.api,
+      `/experimental/positronic/skill/show?name=${encodeURIComponent(name)}&scope=${scope}`,
+    ).catch((error) => {
+      setEditStatus({ _tag: "error", message: errorMessage(error) })
+      return null
+    })
+    if (!file) return
+    setFileState({ pending: false, value: file })
+
+    const result = await spawnSkillEditor({
+      api: props.api,
+      value: file.content,
+      extension: "md",
+    })
+    if (result._tag !== "ok") {
+      if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
+      else if (result._tag === "exit") setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      else if (result._tag === "spawn-error")
+        setEditStatus({ _tag: "spawn-error", message: result.cause.message })
+      return
+    }
+    if (result.value === file.content) {
+      setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
+      await refresh()
+      setMode("tabs")
+      return
+    }
+
+    // Persist: Local writes in place; Global stages an update proposal.
+    const payload: SkillEditRequest = {
+      name,
+      scope,
+      content: result.value,
+      expectedMtime: scope === "local" ? file.mtime : 0,
+      acknowledgeGlobal: scope === "global",
+    }
+    try {
+      await request<SkillFile>(props.api, "/experimental/positronic/skill/edit", {
+        method: "POST",
+        body: JSON.stringify(payload),
+      })
+      setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
+      await refresh()
+      setMode("tabs")
+    } catch (error) {
+      const message = errorMessage(error)
+      if (message.includes("conflict") || message.includes("expectedMtime")) {
+        setEditStatus({ _tag: "conflict", current: file, draft: result.value })
+        return
+      }
+      if (message.includes("forbidden-global-action")) {
+        setEditStatus({ _tag: "validation-error", message: "Refusing global mutation: phrase mismatch" })
+        return
+      }
+      setEditStatus({ _tag: "error", message })
+    }
+  }
+
   const actions: SkillsBindingActions = {
     movePrevious() {
       if (mode() === "tab-staging") {
@@ -285,8 +354,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const tab = activeTab()
       if (tab === "local") {
         const skill = selectedLocal()
-        if (skill) loadSkill("local", skill.name)
-        setMode("tabs")
+        if (skill) void runEdit("local", skill.name)
       } else if (tab === "global") {
         const skill = selectedGlobal()
         if (skill) {
@@ -347,18 +415,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           if (op === "delete") {
             await deleteSkill("global", skill.name, true)
           } else {
-            const payload: SkillEditRequest = {
-              name: skill.name,
-              scope: "global",
-              content: "",
-              expectedMtime: 0,
-              acknowledgeGlobal: true,
-            }
-            await request<SkillFile>(props.api, "/experimental/positronic/skill/edit", {
-              method: "POST",
-              body: JSON.stringify({ ...payload, operation: op }),
-            })
-            await refresh()
+            // `update`: open $EDITOR seeded with the current SKILL.md
+            // and stage an update proposal via the shared edit flow.
+            void runEdit("global", skill.name)
           }
           setConfirmStatus("idle")
           setConfirmInput("")
@@ -497,6 +556,16 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           onReasonChange={setRejectReason}
           status={rejectStatus()}
           errorMessage={rejectError()}
+        />
+      )
+    }
+    if (mode() === "edit" && editScope() && fileState().value) {
+      return (
+        <EditSkill
+          api={props.api}
+          scope={editScope()!}
+          skill={fileState().value!}
+          status={editStatus()}
         />
       )
     }
