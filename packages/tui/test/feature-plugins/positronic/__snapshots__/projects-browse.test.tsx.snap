@@ -4,11 +4,11 @@ exports[`ProjectsBrowse renders open markers, trust badges, and orphan rows 1`] 
 "
 ▼ OPEN (1)
 
-┃ ● Alternative Positronic  [full] ⎇ git  …ill/Projects/alternative-positronic
+┃ ● Alternative Positronic  [full] ⎇ git  12 files  …ects/alternative-positronic
 
 ▼ CLOSED (2)
 
-┃ ○ My Project  [minimal]  /home/bill/Projects/myproject
+┃ ○ My Project  [minimal]  4 files  ⚠ 1  …ome/bill/Projects/myproject
   ! /home/bill/Projects/orphan  missing PROJECT.md"
 `;
 
@@ -16,5 +16,5 @@ exports[`ProjectsBrowse applies the filter text and hides non-matching projects 
 "
 ▼ OPEN (1)
 
-┃ ● Alternative Positronic  [full] ⎇ git  …ill/Projects/alternative-positronic"
+┃ ● Alternative Positronic  [full] ⎇ git  12 files  …ects/alternative-positronic"
 `;

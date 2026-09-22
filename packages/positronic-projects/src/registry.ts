@@ -8,6 +8,43 @@ import * as Paths from "./paths"
 import * as State from "./state"
 import * as Git from "./git"
 import * as Tree from "./tree"
+import * as Stats from "./stats"
+
+/**
+ * Pre-computed project activity counters. The TUI renders these in the
+ * Identity / Files cards so the operator can tell at a glance whether a
+ * capsule is being used or has been abandoned. All counts are derived
+ * server-side from the on-disk tree so the layout never has to call
+ * `/tree` just to render a single number.
+ *
+ *  - `lastActivityAt` is the most recent `mtime` of any node under the
+ *    project root (excluding `.positronic/journal/**`). `undefined`
+ *    means the operator never recorded activity; the TUI renders it as
+ *    `no activity recorded`.
+ *  - `entryCount` mirrors the journal payload length; computed eagerly
+ *    so the TUI does not have to load the journal just to show
+ *    `N entries` in the meta card.
+ *  - `fileCount` counts non-directory nodes (recursively, depth-bounded).
+ *  - `dirCount` counts directory nodes.
+ *  - `sensitiveCount` counts nodes flagged as sensitive by the project's
+ *    policy.
+ *  - `treeTruncated` mirrors the bound `summarizeTree` walk: when true,
+ *    the counts are lower bounds and the TUI should surface a
+ *    `truncated, press R to refresh` hint.
+ *  - `branch` is the current git branch when `git: true`. `undefined`
+ *    means `.git/` exists but the branch could not be resolved (e.g.
+ *    detached HEAD, corrupt repo).
+ */
+export const ProjectStats = Schema.Struct({
+  lastActivityAt: Schema.optional(Schema.Number),
+  entryCount: Schema.Number,
+  fileCount: Schema.Number,
+  dirCount: Schema.Number,
+  sensitiveCount: Schema.Number,
+  treeTruncated: Schema.Boolean,
+  branch: Schema.optional(Schema.String),
+})
+export interface ProjectStats extends Schema.Schema.Type<typeof ProjectStats> {}
 
 export const ProjectSummary = Schema.Struct({
   name: Schema.String,
@@ -19,6 +56,7 @@ export const ProjectSummary = Schema.Struct({
   trust: Schema.Literals(["full", "minimal", "default"]),
   open: Schema.Boolean,
   git: Schema.Boolean,
+  stats: ProjectStats,
 })
 export interface ProjectSummary extends Schema.Schema.Type<typeof ProjectSummary> {}
 
@@ -618,6 +656,24 @@ export class RegistryImpl implements Interface {
       )
       const name = projectRoot.split("/").pop() ?? projectRoot
       const git = yield* fs.existsSafe(join(projectRoot, ".git"))
+      // Stats are intentionally derived with bounded cost: a single
+      // directory walk that respects the same sensitive/ignore rules
+      // as `Tree.walk`. Failures (e.g. unreadable subdir) are caught
+      // because the operator still wants a usable summary even when a
+      // corner of the tree is broken. `summarizeJournal` is fail-open
+      // for the same reason — a missing journal file just yields 0.
+      const treeStats = yield* Stats.summarizeTree({ projectRoot, policy: capsule.policy }).pipe(
+        Effect.orElseSucceed(() => ({
+          fileCount: 0,
+          dirCount: 0,
+          sensitiveCount: 0,
+          lastActivityAt: undefined,
+          truncated: false,
+        } satisfies Stats.TreeStats)),
+      )
+      const journalStats = yield* Stats.summarizeJournal(projectRoot)
+      const branch = yield* Stats.resolveBranch(projectRoot, git)
+      const stats = Stats.finalizeStats(treeStats, journalStats, branch) satisfies ProjectStats
       const base = {
         name,
         displayName: capsule.config.displayName,
@@ -627,6 +683,7 @@ export class RegistryImpl implements Interface {
         trust: capsule.policy.trust ?? "default",
         open: self.openedProjects.has(projectRoot),
         git,
+        stats,
       } satisfies Omit<ProjectSummary, "description">
       return {
         ...base,

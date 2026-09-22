@@ -26,6 +26,15 @@ const summary: ProjectSummary = {
   open: true,
   git: true,
   description: "Fork of opencode focused on Positronic agent workflows.",
+  stats: {
+    lastActivityAt: Date.now() - 5 * 60_000,
+    entryCount: 0,
+    fileCount: 12,
+    dirCount: 3,
+    sensitiveCount: 1,
+    treeTruncated: false,
+    branch: "main",
+  },
 }
 
 const journal: JournalResponse = {
@@ -99,6 +108,48 @@ test("ProjectDetail renders the journal error message when loading failed", asyn
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toContain("journal error: 404 Not Found")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectDetail splits into five cards (identity / meta / journal / files / activity)", async () => {
+  // The 5-card layout was the core deliverable of the dossier-density
+  // pass: each card presents a coherent group of fields so the operator
+  // can scan the right pane like a structured report instead of a flat
+  // dump. We assert each card's title is present in the rendered frame.
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectDetail
+          api={api}
+          summary={summary}
+          journal={journal}
+          ageMs={5 * 60_000}
+          sensitivePaths={[".env", ".env.*", "**/.env", "**/.env.*"]}
+        />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    // All five card titles render when the right pane is fully populated.
+    expect(frame).toContain("identity")
+    expect(frame).toContain("meta")
+    expect(frame).toContain("journal")
+    expect(frame).toContain("files")
+    expect(frame).toContain("activity")
+    // The journal card surfaces the 3 most-recent entries inline.
+    expect(frame).toContain("started planning")
+    expect(frame).toContain("approved plan")
+    // The files card surfaces stats derived from `summary.stats`.
+    expect(frame).toContain("12")
+    expect(frame).toContain("sensitive")
+    // The files card also surfaces the policy paths passed in via props.
+    expect(frame).toContain(".env")
   } finally {
     app.renderer.destroy()
   }

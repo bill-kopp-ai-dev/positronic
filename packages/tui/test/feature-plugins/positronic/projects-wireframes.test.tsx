@@ -1,7 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import { afterEach, beforeEach, describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ProjectsBrowse } from "../../../src/feature-plugins/positronic/projects/browse"
 import { ProjectsFilter } from "../../../src/feature-plugins/positronic/projects/filter"
 import { ConfirmClose, ConfirmEdit } from "../../../src/feature-plugins/positronic/projects/confirm"
@@ -20,67 +19,20 @@ import type {
   ProjectSummary,
   TreeNode,
 } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeItems, makeSummary } from "./__fixtures__"
 
-const baseTheme = {
-  text: "#ffffff",
-  textMuted: "#888888",
-  primary: "#00ffff",
-  secondary: "#ff00ff",
-  accent: "#ffff00",
-  error: "#ff0000",
-  warning: "#ffaa00",
-  success: "#00ff00",
-  info: "#0000ff",
-  selectedListItemText: "#ffffff",
-  background: "#000000",
-  backgroundPanel: "#111111",
-  backgroundElement: "#222222",
-  backgroundMenu: "#333333",
-  border: "#444444",
-  borderActive: "#aaaaaa",
-  borderSubtle: "#333333",
-  diffAdded: "#00ff00",
-  diffRemoved: "#ff0000",
-  diffContext: "#888888",
-  diffHunkHeader: "#aaaaaa",
-  diffHighlightAdded: "#aaffaa",
-  diffHighlightRemoved: "#ffaaaa",
-  diffAddedBg: "#003300",
-  diffRemovedBg: "#330000",
-  diffContextBg: "#111111",
-  diffLineNumber: "#666666",
-  diffAddedLineNumberBg: "#004400",
-  diffRemovedLineNumberBg: "#440000",
-  markdownText: "#ffffff",
-  markdownHeading: "#00ffff",
-  markdownLink: "#0000ff",
-  markdownLinkText: "#8888ff",
-  markdownCode: "#ff00ff",
-  markdownBlockQuote: "#888888",
-  markdownEmph: "#ffff00",
-  markdownStrong: "#ffffff",
-  markdownHorizontalRule: "#888888",
-  markdownListItem: "#ffffff",
-}
+const baseTheme = api.theme.current
 
-function buildApi(): TuiPluginApi {
-  // The mock request function is intentionally a no-op. Tests that
-  // exercise HTTP state use `api.request` with the URL they expect; the
-  // wireframe snapshots don't need any of that traffic.
-  return {
-    theme: { current: baseTheme },
-    renderer: {} as never,
-    request: async () =>
-      new Response(JSON.stringify({}), { status: 200, headers: { "content-type": "application/json" } }),
-  } as unknown as TuiPluginApi
+function buildApi(): typeof api {
+  return api
 }
 
 const WIDTH = 80
 const HEIGHT = 24
 
-const summaryA: ProjectSummary = {
-  name: "alternative-positronic",
+const summaryA: ProjectSummary = makeSummary({
   displayName: "Alternative Positronic",
+  name: "alternative-positronic",
   projectKey: "alt-pos",
   projectRoot: "/home/bill/Projects/alternative-positronic",
   createdAt: 1_700_000_000_000,
@@ -88,23 +40,46 @@ const summaryA: ProjectSummary = {
   open: true,
   git: true,
   description: "Positronic-capable opencode fork for the alternative-positronic project.",
-}
+  stats: { lastActivityAt: 1_700_000_000_000, entryCount: 3, fileCount: 12, dirCount: 3, sensitiveCount: 1, treeTruncated: false, branch: "main" },
+})
 
-const summaryB: ProjectSummary = {
-  name: "demo",
+const summaryB: ProjectSummary = makeSummary({
   displayName: "Demo Capsule",
+  name: "demo",
   projectKey: "demo",
   projectRoot: "/tmp/positronic-projects/demo",
   createdAt: 1_700_000_000_000,
   trust: "default",
   open: false,
   git: false,
-}
+  stats: { lastActivityAt: 1_700_000_000_000, entryCount: 0, fileCount: 4, dirCount: 1, sensitiveCount: 0, treeTruncated: false },
+})
 
-const items: ProjectListItem[] = [
-  { projectRoot: summaryA.projectRoot, summary: summaryA },
-  { projectRoot: summaryB.projectRoot, summary: summaryB },
-]
+const items: ProjectListItem[] = makeItems([
+  {
+    displayName: summaryA.displayName,
+    name: summaryA.name,
+    projectKey: summaryA.projectKey,
+    projectRoot: summaryA.projectRoot,
+    createdAt: summaryA.createdAt,
+    trust: summaryA.trust,
+    open: summaryA.open,
+    git: summaryA.git,
+    description: summaryA.description,
+    stats: summaryA.stats,
+  },
+  {
+    displayName: summaryB.displayName,
+    name: summaryB.name,
+    projectKey: summaryB.projectKey,
+    projectRoot: summaryB.projectRoot,
+    createdAt: summaryB.createdAt,
+    trust: summaryB.trust,
+    open: summaryB.open,
+    git: summaryB.git,
+    stats: summaryB.stats,
+  },
+])
 
 const treeNodes: TreeNode[] = [
   { path: ".", type: "dir", size: 0, mtime: 1, sensitive: false },

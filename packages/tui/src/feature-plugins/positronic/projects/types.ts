@@ -1,3 +1,13 @@
+export type ProjectStats = {
+  lastActivityAt?: number
+  entryCount: number
+  fileCount: number
+  dirCount: number
+  sensitiveCount: number
+  treeTruncated: boolean
+  branch?: string
+}
+
 export type ProjectSummary = {
   name: string
   displayName: string
@@ -7,6 +17,7 @@ export type ProjectSummary = {
   trust: "full" | "minimal" | "default"
   open: boolean
   git: boolean
+  stats: ProjectStats
   description?: string
 }
 

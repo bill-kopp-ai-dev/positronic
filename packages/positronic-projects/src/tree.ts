@@ -234,7 +234,7 @@ function matchesEntry(input: {
   return true
 }
 
-function readGitignoreLines(
+export function readGitignoreLines(
   fs: FSUtil.Interface,
   projectRoot: string,
 ): Effect.Effect<string[], FSUtil.Error, FSUtil.Service> {
@@ -253,7 +253,7 @@ function readGitignoreLines(
   })
 }
 
-function loadSensitivePatterns(policy: Capsule.ProjectPolicy): readonly string[] {
+export function loadSensitivePatterns(policy: Capsule.ProjectPolicy): readonly string[] {
   // Authorization rules and the file-sensitivity presentation policy are
   // separate concerns. In particular, a broad `allow` rule must not make a
   // file appear sensitive merely because it happens to contain a glob.

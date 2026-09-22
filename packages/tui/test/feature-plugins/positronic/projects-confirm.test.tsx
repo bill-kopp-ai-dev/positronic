@@ -1,34 +1,22 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ConfirmClose } from "../../../src/feature-plugins/positronic/projects/confirm"
 import type { ProjectListItem } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeItems } from "./__fixtures__"
 
-const api = {
-  theme: {
-    current: {
-      text: "#ffffff",
-      textMuted: "#888888",
-      primary: "#00ffff",
-      backgroundElement: "#222222",
-    },
-  },
-} as unknown as TuiPluginApi
-
-const openItem: ProjectListItem = {
-  projectRoot: "/home/bill/Projects/alternative-positronic",
-  summary: {
-    name: "alternative-positronic",
+const [openItem] = makeItems([
+  {
     displayName: "Alternative Positronic",
+    name: "alternative-positronic",
     projectKey: "alt-pos",
     projectRoot: "/home/bill/Projects/alternative-positronic",
-    createdAt: 0,
     trust: "full",
     open: true,
     git: true,
+    stats: { lastActivityAt: 0, entryCount: 2, fileCount: 12, dirCount: 3, sensitiveCount: 0, treeTruncated: false },
   },
-}
+]) satisfies ProjectListItem[]
 
 test("ConfirmClose renders the [Y/n] prompt for an open project", async () => {
   const app = await testRender(

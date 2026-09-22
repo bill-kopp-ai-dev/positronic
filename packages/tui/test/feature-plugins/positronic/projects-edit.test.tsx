@@ -10,28 +10,18 @@ import {
 } from "../../../src/feature-plugins/positronic/projects/edit"
 import { ConfirmEdit } from "../../../src/feature-plugins/positronic/projects/confirm"
 import type { ProjectSummary } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeSummary } from "./__fixtures__"
 
-const api = {
-  theme: {
-    current: {
-      text: "#ffffff",
-      textMuted: "#888888",
-      primary: "#00ffff",
-      backgroundElement: "#222222",
-    },
-  },
-} as unknown as TuiPluginApi
-
-const summary: ProjectSummary = {
-  name: "alternative-positronic",
+const summary: ProjectSummary = makeSummary({
   displayName: "Alternative Positronic",
+  name: "alternative-positronic",
   projectKey: "alt-pos",
   projectRoot: "/home/bill/Projects/alternative-positronic",
-  createdAt: 0,
   trust: "default",
   open: true,
   git: true,
-}
+  stats: { lastActivityAt: 0, entryCount: 0, fileCount: 0, dirCount: 0, sensitiveCount: 0, treeTruncated: false },
+})
 
 test("ConfirmEdit renders [Y/n] for a sensitive file", async () => {
   const app = await testRender(

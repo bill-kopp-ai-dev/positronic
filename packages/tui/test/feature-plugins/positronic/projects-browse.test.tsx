@@ -1,53 +1,34 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ProjectsBrowse } from "../../../src/feature-plugins/positronic/projects/browse"
 import type { ProjectListItem } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeItems } from "./__fixtures__"
 
-const api = {
-  theme: {
-    current: {
-      text: "#ffffff",
-      textMuted: "#888888",
-      primary: "#00ffff",
-      backgroundElement: "#222222",
-    },
-  },
-} as unknown as TuiPluginApi
-
-const items: ProjectListItem[] = [
+const items: ProjectListItem[] = makeItems([
   {
+    displayName: "Alternative Positronic",
+    name: "alternative-positronic",
+    projectKey: "alt-pos",
     projectRoot: "/home/bill/Projects/alternative-positronic",
-    summary: {
-      name: "alternative-positronic",
-      displayName: "Alternative Positronic",
-      projectKey: "alt-pos",
-      projectRoot: "/home/bill/Projects/alternative-positronic",
-      createdAt: 0,
-      trust: "full",
-      open: true,
-      git: true,
-    },
+    trust: "full",
+    open: true,
+    git: true,
+    stats: { lastActivityAt: 0, entryCount: 2, fileCount: 12, dirCount: 3, sensitiveCount: 0, treeTruncated: false },
   },
   {
+    displayName: "My Project",
+    name: "myproject",
+    projectKey: "myproj",
     projectRoot: "/home/bill/Projects/myproject",
-    summary: {
-      name: "myproject",
-      displayName: "My Project",
-      projectKey: "myproj",
-      projectRoot: "/home/bill/Projects/myproject",
-      createdAt: 0,
-      trust: "minimal",
-      open: false,
-      git: false,
-    },
+    trust: "minimal",
+    open: false,
+    git: false,
+    stats: { lastActivityAt: 0, entryCount: 0, fileCount: 4, dirCount: 1, sensitiveCount: 1, treeTruncated: false },
   },
-  {
-    projectRoot: "/home/bill/Projects/orphan",
-    issue: "missing PROJECT.md",
-  },
-]
+  // Orphan entry: no summary, only projectRoot + issue.
+  { displayName: "(orphan)", projectRoot: "/home/bill/Projects/orphan", issue: "missing PROJECT.md" },
+])
 
 test("ProjectsBrowse renders open markers, trust badges, and orphan rows", async () => {
   const app = await testRender(

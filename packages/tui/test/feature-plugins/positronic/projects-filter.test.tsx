@@ -1,49 +1,32 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ProjectsFilter } from "../../../src/feature-plugins/positronic/projects/filter"
 import type { ProjectListItem } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeItems } from "./__fixtures__"
 
-const api = {
-  theme: {
-    current: {
-      text: "#ffffff",
-      textMuted: "#888888",
-      primary: "#00ffff",
-      backgroundElement: "#222222",
-    },
-  },
-} as unknown as TuiPluginApi
-
-const items: ProjectListItem[] = [
+const items: ProjectListItem[] = makeItems([
   {
+    displayName: "Alternative Positronic",
+    name: "alternative-positronic",
+    projectKey: "alt-pos",
     projectRoot: "/home/bill/Projects/alternative-positronic",
-    summary: {
-      name: "alternative-positronic",
-      displayName: "Alternative Positronic",
-      projectKey: "alt-pos",
-      projectRoot: "/home/bill/Projects/alternative-positronic",
-      createdAt: 0,
-      trust: "full",
-      open: true,
-      git: true,
-    },
+    trust: "full",
+    open: true,
+    git: true,
+    stats: { lastActivityAt: 0, entryCount: 0, fileCount: 0, dirCount: 0, sensitiveCount: 0, treeTruncated: false },
   },
   {
+    displayName: "My Project",
+    name: "myproject",
+    projectKey: "myproj",
     projectRoot: "/home/bill/Projects/myproject",
-    summary: {
-      name: "myproject",
-      displayName: "My Project",
-      projectKey: "myproj",
-      projectRoot: "/home/bill/Projects/myproject",
-      createdAt: 0,
-      trust: "minimal",
-      open: false,
-      git: false,
-    },
+    trust: "minimal",
+    open: false,
+    git: false,
+    stats: { lastActivityAt: 0, entryCount: 0, fileCount: 0, dirCount: 0, sensitiveCount: 0, treeTruncated: false },
   },
-]
+])
 
 test("ProjectsFilter renders the input + filtered list", async () => {
   const app = await testRender(

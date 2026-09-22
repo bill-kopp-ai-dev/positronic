@@ -3,10 +3,7 @@ import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Frame, navigateToReturnRoute } from "../../../src/feature-plugins/positronic/projects/frame"
-
-const api = {
-  theme: { current: { text: "#ffffff", textMuted: "#888888" } },
-} as unknown as TuiPluginApi
+import { api } from "./__fixtures__"
 
 test("Frame renders a top-level chrome with title + footer zones", async () => {
   const app = await testRender(

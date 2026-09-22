@@ -791,6 +791,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                     journal={journal()}
                     journalError={journal.error ? String(journal.error) : undefined}
                     ageMs={Math.max(0, Date.now() - createdAt())}
+                    sensitivePaths={parsePolicySensitivePaths(policyFile())}
                   />
                 )}
               </Show>
@@ -815,6 +816,21 @@ function ProjectsMessage(props: { message: string; error?: boolean }) {
       <text fg={props.error ? "red" : undefined}>{props.message}</text>
     </box>
   )
+}
+
+function parsePolicySensitivePaths(file: FileResponse | undefined | Error): ReadonlyArray<string> | undefined {
+  if (!file || file instanceof Error) return undefined
+  try {
+    const parsed = JSON.parse(file.content) as { sensitivePaths?: unknown }
+    if (Array.isArray(parsed.sensitivePaths)) {
+      return parsed.sensitivePaths.filter((value): value is string => typeof value === "string")
+    }
+  } catch {
+    // malformed policy.json is non-fatal here — the right pane shows
+    // the existing description/journal cards and falls back to
+    // `undefined`, which renders no list.
+  }
+  return undefined
 }
 
 function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {

@@ -1,35 +1,22 @@
 /** @jsxImportSource @opentui/solid */
 import { describe, expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ProjectsBrowse } from "../../../src/feature-plugins/positronic/projects/browse"
 import { ProjectTree } from "../../../src/feature-plugins/positronic/projects/tree"
 import { ProjectTabs } from "../../../src/feature-plugins/positronic/projects/tabs"
 import type { ProjectSummary, TreeNode, JournalResponse } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeSummary } from "./__fixtures__"
 
-const api = {
-  theme: {
-    current: {
-      text: "#ffffff",
-      textMuted: "#888888",
-      primary: "#00ffff",
-      error: "#ff0000",
-      warning: "#ffaa00",
-      backgroundElement: "#222222",
-    },
-  },
-} as unknown as TuiPluginApi
-
-const summary: ProjectSummary = {
-  name: "demo",
+const summary: ProjectSummary = makeSummary({
   displayName: "Demo",
+  name: "demo",
   projectKey: "demo",
   projectRoot: "/tmp/demo",
-  createdAt: 0,
   trust: "default",
   open: true,
   git: false,
-}
+  stats: { lastActivityAt: 0, entryCount: 0, fileCount: 0, dirCount: 0, sensitiveCount: 0, treeTruncated: false },
+})
 
 const journal: JournalResponse = {
   header: { displayName: "Demo" },

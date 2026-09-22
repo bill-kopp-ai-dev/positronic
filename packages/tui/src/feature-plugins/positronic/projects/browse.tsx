@@ -133,7 +133,13 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
           <Show when={s().git}>
             <text fg={props.api.theme.current.textMuted}>  ⎇ git</text>
           </Show>
-          <text fg={props.api.theme.current.textMuted}>{"  "}{truncate(s().projectRoot, 36)}</text>
+          <Show when={s().stats.fileCount > 0}>
+            <text fg={props.api.theme.current.textMuted}>{"  "}{s().stats.fileCount} files</text>
+          </Show>
+          <Show when={s().stats.sensitiveCount > 0}>
+            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>{"  "}⚠ {s().stats.sensitiveCount}</text>
+          </Show>
+          <text fg={props.api.theme.current.textMuted}>{"  "}{truncate(s().projectRoot, 28)}</text>
         </box>
       )}
     </Show>

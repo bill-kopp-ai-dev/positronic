@@ -1,32 +1,21 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
 import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { ProjectTabs } from "../../../src/feature-plugins/positronic/projects/tabs"
 import type { JournalResponse, ProjectSummary } from "../../../src/feature-plugins/positronic/projects/types"
+import { api, makeSummary } from "./__fixtures__"
 
-const api = {
-  theme: {
-    current: {
-      text: "#ffffff",
-      textMuted: "#888888",
-      primary: "#00ffff",
-      backgroundElement: "#222222",
-    },
-  },
-} as unknown as TuiPluginApi
-
-const summary: ProjectSummary = {
-  name: "alternative-positronic",
+const summary: ProjectSummary = makeSummary({
   displayName: "Alternative Positronic",
+  name: "alternative-positronic",
   projectKey: "alt-pos",
   projectRoot: "/home/bill/Projects/alternative-positronic",
-  createdAt: 0,
   trust: "minimal",
   open: true,
   git: true,
   description: "Fork focused on Positronic agent workflows.",
-}
+  stats: { lastActivityAt: 0, entryCount: 0, fileCount: 0, dirCount: 0, sensitiveCount: 0, treeTruncated: false },
+})
 
 const journal: JournalResponse = {
   header: { displayName: "Alternative Positronic" },
