@@ -143,6 +143,9 @@ export const PositronicSkillEditCommand = effectCmd({
     if (args.scope === "local" && !projectPath) {
       return yield* fail("local skill edit requires --project-path", 2)
     }
+    if (args.scope === "global" && !args.iUnderstandThisIsGlobal) {
+      return yield* fail("Refusing global approval: pass --i-understand-this-is-global", 4)
+    }
     const file = args.file as string | undefined
     const content = yield* readContent(file)
     const result: SkillFile = yield* withCliError(
@@ -174,6 +177,9 @@ export const PositronicSkillDeleteCommand = effectCmd({
     const projectPath = args.projectPath as string | undefined
     if (args.scope === "local" && !projectPath) {
       return yield* fail("local skill delete requires --project-path", 2)
+    }
+    if (args.scope === "global" && !args.iUnderstandThisIsGlobal) {
+      return yield* fail("Refusing global approval: pass --i-understand-this-is-global", 4)
     }
     const result = yield* withCliError(
       manage.delete({

@@ -135,7 +135,22 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
   const showImpl = (input: SkillShowInput): Effect.Effect<SkillFile, WorkshopError> =>
     Effect.gen(function* () {
       const directory = directoryFor(input.scope, home, input.projectPath, input.name)
-      yield* assertWithinHome(directory, home)
+      // Local Skills live under <projectPath>/.positronic/skills/<name> —
+      // that is intentionally outside `$POSITRONIC_HOME` because local
+      // skills are project-scoped, not user-scoped. The asymmetric guard
+      // only makes sense for the global scope; for local we require
+      // `projectPath` and assert the directory resolves under it.
+      if (input.scope === "global") {
+        yield* assertWithinHome(directory, home)
+      } else {
+        if (!input.projectPath) {
+          return yield* new WorkshopError({
+            reason: "invalid-input",
+            message: "local skill shows require projectPath",
+          })
+        }
+        yield* assertWithinParent(directory, input.projectPath)
+      }
       const filePath = join(directory, "SKILL.md")
       const content = yield* readSkillFile(filePath, input.name, input.scope)
       const mtime = yield* statMTime(filePath)
@@ -174,7 +189,7 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
               : error,
           ),
         )
-        if (Math.floor(current) !== Math.floor(input.expectedMtime)) {
+        if (!mtimeMatches(current, input.expectedMtime)) {
           return yield* new WorkshopError({
             reason: "conflict",
             path: filePath,
@@ -319,6 +334,31 @@ function assertWithinHome(path: string, root: string): Effect.Effect<void, Works
   return Effect.void
 }
 
+/**
+ * Mirror of {@link assertWithinHome} for local skills: the resolved
+ * `path` must live under `parent` (the project root). Stops `name`
+ * from being used to escape the project capsule via `..`.
+ */
+function assertWithinParent(path: string, parent: string): Effect.Effect<void, WorkshopError> {
+  if (!isAbsolute(path) || !isAbsolute(parent)) {
+    return Effect.fail(new WorkshopError({ reason: "invalid-input", path, message: "path must be absolute" }))
+  }
+  const resolvedParent = resolve(parent)
+  const resolvedPath = resolve(path)
+  const prefix = resolvedParent.endsWith("/") ? resolvedParent : `${resolvedParent}/`
+  if (resolvedPath === resolvedParent) {
+    return Effect.fail(
+      new WorkshopError({ reason: "invalid-input", path, message: "path resolves to the project root, not a skill" }),
+    )
+  }
+  if (!resolvedPath.startsWith(prefix)) {
+    return Effect.fail(
+      new WorkshopError({ reason: "invalid-input", path, message: "path escapes the project capsule" }),
+    )
+  }
+  return Effect.void
+}
+
 function scanGlobalSkills(root: string): Effect.Effect<readonly SkillSummary[], WorkshopError> {
   return Effect.gen(function* () {
     const entries = yield* readDirectoryEntries(root)
@@ -442,4 +482,15 @@ function extractDescription(content: string): string | undefined {
 
 function messageOf(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+/**
+ * Compare two mtimes, accepting a 1ms drift so the integer `mtimeMs`
+ * returned by `stat()` (already an integer in practice) does not trip
+ * the equality check after a round-trip through JSON. The check is
+ * intentionally tight: a real concurrent edit shifts the value well
+ * beyond the 1ms tolerance.
+ */
+function mtimeMatches(current: number, expected: number): boolean {
+  return Math.abs(current - expected) < 1
 }

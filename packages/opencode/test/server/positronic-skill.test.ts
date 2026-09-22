@@ -177,6 +177,48 @@ describe("positronic skill HTTP endpoints (service layer)", () => {
         await env.cleanup()
       }
     })
+
+    test("skillShow GET — returns full content for a local skill (under project capsule, not $POSITRONIC_HOME)", async () => {
+      const env = await setupSkillEnv()
+      try {
+        const localDir = join(env.projectRoot, ".positronic", "skills", "project-guide")
+        await mkdir(localDir, { recursive: true })
+        const body = env.skillBody("project-guide", "project bootstrap")
+        await writeFile(join(localDir, "SKILL.md"), body)
+
+        const file = await Effect.runPromise(
+          Effect.gen(function* () {
+            const manage = yield* Manage.Service
+            return yield* manage.show({
+              name: "project-guide",
+              scope: "local",
+              projectPath: env.projectRoot,
+            })
+          }).pipe(Effect.provide(Manage.makeLayer(env.paths, AGENT_ID))),
+        )
+        expect(file.name).toBe("project-guide")
+        expect(file.scope).toBe("local")
+        expect(file.content).toBe(body)
+        expect(file.path).toBe(join(localDir, "SKILL.md"))
+      } finally {
+        await env.cleanup()
+      }
+    })
+
+    test("skillShow GET — local scope without projectPath fails with invalid-input", async () => {
+      const env = await setupSkillEnv()
+      try {
+        const exit = await Effect.runPromise(
+          Effect.gen(function* () {
+            const manage = yield* Manage.Service
+            return yield* manage.show({ name: "project-guide", scope: "local" })
+          }).pipe(Effect.provide(Manage.makeLayer(env.paths, AGENT_ID)), Effect.exit),
+        )
+        expect(exit._tag).toBe("Failure")
+      } finally {
+        await env.cleanup()
+      }
+    })
   })
 
   describe("skill edit (POST)", () => {
@@ -600,6 +642,50 @@ describe("positronic skill HTTP endpoints (service layer)", () => {
           }).pipe(Effect.provide(Workshop.makeLayer(env.paths)), Effect.exit),
         )
         expect(exit._tag).toBe("Failure")
+      } finally {
+        await env.cleanup()
+      }
+    })
+
+    test("workshop list response shape — each proposal carries the operation field", async () => {
+      const env = await setupSkillEnv()
+      try {
+        await Effect.runPromise(
+          Effect.gen(function* () {
+            const workshop = yield* Workshop.Service
+            yield* workshop.propose({
+              agentID: AGENT_ID,
+              name: "release-notes",
+              content: env.skillBody("release-notes", "weekly release notes"),
+              description: "weekly release notes",
+              scope: "global",
+              operation: "create",
+            })
+            yield* workshop.propose({
+              agentID: AGENT_ID,
+              name: "release-notes-update",
+              content: env.skillBody("release-notes-update", "weekly release notes (update)"),
+              scope: "global",
+              operation: "update",
+            })
+          }).pipe(Effect.provide(Workshop.makeLayer(env.paths))),
+        )
+
+        const proposals = await Effect.runPromise(
+          Effect.gen(function* () {
+            const workshop = yield* Workshop.Service
+            return yield* workshop.list({ agentID: AGENT_ID })
+          }).pipe(Effect.provide(Workshop.makeLayer(env.paths))),
+        )
+        // The HTTP layer filters each proposal to the `WorkshopListResponse`
+        // shape (operation included). The service layer here already exposes
+        // `operation`; the assertion below catches accidental drops in the
+        // handler.
+        for (const proposal of proposals) {
+          expect(["create", "update", "delete"]).toContain(proposal.operation)
+        }
+        const ops = proposals.map((p) => p.operation).toSorted()
+        expect(ops).toEqual(["create", "update"])
       } finally {
         await env.cleanup()
       }

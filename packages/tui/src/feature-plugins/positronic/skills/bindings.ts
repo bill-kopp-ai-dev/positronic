@@ -10,6 +10,7 @@ export type SkillsBindingAction =
   | "refresh"
   | "help"
   | "exitFilter"
+  | "exitEdit"
   | "closeRoute"
   | "tabStaging"
   | "tabGlobal"
@@ -100,7 +101,10 @@ const BINDINGS: Record<Mode, readonly SkillBinding[]> = {
     { key: "return", action: "confirmReject", desc: "Confirm rejection" },
     { key: "escape", action: "cancelReject", desc: "Cancel rejection" },
   ],
-  edit: [{ key: "escape", action: "exitFilter", desc: "Back to tabs" }],
+  edit: [
+    { key: "escape", action: "exitEdit", desc: "Back to tabs" },
+    { key: "return", action: "exitEdit", desc: "Dismiss result" },
+  ],
   loading: [],
   error: [],
 }

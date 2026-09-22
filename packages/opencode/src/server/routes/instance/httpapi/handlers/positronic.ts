@@ -49,6 +49,51 @@ const asConflictOrInternal = (
 
 const asSkillError = (_cause: unknown): HttpApiError.InternalServerError => new HttpApiError.InternalServerError({})
 
+/**
+ * Maps a `SkillWorkshop.Service.list()` result into the shape declared
+ * by `WorkshopListResponse`. Required because the service layer's
+ * `ProposalSummary` carries extra fields the HTTP schema does not
+ * accept (`schemaVersion`, optional `acknowledgeGlobal`).
+ */
+const listWorkshopProposals = (
+  workshop: SkillWorkshop.Interface,
+): Effect.Effect<
+  ReadonlyArray<{
+    readonly id: string
+    readonly agentID: string
+    readonly name: string
+    readonly description?: string
+    readonly scope: "global" | "project"
+    readonly scopeLabel: "Global Skill" | "Local Skill"
+    readonly projectPath?: string
+    readonly status: "staged" | "approved" | "rejected"
+    readonly operation: "create" | "update" | "delete"
+    readonly createdAt: string
+    readonly decidedAt?: string
+    readonly decisionNote?: string
+  }>,
+  HttpApiError.InternalServerError
+> =>
+  workshop.list().pipe(
+    Effect.mapError(asInternal),
+    Effect.map((proposals) =>
+      proposals.map((proposal) => ({
+        id: proposal.id,
+        agentID: proposal.agentID,
+        name: proposal.name,
+        ...(proposal.description !== undefined ? { description: proposal.description } : {}),
+        scope: proposal.scope,
+        scopeLabel: proposal.scopeLabel,
+        ...(proposal.projectPath !== undefined ? { projectPath: proposal.projectPath } : {}),
+        status: proposal.status,
+        operation: proposal.operation,
+        createdAt: proposal.createdAt,
+        ...(proposal.decidedAt !== undefined ? { decidedAt: proposal.decidedAt } : {}),
+        ...(proposal.decisionNote !== undefined ? { decisionNote: proposal.decisionNote } : {}),
+      })),
+    ),
+  )
+
 const asSkillWriteError = (
   cause: unknown,
 ): HttpApiError.Forbidden | HttpApiError.Conflict | HttpApiError.NotFound | HttpApiError.InternalServerError => {
@@ -312,7 +357,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
 
     const workshopList = Effect.fn("PositronicHttpApi.workshopList")(function* () {
-      return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
+      return { proposals: yield* listWorkshopProposals(workshop) }
     })
 
     const workshopInspect = Effect.fn("PositronicHttpApi.workshopInspect")(function* (ctx: {
@@ -328,7 +373,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
                 return new HttpApiError.NotFound({})
               }
             }
-            return new HttpApiError.NotFound({})
+            return new HttpApiError.InternalServerError({})
           }),
         )
       const scopeLabel: "Global Skill" | "Local Skill" = proposal.scope === "global" ? "Global Skill" : "Local Skill"
@@ -361,8 +406,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           ...(ctx.payload.note ? { note: ctx.payload.note } : {}),
           acknowledgeGlobal: ctx.payload.acknowledgeGlobal,
         })
-        .pipe(Effect.mapError(asSkillError))
-      return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
+        .pipe(Effect.mapError(asSkillWriteError))
+      return { proposals: yield* listWorkshopProposals(workshop) }
     })
 
     const workshopReject = Effect.fn("PositronicHttpApi.workshopReject")(function* (ctx: {
@@ -376,7 +421,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           reason: ctx.payload.reason,
         })
         .pipe(Effect.mapError(asInternal))
-      return { proposals: yield* workshop.list().pipe(Effect.mapError(asInternal)) }
+      return { proposals: yield* listWorkshopProposals(workshop) }
     })
 
     const skillList = Effect.fn("PositronicHttpApi.skillList")(function* (ctx: {

@@ -250,7 +250,6 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     if (result.value === file.content) {
       setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
       await refresh()
-      setMode("tabs")
       return
     }
 
@@ -269,7 +268,6 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       })
       setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
       await refresh()
-      setMode("tabs")
     } catch (error) {
       const message = errorMessage(error)
       if (message.includes("conflict") || message.includes("expectedMtime")) {
@@ -334,6 +332,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     exitFilter() {
       setFilterText("")
       setMode("tabs")
+    },
+    exitEdit() {
+      setMode("tabs")
+      setEditStatus({ _tag: "idle" })
     },
     closeRoute() {
       props.api.route.navigate("home")
@@ -417,11 +419,17 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           } else {
             // `update`: open $EDITOR seeded with the current SKILL.md
             // and stage an update proposal via the shared edit flow.
+            // The edit flow owns its own mode transition into "edit",
+            // so we intentionally do not flip mode here.
             void runEdit("global", skill.name)
           }
           setConfirmStatus("idle")
           setConfirmInput("")
-          setMode("tabs")
+          setConfirmOp(undefined)
+          // Note: for the `update` branch we leave the mode alone —
+          // `runEdit` has already switched it to "edit" so the user
+          // sees the editor seed and the eventual "saved." / "staged."
+          // message via the <EditSkill> right pane.
         } catch (error) {
           setConfirmStatus("error")
           setConfirmError(errorMessage(error))
@@ -433,6 +441,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       setConfirmInput("")
       setConfirmStatus("idle")
       setConfirmError(undefined)
+      setConfirmOp(undefined)
     },
     confirmReject() {
       const proposal = selectedProposal()

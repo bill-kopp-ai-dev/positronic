@@ -235,6 +235,7 @@ const WorkshopListResponse = Schema.Struct({
       scopeLabel: Schema.Literals(["Global Skill", "Local Skill"]),
       projectPath: Schema.optional(Schema.String),
       status: Schema.Literals(["staged", "approved", "rejected"]),
+      operation: Schema.Literals(["create", "update", "delete"]),
       createdAt: Schema.String,
       decidedAt: Schema.optional(Schema.String),
       decisionNote: Schema.optional(Schema.String),
@@ -558,7 +559,7 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.get("workshopInspect", PositronicPaths.workshopInspect, {
           params: WorkshopProposalPath,
           success: described(WorkshopInspectResponse, "Positronic workshop proposal"),
-          error: HttpApiError.NotFound,
+          error: [HttpApiError.NotFound, HttpApiError.InternalServerError],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.skill.workshop.inspect",
@@ -570,7 +571,12 @@ export const PositronicApi = HttpApi.make("positronic")
           params: WorkshopProposalPath,
           payload: WorkshopApproveRequestSchema,
           success: described(WorkshopListResponse, "Positronic workshop proposals after approval"),
-          error: [HttpApiError.Forbidden, HttpApiError.InternalServerError],
+          error: [
+            HttpApiError.Forbidden,
+            HttpApiError.Conflict,
+            HttpApiError.NotFound,
+            HttpApiError.InternalServerError,
+          ],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.skill.workshop.approve",
