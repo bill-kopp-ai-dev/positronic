@@ -1,0 +1,185 @@
+# Positronic Projects TUI
+
+The Projects Navigator is a split-pane TUI for managing Positronic
+project capsules (`.positronic/`), built on `@opentui/solid` and wired
+into the same `experimental.positronic.project.*` HTTP capabilities
+that the CLI and slash commands already exercise.
+
+This document is the entry point for operators and contributors who
+land in the source tree. For the original design rationale see
+[`projects-TUI.md`](../../../../../../../positronic/docs/TUIs/projects-TUI.md);
+for the formal implementation plan see
+[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../../positronic/docs/TUIs/POSIITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+and
+[`projects-TUI-layout.md`](../../../../../../../positronic/docs/TUIs/projects-TUI-layout.md).
+
+## Preview
+
+```text
+Positronic Projects                                       q close
+┌──────────────────────────────────────────────────────────┐
+│ * alternative-positronic [full]      ~/Projects/alterna.. │
+│   demo                  [default]    ~/Projects/demo       │
+│ ! _broken                              ~/Projects/_broken    │
+│   ... (scroll)                                             │
+├────────────────────────┬─────────────────────────────────┤
+│ alternative-positronic │ [ PROJECT.md ]  policy.json  journal│
+│ trust: full            │ # alternative-positronic             │
+│ opened: yes (2h ago)   │ ## Stack                              │
+│ journal: 3 entries     │ - bun + effect + opencode               │
+│                        │ ## Verify                              │
+│                        │ bun test                                │
+├────────────────────────┴─────────────────────────────────┤
+│ ↑/↓ move | enter open | / filter | c close | e edit | ? help│
+└─────────────────────────────────────────────────────────┘
+```
+
+The full ASCII preview (state `browse + project selected`) lives in
+[`projects-TUI-preview.txt`](../../../../../../../positronic/docs/TUIs/projects-TUI-preview.txt).
+
+## What the TUI does (v1)
+
+- **Browse the project registry** — left pane, scrollable, with
+  `*` (open), ` ` (closed) and `!` (orphan / broken capsule) indicators.
+- **Open and close projects** — `enter` opens the selected project;
+  `c` starts an inline `[Y/n]` confirmation prompt in the right pane.
+- **Filter the list** — `/` enters `filter` mode with a live search
+  input; `esc` exits.
+- **Inspect a project** — right pane shows metadata, three sub-tabs
+  (`PROJECT.md` / `policy.json` / `journal`), and a contextual footer
+  hint.
+- **Edit PROJECT.md and policy.json** — `e` spawns the operator's
+  `$EDITOR` on a tmp file seeded with the server-side content; on
+  exit 0 the file is persisted via `POST projectFile` with the
+  captured `expectedMtime`. 409 conflicts surface a reload/diff/cancel
+  prompt.
+- **Browse the projectRoot tree** — when a project is selected the
+  left pane switches to a depth-bounded file tree that honours
+  gitignore, `policy.sensitivePaths` and hard excludes
+  (`node_modules`, `.git`, `dist`, `.cache`, `.positronic/journal`).
+- **Edit arbitrary files from the tree** — `e` on a tree row opens
+  the file in `$EDITOR` with the trust gate applied (see §4.1 of
+  `projects-TUI-layout.md` for the full `trust × sensitive` table).
+- **Loading and error states** — every async resource is rendered
+  through the shared `<Loading>` / `<ErrorView>` components (see
+  [`loading.tsx`](./loading.tsx)).
+
+## Source map
+
+| File | Responsibility |
+|------|----------------|
+| [`layout.tsx`](./layout.tsx) | Root composition: `<Frame>`, left + right panes, mode machine, key bindings, fetch orchestration. |
+| [`browse.tsx`](./browse.tsx) | `<ProjectsBrowse>` — virtual list of projects with empty/loading/error states. |
+| [`filter.tsx`](./filter.tsx) | `<ProjectsFilter>` — `<input>` + filtered list. |
+| [`tree.tsx`](./tree.tsx) | `<ProjectTree>` — depth-bounded file tree + trust-aware footer hint. |
+| [`detail.tsx`](./detail.tsx) | `<ProjectDetail>` — left-pane summary (displayName, trust, opened, journal). |
+| [`tabs.tsx`](./tabs.tsx) | `<ProjectTabs>` — `PROJECT.md` / `policy.json` / `journal` sub-tabs. |
+| [`confirm.tsx`](./confirm.tsx) | `<ConfirmClose>` and `<ConfirmEdit>` — inline `[Y/n]` prompts. |
+| [`edit.tsx`](./edit.tsx) | `<EditArbitrary>` and `<EditStructured>` + `spawnEditorOnTmp`. |
+| [`loading.tsx`](./loading.tsx) | Shared `<Loading>` and `<ErrorView>` (Épico 9). |
+| [`trust.ts`](./trust.ts) | `actionFor(trust, sensitive)` and `footerHint(...)` — pure UX rules (Épico 8). |
+| [`bindings.ts`](./bindings.ts) | `useProjectsBindings(mode, ...)` — namespaced keymap. |
+| [`frame.tsx`](./frame.tsx) | `<Frame>` — chrome (title, breadcrumb, footer). |
+| [`types.ts`](./types.ts) | Wire types (`ProjectListItem`, `TreeNode`, `JournalResponse`, ...). |
+
+The HTTP surface lives in the submodule's positronic-projects
+package: `packages/positronic-projects/src/tree.ts` (the walker +
+`GitignoreMatcher`), `packages/positronic-projects/src/registry.ts`
+(the `tree`/`readFile`/`writeFile` Effect API) and
+`packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`
+(the schema + endpoint registration).
+
+## Keymap (quick reference)
+
+The full table lives in `bindings.ts`. Highlights:
+
+| Mode | Key | Action |
+|------|-----|--------|
+| `browse` | `↑` / `↓` | move cursor |
+| `browse` | `enter` | open the selected project |
+| `browse` | `/` | enter filter mode |
+| `browse` | `c` | start close confirmation |
+| `browse` | `n` | hint to open `/project-create` |
+| `browse` | `r` | refetch the list |
+| `browse` | `?` | show help hint in footer |
+| `browse` | `q` | leave the route |
+| `filter` | `enter` | open the highlighted match |
+| `filter` | `esc` | exit filter mode |
+| `confirm-close` | `y` | confirm close |
+| `confirm-close` | `n` / `esc` | cancel |
+| `confirm-edit` | `y` | confirm + spawn `$EDITOR` |
+| `confirm-edit` | `n` / `esc` | cancel |
+| `tabs` | `1` / `2` / `3` | switch to PROJECT.md / policy.json / journal |
+| `tabs` | `e` | edit the active tab (`PROJECT.md` or `policy.json`) |
+| `tree` | `↑` / `↓` | move cursor in the tree |
+| `tree` | `enter` | open dir (toggle) or open file in `$EDITOR` |
+| `tree` | `l` | expand directory |
+| `tree` | `h` | collapse directory / back to root |
+| `tree` | `e` | edit the selected file (trust-gated) |
+| `tree` | `R` | refresh tree |
+| `tree` | `H` | toggle hidden files |
+| `tree` | `I` | toggle gitignored files |
+| `tree` | `esc` / `q` | back to `tabs` |
+| `edit-*` | `ctrl+c` | cancel the in-flight `$EDITOR` |
+
+## Editor helper contract
+
+The TUI never spawns `$EDITOR` directly. It calls
+[`openEditor`](../../editor.ts), which returns a discriminated
+`OpenEditorResult`:
+
+```ts
+type OpenEditorResult =
+  | { _tag: "ok"; value: string; tmpfile: string }
+  | { _tag: "no-editor"; message: string }
+  | { _tag: "exit"; code: number | null; signal: NodeJS.Signals | null }
+  | { _tag: "spawn-error"; cause: Error }
+```
+
+The renderer is always resumed in `finally`, even when the subsequent
+`POST projectFile` call fails. 409 conflicts are mapped to
+`EditStatus._tag === "conflict"` and offer a reload/diff/cancel
+prompt.
+
+## Trust × sensitive UX table
+
+From [`trust.ts`](./trust.ts):
+
+| Trust | Sensitive? | Action |
+|-------|------------|--------|
+| `full` | any | direct edit |
+| `default` | false | direct edit |
+| `default` | true | confirm-edit prompt |
+| `minimal` | false | confirm-edit prompt |
+| `minimal` | true | **blocked** — hint only |
+
+Trust is UX, not authorization. The server still validates
+`relpath` (no `..`, no absolute, no NUL, no symlinks), enforces
+1 MiB max content, and returns 409 on `expectedMtime` mismatch.
+
+## Test coverage
+
+`bun test` in `packages/tui/test/feature-plugins/positronic/`
+(`projects*.test.tsx`) covers:
+
+- the 8 wireframes at 80x24 in [`projects-wireframes.test.tsx`](../../../../../test/feature-plugins/positronic/projects-wireframes.test.tsx)
+- the trust × sensitive table in [`projects-trust.test.ts`](../../../../../test/feature-plugins/positronic/projects-trust.test.ts)
+- the `<Loading>` / `<ErrorView>` reuse in
+  [`projects-loading.test.tsx`](../../../../../test/feature-plugins/positronic/projects-loading.test.tsx)
+  and
+  [`projects-loading-integration.test.tsx`](../../../../../test/feature-plugins/positronic/projects-loading-integration.test.tsx)
+- the tree, browse, filter, confirm, edit, journal components
+  individually
+
+The HTTP surface is covered in `packages/positronic-projects/test/`:
+`tree.test.ts` (walker + `GitignoreMatcher`) and `capsule.test.ts`
+(`ProjectPolicy`, `sensitivePaths`, validation).
+
+## Related documents
+
+- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+- [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/projects-TUI-layout.md)
+- [ASCII preview](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/projects-TUI-preview.txt)
+- [Capability document](file:///home/bill/Projects/alternative-positronic/positronic/docs/capabilities/project.md)
+- [ADR 0007 — Projects registry](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0007-projects-registry.md)
+- [TEST-GUIDE §TUI de projetos](file:///home/bill/Projects/alternative-positronic/TEST-GUIDE.md#tui-de-projetos)
