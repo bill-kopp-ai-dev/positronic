@@ -1338,6 +1338,221 @@ aparece verbatim no stderr via `withCliError`:
   inspecionavel.
 - Reinicie e valide a discovery da skill aprovada.
 
+### Gestão de Skills (F4)
+
+**Objetivo:** estender o Skill Workshop com hierarquia de slash
+`/skill-*`, grupo CLI `positronic skill …`, TUI robusta anexada à
+rota `/skill-workshop` (abas `Staging` / `Global` / `Local`) e
+proteção assimétrica `--i-understand-this-is-global` para mutações de
+Global Skills. Aprovações de proposta continuam no fluxo do Skill
+Workshop; gestão de skills instaladas usa as quatro capacidades
+`experimental.positronic.skill.{list,show,edit,delete}` declaradas
+em
+[`packages/positronic-skill-workshop/src/manage.ts`](./source/opencode/packages/positronic-skill-workshop/src/manage.ts).
+Decisão formal: [ADR 0018](./positronic/docs/decisions/0018-skill-management.md).
+
+**Estado atual:** slash `/skill-list`, `/skill-show`, `/skill-create`,
+`/skill-edit`, `/skill-delete` registrados em
+`packages/opencode/src/command/index.ts` com templates `.txt` em
+`packages/opencode/src/command/template/positronic/`. CLI
+`positronic skill {list,show,create,edit,delete}` em
+`packages/opencode/src/cli/cmd/positronic-skill.ts`. TUI robusta em
+`packages/tui/src/feature-plugins/positronic/skills/` com três abas
+(`Staging` / `Global` / `Local`), overlay `ConfirmGlobal` que exige a
+frase exata da operação (ex. `delete global skill <name>`), overlay
+`ConfirmReject` para o motivo de rejeição. HTTP expõe
+`workshopInspect/Approve/Reject` e `skillList/Show/Edit/Delete`
+em
+`packages/opencode/src/server/routes/instance/httpapi/{groups,handlers}/positronic.ts`.
+O guard de serviço `assertGlobalMutationAcknowledged` vive em
+`packages/positronic-skill-workshop/src/protect.ts` e é o último
+portão: nenhum ponto de entrada (slash, CLI, TUI, HTTP) consegue
+aprovar mutação global sem confirmação.
+
+**Hierarquia `/skill-*`:**
+
+```text
+/skill-list <global|local>           lista skills instaladas
+/skill-show <global|local> <name>    mostra SKILL.md de uma skill
+/skill-create <global|local> <name>  carrega meta-skill skill-creator
+/skill-edit <global|local> <name>    edita Local direto, stage update Global
+/skill-delete <global|local> <name>  deleta Local direto, stage delete Global
+/skill-workshop                      abre TUI de três abas (canônico)
+/skill-workshop:request              alias deprecado de /skill-create
+```
+
+**CLI paralelo (`positronic skill …`):**
+
+```text
+positronic skill list    --scope <global|local> [--project-path <path>] [--format table|json]
+positronic skill show    <name> --scope <global|local> [--project-path <path>]
+positronic skill create  <name> --scope <global|local> [--project-path <path>] --file <SKILL.md>
+                                                 [--i-understand-this-is-global]
+positronic skill edit    <name> --scope <global|local> [--project-path <path>] --file <SKILL.md>
+                                                 [--expected-mtime <ms>] [--i-understand-this-is-global]
+positronic skill delete  <name> --scope <global|local> [--project-path <path>]
+                                                 [--i-understand-this-is-global]
+
+# Aprovação de proposta (workflow Workshop) — flag obrigatória para Global:
+positronic skill-workshop approve <agent> <proposal> [--note <text>] [--i-understand-this-is-global]
+positronic skill-workshop reject  <agent> <proposal> --reason <text>
+```
+
+**Proteção `--i-understand-this-is-global`.** Toda mutação Global
+(create/update/delete via proposta) exige acknowledgement explícito em
+todos os pontos de entrada:
+
+- **CLI** — flag `--i-understand-this-is-global` em `positronic
+  skill-workshop approve`, `positronic skill create`, `positronic
+  skill edit`, `positronic skill delete`. Sem a flag, o serviço
+  retorna `WorkshopError({ reason: "forbidden-global-action" })`,
+  mapeado para `exitCode: 4` e mensagem "Refusing global approval:
+  pass --i-understand-this-is-global".
+- **TUI** — overlay `ConfirmGlobal` exige digitar a frase exata:
+  `create global skill <name>`, `update global skill <name>`, ou
+  `delete global skill <name>` (case-sensitive). A confirmação é
+  enviada como `acknowledgeGlobal: true` no payload HTTP.
+- **HTTP** — campo `acknowledgeGlobal: true` no body de
+  `POST /experimental/positronic/skill/{edit,delete}` ou
+  `POST /experimental/positronic/workshop/:agentID/:proposalID/approve`.
+  Sem o campo, o handler responde `403 Forbidden`.
+- **Slash** — o agente cria a proposta; a confirmação é pedida na
+  aprovação, nunca na criação.
+
+**Como usar — listar skills instaladas:**
+
+```text
+# Slash:
+/skill-list global
+/skill-list local          # apenas quando há projeto ativo
+
+# CLI:
+positronic skill list --scope global
+positronic skill list --scope local --project-path ~/Projects/alternative-positronic
+```
+
+Saída esperada: tabela com colunas `SCOPE`, `NAME`, `DESCRIPTION`,
+`MODIFIED`. Em `local`, o service lê `<projectPath>/.positronic/skills/`;
+em `global`, lê `$POSITRONIC_HOME/global-skills/` e o legado
+`$POSITRONIC_HOME/skills/` (preferindo a raiz canônica).
+
+**Como usar — inspecionar SKILL.md:**
+
+```text
+# Slash:
+/skill-show global release-notes
+
+# CLI:
+positronic skill show release-notes --scope global
+positronic skill show project-guide --scope local --project-path ~/Projects/alternative-positronic
+```
+
+Saída esperada: JSON com `name`, `scope`, `path`, `description`,
+`content` (SKILL.md completo), `size`, `mtime`.
+
+**Como usar — editar Local Skill (direto):**
+
+```text
+# Slash (recomendado): edita Local Skills em lugar via $EDITOR, sem proposta.
+# O slash carrega o SKILL.md atual, abre o editor e grava no retorno.
+/skill-edit local project-guide
+
+# CLI: edita diretamente, exige --expected-mtime para evitar conflitos silenciosos.
+positronic skill edit project-guide --scope local \
+  --project-path ~/Projects/alternative-positronic \
+  --file ./SKILL.md --expected-mtime 1737609600000
+```
+
+Sem `--i-understand-this-is-global` (escopo `local`): sucesso. Com
+escopo `global`: o serviço recusa e exige a flag.
+
+**Como usar — stage de update Global:**
+
+```text
+# Slash:
+/skill-edit global release-notes       # abre prompt para confirmar frase no TUI
+
+# CLI: o `positronic skill edit` em scope global cria uma proposta `update`
+# (operation = "update") e NÃO sobrescreve o destino. A aprovação é feita
+# depois em /skill-workshop ou `positronic skill-workshop approve`.
+positronic skill edit release-notes --scope global \
+  --file ./SKILL.md --expected-mtime 0 --i-understand-this-is-global
+positronic skill-workshop approve agent-1 <proposalID> --i-understand-this-is-global
+```
+
+**Como usar — deletar Local Skill (direto):**
+
+```text
+# Slash (operador confirma):
+/skill-delete local project-guide
+
+# CLI:
+positronic skill delete project-guide --scope local \
+  --project-path ~/Projects/alternative-positronic
+```
+
+**Como usar — stage de delete Global:**
+
+```text
+# Slash:
+/skill-delete global release-notes    # abre ConfirmGlobal com frase
+
+# CLI: cria proposta `delete`, exige confirmação na aprovação.
+positronic skill delete release-notes --scope global --i-understand-this-is-global
+positronic skill-workshop approve agent-1 <proposalID> --i-understand-this-is-global
+```
+
+**Como usar — TUI robusta (`Ctrl+Shift+K` ou `/skill-workshop`):**
+
+A TUI abre com a aba `Staging` ativa. A navegação segue o keymap:
+
+| Aba | Tecla | Ação |
+|---|---|---|
+| todas | `1` / `2` / `3` | alterna para `Staging` / `Global` / `Local` |
+| `Staging` | `↑` / `↓` | move entre propostas |
+| `Staging` | `enter` | aprova a proposta selecionada |
+| `Staging` | `x` | abre prompt de rejeição (motivo obrigatório) |
+| `Global` / `Local` | `enter` | abre `SKILL.md` no painel direito |
+| `Global` | `e` | stage update (abre `ConfirmGlobal`) |
+| `Global` | `d` | stage delete (abre `ConfirmGlobal`) |
+| `Local` | `e` | edita in place (via $EDITOR) |
+| `Local` | `d` | deleta in place (sem prompt extra) |
+| `ConfirmGlobal` | `return` | confirma a frase exata (`create global skill <name>`, etc.) |
+| `ConfirmGlobal` | `escape` | cancela |
+| `ConfirmReject` | `return` | confirma a rejeição |
+| `ConfirmReject` | `escape` | cancela |
+| qualquer | `r` | refetch |
+| qualquer | `/` | filter |
+| qualquer | `q` | sai da rota |
+
+**Validar (rotina F4):**
+
+- **Listar:** `/skill-list global` retorna a tabela com todas as Global
+  Skills instaladas; `/skill-list local` requer projeto ativo.
+- **Inspecionar:** `/skill-show global <name>` mostra SKILL.md completo;
+  confirme frontmatter (`name`, `description`) e corpo.
+- **Criar:** `/skill-create global <name>` carrega a meta-skill
+  `skill-creator`. Após o agente draft, a proposta aparece em
+  `/skill-workshop` aba `Staging`.
+- **Editar Local:** `/skill-edit local <name>` abre `$EDITOR`. Salvar
+  com conteúdo válido persiste em
+  `<projectPath>/.positronic/skills/<name>/SKILL.md`.
+- **Editar Global:** `/skill-edit global <name>` stage update. Tente
+  aprovar **sem** digitar a frase completa no overlay — confirme que
+  é recusado. Com a frase completa, a proposta é publicada
+  atomicamente.
+- **Deletar Local:** `/skill-delete local <name>` remove em lugar.
+  Tente listar de novo para confirmar.
+- **Deletar Global:** `/skill-delete global <name>` stage delete; a
+  aprovação exige `delete global skill <name>` exato.
+- **Proteção via CLI:** rode `positronic skill-workshop approve
+  <agent> <proposal>` sem `--i-understand-this-is-global` em uma
+  proposta global; confirme que sai com código `4` e mensagem
+  `forbidden-global-action`. Repita com a flag: sucesso.
+- **TUI:** abra `/skill-workshop`, navegue pelas três abas com `1`,
+  `2`, `3`. Na aba `Global`, selecione uma skill e tecle `e` para abrir
+  o overlay de frase.
+
 ### Memory Explorer
 
 **Objetivo:** explorar em modo somente leitura a memoria declarativa local nos

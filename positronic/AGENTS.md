@@ -21,11 +21,13 @@ A tese central:
 | [ADR 0004](./docs/decisions/0004-mcp-docker-direct.md) | MCP Docker via broker próprio, sem Gateway | `@positronic/mcp-docker` com `Container Broker`; manifest JSON próprio |
 | [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite upstream; journal em `$POSITRONIC_HOME/journals/<key>/` |
 | [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
+| [ADR 0013](./docs/decisions/0013-skill-workshop.md) | Skill Workshop: staging area para skills autorais por agentes | `@positronic/skill-workshop`; `proposal.json` imutável; atomic approve/reject |
+| [ADR 0018](./docs/decisions/0018-skill-management.md) | Skills management: hierarquia `/skill-*`, proteção assimétrica `--i-understand-this-is-global`, TUI robusta estilo `/projects` em `/skill-workshop` | `@positronic/skill-workshop/manage`; `assertGlobalMutationAcknowledged`; schema v2 compatível v1 |
 
 ## Status atual
 
-- **Fase:** F2 concluída; F3 planejada
-- **Entregue:** F1.1--F1.8 e F2.1--F2.8 — 11 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
+- **Fase:** F4 concluída (com lacunas saneadas em 2026-09-22; ver `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13)
+- **Entregue:** F1.1--F1.8, F2.1--F2.8 e F4 (skills refactor) — 12 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Skill Workshop + Management, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
 
 ## Workflow do agente
