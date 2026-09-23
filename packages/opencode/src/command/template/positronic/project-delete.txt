@@ -15,8 +15,14 @@ Before proceeding:
    reports it), tell the operator they must close it first via
    `/project-close <name>` and stop — do not invoke delete on an open
    project (the HTTP surface returns 409 Conflict for that case).
-3. Call `experimental.positronic.project.delete` with the resolved
+3. Ask the operator to **type the full project name** (the same string
+   returned by `experimental.positronic.project.info(...).displayName`) as
+   the explicit destructive confirmation. Refuse to call `delete` unless
+   the operator has typed the name in this turn. This mirrors the `rm(1)
+   -I` style safeguard and prevents accidental deletions from a stray
+   Enter press.
+4. Call `experimental.positronic.project.delete` with the resolved
    name/key/path and report the resulting `{ deleted, path }` payload
    back to the operator.
-4. Remind the operator that the action cannot be undone and that
+5. Remind the operator that the action cannot be undone and that
    restoring the directory requires a fresh clone or backup.

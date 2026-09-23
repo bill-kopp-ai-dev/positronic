@@ -202,7 +202,7 @@ export const PositronicProjectsDeleteCommand = effectCmd({
       .option("yes", {
         type: "boolean",
         default: false,
-        describe: "skip the interactive confirmation prompt",
+        describe: "skip the interactive type-the-name prompt",
       }),
   handler: Effect.fn("Cli.positronic.projects.delete")(function* (args) {
     const summary = yield* withCliError(
@@ -213,14 +213,19 @@ export const PositronicProjectsDeleteCommand = effectCmd({
       }),
     )
     if (!args.yes) {
-      const confirmed = yield* Effect.promise(() =>
-        prompts.confirm({
-          message: `Delete project "${summary.name}" at ${summary.projectRoot}? This is permanent and cannot be undone.`,
-          initialValue: false,
+      const typed = yield* Effect.promise(() =>
+        prompts.text({
+          message: `Type the full project name to confirm deletion of "${summary.name}":`,
+          placeholder: summary.name,
+          validate: (v) => (v === summary.name ? undefined : `must equal "${summary.name}" exactly`),
         }),
       )
-      if (prompts.isCancel(confirmed) || !confirmed) {
+      if (prompts.isCancel(typed)) {
         UI.println("Cancelled")
+        return
+      }
+      if (typed !== summary.name) {
+        UI.println("Cancelled: typed name does not match")
         return
       }
     }

@@ -92,6 +92,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [hint, setHint] = createSignal<string | undefined>()
   const [pending, setPending] = createSignal(false)
   const [actionError, setActionError] = createSignal<string | undefined>()
+  // `typedName` accumulates the operator's keystrokes while in the
+  // `confirm-delete` mode. `submitConfirmDelete` reads this buffer
+  // and only fires the destructive HTTP call when the buffer
+  // matches the selected project displayName exactly.
+  const [typedName, setTypedName] = createSignal("")
   const [activeTab, setActiveTab] = createSignal<ProjectTab>("PROJECT.md")
   const [editStatus, setEditStatus] = createSignal<EditStatus>({ _tag: "idle" })
   const [editRelpath, setEditRelpath] = createSignal<string | undefined>()
@@ -301,6 +306,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     setSelected(item.summary.name)
     setMode("confirm-delete")
     setActionError(undefined)
+    // Start with an empty buffer so the operator must type the
+    // full project name from scratch.
+    setTypedName("")
   }
 
   async function deleteProject(item: ProjectListItem | undefined) {
@@ -321,6 +329,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         setPending(false)
         setMode("browse")
         setActiveTab("PROJECT.md")
+        setTypedName("")
         // Land back at the top of the list so the operator can pick
         // the next project without having to scroll past a phantom
         // entry that no longer exists.
@@ -618,10 +627,24 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       }
       startDelete(item)
     },
-    confirmDelete: () => void deleteProject(selected()),
+    submitConfirmDelete: () => {
+      const item = selected()
+      const target = item?.summary?.displayName ?? ""
+      if (typedName() !== target) {
+        // Refuse to delete. Clear the buffer so the operator can
+        // retype from scratch; the error message is surfaced in the
+        // dialog body so they can read what was expected.
+        setActionError(`typed name does not match "${target}" — nothing was deleted`)
+        setTypedName("")
+        return
+      }
+      setActionError(undefined)
+      void deleteProject(item)
+    },
     cancelDelete: () => {
       setMode("browse")
       setActionError(undefined)
+      setTypedName("")
     },
     create: showCreateHint,
     refresh: () => {
@@ -922,6 +945,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 item={selected()}
                 status={pending() ? "loading" : actionError() ? "error" : "idle"}
                 errorMessage={actionError()}
+                typedName={typedName()}
+                onTypedNameChange={setTypedName}
               />
             </Match>
             <Match when={mode() === "confirm-edit"}>
@@ -1036,7 +1061,7 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
   }
   if (mode === "filter") return "esc clear · ↵ open · q exit filter"
   if (mode === "confirm-close") return "y close · enter/n/esc cancel"
-  if (mode === "confirm-delete") return "y delete · enter/n/esc cancel"
+  if (mode === "confirm-delete") return "↵ submit typed name · esc/ctrl+c cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"

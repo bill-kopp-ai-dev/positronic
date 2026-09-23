@@ -99,7 +99,8 @@ focused pane and the active mode:
 - **`browse` + tree-focus** — `↑/↓ move · ↵ open · l expand · h back · e edit · D delete · R refresh · H hidden · I ignored · tab focus`
 - **`filter`** — `esc clear · ↵ open · q exit filter`
 - **`tabs`** — `1/2/3 switch · e edit · h back · q close · <tab name> · …`
-- **`confirm-close` / `confirm-delete` / `confirm-edit`** — `y confirm · n/esc cancel`
+- **`confirm-close` / `confirm-edit`** — `y confirm · n/esc cancel`
+- **`confirm-delete`** — `↵ submit typed name · esc/ctrl+c cancel` (operator must type the project name to confirm; see §[confirm-delete](#confirm-delete-rm-1--i-style-double-check))
 - **`edit-structured` / `edit-arbitrary`** — `$EDITOR owns terminal · …`
 
 Every key in the [`Keymap (full)`](#keymap-full) table below works
@@ -124,8 +125,8 @@ Highlights:
 | `filter` | `esc` | exit filter mode |
 | `confirm-close` | `y` | confirm close |
 | `confirm-close` | `n` / `esc` | cancel |
-| `confirm-delete` | `y` | confirm delete (recursive) |
-| `confirm-delete` | `n` / `esc` | cancel |
+| `confirm-delete` | `↵` (after typing the project name) | submit typed name; deletes only if it matches `displayName` exactly |
+| `confirm-delete` | `esc` / `ctrl+c` | cancel |
 | `confirm-edit` | `y` | confirm + spawn `$EDITOR` |
 | `confirm-edit` | `n` / `esc` | cancel |
 | `tabs` | `1` / `2` / `3` | switch to PROJECT.md / policy.json / journal |
@@ -140,6 +141,30 @@ Highlights:
 | `tree` | `I` | toggle gitignored files |
 | `tree` | `esc` / `q` | back to `tabs` |
 | `edit-*` | `ctrl+c` | cancel the in-flight `$EDITOR` |
+
+## Confirm-delete: `rm(1) -I`-style double check
+
+`confirm-delete` is the only mode that does **not** accept a single
+keystroke to confirm. Because the action is destructive and irreversible
+(`fs.remove({ recursive: true, force: true })`), the operator must type
+the full project name before the server-side delete is allowed to fire:
+
+1. Press `D` (shift+d) on a closed project — the dialog opens with an
+   empty input box pre-focused.
+2. Type the project name character-by-character. The `[↵] Delete
+   project` chip turns red the moment the buffer equals
+   `displayName` exactly; otherwise it stays muted and a press of
+   `↵` clears the buffer and surfaces the "typed name does not match"
+   error inline.
+3. Press `↵` to fire `DELETE .../delete`. Press `Esc` or `Ctrl+C` at
+   any time to abort.
+
+This mirrors `rm(1) -I` semantics: there is no single-key shortcut, so a
+muscle-memory `y` (or a stray `Enter`) cannot trigger a delete by
+itself. The CLI command mirrors the same safeguard via
+`@clack/prompts.text` with a `validate` callback, and the slash
+command template instructs the agent to ask the operator to type the
+name before calling the capability.
 
 ## Editor helper contract
 

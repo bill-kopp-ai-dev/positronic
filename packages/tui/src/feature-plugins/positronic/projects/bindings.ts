@@ -23,10 +23,10 @@ export type ProjectsBindingAction =
   | "confirmClose"
   | "cancelClose"
   | "delete"
-  | "confirmDelete"
   | "cancelDelete"
   | "confirmEdit"
   | "cancelEdit"
+  | "submitConfirmDelete"
   | "tab1"
   | "tab2"
   | "tab3"
@@ -93,8 +93,16 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "n,escape,return", action: "cancelClose", desc: "Cancel close" },
   ],
   "confirm-delete": [
-    { key: "y", action: "confirmDelete", desc: "Confirm delete" },
-    { key: "n,escape,return", action: "cancelDelete", desc: "Cancel delete" },
+    // Destructive flow uses the rm(1) -I semantics: the operator
+    // must type the full project name to confirm. Keystrokes are
+    // captured by the `<input>` element rendered inside
+    // `<ConfirmDelete>` (which owns the `typedName` buffer via
+    // its own `onInput` handler), so this mode only needs the
+    // submit/cancel bindings. There is no single-key shortcut on
+    // purpose — muscle-memory "y" deletes are exactly what we
+    // are trying to prevent.
+    { key: "return", action: "submitConfirmDelete", desc: "Submit typed name" },
+    { key: "escape,ctrl+c", action: "cancelDelete", desc: "Cancel delete" },
   ],
   "confirm-edit": [
     { key: "y", action: "confirmEdit", desc: "Confirm edit" },

@@ -55,8 +55,7 @@ const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "q", label: "q", action: "closeRoute" },
   { keystroke: "/", label: "/", action: "filter" },
   { keystroke: "y", label: "y", action: "confirmClose" },
-  { keystroke: "y", label: "y", action: "confirmDelete" },
-  { keystroke: "n", label: "n", action: "cancelDelete" },
+  { keystroke: "return", label: "↵", action: "submitConfirmDelete" },
   { keystroke: "1", label: "1", action: "tab1" },
   { keystroke: "2", label: "2", action: "tab2" },
   { keystroke: "3", label: "3", action: "tab3" },
@@ -112,8 +111,8 @@ describe("footer keymap strings match the layout's footer() output", () => {
   })
 
   test("confirm-delete footer advertises the dangerous action", () => {
-    expect(CONFIRM_DELETE_FOOTER).toContain("y delete")
-    expect(CONFIRM_DELETE_FOOTER).toContain("enter/n/esc cancel")
+    expect(CONFIRM_DELETE_FOOTER).toContain("↵ submit typed name")
+    expect(CONFIRM_DELETE_FOOTER).toContain("esc/ctrl+c cancel")
   })
 
   test("editor footer warns that $EDITOR owns the terminal", () => {
@@ -146,7 +145,7 @@ const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close"
   // confirm-close-mode keys
   confirmClose: "confirm-close",
   // confirm-delete-mode keys
-  confirmDelete: "confirm-delete",
+  submitConfirmDelete: "confirm-delete",
   cancelDelete: "confirm-delete",
 }
 
@@ -201,14 +200,15 @@ describe("keystrokes are unambiguous across the active modes", () => {
     }
   })
 
-  test("confirm-delete mode has exactly two bindings (y confirm, n/esc/return cancel)", () => {
+  test("confirm-delete mode has exactly two bindings (return submits, escape/ctrl+c cancels)", () => {
     const bindings = projectsBindings("confirm-delete")
     expect(bindings.length).toBe(2)
-    const keys = new Set(bindings.flatMap((b) => b.key.split(",").map((k) => k.trim())))
-    expect(keys.has("y")).toBe(true)
-    expect(keys.has("n")).toBe(true)
-    expect(keys.has("escape")).toBe(true)
-    expect(keys.has("return")).toBe(true)
+    const submit = bindings.find((b) => b.action === "submitConfirmDelete")
+    const cancel = bindings.find((b) => b.action === "cancelDelete")
+    expect(submit?.key).toBe("return")
+    const cancelKeys = new Set(cancel?.key.split(",").map((k) => k.trim()))
+    expect(cancelKeys.has("escape")).toBe(true)
+    expect(cancelKeys.has("ctrl+c")).toBe(true)
   })
 })
 

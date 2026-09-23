@@ -26,6 +26,8 @@ export type ConfirmDeleteProps = {
   item: ProjectListItem | undefined
   status: "idle" | "loading" | "error"
   errorMessage?: string
+  typedName: string
+  onTypedNameChange: (next: string) => void
 }
 
 /**
@@ -178,6 +180,10 @@ export function ConfirmDelete(props: ConfirmDeleteProps) {
   const summary = (): ProjectSummary | undefined => props.item?.summary
   const errorColor = props.api.theme.current.error ?? "red"
   const mutedColor = props.api.theme.current.textMuted ?? "gray"
+  const matches = (): boolean => {
+    const target = summary()?.displayName ?? ""
+    return props.typedName === target
+  }
   return (
     <box
       data-testid="confirm-delete"
@@ -199,8 +205,8 @@ export function ConfirmDelete(props: ConfirmDeleteProps) {
           <box
             data-testid="confirm-delete-dialog"
             width="70%"
-            minWidth={44}
-            maxWidth={76}
+            minWidth={56}
+            maxWidth={88}
             flexDirection="column"
             border
             borderStyle="rounded"
@@ -233,14 +239,41 @@ export function ConfirmDelete(props: ConfirmDeleteProps) {
               <text attributes={TextAttributes.BOLD} fg={errorColor}>
                 {"⚠ This action cannot be undone."}
               </text>
+              <text fg={props.api.theme.current.text}>
+                To confirm, type the full project name:
+              </text>
+              <box
+                flexDirection="row"
+                gap={1}
+                paddingTop={1}
+                paddingBottom={1}
+                paddingLeft={1}
+                paddingRight={1}
+                border={["bottom"]}
+                borderColor={matches() ? errorColor : props.api.theme.current.border ?? mutedColor}
+              >
+                <text attributes={TextAttributes.BOLD} fg={mutedColor}>{">"}</text>
+                <input
+                  data-testid="confirm-delete-input"
+                  value={props.typedName}
+                  onInput={(value) => props.onTypedNameChange(value)}
+                  placeholder={`type "${s().displayName}" and press ↵ to delete`}
+                  focused
+                  focusedBackgroundColor={props.api.theme.current.backgroundElement}
+                  cursorColor={errorColor}
+                />
+              </box>
               <box flexDirection="row" gap={2} paddingTop={1}>
                 <box paddingLeft={1} paddingRight={1} backgroundColor={props.api.theme.current.backgroundElement}>
                   <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-                    [Enter / n / Esc] Cancel
+                    [Esc / Ctrl+C] Cancel
                   </text>
                 </box>
-                <text attributes={TextAttributes.BOLD} fg={errorColor}>
-                  [y] Delete project
+                <text
+                  attributes={TextAttributes.BOLD}
+                  fg={matches() ? errorColor : mutedColor}
+                >
+                  [↵] Delete project
                 </text>
               </box>
               <Switch>
