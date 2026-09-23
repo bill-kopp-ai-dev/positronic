@@ -593,18 +593,16 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     collapse: collapseFocused,
     edit: handleEdit,
     toggleHidden: () => {
-      if (isTreeFocused()) {
-        toggleHiddenFiles()
-        return
-      }
-      setHint("H toggles hidden files in the tree view.")
+      // Cross-pane: H always flips the hidden-files filter, regardless
+      // of which pane owns the keyboard. The previous implementation
+      // only acted on the tree pane and showed a hint otherwise, which
+      // surprised operators who pressed H from the list.
+      toggleHiddenFiles()
     },
     toggleIgnored: () => {
-      if (isTreeFocused()) {
-        toggleIgnoredFiles()
-        return
-      }
-      setHint("I toggles gitignored files in the tree view.")
+      // Cross-pane: I always flips the gitignored-files filter,
+      // regardless of which pane owns the keyboard.
+      toggleIgnoredFiles()
     },
     focusPane: () => setPane((current) => (current === "list" ? "tree" : "list")),
     confirmClose: () => void closeProject(selected()),
@@ -912,7 +910,13 @@ function parsePolicySensitivePaths(file: FileResponse | undefined | Error): Read
   return undefined
 }
 
-function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean): string {
+/**
+ * Build the footer keymap string the operator sees on the bottom-right
+ * of the chrome. Exported so the unit tests can pin down the exact
+ * wording instead of duplicating it; the renderer reads it from here
+ * too.
+ */
+export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean): string {
   if (hasHint) return "↑/↓ select · enter open · esc dismiss"
   if (viewMode === "loading") return "Working…"
   if (viewMode === "error") return "r retry · q close"
@@ -921,7 +925,10 @@ function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean): strin
     if (focus === "tree") {
       return "↑/↓ move · ↵ open · l expand · h back · e edit · R refresh · H hidden · I ignored · tab focus"
     }
-    return "↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · ? help · q close · tab focus"
+    // Cross-pane keys (H, I, R) keep working when the list owns the
+    // keyboard; we surface them so the operator can predict the
+    // behaviour without reading the dispatcher.
+    return "↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus"
   }
   if (mode === "filter") return "esc clear · ↵ open · q exit filter"
   if (mode === "confirm-close") return "y confirm · n/esc cancel"

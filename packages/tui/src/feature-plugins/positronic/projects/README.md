@@ -91,7 +91,23 @@ package: `packages/positronic-projects/src/tree.ts` (the walker +
 
 ## Keymap (quick reference)
 
-The full table lives in `bindings.ts`. Highlights:
+The full table lives in `bindings.ts`. The footer keymap string the
+operator sees on the bottom-right of the chrome changes based on the
+focused pane and the active mode:
+
+- **`browse` + list-focus** — `↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus`
+- **`browse` + tree-focus** — `↑/↓ move · ↵ open · l expand · h back · e edit · R refresh · H hidden · I ignored · tab focus`
+- **`filter`** — `esc clear · ↵ open · q exit filter`
+- **`tabs`** — `1/2/3 switch · e edit · h back · q close · <tab name> · …`
+- **`confirm-close` / `confirm-edit`** — `y confirm · n/esc cancel`
+- **`edit-structured` / `edit-arbitrary`** — `$EDITOR owns terminal · …`
+
+Every key in the [`Keymap (full)`](#keymap-full) table below works
+regardless of which pane owns the keyboard (cross-pane). The footer
+just surfaces the most useful subset for the current context. To
+verify the wiring, run `bun test …/projects-keymap-smoke.test.ts`.
+
+Highlights:
 
 | Mode | Key | Action |
 |------|-----|--------|
