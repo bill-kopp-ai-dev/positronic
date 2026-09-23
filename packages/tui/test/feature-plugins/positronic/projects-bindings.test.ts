@@ -7,10 +7,16 @@ test("projects bindings match each navigator mode", () => {
     { key: "down", action: "moveNext" },
     { key: "return", action: "open" },
     { key: "l", action: "expand" },
+    { key: "h", action: "collapse" },
+    { key: "e", action: "edit" },
     { key: "/", action: "filter" },
     { key: "c", action: "close" },
     { key: "n", action: "create" },
     { key: "r", action: "refresh" },
+    { key: "shift+r", action: "refresh" },
+    { key: "shift+h", action: "toggleHidden" },
+    { key: "shift+i", action: "toggleIgnored" },
+    { key: "tab", action: "focusPane" },
     { key: "q", action: "closeRoute" },
     { key: "?", action: "help" },
   ])
@@ -18,19 +24,6 @@ test("projects bindings match each navigator mode", () => {
     { key: "escape", action: "clearFilter" },
     { key: "return", action: "open" },
     { key: "q", action: "exitFilter" },
-  ])
-  expect(projectsBindings("tree")).toMatchObject([
-    { key: "up", action: "movePrevious" },
-    { key: "down", action: "moveNext" },
-    { key: "return", action: "open" },
-    { key: "l", action: "expand" },
-    { key: "h", action: "collapse" },
-    { key: "e", action: "edit" },
-    { key: "shift+r", action: "refresh" },
-    { key: "shift+h", action: "toggleHidden" },
-    { key: "shift+i", action: "toggleIgnored" },
-    { key: "f", action: "filter" },
-    { key: "escape", action: "exitFilter" },
   ])
   expect(projectsBindings("tabs")).toMatchObject([
     { key: "1", action: "tab1" },
@@ -67,7 +60,7 @@ test("projects bindings match each navigator mode", () => {
 })
 
 test("projects bindings use the dedicated command namespace", () => {
-  for (const binding of projectsBindings("tree")) {
+  for (const binding of projectsBindings("browse")) {
     expect(projectBindingCommand(binding.action)).toStartWith("positronic.projects.view.")
   }
 })
@@ -87,8 +80,11 @@ test("Story 3.2: confirm-close treats enter as cancel (default action is `n`)", 
   // `return` is part of the cancel binding so an accidental Enter does NOT close.
 })
 
-test("Story 5.3: tree mode covers the R/H/I refresh + filter toggles", () => {
-  const bindings = projectsBindings("tree")
+test("Story 5.3: unified browse exposes the R/H/I refresh + filter toggles", () => {
+  // The previous standalone tree mode is gone — its bindings now live
+  // in `browse` and the dispatcher routes them based on which pane
+  // owns the keyboard (list vs. tree).
+  const bindings = projectsBindings("browse")
   const refresh = bindings.find((b) => b.key === "shift+r")
   const hidden = bindings.find((b) => b.key === "shift+h")
   const ignored = bindings.find((b) => b.key === "shift+i")

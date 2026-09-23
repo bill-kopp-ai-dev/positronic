@@ -19,6 +19,7 @@ export type ProjectsBindingAction =
   | "edit"
   | "toggleHidden"
   | "toggleIgnored"
+  | "focusPane"
   | "confirmClose"
   | "cancelClose"
   | "confirmEdit"
@@ -37,15 +38,32 @@ type ProjectBinding = {
 }
 
 const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
+  // The TUI is a single-page layout now: the project list owns the
+  // left half of the body and the right half always renders the file
+  // tree + the 5-card detail pane. The previous `tree` mode is gone —
+  // the operator no longer has to "enter" the tree to see files.
+  // Bindings that used to live in `tree` (l/h/R/H/I) live here so the
+  // same keys continue to work whether the focus is on the list or on
+  // the tree pane; the dispatcher in `layout.tsx` routes them based on
+  // which side has focus.
   browse: [
     { key: "up", action: "movePrevious", desc: "Move selection up" },
     { key: "down", action: "moveNext", desc: "Move selection down" },
-    { key: "return", action: "open", desc: "Open project" },
-    { key: "l", action: "expand", desc: "Show project tabs" },
+    { key: "return", action: "open", desc: "Open / expand" },
+    { key: "l", action: "expand", desc: "Expand directory / show tabs" },
+    { key: "h", action: "collapse", desc: "Collapse directory" },
+    { key: "e", action: "edit", desc: "Edit selected file" },
     { key: "/", action: "filter", desc: "Filter projects" },
     { key: "c", action: "close", desc: "Close project" },
     { key: "n", action: "create", desc: "Create project" },
     { key: "r", action: "refresh", desc: "Refresh projects" },
+    { key: "shift+r", action: "refresh", desc: "Refresh tree" },
+    { key: "shift+h", action: "toggleHidden", desc: "Toggle hidden files" },
+    { key: "shift+i", action: "toggleIgnored", desc: "Toggle ignored files" },
+    // Tab rotates focus between the project list (left) and the file
+    // tree (right). Without this the operator has no way to drive the
+    // tree once the unified layout is in place.
+    { key: "tab", action: "focusPane", desc: "Toggle list/tree focus" },
     { key: "q", action: "closeRoute", desc: "Close Projects Navigator" },
     { key: "?", action: "help", desc: "Show project keybindings" },
   ],
@@ -53,19 +71,6 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "escape", action: "clearFilter", desc: "Clear filter" },
     { key: "return", action: "open", desc: "Open project" },
     { key: "q", action: "exitFilter", desc: "Exit filter" },
-  ],
-  tree: [
-    { key: "up", action: "movePrevious", desc: "Move selection up" },
-    { key: "down", action: "moveNext", desc: "Move selection down" },
-    { key: "return", action: "open", desc: "Open tree item" },
-    { key: "l", action: "expand", desc: "Expand directory" },
-    { key: "h", action: "collapse", desc: "Collapse directory" },
-    { key: "e", action: "edit", desc: "Edit file" },
-    { key: "shift+r", action: "refresh", desc: "Refresh tree" },
-    { key: "shift+h", action: "toggleHidden", desc: "Toggle hidden files" },
-    { key: "shift+i", action: "toggleIgnored", desc: "Toggle ignored files" },
-    { key: "f", action: "filter", desc: "Filter tree" },
-    { key: "escape", action: "exitFilter", desc: "Back to projects" },
   ],
   tabs: [
     { key: "1", action: "tab1", desc: "Show PROJECT.md" },

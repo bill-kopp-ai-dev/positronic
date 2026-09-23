@@ -14,6 +14,12 @@ export type ProjectsBrowseProps = {
   filterText?: string
   emptyMessage?: string
   focusable?: boolean
+  /**
+   * Whether the list pane currently owns the keyboard. When `false`
+   * the selection accent is dimmed so the operator can see at a glance
+   * that the file tree has focus. Defaults to `true`.
+   */
+  focused?: boolean
   /** When true the list is being fetched. Renders `<Loading>` instead of the empty state. */
   pending?: boolean
   /** Error from the most recent fetch. Renders `<ErrorView>` with `[r retry]`. */
@@ -64,7 +70,7 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
           <Loading api={props.api} label="projects" />
         </Match>
         <Match when={visible().length > 0}>
-          <ProjectList api={props.api} items={visible()} selectedIndex={props.selectedIndex} />
+          <ProjectList api={props.api} items={visible()} selectedIndex={props.selectedIndex} focused={props.focused ?? true} />
         </Match>
         <Match when={true}>
           <box flexGrow={1} alignItems="center" justifyContent="center">
@@ -78,7 +84,7 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
   )
 }
 
-function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selectedIndex: number }) {
+function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selectedIndex: number; focused: boolean }) {
   const open = createMemo(() => props.items.filter((item) => item.summary?.open === true))
   const closed = createMemo(() => props.items.filter((item) => item.summary?.open !== true))
   return (
@@ -94,7 +100,7 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
         </box>
         <For each={open()}>
           {(item) => (
-            <ProjectRow api={props.api} item={item} />
+            <ProjectRow api={props.api} item={item} focused={props.focused} />
           )}
         </For>
       </Show>
@@ -104,7 +110,7 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
         </box>
         <For each={closed()}>
           {(item) => (
-            <ProjectRow api={props.api} item={item} />
+            <ProjectRow api={props.api} item={item} focused={props.focused} />
           )}
         </For>
       </Show>
@@ -112,7 +118,7 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
   )
 }
 
-function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; focused: boolean }) {
   const item = props.item
   const summary = item.summary
   // Defense-in-depth: the HTTP schema and the backend `ProjectSummary`
@@ -123,11 +129,17 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
   // the empty-stats shape — the row still renders every other field.
   const stats = (): ProjectStats => safeStats(summary)
   const selected = (): boolean => !!summary
+  // When the file tree owns the keyboard the list still shows its
+  // selection marker (so the operator does not lose context) but the
+  // accent is dimmed to backgroundPanel; the marker comes back to full
+  // intensity when the list regains focus.
+  const accentColor = () =>
+    props.focused ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel
   return (
     <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
       {(s) => (
         <box data-testid="projects-browse-item" flexDirection="row" alignItems="center">
-          <text attributes={TextAttributes.BOLD} fg={s().open ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel}>{"┃ "}</text>
+          <text attributes={TextAttributes.BOLD} fg={s().open ? accentColor() : props.api.theme.current.backgroundPanel}>{"┃ "}</text>
           <text
             attributes={TextAttributes.BOLD}
             fg={s().open ? (props.api.theme.current.accent ?? props.api.theme.current.primary) : props.api.theme.current.textMuted}

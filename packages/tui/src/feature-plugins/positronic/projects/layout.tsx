@@ -18,7 +18,6 @@ import type {
   Mode,
   ProjectListItem,
   ProjectsResponse,
-  TreeNode,
   TreeResponse,
   WriteFileRequest,
 } from "./types"
@@ -75,6 +74,15 @@ async function writeProjectFile(
 function isConflictError(error: unknown): error is Error & { __conflict: { current: FileResponse } } {
   return error instanceof Error && "__conflict" in error
 }
+
+/**
+ * Which pane owns the keyboard focus in the single-page layout. The
+ * left half is the project list and the right half is split vertically
+ * (tree on top, detail below). `tab` rotates focus between the list and
+ * the tree; the detail pane is read-only and does not need its own
+ * focus state.
+ */
+export type Pane = "list" | "tree"
 
 export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [mode, setMode] = createSignal<Mode>("browse")
@@ -138,6 +146,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [treeDepth] = createSignal(3)
   const [expanded, setExpanded] = createSignal<Map<string, boolean>>(new Map())
   const [selectedTreePath, setSelectedTreePath] = createSignal(".")
+  // Which pane owns the keyboard in the unified browse view.
+  const [pane, setPane] = createSignal<Pane>("list")
   const [previousTree, setPreviousTree] = createSignal<Map<string, { size: number; mtime: number }> | undefined>(
     undefined,
   )
@@ -235,7 +245,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     batch(() => {
       setSelected(key)
       setPending(false)
-      setMode("tree")
+      // The TUI is a single-page layout now: opening a project keeps
+      // the operator in `browse` because the tree pane is already
+      // visible on the right side.
+      setMode("browse")
     })
   }
 
@@ -397,7 +410,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     if (result.value === original.content) {
       setEditStatus({ _tag: "ok" })
       void refetchTree()
-      setMode("tree")
+      // Stay in browse mode so the tree+detail pane is still visible
+      // after the editor returns.
+      setMode("browse")
       return
     }
     try {
@@ -408,7 +423,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       })
       setEditStatus({ _tag: "ok" })
       await refetchTree()
-      setMode("tree")
+      // Same as the no-op edit: stay in browse so the operator sees
+      // the updated tree without re-entering the navigator.
+      setMode("browse")
     } catch (error) {
       if (isConflictError(error)) {
         setEditStatus({ _tag: "conflict", current: error.__conflict.current, draft: result.value })
@@ -436,17 +453,18 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       else setHint("Journal is read-only in v1.")
       return
     }
-    if (mode() === "tree") {
-      const path = selectedTreePath()
-      const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
-      if (!node || node.type !== "file") {
-        showEditHint("file")
-        return
-      }
-      startArbitraryEdit(path)
+    // The unified layout keeps the tree always visible. `e` edits the
+    // currently selected node regardless of which pane is focused:
+    //  - if the operator is on the list (or has nothing selected in the
+    //    tree), fall back to the tree's selection
+    //  - if the operator is focused on the tree, edit that node
+    const path = selectedTreePath()
+    const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+    if (!node || node.type !== "file") {
+      showEditHint("file")
       return
     }
-    showEditHint("file")
+    startArbitraryEdit(path)
   }
 
   function toggleExpanded(path: string) {
@@ -467,19 +485,15 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     void refetchTree()
   }
 
-  function backFromTree() {
-    if (selectedTreePath() !== ".") {
-      setSelectedTreePath(".")
-      return
-    }
-    setMode("browse")
-  }
-
   function backFromEdit() {
     setEditRelpath(undefined)
     setEditTarget(undefined)
     setEditStatus({ _tag: "idle" })
-    setMode("tree")
+    // After cancelling an editor the operator returns to the unified
+    // browse view. Drop focus back to the list so ↑/↓ navigates
+    // projects, not the tree they were just editing.
+    setMode("browse")
+    setPane("list")
   }
 
   function backFromStructured() {
@@ -499,42 +513,69 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     setSelectedTreePath(rows[target].path)
   }
 
-  useProjectsBindings(mode, {
-    movePrevious: () => {
-      if (mode() === "tree") {
-        navigateTree(-1)
-        return
-      }
+  // Helpers that operate on whichever pane owns the keyboard so the
+  // dispatcher can stay readable.
+  function isTreeFocused() {
+    return pane() === "tree"
+  }
+
+  function moveList(direction: 1 | -1) {
+    if (isTreeFocused()) {
+      navigateTree(direction)
+      return
+    }
+    const length = navigableItems().length
+    if (length === 0) return
+    if (direction === -1) {
       setSelectedIndex((index) => Math.max(0, index - 1))
-    },
-    moveNext: () => {
-      if (mode() === "tree") {
-        navigateTree(1)
-        return
-      }
-      const length = navigableItems().length
-      if (length === 0) return
+    } else {
       setSelectedIndex((index) => Math.min(length - 1, index + 1))
-    },
-    open: () => {
-      if (mode() === "browse") {
-        void openProject(selected())
+    }
+  }
+
+  function activateFocused() {
+    if (isTreeFocused()) {
+      const path = selectedTreePath()
+      const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+      if (!node) return
+      if (node.type === "dir") toggleExpanded(path)
+      else startArbitraryEdit(path)
+      return
+    }
+    void openProject(selected())
+  }
+
+  function expandFocused() {
+    if (isTreeFocused()) {
+      toggleExpanded(selectedTreePath())
+      return
+    }
+    showTabs()
+  }
+
+  function collapseFocused() {
+    if (isTreeFocused()) {
+      // Going "back" inside the tree means collapsing the current
+      // directory; if we are at the root node, drop focus back to the
+      // project list.
+      const path = selectedTreePath()
+      const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+      if (node?.type === "dir" && expanded().get(path)) {
+        toggleExpanded(path)
         return
       }
-      if (mode() === "filter") {
-        void openProject(selected())
-        return
-      }
-      if (mode() === "tree") {
-        const path = selectedTreePath()
-        const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
-        if (!node) return
-        if (node.type === "dir") toggleExpanded(path)
-        else startArbitraryEdit(path)
-        return
-      }
-      showTabs()
-    },
+      // Either a leaf or a collapsed dir: hand focus back to the list.
+      setPane("list")
+      return
+    }
+    setMode("browse")
+    setActiveTab("PROJECT.md")
+  }
+
+  useProjectsBindings(mode, {
+    movePrevious: () => moveList(-1),
+    moveNext: () => moveList(1),
+    open: activateFocused,
     filter: () => {
       setMode("filter")
       setHint(undefined)
@@ -542,7 +583,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     close: () => startClose(selected()),
     create: showCreateHint,
     refresh: () => {
-      if (mode() === "tree") {
+      if (isTreeFocused()) {
         refreshTree()
         setHint(undefined)
         return
@@ -559,43 +600,27 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       setHint(undefined)
     },
     exitFilter: () => {
-      if (mode() === "tree") {
-        backFromTree()
-        return
-      }
       setMode("browse")
       setHint(undefined)
     },
-    expand: () => {
-      if (mode() === "tree") {
-        toggleExpanded(selectedTreePath())
-        return
-      }
-      showTabs()
-    },
-    collapse: () => {
-      if (mode() === "tree") {
-        backFromTree()
-        return
-      }
-      setMode("browse")
-      setActiveTab("PROJECT.md")
-    },
+    expand: expandFocused,
+    collapse: collapseFocused,
     edit: handleEdit,
     toggleHidden: () => {
-      if (mode() === "tree") {
+      if (isTreeFocused()) {
         toggleHiddenFiles()
         return
       }
       setHint("H toggles hidden files in the tree view.")
     },
     toggleIgnored: () => {
-      if (mode() === "tree") {
+      if (isTreeFocused()) {
         toggleIgnoredFiles()
         return
       }
       setHint("I toggles gitignored files in the tree view.")
     },
+    focusPane: () => setPane((current) => (current === "list" ? "tree" : "list")),
     confirmClose: () => void closeProject(selected()),
     cancelClose: () => {
       setMode("browse")
@@ -613,7 +638,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     },
     cancelEdit: () => {
       setConfirmEditRelpath(undefined)
-      setMode("tree")
+      setMode("browse")
     },
     cancelEditor: () => {
       if (mode() === "edit-arbitrary") backFromEdit()
@@ -634,20 +659,79 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     },
   })
 
+  // Helper: are we currently showing the unified browse pane (i.e.
+  // tree + detail side by side, no modal/editor on top)?
+  const showUnifiedBrowse = createMemo(() => {
+    const m = mode()
+    return m === "browse" || m === "filter"
+  })
+
+  // Renders the file tree at the top of the right pane, plus the
+  // detail cards underneath. The tree always sits inside the right
+  // pane so the operator never has to "navigate to" it. We cap the
+  // tree to roughly half of the right pane (`flexShrink={1}` lets the
+  // wrapper shrink when detail cards need more room) so the operator
+  // always sees both panes at once.
+  function RightPaneTreeAndDetail() {
+    return (
+      <>
+        <box data-testid="right-pane-tree" flexShrink={1} minHeight={6} flexDirection="column">
+          <ProjectTree
+            api={props.api}
+            nodes={tree()?.nodes ?? []}
+            previous={previousTree()}
+            expanded={expanded()}
+            selectedPath={selectedTreePath()}
+            truncated={tree()?.truncated ?? false}
+            showHidden={showHidden()}
+            showIgnored={showIgnored()}
+            depth={treeDepth()}
+            trust={selectedSummary()?.trust ?? "default"}
+            focused={pane() === "tree"}
+            onSelect={(path) => {
+              setSelectedTreePath(path)
+              setPane("tree")
+            }}
+            onToggle={(path) => toggleExpanded(path)}
+            onToggleHidden={toggleHiddenFiles}
+            onToggleIgnored={toggleIgnoredFiles}
+            onRefresh={refreshTree}
+            onBack={() => setPane("list")}
+            errorMessage={tree.error ? String(tree.error) : undefined}
+            pending={tree.loading}
+            onRetry={() => void refetchTree()}
+          />
+        </box>
+        <Show when={selectedSummary()}>
+          {(summary) => (
+            <ProjectDetail
+              api={props.api}
+              summary={summary()}
+              journal={journal()}
+              journalError={journal.error ? String(journal.error) : undefined}
+              ageMs={Math.max(0, Date.now() - createdAt())}
+              sensitivePaths={parsePolicySensitivePaths(policyFile())}
+            />
+          )}
+        </Show>
+      </>
+    )
+  }
+
   return (
     <Frame
       api={props.api}
       title="Positronic Projects"
       hint={hint()}
-      status={`${mode()} · ${data()?.items?.length ?? 0} project(s)`}
-      keymap={footer(viewMode(), mode(), !!hint())}
+      status={`${mode()}${pane() === "tree" ? " · tree" : ""} · ${data()?.items?.length ?? 0} project(s)`}
+      keymap={footer(viewMode(), mode(), pane(), !!hint())}
     >
       <box data-testid="breadcrumb" flexShrink={0}>
         <Show when={selected()?.summary}>
           {(summary) => (
             <text fg={props.api.theme.current.textMuted}>
-              {mode() === "tree" ? "◀ " : ""}projects / {summary().displayName}
-              {mode() === "tree" ? ` / ${selectedTreePath()}` : ""}
+              {pane() === "tree" ? "◀ " : ""}projects / {summary().displayName}
+              {pane() === "tree" ? ` / ${selectedTreePath()}` : ""}
             </text>
           )}
         </Show>
@@ -655,34 +739,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       <box flexGrow={1} minHeight={0} flexDirection="row">
         <box data-testid="left-panel" width="45%" minHeight={0} flexDirection="column" paddingRight={1}>
           <Switch>
-            <Match when={viewMode() === "loading" && mode() !== "tree"}>
+            <Match when={viewMode() === "loading"}>
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
             </Match>
-            <Match when={viewMode() === "error" && mode() !== "tree"}>
+            <Match when={viewMode() === "error"}>
               <ProjectsMessage message={`Unable to load: ${String(data.error)}`} error />
-            </Match>
-            <Match when={mode() === "tree"}>
-              <ProjectTree
-                api={props.api}
-                nodes={tree()?.nodes ?? []}
-                previous={previousTree()}
-                expanded={expanded()}
-                selectedPath={selectedTreePath()}
-                truncated={tree()?.truncated ?? false}
-                showHidden={showHidden()}
-                showIgnored={showIgnored()}
-                depth={treeDepth()}
-                trust={selectedSummary()?.trust ?? "default"}
-                onSelect={(path) => setSelectedTreePath(path)}
-                onToggle={(path) => toggleExpanded(path)}
-                onToggleHidden={toggleHiddenFiles}
-                onToggleIgnored={toggleIgnoredFiles}
-                onRefresh={refreshTree}
-                onBack={backFromTree}
-                errorMessage={tree.error ? String(tree.error) : undefined}
-                pending={tree.loading}
-                onRetry={() => void refetchTree()}
-              />
             </Match>
             <Match when={mode() === "filter"}>
               <ProjectsFilter
@@ -705,6 +766,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 api={props.api}
                 items={itemsWithOptimistic()}
                 selectedIndex={selectedIndex()}
+                focused={pane() === "list"}
                 focusable={mode() !== "confirm-close" && mode() !== "confirm-edit"}
                 pending={data.loading}
                 error={data.error}
@@ -771,30 +833,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 policyError={policyFile.error ? String(policyFile.error) : undefined}
               />
             </Match>
-            <Match when={viewMode() === "loading"}>
-              <ProjectsMessage message="Loading project details..." />
+            <Match when={showUnifiedBrowse() && !selectedSummary()}>
+              <ProjectsMessage message="Select a project to inspect it." />
             </Match>
-            <Match when={viewMode() === "error"}>
-              <ProjectsMessage message="Project details are unavailable." error />
+            <Match when={showUnifiedBrowse() && selectedSummary()}>
+              <RightPaneTreeAndDetail />
             </Match>
             <Match when={true}>
-              <Show
-                when={selectedSummary()}
-                fallback={
-                  <text fg={props.api.theme.current.textMuted}>Select a project to inspect it.</text>
-                }
-              >
-                {(summary) => (
-                  <ProjectDetail
-                    api={props.api}
-                    summary={summary()}
-                    journal={journal()}
-                    journalError={journal.error ? String(journal.error) : undefined}
-                    ageMs={Math.max(0, Date.now() - createdAt())}
-                    sensitivePaths={parsePolicySensitivePaths(policyFile())}
-                  />
-                )}
-              </Show>
+              <ProjectsMessage message="Loading project details..." />
             </Match>
           </Switch>
         </box>
@@ -833,17 +879,20 @@ function parsePolicySensitivePaths(file: FileResponse | undefined | Error): Read
   return undefined
 }
 
-function footer(viewMode: Mode, mode: Mode, hasHint: boolean): string {
+function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean): string {
   if (hasHint) return "↑/↓ select · enter open · esc dismiss"
   if (viewMode === "loading") return "Working…"
   if (viewMode === "error") return "r retry · q close"
-  if (mode === "browse")
-    return "↑/↓ move · ↵ open · / filter · c close · n new · r refresh · ? help · q close"
+  if (mode === "browse") {
+    const focus = pane === "tree" ? "tree" : "list"
+    if (focus === "tree") {
+      return "↑/↓ move · ↵ open · l expand · h back · e edit · R refresh · H hidden · I ignored · tab focus"
+    }
+    return "↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · ? help · q close · tab focus"
+  }
   if (mode === "filter") return "esc clear · ↵ open · q exit filter"
   if (mode === "confirm-close") return "y confirm · n/esc cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
-  if (mode === "tree")
-    return "↑/↓ move · ↵ open · l expand · h collapse · e edit · R refresh · H hidden · I ignored · esc back"
   // Footer do editor: deixa a chamada clara do ESC (que resolve o bug do
   // Vim sem saída no editor) e das alternativas (`:cq` para descartar,
   // `:wq` / `:x` para salvar e voltar).

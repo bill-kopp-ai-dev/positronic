@@ -23,6 +23,12 @@ export type ProjectTreeProps = {
    * whether the edit is direct, confirmed, or blocked.
    */
   trust: Trust
+  /**
+   * Whether the tree pane currently owns the keyboard. When `false`
+   * the selection is still rendered (so the operator does not lose
+   * context) but the accent is dimmed. Defaults to `true`.
+   */
+  focused?: boolean
   onSelect: (path: string) => void
   onToggle: (path: string) => void
   onToggleHidden: () => void
@@ -67,6 +73,10 @@ export function ProjectTree(props: ProjectTreeProps) {
   }
   const isBusy = (): boolean =>
     props.pending || props.error !== undefined || (props.errorMessage !== undefined && props.errorMessage !== "")
+  // Mirror the list pane: when the tree does not own the keyboard the
+  // selection marker is dimmed to the panel background so the operator
+  // can see at a glance which pane is in focus.
+  const focused = (): boolean => props.focused ?? true
   return (
     <box data-testid="project-tree" flexGrow={1} minHeight={0} flexDirection="column">
       <Switch>
@@ -98,6 +108,7 @@ export function ProjectTree(props: ProjectTreeProps) {
               selected={row.path === props.selectedPath}
               expanded={row.node.type === "dir" ? (props.expanded.get(row.path) ?? false) : false}
               previous={props.previous}
+              focused={focused()}
               onSelect={() => props.onSelect(row.path)}
             />
           )}
@@ -121,17 +132,26 @@ function TreeRow(props: {
   selected: boolean
   expanded: boolean
   previous: Map<string, { size: number; mtime: number }> | undefined
+  focused: boolean
   onSelect: () => void
 }) {
+  // When the pane does not own the keyboard we keep the row visible
+  // (so the operator does not lose context) but the accent bar and the
+  // highlighted text fade to the background panel.
+  const accentColor = () =>
+    props.selected ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel
+  const nameColor = () =>
+    props.selected && props.focused ? props.api.theme.current.primary : props.api.theme.current.text
   return (
     <box
       data-testid="project-tree-row"
       data-selected={props.selected ? "true" : undefined}
+      data-focused={props.focused ? "true" : "false"}
       backgroundColor={props.selected ? props.api.theme.current.backgroundElement : undefined}
       onMouseUp={() => props.onSelect()}
     >
       <box flexDirection="row">
-        <text attributes={TextAttributes.BOLD} fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel}>
+        <text attributes={TextAttributes.BOLD} fg={accentColor()}>
           {props.selected ? "┃ " : "  "}
         </text>
         <text fg={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}>
@@ -147,9 +167,7 @@ function TreeRow(props: {
         >
           {icon(props.row.node.type, props.expanded)}{" "}
         </text>
-        <text fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.text}>
-          {displayName(props.row.path)}
-        </text>
+        <text fg={nameColor()}>{displayName(props.row.path)}</text>
         <Show when={isChanged(props.row.path, props.previous, props.row.node)}>
           <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
             {" "}●{" "}
