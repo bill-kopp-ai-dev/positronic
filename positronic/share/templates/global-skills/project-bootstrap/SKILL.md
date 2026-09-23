@@ -21,8 +21,15 @@ Every capability named below is an HTTP endpoint exposed under
 already uses for `GET /api/health`:
 
 ```
-$POSITRONIC_URL  (defaults to http://127.0.0.1:<port> when unset)
+$POSITRONIC_URL  (when unset, read `$POSITRONIC_HOME/runtime/opencode.port`,
+                  then use `http://127.0.0.1:<port>`; the home defaults to
+                  `$HOME/.positronic`)
 ```
+
+The port file is published by `positronic serve` after it listens. If it is
+missing or malformed, the runtime is not available yet: ask the operator to
+start `positronic serve`, wait for its listening message, and re-invoke the
+slash command. Never create or edit the port file yourself.
 
 All routes go through the standard Authorization middleware. Reuse the same
 bearer token, API key, or session cookie the agent already has for `GET
