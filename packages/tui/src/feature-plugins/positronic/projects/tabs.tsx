@@ -44,21 +44,31 @@ export function ProjectTabs(props: ProjectTabsProps) {
         data-testid="project-tabs-bar"
         flexShrink={0}
         flexDirection="row"
-        gap={2}
-        border={["bottom"]}
-        borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+        gap={1}
+        paddingTop={1}
         paddingBottom={1}
+        paddingLeft={1}
+        paddingRight={1}
+        border={["bottom"]}
+        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+        backgroundColor={props.api.theme.current.backgroundPanel}
       >
         <For each={PROJECT_TABS}>
           {(tab) => (
-            <text
+            <box
               data-testid={`project-tab-${tab}`}
-              attributes={TextAttributes.BOLD}
-              fg={tab === props.active ? props.api.theme.current.primary : props.api.theme.current.textMuted}
+              paddingLeft={1}
+              paddingRight={1}
+              backgroundColor={tab === props.active ? props.api.theme.current.backgroundElement : undefined}
               onMouseUp={() => props.onSelect(tab)}
             >
-              {tab === props.active ? `▸ ${tab}` : `  ${tab}`}
-            </text>
+              <text
+                attributes={TextAttributes.BOLD}
+                fg={tab === props.active ? props.api.theme.current.primary : props.api.theme.current.textMuted}
+              >
+                {tab === props.active ? `▸ ${tab}` : `  ${tab}`}
+              </text>
+            </box>
           )}
         </For>
       </box>

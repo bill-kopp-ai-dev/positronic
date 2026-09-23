@@ -47,7 +47,7 @@ test("ProjectsBrowse renders open markers and orphan rows", async () => {
     // OPEN/CLOSED section headers — visual separation lazygit-style.
     expect(frame).toContain("▼ OPEN (1)")
     expect(frame).toContain("▼ CLOSED (2)")
-    // Open project: name + git chip + truncated projectRoot.
+    // Open project: name plus the compact Git/activity metadata.
     expect(frame).toContain("Alternative Positronic")
     expect(frame).toContain("⎇ git")
     // Closed project uses the ○ marker.
@@ -81,6 +81,27 @@ test("ProjectsBrowse applies the filter text and hides non-matching projects", a
     expect(frame).toContain("Alternative Positronic")
     expect(frame).not.toContain("My Project")
     expect(frame).not.toContain("orphan")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("ProjectsBrowse marks the cursor, not merely an open project", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectsBrowse api={api} items={items} selectedIndex={1} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    // The open project keeps its state dot, but the cursor moves to the
+    // closed row. This prevents a misleading "always first open" focus.
+    expect(frame).toContain("  ● Alternative Positronic")
+    expect(frame).toContain("┃ ○ My Project")
   } finally {
     app.renderer.destroy()
   }
@@ -139,11 +160,10 @@ test("ProjectsBrowse does not crash when the wire payload is missing the `stats`
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     // The legacy row still renders the bits that don't depend on
-    // `stats`: project name and the truncated projectRoot. Trust is
-    // surfaced in the detail cards (which is where the operator looks
-    // after selecting a project) so the row itself stays one-line.
+    // `stats`: project name and safe fallback activity metadata. The
+    // path is intentionally kept in the detail pane.
     expect(frame).toContain("Legacy Capsule")
-    expect(frame).toContain("legacy")
+    expect(frame).toContain("no recent activity")
   } finally {
     app.renderer.destroy()
   }

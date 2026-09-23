@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { ProjectsBrowse } from "./browse"
 import type { ProjectListItem } from "./types"
 
@@ -27,15 +28,25 @@ export type ProjectsFilterProps = {
 export function ProjectsFilter(props: ProjectsFilterProps) {
   return (
     <box data-testid="projects-filter" flexGrow={1} minHeight={0} flexDirection="column">
-      <box data-testid="projects-filter-input" flexShrink={0} paddingBottom={1}>
-        <text fg={props.api.theme.current.textMuted}>filter: </text>
+      <box
+        data-testid="projects-filter-input"
+        flexShrink={0}
+        paddingTop={1}
+        paddingBottom={1}
+        paddingLeft={1}
+        paddingRight={1}
+        border={["bottom"]}
+        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+        backgroundColor={props.api.theme.current.backgroundPanel}
+      >
+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>Search projects  </text>
         <input
           ref={(el) => {
             if (props.inputRef) props.inputRef(el)
           }}
           value={props.filterText}
           onInput={(value) => props.onFilterChange(value)}
-          placeholder="name, root, displayName…"
+          placeholder="name, path, or description…"
           focusedBackgroundColor={props.api.theme.current.backgroundElement}
           cursorColor={props.api.theme.current.primary}
         />

@@ -146,11 +146,11 @@ test("ProjectDetail splits into five cards (identity / meta / journal / files / 
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     // All five card titles render when the right pane is fully populated.
-    expect(frame).toContain("identity")
-    expect(frame).toContain("meta")
-    expect(frame).toContain("journal")
-    expect(frame).toContain("files")
-    expect(frame).toContain("activity")
+    expect(frame).toContain("IDENTITY")
+    expect(frame).toContain("META")
+    expect(frame).toContain("JOURNAL")
+    expect(frame).toContain("FILES")
+    expect(frame).toContain("ACTIVITY")
     // The journal card surfaces the 3 most-recent entries inline.
     // Normalize whitespace so wrapped entries (e.g. "started
     // planning" → "started\nplanning") still match.

@@ -48,7 +48,7 @@ test("ProjectsFilter renders the input + filtered list", async () => {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("filter:")
+    expect(frame).toContain("Search projects")
     expect(frame).toContain("Alternative Positronic")
     expect(frame).not.toContain("My Project")
   } finally {

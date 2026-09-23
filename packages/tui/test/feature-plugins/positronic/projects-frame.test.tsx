@@ -18,15 +18,15 @@ test("Frame renders a top-level chrome with title + footer zones", async () => {
         <text>Project content</text>
       </Frame>
     ),
-    { width: 60, height: 6 },
+    { width: 60, height: 10 },
   )
 
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    // Header carries the title (with the ❮ accent) and a close hint on the right.
+    // Header carries the title (with the ❮ accent), help, and close hints.
     expect(frame).toContain("❮ Projects")
-    expect(frame).toContain("[esc close]")
+    expect(frame).toContain("? help · esc close")
     // Body holds the caller content.
     expect(frame).toContain("Project content")
     // Footer is split into three labeled zones — hint / status / keymap.

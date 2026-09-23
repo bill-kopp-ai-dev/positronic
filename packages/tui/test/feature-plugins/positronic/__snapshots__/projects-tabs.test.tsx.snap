@@ -1,10 +1,10 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`ProjectTabs renders the active PROJECT.md tab with a markdown preview 1`] = `
-"▸ PROJECT.md    policy.json    journal
+"
+  ▸ PROJECT.md     policy.json     journal
 
 ────────────────────────────────────────────────────────────────────────────────
-
 
 
 
@@ -27,7 +27,8 @@ e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
 `;
 
 exports[`ProjectTabs renders the policy.json tab with a JSON code block 1`] = `
-"  PROJECT.md  ▸ policy.json    journal
+"
+    PROJECT.md   ▸ policy.json     journal
 
 ────────────────────────────────────────────────────────────────────────────────
 
@@ -48,18 +49,17 @@ exports[`ProjectTabs renders the policy.json tab with a JSON code block 1`] = `
 
 
 
-
 e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
 `;
 
 exports[`ProjectTabs renders the journal tab reusing the journal payload 1`] = `
-"  PROJECT.md    policy.json  ▸ journal
+"
+    PROJECT.md     policy.json   ▸ journal
 
 ────────────────────────────────────────────────────────────────────────────────
 
 Alternative Positronic · 1 entries
 11/14/2023, 10:13:20 PM agent: first entry
-
 
 
 

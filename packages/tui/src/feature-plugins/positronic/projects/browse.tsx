@@ -2,7 +2,7 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import { createMemo, For, Match, Show, Switch } from "solid-js"
-import type { ProjectListItem } from "./types"
+import { safeStats, type ProjectListItem } from "./types"
 import { Loading, ErrorView } from "./loading"
 import { SectionHeader } from "./chrome"
 
@@ -44,9 +44,10 @@ export function filterProjects(items: readonly ProjectListItem[], filterText: st
 
 /**
  * `<ProjectsBrowse>` renders the project list as a virtualized
- * scrollbox. Each project becomes a single row with a left accent,
- * an open/closed marker, the display name (in bold), a trust badge,
- * and a muted projectRoot.
+ * scrollbox. Each project becomes a compact two-line row: its name and
+ * state first, then Git branch / recent activity. The absolute path is
+ * intentionally reserved for the detail pane, where it can be read
+ * without competing with the project name.
  *
  * The list is split visually into two sections: open projects (if any)
  * and closed projects. Each section header carries a section count so
@@ -84,32 +85,35 @@ export function ProjectsBrowse(props: ProjectsBrowseProps) {
 }
 
 function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selectedIndex: number; focused: boolean }) {
-  const open = createMemo(() => props.items.filter((item) => item.summary?.open === true))
-  const closed = createMemo(() => props.items.filter((item) => item.summary?.open !== true))
+  const indexed = createMemo(() => props.items.map((item, index) => ({ item, index })))
+  const open = createMemo(() => indexed().filter(({ item }) => item.summary?.open === true))
+  const closed = createMemo(() => indexed().filter(({ item }) => item.summary?.open !== true))
   return (
     <scrollbox
       data-testid="projects-browse-scrollbox"
       flexGrow={1}
       minHeight={0}
+      paddingLeft={1}
+      paddingRight={1}
       verticalScrollbarOptions={{ visible: false }}
     >
       <Show when={open().length > 0}>
-        <box flexShrink={0} paddingTop={1} paddingBottom={1}>
+        <box flexShrink={0} paddingTop={1}>
           <SectionHeader api={props.api} label="OPEN" count={open().length} />
         </box>
         <For each={open()}>
-          {(item) => (
-            <ProjectRow api={props.api} item={item} focused={props.focused} />
+          {({ item, index }) => (
+            <ProjectRow api={props.api} item={item} selected={index === props.selectedIndex} focused={props.focused} />
           )}
         </For>
       </Show>
       <Show when={closed().length > 0}>
-        <box flexShrink={0} paddingTop={1} paddingBottom={1}>
+        <box flexShrink={0} paddingTop={1}>
           <SectionHeader api={props.api} label="CLOSED" count={closed().length} />
         </box>
         <For each={closed()}>
-          {(item) => (
-            <ProjectRow api={props.api} item={item} focused={props.focused} />
+          {({ item, index }) => (
+            <ProjectRow api={props.api} item={item} selected={index === props.selectedIndex} focused={props.focused} />
           )}
         </For>
       </Show>
@@ -117,48 +121,53 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
   )
 }
 
-function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; focused: boolean }) {
+function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; selected: boolean; focused: boolean }) {
   const item = props.item
   const summary = item.summary
-  // When the file tree owns the keyboard the list still shows its
-  // selection marker (so the operator does not lose context) but the
-  // accent is dimmed to backgroundPanel; the marker comes back to full
-  // intensity when the list regains focus.
+  // Open is a project state, not a selection state. Keeping those two
+  // signals independent means the cursor follows the operator even when
+  // several projects are open.
   const accentColor = () =>
-    props.focused ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel
+    props.selected && props.focused ? props.api.theme.current.primary : props.api.theme.current.backgroundPanel
   return (
     <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
       {(s) => (
-        <box data-testid="projects-browse-item" flexDirection="row" alignItems="center">
-          <text
-            attributes={TextAttributes.BOLD}
-            fg={s().open ? accentColor() : props.api.theme.current.backgroundPanel}
-          >
-            {"┃ "}
-          </text>
-          <text
-            attributes={TextAttributes.BOLD}
-            fg={
-              s().open
-                ? (props.api.theme.current.accent ?? props.api.theme.current.primary)
-                : props.api.theme.current.textMuted
-            }
-          >
-            {s().open ? "● " : "○ "}
-          </text>
-          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
-            {s().displayName}
-          </text>
-          <Show when={s().git}>
-            <text
-              fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}
-            >
-              {`  ⎇ git`}
+        <box
+          data-testid="projects-browse-item"
+          data-selected={props.selected ? "true" : "false"}
+          flexDirection="column"
+          paddingTop={0}
+          paddingBottom={1}
+          backgroundColor={props.selected ? props.api.theme.current.backgroundElement : undefined}
+        >
+          <box flexDirection="row">
+            <text attributes={TextAttributes.BOLD} fg={accentColor()}>
+              {props.selected ? "┃ " : "  "}
             </text>
-          </Show>
-          <text fg={props.api.theme.current.textMuted}>
-            {`  ${truncateMiddle(s().projectRoot, 36)}`}
-          </text>
+            <text
+              attributes={TextAttributes.BOLD}
+              fg={
+                s().open
+                  ? (props.api.theme.current.accent ?? props.api.theme.current.primary)
+                  : props.api.theme.current.textMuted
+              }
+            >
+              {s().open ? "● " : "○ "}
+            </text>
+            <text attributes={TextAttributes.BOLD} fg={props.selected ? props.api.theme.current.primary : props.api.theme.current.text}>
+              {s().displayName}
+            </text>
+          </box>
+          <box flexDirection="row" paddingLeft={4}>
+            <Show when={s().git} fallback={<text fg={props.api.theme.current.textMuted}>no git</text>}>
+              <text fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}>
+                {`⎇ ${safeStats(s()).branch ?? "git"}`}
+              </text>
+            </Show>
+            <text fg={props.api.theme.current.textMuted}>
+              {`  ·  ${s().open ? "open" : "closed"} · ${activityLabel(safeStats(s()).lastActivityAt)}`}
+            </text>
+          </box>
         </box>
       )}
     </Show>
@@ -202,4 +211,13 @@ function truncateMiddle(value: string, max: number): string {
   const head = Math.ceil(keep / 2)
   const tail = keep - head
   return value.slice(0, head) + "…" + value.slice(value.length - tail)
+}
+
+function activityLabel(timestamp: number | undefined): string {
+  if (!timestamp || timestamp <= 0) return "no recent activity"
+  const elapsed = Math.max(0, Date.now() - timestamp)
+  if (elapsed < 60_000) return "just now"
+  if (elapsed < 3_600_000) return `${Math.floor(elapsed / 60_000)}m ago`
+  if (elapsed < 86_400_000) return `${Math.floor(elapsed / 3_600_000)}h ago`
+  return `${Math.floor(elapsed / 86_400_000)}d ago`
 }

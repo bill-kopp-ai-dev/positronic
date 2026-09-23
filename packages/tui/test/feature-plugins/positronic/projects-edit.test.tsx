@@ -179,9 +179,9 @@ test("EditStructured targets .positronic/PROJECT.md when kind=instructions", asy
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    // Card title + path: the redesign splits the label and the relpath
-    // across two lines of the "Edit capsule" card.
-    expect(frame).toContain("Edit capsule")
+    // Card title + path: the visual hierarchy uses an uppercase title
+    // and keeps the relpath on its own line.
+    expect(frame).toContain("EDIT CAPSULE")
     expect(frame).toContain(".positronic/PROJECT.md")
     expect(frame).toContain("saved.")
   } finally {

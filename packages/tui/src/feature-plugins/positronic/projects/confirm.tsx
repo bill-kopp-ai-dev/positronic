@@ -3,7 +3,8 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import { Match, Show, Switch } from "solid-js"
 import type { ProjectListItem, ProjectSummary } from "./types"
-import { Card, StatusBadge, TrustBadge } from "./chrome"
+import { Card, StatusBadge } from "./chrome"
+import { safeStats } from "./types"
 
 export type ConfirmCloseProps = {
   api: TuiPluginApi
@@ -32,7 +33,16 @@ export type ConfirmEditProps = {
 export function ConfirmClose(props: ConfirmCloseProps) {
   const summary = (): ProjectSummary | undefined => props.item?.summary
   return (
-    <box data-testid="confirm-close" flexGrow={1} minHeight={0} flexDirection="column">
+    <box
+      data-testid="confirm-close"
+      flexGrow={1}
+      minHeight={0}
+      flexDirection="column"
+      alignItems="center"
+      justifyContent="center"
+      paddingLeft={2}
+      paddingRight={2}
+    >
       <Show
         when={summary()}
         fallback={
@@ -40,28 +50,65 @@ export function ConfirmClose(props: ConfirmCloseProps) {
         }
       >
         {(s) => (
-          <>
-            <Card api={props.api} tone="warn" title="Close project">
+          <box
+            data-testid="confirm-close-dialog"
+            width="70%"
+            minWidth={44}
+            maxWidth={76}
+            flexDirection="column"
+            border
+            borderStyle="rounded"
+            borderColor={props.api.theme.current.warning ?? props.api.theme.current.primary}
+            title=" Close project? "
+            titleColor={props.api.theme.current.warning ?? props.api.theme.current.primary}
+            paddingTop={1}
+            paddingBottom={1}
+            paddingLeft={3}
+            paddingRight={3}
+            backgroundColor={props.api.theme.current.backgroundPanel}
+          >
+            <box flexDirection="column" gap={1}>
               <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
-                Close {s().displayName}?
+                {s().displayName}
               </text>
-              <box flexDirection="row" gap={2}>
-                <text fg={props.api.theme.current.textMuted}>open: {s().open ? "● yes" : "○ no"}</text>
-                <text fg={props.api.theme.current.textMuted}>trust </text>
-                <TrustBadge api={props.api} trust={s().trust} />
+              <text fg={props.api.theme.current.textMuted}>{s().projectRoot}</text>
+              <box flexDirection="row" gap={1}>
+                <Show when={s().git}>
+                  <text fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}>
+                    {`⎇ ${safeStats(s()).branch ?? "git"}`}
+                  </text>
+                </Show>
+                <text fg={props.api.theme.current.textMuted}>Open project</text>
               </box>
-              <text fg={props.api.theme.current.textMuted}>[Y confirm · n/esc cancel] (default is n)</text>
-            </Card>
-            <Switch>
-              <Match when={props.status === "loading"}>
-                <StatusBadge api={props.api} kind="loading" label="closing..." />
-              </Match>
-              <Match when={props.status === "error"}>
-                <StatusBadge api={props.api} kind="error" label="unable to close" />
-                <text fg="red">unable to close: {props.errorMessage ?? "unknown error"}</text>
-              </Match>
-            </Switch>
-          </>
+              <text fg={props.api.theme.current.text}>
+                Closing removes this project from Open projects.
+              </text>
+              <text fg={props.api.theme.current.textMuted}>
+                Files, Git history, journal, and project data remain untouched.
+              </text>
+              <box flexDirection="row" gap={2} paddingTop={1}>
+                <box paddingLeft={1} paddingRight={1} backgroundColor={props.api.theme.current.backgroundElement}>
+                  <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+                    [Enter / n / Esc] Cancel
+                  </text>
+                </box>
+                <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
+                  [y] Close project
+                </text>
+              </box>
+              <Switch>
+                <Match when={props.status === "loading"}>
+                  <StatusBadge api={props.api} kind="loading" label="closing..." />
+                </Match>
+                <Match when={props.status === "error"}>
+                  <StatusBadge api={props.api} kind="error" label="unable to close" />
+                  <text fg={props.api.theme.current.error ?? "red"}>
+                    unable to close: {props.errorMessage ?? "unknown error"}
+                  </text>
+                </Match>
+              </Switch>
+            </box>
+          </box>
         )}
       </Show>
     </box>
@@ -94,9 +141,9 @@ export function ConfirmEdit(props: ConfirmEditProps) {
         <text fg={props.api.theme.current.textMuted}>
           {props.sensitive
             ? "this file is sensitive; the trust gate requires explicit confirmation."
-            : "trust gate requires explicit confirmation."}{" "}
-          [Y/n]
+            : "trust gate requires explicit confirmation."}
         </text>
+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>[Y/n] confirm</text>
       </Card>
       <Switch>
         <Match when={props.status === "loading"}>

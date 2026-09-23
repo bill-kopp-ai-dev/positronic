@@ -1,10 +1,14 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`Frame renders a top-level chrome with title + footer zones 1`] = `
-"│  ❮ Projects                                  [esc close] │
-│──────────────────────────────────────────────────────────│
-│ Project content                                          │
+"│                                                          │
+│   ❮ Projects                      [? help · esc close]   │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│  hint-zone            status-zone            keymap-zone │"
+│                                                          │
+│  Project content                                         │
+│──────────────────────────────────────────────────────────│
+│                                                          │
+│   hint-zone          status-zone           keymap-zone   │
+│                                                          │"
 `;

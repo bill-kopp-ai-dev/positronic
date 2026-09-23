@@ -55,7 +55,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
   const lastActivityAge = (): string =>
     formatAge(Date.now() - (stats().lastActivityAt ?? props.summary.createdAt))
   return (
-    <box data-testid="project-detail" flexGrow={1} minHeight={0} flexDirection="column">
+    <box data-testid="project-detail" flexShrink={0} minHeight={0} flexDirection="column" paddingTop={1}>
       {/* Row 1 — identity (left) + meta (right) */}
       <box flexDirection="row" flexShrink={0} minHeight={0}>
         <box flexGrow={1} minWidth={0} flexDirection="column" paddingRight={1}>

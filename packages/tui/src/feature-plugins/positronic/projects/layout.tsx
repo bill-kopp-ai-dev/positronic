@@ -303,7 +303,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   }
 
   function showHelpHint() {
-    setHint("Help overlay is not implemented in v1 — see projects-TUI-layout.md §9 for the full keymap.")
+    setHint("↑↓ select · Enter open/expand · / search · Tab files · e edit · c close · r refresh · H hidden · I ignored")
   }
 
   function showTabs() {
@@ -645,22 +645,23 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     return m === "browse" || m === "filter"
   })
 
-  // Title shown in the chrome header. We prefix the project's
-  // displayName so the operator never loses track of which project is
-  // currently selected — the old breadcrumb row was eating a whole
-  // vertical line for the same information.
+  // Keep the application title stable. The selected project has a
+  // dedicated identity card in the main pane, so duplicating its name
+  // in the header only creates visual noise (and previously doubled
+  // the frame's navigation glyph).
   const frameTitle = (): string => {
-    const summary = selectedSummary()
-    if (!summary) return "Positronic Projects"
-    return `❮ ${summary.displayName}`
+    return "Projects Navigator"
   }
 
   // Status row in the chrome footer: the active mode + which pane has
   // focus + the project count. Stays short so the footer keymap on
   // the right remains readable.
   const frameStatus = (): string => {
+    if (mode() === "confirm-close") {
+      return `Close confirmation · ${selectedSummary()?.displayName ?? "project"}`
+    }
     const focus = pane() === "tree" ? "tree" : "list"
-    return `${mode()} · ${focus} · ${data()?.items?.length ?? 0} project(s)`
+    return `${data()?.items?.length ?? 0} projects · ${focus} focus`
   }
 
   // Renders the file tree at the top of the right pane, plus the
@@ -684,38 +685,53 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
           data-testid="right-pane-tabbar"
           flexShrink={0}
           flexDirection="row"
-          gap={2}
-          paddingLeft={1}
-          paddingRight={1}
+          gap={1}
+          paddingTop={1}
           paddingBottom={1}
+          paddingLeft={2}
+          paddingRight={2}
           border={["bottom"]}
-          borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+          borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+          backgroundColor={props.api.theme.current.backgroundPanel}
         >
           <For each={PROJECT_TABS}>
             {(tab) => (
-              <text
-                attributes={TextAttributes.BOLD}
-                fg={
-                  tab === activeTab()
-                    ? props.api.theme.current.primary
-                    : props.api.theme.current.textMuted
-                }
-                onMouseUp={() => setActiveTab(tab)}
+              <box
+                paddingLeft={1}
+                paddingRight={1}
+                backgroundColor={tab === activeTab() ? props.api.theme.current.backgroundElement : undefined}
+                onMouseUp={() => {
+                  setActiveTab(tab)
+                  setMode("tabs")
+                }}
               >
-                {tab === activeTab() ? `▸ ${tab}` : `  ${tab}`}
-              </text>
+                <text
+                  attributes={TextAttributes.BOLD}
+                  fg={
+                    tab === activeTab()
+                      ? props.api.theme.current.primary
+                      : props.api.theme.current.textMuted
+                  }
+                >
+                  {`${tab === activeTab() ? "▸" : " "} ${tab}`}
+                </text>
+              </box>
             )}
           </For>
           <text fg={props.api.theme.current.textMuted}>
-            {"  "}1/2/3 jump · e edit
+            {"  "}1/2/3 view · e edit
           </text>
         </box>
         <box
           data-testid="right-pane-tree"
-          flexGrow={0}
-          flexShrink={0}
-          minHeight={6}
+          flexGrow={1}
+          flexShrink={1}
+          minHeight={12}
           flexDirection="column"
+          paddingTop={1}
+          paddingBottom={1}
+          border={["bottom"]}
+          borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
         >
           <ProjectTree
             api={props.api}
@@ -766,9 +782,22 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       hint={hint()}
       status={frameStatus()}
       keymap={footer(viewMode(), mode(), pane(), !!hint())}
+      headerHint={mode() === "confirm-close" ? "esc cancel" : undefined}
     >
       <box flexGrow={1} minHeight={0} flexDirection="row">
-        <box data-testid="left-panel" width={52} minWidth={40} maxWidth={64} minHeight={0} flexDirection="column" paddingRight={1}>
+        <box
+          data-testid="left-panel"
+          width={42}
+          minWidth={34}
+          maxWidth={48}
+          minHeight={0}
+          flexDirection="column"
+          paddingTop={1}
+          paddingRight={1}
+          border={["right"]}
+          borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+          backgroundColor={props.api.theme.current.backgroundPanel}
+        >
           <Switch>
             <Match when={viewMode() === "loading"}>
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
@@ -810,7 +839,15 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
             </Match>
           </Switch>
         </box>
-        <box data-testid="right-panel" flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={1}>
+        <box
+          data-testid="right-panel"
+          flexGrow={1}
+          minWidth={0}
+          flexDirection="column"
+          paddingTop={1}
+          paddingLeft={2}
+          paddingRight={1}
+        >
           <Switch>
             <Match when={mode() === "confirm-close"}>
               <ConfirmClose
@@ -931,7 +968,7 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
     return "↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus"
   }
   if (mode === "filter") return "esc clear · ↵ open · q exit filter"
-  if (mode === "confirm-close") return "y confirm · n/esc cancel"
+  if (mode === "confirm-close") return "y close · enter/n/esc cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"

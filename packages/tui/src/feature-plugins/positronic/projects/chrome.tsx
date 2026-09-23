@@ -23,8 +23,10 @@ import type { JSX } from "solid-js"
  *    sensitive always stand out.
  *  - Status badges (`saved.`, `closing…`, `error`) reuse `success` /
  *    `accent` / `error` so the operator can tell state at a glance.
- *  - Card primitives (`Card`) group related fields inside a left
- *    border tinted by the card semantic (info / warn / danger / muted).
+ *  - Card primitives (`Card`) use the same panel / element layers as
+ *    OpenCode: a colored left edge identifies their semantic, while an
+ *    element surface makes related data scannable without adding a
+ *    box around every line.
  */
 
 // ─────────────────────────────────────────────────────────── Selection
@@ -119,11 +121,15 @@ export function Card(props: {
       border={["left"]}
       borderColor={cardColor(props.api.theme.current, props.tone ?? "info")}
       paddingLeft={2}
+      paddingRight={2}
+      paddingTop={1}
+      paddingBottom={1}
       marginBottom={1}
+      backgroundColor={props.api.theme.current.backgroundElement}
     >
       {props.title ? (
         <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
-          {props.title}
+          {props.title.toUpperCase()}
         </text>
       ) : null}
       {props.children}
@@ -135,10 +141,19 @@ export function Card(props: {
 
 export function SectionHeader(props: { api: TuiPluginApi; label: string; count?: number }): JSX.Element {
   return (
-    <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-      ▼ {props.label}
-      {props.count !== undefined ? ` (${props.count})` : ""}
-    </text>
+    <box
+      width="100%"
+      flexDirection="row"
+      paddingLeft={1}
+      paddingRight={1}
+      border={["bottom"]}
+      borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+    >
+      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+        ▼ {props.label}
+        {props.count !== undefined ? ` (${props.count})` : ""}
+      </text>
+    </box>
   )
 }
 
@@ -147,7 +162,7 @@ export function SectionHeader(props: { api: TuiPluginApi; label: string; count?:
 export function Divider(props: { api: TuiPluginApi; width?: number }): JSX.Element {
   return (
     <text fg={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}>
-      {"─".repeat(props.width ?? 40)}
+      {"━".repeat(props.width ?? 40)}
     </text>
   )
 }

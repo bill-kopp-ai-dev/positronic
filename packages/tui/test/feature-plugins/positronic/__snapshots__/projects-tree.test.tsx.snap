@@ -1,12 +1,10 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`ProjectTree renders the file tree with open/close markers and sensitive flag 1`] = `
-" ▾ tree  depth 3 · 5 row(s)
-   ▾ src
-┃   ·· main.ts
-     · util.ts
-   · README.md
-   · secret.env ⚠ sense
+"
+  ▾ FILES  depth 3 · 5 row(s)
+
+────────────────────────────────────────────────────────────────────────────────
 
 
 
@@ -14,9 +12,11 @@ exports[`ProjectTree renders the file tree with open/close markers and sensitive
 
 
 
-
-
-
+     ▾ src
+  ┃   ·· main.ts
+       · util.ts
+     · README.md
+     · secret.env ⚠ sense
 
 
 
@@ -28,10 +28,10 @@ e edit"
 `;
 
 exports[`ProjectTree marks rows whose snapshot changed 1`] = `
-" ▾ tree  depth 3 · 3 row(s)
-   ▸ src
-   · README.md ●
-   · secret.env ⚠ sense
+"
+  ▾ FILES  depth 3 · 3 row(s)
+
+────────────────────────────────────────────────────────────────────────────────
 
 
 
@@ -40,9 +40,9 @@ exports[`ProjectTree marks rows whose snapshot changed 1`] = `
 
 
 
-
-
-
+     ▸ src
+     · README.md ●
+     · secret.env ⚠ sense
 
 
 
@@ -55,14 +55,14 @@ e edit"
 `;
 
 exports[`ProjectTree renders the truncation hint when truncated is true 1`] = `
-" ▾ tree  depth 2 · 3 row(s)
-   ▸ src
-   · README.md
-   · secret.env ⚠ sense
-(truncated at depth 2 — press R to refresh)
+"
+  ▾ FILES  depth 2 · 3 row(s)
 
-
-
+────────────────────────────────────────────────────────────────────────────────
+     ▸ src
+     · README.md
+     · secret.env ⚠ sense
+  (truncated at depth 2 — press R to refresh)
 
 
 

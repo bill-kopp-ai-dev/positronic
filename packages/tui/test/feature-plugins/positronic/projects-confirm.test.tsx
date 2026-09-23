@@ -18,7 +18,7 @@ const [openItem] = makeItems([
   },
 ]) satisfies ProjectListItem[]
 
-test("ConfirmClose renders the [Y/n] prompt for an open project", async () => {
+test("ConfirmClose centers a safe, consequence-aware prompt for an open project", async () => {
   const app = await testRender(
     () => (
       <box width={80} height={24}>
@@ -32,9 +32,11 @@ test("ConfirmClose renders the [Y/n] prompt for an open project", async () => {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Close Alternative Positronic?")
-    expect(frame).toContain("[Y confirm · n/esc cancel]")
-    expect(frame).toContain("[full]")
+    expect(frame).toContain("Close project?")
+    expect(frame).toContain("Alternative Positronic")
+    expect(frame).toContain("Files, Git history, journal, and project data")
+    expect(frame).toContain("[Enter / n / Esc] Cancel")
+    expect(frame).toContain("[y] Close project")
   } finally {
     app.renderer.destroy()
   }

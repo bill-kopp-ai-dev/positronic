@@ -141,9 +141,8 @@ describe("projects wireframes (80x24)", () => {
       // Section headers split open vs closed projects.
       expect(frame).toContain("▼ OPEN (1)")
       expect(frame).toContain("▼ CLOSED (1)")
-      // The redesigned rows carry displayName + git chip + truncated
-      // projectRoot. Trust badges moved to the detail cards so the
-      // row stays a single visual line even on narrow terminals.
+      // The redesigned rows prioritize displayName, Git state and
+      // activity. The full root and trust stay in the detail pane.
       expect(frame).toContain("Alternative Positronic")
       expect(frame).toContain("Demo Capsule")
       // Open marker: `●` for the open project, `○` for the closed one.
@@ -179,7 +178,7 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("filter:")
+      expect(frame).toContain("Search projects")
       expect(frame).toContain("Demo Capsule")
     } finally {
       app.renderer.destroy()
@@ -201,8 +200,9 @@ describe("projects wireframes (80x24)", () => {
       await app.renderOnce()
       const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(frame).toMatchSnapshot()
-      expect(frame).toContain("Close Alternative Positronic?")
-      expect(frame).toContain("[Y confirm · n/esc cancel]")
+      expect(frame).toContain("Close project?")
+      expect(frame).toContain("[Enter / n / Esc] Cancel")
+      expect(frame).toContain("[y] Close project")
     } finally {
       app.renderer.destroy()
     }

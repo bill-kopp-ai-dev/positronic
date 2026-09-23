@@ -97,9 +97,9 @@ describe("footer keymap strings match the layout's footer() output", () => {
     expect(TABS_FOOTER).toContain("q close")
   })
 
-  test("confirm footer advertises y/n keys", () => {
-    expect(CONFIRM_FOOTER).toContain("y confirm")
-    expect(CONFIRM_FOOTER).toContain("n/esc cancel")
+  test("confirm footer advertises the safe cancel default", () => {
+    expect(CONFIRM_FOOTER).toContain("y close")
+    expect(CONFIRM_FOOTER).toContain("enter/n/esc cancel")
   })
 
   test("editor footer warns that $EDITOR owns the terminal", () => {

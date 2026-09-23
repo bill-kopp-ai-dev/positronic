@@ -58,6 +58,7 @@ export function Frame(props: {
   hint?: string
   status?: string
   keymap?: string
+  headerHint?: string
   children: JSX.Element
 }): JSX.Element {
   return (
@@ -68,23 +69,36 @@ export function Frame(props: {
       height="100%"
       border={["left", "right"]}
       borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+      backgroundColor={props.api.theme.current.background}
     >
       <box
         data-testid="positronic-frame-header"
         flexShrink={0}
         flexDirection="row"
         justifyContent="space-between"
-        paddingLeft={2}
-        paddingRight={1}
+        paddingTop={1}
+        paddingBottom={1}
+        paddingLeft={3}
+        paddingRight={3}
         border={["bottom"]}
         borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+        backgroundColor={props.api.theme.current.backgroundPanel}
       >
         <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
           ❮ {props.title}
         </text>
-        <text fg={props.api.theme.current.textMuted}>[esc close]</text>
+        <text fg={props.api.theme.current.textMuted}>[{props.headerHint ?? "? help · esc close"}]</text>
       </box>
-      <box data-testid="positronic-frame-body" flexGrow={1} minHeight={0} flexDirection="column" paddingLeft={1} paddingRight={1}>
+      <box
+        data-testid="positronic-frame-body"
+        flexGrow={1}
+        minHeight={0}
+        flexDirection="column"
+        paddingTop={1}
+        paddingBottom={1}
+        paddingLeft={2}
+        paddingRight={2}
+      >
         {props.children}
       </box>
       <box
@@ -92,10 +106,13 @@ export function Frame(props: {
         flexShrink={0}
         flexDirection="row"
         justifyContent="space-between"
-        paddingLeft={2}
-        paddingRight={1}
+        paddingTop={1}
+        paddingBottom={1}
+        paddingLeft={3}
+        paddingRight={3}
         border={["top"]}
-        borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+        backgroundColor={props.api.theme.current.backgroundPanel}
       >
         <text fg={props.api.theme.current.textMuted}>{props.hint ?? ""}</text>
         <text fg={props.api.theme.current.text}>{props.status ?? ""}</text>
