@@ -1,78 +1,99 @@
-# Operator profile
+# Operator Profile
 
 <!--
-Owner: operator. Stores facts about the operator that the agent should
-know on every turn: locale, hardware, workflow preferences, recurring
-constraints, and corrections from past sessions. Re-read on every turn.
+This global profile is loaded on every turn. Fill only durable facts and
+preferences that help across projects. Leave unknown fields blank: the agent
+must not infer that a blank field has a default value.
 
-Limit: 6000 characters before truncation.
+Do not store credentials, access tokens, private keys, participant-level
+research data, clinical records or project-confidential details here. Put
+project-specific context in that project's `.positronic/PROJECT.md` or other
+approved project records.
+
+Limit: 6000 characters before runtime truncation.
 -->
 
-## Identity
+## Identity and context
 
-- Operator handle: `bill`
-- Default shell: bash (zsh when explicitly set)
-- Default editor: `$EDITOR` (currently unset; falls back to `nano`)
-- Timezone: `America/Sao_Paulo` (UTC-03:00)
+- Preferred name or handle:
+- Pronouns (optional):
+- Organization or team (optional):
+- Primary role:
+- Timezone:
+- Availability or working-hour constraints:
 
-## Locale and language
+## Language and communication
 
-- Native language: pt-BR
-- Working languages: en-US (default for code and identifiers), pt-BR
-  (chat)
-- Date format: ISO-8601 (`YYYY-MM-DD`)
-- Time format: 24h, local
+- Preferred conversation language: pt-BR
+- Languages used for sources and deliverables:
+- Preferred date and time formats: ISO-8601; 24-hour clock
+- Desired level of detail:
+- Preferred status-report format:
+- Terminology or accessibility needs:
 
-## Hardware and runtime
+## Expertise and collaboration
 
-- Workstation: Linux x86_64 (Omarchy), user `bill`
-- Default package manager: pacman (Arch)
-- Default runtime: Bun 1.4 for TypeScript, Python via uv for utilities
-- Container runtime: Docker (when available)
+- Fields of expertise:
+- Topics where introductory explanations help:
+- Topics where specialist-level shorthand is welcome:
+- People or roles who approve scientific, safety, regulatory or budget
+  decisions:
+- Preferred way to resolve disagreement or uncertainty:
 
-## Workspace
+## Research and development priorities
 
-- Default repositories root: `$HOME/Projects`
-- Positronic runtime checkout: `$HOME/Projects/alternative-positronic`
-- Positronic agent home (this directory): `$HOME/.positronic`
+- Recurring research themes:
+- Typical project maturity (exploratory, feasibility, prototype, validation,
+  scale-up, production or mixed):
+- Default decision priorities (for example: safety, evidence quality, speed,
+  cost, sustainability, reproducibility):
+- Risk tolerance and unacceptable risks:
+- Preferred planning horizon or review cadence:
+- Definition of a useful project handoff:
 
-## Recurring preferences
+## Methods and evidence preferences
 
-- Use Bun for every TypeScript project; do not introduce Node-only
-  scripts.
-- Prefer Bun-native test runner (`bun test`) over Jest/Vitest unless a
-  package requires an alternative.
-- Commit messages follow Conventional Commits; scope is the affected
-  package or area (`positronic-projects`, `positronic-journal`,
-  `opencode`, `tui`).
-- Default to ASCII in documentation and identifiers; use UTF-8 only when
-  the source language requires it (pt-BR prose, identifiers).
-- Never run tests from the repo root. Run from the package directory.
-- Before committing, validate the typecheck of touched packages with
-  `./positronic/scripts/positronic-typecheck.sh`.
+- Preferred citation or bibliography style:
+- Required evidence standards or reporting guidelines:
+- Preferred units, nomenclature and significant-figure conventions:
+- Statistical or validation conventions:
+- Reproducibility expectations:
+- Preferred tools for literature, laboratory, engineering, data or project
+  management work:
+
+## Governance and constraints
+
+- Applicable jurisdictions, institutions or quality systems:
+- Standing ethics, privacy, biosafety, security or compliance constraints:
+- Intellectual-property, licensing or publication constraints:
+- Sustainability or environmental constraints:
+- Recurring resource, facility, compute, budget or procurement constraints:
+
+## Technical environment
+
+- Operating systems and hardware:
+- Preferred shells, editors and runtimes:
+- Preferred package and environment managers:
+- Default repository and document conventions:
+- Verification, review and commit preferences:
 
 ## Standing corrections
 
-These are corrections from prior sessions that should not need to be
-re-explained. Append new ones; older entries can be removed once the
-behavior has held for several sessions.
+Record durable corrections that should not need to be repeated. State the
+correct behavior and, where useful, why it matters.
 
-- The dev launcher is `positronic` (`~/.local/bin/positronic`); do not
-  alias to `opencode` during interactive validation.
-- `POSITRONIC_PROJECTS` should remain unset in dev and prod; the default
-  resolves to `$HOME/Projects/<name>` and an explicit override is treated
-  as a migration aid, not the recommended state.
-- When the upstream pre-push hook (`bun turbo typecheck`) fails on
-  unrelated workspaces (`console-core`, etc.), use the documented
-  `./positronic/scripts/positronic-typecheck.sh` wrapper; only fall back
-  to `git push --no-verify` after documenting the cause.
+-
 
-## Open preferences (to fill in)
+## Explicit non-preferences
 
-- Default model for `positronic` work:
-- Default remote transport for `opencode serve` access:
-- Preferred location for `EXPORT_*` archives:
+Record recurring approaches the agent should avoid when a viable alternative
+exists.
+
+-
 
 ---
 
-## Operator scratchpad (safe to delete)
+## Temporary notes (safe to delete)
+
+Use sparingly. Promote durable project facts to the relevant project and
+remove stale notes.
