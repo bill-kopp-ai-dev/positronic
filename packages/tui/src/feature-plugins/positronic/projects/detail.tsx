@@ -66,19 +66,17 @@ export function ProjectDetail(props: ProjectDetailProps) {
             <text fg={props.api.theme.current.textMuted}>{props.summary.projectRoot}</text>
             <box flexDirection="row">
               <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-                [{props.summary.projectKey}]
+                {`[${props.summary.projectKey}]  `}
               </text>
               <text
                 attributes={TextAttributes.BOLD}
                 fg={props.api.theme.current.accent ?? props.api.theme.current.primary}
               >
-                {"  "}
-                {props.summary.open ? "● opened" : "○ closed"}
+                {`${props.summary.open ? "● opened" : "○ closed"}  `}
               </text>
               <Show when={props.summary.open}>
                 <text fg={props.api.theme.current.textMuted}>
-                  {"  "}
-                  since {age()}
+                  {`since ${age()}`}
                 </text>
               </Show>
             </box>
@@ -87,13 +85,13 @@ export function ProjectDetail(props: ProjectDetailProps) {
         <box flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={1}>
           <Card api={props.api} tone="muted" title="meta">
             <box flexDirection="row">
-              <text fg={props.api.theme.current.textMuted}>trust </text>
+              <text fg={props.api.theme.current.textMuted}>{`trust `}</text>
               <TrustBadge api={props.api} trust={props.summary.trust} />
               <Show when={props.summary.git}>
                 <text
                   fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}
                 >
-                  {"  "}⎇ git repo
+                  {`  ⎇ git repo`}
                 </text>
               </Show>
             </box>
@@ -136,19 +134,16 @@ export function ProjectDetail(props: ProjectDetailProps) {
       <Card api={props.api} tone="muted" title="activity">
         <box flexDirection="row">
           <text fg={props.api.theme.current.textMuted}>registered</text>
-          <text fg={props.api.theme.current.text}>
-            {" "}
-            {formatAge(Date.now() - props.summary.createdAt)}
-          </text>
+          <text fg={props.api.theme.current.text}>{`  ${formatAge(Date.now() - props.summary.createdAt)}`}</text>
         </box>
         <box flexDirection="row">
           <text fg={props.api.theme.current.textMuted}>last activity</text>
-          <text fg={props.api.theme.current.text}>{" "}{lastActivityAge()}</text>
+          <text fg={props.api.theme.current.text}>{`  ${lastActivityAge()}`}</text>
           <Show when={stats().treeTruncated}>
             <text
               fg={props.api.theme.current.warning ?? props.api.theme.current.primary}
             >
-              {"  ● stats may be partial"}
+              {`  ● stats may be partial`}
             </text>
           </Show>
         </box>

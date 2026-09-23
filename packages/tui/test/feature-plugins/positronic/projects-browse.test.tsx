@@ -53,8 +53,12 @@ test("ProjectsBrowse renders open markers and orphan rows", async () => {
     // Closed project uses the ○ marker.
     expect(frame).toContain("My Project")
     // Orphan (no summary) renders with `!` and the failure reason.
-    expect(frame).toContain("! /home/bill/Projects/orphan")
+    // The row packs all three tokens (marker / projectRoot / issue) into
+    // a single truncated one-liner so the failure reason stays attached
+    // to the row even on narrow panes.
+    expect(frame).toContain("/home/bill/Projects/orphan")
     expect(frame).toContain("missing PROJECT.md")
+    expect(frame).toContain("!")
   } finally {
     app.renderer.destroy()
   }

@@ -734,8 +734,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         </box>
         <box
           data-testid="right-pane-tree"
-          flexShrink={1}
           flexGrow={0}
+          flexShrink={0}
           minHeight={6}
           flexDirection="column"
         >

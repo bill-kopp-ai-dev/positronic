@@ -9,7 +9,7 @@ exports[`ProjectsBrowse renders open markers and orphan rows 1`] = `
 ▼ CLOSED (2)
 
 ┃ ○ My Project  /home/bill/Projects/myproject
-  ! /home/bill/Projects/orphan  missing PROJECT.md"
+!  /home/bill/Projects/orphan  missing PROJECT.md"
 `;
 
 exports[`ProjectsBrowse applies the filter text and hides non-matching projects 1`] = `

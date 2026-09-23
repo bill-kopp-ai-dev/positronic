@@ -150,13 +150,14 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; focused: 
             {s().displayName}
           </text>
           <Show when={s().git}>
-            <text fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}>
-              {"  "}⎇ git
+            <text
+              fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}
+            >
+              {`  ⎇ git`}
             </text>
           </Show>
           <text fg={props.api.theme.current.textMuted}>
-            {"  "}
-            {truncateMiddle(s().projectRoot, 36)}
+            {`  ${truncateMiddle(s().projectRoot, 36)}`}
           </text>
         </box>
       )}
@@ -171,23 +172,15 @@ function OrphanRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
   // .positronic/project.json"). Truncate the root + the reason
   // separately so the row never exceeds one visual line in the left
   // pane.
-  const root = truncateMiddle(item.projectRoot, 32)
-  const issue = truncateMiddle(item.issue ?? "unavailable", 28)
+  const root = truncateMiddle(item.projectRoot, 28)
+  const issue = truncateMiddle(item.issue ?? "unavailable", 22)
   return (
     <box data-testid="projects-browse-orphan" flexDirection="row">
-      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.backgroundPanel}>
-        {"  "}
-      </text>
       <text
         attributes={TextAttributes.BOLD}
         fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}
       >
-        !{" "}
-      </text>
-      <text fg={props.api.theme.current.text}>{root}</text>
-      <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
-        {"  "}
-        {issue}
+        {`!  ${root}  ${issue}`}
       </text>
     </box>
   )

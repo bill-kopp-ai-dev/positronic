@@ -148,8 +148,9 @@ exports[`projects wireframes (80x24) detail — falls back to loading state when
 │  Alternative Positronic      │  trust [full]  ⎇ git repo
 │  /home/bill/Projects/        │  Positronic-capable opencode fork for the
 │  alternative-positronic      │  alternative-positronic project.
-│  [alt-    ●       since 1m
-│  pos]   opened  ago
+│  [alt-pos● openedsince 1m
+│                  ago
+│
 
 │  files                                  │  journal
 │  file12 ·    3  ·  ⚠ 1         ·  ⎇     │  journal: 3 entries, last 1043d ago
@@ -161,8 +162,8 @@ exports[`projects wireframes (80x24) detail — falls back to loading state when
                                           │  bootstrap
 
 │  activity
-│  registered 1043d ago
-│  last activity 1043d ago"
+│  registered  1043d ago
+│  last activity  1043d ago"
 `;
 
 exports[`projects wireframes (80x24) confirm-edit — [Y/n] prompt for sensitive path on default trust 1`] = `

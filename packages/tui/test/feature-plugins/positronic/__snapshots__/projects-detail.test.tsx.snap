@@ -10,6 +10,6 @@ exports[`ProjectDetail renders the header + metadata lines 1`] = `
 │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main                                   │  journal: unavailable
 
 │  activity
-│  registered 5m ago
-│  last activity 5m ago"
+│  registered  5m ago
+│  last activity  5m ago"
 `;

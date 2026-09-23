@@ -78,23 +78,27 @@ export function ProjectTree(props: ProjectTreeProps) {
   // can see at a glance which pane is in focus.
   const focused = (): boolean => props.focused ?? true
   return (
-    <box data-testid="project-tree" flexDirection="column" flexShrink={1} minHeight={0}>
+    <box data-testid="project-tree" flexDirection="column" flexShrink={1} flexGrow={0} minHeight={0}>
       <box flexShrink={0} flexDirection="row" paddingLeft={1} paddingRight={1}>
         <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
           ▾ tree
         </text>
         <Show when={props.showHidden}>
-          <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
-            {"  "}● hidden
+          <text
+            fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}
+          >
+            {`  ● hidden`}
           </text>
         </Show>
         <Show when={props.showIgnored}>
-          <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
-            {"  "}● ignored
+          <text
+            fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}
+          >
+            {`  ● ignored`}
           </text>
         </Show>
         <text fg={props.api.theme.current.textMuted}>
-          {"  "}depth {props.depth} · {rows().length} row(s)
+          {`  depth ${props.depth} · ${rows().length} row(s)`}
         </text>
       </box>
       <Switch>
@@ -120,7 +124,8 @@ export function ProjectTree(props: ProjectTreeProps) {
       >
         <scrollbox
           data-testid="project-tree-scrollbox"
-          flexGrow={1}
+          flexShrink={1}
+          flexGrow={0}
           minHeight={0}
           verticalScrollbarOptions={{ visible: false }}
         >
@@ -197,17 +202,20 @@ function TreeRow(props: {
               : props.api.theme.current.textMuted
           }
         >
-          {icon(props.row.node.type, props.expanded)}{" "}
+          {`${icon(props.row.node.type, props.expanded)} `}
         </text>
         <text fg={nameColor()}>{displayName(props.row.path)}</text>
         <Show when={isChanged(props.row.path, props.previous, props.row.node)}>
-          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
-            {" "}●{" "}
+          <text
+            attributes={TextAttributes.BOLD}
+            fg={props.api.theme.current.warning ?? props.api.theme.current.primary}
+          >
+            {` ● `}
           </text>
         </Show>
         <Show when={props.row.node.sensitive}>
           <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>
-            {" "}⚠ sense
+            {` ⚠ sense`}
           </text>
         </Show>
       </box>
