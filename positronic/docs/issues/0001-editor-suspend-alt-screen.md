@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Corrigido no código — smoke manual no Foot pendente** |
+| Status | **Corrigido e validado no Foot em 2026-09-23** |
 | Severidade | Alta (bloqueia o fluxo "edit" do Projects TUI) |
 | Componente | `packages/tui/src/editor.ts` (`openEditor`) |
 | Reproduzido em | Foot (Wayland), `$TERM=foot-extra` |
@@ -30,8 +30,33 @@ A correção foi implementada no commit do fork `4efa30fa0`:
   funcionar enquanto o renderer estivesse suspenso;
 - adiciona teste de regressão que comprova o encaminhamento do stdin.
 
-Verificação automatizada: `320 pass`, `1 skip`, `0 fail` no pacote TUI e
-`bun typecheck` limpo. Resta somente repetir o smoke interativo no Foot.
+Verificação automatizada inicial: `320 pass`, `1 skip`, `0 fail` no pacote TUI
+e `bun typecheck` limpo. O smoke interativo posterior no Foot confirmou que o
+editor ocupa a tela inteira sem o frame antigo do TUI ao fundo.
+
+## Follow-up de UX: Neovim sem a configuração do operador
+
+O smoke de 2026-09-23 revelou um segundo problema, independente da transição
+de alt-screen: o Neovim abria corretamente, mas com aparência stock e sem os
+recursos da instalação LazyVim do operador. O launcher isolava
+`XDG_CONFIG_HOME`, `XDG_DATA_HOME`, `XDG_STATE_HOME` e `XDG_CACHE_HOME` sob o
+runtime Positronic, e o editor herdava esse ambiente sem conseguir encontrar
+`~/.config/nvim` ou os plugins em `~/.local/share/nvim`.
+
+A integração agora:
+
+- preserva os diretórios XDG do operador antes de isolar o runtime;
+- restaura esses quatro diretórios somente no processo filho do editor;
+- mantém `TMPDIR` isolado e os rascunhos com permissão `0600`;
+- cria cada rascunho em um diretório temporário privado com um nome legível,
+  como `PROJECT.md` ou o basename real selecionado no Navigator;
+- mostra uma referência curta para edição, ajuda, salvamento e cancelamento,
+  incluindo o menu de comandos do LazyVim com `Space`.
+
+O isolamento do processo Positronic permanece inalterado; a exceção se limita
+ao editor explicitamente escolhido pelo operador em `$VISUAL`/`$EDITOR`.
+A rodada de regressão do follow-up terminou com `322 pass`, `1 skip`, `0 fail`
+na suíte completa do pacote TUI e `bun typecheck` limpo.
 
 ## Sintoma
 

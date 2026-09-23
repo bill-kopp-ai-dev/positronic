@@ -57,6 +57,11 @@ Positronic HTTP      OpenCode V2 runtime
 Dev e prod usam `$HOME/.positronic` como `POSITRONIC_HOME` padrao.
 O lancador dev e o futuro instalador isolam tambem o estado upstream em
 `$POSITRONIC_HOME/runtime/` via XDG/TMPDIR. Overrides absolutos sao preservados.
+Antes desse isolamento, o launcher preserva os quatro diretorios XDG do
+operador em `POSITRONIC_EDITOR_XDG_*`. `openEditor` restaura esses valores
+somente no processo filho de `$VISUAL`/`$EDITOR`, permitindo que Neovim,
+LazyVim e outros editores carreguem a configuracao normal do usuario sem
+misturar o estado do runtime Positronic. `TMPDIR` permanece isolado.
 
 ```text
 $POSITRONIC_HOME/

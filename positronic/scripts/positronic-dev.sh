@@ -9,6 +9,14 @@ if [[ "$POSITRONIC_HOME" != /* ]]; then
 fi
 runtime="$POSITRONIC_HOME/runtime"
 
+# Keep the operator's desktop configuration available to external programs
+# such as $EDITOR. The Positronic process remains isolated below, while the
+# TUI can selectively restore these values for the editor child process.
+export POSITRONIC_EDITOR_XDG_DATA_HOME="${POSITRONIC_EDITOR_XDG_DATA_HOME:-${XDG_DATA_HOME:-$HOME/.local/share}}"
+export POSITRONIC_EDITOR_XDG_CONFIG_HOME="${POSITRONIC_EDITOR_XDG_CONFIG_HOME:-${XDG_CONFIG_HOME:-$HOME/.config}}"
+export POSITRONIC_EDITOR_XDG_STATE_HOME="${POSITRONIC_EDITOR_XDG_STATE_HOME:-${XDG_STATE_HOME:-$HOME/.local/state}}"
+export POSITRONIC_EDITOR_XDG_CACHE_HOME="${POSITRONIC_EDITOR_XDG_CACHE_HOME:-${XDG_CACHE_HOME:-$HOME/.cache}}"
+
 if [[ -d "$HOME/.bun/bin" ]]; then
   export PATH="$HOME/.bun/bin:$PATH"
 fi
