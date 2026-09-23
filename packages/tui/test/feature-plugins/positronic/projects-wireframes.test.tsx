@@ -226,7 +226,8 @@ describe("projects wireframes (80x24)", () => {
       expect(frame).toMatchSnapshot()
       expect(frame).toContain(".positronic/PROJECT.md")
       expect(frame).toContain("waiting for editor exit on /tmp/12345.md")
-      expect(frame).toContain("ESC")
+      expect(frame).toContain("exit through $EDITOR")
+      expect(frame).not.toContain("ESC cancel")
     } finally {
       app.renderer.destroy()
     }

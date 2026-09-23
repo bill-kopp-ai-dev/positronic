@@ -486,23 +486,6 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     void refetchTree()
   }
 
-  function backFromEdit() {
-    setEditRelpath(undefined)
-    setEditTarget(undefined)
-    setEditStatus({ _tag: "idle" })
-    // After cancelling an editor the operator returns to the unified
-    // browse view. Drop focus back to the list so ↑/↓ navigates
-    // projects, not the tree they were just editing.
-    setMode("browse")
-    setPane("list")
-  }
-
-  function backFromStructured() {
-    setEditTarget(undefined)
-    setEditStatus({ _tag: "idle" })
-    setMode("tabs")
-  }
-
   function navigateTree(direction: 1 | -1) {
     const rows = buildRows(tree()?.nodes ?? [], expanded(), treeDepth())
     if (rows.length === 0) return
@@ -640,11 +623,6 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     cancelEdit: () => {
       setConfirmEditRelpath(undefined)
       setMode("browse")
-    },
-    cancelEditor: () => {
-      if (mode() === "edit-arbitrary") backFromEdit()
-      else if (mode() === "edit-structured") backFromStructured()
-      else setMode("browse")
     },
     tab1: () => {
       setMode("tabs")
@@ -946,11 +924,8 @@ function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean): strin
   if (mode === "filter") return "esc clear · ↵ open · q exit filter"
   if (mode === "confirm-close") return "y confirm · n/esc cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
-  // Footer do editor: deixa a chamada clara do ESC (que resolve o bug do
-  // Vim sem saída no editor) e das alternativas (`:cq` para descartar,
-  // `:wq` / `:x` para salvar e voltar).
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
-    return "$EDITOR open · ESC cancel · :wq/:x save · :cq discard · ctrl+c fallback"
+    return "$EDITOR owns terminal · :wq/:x save · :cq discard"
   }
   if (mode === "tabs")
     return `1/2/3 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`

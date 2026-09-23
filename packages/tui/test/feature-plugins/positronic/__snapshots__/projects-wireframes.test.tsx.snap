@@ -34,8 +34,7 @@ exports[`projects wireframes (80x24) 4. edit-structured — waiting for $EDITOR 
 
 │  $EDITOR
 │  waiting for editor exit on /tmp/12345.md
-│  ← press ESC to cancel · :cq discard · :wq save · :x save and quit · ctrl+c
-│  may also work"
+│  exit through $EDITOR · Vim: :cq discard · :wq/:x save"
 `;
 
 exports[`projects wireframes (80x24) 5. edit-arbitrary — waiting for $EDITOR (tree entry) 1`] = `
@@ -44,8 +43,7 @@ exports[`projects wireframes (80x24) 5. edit-arbitrary — waiting for $EDITOR (
 
 │  $EDITOR
 │  waiting for editor exit on /tmp/12345.ts
-│  ← press ESC to cancel · :cq discard · :wq save · :x save and quit · ctrl+c
-│  may also work"
+│  exit through $EDITOR · Vim: :cq discard · :wq/:x save"
 `;
 
 exports[`projects wireframes (80x24) 6. tree — file tree with sensitive marker 1`] = `

@@ -81,10 +81,10 @@ test("EditArbitrary shows the loading hint with the tmpfile path", async () => {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toContain("src/main.ts")
-    // The redesigned editor hint now uses English + mentions both ESC and ctrl+c.
     expect(frame).toContain("waiting for editor exit")
     expect(frame).toContain("/tmp/12345.md")
-    expect(frame).toContain("ESC")
+    expect(frame).toContain("exit through $EDITOR")
+    expect(frame).not.toContain("ESC cancel")
   } finally {
     app.renderer.destroy()
   }

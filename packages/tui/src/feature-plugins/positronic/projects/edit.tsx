@@ -36,8 +36,7 @@ export type EditArbitraryProps = {
   status: EditStatus
 }
 
-const EDITOR_HINTS =
-  "← press ESC to cancel · :cq discard · :wq save · :x save and quit · ctrl+c may also work"
+const EDITOR_HINTS = "exit through $EDITOR · Vim: :cq discard · :wq/:x save"
 
 /**
  * `<EditArbitrary>` renders the right-pane state for editing an

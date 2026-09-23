@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { normalizePromptContent, openEditor } from "../src/editor"
@@ -14,6 +14,7 @@ afterEach(() => {
 
 const fakeRenderer = () =>
   ({
+    async idle() {},
     suspend() {},
     resume() {},
     requestRender() {},
@@ -63,6 +64,24 @@ printf "edited contents\\n" > "$1"
   }
 })
 
+test("forwards the configured stdin to the editor", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
+  const script = path.join(dir, "stdin-editor.sh")
+  const input = path.join(dir, "stdin.txt")
+  await writeFile(script, '#!/bin/sh\nIFS= read -r line\nprintf "%s\\n" "$line" > "$1"\n', { mode: 0o755 })
+  await writeFile(input, "editor input\n")
+  const stdin = await open(input, "r")
+  delete process.env.VISUAL
+  process.env.EDITOR = script
+  try {
+    const result = await openEditor({ value: "original", renderer: fakeRenderer(), stdin: stdin.fd })
+    expect(result).toMatchObject({ _tag: "ok", value: "editor input\n" })
+  } finally {
+    await stdin.close()
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+})
+
 test("returns exit (non-zero) when the editor script exits non-zero", async () => {
   const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
   const script = path.join(dir, "fail-editor.sh")
@@ -105,6 +124,7 @@ test("the renderer is always resumed (finally path) even when persistence fails"
   delete process.env.VISUAL
   process.env.EDITOR = script
   const renderer = {
+    async idle() {},
     suspend() {
       suspendCount += 1
     },

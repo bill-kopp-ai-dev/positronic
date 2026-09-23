@@ -74,20 +74,23 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
       cause: cause instanceof Error ? cause : new Error(String(cause)),
     } satisfies OpenEditorResult
   }
+  // Let any in-flight frame finish before handing the terminal to the
+  // external editor. This is especially important for plugin call sites,
+  // which do not have a separate renderer lifecycle boundary to await.
+  await input.renderer.idle().catch(() => {})
   input.renderer.suspend()
   input.renderer.currentRenderBuffer.clear()
   try {
     const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
       (resolve, reject) => {
         const parts = editor.split(" ")
-        // `stdio: "ignore"` (instead of "inherit") on stdin prevents Vim
-        // (and other editors) from hijacking the TUI's controlling TTY
-        // — important because we want `ESC` to flow back to the keymap,
-        // not be absorbed by the editor. stdout/stderr stay inherited
-        // so the editor can draw the document normally.
+        // The suspended renderer has released its stdin listener and raw
+        // mode, so a terminal editor must inherit that stream while it owns
+        // the TTY. Connecting fd 0 to /dev/null leaves Vim/Neovim unable to
+        // read input or terminal capability responses.
         const child = spawn(parts[0]!, [...parts.slice(1), file], {
           cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
-          stdio: ["ignore", "inherit", "inherit"],
+          stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
           shell: process.platform === "win32",
         })
         child.on("error", reject)
