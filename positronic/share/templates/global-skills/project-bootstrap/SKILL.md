@@ -16,39 +16,35 @@ goal.
 
 ## How to invoke the capabilities
 
-Every capability named below is an HTTP endpoint exposed under
-`/experimental/positronic/...`. The base URL is the same address the agent
-already uses for `GET /api/health`:
+Use the local CLI adapters by default. They call the same domain services,
+schema validation, and atomic writers as the HTTP routes but work inside a TUI
+or single-shot agent without a parallel `serve` process. Resolve the executable
+in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
+`PATH`, then `opencode` from `PATH`. Do not rely on a shell alias.
 
-```
-$POSITRONIC_URL  (when unset, read `$POSITRONIC_HOME/runtime/opencode.port`,
-                  then use `http://127.0.0.1:<port>`; the home defaults to
-                  `$HOME/.positronic`)
-```
-
-The port file is published by `positronic serve` after it listens. If it is
-missing or malformed, the runtime is not available yet: ask the operator to
-start `positronic serve`, wait for its listening message, and re-invoke the
-slash command. Never create or edit the port file yourself.
-
-All routes go through the standard Authorization middleware. Reuse the same
-bearer token, API key, or session cookie the agent already has for `GET
-/api/health`. Send `content-type: application/json` for every body and treat
-any 4xx response as a hard stop that surfaces the actual error to the
-operator.
-
-The identifiers below are the canonical names (also reachable from the
-OpenAPI document at `$POSITRONIC_URL/openapi.json`):
-
-| Identifier | Method / path | Purpose |
+| Identifier | Local CLI adapter | Purpose |
 | --- | --- | --- |
-| `experimental.positronic.project.info` | `GET /experimental/positronic/projects/:keyOrName` | Resolve `<projectRoot>` from the create/clone result. |
-| `experimental.positronic.project.create` | `POST /experimental/positronic/projects` | Create a fresh project capsule. |
-| `experimental.positronic.project.clone` | `POST /experimental/positronic/projects/clone` | Clone a remote repo into a fresh capsule. |
-| `experimental.positronic.project.instructions.update` | `POST /experimental/positronic/projects/:keyOrName/instructions` | Rewrite `PROJECT.md` atomically. |
-| `experimental.positronic.project.policy.update` | `POST /experimental/positronic/projects/:keyOrName/policy` | Rewrite `policy.json` (incl. `trust`, `default`, `sensitivePaths`). |
-| `experimental.positronic.project.git.init` | `POST /experimental/positronic/projects/:keyOrName/git/init` | Idempotent `.git/` initialization. |
-| `experimental.positronic.skill.workshop.propose` | `POST /experimental/positronic/workshop/propose` | Stage a Local Skill proposal. |
+| `experimental.positronic.project.info` | `projects info <keyOrName> --format json` | Resolve `<projectRoot>` and current summary. |
+| `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
+| `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
+| `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
+| `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
+| `experimental.positronic.skill.workshop.propose` | `skill create <name> --scope local --project-path <projectRoot> --file <path>` | Stage a Local Skill proposal. |
+
+For multiline instructions, policy JSON, `.gitignore`, or `SKILL.md`, create a
+mode-0600 input file in a temporary directory, pass it with `--file` (or
+`--gitignore-file`), and remove the temporary directory after the command.
+Never interpolate operator content into shell syntax. These input files are
+not project state; only the adapter may write `<projectRoot>/.positronic/*`.
+
+A remote-only agent with no local executable may use the equivalent HTTP
+routes under `/experimental/positronic/...`. Prefer `$POSITRONIC_URL`; when it
+is unset, read `$POSITRONIC_HOME/runtime/opencode.port` and use
+`http://127.0.0.1:<port>`. Never create or edit the discovery file. Reuse the
+authorization used for `GET /api/health`, send JSON bodies, and surface any 4xx
+error verbatim. If neither a local executable nor a reachable HTTP runtime is
+available, stop and explain how to expose one; do not write capsule files
+directly.
 
 The shorthand `<keyOrName>` accepts the project's `name`, `projectKey`, or
 absolute `<projectRoot>` path; pick whichever is in scope.
@@ -101,9 +97,9 @@ only with confirmation. The name must:
 - be 1–63 characters;
 - not collide with an existing capsule under `$POSITRONIC_PROJECTS/Projects`.
 
-The HTTP layer's schema check enforces all three. A `400 Bad Request` from
-`experimental.positronic.project.create` means the operator needs to retry
-with a different slug; a `409 Conflict` means the slug already exists — show
+The registry boundary enforces all three. A local CLI validation error (or HTTP
+`400 Bad Request`) means the operator needs to retry with a different slug; an
+already-exists error (or HTTP `409 Conflict`) means the slug is taken — show
 both as-is. A cloned project already has a name, so never ask for it again.
 
 ### 2. Purpose and intended outcome

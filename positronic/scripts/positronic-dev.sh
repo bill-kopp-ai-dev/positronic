@@ -30,6 +30,10 @@ export XDG_CACHE_HOME="$runtime/cache"
 export TMPDIR="$runtime/tmp"
 export EXPERIMENTAL_POSITRONIC=true
 export OPENCODE_CONFIG="$repo/positronic/opencode.example.jsonc"
+# Slash-command skills use this exact executable path for local capability
+# adapters. A packaged install can leave it unset and resolve `positronic` or
+# `opencode` from PATH instead.
+export POSITRONIC_CLI="${POSITRONIC_CLI:-$repo/positronic/scripts/positronic-dev.sh}"
 
 umask 077
 mkdir -p "$POSITRONIC_HOME/identity" "$POSITRONIC_HOME/journals/global" "$POSITRONIC_HOME/global-skills" \
