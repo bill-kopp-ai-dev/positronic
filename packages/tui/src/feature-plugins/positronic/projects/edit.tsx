@@ -36,7 +36,8 @@ export type EditArbitraryProps = {
   status: EditStatus
 }
 
-const EDITOR_HINTS = "exit through $EDITOR · Vim: :cq discard · :wq/:x save"
+const EDITOR_HINTS = "Vim/Neovim: i edit · Esc normal · :help commands"
+const EDITOR_ACTIONS = "Save: :wq · cancel: :cq · LazyVim: Space command menu"
 
 /**
  * `<EditArbitrary>` renders the right-pane state for editing an
@@ -61,6 +62,7 @@ export function EditArbitrary(props: EditArbitraryProps) {
               : ""}
           </text>
           <text fg={props.api.theme.current.textMuted}>{EDITOR_HINTS}</text>
+          <text fg={props.api.theme.current.textMuted}>{EDITOR_ACTIONS}</text>
         </Card>
       </Show>
       <StatusPanel api={props.api} status={props.status} />
@@ -93,6 +95,7 @@ export function EditStructured(props: EditStructuredProps) {
               : ""}
           </text>
           <text fg={props.api.theme.current.textMuted}>{EDITOR_HINTS}</text>
+          <text fg={props.api.theme.current.textMuted}>{EDITOR_ACTIONS}</text>
         </Card>
       </Show>
       <StatusPanel api={props.api} status={props.status} />
@@ -170,10 +173,12 @@ export async function spawnEditorOnTmp(input: {
   api: TuiPluginApi
   value: string
   extension: string
+  filename: string
 }): Promise<OpenEditorResult> {
   return openEditor({
     renderer: input.api.renderer,
     value: input.value,
     extension: input.extension,
+    filename: input.filename,
   })
 }

@@ -337,6 +337,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       api: props.api,
       value: original.content,
       extension,
+      filename: relpath.split("/").at(-1) ?? `draft.${extension}`,
     })
     if (result._tag !== "ok") {
       if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
@@ -401,6 +402,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       api: props.api,
       value: original.content,
       extension,
+      filename: relpath.split("/").at(-1) ?? `draft.${extension}`,
     })
     if (result._tag !== "ok") {
       if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
@@ -925,7 +927,7 @@ function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean): strin
   if (mode === "confirm-close") return "y confirm · n/esc cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
-    return "$EDITOR owns terminal · :wq/:x save · :cq discard"
+    return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"
   }
   if (mode === "tabs")
     return `1/2/3 switch · e edit · h back · q close · ${PROJECT_TABS.join(" · ")}`

@@ -1,6 +1,6 @@
 import type { CliRenderer } from "@opentui/core"
 import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { readFile, rm, writeFile } from "node:fs/promises"
+import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { spawn } from "node:child_process"
@@ -21,6 +21,12 @@ export type OpenEditorInput = {
    * file name.
    */
   extension?: string
+  /**
+   * Optional display name for the temporary file. Only the basename is
+   * used, so callers can expose a useful name without controlling its
+   * private temporary directory.
+   */
+  filename?: string
 }
 
 export type OpenEditorResult =
@@ -63,12 +69,20 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     } satisfies OpenEditorResult
   }
   const extension = normalizeExtension(input.extension)
-  const file = path.join(os.tmpdir(), `${crypto.randomUUID()}.${extension}`)
+  const directory = await mkdtemp(path.join(os.tmpdir(), "opencode-editor-")).catch((cause: unknown) => cause)
+  if (typeof directory !== "string") {
+    return {
+      _tag: "spawn-error",
+      cause: directory instanceof Error ? directory : new Error(String(directory)),
+    } satisfies OpenEditorResult
+  }
+  const file = path.join(directory, normalizeFilename(input.filename, extension))
   // Restrict the tmp file to the operator so other local users cannot
   // read the draft (the file may be a sensitive `policy.json`).
   try {
     await writeFile(file, input.value, { mode: 0o600 })
   } catch (cause) {
+    await rm(directory, { recursive: true, force: true }).catch(() => {})
     return {
       _tag: "spawn-error",
       cause: cause instanceof Error ? cause : new Error(String(cause)),
@@ -91,6 +105,7 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
         const child = spawn(parts[0]!, [...parts.slice(1), file], {
           cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
           stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
+          env: editorEnvironment(),
           shell: process.platform === "win32",
         })
         child.on("error", reject)
@@ -120,7 +135,7 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     const value = await readFile(file, "utf8").catch(() => "")
     return { _tag: "ok", value, tmpfile: file } satisfies OpenEditorResult
   } finally {
-    await rm(file, { force: true }).catch(() => {})
+    await rm(directory, { recursive: true, force: true }).catch(() => {})
     input.renderer.currentRenderBuffer.clear()
     input.renderer.resume()
     input.renderer.requestRender()
@@ -131,6 +146,31 @@ function normalizeExtension(extension: string | undefined): string {
   if (!extension) return "md"
   const trimmed = extension.replace(/^\.+/, "").trim()
   return trimmed.length > 0 ? trimmed : "md"
+}
+
+function normalizeFilename(filename: string | undefined, extension: string): string {
+  if (!filename) return `draft.${extension}`
+  const basename = path.basename(filename.trim())
+  if (!basename || basename === "." || basename === "..") return `draft.${extension}`
+  return basename
+}
+
+function editorEnvironment(): NodeJS.ProcessEnv {
+  return {
+    ...process.env,
+    ...(process.env.POSITRONIC_EDITOR_XDG_DATA_HOME
+      ? { XDG_DATA_HOME: process.env.POSITRONIC_EDITOR_XDG_DATA_HOME }
+      : {}),
+    ...(process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME
+      ? { XDG_CONFIG_HOME: process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME }
+      : {}),
+    ...(process.env.POSITRONIC_EDITOR_XDG_STATE_HOME
+      ? { XDG_STATE_HOME: process.env.POSITRONIC_EDITOR_XDG_STATE_HOME }
+      : {}),
+    ...(process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME
+      ? { XDG_CACHE_HOME: process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME }
+      : {}),
+  }
 }
 
 /** @deprecated — use {@link openEditor} and handle the discriminated result. */

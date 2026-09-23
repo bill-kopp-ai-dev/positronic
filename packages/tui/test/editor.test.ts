@@ -1,16 +1,42 @@
 import { afterEach, expect, test } from "bun:test"
-import { mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import path from "node:path"
 import { normalizePromptContent, openEditor } from "../src/editor"
 
 const editor = process.env.EDITOR
 const visual = process.env.VISUAL
+const xdgDataHome = process.env.XDG_DATA_HOME
+const xdgConfigHome = process.env.XDG_CONFIG_HOME
+const xdgStateHome = process.env.XDG_STATE_HOME
+const xdgCacheHome = process.env.XDG_CACHE_HOME
+const temporaryDirectory = process.env.TMPDIR
+const editorXdgDataHome = process.env.POSITRONIC_EDITOR_XDG_DATA_HOME
+const editorXdgConfigHome = process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME
+const editorXdgStateHome = process.env.POSITRONIC_EDITOR_XDG_STATE_HOME
+const editorXdgCacheHome = process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME
 
 afterEach(() => {
-  process.env.EDITOR = editor
-  process.env.VISUAL = visual
+  restoreEnvironment("EDITOR", editor)
+  restoreEnvironment("VISUAL", visual)
+  restoreEnvironment("XDG_DATA_HOME", xdgDataHome)
+  restoreEnvironment("XDG_CONFIG_HOME", xdgConfigHome)
+  restoreEnvironment("XDG_STATE_HOME", xdgStateHome)
+  restoreEnvironment("XDG_CACHE_HOME", xdgCacheHome)
+  restoreEnvironment("TMPDIR", temporaryDirectory)
+  restoreEnvironment("POSITRONIC_EDITOR_XDG_DATA_HOME", editorXdgDataHome)
+  restoreEnvironment("POSITRONIC_EDITOR_XDG_CONFIG_HOME", editorXdgConfigHome)
+  restoreEnvironment("POSITRONIC_EDITOR_XDG_STATE_HOME", editorXdgStateHome)
+  restoreEnvironment("POSITRONIC_EDITOR_XDG_CACHE_HOME", editorXdgCacheHome)
 })
+
+function restoreEnvironment(name: string, value: string | undefined) {
+  if (value === undefined) {
+    delete process.env[name]
+    return
+  }
+  process.env[name] = value
+}
 
 const fakeRenderer = () =>
   ({
@@ -59,6 +85,69 @@ printf "edited contents\\n" > "$1"
       expect(result.value).toBe("edited contents\n")
       expect(result.tmpfile.length).toBeGreaterThan(0)
     }
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+})
+
+test("uses a caller-provided display name inside a private tmp directory", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-test-"))
+  const captured = path.join(dir, "captured.txt")
+  const script = path.join(dir, "capture-name.sh")
+  await writeFile(script, `#!/bin/sh\nprintf '%s\\n' "$1" > "${captured}"\n`, { mode: 0o755 })
+  delete process.env.VISUAL
+  process.env.EDITOR = script
+  try {
+    const result = await openEditor({
+      value: "project instructions",
+      renderer: fakeRenderer(),
+      extension: "md",
+      filename: "../PROJECT.md",
+    })
+    expect(result._tag).toBe("ok")
+    const temporaryFile = (await readFile(captured, "utf8")).trim()
+    expect(path.basename(temporaryFile)).toBe("PROJECT.md")
+    expect(path.basename(path.dirname(temporaryFile))).toStartWith("opencode-editor-")
+  } finally {
+    await rm(dir, { recursive: true, force: true }).catch(() => {})
+  }
+})
+
+test("restores the operator XDG directories only for the editor child", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-test-"))
+  const captured = path.join(dir, "captured-env.txt")
+  const runtimeTmp = path.join(dir, "runtime-tmp")
+  const script = path.join(dir, "capture-env.sh")
+  await mkdir(runtimeTmp)
+  await writeFile(
+    script,
+    `#!/bin/sh
+printf '%s\\n' "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR" > "${captured}"
+`,
+    { mode: 0o755 },
+  )
+  delete process.env.VISUAL
+  process.env.EDITOR = script
+  process.env.XDG_DATA_HOME = "/runtime/data"
+  process.env.XDG_CONFIG_HOME = "/runtime/config"
+  process.env.XDG_STATE_HOME = "/runtime/state"
+  process.env.XDG_CACHE_HOME = "/runtime/cache"
+  process.env.TMPDIR = runtimeTmp
+  process.env.POSITRONIC_EDITOR_XDG_DATA_HOME = "/operator/data"
+  process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME = "/operator/config"
+  process.env.POSITRONIC_EDITOR_XDG_STATE_HOME = "/operator/state"
+  process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME = "/operator/cache"
+  try {
+    const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
+    expect(result._tag).toBe("ok")
+    expect((await readFile(captured, "utf8")).trim().split("\n")).toEqual([
+      "/operator/data",
+      "/operator/config",
+      "/operator/state",
+      "/operator/cache",
+      runtimeTmp,
+    ])
+    expect(process.env.XDG_CONFIG_HOME).toBe("/runtime/config")
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }

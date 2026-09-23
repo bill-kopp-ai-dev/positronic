@@ -83,7 +83,9 @@ test("EditArbitrary shows the loading hint with the tmpfile path", async () => {
     expect(frame).toContain("src/main.ts")
     expect(frame).toContain("waiting for editor exit")
     expect(frame).toContain("/tmp/12345.md")
-    expect(frame).toContain("exit through $EDITOR")
+    expect(frame).toContain("Vim/Neovim: i edit")
+    expect(frame).toContain(":help commands")
+    expect(frame).toContain("LazyVim: Space command menu")
     expect(frame).not.toContain("ESC cancel")
   } finally {
     app.renderer.destroy()
@@ -226,6 +228,7 @@ test("spawnEditorOnTmp returns no-editor when the env var is missing", async () 
       api: api as TuiPluginApi,
       value: "seed",
       extension: "md",
+      filename: "PROJECT.md",
     })
     expect(result._tag).toBe("no-editor")
   } finally {
