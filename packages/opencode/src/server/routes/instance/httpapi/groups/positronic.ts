@@ -31,6 +31,16 @@ export const PositronicPaths = {
   tokens: "/experimental/positronic/agent/tokens",
 } as const
 
+const ProjectStatsSchema = Schema.Struct({
+  lastActivityAt: Schema.optional(Schema.Number),
+  entryCount: Schema.Number,
+  fileCount: Schema.Number,
+  dirCount: Schema.Number,
+  sensitiveCount: Schema.Number,
+  treeTruncated: Schema.Boolean,
+  branch: Schema.optional(Schema.String),
+})
+
 const ProjectSummarySchema = Schema.Struct({
   name: Schema.String,
   displayName: Schema.String,
@@ -40,6 +50,7 @@ const ProjectSummarySchema = Schema.Struct({
   trust: Schema.Literals(["full", "minimal", "default"]),
   open: Schema.Boolean,
   git: Schema.Boolean,
+  stats: ProjectStatsSchema,
   description: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicProjectSummary" })
 

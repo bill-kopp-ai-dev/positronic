@@ -2,7 +2,8 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import { createMemo, For, Match, Show, Switch } from "solid-js"
-import type { ProjectListItem } from "./types"
+import type { ProjectListItem, ProjectStats } from "./types"
+import { safeStats } from "./types"
 import { Loading, ErrorView } from "./loading"
 import { SectionHeader, TrustBadge } from "./chrome"
 
@@ -114,6 +115,13 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
 function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
   const item = props.item
   const summary = item.summary
+  // Defense-in-depth: the HTTP schema and the backend `ProjectSummary`
+  // are usually in sync, but if the wire payload ever returns a row
+  // without `stats` (older server, schema mismatch, in-flight upgrade)
+  // the TUI must not crash on `s().stats.fileCount`. We treat it as a
+  // server that has nothing to tell us about scope and fall through to
+  // the empty-stats shape — the row still renders every other field.
+  const stats = (): ProjectStats => safeStats(summary)
   const selected = (): boolean => !!summary
   return (
     <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
@@ -133,11 +141,11 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
           <Show when={s().git}>
             <text fg={props.api.theme.current.textMuted}>  ⎇ git</text>
           </Show>
-          <Show when={s().stats.fileCount > 0}>
-            <text fg={props.api.theme.current.textMuted}>{"  "}{s().stats.fileCount} files</text>
+          <Show when={stats().fileCount > 0}>
+            <text fg={props.api.theme.current.textMuted}>{"  "}{stats().fileCount} files</text>
           </Show>
-          <Show when={s().stats.sensitiveCount > 0}>
-            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>{"  "}⚠ {s().stats.sensitiveCount}</text>
+          <Show when={stats().sensitiveCount > 0}>
+            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>{"  "}⚠ {stats().sensitiveCount}</text>
           </Show>
           <text fg={props.api.theme.current.textMuted}>{"  "}{truncate(s().projectRoot, 28)}</text>
         </box>

@@ -101,3 +101,45 @@ test("ProjectsBrowse falls back to a no-matches message when nothing matches", a
     app.renderer.destroy()
   }
 })
+
+test("ProjectsBrowse does not crash when the wire payload is missing the `stats` block", async () => {
+  // Regression guard for the F3.x → F4.x schema bump: an older server
+  // returns `summary` without `stats`, and the previous build crashed
+  // with `undefined is not an object (evaluating 's().stats.sensitiveCount')`.
+  // The fix was a `safeStats` defensive read on every wire-rendered
+  // surface; this test pins the contract by passing a row that lacks
+  // `stats` entirely.
+  const itemsWithoutStats: ProjectListItem[] = [
+    {
+      projectRoot: "/home/bill/Projects/legacy",
+      summary: {
+        name: "legacy",
+        displayName: "Legacy Capsule",
+        projectKey: "legacy",
+        projectRoot: "/home/bill/Projects/legacy",
+        createdAt: 0,
+        trust: "default",
+        open: false,
+        git: false,
+      } as unknown as ProjectListItem["summary"],
+    },
+  ]
+  const app = await testRender(
+    () => (
+      <box width={80} height={24}>
+        <ProjectsBrowse api={api} items={itemsWithoutStats} selectedIndex={0} />
+      </box>
+    ),
+    { width: 80, height: 24 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    // The legacy row still renders all the bits that don't depend on
+    // `stats`: project name, trust badge, projectRoot truncation.
+    expect(frame).toContain("Legacy Capsule")
+    expect(frame).toContain("[default]")
+  } finally {
+    app.renderer.destroy()
+  }
+})

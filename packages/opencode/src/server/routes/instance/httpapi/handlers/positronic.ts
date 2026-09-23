@@ -139,18 +139,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const infoProject = Effect.fn("PositronicHttpApi.infoProject")(function* (ctx: { params: { keyOrName: string } }) {
       yield* projects.restore()
+      // The result already carries the full `stats` block (computed by
+      // `Registry.summaryFor`); we just need to forward every field
+      // including `description` so the wire payload matches the
+      // HTTP schema declared in `groups/positronic.ts`.
       const result = yield* projects.info(ctx.params.keyOrName).pipe(Effect.mapError(asInternal))
-      const summary: {
-        name: string
-        displayName: string
-        projectKey: string
-        projectRoot: string
-        createdAt: number
-        trust: "full" | "minimal" | "default"
-        open: boolean
-        git: boolean
-        description?: string
-      } = {
+      return {
         name: result.name,
         displayName: result.displayName,
         projectKey: result.projectKey,
@@ -159,9 +153,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         trust: result.trust,
         open: result.open,
         git: result.git,
+        stats: result.stats,
         ...(result.description !== undefined ? { description: result.description } : {}),
       }
-      return summary
     })
 
     const openedProjects = Effect.fn("PositronicHttpApi.openedProjects")(function* () {

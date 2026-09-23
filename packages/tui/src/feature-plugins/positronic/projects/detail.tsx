@@ -4,6 +4,7 @@ import { TextAttributes } from "@opentui/core"
 import { createMemo, For, Show } from "solid-js"
 import type { JSX } from "solid-js"
 import type { JournalResponse, ProjectSummary } from "./types"
+import { safeStats } from "./types"
 import { Card, TrustBadge } from "./chrome"
 
 export type ProjectDetailProps = {
@@ -46,8 +47,13 @@ export type ProjectDetailProps = {
  */
 export function ProjectDetail(props: ProjectDetailProps) {
   const age = (): string => formatAge(props.ageMs)
+  // `safeStats` keeps the rest of the file tolerant of HTTP payloads
+  // that arrive without a `stats` block (server pinned to an older
+  // schema, schema drift). The five cards render zeroed counters
+  // instead of crashing.
+  const stats = (): ProjectSummary["stats"] => safeStats(props.summary)
   const lastActivityAge = (): string =>
-    formatAge(Date.now() - (props.summary.stats.lastActivityAt ?? props.summary.createdAt))
+    formatAge(Date.now() - (stats().lastActivityAt ?? props.summary.createdAt))
   return (
     <box data-testid="project-detail" flexGrow={1} minHeight={0} flexDirection="column">
       {/* 1. Identity — h1 + root + key + opened marker */}
@@ -92,7 +98,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
           api={props.api}
           journal={props.journal}
           journalError={props.journalError}
-          registeredEntries={props.summary.stats.entryCount}
+          registeredEntries={stats().entryCount}
         />
       </Card>
 
@@ -110,7 +116,7 @@ export function ProjectDetail(props: ProjectDetailProps) {
         <box flexDirection="row">
           <text fg={props.api.theme.current.textMuted}>last activity</text>
           <text fg={props.api.theme.current.text}>{" "}{lastActivityAge()}</text>
-          <Show when={props.summary.stats.treeTruncated}>
+          <Show when={stats().treeTruncated}>
             <text fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>
               {"  ● stats may be partial"}
             </text>
@@ -173,7 +179,10 @@ function FilesCardBody(props: {
   summary: ProjectSummary
   sensitivePaths?: ReadonlyArray<string>
 }): JSX.Element {
-  const stats = (): ProjectSummary["stats"] => props.summary.stats
+  // `safeStats` collapses a missing `stats` block to zeroed counters —
+  // see `<ProjectDetail>` for the rationale (defense-in-depth against
+  // HTTP schema drift / older servers still pinned to F3.x).
+  const stats = (): ProjectSummary["stats"] => safeStats(props.summary)
   return (
     <>
       <box flexDirection="row">
@@ -190,7 +199,7 @@ function FilesCardBody(props: {
             {"  ·  ⚠ "}{stats().sensitiveCount} sensitive
           </text>
         </Show>
-        <Show when={props.summary.stats.branch}>
+        <Show when={stats().branch}>
           {(branch) => (
             <text fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}>
               {"  ·  ⎇ "}{branch()}
