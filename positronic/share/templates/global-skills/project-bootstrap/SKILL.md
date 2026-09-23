@@ -26,6 +26,7 @@ in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 | --- | --- | --- |
 | `experimental.positronic.project.info` | `projects info <keyOrName> --format json` | Resolve `<projectRoot>` and current summary. |
 | `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
+| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
 | `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 | `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 | `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -67,6 +68,60 @@ top-level docs, recent commits). Treat inferred stack and verification commands
 as suggestions, not facts. Confirm them before persistence. A repository's
 technology does not reveal its research purpose, intended outcome, or
 governance requirements.
+
+### When the capsule came from a clone
+
+If the slash command was `/projects-clone <url>` (or `projects clone <url>` on
+the CLI) rather than `/project-create <name>`, the capsule already has a tree
+and a `.git/`. Use the dedicated capability to pre-fill the answer before
+asking the operator:
+
+| Identifier | Local CLI adapter | Purpose |
+| --- | --- | --- |
+| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of `<projectRoot>`. |
+
+The endpoint takes `<keyOrName>` (the project's `name`, `projectKey`, or
+absolute `<projectRoot>`) and returns `CloneAnalysis` — a read-only record
+with:
+
+- `defaultBranch` (the remote default, falling back to the checked-out branch
+  on detached-HEAD or `--single-branch` clones);
+- `remoteUrl`, `headCommit`, `isClean`;
+- `inferredStack[]` (e.g. `["typescript", "node"]`, `["go"]`,
+  `["python"]`) — derived from package-manager lockfiles and stack markers;
+- `inferredVerify[]` (e.g. `["bun run test", "npm run typecheck"]`, `["make
+  test", "go test ./..."]`) — derived from `package.json` scripts and
+  `Makefile`/`tox.ini`/`noxfile.py`/`go.mod`/`Cargo.toml`;
+- `hasGitignore`, `hasReadme`, `hasLicense` — surface these to keep the
+  conversation about substance, not bookkeeping.
+
+Treat the analysis as suggestions, not facts. Confirm with the operator
+before persisting. Suggested pre-fill:
+
+- Surface the inferred `defaultBranch`, `headCommit` short SHA, and
+  `hasLicense`/`hasReadme`/`hasGitignore` flags as a single sentence at the
+  start of the conversation: "I cloned `…/<name>` (HEAD `<short-sha>` on
+  `<defaultBranch>`). It ships a README, a LICENSE, and a `.gitignore`. I
+  inferred the stack as `<stack>` and the verify commands as `<verify>`.
+  Confirm or correct each before we record anything."
+- Use `inferredVerify[]` to seed the `## Verification` section of
+  `PROJECT.md` and the `policy` negotiation (question 5). Treat `make test`
+  / `bun run test` etc. as concrete, evidence-ready commands; if there are
+  several, ask which one is the canonical entry point rather than recording
+  all of them.
+- Use `inferredStack[]` in the language and follow-up questions under
+  "Tailor only what is relevant". When the stack is `python`, focus the
+  follow-up on data source and tooling; when it is `typescript` or `node`,
+  focus on build and test environment.
+- Treat `isClean: false` as a normal state during bootstrap — the
+  `RegistryImpl.clone` scaffolded `.positronic/` on top of the cloned tree
+  without committing. Mention uncommitted `.positronic/` only if the
+  operator asks; it is not a project fact worth surfacing as a question.
+
+This branch is a `if the slash was /projects-clone` — never invoke the
+analyzer on a `/project-create` flow, and never depend on it (analysis is a
+hint, not a contract; if it returns empty or fails, fall back to asking the
+operator the same questions you would in a non-cloned bootstrap).
 
 ## Conversation contract
 
