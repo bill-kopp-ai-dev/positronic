@@ -14,29 +14,61 @@ request to configure a new Positronic project. Do not use it for a small edit
 to an established project or as a substitute for planning the project's first
 goal.
 
+## How to invoke the capabilities
+
+Every capability named below is an HTTP endpoint exposed under
+`/experimental/positronic/...`. The base URL is the same address the agent
+already uses for `GET /api/health`:
+
+```
+$POSITRONIC_URL  (defaults to http://127.0.0.1:<port> when unset)
+```
+
+All routes go through the standard Authorization middleware. Reuse the same
+bearer token, API key, or session cookie the agent already has for `GET
+/api/health`. Send `content-type: application/json` for every body and treat
+any 4xx response as a hard stop that surfaces the actual error to the
+operator.
+
+The identifiers below are the canonical names (also reachable from the
+OpenAPI document at `$POSITRONIC_URL/openapi.json`):
+
+| Identifier | Method / path | Purpose |
+| --- | --- | --- |
+| `experimental.positronic.project.info` | `GET /experimental/positronic/projects/:keyOrName` | Resolve `<projectRoot>` from the create/clone result. |
+| `experimental.positronic.project.create` | `POST /experimental/positronic/projects` | Create a fresh project capsule. |
+| `experimental.positronic.project.clone` | `POST /experimental/positronic/projects/clone` | Clone a remote repo into a fresh capsule. |
+| `experimental.positronic.project.instructions.update` | `POST /experimental/positronic/projects/:keyOrName/instructions` | Rewrite `PROJECT.md` atomically. |
+| `experimental.positronic.project.policy.update` | `POST /experimental/positronic/projects/:keyOrName/policy` | Rewrite `policy.json` (incl. `trust`, `default`, `sensitivePaths`). |
+| `experimental.positronic.project.git.init` | `POST /experimental/positronic/projects/:keyOrName/git/init` | Idempotent `.git/` initialization. |
+| `experimental.positronic.skill.workshop.propose` | `POST /experimental/positronic/workshop/propose` | Stage a Local Skill proposal. |
+
+The shorthand `<keyOrName>` accepts the project's `name`, `projectKey`, or
+absolute `<projectRoot>` path; pick whichever is in scope.
+
 ## Start from what already exists
 
 Before asking a question:
 
-1. Resolve `<projectRoot>` from the create/clone result and call
-   `experimental.positronic.project.info`.
-2. Read the current `PROJECT.md`, `project.json`, and `policy.json`.
+1. Call `experimental.positronic.project.info` to resolve `<projectRoot>`.
+2. Read the current `PROJECT.md`, `project.json`, and `policy.json` from
+   `<projectRoot>/.positronic/`.
 3. Reuse facts the operator already supplied in the request or current
    session. Never ask them to repeat known information.
 4. If meaningful project-specific content already exists, summarize it and ask
    whether to fill its gaps or update selected fields. Preserve everything the
    operator does not explicitly change. If they decline, stop cleanly.
 
-For a cloned project, also use
-`experimental.positronic.project.clone.analyze` and relevant repository
-documentation. Treat inferred stack and verification commands as suggestions,
-not facts. Confirm them before persistence. A repository's technology does not
-reveal its research purpose, intended outcome, or governance requirements.
+For a cloned project, also inspect its repository documentation (README,
+top-level docs, recent commits). Treat inferred stack and verification commands
+as suggestions, not facts. Confirm them before persistence. A repository's
+technology does not reveal its research purpose, intended outcome, or
+governance requirements.
 
 ## Conversation contract
 
 Tell the operator that setup takes a few short questions and that
-“skip”, “not known yet”, or “use the default” are valid answers. Then:
+"skip", "not known yet", or "use the default" are valid answers. Then:
 
 - Use the language and level of detail established in `USER.md`.
 - Ask one short question at a time. If one answer covers several topics,
@@ -54,16 +86,18 @@ Tell the operator that setup takes a few short questions and that
 
 ### 1. Project name, only when missing
 
-If `/project-create` supplied no positional name or the CLI used
-`--bootstrap-only`, ask for a short project name. Normalize a proposed slug
-only with confirmation. It must match `^[a-z0-9][a-z0-9-]{0,62}$` and pass
-`Paths.isDirectChild($POSITRONIC_PROJECTS/Projects, name)`.
+If `/project-create` supplied no positional name, the slash template passes an
+empty `$ARGUMENTS`. Ask for a short project name and normalize a proposed slug
+only with confirmation. The name must:
 
-The slash template passes an empty `$ARGUMENTS` when no name was supplied.
-The CLI otherwise prints the created project and root before this skill runs.
-In bootstrap-only mode, call `experimental.positronic.project.create` only
-after the name is confirmed; continue from its returned root. A cloned project
-already has a name, so never ask for it again.
+- match `^[a-z0-9][a-z0-9-]*$`;
+- be 1–63 characters;
+- not collide with an existing capsule under `$POSITRONIC_PROJECTS/Projects`.
+
+The HTTP layer's schema check enforces all three. A `400 Bad Request` from
+`experimental.positronic.project.create` means the operator needs to retry
+with a different slug; a `409 Conflict` means the slug already exists — show
+both as-is. A cloned project already has a name, so never ask for it again.
 
 ### 2. Purpose and intended outcome
 
@@ -103,7 +137,7 @@ such as deadline, budget, facilities, samples, data access, compute,
 collaborators, confidentiality, safety, ethics, regulation, IP, or
 sustainability. Do not recite this list unless examples help.
 
-Capture known controls or required reviewers. “No known constraint” is a
+Capture known controls or required reviewers. "No known constraint" is a
 valid answer. Never interpret silence as approval for hazardous, clinical, or
 regulated work.
 
@@ -146,9 +180,9 @@ Ask only what is needed to begin responsibly. Put consequential unknowns in
 
 ## Persist the project brief
 
-Use `updateInstructions` to update `PROJECT.md` atomically. Retain operator
-sections and avoid duplicating global identity rules. Use only the relevant
-headings:
+Use `experimental.positronic.project.instructions.update` to rewrite
+`PROJECT.md` atomically. Retain operator sections and avoid duplicating global
+identity rules. Use only the relevant headings:
 
 - `# <display name>`
 - `## Purpose and intended outcome`
@@ -165,17 +199,22 @@ and unresolved, decision-relevant items under `Open questions`.
 
 Persistence mapping:
 
-- **Display name:** limit it to 256 characters; update
-  `project.json.displayName` and the leading `PROJECT.md` heading so project
-  listings and instructions agree.
-- **Description:** update `project.json.description`. Until a config-edit
-  capability exists, read and rewrite `project.json` with only these confirmed
-  metadata changes, preserving every other key and valid JSON. This is the
-  sole permitted direct capsule edit.
-- **Trust:** call `experimental.positronic.project.policy.edit` with the
-  confirmed policy.
+- **Display name:** limit it to 256 characters. The display name is part of
+  the project capsule's metadata (`project.json`); the new
+  `experimental.positronic.project.info` summary already returns the live
+  value. The leading `PROJECT.md` heading must match exactly — write both
+  in the same `instructions.update` call to avoid drift.
+- **Description:** mirror it in the brief's `## Purpose and intended outcome`
+  section. There is no separate description endpoint yet; updating
+  `instructions.update` is the supported way to keep project listings and
+  the brief aligned.
+- **Trust:** call `experimental.positronic.project.policy.update` with the
+  confirmed policy (`{ trust, default?, rules?, sensitivePaths? }`). The
+  endpoint re-validates `sensitivePaths` patterns and rejects traversal
+  sequences before any write to disk.
 - **Project brief and working practices:** merge through
-  `updateInstructions`; never replace unrelated operator content.
+  `experimental.positronic.project.instructions.update`; never replace
+  unrelated operator content. Empty content is rejected (`400 Bad Request`).
 
 ## Optional technical setup
 
@@ -192,22 +231,27 @@ Do not ask these by default when they do not help the project:
 - If a repeatable project-specific procedure would benefit from a Local Skill,
   offer it only after the core setup. Submit confirmed drafts through
   `experimental.positronic.skill.workshop.propose` with `scope: "project"`
-  and `projectPath: <projectRoot>`; approval remains with the operator.
-- If project info reports `git: false`, explain that initialization was
-  skipped or failed and offer `git init`. Use the packaged baseline
-  `.gitignore` only with confirmation. Never replace an existing
-  `.gitignore` silently. Create an initial commit only when explicitly
-  requested, using per-command author settings rather than changing
-  `~/.gitconfig`.
+  and `projectPath: <projectRoot>`; approval remains with the operator. The
+  endpoint requires `acknowledgeGlobal: true` only when `scope: "global"`
+  (HTTP 403 otherwise).
+- If `experimental.positronic.project.info` reports `git: false`, explain
+  that initialization was skipped or failed and offer to call
+  `experimental.positronic.project.git.init`. The endpoint is idempotent:
+  a second call on a project that already has `.git/` returns
+  `{ initialized: true, committed: false, reason: "already-initialized" }`.
+  Use the packaged baseline `.gitignore` only with confirmation. Never
+  replace an existing `.gitignore` silently. Create an initial commit only
+  when explicitly requested, using per-command author settings rather than
+  changing `~/.gitconfig`.
 
 ## Boundaries
 
 - **Never** write directly to `<projectRoot>/.positronic/*` with a generic
-  write tool except for the narrow `project.json` metadata update above.
-  Use `updateInstructions`,
-  `experimental.positronic.project.policy.edit`, and
-  `experimental.positronic.skill.workshop.propose` to preserve validation and
-  audit history.
+  write tool. Use
+  `experimental.positronic.project.instructions.update`,
+  `experimental.positronic.project.policy.update`, and
+  `experimental.positronic.skill.workshop.propose` to preserve validation
+  and audit history.
 - **Never** invoke `/goal`, `/schedule`, `/journal`, or `/memory`.
   Bootstrap prepares the capsule; those workflows remain separate.
 - Never push, publish, message external parties, purchase, schedule work, or
@@ -225,10 +269,11 @@ Before finishing:
    description, trust, root, and Git state.
 2. Re-read `PROJECT.md` and confirm that the operator-approved purpose,
    success evidence, constraints, and relevant working practices persisted.
-3. Confirm that `project.json` and `policy.json` remain valid and preserve
+3. Confirm that `policy.json` and `project.json` remain valid and preserve
    unrelated values.
 4. If Local Skills were proposed, confirm they are visible in
-   `/skill-workshop`.
+   `/skill-workshop` (read via
+   `experimental.positronic.skill.workshop.list`).
 
 Return a short summary: project name and path, what was configured, material
 open questions, and the next recommended action. Usually that is
