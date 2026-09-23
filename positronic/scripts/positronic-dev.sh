@@ -35,6 +35,34 @@ umask 077
 mkdir -p "$POSITRONIC_HOME/identity" "$POSITRONIC_HOME/journals/global" "$POSITRONIC_HOME/global-skills" \
   "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR"
 
+# F3.1.scaffold — seed approved global skills from the versioned
+# templates into $POSITRONIC_HOME. This is a minimal installer used
+# during development: each skill ships as a directory
+# `share/templates/global-skills/<name>/SKILL.md` and we mirror it
+# into `$POSITRONIC_HOME/global-skills/<name>/SKILL.md` if missing.
+# Existing user-edited SKILL.md files are never overwritten.
+seed_global_skills() {
+  local src_root="$repo/positronic/share/templates/global-skills"
+  local dst_root="$POSITRONIC_HOME/global-skills"
+  [[ -d "$src_root" ]] || return 0
+  local name
+  for name in "$src_root"/*; do
+    [[ -d "$name" ]] || continue
+    local skill_name
+    skill_name="$(basename "$name")"
+    local src_skill="$name/SKILL.md"
+    local dst_dir="$dst_root/$skill_name"
+    local dst_skill="$dst_dir/SKILL.md"
+    [[ -f "$src_skill" ]] || continue
+    mkdir -p "$dst_dir"
+    chmod 700 "$dst_dir"
+    if [[ ! -e "$dst_skill" ]]; then
+      install -m 600 "$src_skill" "$dst_skill"
+    fi
+  done
+}
+seed_global_skills
+
 # Sem argumentos, nao abrir o checkout do runtime como projeto de trabalho.
 if [[ $# -eq 0 ]]; then
   set -- "$HOME"

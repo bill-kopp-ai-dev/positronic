@@ -266,17 +266,28 @@ Cenário manual end-to-end:
 ## Definition of Done
 
 - [ ] Item 1 implementado e validado no popup de slash commands.
+      **Owner pendente** (precisa decisão de rename do slash). Sem
+      data alvo.
 - [ ] Item 2 implementado, com testes e ADR 0007 §6 atualizada.
+      **Owner pendente** (mudança estrutural no `state.json`). Sem
+      data alvo.
 - [ ] Item 3 implementado, com testes de integração e ADR 0007 §6
-      atualizada.
+      atualizada. **Owner pendente** (depende de padronização de
+      chaves com upstream). Sem data alvo.
 - [ ] Item 4 implementado, com capability nova registrada e
       documentada (regeneração de `docs/capabilities/project.md`).
+      **Owner pendente** (precisa descobrir `fs.remove` / contrato
+      de orphans). Sem data alvo.
 - [ ] `bun run docs:capabilities:check` passa sem drift.
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
       como comentário neste plan (com data e commit hash).
 - [ ] ADR 0018 criada (se item 4 exigir) ou ADR 0007 atualizada e
       commitada.
+
+> Itens 1-4 continuam `[ ]` aguardando owner + data alvo. Promover
+> para `[x]` somente após commit de entrega específico.
+> Última auditoria: 2026-09-23.
 
 ## Rollback / plano B
 

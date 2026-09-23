@@ -604,6 +604,11 @@ precedência até o smoke registrar o comportamento.
 - [ ] O footer e o README deixam explícito que `n` orienta o operador a abrir
       o command palette ou fechar a rota e executar `/project-create`.
 
+> **Status (2026-09-23):** wirespec — depende de `TuiPluginApi` ganhar
+> uma API para pré-preencher/enviar prompts. Sem dependência concreta
+> no `TuiPluginApi` atual; manter como `pending` até a Story F3.3 ser
+> promovida.
+
 ### Story 3.4: Slash command `projects-clone` (atalho `N` maiúsculo)
 
 **Fora do escopo do v1.** A tecla `N` (maiúscula) poderia abrir um

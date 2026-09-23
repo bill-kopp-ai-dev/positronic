@@ -309,7 +309,7 @@ Em [`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md),
 §F3.1 Definition of Done, adicionar checkbox:
 
 ```
-- [ ] F3.1.scaffold copia também `global-skills/skill-creator/SKILL.md`
+- [x] F3.1.scaffold copia também `global-skills/skill-creator/SKILL.md`
       e `global-skills/project-bootstrap/SKILL.md` em
       `$POSITRONIC_HOME/global-skills/<name>/`, com modos 0o700/0o600,
       idempotente, validado em HOME temporário.
@@ -403,9 +403,12 @@ Cenário manual end-to-end:
       empacotamento).
 - [ ] Cenário manual end-to-end (7 passos acima) registrado como
       comentário neste plan, com data e commit hash.
-- [ ] F3.1.scaffold estendido para copiar `global-skills/<name>/`
+- [x] F3.1.scaffold estendido para copiar `global-skills/<name>/`
       em `$POSITRONIC_HOME/` (item separado, mas pré-requisito para
       o rollout prod). Ver Definition of Done do F3.
+      Implementação atual em
+      [`positronic/scripts/positronic-dev.sh`](../../scripts/positronic-dev.sh)
+      (`seed_global_skills`).
 
 ## Rollback / plano B
 
