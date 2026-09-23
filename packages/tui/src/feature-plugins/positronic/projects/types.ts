@@ -93,6 +93,7 @@ export type Mode =
   | "filter"
   | "tabs"
   | "confirm-close"
+  | "confirm-delete"
   | "confirm-edit"
   | "edit-structured"
   | "edit-arbitrary"

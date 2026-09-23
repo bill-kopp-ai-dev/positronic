@@ -21,6 +21,13 @@ export type ConfirmEditProps = {
   errorMessage?: string
 }
 
+export type ConfirmDeleteProps = {
+  api: TuiPluginApi
+  item: ProjectListItem | undefined
+  status: "idle" | "loading" | "error"
+  errorMessage?: string
+}
+
 /**
  * `<ConfirmClose>` renders the inline `[Y/n]` confirmation prompt in the
  * right pane of the Projects Navigator. While the prompt is active the
@@ -154,6 +161,103 @@ export function ConfirmEdit(props: ConfirmEditProps) {
           <text fg="red">unable to start editor: {props.errorMessage ?? "unknown error"}</text>
         </Match>
       </Switch>
+    </box>
+  )
+}
+
+/**
+ * `<ConfirmDelete>` is the destructive counterpart of `<ConfirmClose>`.
+ * Same layout and default-cancel semantics (`enter` cancels, `y` is
+ * the only path forward), but with the `error` theme tone and a
+ * stronger body copy that explicitly calls out the irreversibility
+ * of the action. Mounted while the operator is in `confirm-delete`
+ * mode and the left list is rendered with `focusable={false}` so
+ * the keymap only observes the `confirm-delete` bindings.
+ */
+export function ConfirmDelete(props: ConfirmDeleteProps) {
+  const summary = (): ProjectSummary | undefined => props.item?.summary
+  const errorColor = props.api.theme.current.error ?? "red"
+  const mutedColor = props.api.theme.current.textMuted ?? "gray"
+  return (
+    <box
+      data-testid="confirm-delete"
+      flexGrow={1}
+      minHeight={0}
+      flexDirection="column"
+      alignItems="center"
+      justifyContent="center"
+      paddingLeft={2}
+      paddingRight={2}
+    >
+      <Show
+        when={summary()}
+        fallback={
+          <text fg={props.api.theme.current.textMuted}>Select a project to delete.</text>
+        }
+      >
+        {(s) => (
+          <box
+            data-testid="confirm-delete-dialog"
+            width="70%"
+            minWidth={44}
+            maxWidth={76}
+            flexDirection="column"
+            border
+            borderStyle="rounded"
+            borderColor={errorColor}
+            title=" Delete project? "
+            titleColor={errorColor}
+            paddingTop={1}
+            paddingBottom={1}
+            paddingLeft={3}
+            paddingRight={3}
+            backgroundColor={props.api.theme.current.backgroundPanel}
+          >
+            <box flexDirection="column" gap={1}>
+              <text attributes={TextAttributes.BOLD} fg={errorColor}>
+                {s().displayName}
+              </text>
+              <text fg={mutedColor}>{s().projectRoot}</text>
+              <box flexDirection="row" gap={1}>
+                <Show when={s().git}>
+                  <text fg={props.api.theme.current.success ?? mutedColor}>
+                    {`⎇ ${safeStats(s()).branch ?? "git"}`}
+                  </text>
+                </Show>
+                <text fg={mutedColor}>Open project</text>
+              </box>
+              <text fg={props.api.theme.current.text}>
+                Deleting removes this project directory AND every file
+                inside it — source, .positronic/, git history, journal.
+              </text>
+              <text attributes={TextAttributes.BOLD} fg={errorColor}>
+                {"⚠ This action cannot be undone."}
+              </text>
+              <box flexDirection="row" gap={2} paddingTop={1}>
+                <box paddingLeft={1} paddingRight={1} backgroundColor={props.api.theme.current.backgroundElement}>
+                  <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+                    [Enter / n / Esc] Cancel
+                  </text>
+                </box>
+                <text attributes={TextAttributes.BOLD} fg={errorColor}>
+                  [y] Delete project
+                </text>
+              </box>
+              <Switch>
+                <Match when={props.status === "loading"}>
+                  <StatusBadge api={props.api} kind="loading" label="deleting..." />
+                </Match>
+                <Match when={props.status === "error"}>
+                  <StatusBadge api={props.api} kind="error" label="unable to delete" />
+                  <text fg={errorColor}>
+                    unable to delete: {props.errorMessage ?? "unknown error"}
+                  </text>
+                </Match>
+              </Switch>
+            </box>
+          </box>
+        )}
+      </Show>
     </box>
   )
 }

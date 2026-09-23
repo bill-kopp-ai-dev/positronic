@@ -15,6 +15,7 @@ import PROMPT_POSITRONIC_PROJECTS_LIST from "./template/positronic/projects-list
 import PROMPT_POSITRONIC_PROJECT_OPEN from "./template/positronic/project-open.txt"
 import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
 import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
+import PROMPT_POSITRONIC_PROJECT_DELETE from "./template/positronic/project-delete.txt"
 import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/projects-clone.txt"
 import PROMPT_POSITRONIC_JOURNAL from "./template/positronic/journal.txt"
 import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
@@ -78,6 +79,7 @@ export const Positronic = {
   PROJECTS_LIST: "projects-list",
   PROJECT_OPEN: "project-open",
   PROJECT_CLOSE: "project-close",
+  PROJECT_DELETE: "project-delete",
   PROJECT_CREATE: "project-create",
   PROJECT_CLONE: "projects-clone",
   JOURNAL: "journal",
@@ -235,6 +237,13 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_PROJECT_CLOSE,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CLOSE),
+      }
+      commands[Positronic.PROJECT_DELETE] = {
+        name: Positronic.PROJECT_DELETE,
+        description: "permanently delete a project directory and all of its contents (cannot be undone)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_DELETE,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_DELETE),
       }
       commands[Positronic.PROJECT_CREATE] = {
         name: Positronic.PROJECT_CREATE,

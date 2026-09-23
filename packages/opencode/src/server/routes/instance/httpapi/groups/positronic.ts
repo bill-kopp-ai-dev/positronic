@@ -10,6 +10,7 @@ export const PositronicPaths = {
   openedProjects: "/experimental/positronic/projects/opened",
   project: "/experimental/positronic/projects/:keyOrName",
   openProject: "/experimental/positronic/projects/:keyOrName/open",
+  deleteProject: "/experimental/positronic/projects/:keyOrName/delete",
   projectTree: "/experimental/positronic/projects/:keyOrName/tree",
   projectFile: "/experimental/positronic/projects/:keyOrName/file",
   context: "/experimental/positronic/context",
@@ -71,6 +72,11 @@ const OpenedProjectsResponse = Schema.Struct({
 const CloseProjectResponse = Schema.Struct({
   closed: Schema.Boolean,
 }).annotate({ identifier: "PositronicCloseProject" })
+
+const DeleteProjectResponse = Schema.Struct({
+  deleted: Schema.Literal(true),
+  path: Schema.String,
+}).annotate({ identifier: "PositronicDeleteProject" })
 
 const ProjectTreeNodeSchema = Schema.Struct({
   path: Schema.String,
@@ -419,6 +425,22 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.project.close",
             summary: "Close Positronic project",
             description: "Deactivate a Positronic project and report whether it was active.",
+          }),
+        ),
+        HttpApiEndpoint.delete("deleteProject", PositronicPaths.deleteProject, {
+          params: ProjectKeyOrNamePath,
+          success: described(DeleteProjectResponse, "Positronic project delete result"),
+          error: [
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.delete",
+            summary: "Delete Positronic project",
+            description:
+              "Recursively delete the project directory under $POSITRONIC_PROJECTS/Projects/. Refuses with 409 Conflict if the project is currently open. Cannot be undone.",
           }),
         ),
         HttpApiEndpoint.get("projectTree", PositronicPaths.projectTree, {

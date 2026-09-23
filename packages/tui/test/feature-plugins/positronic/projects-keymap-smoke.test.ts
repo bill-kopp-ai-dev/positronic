@@ -34,6 +34,7 @@ const LIST_FOOTER = footer("browse", "browse", "list", false)
 const FILTER_FOOTER = footer("browse", "filter", "list", false)
 const TABS_FOOTER = footer("browse", "tabs", "list", false)
 const CONFIRM_FOOTER = footer("browse", "confirm-close", "list", false)
+const CONFIRM_DELETE_FOOTER = footer("browse", "confirm-delete", "list", false)
 const EDITOR_FOOTER = footer("browse", "edit-structured", "list", false)
 
 const ALL_KEYS: ReadonlyArray<Key> = [
@@ -46,6 +47,7 @@ const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "shift+r", label: "R (shift+r)", action: "refresh" },
   { keystroke: "shift+h", label: "H (shift+h)", action: "toggleHidden" },
   { keystroke: "shift+i", label: "I (shift+i)", action: "toggleIgnored" },
+  { keystroke: "shift+d", label: "D (shift+d)", action: "delete" },
   { keystroke: "tab", label: "tab", action: "focusPane" },
   { keystroke: "c", label: "c", action: "close" },
   { keystroke: "n", label: "n", action: "create" },
@@ -53,12 +55,17 @@ const ALL_KEYS: ReadonlyArray<Key> = [
   { keystroke: "q", label: "q", action: "closeRoute" },
   { keystroke: "/", label: "/", action: "filter" },
   { keystroke: "y", label: "y", action: "confirmClose" },
+  { keystroke: "y", label: "y", action: "confirmDelete" },
+  { keystroke: "n", label: "n", action: "cancelDelete" },
   { keystroke: "1", label: "1", action: "tab1" },
   { keystroke: "2", label: "2", action: "tab2" },
   { keystroke: "3", label: "3", action: "tab3" },
 ]
 
-function findBinding(keystroke: string, mode: "browse" | "filter" | "tabs" | "confirm-close") {
+function findBinding(
+  keystroke: string,
+  mode: "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete",
+) {
   return projectsBindings(mode).find((b) => b.key === keystroke || b.key.split(",").includes(keystroke))
 }
 
@@ -69,6 +76,7 @@ describe("footer keymap strings match the layout's footer() output", () => {
     expect(TREE_FOOTER).toContain("l expand")
     expect(TREE_FOOTER).toContain("h back")
     expect(TREE_FOOTER).toContain("e edit")
+    expect(TREE_FOOTER).toContain("D delete")
     expect(TREE_FOOTER).toContain("R refresh")
     expect(TREE_FOOTER).toContain("H hidden")
     expect(TREE_FOOTER).toContain("I ignored")
@@ -78,6 +86,7 @@ describe("footer keymap strings match the layout's footer() output", () => {
   test("list-focus footer advertises list-mode keys", () => {
     expect(LIST_FOOTER).toContain("l tabs")
     expect(LIST_FOOTER).toContain("c close")
+    expect(LIST_FOOTER).toContain("D delete")
     expect(LIST_FOOTER).toContain("n new")
     expect(LIST_FOOTER).toContain("r refresh")
     expect(LIST_FOOTER).toContain("? help")
@@ -102,12 +111,17 @@ describe("footer keymap strings match the layout's footer() output", () => {
     expect(CONFIRM_FOOTER).toContain("enter/n/esc cancel")
   })
 
+  test("confirm-delete footer advertises the dangerous action", () => {
+    expect(CONFIRM_DELETE_FOOTER).toContain("y delete")
+    expect(CONFIRM_DELETE_FOOTER).toContain("enter/n/esc cancel")
+  })
+
   test("editor footer warns that $EDITOR owns the terminal", () => {
     expect(EDITOR_FOOTER).toContain("$EDITOR owns terminal")
   })
 })
 
-const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close"> = {
+const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close" | "confirm-delete"> = {
   // browse-mode keys
   movePrevious: "browse",
   moveNext: "browse",
@@ -124,12 +138,16 @@ const ACTION_MODE: Record<string, "browse" | "filter" | "tabs" | "confirm-close"
   help: "browse",
   closeRoute: "browse",
   filter: "browse",
+  delete: "browse",
   // tabs-mode keys
   tab1: "tabs",
   tab2: "tabs",
   tab3: "tabs",
   // confirm-close-mode keys
   confirmClose: "confirm-close",
+  // confirm-delete-mode keys
+  confirmDelete: "confirm-delete",
+  cancelDelete: "confirm-delete",
 }
 
 describe("every keystroke is wired up to a command", () => {
@@ -181,6 +199,16 @@ describe("keystrokes are unambiguous across the active modes", () => {
     for (const k of filterKeys) {
       expect(allowed.has(k) || !browseKeys.has(k)).toBe(true)
     }
+  })
+
+  test("confirm-delete mode has exactly two bindings (y confirm, n/esc/return cancel)", () => {
+    const bindings = projectsBindings("confirm-delete")
+    expect(bindings.length).toBe(2)
+    const keys = new Set(bindings.flatMap((b) => b.key.split(",").map((k) => k.trim())))
+    expect(keys.has("y")).toBe(true)
+    expect(keys.has("n")).toBe(true)
+    expect(keys.has("escape")).toBe(true)
+    expect(keys.has("return")).toBe(true)
   })
 })
 

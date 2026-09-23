@@ -95,11 +95,11 @@ The full table lives in `bindings.ts`. The footer keymap string the
 operator sees on the bottom-right of the chrome changes based on the
 focused pane and the active mode:
 
-- **`browse` + list-focus** — `↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus`
-- **`browse` + tree-focus** — `↑/↓ move · ↵ open · l expand · h back · e edit · R refresh · H hidden · I ignored · tab focus`
+- **`browse` + list-focus** — `↑/↓ move · ↵ open · l tabs · c close · D delete · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus`
+- **`browse` + tree-focus** — `↑/↓ move · ↵ open · l expand · h back · e edit · D delete · R refresh · H hidden · I ignored · tab focus`
 - **`filter`** — `esc clear · ↵ open · q exit filter`
 - **`tabs`** — `1/2/3 switch · e edit · h back · q close · <tab name> · …`
-- **`confirm-close` / `confirm-edit`** — `y confirm · n/esc cancel`
+- **`confirm-close` / `confirm-delete` / `confirm-edit`** — `y confirm · n/esc cancel`
 - **`edit-structured` / `edit-arbitrary`** — `$EDITOR owns terminal · …`
 
 Every key in the [`Keymap (full)`](#keymap-full) table below works
@@ -115,6 +115,7 @@ Highlights:
 | `browse` | `enter` | open the selected project |
 | `browse` | `/` | enter filter mode |
 | `browse` | `c` | start close confirmation |
+| `browse` | `D` (shift+d) | start delete confirmation (refuses if project is open) |
 | `browse` | `n` | hint to open `/project-create` |
 | `browse` | `r` | refetch the list |
 | `browse` | `?` | show help hint in footer |
@@ -123,6 +124,8 @@ Highlights:
 | `filter` | `esc` | exit filter mode |
 | `confirm-close` | `y` | confirm close |
 | `confirm-close` | `n` / `esc` | cancel |
+| `confirm-delete` | `y` | confirm delete (recursive) |
+| `confirm-delete` | `n` / `esc` | cancel |
 | `confirm-edit` | `y` | confirm + spawn `$EDITOR` |
 | `confirm-edit` | `n` / `esc` | cancel |
 | `tabs` | `1` / `2` / `3` | switch to PROJECT.md / policy.json / journal |

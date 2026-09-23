@@ -224,6 +224,23 @@ export interface Interface {
    * @adr 0007
    */
   readonly close: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
+  /**
+   * Recursively deletes the project directory under
+   * `$POSITRONIC_PROJECTS/Projects/<name>/`. Refuses with
+   * `RegistryError { reason: "io", message: "project is currently open" }`
+   * if the project is in the active registry; the caller must close
+   * the project first.
+   *
+   * @capability experimental.positronic.project.delete
+   * @invoker operator
+   * @input { projectKeyOrName: string }
+   * @output { deleted: true, path: string }
+   * @example const result = yield* registry.delete("demo")
+   * @adr 0007
+   */
+  readonly delete: (
+    projectKeyOrName: string,
+  ) => Effect.Effect<{ deleted: true; path: string }, RegistryErrorOrFs, Requirements>
   readonly isOpen: (projectKeyOrName: string) => Effect.Effect<boolean, RegistryErrorOrFs, Requirements>
   readonly opened: () => Effect.Effect<readonly ProjectSummary[]>
   readonly restore: () => Effect.Effect<readonly ProjectSummary[], never, Requirements>
@@ -525,6 +542,30 @@ export class RegistryImpl implements Interface {
       const removed = self.openedProjects.delete(resolved)
       if (removed) yield* self.persistActiveProject(undefined)
       return removed
+    })
+  }
+
+  delete(projectKeyOrName: string): Effect.Effect<{ deleted: true; path: string }, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const resolved = yield* self.resolveKey(projectKeyOrName)
+      // Guard rail: refuse if currently open. The TUI already blocks
+      // this at the UI level (`shift+d` is a no-op if open) but the
+      // server enforces it too so the HTTP surface stays safe under
+      // concurrent invocations (e.g. two terminals + a script).
+      // We reuse `reason: "io"` with a specific message rather than
+      // adding a new tag to the `RegistryError` Schema.Literals; the
+      // HTTP handler detects the substring (see asConflictOrInternal).
+      if (self.openedProjects.has(resolved)) {
+        return yield* new RegistryError({
+          reason: "io",
+          path: resolved,
+          message: "project is currently open — close it first (delete refused)",
+        })
+      }
+      const fs = yield* FSUtil.Service
+      yield* fs.remove(resolved, { recursive: true, force: true })
+      return { deleted: true, path: resolved }
     })
   }
 

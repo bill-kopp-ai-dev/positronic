@@ -6,7 +6,7 @@ import { navigateToReturnRoute, Frame } from "./frame"
 import { useProjectsBindings } from "./bindings"
 import { filterProjects, ProjectsBrowse } from "./browse"
 import { ProjectsFilter } from "./filter"
-import { ConfirmClose, ConfirmEdit } from "./confirm"
+import { ConfirmClose, ConfirmDelete, ConfirmEdit } from "./confirm"
 import { ProjectDetail } from "./detail"
 import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
@@ -296,6 +296,44 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     setActionError(undefined)
   }
 
+  function startDelete(item: ProjectListItem | undefined) {
+    if (!item?.summary) return
+    setSelected(item.summary.name)
+    setMode("confirm-delete")
+    setActionError(undefined)
+  }
+
+  async function deleteProject(item: ProjectListItem | undefined) {
+    if (!item?.summary) return
+    const key = item.summary.name
+    batch(() => {
+      setPending(true)
+      setActionError(undefined)
+    })
+    try {
+      await requestNoContent(
+        props.api,
+        `/experimental/positronic/projects/${encodeURIComponent(key)}/delete`,
+        { method: "DELETE" },
+      )
+      await refetch()
+      batch(() => {
+        setPending(false)
+        setMode("browse")
+        setActiveTab("PROJECT.md")
+        // Land back at the top of the list so the operator can pick
+        // the next project without having to scroll past a phantom
+        // entry that no longer exists.
+        setSelectedIndex(0)
+      })
+    } catch (error) {
+      batch(() => {
+        setPending(false)
+        setActionError(`unable to delete: ${stringify(error)}`)
+      })
+    }
+  }
+
   function showCreateHint() {
     setHint(
       "To create a project, run /project-create from the agent prompt (or open it via the command palette).",
@@ -567,6 +605,24 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       setHint(undefined)
     },
     close: () => startClose(selected()),
+    delete: () => {
+      const item = selected()
+      if (!item?.summary) return
+      // Soft-block at the UI level: refuse to open the dangerous
+      // confirmation while the project is active. The server
+      // enforces the same guard so the HTTP surface stays safe
+      // under concurrent calls.
+      if (item.summary.open) {
+        setHint("Cannot delete an open project. Press c to close it first.")
+        return
+      }
+      startDelete(item)
+    },
+    confirmDelete: () => void deleteProject(selected()),
+    cancelDelete: () => {
+      setMode("browse")
+      setActionError(undefined)
+    },
     create: showCreateHint,
     refresh: () => {
       if (isTreeFocused()) {
@@ -659,6 +715,9 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const frameStatus = (): string => {
     if (mode() === "confirm-close") {
       return `Close confirmation · ${selectedSummary()?.displayName ?? "project"}`
+    }
+    if (mode() === "confirm-delete") {
+      return `Delete confirmation · ${selectedSummary()?.displayName ?? "project"}`
     }
     const focus = pane() === "tree" ? "tree" : "list"
     return `${data()?.items?.length ?? 0} projects · ${focus} focus`
@@ -827,7 +886,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 items={itemsWithOptimistic()}
                 selectedIndex={selectedIndex()}
                 focused={pane() === "list"}
-                focusable={mode() !== "confirm-close" && mode() !== "confirm-edit"}
+                focusable={mode() !== "confirm-close" && mode() !== "confirm-delete" && mode() !== "confirm-edit"}
                 pending={data.loading}
                 error={data.error}
                 onRetry={() => void refetch()}
@@ -851,6 +910,14 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
           <Switch>
             <Match when={mode() === "confirm-close"}>
               <ConfirmClose
+                api={props.api}
+                item={selected()}
+                status={pending() ? "loading" : actionError() ? "error" : "idle"}
+                errorMessage={actionError()}
+              />
+            </Match>
+            <Match when={mode() === "confirm-delete"}>
+              <ConfirmDelete
                 api={props.api}
                 item={selected()}
                 status={pending() ? "loading" : actionError() ? "error" : "idle"}
@@ -960,15 +1027,16 @@ export function footer(viewMode: Mode, mode: Mode, pane: Pane, hasHint: boolean)
   if (mode === "browse") {
     const focus = pane === "tree" ? "tree" : "list"
     if (focus === "tree") {
-      return "↑/↓ move · ↵ open · l expand · h back · e edit · R refresh · H hidden · I ignored · tab focus"
+      return "↑/↓ move · ↵ open · l expand · h back · e edit · D delete · R refresh · H hidden · I ignored · tab focus"
     }
-    // Cross-pane keys (H, I, R) keep working when the list owns the
-    // keyboard; we surface them so the operator can predict the
+    // Cross-pane keys (H, I, R, D) keep working when the list owns
+    // the keyboard; we surface them so the operator can predict the
     // behaviour without reading the dispatcher.
-    return "↑/↓ move · ↵ open · l tabs · c close · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus"
+    return "↑/↓ move · ↵ open · l tabs · c close · D delete · n new · r refresh · H hidden · I ignored · ? help · q close · tab focus"
   }
   if (mode === "filter") return "esc clear · ↵ open · q exit filter"
   if (mode === "confirm-close") return "y close · enter/n/esc cancel"
+  if (mode === "confirm-delete") return "y delete · enter/n/esc cancel"
   if (mode === "confirm-edit") return "y confirm · n/esc cancel"
   if (mode === "edit-structured" || mode === "edit-arbitrary") {
     return "$EDITOR owns terminal · Vim: i edit · Esc · :wq save · :cq cancel"

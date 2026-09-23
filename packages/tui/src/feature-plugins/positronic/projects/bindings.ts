@@ -22,6 +22,9 @@ export type ProjectsBindingAction =
   | "focusPane"
   | "confirmClose"
   | "cancelClose"
+  | "delete"
+  | "confirmDelete"
+  | "cancelDelete"
   | "confirmEdit"
   | "cancelEdit"
   | "tab1"
@@ -59,6 +62,12 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
     { key: "shift+r", action: "refresh", desc: "Refresh tree" },
     { key: "shift+h", action: "toggleHidden", desc: "Toggle hidden files" },
     { key: "shift+i", action: "toggleIgnored", desc: "Toggle ignored files" },
+    // `shift+d` is the destructive counterpart of `c close`: it
+    // removes the project directory from disk. Cross-pane (works
+    // regardless of which pane owns the keyboard). Requires an
+    // explicit `confirm-delete` confirmation; refuses if the project
+    // is currently open.
+    { key: "shift+d", action: "delete", desc: "Start delete confirmation" },
     // Tab rotates focus between the project list (left) and the file
     // tree (right). Without this the operator has no way to drive the
     // tree once the unified layout is in place.
@@ -82,6 +91,10 @@ const BINDINGS: Record<Mode, readonly ProjectBinding[]> = {
   "confirm-close": [
     { key: "y", action: "confirmClose", desc: "Confirm close" },
     { key: "n,escape,return", action: "cancelClose", desc: "Cancel close" },
+  ],
+  "confirm-delete": [
+    { key: "y", action: "confirmDelete", desc: "Confirm delete" },
+    { key: "n,escape,return", action: "cancelDelete", desc: "Cancel delete" },
   ],
   "confirm-edit": [
     { key: "y", action: "confirmEdit", desc: "Confirm edit" },

@@ -48,6 +48,25 @@ const asConflictOrInternal = (
   return new HttpApiError.InternalServerError({})
 }
 
+const asDeleteError = (
+  cause: unknown,
+): HttpApiError.Conflict | HttpApiError.NotFound | HttpApiError.InternalServerError => {
+  if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "ProjectRegistryError") {
+    const reason = (cause as { reason?: string }).reason
+    if (reason === "not-found" || reason === "outside-root") {
+      return new HttpApiError.NotFound({})
+    }
+    // `Projects.Service.delete()` reuses `reason: "io"` with the
+    // message "delete refused" to signal that the project is open
+    // and must be closed first.
+    const message = (cause as { message?: string }).message ?? ""
+    if (message.includes("delete refused")) {
+      return new HttpApiError.Conflict({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
 const asSkillError = (_cause: unknown): HttpApiError.InternalServerError => new HttpApiError.InternalServerError({})
 
 const asSkillReadError = (cause: unknown): HttpApiError.NotFound | HttpApiError.InternalServerError => {
@@ -173,6 +192,13 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     }) {
       yield* projects.restore()
       return { closed: yield* projects.close(ctx.params.keyOrName).pipe(Effect.mapError(asInternal)) }
+    })
+
+    const deleteProject = Effect.fn("PositronicHttpApi.deleteProject")(function* (ctx: {
+      params: { keyOrName: string }
+    }) {
+      yield* projects.restore()
+      return yield* projects.delete(ctx.params.keyOrName).pipe(Effect.mapError(asDeleteError))
     })
 
     const projectTree = Effect.fn("PositronicHttpApi.projectTree")(function* (ctx: {
@@ -525,6 +551,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("openedProjects", openedProjects)
       .handle("openProject", openProject)
       .handle("closeProject", closeProject)
+      .handle("deleteProject", deleteProject)
       .handle("projectTree", projectTree)
       .handle("readProjectFile", readProjectFile)
       .handle("writeProjectFile", writeProjectFile)

@@ -1,5 +1,6 @@
 import type { Argv } from "yargs"
 import { Effect } from "effect"
+import * as prompts from "@clack/prompts"
 import { cmd } from "./cmd"
 import { effectCmd, CliError } from "../effect-cmd"
 import { Projects } from "@positronic/projects"
@@ -15,6 +16,7 @@ export const PositronicProjectsCommand = cmd({
       .command(PositronicProjectsInfoCommand)
       .command(PositronicProjectsOpenCommand)
       .command(PositronicProjectsCloseCommand)
+      .command(PositronicProjectsDeleteCommand)
       .command(PositronicProjectsCreateCommand)
       .command(PositronicProjectsCloneCommand)
       .demandCommand(),
@@ -187,6 +189,49 @@ export const PositronicProjectsCloseCommand = effectCmd({
       return
     }
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `closed ${result.name}` + UI.Style.TEXT_NORMAL)
+  }),
+})
+
+export const PositronicProjectsDeleteCommand = effectCmd({
+  command: "delete <name>",
+  describe: "permanently delete a project directory and all of its contents (cannot be undone)",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .positional("name", { type: "string", demandOption: true })
+      .option("yes", {
+        type: "boolean",
+        default: false,
+        describe: "skip the interactive confirmation prompt",
+      }),
+  handler: Effect.fn("Cli.positronic.projects.delete")(function* (args) {
+    const summary = yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        yield* svc.restore()
+        return yield* svc.info(args.name)
+      }),
+    )
+    if (!args.yes) {
+      const confirmed = yield* Effect.promise(() =>
+        prompts.confirm({
+          message: `Delete project "${summary.name}" at ${summary.projectRoot}? This is permanent and cannot be undone.`,
+          initialValue: false,
+        }),
+      )
+      if (prompts.isCancel(confirmed) || !confirmed) {
+        UI.println("Cancelled")
+        return
+      }
+    }
+    const result = yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        return yield* svc.delete(summary.projectRoot)
+      }),
+    )
+    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `deleted ${summary.name}` + UI.Style.TEXT_NORMAL)
+    console.log(`  ${result.path}`)
   }),
 })
 

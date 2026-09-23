@@ -357,6 +357,62 @@ describe("registry", () => {
     }
   })
 
+  test("delete() removes the project directory and reports the canonical path", async () => {
+    const { paths, projectsRoot, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      const projectRoot = join(projectsRoot, "alpha")
+
+      const result = await run(registry.delete("alpha"))
+      expect(result).toEqual({ deleted: true, path: projectRoot })
+      expect(await readdir(projectsRoot)).toEqual([])
+
+      // The project is also gone from list() after the delete.
+      expect(await run(registry.list())).toEqual([])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("delete() refuses when the project is currently open", async () => {
+    const { paths, projectsRoot, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      await run(registry.create({ name: "alpha" }))
+      await run(registry.open("alpha"))
+
+      const exit = await run(registry.delete("alpha").pipe(Effect.exit))
+      expect(exit._tag).toBe("Failure")
+      // The directory must still exist after a refused delete.
+      expect(await readdir(projectsRoot)).toEqual(["alpha"])
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("delete() returns ProjectNotFound for an unknown name", async () => {
+    const { paths, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      const exit = await run(registry.delete("ghost").pipe(Effect.exit))
+      expect(exit._tag).toBe("Failure")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
+  test("delete() rejects path escapes", async () => {
+    const { paths, root } = await setup()
+    try {
+      const registry = new RegistryImpl(paths)
+      const exit = await run(registry.delete("/etc/passwd").pipe(Effect.exit))
+      expect(exit._tag).toBe("Failure")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("cleanup", async () => {
     const { root } = await setup()
     await rm(root, { recursive: true, force: true })
