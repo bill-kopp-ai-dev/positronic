@@ -2,10 +2,9 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import { createMemo, For, Match, Show, Switch } from "solid-js"
-import type { ProjectListItem, ProjectStats } from "./types"
-import { safeStats } from "./types"
+import type { ProjectListItem } from "./types"
 import { Loading, ErrorView } from "./loading"
-import { SectionHeader, TrustBadge } from "./chrome"
+import { SectionHeader } from "./chrome"
 
 export type ProjectsBrowseProps = {
   api: TuiPluginApi
@@ -121,14 +120,6 @@ function ProjectList(props: { api: TuiPluginApi; items: ProjectListItem[]; selec
 function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; focused: boolean }) {
   const item = props.item
   const summary = item.summary
-  // Defense-in-depth: the HTTP schema and the backend `ProjectSummary`
-  // are usually in sync, but if the wire payload ever returns a row
-  // without `stats` (older server, schema mismatch, in-flight upgrade)
-  // the TUI must not crash on `s().stats.fileCount`. We treat it as a
-  // server that has nothing to tell us about scope and fall through to
-  // the empty-stats shape — the row still renders every other field.
-  const stats = (): ProjectStats => safeStats(summary)
-  const selected = (): boolean => !!summary
   // When the file tree owns the keyboard the list still shows its
   // selection marker (so the operator does not lose context) but the
   // accent is dimmed to backgroundPanel; the marker comes back to full
@@ -139,27 +130,34 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; focused: 
     <Show when={summary} fallback={<OrphanRow api={props.api} item={item} />}>
       {(s) => (
         <box data-testid="projects-browse-item" flexDirection="row" alignItems="center">
-          <text attributes={TextAttributes.BOLD} fg={s().open ? accentColor() : props.api.theme.current.backgroundPanel}>{"┃ "}</text>
           <text
             attributes={TextAttributes.BOLD}
-            fg={s().open ? (props.api.theme.current.accent ?? props.api.theme.current.primary) : props.api.theme.current.textMuted}
+            fg={s().open ? accentColor() : props.api.theme.current.backgroundPanel}
+          >
+            {"┃ "}
+          </text>
+          <text
+            attributes={TextAttributes.BOLD}
+            fg={
+              s().open
+                ? (props.api.theme.current.accent ?? props.api.theme.current.primary)
+                : props.api.theme.current.textMuted
+            }
           >
             {s().open ? "● " : "○ "}
           </text>
           <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
-            {s().displayName}{"  "}
+            {s().displayName}
           </text>
-          <TrustBadge api={props.api} trust={s().trust} />
           <Show when={s().git}>
-            <text fg={props.api.theme.current.textMuted}>  ⎇ git</text>
+            <text fg={props.api.theme.current.success ?? props.api.theme.current.textMuted}>
+              {"  "}⎇ git
+            </text>
           </Show>
-          <Show when={stats().fileCount > 0}>
-            <text fg={props.api.theme.current.textMuted}>{"  "}{stats().fileCount} files</text>
-          </Show>
-          <Show when={stats().sensitiveCount > 0}>
-            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.error ?? "red"}>{"  "}⚠ {stats().sensitiveCount}</text>
-          </Show>
-          <text fg={props.api.theme.current.textMuted}>{"  "}{truncate(s().projectRoot, 28)}</text>
+          <text fg={props.api.theme.current.textMuted}>
+            {"  "}
+            {truncateMiddle(s().projectRoot, 36)}
+          </text>
         </box>
       )}
     </Show>
@@ -168,19 +166,47 @@ function ProjectRow(props: { api: TuiPluginApi; item: ProjectListItem; focused: 
 
 function OrphanRow(props: { api: TuiPluginApi; item: ProjectListItem }) {
   const item = props.item
+  // Orphan rows carry a human-readable reason that can be very long
+  // (e.g. "project capsule missing config: /home/bill/Projects/.../
+  // .positronic/project.json"). Truncate the root + the reason
+  // separately so the row never exceeds one visual line in the left
+  // pane.
+  const root = truncateMiddle(item.projectRoot, 32)
+  const issue = truncateMiddle(item.issue ?? "unavailable", 28)
   return (
     <box data-testid="projects-browse-orphan" flexDirection="row">
-      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.backgroundPanel}>{"  "}</text>
-      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
+      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.backgroundPanel}>
+        {"  "}
+      </text>
+      <text
+        attributes={TextAttributes.BOLD}
+        fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}
+      >
         !{" "}
       </text>
-      <text fg={props.api.theme.current.text}>{truncate(item.projectRoot, 36)}{"  "}</text>
-      <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>{item.issue ?? "unavailable"}</text>
+      <text fg={props.api.theme.current.text}>{root}</text>
+      <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
+        {"  "}
+        {issue}
+      </text>
     </box>
   )
 }
 
 function truncate(value: string, max: number): string {
+  if (max <= 1) return value.length === 0 ? "" : "…"
   if (value.length <= max) return value
+  // Keep the trailing chars (filename) and prefix with an ellipsis so
+  // long absolute paths like `/home/bill/Projects/poesia-tosca` fit on
+  // a single visual row.
   return "…" + value.slice(-(max - 1))
+}
+
+function truncateMiddle(value: string, max: number): string {
+  if (max <= 3) return truncate(value, max)
+  if (value.length <= max) return value
+  const keep = max - 1
+  const head = Math.ceil(keep / 2)
+  const tail = keep - head
+  return value.slice(0, head) + "…" + value.slice(value.length - tail)
 }

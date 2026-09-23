@@ -1,59 +1,85 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
 exports[`unified layout: list + tree + detail share the page snapshots the unified layout with list focused (default state) 1`] = `
-"                                                      · README.md
-▼ OPEN (1)                                            ▾ src
-                                                   ┃   ·· main.ts
-┃●Alternative   [   ⎇   12    ⚠  …ects/               · .env ⚠ sense
-  Positronic    fulgitfiles 1  alternative-        e edit
-                ]              positronic
-                                                   │  identity
-▼ CLOSED (1)                                       │  Alternative Positronic
-                                                   │  /home/bill/Projects/alternative-positronic
-┃○Demo       [       4      …mp/positronic-        │  [alt-pos]  ● opened  since 1m ago
-  Capsule    defaulfiles  projects/demo
-             ]                                     │  meta
-                                                   │  trust [full]  ⎇ git repo
-                                                   │  Positronic-capable opencode fork for the alternative-positronic
-                                                   │  project.
+"                                                    ▾ tree  depth 3 · 4 row(s)
+▼ OPEN (1)                                            · README.md
+                                                      ▾ src
+┃●Alternative      ⎇    /home/bill/                ┃   ·· main.ts
+  Positronic     git  Project…native-positronic       · .env ⚠ sense
 
-                                                   │  journal
-                                                   │  journal: 1 entries, last 1043d ago
-                                                   │  ↳ 10:13:20 PM agent: scaffolded project
+▼ CLOSED (1)
 
-                                                   │  files
-                                                   │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main
+┃ ○ Demo Capsule  /tmp/positronic-projects/demo
 
-                                                   │  activity
-                                                   │  registered 1043d ago
-                                                   │  last activity 1043d ago"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                   e edit
+                                                   │  identity                               │  meta
+                                                   │  Alternative Positronic                 │  trust [full]  ⎇ git repo
+                                                   │  /home/bill/Projects/alternative-       │  Positronic-capable opencode fork for the alternative-positronic
+                                                   │  positronic                             │  project.
+                                                   │  [alt-pos]  ● opened  since 1m ago
+
+                                                   │  files                                                   │  journal
+                                                   │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main          │  journal: 1 entries, last 1043d ago
+                                                                                                              │  ↳ 10:13:20 PM agent: scaffolded project"
 `;
 
 exports[`unified layout: list + tree + detail share the page snapshots the unified layout with tree focused 1`] = `
-"                                                      · README.md
-▼ OPEN (1)                                            ▾ src
-                                                   ┃   ·· main.ts
-┃●Alternative   [   ⎇   12    ⚠  …ects/               · .env ⚠ sense
-  Positronic    fulgitfiles 1  alternative-        e edit
-                ]              positronic
-                                                   │  identity
-▼ CLOSED (1)                                       │  Alternative Positronic
-                                                   │  /home/bill/Projects/alternative-positronic
-┃○Demo       [       4      …mp/positronic-        │  [alt-pos]  ● opened  since 1m ago
-  Capsule    defaulfiles  projects/demo
-             ]                                     │  meta
-                                                   │  trust [full]  ⎇ git repo
-                                                   │  Positronic-capable opencode fork for the alternative-positronic
-                                                   │  project.
+"                                                    ▾ tree  depth 3 · 4 row(s)
+▼ OPEN (1)                                            · README.md
+                                                      ▾ src
+┃●Alternative      ⎇    /home/bill/                ┃   ·· main.ts
+  Positronic     git  Project…native-positronic       · .env ⚠ sense
 
-                                                   │  journal
-                                                   │  journal: 1 entries, last 1043d ago
-                                                   │  ↳ 10:13:20 PM agent: scaffolded project
+▼ CLOSED (1)
 
-                                                   │  files
-                                                   │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main
+┃ ○ Demo Capsule  /tmp/positronic-projects/demo
 
-                                                   │  activity
-                                                   │  registered 1043d ago
-                                                   │  last activity 1043d ago"
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+                                                   e edit
+                                                   │  identity                               │  meta
+                                                   │  Alternative Positronic                 │  trust [full]  ⎇ git repo
+                                                   │  /home/bill/Projects/alternative-       │  Positronic-capable opencode fork for the alternative-positronic
+                                                   │  positronic                             │  project.
+                                                   │  [alt-pos]  ● opened  since 1m ago
+
+                                                   │  files                                                   │  journal
+                                                   │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main          │  journal: 1 entries, last 1043d ago
+                                                                                                              │  ↳ 10:13:20 PM agent: scaffolded project"
 `;

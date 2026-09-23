@@ -78,7 +78,25 @@ export function ProjectTree(props: ProjectTreeProps) {
   // can see at a glance which pane is in focus.
   const focused = (): boolean => props.focused ?? true
   return (
-    <box data-testid="project-tree" flexGrow={1} minHeight={0} flexDirection="column">
+    <box data-testid="project-tree" flexDirection="column" flexShrink={1} minHeight={0}>
+      <box flexShrink={0} flexDirection="row" paddingLeft={1} paddingRight={1}>
+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+          ▾ tree
+        </text>
+        <Show when={props.showHidden}>
+          <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
+            {"  "}● hidden
+          </text>
+        </Show>
+        <Show when={props.showIgnored}>
+          <text fg={props.api.theme.current.warning ?? props.api.theme.current.textMuted}>
+            {"  "}● ignored
+          </text>
+        </Show>
+        <text fg={props.api.theme.current.textMuted}>
+          {"  "}depth {props.depth} · {rows().length} row(s)
+        </text>
+      </box>
       <Switch>
         <Match when={props.error !== undefined}>
           <ErrorView api={props.api} error={props.error} label="tree" retry={props.onRetry} />
@@ -100,25 +118,39 @@ export function ProjectTree(props: ProjectTreeProps) {
           </Show>
         }
       >
-        <For each={rows()}>
-          {(row) => (
-            <TreeRow
-              api={props.api}
-              row={row}
-              selected={row.path === props.selectedPath}
-              expanded={row.node.type === "dir" ? (props.expanded.get(row.path) ?? false) : false}
-              previous={props.previous}
-              focused={focused()}
-              onSelect={() => props.onSelect(row.path)}
-            />
-          )}
-        </For>
-        <Show when={props.truncated}>
-          <text fg={props.api.theme.current.textMuted}>
-            (truncated at depth {props.depth} — press R to refresh)
-          </text>
-        </Show>
-        <text data-testid="project-tree-footer-hint" attributes={hintColor()} fg={hintFg()}>
+        <scrollbox
+          data-testid="project-tree-scrollbox"
+          flexGrow={1}
+          minHeight={0}
+          verticalScrollbarOptions={{ visible: false }}
+        >
+          <For each={rows()}>
+            {(row) => (
+              <TreeRow
+                api={props.api}
+                row={row}
+                selected={row.path === props.selectedPath}
+                expanded={row.node.type === "dir" ? (props.expanded.get(row.path) ?? false) : false}
+                previous={props.previous}
+                focused={focused()}
+                onSelect={() => props.onSelect(row.path)}
+              />
+            )}
+          </For>
+          <Show when={props.truncated}>
+            <text fg={props.api.theme.current.textMuted}>
+              (truncated at depth {props.depth} — press R to refresh)
+            </text>
+          </Show>
+        </scrollbox>
+        <text
+          data-testid="project-tree-footer-hint"
+          attributes={hintColor()}
+          fg={hintFg()}
+          flexShrink={0}
+          paddingLeft={1}
+          paddingRight={1}
+        >
           {hint().label}
         </text>
       </Show>

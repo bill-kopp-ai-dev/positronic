@@ -30,7 +30,7 @@ const items: ProjectListItem[] = makeItems([
   { displayName: "(orphan)", projectRoot: "/home/bill/Projects/orphan", issue: "missing PROJECT.md" },
 ])
 
-test("ProjectsBrowse renders open markers, trust badges, and orphan rows", async () => {
+test("ProjectsBrowse renders open markers and orphan rows", async () => {
   const app = await testRender(
     () => (
       <box width={80} height={24}>
@@ -47,12 +47,11 @@ test("ProjectsBrowse renders open markers, trust badges, and orphan rows", async
     // OPEN/CLOSED section headers — visual separation lazygit-style.
     expect(frame).toContain("▼ OPEN (1)")
     expect(frame).toContain("▼ CLOSED (2)")
-    // Open project: trust badge + name + projectRoot.
+    // Open project: name + git chip + truncated projectRoot.
     expect(frame).toContain("Alternative Positronic")
-    expect(frame).toContain("[full]")
-    // Closed project uses the ○ marker and the muted badge.
+    expect(frame).toContain("⎇ git")
+    // Closed project uses the ○ marker.
     expect(frame).toContain("My Project")
-    expect(frame).toContain("[minimal]")
     // Orphan (no summary) renders with `!` and the failure reason.
     expect(frame).toContain("! /home/bill/Projects/orphan")
     expect(frame).toContain("missing PROJECT.md")
@@ -135,10 +134,12 @@ test("ProjectsBrowse does not crash when the wire payload is missing the `stats`
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    // The legacy row still renders all the bits that don't depend on
-    // `stats`: project name, trust badge, projectRoot truncation.
+    // The legacy row still renders the bits that don't depend on
+    // `stats`: project name and the truncated projectRoot. Trust is
+    // surfaced in the detail cards (which is where the operator looks
+    // after selecting a project) so the row itself stays one-line.
     expect(frame).toContain("Legacy Capsule")
-    expect(frame).toContain("[default]")
+    expect(frame).toContain("legacy")
   } finally {
     app.renderer.destroy()
   }

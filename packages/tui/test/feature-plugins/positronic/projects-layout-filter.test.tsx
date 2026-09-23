@@ -31,7 +31,9 @@ describe("ProjectsBrowse open marker (optimistic)", () => {
       expect(frame).toContain("▼ CLOSED (1)")
       expect(frame).toContain("Alt Pos")
       expect(frame).toContain("My Project")
-      expect(frame).toContain("[default]")
+      // The trust badge moved to the detail pane in F4 — the row only
+      // carries the open marker + git chip + truncated path so it
+      // stays a single visual line.
     } finally {
       app.renderer.destroy()
     }
@@ -69,7 +71,8 @@ describe("ProjectsBrowse open marker (optimistic)", () => {
       const secondFrame = second.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
       expect(secondFrame).toBe(firstFrame)
       expect(secondFrame).toContain("Alt Pos")
-      expect(secondFrame).toContain("[default]")
+      // Trust badge moved to the detail cards in F4 — the row only
+      // carries the open marker + truncated path.
     } finally {
       second.renderer.destroy()
     }

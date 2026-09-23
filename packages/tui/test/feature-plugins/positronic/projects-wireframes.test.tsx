@@ -141,11 +141,11 @@ describe("projects wireframes (80x24)", () => {
       // Section headers split open vs closed projects.
       expect(frame).toContain("▼ OPEN (1)")
       expect(frame).toContain("▼ CLOSED (1)")
-      // The redesigned rows still carry displayName + trust badge.
+      // The redesigned rows carry displayName + git chip + truncated
+      // projectRoot. Trust badges moved to the detail cards so the
+      // row stays a single visual line even on narrow terminals.
       expect(frame).toContain("Alternative Positronic")
-      expect(frame).toContain("[full]")
       expect(frame).toContain("Demo Capsule")
-      expect(frame).toContain("[default]")
       // Open marker: `●` for the open project, `○` for the closed one.
       expect(frame).toContain("●")
       expect(frame).toContain("○")

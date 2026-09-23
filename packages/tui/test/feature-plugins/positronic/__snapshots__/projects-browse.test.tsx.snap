@@ -1,14 +1,14 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`ProjectsBrowse renders open markers, trust badges, and orphan rows 1`] = `
+exports[`ProjectsBrowse renders open markers and orphan rows 1`] = `
 "
 ▼ OPEN (1)
 
-┃ ● Alternative Positronic  [full] ⎇ git  12 files  …ects/alternative-positronic
+┃ ● Alternative Positronic  ⎇ git  /home/bill/Project…native-positronic
 
 ▼ CLOSED (2)
 
-┃ ○ My Project  [minimal]  4 files  ⚠ 1  …ome/bill/Projects/myproject
+┃ ○ My Project  /home/bill/Projects/myproject
   ! /home/bill/Projects/orphan  missing PROJECT.md"
 `;
 
@@ -16,5 +16,5 @@ exports[`ProjectsBrowse applies the filter text and hides non-matching projects 
 "
 ▼ OPEN (1)
 
-┃ ● Alternative Positronic  [full] ⎇ git  12 files  …ects/alternative-positronic"
+┃ ● Alternative Positronic  ⎇ git  /home/bill/Project…native-positronic"
 `;

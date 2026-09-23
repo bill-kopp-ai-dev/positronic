@@ -46,30 +46,36 @@ const journal: JournalResponse = {
 }
 
 test("ProjectDetail renders the header + metadata lines", async () => {
+  // The unified F4 layout places cards in a 2-column grid (identity +
+  // meta in the top row, files + journal in the bottom row). Tests use
+  // a wide canvas so each card has room for its full content.
   const app = await testRender(
     () => (
-      <box width={80} height={24}>
+      <box width={140} height={32}>
         <ProjectDetail api={api} summary={summary} ageMs={5 * 60_000} />
       </box>
     ),
-    { width: 80, height: 24 },
+    { width: 140, height: 32 },
   )
 
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Alternative Positronic")
-    expect(frame).toContain(summary.projectRoot)
+    // Collapse whitespace so wrapped paths still match: the projectRoot
+    // may wrap across two visual rows on narrow panes.
+    const normalized = frame.replaceAll(/\s+/g, " ")
+    expect(normalized).toContain("Alternative Positronic")
+    expect(normalized).toContain(summary.projectRoot)
     // Trust badge now lives on the meta card; trust value is still printed.
-    expect(frame).toContain("trust")
-    expect(frame).toContain("[full]")
-    expect(frame).toContain("Fork of opencode focused on Positronic agent workflows.")
+    expect(normalized).toContain("trust")
+    expect(normalized).toContain("[full]")
+    expect(normalized).toContain("Fork of opencode focused on Positronic agent workflows.")
     // Opened marker now uses bullets instead of "yes/no" prose.
-    expect(frame).toContain("opened")
-    expect(frame).toContain("since 5m ago")
+    expect(normalized).toContain("opened")
+    expect(normalized).toContain("since 5m ago")
     // Journal fallback text moved to the dedicated journal card.
-    expect(frame).toContain("journal: unavailable")
+    expect(normalized).toContain("journal: unavailable")
   } finally {
     app.renderer.destroy()
   }
@@ -78,11 +84,11 @@ test("ProjectDetail renders the header + metadata lines", async () => {
 test("ProjectDetail renders the journal summary when the journal is loaded", async () => {
   const app = await testRender(
     () => (
-      <box width={80} height={24}>
+      <box width={140} height={32}>
         <ProjectDetail api={api} summary={summary} journal={journal} ageMs={5 * 60_000} />
       </box>
     ),
-    { width: 80, height: 24 },
+    { width: 140, height: 32 },
   )
 
   try {
@@ -97,17 +103,20 @@ test("ProjectDetail renders the journal summary when the journal is loaded", asy
 test("ProjectDetail renders the journal error message when loading failed", async () => {
   const app = await testRender(
     () => (
-      <box width={80} height={24}>
+      <box width={140} height={32}>
         <ProjectDetail api={api} summary={summary} journalError="404 Not Found" ageMs={5 * 60_000} />
       </box>
     ),
-    { width: 80, height: 24 },
+    { width: 140, height: 32 },
   )
 
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
-    expect(frame).toContain("journal error: 404 Not Found")
+    const normalized = frame.replaceAll(/\s+/g, " ")
+    // The error line may wrap if the right pane is narrow — normalize
+    // whitespace before substring matching.
+    expect(normalized).toContain("journal error: 404 Not Found")
   } finally {
     app.renderer.destroy()
   }
@@ -120,7 +129,7 @@ test("ProjectDetail splits into five cards (identity / meta / journal / files / 
   // dump. We assert each card's title is present in the rendered frame.
   const app = await testRender(
     () => (
-      <box width={80} height={24}>
+      <box width={140} height={32}>
         <ProjectDetail
           api={api}
           summary={summary}
@@ -130,7 +139,7 @@ test("ProjectDetail splits into five cards (identity / meta / journal / files / 
         />
       </box>
     ),
-    { width: 80, height: 24 },
+    { width: 140, height: 32 },
   )
 
   try {
@@ -143,8 +152,11 @@ test("ProjectDetail splits into five cards (identity / meta / journal / files / 
     expect(frame).toContain("files")
     expect(frame).toContain("activity")
     // The journal card surfaces the 3 most-recent entries inline.
-    expect(frame).toContain("started planning")
-    expect(frame).toContain("approved plan")
+    // Normalize whitespace so wrapped entries (e.g. "started
+    // planning" → "started\nplanning") still match.
+    const normalized = frame.replaceAll(/\s+/g, " ")
+    expect(normalized).toContain("started planning")
+    expect(normalized).toContain("approved plan")
     // The files card surfaces stats derived from `summary.stats`.
     expect(frame).toContain("12")
     expect(frame).toContain("sensitive")

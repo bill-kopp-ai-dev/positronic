@@ -95,7 +95,7 @@ const journal: JournalResponse = {
  */
 function UnifiedLayoutFixture(props: { listFocused: boolean; treeFocused: boolean }) {
   return (
-    <box width={120} height={40} flexDirection="row">
+    <box width={160} height={40} flexDirection="row">
       <box width="45%" minHeight={0} flexDirection="column" paddingRight={1}>
         <ProjectsBrowse
           api={api}
@@ -133,8 +133,8 @@ function UnifiedLayoutFixture(props: { listFocused: boolean; treeFocused: boolea
 
 describe("unified layout: list + tree + detail share the page", () => {
   test("renders the list, the tree and the detail cards simultaneously", async () => {
-    const app = await testRender(() => <UnifiedLayoutFixture listFocused={true} treeFocused={false} />, {
-      width: 120,
+        const app = await testRender(() => <UnifiedLayoutFixture listFocused={true} treeFocused={false} />, {
+      width: 160,
       height: 40,
     })
     try {
@@ -207,7 +207,7 @@ describe("unified layout: list + tree + detail share the page", () => {
 
   test("snapshots the unified layout with list focused (default state)", async () => {
     const app = await testRender(() => <UnifiedLayoutFixture listFocused={true} treeFocused={false} />, {
-      width: 120,
+      width: 160,
       height: 40,
     })
     try {
@@ -221,7 +221,7 @@ describe("unified layout: list + tree + detail share the page", () => {
 
   test("snapshots the unified layout with tree focused", async () => {
     const app = await testRender(() => <UnifiedLayoutFixture listFocused={false} treeFocused={true} />, {
-      width: 120,
+      width: 160,
       height: 40,
     })
     try {

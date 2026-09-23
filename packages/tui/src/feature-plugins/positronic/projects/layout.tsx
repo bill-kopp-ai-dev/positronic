@@ -1,6 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { batch, createEffect, createMemo, createResource, createSignal, Match, Show, Switch } from "solid-js"
+import { TextAttributes } from "@opentui/core"
+import { batch, createEffect, createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js"
 import { navigateToReturnRoute, Frame } from "./frame"
 import { useProjectsBindings } from "./bindings"
 import { filterProjects, ProjectsBrowse } from "./browse"
@@ -666,16 +667,78 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     return m === "browse" || m === "filter"
   })
 
+  // Title shown in the chrome header. We prefix the project's
+  // displayName so the operator never loses track of which project is
+  // currently selected — the old breadcrumb row was eating a whole
+  // vertical line for the same information.
+  const frameTitle = (): string => {
+    const summary = selectedSummary()
+    if (!summary) return "Positronic Projects"
+    return `❮ ${summary.displayName}`
+  }
+
+  // Status row in the chrome footer: the active mode + which pane has
+  // focus + the project count. Stays short so the footer keymap on
+  // the right remains readable.
+  const frameStatus = (): string => {
+    const focus = pane() === "tree" ? "tree" : "list"
+    return `${mode()} · ${focus} · ${data()?.items?.length ?? 0} project(s)`
+  }
+
   // Renders the file tree at the top of the right pane, plus the
   // detail cards underneath. The tree always sits inside the right
-  // pane so the operator never has to "navigate to" it. We cap the
-  // tree to roughly half of the right pane (`flexShrink={1}` lets the
-  // wrapper shrink when detail cards need more room) so the operator
-  // always sees both panes at once.
+  // pane so the operator never has to "navigate to" it.
+  //
+  // Layout strategy:
+  //   1. A sticky tab bar (`PROJECT.md / policy.json / journal`) lets
+  //      the operator jump into the focused view of any capsule file
+  //      without losing the list/tree context.
+  //   2. Below the tab bar the body splits vertically:
+  //      - tree (top, scrollbox, capped at 40% of remaining height)
+  //      - detail cards (bottom, fills the rest)
+  //   The detail cards use `flexShrink={0}` per card so they keep
+  //   their natural height — the empty space ends up *between* the
+  //   tree and the first card, not stretched across the pane.
   function RightPaneTreeAndDetail() {
     return (
       <>
-        <box data-testid="right-pane-tree" flexShrink={1} minHeight={6} flexDirection="column">
+        <box
+          data-testid="right-pane-tabbar"
+          flexShrink={0}
+          flexDirection="row"
+          gap={2}
+          paddingLeft={1}
+          paddingRight={1}
+          paddingBottom={1}
+          border={["bottom"]}
+          borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+        >
+          <For each={PROJECT_TABS}>
+            {(tab) => (
+              <text
+                attributes={TextAttributes.BOLD}
+                fg={
+                  tab === activeTab()
+                    ? props.api.theme.current.primary
+                    : props.api.theme.current.textMuted
+                }
+                onMouseUp={() => setActiveTab(tab)}
+              >
+                {tab === activeTab() ? `▸ ${tab}` : `  ${tab}`}
+              </text>
+            )}
+          </For>
+          <text fg={props.api.theme.current.textMuted}>
+            {"  "}1/2/3 jump · e edit
+          </text>
+        </box>
+        <box
+          data-testid="right-pane-tree"
+          flexShrink={1}
+          flexGrow={0}
+          minHeight={6}
+          flexDirection="column"
+        >
           <ProjectTree
             api={props.api}
             nodes={tree()?.nodes ?? []}
@@ -721,23 +784,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   return (
     <Frame
       api={props.api}
-      title="Positronic Projects"
+      title={frameTitle()}
       hint={hint()}
-      status={`${mode()}${pane() === "tree" ? " · tree" : ""} · ${data()?.items?.length ?? 0} project(s)`}
+      status={frameStatus()}
       keymap={footer(viewMode(), mode(), pane(), !!hint())}
     >
-      <box data-testid="breadcrumb" flexShrink={0}>
-        <Show when={selected()?.summary}>
-          {(summary) => (
-            <text fg={props.api.theme.current.textMuted}>
-              {pane() === "tree" ? "◀ " : ""}projects / {summary().displayName}
-              {pane() === "tree" ? ` / ${selectedTreePath()}` : ""}
-            </text>
-          )}
-        </Show>
-      </box>
       <box flexGrow={1} minHeight={0} flexDirection="row">
-        <box data-testid="left-panel" width="45%" minHeight={0} flexDirection="column" paddingRight={1}>
+        <box data-testid="left-panel" width={52} minWidth={40} maxWidth={64} minHeight={0} flexDirection="column" paddingRight={1}>
           <Switch>
             <Match when={viewMode() === "loading"}>
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />

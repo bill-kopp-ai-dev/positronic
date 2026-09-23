@@ -4,12 +4,11 @@ exports[`projects wireframes (80x24) 1. browse — list of registered projects 1
 "
 ▼ OPEN (1)
 
-┃● Alternative Positronic [full] ⎇ git 12 files  ⚠ 1 …ects/alternative-
-                                                   positronic
+┃ ● Alternative Positronic  ⎇ git  /home/bill/Project…native-positronic
 
 ▼ CLOSED (1)
 
-┃ ○ Demo Capsule  [default]  4 files  …mp/positronic-projects/demo"
+┃ ○ Demo Capsule  /tmp/positronic-projects/demo"
 `;
 
 exports[`projects wireframes (80x24) 2. filter — input + matched projects 1`] = `
@@ -19,7 +18,7 @@ demo
 
 ▼ CLOSED (1)
 
-┃ ○ Demo Capsule  [default]  4 files  …mp/positronic-projects/demo"
+┃ ○ Demo Capsule  /tmp/positronic-projects/demo"
 `;
 
 exports[`projects wireframes (80x24) 3. confirm-close — [Y/n] prompt for an open project 1`] = `
@@ -50,10 +49,29 @@ exports[`projects wireframes (80x24) 5. edit-arbitrary — waiting for $EDITOR (
 `;
 
 exports[`projects wireframes (80x24) 6. tree — file tree with sensitive marker 1`] = `
-"   · README.md
+" ▾ tree  ● hidden  depth 3 · 4 row(s)
+   · README.md
    ▾ src
 ┃   ·· main.ts
    · .env ⚠ sense
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
+
 e edit"
 `;
 
@@ -126,23 +144,21 @@ exports[`projects wireframes (80x24) 8b. error — failed state for the projects
 `;
 
 exports[`projects wireframes (80x24) detail — falls back to loading state when summary is missing 1`] = `
-"│  identity
-│  Alternative Positronic
-│  /home/bill/Projects/alternative-positronic
-│  [alt-pos]  ● opened  since 1m ago
+"│  identity                    │  meta
+│  Alternative Positronic      │  trust [full]  ⎇ git repo
+│  /home/bill/Projects/        │  Positronic-capable opencode fork for the
+│  alternative-positronic      │  alternative-positronic project.
+│  [alt-    ●       since 1m
+│  pos]   opened  ago
 
-│  meta
-│  trust [full]  ⎇ git repo
-│  Positronic-capable opencode fork for the alternative-positronic project.
-
-│  journal
-│  journal: 3 entries, last 1043d ago
-│  ↳ 10:13:20 PM agent: scaffolded project
-│  ↳ 10:13:25 PM operator: set trust to full
-│  ↳ 10:13:30 PM agent: ran /project-bootstrap
-
-│  files
-│  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main
+│  files                                  │  journal
+│  file12 ·    3  ·  ⚠ 1         ·  ⎇     │  journal: 3 entries, last 1043d ago
+│        dirs   sensitive      main       │  ↳ 10:13:20 PM agent: scaffolded
+                                          │  project
+                                          │  ↳ 10:13:25 PM operator: set trust
+                                          │  to full
+                                          │  ↳ 10:13:30 PM agent: ran /project-
+                                          │  bootstrap
 
 │  activity
 │  registered 1043d ago
