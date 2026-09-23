@@ -30,18 +30,20 @@ The git init step runs as part of Fase A and is **fail-open**: if
 `git` is missing from `PATH` or any step fails, the project is
 still created and `summary.git` reports `false`. Do not retry, do
 not surface an error to the operator — Fase B will offer to fix
-the git state through the `project-bootstrap` skill's question 10.
+the git state through the `project-bootstrap` skill when relevant.
 
 **Phase B (interactive, default).** Unless `--skip-bootstrap` was set,
 hand off to the `project-bootstrap` skill shipped at the bottom of
-this prompt. Follow its inputs (one question at a time, in order:
-project name — only if missing, display name, description, trust
-level, primary stack, verify commands, lint/format, project MCPs,
-local skills, git state) and use the listed capabilities
+this prompt. Follow its short, adaptive setup: ask for the project
+name only if missing, then establish purpose and intended outcome,
+deliverables and evidence of success, material constraints, and trust.
+Ask domain or technical follow-ups only when they help this project;
+optional Git, integrations, conventions, and Local Skills must not
+block completion. Use the listed capabilities
 (`updateInstructions`, `experimental.positronic.project.policy.edit`,
 `experimental.positronic.skill.workshop.propose scope: project`) to
 persist each answer. Never write directly to
-`<projectRoot>/.positronic/*` (except the narrow `description`
+`<projectRoot>/.positronic/*` (except the narrow project-metadata
 exception documented in the skill) and never invoke `/goal`,
 `/schedule`, `/journal`, or `/memory` from this flow.
 

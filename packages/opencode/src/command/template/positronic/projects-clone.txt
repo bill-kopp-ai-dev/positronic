@@ -28,8 +28,7 @@ arguments from `$ARGUMENTS`:
 - optional `--overwrite-empty`: permit an existing empty destination directory
 
 When the operator runs `/projects-clone` **without** a URL, the
-command is interactive: ask one question at a time for the URL
-(same shape as `project-bootstrap` question 1) and then proceed.
+command is interactive: ask for the URL, validate it, and then proceed.
 
 Operate in two phases:
 
@@ -84,18 +83,20 @@ bottom of this prompt. The skill detects that the capsule came
 from a clone (not from `projects create`) and applies the
 following overrides:
 
-- Skip question 1 (name is already set by the clone).
-- Pre-fill question 2 (display name) and 3 (description) from
-  the cloned repo's README / package.json when the operator has
-  not answered them yet, but **always confirm before persisting**.
-- Pre-fill question 5 (stack) and 6 (verify) from
-  `experimental.positronic.project.clone.analyze`; the operator
-  confirms.
-- Run questions 4 (trust), 7 (lint/format), 8 (MCPs), 9 (local
-  skills), 10 (git state) as usual.
+- Do not ask for the name; the clone already set it.
+- Propose display name and description from README/package metadata
+  when useful, but **always confirm before persisting**.
+- Treat stack and verify commands from
+  `experimental.positronic.project.clone.analyze` as inferred
+  suggestions that require confirmation.
+- Ask for the repository's purpose and intended outcome, deliverables
+  and success evidence, material constraints, and trust when these are
+  not already known.
+- Ask about conventions, integrations, Local Skills, or Git only when
+  relevant; optional setup must not block bootstrap.
 
 Never write directly to `<projectRoot>/.positronic/*` (except the
-narrow `description` exception documented in the skill) and never
+narrow project-metadata exception documented in the skill) and never
 invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
 flow.
 

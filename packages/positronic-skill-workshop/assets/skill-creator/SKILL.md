@@ -39,6 +39,10 @@ supporting material only at the moment it is needed.
   when it applies.
 - State non-obvious constraints, decision criteria, safety boundaries, and
   verification that change the agent's behavior.
+- For scientific or engineering procedures, distinguish inputs from evidence,
+  preserve provenance and reproducibility requirements, and identify when
+  qualified safety, ethics, clinical, or regulatory review is required. Keep
+  project-specific methods and facts in the project's `PROJECT.md`.
 - Prefer adaptable guidance to a rigid recipe unless a fixed sequence is
   genuinely required for correctness or safety.
 - Do not copy long source material, invent unavailable tools or commands,

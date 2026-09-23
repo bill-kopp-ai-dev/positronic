@@ -247,14 +247,14 @@ const layer = Layer.effect(
       }
       commands[Positronic.PROJECT_CREATE] = {
         name: Positronic.PROJECT_CREATE,
-        description: "create a new project capsule (and bootstrap it interactively)",
+        description: "create a new project and configure its R&D brief interactively",
         source: "command",
         template: `${PROMPT_POSITRONIC_PROJECT_CREATE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
       }
       commands[Positronic.PROJECT_CLONE] = {
         name: Positronic.PROJECT_CLONE,
-        description: "clone a remote git repository into a Positronic project capsule (and bootstrap it interactively)",
+        description: "clone a repository and configure it as a Positronic R&D project",
         source: "command",
         template: `${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CLONE),
