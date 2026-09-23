@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberto — não resolvido** |
+| Status | **Corrigido no código — smoke manual no Foot pendente** |
 | Severidade | Alta (bloqueia o fluxo "edit" do Projects TUI) |
 | Componente | `packages/tui/src/editor.ts` (`openEditor`) |
 | Reproduzido em | Foot (Wayland), `$TERM=foot-extra` |
@@ -11,20 +11,27 @@
 
 ## TL;DR
 
-Quando o operador pressiona `e` em um arquivo do tree (ou `e` nos tabs
-`PROJECT.md` / `policy.json`) da Projects TUI, o editor externo
-(`$VISUAL` ou `$EDITOR`) **abre** e mostra o conteúdo do arquivo, mas o
-último frame renderizado pelo OpenTUI permanece visível por baixo. O
-operador vê o texto da poesia/JSON **e** a status line do Vim (`1,1 All`),
-resultando em uma tela ilegível onde o frame antigo do TUI fica "colado"
-no fundo.
+A causa raiz era uma regressão local em `openEditor`: o commit que tentou
+permitir cancelamento por `ESC` passou a iniciar o editor com
+`stdio: ["ignore", "inherit", "inherit"]`. Isso conecta o fd 0 do
+Vim/Neovim a `/dev/null`; o editor ainda escreve partes da interface em
+stdout, mas não recebe input nem respostas do terminal de forma válida.
 
-O bug **NÃO** está na forma como o OpenTUI suspende o renderer (que é o
-suspeito óbvio). O bug está em uma camada abaixo — provavelmente um hook
-assíncrono do OpenTUI que reativa o alt-screen entre o nosso `tput rmcup`
-e o spawn do Vim — ou em uma peculiaridade do Foot com o protocolo de
-alt-screen. Os testes empíricos abaixo descartam a maioria das teorias
-iniciais e deixam o problema em aberto.
+O OpenTUI 0.4.5 já faz a transição correta: `renderer.suspend()` emite
+`?1049l`, libera os modos de input e pausa seu listener; `resume()` emite
+`?1049h` e força o repaint. Não havia hook assíncrono reativando o
+alt-screen.
+
+A correção foi implementada no commit do fork `4efa30fa0`:
+
+- espera `renderer.idle()` antes da suspensão;
+- restaura `stdio: [input.stdin ?? "inherit", "inherit", "inherit"]`;
+- remove os bindings e hints de cancelamento por `ESC`, que não poderiam
+  funcionar enquanto o renderer estivesse suspenso;
+- adiciona teste de regressão que comprova o encaminhamento do stdin.
+
+Verificação automatizada: `320 pass`, `1 skip`, `0 fail` no pacote TUI e
+`bun typecheck` limpo. Resta somente repetir o smoke interativo no Foot.
 
 ## Sintoma
 
@@ -41,7 +48,11 @@ Conclusão visual: o Vim **está aberto**, está mostrando o arquivo, está
 em modo NORMAL, e o frame antigo do TUI está por baixo. Não há números
 de linha visíveis e o cursor do Vim não está aparente na captura.
 
-## O que já foi feito (e o que cada tentativa revelou)
+## Investigação histórica (antes da identificação da causa raiz)
+
+> As tentativas abaixo foram preservadas como registro do incidente, mas
+> foram superadas pelo diagnóstico acima. Em particular, comandos manuais
+> `smcup`/`rmcup` duplicavam transições já feitas pelo OpenTUI.
 
 Quatro iterações no arquivo `packages/tui/src/editor.ts` foram tentadas.
 Cada uma foi testada e falhou (a falha é sempre o mesmo sintoma: frame
@@ -184,7 +195,10 @@ anterior), o bug é confirmado como sendo do OpenTUI. Se o Vim também
 apresentar o problema, o bug é do Bun+Vim+Foot e precisamos de uma
 técnica diferente (provavelmente `execve` em vez de `spawn`).
 
-## Teorias restantes (não confirmadas)
+## Teorias descartadas
+
+> Esta lista registra as hipóteses anteriores; nenhuma delas é necessária
+> para explicar ou corrigir o defeito.
 
 Listadas em ordem de probabilidade subjetiva:
 
@@ -211,7 +225,7 @@ Listadas em ordem de probabilidade subjetiva:
    de forma estranha. Workaround: usar `setsid` para detachar o Vim
    completamente.
 
-## Possíveis soluções a explorar
+## Alternativas consideradas e não adotadas
 
 ### Solução A — Destruir e recriar o renderer (cara mas à prova de bala)
 
@@ -299,7 +313,10 @@ main-screen.
 **Contras**: muda a estética do TUI (sem isolamento de buffer, scrollback
 misturado com o output do operador). Pode causar flicker ao redimensionar.
 
-## Recomendação de editor (resultado da pesquisa)
+## Recomendação de editor (workarounds históricos)
+
+> Trocar de editor não é mais necessário para contornar este issue; o
+> contrato correto é entregar o TTY ao editor configurado pelo operador.
 
 A pesquisa em fontes abertas (ver `Referências`) sugere:
 
@@ -320,30 +337,17 @@ esperado.
 
 ## Estado atual do código
 
-O arquivo [editor.ts](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/editor.ts)
-contém uma tentativa de fix parcial (Tentativa 4 acima): chama
-`renderer.suspend()` + `tput rmcup` (com fallback `writeSync`) antes
-do spawn, e `tput smcup` antes do `renderer.resume()`. **Não resolve
-o problema no Foot**, mas pelo menos não regride em terminais que
-funcionam corretamente (xterm, alacritty, kitty com `$TERM` correto).
+O arquivo `packages/tui/src/editor.ts` aguarda o renderer ficar idle,
+suspende o OpenTUI e inicia o editor herdando stdin/stdout/stderr. Ao sair,
+o `finally` limpa o buffer, retoma o renderer e solicita repaint. A correção
+está registrada no commit `4efa30fa0` do fork tracking.
 
-Não foi feito commit das alterações — o código está no working tree,
-mas o bug continua aberto.
+## Validação restante
 
-## Próximos passos sugeridos
-
-Em ordem de prioridade:
-
-1. **Re-rodar o Test 3** (com a importação corrigida) e reportar o
-   resultado. Decide se o problema é OpenTUI ou Bun+Vim+Foot.
-2. **Tentar Solução A** (destruir+recriar renderer) como prova de
-   conceito. Se funcionar, é a solução definitiva.
-3. **Tentar Solução E** (`screenMode: "main-screen"` no
-   `createCliRenderer`) — simples de testar, se a estética for aceitável.
-4. **Definir `EDITOR=nano` como workaround** se nada funcionar — pelo
-   menos libera o fluxo de edição.
-5. **Investigar Solução D** (editor embutido) como investimento de
-   longo prazo.
+1. Executar o fluxo real no Foot com `$TERM=foot-extra` usando Vim e
+   Neovim.
+2. Confirmar edição e retorno por `:wq`/`:x` e descarte por `:cq`.
+3. Fechar o issue definitivamente se o TUI reaparecer com repaint completo.
 
 ## Referências
 
