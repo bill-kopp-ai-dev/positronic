@@ -1,146 +1,316 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { createMemo, createResource, createSignal, For, Match, Show, Switch } from "solid-js"
-import { Frame, useCloseRoute } from "../projects/frame"
-import { useSkillsBindings, type SkillsBindingActions } from "./bindings"
+import { TextAttributes } from "@opentui/core"
+import {
+  batch,
+  createMemo,
+  createSignal,
+  For,
+  Match,
+  onMount,
+  Switch,
+} from "solid-js"
+import { Frame, navigateToReturnRoute, useCloseRoute } from "../projects/frame"
+import {
+  useSkillsBindings,
+  type SkillsBindingActions,
+} from "./bindings"
 import { SkillBrowse } from "./browse"
-import { ConfirmGlobal, ConfirmReject } from "./confirm"
+import {
+  actionForInstalled,
+  confirmationForProposal,
+  phraseFor,
+  type ConfirmationIntent,
+} from "./actions"
+import { ConfirmReject, ConfirmTypedPhrase } from "./confirm"
 import { SkillDetail } from "./detail"
-import { EditSkill, spawnSkillEditor, type EditStatus } from "./edit"
+import { EditInstalledSkill, spawnSkillEditor, type EditStatus } from "./edit"
 import { SkillFilter } from "./filter"
-import { Loading, ErrorView } from "./loading"
+import { ErrorView, Loading } from "./loading"
 import { SkillTabs, type SkillTab } from "./tabs"
 import type {
-  ApproveRequest,
+  DetailTab,
   Mode,
+  Pane,
   ProposalInspectResponse,
-  ProposalListResponse,
   ProposalSummary,
-  RejectRequest,
   SkillDeleteRequest,
   SkillDeleteResponse,
   SkillEditRequest,
   SkillFile,
   SkillListResponse,
+  SkillScope,
   SkillSummary,
 } from "./types"
 
 type AsyncState<T> = { pending: boolean; error?: unknown; value?: T }
 
-async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
+export class RequestError extends Error {
+  readonly status: number
+  constructor(status: number, statusText: string, message: string) {
+    super(message)
+    this.name = "RequestError"
+    this.status = status
+    this.message = message || `${status} ${statusText}`
+  }
+}
+
+async function safeBody(response: Response): Promise<string> {
+  try {
+    return await response.text()
+  } catch {
+    return ""
+  }
+}
+
+async function request<T>(
+  api: TuiPluginApi,
+  path: string,
+  init?: RequestInit,
+): Promise<T> {
   const response = await api.request(path, init)
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
+  if (!response.ok) {
+    throw new RequestError(
+      response.status,
+      response.statusText,
+      await safeBody(response),
+    )
+  }
   return (await response.json()) as T
 }
 
-async function loadAll(api: TuiPluginApi): Promise<{
-  proposals: readonly ProposalSummary[]
-  globalSkills: readonly SkillSummary[]
-  localSkills: readonly SkillSummary[]
-}> {
-  const proposals = await request<ProposalListResponse>(api, "/experimental/positronic/workshop")
-  const globalSkills = await request<SkillListResponse>(
-    api,
-    "/experimental/positronic/skill/list?scope=global",
-  )
-  let localSkills: SkillListResponse = { skills: [] }
-  try {
-    localSkills = await request<SkillListResponse>(
-      api,
-      "/experimental/positronic/skill/list?scope=local",
-    )
-  } catch {
-    localSkills = { skills: [] }
-  }
-  return {
-    proposals: proposals.proposals,
-    globalSkills: globalSkills.skills,
-    localSkills: localSkills.skills,
-  }
-}
-
-function phraseFor(operation: "create" | "update" | "delete", name: string): string {
-  return `${operation} global skill ${name}`
-}
-
+/**
+ * Skills Navigator entry point. Three primary tabs (`staging`,
+ * `global`, `local`), each with its own selected index, and an
+ * orthogonal pane focus (`list` / `detail`). Refetches are
+ * per-collection so a failure in one tab does not blank the others.
+ */
 export function SkillsLayout(props: { api: TuiPluginApi }) {
   useCloseRoute(props.api)
 
-  const [data, setData] = createSignal<{
-    proposals: readonly ProposalSummary[]
-    globalSkills: readonly SkillSummary[]
-    localSkills: readonly SkillSummary[]
-  }>({ proposals: [], globalSkills: [], localSkills: [] })
-  type Data = ReturnType<typeof data>
-  const [state, setState] = createSignal<AsyncState<Data>>({ pending: true })
+  // Per-collection fetched data and their async state. Loading/error
+  // are kept independently so a single 5xx on `local` does not mask
+  // successful global listings.
+  const [proposals, setProposals] = createSignal<ProposalSummary[]>([])
+  const [proposalsState, setProposalsState] = createSignal<AsyncState<ProposalSummary[]>>({
+    pending: true,
+  })
+  const [globalSkills, setGlobalSkills] = createSignal<SkillSummary[]>([])
+  const [globalState, setGlobalState] = createSignal<AsyncState<SkillSummary[]>>({
+    pending: true,
+  })
+  const [localSkills, setLocalSkills] = createSignal<SkillSummary[]>([])
+  const [localState, setLocalState] = createSignal<AsyncState<SkillSummary[]>>({
+    pending: true,
+  })
 
-  async function refresh() {
-    setState({ pending: true })
-    try {
-      const next = await loadAll(props.api)
-      setData(next)
-      setState({ pending: false, value: next })
-    } catch (error) {
-      setState({ pending: false, error })
-    }
-  }
+  // Filter is shared across the three tabs so the operator can keep the
+  // query while switching tabs.
+  const [filterText, setFilterText] = createSignal("")
 
-  createResource(() => true, refresh)
-
-  const [mode, setMode] = createSignal<Mode>("tabs")
+  // The single selected item per primary tab. Indices are normalized
+  // whenever the underlying list shrinks or the filter changes.
   const [activeTab, setActiveTab] = createSignal<SkillTab>("staging")
   const [stagingIndex, setStagingIndex] = createSignal(0)
   const [globalIndex, setGlobalIndex] = createSignal(0)
   const [localIndex, setLocalIndex] = createSignal(0)
-  const [filterText, setFilterText] = createSignal("")
+  const [pane, setPane] = createSignal<Pane>("list")
+  const [detailTab, setDetailTab] = createSignal<DetailTab>("skill-md")
+
+  // Transient state.
+  const [mode, setMode] = createSignal<Mode>("browse")
   const [fileState, setFileState] = createSignal<AsyncState<SkillFile>>({ pending: false })
-  const [proposalState, setProposalState] = createSignal<AsyncState<ProposalInspectResponse>>({ pending: false })
+  const [proposalState, setProposalState] = createSignal<
+    AsyncState<ProposalInspectResponse>
+  >({ pending: false })
   const [editStatus, setEditStatus] = createSignal<EditStatus>({ _tag: "idle" })
-  const [editScope, setEditScope] = createSignal<"global" | "local" | undefined>(undefined)
+  const [editScope, setEditScope] = createSignal<SkillScope | undefined>(undefined)
   const [editName, setEditName] = createSignal<string | undefined>(undefined)
-  const [confirmOp, setConfirmOp] = createSignal<"create" | "update" | "delete" | undefined>(undefined)
-  const [confirmProposal, setConfirmProposal] = createSignal<ProposalSummary | undefined>(undefined)
+  const [pendingIntent, setPendingIntent] = createSignal<ConfirmationIntent | undefined>(
+    undefined,
+  )
+  const [pendingPhrase, setPendingPhrase] = createSignal("")
   const [confirmInput, setConfirmInput] = createSignal("")
-  const [confirmStatus, setConfirmStatus] = createSignal<"idle" | "loading" | "error">("idle")
+  const [confirmStatus, setConfirmStatus] = createSignal<"idle" | "loading" | "error">(
+    "idle",
+  )
   const [confirmError, setConfirmError] = createSignal<string | undefined>(undefined)
-  const [rejectStatus, setRejectStatus] = createSignal<"idle" | "loading" | "error">("idle")
+  const [rejectStatus, setRejectStatus] = createSignal<"idle" | "loading" | "error">(
+    "idle",
+  )
   const [rejectError, setRejectError] = createSignal<string | undefined>(undefined)
   const [rejectReason, setRejectReason] = createSignal("")
+  const [conflictDraft, setConflictDraft] = createSignal<string | undefined>(undefined)
+  const [helpOverlay, setHelpOverlay] = createSignal(false)
+
+  // ─────────────────────────────────────────────────────── Refreshes
+  async function refreshProposals() {
+    setProposalsState((s) => ({ ...s, pending: true }))
+    try {
+      const r = await request<{ proposals: ProposalSummary[] }>(
+        props.api,
+        "/experimental/positronic/workshop",
+      )
+      const next = r.proposals
+      setProposals(next)
+      setProposalsState({ pending: false, value: next })
+      normalizeIndex(setStagingIndex, next.length, filterForTab("staging"))
+    } catch (error) {
+      setProposalsState({ pending: false, error })
+    }
+  }
+
+  async function refreshGlobal() {
+    setGlobalState((s) => ({ ...s, pending: true }))
+    try {
+      const r = await request<SkillListResponse>(
+        props.api,
+        "/experimental/positronic/skill/list?scope=global",
+      )
+      const next = r.skills
+      setGlobalSkills(next)
+      setGlobalState({ pending: false, value: next })
+      normalizeIndex(setGlobalIndex, next.length, filterForTab("global"))
+    } catch (error) {
+      setGlobalState({ pending: false, error })
+    }
+  }
+
+  async function refreshLocal() {
+    setLocalState((s) => ({ ...s, pending: true }))
+    try {
+      const r = await request<SkillListResponse>(
+        props.api,
+        "/experimental/positronic/skill/list?scope=local",
+      )
+      const next = r.skills
+      setLocalSkills(next)
+      setLocalState({ pending: false, value: next })
+      normalizeIndex(setLocalIndex, next.length, filterForTab("local"))
+    } catch (error) {
+      // Surface the failure rather than masking it as a list of zero.
+      setLocalState({ pending: false, error })
+    }
+  }
+
+  async function refreshAll() {
+    await Promise.all([refreshProposals(), refreshGlobal(), refreshLocal()])
+  }
+
+  // ────────────────────────────────────────────────── Display helpers
+  function filterForTab(tab: SkillTab) {
+    const q = filterText()
+    return (item: ProposalSummary | SkillSummary) => {
+      if (!q) return true
+      const needles = q.toLowerCase().split(/\s+/).filter(Boolean)
+      const haystack = (() => {
+        if ("agentID" in item) {
+          return [
+            item.name,
+            item.agentID,
+            item.scopeLabel,
+            item.status,
+          ]
+            .filter((v): v is string => typeof v === "string")
+            .join("\n")
+            .toLowerCase()
+        }
+        return [
+          (item as SkillSummary).name,
+          (item as SkillSummary).path,
+          (item as SkillSummary).description,
+        ]
+          .filter((v): v is string => typeof v === "string")
+          .join("\n")
+          .toLowerCase()
+      })()
+      return needles.every((needle) => haystack.includes(needle))
+    }
+  }
+
+  function normalizeIndex<T>(
+    setIndex: (value: number | ((prev: number) => number)) => void,
+    length: number,
+    predicate: (item: T) => boolean,
+  ) {
+    if (length === 0) {
+      setIndex(0)
+      return
+    }
+  }
 
   const visibleProposals = createMemo<ProposalSummary[]>(() => {
-    if (!filterText()) return [...data().proposals]
-    const needles = filterText().toLowerCase().split(/\s+/).filter(Boolean)
-    return data().proposals.filter((p) =>
-      needles.every((needle) =>
-        [p.name, p.agentID, p.scopeLabel, p.status].filter((v): v is string => typeof v === "string").join("\n").toLowerCase().includes(needle),
-      ),
-    )
+    const items = proposals()
+    const pred = filterForTab("staging")
+    const filtered = items.filter((p) => pred(p))
+    return filtered
   })
   const visibleGlobal = createMemo<SkillSummary[]>(() => {
-    if (!filterText()) return [...data().globalSkills]
-    const needles = filterText().toLowerCase().split(/\s+/).filter(Boolean)
-    return data().globalSkills.filter((s) =>
-      needles.every((needle) =>
-        [s.name, s.path, s.description].filter((v): v is string => typeof v === "string").join("\n").toLowerCase().includes(needle),
-      ),
-    )
+    const items = globalSkills()
+    const pred = filterForTab("global")
+    const filtered = items.filter((s) => pred(s))
+    return filtered
   })
   const visibleLocal = createMemo<SkillSummary[]>(() => {
-    if (!filterText()) return [...data().localSkills]
-    const needles = filterText().toLowerCase().split(/\s+/).filter(Boolean)
-    return data().localSkills.filter((s) =>
-      needles.every((needle) =>
-        [s.name, s.path, s.description].filter((v): v is string => typeof v === "string").join("\n").toLowerCase().includes(needle),
-      ),
-    )
+    const items = localSkills()
+    const pred = filterForTab("local")
+    const filtered = items.filter((s) => pred(s))
+    return filtered
   })
 
-  async function loadSkill(scope: "global" | "local", name: string) {
+  function clampStagingIndex(value: number) {
+    const max = Math.max(0, visibleProposals().length - 1)
+    return Math.min(Math.max(value, 0), max)
+  }
+  function clampGlobalIndex(value: number) {
+    const max = Math.max(0, visibleGlobal().length - 1)
+    return Math.min(Math.max(value, 0), max)
+  }
+  function clampLocalIndex(value: number) {
+    const max = Math.max(0, visibleLocal().length - 1)
+    return Math.min(Math.max(value, 0), max)
+  }
+
+  // Re-normalize indexes whenever their underlying collection shrinks.
+  createMemo(() => {
+    void visibleProposals().length
+    setStagingIndex((i) => clampStagingIndex(i))
+  })
+  createMemo(() => {
+    void visibleGlobal().length
+    setGlobalIndex((i) => clampGlobalIndex(i))
+  })
+  createMemo(() => {
+    void visibleLocal().length
+    setLocalIndex((i) => clampLocalIndex(i))
+  })
+
+  function selectedProposal(): ProposalSummary | undefined {
+    return visibleProposals()[stagingIndex()]
+  }
+  function selectedGlobal(): SkillSummary | undefined {
+    return visibleGlobal()[globalIndex()]
+  }
+  function selectedLocal(): SkillSummary | undefined {
+    return visibleLocal()[localIndex()]
+  }
+
+  function selectedScope(): "global" | "local" | "staging" | undefined {
+    const tab = activeTab()
+    if (tab === "staging") return "staging"
+    if (tab === "global") return selectedGlobal() ? "global" : undefined
+    if (tab === "local") return selectedLocal() ? "local" : undefined
+    return undefined
+  }
+
+  // ─────────────────────────────────────────────────── HTTP actions
+  async function loadSkill(scope: SkillScope, name: string) {
     setFileState({ pending: true })
     try {
       const url = `/experimental/positronic/skill/show?name=${encodeURIComponent(name)}&scope=${scope}`
       const skill = await request<SkillFile>(props.api, url)
       setFileState({ pending: false, value: skill })
+      setDetailTab("skill-md")
     } catch (error) {
       setFileState({ pending: false, error })
     }
@@ -159,20 +329,24 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  async function approveProposal(agentID: string, proposalID: string, acknowledgeGlobal: boolean): Promise<string | undefined> {
-    setState({ pending: true })
-    const payload: ApproveRequest = { acknowledgeGlobal }
+  async function approveProposal(
+    agentID: string,
+    proposalID: string,
+    acknowledgeGlobal: boolean,
+  ): Promise<string | undefined> {
     try {
-      await request<ProposalListResponse>(
+      await request<{ proposals: ProposalSummary[] }>(
         props.api,
         `/experimental/positronic/workshop/${encodeURIComponent(agentID)}/${encodeURIComponent(proposalID)}/approve`,
-        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) },
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ acknowledgeGlobal } satisfies { acknowledgeGlobal?: boolean }),
+        },
       )
-      await refresh()
-      setMode("tabs")
+      await refreshProposals()
       return undefined
     } catch (error) {
-      setState({ pending: false, error })
       return errorMessage(error)
     }
   }
@@ -180,94 +354,129 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   async function rejectProposal(agentID: string, proposalID: string, reason: string) {
     setRejectStatus("loading")
     setRejectError(undefined)
-    const payload: RejectRequest = { reason }
     try {
-      await request<ProposalListResponse>(
+      await request<{ proposals: ProposalSummary[] }>(
         props.api,
         `/experimental/positronic/workshop/${encodeURIComponent(agentID)}/${encodeURIComponent(proposalID)}/reject`,
-        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(payload) },
+        {
+          method: "POST",
+          headers: { "content-type": "application/json" },
+          body: JSON.stringify({ reason }),
+        },
       )
-      await refresh()
-      setRejectStatus("idle")
-      setMode("tabs")
-      setRejectReason("")
+      await refreshProposals()
+      batch(() => {
+        setRejectStatus("idle")
+        setRejectReason("")
+        setMode("browse")
+      })
     } catch (error) {
-      setRejectStatus("error")
-      setRejectError(errorMessage(error))
+      batch(() => {
+        setRejectStatus("error")
+        setRejectError(errorMessage(error))
+      })
     }
   }
 
   async function deleteSkill(
-    scope: "global" | "local",
+    scope: SkillScope,
     name: string,
     acknowledgeGlobal?: boolean,
   ): Promise<string | undefined> {
-    setState({ pending: true })
-    const payload: SkillDeleteRequest = { name, scope, ...(acknowledgeGlobal ? { acknowledgeGlobal: true } : {}) }
     try {
+      const payload: SkillDeleteRequest = {
+        name,
+        scope,
+        ...(acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
+      }
       await request<SkillDeleteResponse>(props.api, "/experimental/positronic/skill/delete", {
         method: "POST",
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       })
-      await refresh()
-      setMode("tabs")
+      await refreshAll()
       return undefined
     } catch (error) {
-      setState({ pending: false, error })
       return errorMessage(error)
     }
   }
 
-  function selectedProposal(): ProposalSummary | undefined {
-    return visibleProposals()[stagingIndex()]
-  }
-  function selectedGlobal(): SkillSummary | undefined {
-    return visibleGlobal()[globalIndex()]
-  }
-  function selectedLocal(): SkillSummary | undefined {
-    return visibleLocal()[localIndex()]
+  async function refetchSkillAfterConflict(
+    scope: SkillScope,
+    name: string,
+  ): Promise<SkillFile | undefined> {
+    try {
+      return await request<SkillFile>(
+        props.api,
+        `/experimental/positronic/skill/show?name=${encodeURIComponent(name)}&scope=${scope}`,
+      )
+    } catch (error) {
+      setEditStatus({ _tag: "error", message: errorMessage(error) })
+      return undefined
+    }
   }
 
-  async function runEdit(scope: "global" | "local", name: string) {
+  // ───────────────────────────────────────────── Edit / conflict flow
+  async function runEdit(scope: SkillScope, name: string) {
     setMode("edit")
     setEditScope(scope)
     setEditName(name)
     setEditStatus({ _tag: "loading" })
-    // Fetch the full SKILL.md (with content + mtime) before spawning the editor.
     const file = await request<SkillFile>(
       props.api,
       `/experimental/positronic/skill/show?name=${encodeURIComponent(name)}&scope=${scope}`,
-    ).catch((error) => {
+    ).catch((error: unknown) => {
       setEditStatus({ _tag: "error", message: errorMessage(error) })
       return null
     })
     if (!file) return
     setFileState({ pending: false, value: file })
+    await launchEditor(file, scope, "initial")
+  }
 
+  async function launchEditor(initial: SkillFile, scope: SkillScope, _strategy: string) {
+    const tmpfile: string | undefined = undefined
     const result = await spawnSkillEditor({
       api: props.api,
-      value: file.content,
+      value: initial.content,
       extension: "md",
+      filename: "SKILL.md",
     })
-    if (result._tag !== "ok") {
-      if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
-      else if (result._tag === "exit") setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
-      else if (result._tag === "spawn-error")
-        setEditStatus({ _tag: "spawn-error", message: result.cause.message })
+    if (result._tag === "ok") {
+      setEditStatus({ _tag: "loading", tmpfile: result.tmpfile ?? tmpfile })
+      await persistEdit(result.value, scope, initial, "initial")
       return
     }
-    if (result.value === file.content) {
-      setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
-      await refresh()
+    if (result._tag === "no-editor") {
+      setEditStatus({ _tag: "no-editor", message: result.message })
       return
     }
+    if (result._tag === "exit") {
+      setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      return
+    }
+    setEditStatus({ _tag: "spawn-error", message: result.cause.message })
+  }
 
-    // Persist: Local writes in place; Global stages an update proposal.
+  async function persistEdit(
+    next: string,
+    scope: SkillScope,
+    file: SkillFile,
+    strategy: "initial" | "reload" | "keep-draft",
+  ) {
+    if (next === file.content) {
+      setEditStatus({
+        _tag: "ok",
+        operation: scope === "local" ? "edit-local" : "stage-update-global",
+        nextMtime: file.mtime,
+      })
+      await refreshAll()
+      return
+    }
     const payload: SkillEditRequest = {
-      name,
+      name: file.name,
       scope,
-      content: result.value,
+      content: next,
       expectedMtime: scope === "local" ? file.mtime : 0,
       acknowledgeGlobal: scope === "global",
     }
@@ -277,142 +486,295 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         headers: { "content-type": "application/json" },
         body: JSON.stringify(payload),
       })
-      setEditStatus({ _tag: "ok", operation: scope === "local" ? "edit-local" : "stage-update-global" })
-      await refresh()
+      setEditStatus({
+        _tag: "ok",
+        operation: scope === "local" ? "edit-local" : "stage-update-global",
+        nextMtime: file.mtime,
+      })
+      await refreshAll()
     } catch (error) {
-      const message = errorMessage(error)
-      if (message.includes("conflict") || message.includes("expectedMtime")) {
-        setEditStatus({ _tag: "conflict", current: file, draft: result.value })
+      if (error instanceof RequestError && error.status === 409) {
+        // Refresh the SKILL.md from the server before constructing the
+        // ConflictView so the operator sees the actual current content,
+        // not the snapshot they originally opened.
+        const fresh = await refetchSkillAfterConflict(scope, file.name)
+        if (!fresh) return
+        setConflictDraft(next)
+        setEditStatus({
+          _tag: "conflict",
+          current: fresh,
+          draft: next,
+          strategy,
+        })
         return
       }
-      if (message.includes("forbidden-global-action")) {
-        setEditStatus({ _tag: "validation-error", message: "Refusing global mutation: phrase mismatch" })
+      if (error instanceof RequestError && error.status === 403) {
+        setEditStatus({
+          _tag: "validation-error",
+          message: "Refusing global mutation: server rejected acknowledgement.",
+        })
         return
       }
-      setEditStatus({ _tag: "error", message })
+      setEditStatus({ _tag: "error", message: errorMessage(error) })
     }
   }
 
+  async function retryEditFromConflict(strategy: "reload" | "keep-draft") {
+    if (editStatus()._tag !== "conflict") return
+    const draft = conflictDraft()
+    const scope = editScope()
+    const name = editName()
+    if (!draft || !scope || !name) return
+    // Re-fetch the latest SKILL.md regardless of the strategy so the
+    // operator can compare with truly current content.
+    const fresh = await refetchSkillAfterConflict(scope, name)
+    if (!fresh) return
+    setFileState({ pending: false, value: fresh })
+    setMode("edit")
+    setEditStatus({ _tag: "loading" })
+    const seed = strategy === "reload" ? fresh.content : draft
+    const result = await spawnSkillEditor({
+      api: props.api,
+      value: seed,
+      extension: "md",
+      filename: "SKILL.md",
+    })
+    if (result._tag !== "ok") {
+      if (result._tag === "no-editor") {
+        setEditStatus({ _tag: "no-editor", message: result.message })
+      } else if (result._tag === "exit") {
+        setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      } else {
+        setEditStatus({ _tag: "spawn-error", message: result.cause.message })
+      }
+      return
+    }
+    await persistEdit(result.value, scope, fresh, strategy)
+  }
+
+  // ─────────────────────────────────────────────── Confirmation gate
+  function startConfirmation(intent: ConfirmationIntent) {
+    setPendingIntent(intent)
+    setPendingPhrase(phraseFor(intent))
+    setConfirmInput("")
+    setConfirmStatus("idle")
+    setConfirmError(undefined)
+    setMode("confirm-typed-phrase")
+  }
+
+  async function commitConfirmed() {
+    const intent = pendingIntent()
+    const phrase = pendingPhrase()
+    if (!intent) return
+    if (confirmInput() !== phrase) {
+      setConfirmStatus("error")
+      setConfirmError(`Phrase must match exactly: ${phrase}`)
+      return
+    }
+    setConfirmStatus("loading")
+    setConfirmError(undefined)
+    try {
+      if (intent.kind === "delete-local") {
+        const failure = await deleteSkill("local", intent.name)
+        if (failure) {
+          setConfirmStatus("error")
+          setConfirmError(failure)
+          return
+        }
+      } else if (intent.source === "proposal") {
+        const proposal = proposals().find(
+          (p) => p.name === intent.name && p.status === "staged",
+        )
+        // The proposal identity was captured at the moment the operator
+        // pressed enter; re-derive it from the current visible
+        // selection if the in-memory proposal is gone.
+        const fallback = selectedProposal()
+        const target = proposal ?? fallback
+        if (!target || target.scope !== "global") {
+          setConfirmStatus("error")
+          setConfirmError("Proposal is no longer staged.")
+          return
+        }
+        const failure = await approveProposal(target.agentID, target.id, true)
+        if (failure) {
+          setConfirmStatus("error")
+          setConfirmError(failure)
+          return
+        }
+      } else if (intent.operation === "delete") {
+        const failure = await deleteSkill("global", intent.name, true)
+        if (failure) {
+          setConfirmStatus("error")
+          setConfirmError(failure)
+          return
+        }
+      } else {
+        // update: open $EDITOR seeded with current content and stage an
+        // update proposal via the shared edit flow.
+        await runEdit("global", intent.name)
+        setMode("browse")
+        setConfirmInput("")
+        setPendingIntent(undefined)
+        setConfirmStatus("idle")
+        return
+      }
+      batch(() => {
+        setMode("browse")
+        setConfirmInput("")
+        setPendingIntent(undefined)
+        setConfirmStatus("idle")
+      })
+    } catch (error) {
+      setConfirmStatus("error")
+      setConfirmError(errorMessage(error))
+    }
+  }
+
+  function cancelConfirmation() {
+    batch(() => {
+      setMode("browse")
+      setConfirmInput("")
+      setConfirmStatus("idle")
+      setConfirmError(undefined)
+      setPendingIntent(undefined)
+      setPendingPhrase("")
+    })
+  }
+
+  // ───────────────────────────────────────────────── Actions (binding API)
   const actions: SkillsBindingActions = {
     movePrevious() {
-      if (mode() === "tab-staging") {
-        setStagingIndex((index) => Math.max(0, index - 1))
-      } else if (mode() === "tab-global") {
-        setGlobalIndex((index) => Math.max(0, index - 1))
-      } else if (mode() === "tab-local") {
-        setLocalIndex((index) => Math.max(0, index - 1))
-      }
+      const tab = activeTab()
+      if (tab === "staging") setStagingIndex((i) => clampStagingIndex(i - 1))
+      else if (tab === "global") setGlobalIndex((i) => clampGlobalIndex(i - 1))
+      else setLocalIndex((i) => clampLocalIndex(i - 1))
     },
     moveNext() {
-      if (mode() === "tab-staging") {
-        setStagingIndex((index) => Math.min(visibleProposals().length - 1, index + 1))
-      } else if (mode() === "tab-global") {
-        setGlobalIndex((index) => Math.min(visibleGlobal().length - 1, index + 1))
-      } else if (mode() === "tab-local") {
-        setLocalIndex((index) => Math.min(visibleLocal().length - 1, index + 1))
-      }
+      const tab = activeTab()
+      if (tab === "staging") setStagingIndex((i) => clampStagingIndex(i + 1))
+      else if (tab === "global") setGlobalIndex((i) => clampGlobalIndex(i + 1))
+      else setLocalIndex((i) => clampLocalIndex(i + 1))
     },
     open() {
       const tab = activeTab()
+      if (tab === "staging") {
+        const proposal = selectedProposal()
+        if (proposal) loadProposal(proposal.agentID, proposal.id)
+        return
+      }
       if (tab === "global") {
         const skill = selectedGlobal()
         if (skill) {
-          setMode("tabs")
+          setPane("detail")
           loadSkill("global", skill.name)
         }
-      } else if (tab === "local") {
-        const skill = selectedLocal()
-        if (skill) {
-          setMode("tabs")
-          loadSkill("local", skill.name)
-        }
-      } else if (tab === "staging") {
-        const proposal = selectedProposal()
-        if (proposal) loadProposal(proposal.agentID, proposal.id)
+        return
+      }
+      const skill = selectedLocal()
+      if (skill) {
+        setPane("detail")
+        loadSkill("local", skill.name)
       }
     },
     filter() {
       setMode("filter")
     },
     refresh() {
-      refresh()
+      void refreshAll()
     },
     help() {
-      // Hint surfaced by the footer in `tabs`.
+      setHelpOverlay(true)
+      setMode("help")
     },
     exitFilter() {
       setFilterText("")
-      setMode("tabs")
+      setMode("browse")
+    },
+    exitHelp() {
+      setHelpOverlay(false)
+      setMode("browse")
     },
     exitEdit() {
-      setMode("tabs")
+      setMode("browse")
       setEditStatus({ _tag: "idle" })
     },
     closeRoute() {
-      props.api.route.navigate("home")
+      navigateToReturnRoute(props.api)
+    },
+    focusList() {
+      setPane("list")
+    },
+    focusDetail() {
+      // Detail sub-tabs only matter when an installed skill is loaded.
+      if (activeTab() === "staging") {
+        // Staging detail also uses `detail` pane for showing the proposal
+        // body. No sub-tabs.
+        setPane("detail")
+        return
+      }
+      const skill =
+        activeTab() === "global" ? selectedGlobal() : selectedLocal()
+      if (!skill) return
+      setPane("detail")
+      const loaded = fileState().value
+      if (!loaded || loaded.name !== skill.name) {
+        loadSkill(skill.scope, skill.name)
+      }
     },
     tabStaging() {
       setActiveTab("staging")
-      setMode("tab-staging")
     },
     tabGlobal() {
       setActiveTab("global")
-      setMode("tab-global")
     },
     tabLocal() {
       setActiveTab("local")
-      setMode("tab-local")
     },
     edit() {
       const tab = activeTab()
-      if (tab === "local") {
-        const skill = selectedLocal()
-        if (skill) void runEdit("local", skill.name)
-      } else if (tab === "global") {
-        const skill = selectedGlobal()
-        if (skill) {
-          setConfirmOp("update")
-          setConfirmProposal(undefined)
-          setConfirmInput("")
-          setConfirmStatus("idle")
-          setConfirmError(undefined)
-          setMode("confirm-global")
-        }
-      } else if (tab === "staging") {
-        const proposal = selectedProposal()
-        if (proposal) loadProposal(proposal.agentID, proposal.id)
+      if (tab === "staging") return
+      const scope: SkillScope = tab
+      const skill = tab === "global" ? selectedGlobal() : selectedLocal()
+      if (!skill) return
+      const result = actionForInstalled(scope, "edit", skill.name)
+      if (result.kind === "direct") {
+        void runEdit(scope, skill.name)
+        return
       }
+      startConfirmation(result.intent)
     },
     delete() {
       const tab = activeTab()
-      if (tab === "local") {
-        const skill = selectedLocal()
-        if (skill) deleteSkill("local", skill.name)
-      } else if (tab === "global") {
-        const skill = selectedGlobal()
-        if (skill) {
-          setConfirmOp("delete")
-          setConfirmProposal(undefined)
-          setConfirmInput("")
-          setConfirmStatus("idle")
-          setConfirmError(undefined)
-          setMode("confirm-global")
+      if (tab === "staging") {
+        const proposal = selectedProposal()
+        if (!proposal) return
+        const result = confirmationForProposal(proposal)
+        if (result.kind === "direct") {
+          void approveProposal(proposal.agentID, proposal.id, false)
+        } else {
+          startConfirmation(result.intent)
         }
+        return
       }
+      const scope: SkillScope = tab
+      const skill = tab === "global" ? selectedGlobal() : selectedLocal()
+      if (!skill) return
+      const result = actionForInstalled(scope, "delete", skill.name)
+      if (result.kind === "direct") {
+        void deleteSkill(scope, skill.name)
+        return
+      }
+      startConfirmation(result.intent)
     },
     approve() {
       const proposal = selectedProposal()
       if (!proposal) return
-      if (proposal.scope !== "global") {
+      const result = confirmationForProposal(proposal)
+      if (result.kind === "direct") {
         void approveProposal(proposal.agentID, proposal.id, false)
         return
       }
-      setConfirmOp(proposal.operation)
-      setConfirmProposal(proposal)
-      setConfirmInput("")
-      setConfirmStatus("idle")
-      setConfirmError(undefined)
-      setMode("confirm-global")
+      startConfirmation(result.intent)
     },
     reject() {
       const proposal = selectedProposal()
@@ -421,171 +783,214 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       setRejectStatus("idle")
       setRejectReason("")
     },
-    confirmGlobal() {
-      const op = confirmOp()
-      const proposal = confirmProposal()
-      const skill = selectedGlobal()
-      const name = proposal?.name ?? skill?.name
-      if (!op || !name) return
-      const expected = phraseFor(op, name)
-      if (confirmInput() !== expected) {
-        setConfirmStatus("error")
-        setConfirmError(`Phrase must match exactly: ${expected}`)
-        return
-      }
-      setConfirmStatus("loading")
-      setConfirmError(undefined)
-      void (async () => {
-        try {
-          if (proposal) {
-            const failure = await approveProposal(proposal.agentID, proposal.id, true)
-            if (failure) {
-              setConfirmStatus("error")
-              setConfirmError(failure)
-              return
-            }
-          } else if (op === "delete") {
-            const failure = await deleteSkill("global", name, true)
-            if (failure) {
-              setConfirmStatus("error")
-              setConfirmError(failure)
-              return
-            }
-          } else {
-            // `update`: open $EDITOR seeded with the current SKILL.md
-            // and stage an update proposal via the shared edit flow.
-            // The edit flow owns its own mode transition into "edit",
-            // so we intentionally do not flip mode here.
-            void runEdit("global", name)
-          }
-          setConfirmStatus("idle")
-          setConfirmInput("")
-          setConfirmOp(undefined)
-          setConfirmProposal(undefined)
-          // Note: for the `update` branch we leave the mode alone —
-          // `runEdit` has already switched it to "edit" so the user
-          // sees the editor seed and the eventual "saved." / "staged."
-          // message via the <EditSkill> right pane.
-        } catch (error) {
-          setConfirmStatus("error")
-          setConfirmError(errorMessage(error))
-        }
-      })()
-    },
-    cancelGlobal() {
-      setMode("tabs")
-      setConfirmInput("")
-      setConfirmStatus("idle")
-      setConfirmError(undefined)
-      setConfirmOp(undefined)
-      setConfirmProposal(undefined)
-    },
+    confirmTypedPhrase: commitConfirmed,
+    cancelTypedPhrase: cancelConfirmation,
     confirmReject() {
       const proposal = selectedProposal()
       if (!proposal) return
       const reason = rejectReason().trim()
       if (!reason) return
-      rejectProposal(proposal.agentID, proposal.id, reason)
+      void rejectProposal(proposal.agentID, proposal.id, reason)
     },
     cancelReject() {
-      setMode("tabs")
-      setRejectReason("")
-      setRejectStatus("idle")
-      setRejectError(undefined)
+      batch(() => {
+        setMode("browse")
+        setRejectReason("")
+        setRejectStatus("idle")
+        setRejectError(undefined)
+      })
     },
-    phraseInput() {
-      actions.confirmGlobal()
+    detailSkillMd() {
+      setDetailTab("skill-md")
+    },
+    detailFrontmatter() {
+      setDetailTab("frontmatter")
+    },
+    detailMeta() {
+      setDetailTab("meta")
+    },
+    conflictReload() {
+      void retryEditFromConflict("reload")
+    },
+    conflictKeepDraft() {
+      void retryEditFromConflict("keep-draft")
     },
   }
 
-  useSkillsBindings(mode, actions)
+  useSkillsBindings(
+    mode,
+    () => ({
+      activeTab: activeTab(),
+      pane: pane(),
+      selectedScope: selectedScope(),
+    }),
+    actions,
+  )
 
-  const leftPane = (): unknown => {
-    if (state().error && !data().proposals.length && !data().globalSkills.length && !data().localSkills.length) {
-      return <ErrorView api={props.api} error={state().error} label="skills" retry={refresh} />
+  // ──────────────────────────────────────────────────────── View
+  onMount(() => {
+    void refreshAll()
+  })
+
+  const title = (): string => {
+    const tab = activeTab()
+    if (tab === "staging") return "Staging"
+    if (tab === "global") {
+      const skill = selectedGlobal()
+      return skill ? `Global · ${skill.name}` : "Global Skills"
     }
-    if (state().pending && !data().proposals.length) {
-      return <Loading api={props.api} label="skills" />
+    const skill = selectedLocal()
+    return skill ? `Local · ${skill.name}` : "Local Skills"
+  }
+
+  const status = (): string => {
+    if (mode() === "confirm-typed-phrase") return "confirmation required"
+    if (mode() === "confirm-reject") return "rejecting proposal"
+    if (mode() === "filter") return `filter: ${filterText() || "(empty)"}`
+    if (mode() === "help") return "help"
+    if (mode() === "edit") return "$EDITOR owns terminal"
+    const tab = activeTab()
+    const focus = pane() === "detail" ? "detail" : "list"
+    if (tab === "staging") return `${proposals().length} proposals · ${focus}`
+    if (tab === "global") return `${globalSkills().length} global · ${focus}`
+    return `${localSkills().length} local · ${focus}`
+  }
+
+  const keymap = (): string => {
+    const m = mode()
+    if (m === "confirm-typed-phrase") return "return confirm · esc cancel"
+    if (m === "confirm-reject") return "return reject · esc cancel"
+    if (m === "edit") return "esc back"
+    if (m === "filter") return "esc clear · type to filter"
+    if (m === "help") return "esc/? close help"
+    const paneLabel = pane() === "detail" ? "detail" : "list"
+    if (pane() === "list") {
+      if (activeTab() === "staging") {
+        return `1/2/3 tab · ↑↓ select · return approve · x reject · / filter · ? help · esc close · pane:${paneLabel}`
+      }
+      return `1/2/3 tab · ↑↓ select · return open · e edit · d delete · / filter · ? help · esc close · pane:${paneLabel}`
     }
-    if (mode() === "filter") {
-      const items = activeTab() === "staging" ? (visibleProposals() as unknown as ProposalSummary[]) : activeTab() === "global" ? (visibleGlobal() as unknown as SkillSummary[]) : (visibleLocal() as unknown as SkillSummary[])
+    return `tab focus · esc close · pane:${paneLabel}`
+  }
+
+  function renderListPane() {
+    const tab = activeTab()
+    if (tab === "staging") {
+      const state = proposalsState()
       return (
-        <SkillFilter
-          api={props.api}
-          items={items as SkillSummary[] | ProposalSummary[]}
-          filterText={filterText()}
-          selectedIndex={
-            activeTab() === "staging" ? stagingIndex() : activeTab() === "global" ? globalIndex() : localIndex()
-          }
-          onFilterChange={setFilterText}
-        />
+        <Switch>
+          <Match when={state.error && proposals().length === 0}>
+            <ErrorView
+              api={props.api}
+              error={state.error}
+              label="proposals"
+              retry={() => void refreshProposals()}
+            />
+          </Match>
+          <Match when={mode() === "filter"}>
+            <SkillFilter
+              api={props.api}
+              items={visibleProposals()}
+              filterText={filterText()}
+              selectedIndex={stagingIndex()}
+              onFilterChange={setFilterText}
+            />
+          </Match>
+          <Match when={true}>
+            <SkillBrowse
+              api={props.api}
+              items={visibleProposals()}
+              selectedIndex={stagingIndex()}
+              groupByScope
+              pending={state.pending}
+              error={state.error}
+              onRetry={() => void refreshProposals()}
+              emptyMessage="No staged proposals."
+            />
+          </Match>
+        </Switch>
       )
     }
-    if (mode() === "tab-staging") {
+    if (tab === "global") {
+      const state = globalState()
       return (
-        <SkillBrowse
-          api={props.api}
-          items={visibleProposals() as unknown as ProposalSummary[]}
-          selectedIndex={stagingIndex()}
-          pending={state().pending}
-          error={state().error}
-          onRetry={refresh}
-          emptyMessage="No staged proposals."
-        />
+        <Switch>
+          <Match when={state.error && globalSkills().length === 0}>
+            <ErrorView
+              api={props.api}
+              error={state.error}
+              label="global skills"
+              retry={() => void refreshGlobal()}
+            />
+          </Match>
+          <Match when={mode() === "filter"}>
+            <SkillFilter
+              api={props.api}
+              items={visibleGlobal()}
+              filterText={filterText()}
+              selectedIndex={globalIndex()}
+              onFilterChange={setFilterText}
+            />
+          </Match>
+          <Match when={true}>
+            <SkillBrowse
+              api={props.api}
+              items={visibleGlobal()}
+              selectedIndex={globalIndex()}
+              pending={state.pending}
+              error={state.error}
+              onRetry={() => void refreshGlobal()}
+              emptyMessage="No Global Skills installed."
+            />
+          </Match>
+        </Switch>
       )
     }
-    if (mode() === "tab-global") {
-      return (
-        <SkillBrowse
-          api={props.api}
-          items={visibleGlobal() as unknown as SkillSummary[]}
-          selectedIndex={globalIndex()}
-          pending={state().pending}
-          error={state().error}
-          onRetry={refresh}
-          emptyMessage="No Global Skills installed."
-        />
-      )
-    }
-    if (mode() === "tab-local") {
-      return (
-        <SkillBrowse
-          api={props.api}
-          items={visibleLocal() as unknown as SkillSummary[]}
-          selectedIndex={localIndex()}
-          pending={state().pending}
-          error={state().error}
-          onRetry={refresh}
-          emptyMessage="No Local Skills installed."
-        />
-      )
-    }
+    const state = localState()
     return (
-      <SkillBrowse
-        api={props.api}
-        items={visibleProposals() as unknown as ProposalSummary[]}
-        selectedIndex={stagingIndex()}
-        pending={state().pending}
-        error={state().error}
-        onRetry={refresh}
-        emptyMessage="No staged proposals."
-      />
+      <Switch>
+        <Match when={state.error && localSkills().length === 0}>
+          <ErrorView
+            api={props.api}
+            error={state.error}
+            label="local skills"
+            retry={() => void refreshLocal()}
+          />
+        </Match>
+        <Match when={mode() === "filter"}>
+          <SkillFilter
+            api={props.api}
+            items={visibleLocal()}
+            filterText={filterText()}
+            selectedIndex={localIndex()}
+            onFilterChange={setFilterText}
+          />
+        </Match>
+        <Match when={true}>
+          <SkillBrowse
+            api={props.api}
+            items={visibleLocal()}
+            selectedIndex={localIndex()}
+            pending={state.pending}
+            error={state.error}
+            onRetry={() => void refreshLocal()}
+            emptyMessage="No Local Skills installed."
+          />
+        </Match>
+      </Switch>
     )
   }
 
-  const rightPane = (): unknown => {
-    if (mode() === "confirm-global") {
-      const op = confirmOp()
-      const proposal = confirmProposal()
-      const skill = selectedGlobal()
-      const name = proposal?.name ?? skill?.name
-      if (!op || !name) return null
+  function renderRightPane() {
+    if (mode() === "confirm-typed-phrase") {
+      const intent = pendingIntent()
+      const phrase = pendingPhrase()
+      if (!intent || !phrase) return null
       return (
-        <ConfirmGlobal
+        <ConfirmTypedPhrase
           api={props.api}
-          operation={op}
-          name={name}
-          phrase={phraseFor(op, name)}
+          intent={intent}
+          phrase={phrase}
           input={confirmInput()}
           onInputChange={setConfirmInput}
           status={confirmStatus()}
@@ -608,61 +1013,137 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       )
     }
     if (mode() === "edit" && editScope() && fileState().value) {
+      const scope = editScope()!
+      const skill = fileState().value!
       return (
-        <EditSkill
+        <EditInstalledSkill
           api={props.api}
-          scope={editScope()!}
-          skill={fileState().value!}
+          scope={scope}
+          skill={skill}
           status={editStatus()}
         />
       )
     }
     return (
-      <SkillDetail
-        api={props.api}
-        file={fileState().value}
-        filePending={fileState().pending}
-        fileError={fileState().error !== undefined ? errorMessage(fileState().error) : undefined}
-        proposal={proposalState().value}
-        proposalPending={proposalState().pending}
-        proposalError={proposalState().error !== undefined ? errorMessage(proposalState().error) : undefined}
-        onRetryFile={() => {
-          const skill = fileState().value
-          if (skill) loadSkill(skill.scope, skill.name)
-        }}
-        onRetryProposal={() => {
-          const proposal = proposalState().value
-          if (proposal) loadProposal(proposal.agentID, proposal.id)
-        }}
-      />
+      <Switch>
+        <Match when={fileState().pending}>
+          <Loading api={props.api} label="SKILL.md" />
+        </Match>
+        <Match when={fileState().error !== undefined}>
+          <ErrorView
+            api={props.api}
+            error={errorMessage(fileState().error)}
+            label="SKILL.md"
+            retry={() => {
+              const skill = fileState().value
+              if (skill) loadSkill(skill.scope, skill.name)
+            }}
+          />
+        </Match>
+        <Match when={proposalState().pending}>
+          <Loading api={props.api} label="proposal" />
+        </Match>
+        <Match when={proposalState().error !== undefined}>
+          <ErrorView
+            api={props.api}
+            error={errorMessage(proposalState().error)}
+            label="proposal"
+            retry={() => {
+              const proposal = proposalState().value
+              if (proposal) loadProposal(proposal.agentID, proposal.id)
+            }}
+          />
+        </Match>
+        <Match when={true}>
+          <SkillDetail
+            api={props.api}
+            file={fileState().value}
+            filePending={false}
+            fileError={undefined}
+            proposal={proposalState().value}
+            proposalPending={false}
+            proposalError={undefined}
+            detailTab={detailTab()}
+            onDetailTabChange={setDetailTab}
+            onRetryFile={() => {
+              const skill = fileState().value
+              if (skill) loadSkill(skill.scope, skill.name)
+            }}
+            onRetryProposal={() => {
+              const proposal = proposalState().value
+              if (proposal) loadProposal(proposal.agentID, proposal.id)
+            }}
+          />
+        </Match>
+      </Switch>
+    )
+  }
+
+  function renderHelpOverlay() {
+    if (!helpOverlay()) return null
+    return (
+      <box
+        data-testid="skills-help-overlay"
+        position="absolute"
+        width="60%"
+        height="60%"
+        border={["left", "right", "top", "bottom"]}
+        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+        backgroundColor={props.api.theme.current.backgroundPanel}
+        flexDirection="column"
+        paddingLeft={2}
+        paddingRight={2}
+        paddingTop={1}
+        paddingBottom={1}
+      >
+        <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+          Skills Navigator · Keybindings
+        </text>
+        <For each={HELP_LINES}>
+          {(line) => <text>{line}</text>}
+        </For>
+      </box>
     )
   }
 
   return (
-    <Frame api={props.api} title="Positronic Skill Workshop">
+    <Frame api={props.api} title={`❮ Skills Navigator › ${title()}`} status={status()} keymap={keymap()}>
       <box flexDirection="column" flexGrow={1} minHeight={0}>
         <SkillTabs
           api={props.api}
           active={activeTab()}
           onSelect={(next) => {
             setActiveTab(next)
-            if (next === "staging") setMode("tab-staging")
-            else if (next === "global") setMode("tab-global")
-            else setMode("tab-local")
+            setDetailTab("skill-md")
           }}
-          proposalCount={data().proposals.length}
-          globalSkills={data().globalSkills}
-          localSkills={data().localSkills}
+          proposalCount={proposalsState().value?.length ?? proposals().length}
+          globalSkills={globalState().value ?? globalSkills()}
+          localSkills={localState().value ?? localSkills()}
         />
         <box flexDirection="row" flexGrow={1} minHeight={0}>
           <box flexShrink={0} width="40%" flexDirection="column" border>
-            {leftPane() as unknown as ReturnType<typeof SkillBrowse>}
+            <Switch>
+              <Match
+                when={
+                  proposalsState().pending &&
+                  globalState().pending &&
+                  localState().pending &&
+                  proposals().length === 0 &&
+                  globalSkills().length === 0 &&
+                  localSkills().length === 0
+                }
+              >
+                <Loading api={props.api} label="skills" />
+              </Match>
+              <Match when={true}>{renderListPane()}</Match>
+            </Switch>
           </box>
           <box flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={1}>
-            {rightPane() as unknown as ReturnType<typeof SkillDetail>}
+            {renderRightPane()}
           </box>
         </box>
       </box>
+      {renderHelpOverlay()}
     </Frame>
   )
 }
@@ -677,3 +1158,18 @@ function errorMessage(error: unknown): string {
     return String(error)
   }
 }
+
+const HELP_LINES = [
+  "↑↓    move selection",
+  "return  open / approve",
+  "e     edit skill",
+  "d     delete skill",
+  "x     reject proposal",
+  "1/2/3  primary tab in list focus · sub-tab in detail focus",
+  "/     filter",
+  "r     refresh",
+  "?     toggle this help",
+  "tab   focus list <-> detail",
+  "esc   cancel / close",
+  "q     close Skills Navigator",
+]

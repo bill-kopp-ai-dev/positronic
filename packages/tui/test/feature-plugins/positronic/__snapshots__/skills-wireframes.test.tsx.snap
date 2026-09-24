@@ -12,7 +12,7 @@ exports[`Skills TUI wireframes (80x24) browse empty 1`] = `
 
 
 
-                                No skills found."
+                                [ ! ] no skills"
 `;
 
 exports[`Skills TUI wireframes (80x24) browse global+local skills 1`] = `
@@ -20,9 +20,14 @@ exports[`Skills TUI wireframes (80x24) browse global+local skills 1`] = `
 L project-guide  …ositronic/skills/project-guide/SKILL.md"
 `;
 
-exports[`Skills TUI wireframes (80x24) browse staging proposals 1`] = `
-"staged release-notes by agent-1 [Global Skill] update
-staged release-notes by agent-1 [Global Skill] delete"
+exports[`Skills TUI wireframes (80x24) browse staging proposals grouped by scope 1`] = `
+" ▼ Global Skill (2)
+────────────────────────────────────────────────────────────────────────────────
+staged release-notes by agent-1 [Global Skill] update
+staged release-notes by agent-1 [Global Skill] delete
+ ▼ Local Skill (1)
+────────────────────────────────────────────────────────────────────────────────
+staged project-guide by agent-1 [Local Skill] create"
 `;
 
 exports[`Skills TUI wireframes (80x24) filter input rendered 1`] = `
@@ -32,10 +37,14 @@ rel
 G release-notes  …ic/global-skills/release-notes/SKILL.md"
 `;
 
-exports[`Skills TUI wireframes (80x24) detail global skill 1`] = `
+exports[`Skills TUI wireframes (80x24) detail global skill — SKILL.md sub-tab default 1`] = `
 "Global Skill · release-notes
 Generates weekly release notes for the alternative-positronic project.
 /home/bill/.positronic/global-skills/release-notes/SKILL.md
+
+ ▸ SKILL.md   FRONTMATTER   META  1/2/3 view
+
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
 
 ---
 name: release-notes
@@ -45,37 +54,44 @@ description: weekly release notes
 # release-notes"
 `;
 
-exports[`Skills TUI wireframes (80x24) detail local skill 1`] = `
+exports[`Skills TUI wireframes (80x24) detail local skill — META sub-tab 1`] = `
 "Local Skill · project-guide
 Project bootstrap guide.
 /home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
 SKILL.md
 
----
-name: project-guide
-description: project bootstrap guide
----
+ SKILL.md   FRONTMATTER   ▸ META  1/2/3 view
 
-# project-guide"
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+
+ ▼ IDENTITY
+────────────────────────────────────────────────────────────────────────────────
+Local Skill
+project-guide
+description: Project bootstrap guide.
+━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+ ▼ META
+────────────────────────────────────────────────────────────────────────────────
+path: /home/bill/Projects/alternative-positronic/.positronic/skills/project-
+guide/SKILL.md
+mtime: 1700000000000
+size: 987 B"
 `;
 
-exports[`Skills TUI wireframes (80x24) tabs bar with three counters 1`] = `
-"[ staging (3) ]  global (1)    local (1)   (1/2/3 or click)
-enter approve · x reject · r refresh · q close"
-`;
+exports[`Skills TUI wireframes (80x24) tabs bar with three counters 1`] = `"[ staging (3) ]    global (1)      local (1)"`;
 
-exports[`Skills TUI wireframes (80x24) confirm-global idle (delete global release-notes) 1`] = `
-"Confirm global mutation: delete release-notes
+exports[`Skills TUI wireframes (80x24) confirm-typed-phrase idle (delete global release-notes) 1`] = `
+"delete global skill "release-notes" — type the phrase to confirm: delete global
+skill release-notes
 Type exactly: delete global skill release-notes
 delete global skill release-notes
 return confirm · esc cancel"
 `;
 
-exports[`Skills TUI wireframes (80x24) confirm-global error (phrase mismatch) 1`] = `
-"Confirm global mutation: delete release-notes
-Type exactly: delete global skill release-notes
-delete global skill RELEASE-NOTES
-unable to stage: Phrase must match exactly: delete global skill release-notes
+exports[`Skills TUI wireframes (80x24) confirm-typed-phrase delete-local (rm-I) 1`] = `
+"Delete local skill "project-guide" — type the name to confirm:
+Type exactly: project-guide
+project-guide
 return confirm · esc cancel"
 `;
 
@@ -91,18 +107,16 @@ exports[`Skills TUI wireframes (80x24) edit-skill idle (local) 1`] = `
 SKILL.md"
 `;
 
-exports[`Skills TUI wireframes (80x24) edit-skill loading (waiting for $EDITOR) 1`] = `
+exports[`Skills TUI wireframes (80x24) edit-skill conflict shows current + draft 1`] = `
 "Local Skill (edit in place): project-guide
 /home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
 SKILL.md
-(waiting for $EDITOR exit on /tmp/skill-edit-1234.md; ctrl+c cancels)"
-`;
-
-exports[`Skills TUI wireframes (80x24) edit-skill ok (local) 1`] = `
-"Local Skill (edit in place): project-guide
-/home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
-SKILL.md
-saved."
+the skill file changed on disk since you opened it. what would you like to do?
+current (server @ mtime 2):
+server version
+draft (your $EDITOR exit):
+draft version
+y reload · n keep my draft · esc cancel"
 `;
 
 exports[`Skills TUI wireframes (80x24) edit-skill no-editor 1`] = `
@@ -115,7 +129,7 @@ $EDITOR is not configured. Set EDITOR to enable in-place editing."
 exports[`Skills TUI wireframes (80x24) edit-skill stage-update-global ok 1`] = `
 "Global Skill (stage update): release-notes
 /home/bill/.positronic/global-skills/release-notes/SKILL.md
-update proposal staged. approve in /skill-workshop."
+update proposal staged. approve in /skills-navigator."
 `;
 
 exports[`Skills TUI wireframes (80x24) loading label 1`] = `

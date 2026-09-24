@@ -3,13 +3,14 @@ import { describe, expect, test } from "bun:test"
 import { testRender, type JSX } from "@opentui/solid"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SkillBrowse } from "../../../src/feature-plugins/positronic/skills/browse"
-import { ConfirmGlobal, ConfirmReject } from "../../../src/feature-plugins/positronic/skills/confirm"
+import { ConfirmReject, ConfirmTypedPhrase } from "../../../src/feature-plugins/positronic/skills/confirm"
 import { SkillDetail } from "../../../src/feature-plugins/positronic/skills/detail"
-import { EditSkill, type EditStatus } from "../../../src/feature-plugins/positronic/skills/edit"
+import { EditInstalledSkill as EditSkill, type EditStatus } from "../../../src/feature-plugins/positronic/skills/edit"
 import { SkillFilter } from "../../../src/feature-plugins/positronic/skills/filter"
 import { Loading, ErrorView } from "../../../src/feature-plugins/positronic/skills/loading"
 import { SkillTabs } from "../../../src/feature-plugins/positronic/skills/tabs"
 import type { ProposalSummary, SkillFile, SkillSummary } from "../../../src/feature-plugins/positronic/skills/types"
+import type { ConfirmationIntent } from "../../../src/feature-plugins/positronic/skills/actions"
 
 const baseTheme = {
   text: "#ffffff",
@@ -125,7 +126,7 @@ describe("Skills TUI wireframes (80x24)", () => {
       <SkillBrowse api={api} items={[]} selectedIndex={0} />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("No skills found.")
+    expect(frame).toContain("[ ! ] no skills")
   })
 
   test("browse global+local skills", async () => {
@@ -138,18 +139,23 @@ describe("Skills TUI wireframes (80x24)", () => {
     expect(frame).toContain("L project-guide")
   })
 
-  test("browse staging proposals", async () => {
+  test("browse staging proposals grouped by scope", async () => {
     const api = buildApi()
     const frame = await frameOf(() => (
       <SkillBrowse
         api={api}
-        items={[proposalStaged, { ...proposalStaged, id: "prop-2", operation: "delete" }]}
+        items={[
+          proposalStaged,
+          { ...proposalStaged, id: "prop-2", operation: "delete" },
+          { ...proposalStaged, id: "prop-3", scope: "project", name: "project-guide", operation: "create", scopeLabel: "Local Skill" },
+        ]}
         selectedIndex={0}
+        groupByScope
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("staged release-notes")
-    expect(frame).toContain("delete")
+    expect(frame).toContain("Global Skill")
+    expect(frame).toContain("Local Skill")
   })
 
   test("filter input rendered", async () => {
@@ -167,18 +173,33 @@ describe("Skills TUI wireframes (80x24)", () => {
     expect(frame).toContain("filter:")
   })
 
-  test("detail global skill", async () => {
+  test("detail global skill — SKILL.md sub-tab default", async () => {
     const api = buildApi()
-    const frame = await frameOf(() => <SkillDetail api={api} file={skillFileGlobal} />)
+    const frame = await frameOf(() => (
+      <SkillDetail
+        api={api}
+        file={skillFileGlobal}
+        detailTab="skill-md"
+        onDetailTabChange={() => {}}
+      />
+    ))
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("Global Skill · release-notes")
   })
 
-  test("detail local skill", async () => {
+  test("detail local skill — META sub-tab", async () => {
     const api = buildApi()
-    const frame = await frameOf(() => <SkillDetail api={api} file={skillFileLocal} />)
+    const frame = await frameOf(() => (
+      <SkillDetail
+        api={api}
+        file={skillFileLocal}
+        detailTab="meta"
+        onDetailTabChange={() => {}}
+      />
+    ))
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("Local Skill · project-guide")
+    expect(frame).toContain("path:")
   })
 
   test("tabs bar with three counters", async () => {
@@ -197,16 +218,20 @@ describe("Skills TUI wireframes (80x24)", () => {
     expect(frame).toContain("staging (3)")
     expect(frame).toContain("global (1)")
     expect(frame).toContain("local (1)")
-    expect(frame).toContain("enter approve")
   })
 
-  test("confirm-global idle (delete global release-notes)", async () => {
+  test("confirm-typed-phrase idle (delete global release-notes)", async () => {
     const api = buildApi()
+    const intent: ConfirmationIntent = {
+      kind: "global",
+      operation: "delete",
+      name: "release-notes",
+      source: "installed",
+    }
     const frame = await frameOf(() => (
-      <ConfirmGlobal
+      <ConfirmTypedPhrase
         api={api}
-        operation="delete"
-        name="release-notes"
+        intent={intent}
         phrase="delete global skill release-notes"
         input=""
         onInputChange={() => {}}
@@ -214,26 +239,28 @@ describe("Skills TUI wireframes (80x24)", () => {
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Confirm global mutation: delete release-notes")
+    expect(frame).toContain("delete global skill \"release-notes\"")
     expect(frame).toContain("delete global skill release-notes")
   })
 
-  test("confirm-global error (phrase mismatch)", async () => {
+  test("confirm-typed-phrase delete-local (rm-I)", async () => {
     const api = buildApi()
+    const intent: ConfirmationIntent = {
+      kind: "delete-local",
+      name: "project-guide",
+    }
     const frame = await frameOf(() => (
-      <ConfirmGlobal
+      <ConfirmTypedPhrase
         api={api}
-        operation="delete"
-        name="release-notes"
-        phrase="delete global skill release-notes"
-        input="delete global skill RELEASE-NOTES"
+        intent={intent}
+        phrase="project-guide"
+        input=""
         onInputChange={() => {}}
-        status="error"
-        errorMessage="Phrase must match exactly: delete global skill release-notes"
+        status="idle"
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Phrase must match exactly")
+    expect(frame).toContain('Delete local skill "project-guide"')
   })
 
   test("confirm-reject idle", async () => {
@@ -261,24 +288,20 @@ describe("Skills TUI wireframes (80x24)", () => {
     expect(frame).toContain("Local Skill (edit in place): project-guide")
   })
 
-  test("edit-skill loading (waiting for $EDITOR)", async () => {
+  test("edit-skill conflict shows current + draft", async () => {
     const api = buildApi()
-    const status: EditStatus = { _tag: "loading", tmpfile: "/tmp/skill-edit-1234.md" }
+    const status: EditStatus = {
+      _tag: "conflict",
+      current: { ...skillFileLocal, content: "server version", mtime: 2 },
+      draft: "draft version",
+      strategy: "initial",
+    }
     const frame = await frameOf(() => (
       <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("waiting for $EDITOR exit on /tmp/skill-edit-1234.md")
-  })
-
-  test("edit-skill ok (local)", async () => {
-    const api = buildApi()
-    const status: EditStatus = { _tag: "ok", operation: "edit-local" }
-    const frame = await frameOf(() => (
-      <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />
-    ))
-    expect(frame).toMatchSnapshot()
-    expect(frame).toContain("saved.")
+    expect(frame).toContain("the skill file changed on disk")
+    expect(frame).toContain("y reload · n keep my draft · esc cancel")
   })
 
   test("edit-skill no-editor", async () => {

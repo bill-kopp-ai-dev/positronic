@@ -63,32 +63,22 @@ export type ApproveRequest = { note?: string; acknowledgeGlobal?: boolean }
 export type RejectRequest = { reason: string }
 
 /**
- * The Skill Workshop TUI has three primary tabs and a fourth confirm
- * overlay for global mutations. The state machine keeps the left/right
- * panes in lock-step: only one mode is active at a time, and the
- * keymap is bound to the active mode through `useSkillsBindings`.
+ * The Skills Navigator state machine (v2).
+ *
+ * `activeTab` and `pane` are orthogonal states. `mode` is reserved for
+ * the transient overlays and `$EDITOR` flow; it never describes which
+ * primary tab or pane is selected. This eliminates the legacy
+ * `mode === "tab-staging"` / `"tab-global"` / `"tab-local"` triad that
+ * duplicated `activeTab`.
  */
 export type Mode =
   | "browse"
   | "filter"
-  | "tabs"
-  | "tab-staging"
-  | "tab-global"
-  | "tab-local"
-  | "confirm-global"
+  | "help"
+  | "confirm-typed-phrase"
   | "confirm-reject"
   | "edit"
-  | "loading"
-  | "error"
 
-/**
- * The four ASCII wireframes required by Épico 5. The TUI renderer
- * only needs the small `width × height` boxes to keep the layout
- * readable at 80×24; larger terminals expand the panes by `flexGrow`.
- */
-export const WIREFRAMES = {
-  staging: "staging-tab",
-  global: "global-tab",
-  local: "local-tab",
-  confirm: "confirm-global",
-} as const
+export type Pane = "list" | "detail"
+
+export type DetailTab = "skill-md" | "frontmatter" | "meta"
