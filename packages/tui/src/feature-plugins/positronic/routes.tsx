@@ -25,23 +25,12 @@ type McpResponse = {
   manifests: { id: string; displayName: string; scope: string; capabilities?: string[] }[]
   containers: { id: string; manifestID: string; status: string }[]
 }
-type WorkshopResponse = {
-  proposals: {
-    id: string
-    agentID: string
-    name: string
-    scope: string
-    scopeLabel: "Global Skill" | "Local Skill"
-    status: string
-    createdAt: string
-  }[]
-}
 type AgentResponse = {
   identity: { soul?: string; user?: string }
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
 }
 
-const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "skill-workshop", "workshop", "agent"] as const
+const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "skill-workshop", "agent"] as const
 
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
@@ -182,24 +171,6 @@ function McpView(props: { api: TuiPluginApi }) {
   )
 }
 
-function WorkshopView(props: { api: TuiPluginApi; deprecated?: boolean }) {
-  useCloseRoute(props.api)
-  const [data] = createResource(() => request<WorkshopResponse>(props.api, "/experimental/positronic/workshop"))
-  return (
-    <Frame api={props.api} title={props.deprecated ? "Skill Workshop — use /skill-workshop" : "Skill Workshop"}>
-      <Show when={data()} fallback={<Loading error={data.error} />}>
-        <For each={data()!.proposals}>
-          {(item) => (
-            <text>
-              {item.status} {item.name} by {item.agentID} [{item.scopeLabel}]
-            </text>
-          )}
-        </For>
-      </Show>
-    </Frame>
-  )
-}
-
 function AgentView(props: { api: TuiPluginApi }) {
   useCloseRoute(props.api)
   const [data] = createResource(async () => ({
@@ -249,9 +220,6 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       </Match>
       <Match when={props.route === "skill-workshop"}>
         <SkillsLayout api={props.api} />
-      </Match>
-      <Match when={props.route === "workshop"}>
-        <WorkshopView api={props.api} deprecated />
       </Match>
       <Match when={props.route === "agent"}>
         <AgentView api={props.api} />

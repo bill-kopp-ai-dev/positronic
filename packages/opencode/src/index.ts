@@ -31,7 +31,7 @@ import { PositronicJournalCommand } from "./cli/cmd/positronic-journal"
 import { PositronicGoalCommand } from "./cli/cmd/positronic-goal"
 import { PositronicScheduleCommand } from "./cli/cmd/positronic-schedule"
 import { PositronicMcpDockerCommand } from "./cli/cmd/positronic-mcp-docker"
-import { PositronicSkillWorkshopCommand, PositronicWorkshopCommand } from "./cli/cmd/positronic-workshop"
+import { PositronicSkillWorkshopCommand } from "./cli/cmd/positronic-workshop"
 import { PositronicSkillCommand } from "./cli/cmd/positronic-skill"
 import { PositronicDreamCommand } from "./cli/cmd/positronic-dream"
 import { PositronicTokenCommand } from "./cli/cmd/positronic-token"
@@ -115,7 +115,6 @@ const cli = yargs(args)
   .command(PositronicScheduleCommand)
   .command(PositronicMcpDockerCommand)
   .command(PositronicSkillWorkshopCommand)
-  .command(PositronicWorkshopCommand)
   .command(PositronicSkillCommand)
   .command(PositronicDreamCommand)
   .command(PositronicTokenCommand)

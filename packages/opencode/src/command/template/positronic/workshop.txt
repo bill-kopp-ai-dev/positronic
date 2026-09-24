@@ -1,5 +1,0 @@
-/workshop
-
-This slash command is deprecated. Tell the operator to use `/skill-workshop`
-instead, then perform the same review of staged proposals through
-`experimental.positronic.skill.workshop.list`.

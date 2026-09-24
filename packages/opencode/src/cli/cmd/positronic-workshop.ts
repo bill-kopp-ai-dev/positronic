@@ -32,13 +32,6 @@ export const PositronicSkillWorkshopCommand = cmd({
   async handler() {},
 })
 
-export const PositronicWorkshopCommand = cmd({
-  command: "workshop",
-  describe: "deprecated alias for skill-workshop",
-  builder: (yargs) => subcommands(yargs.middleware(() => console.warn("'workshop' is deprecated; use 'skill-workshop'."))),
-  async handler() {},
-})
-
 export const PositronicWorkshopListCommand = effectCmd({
   command: "list",
   describe: "list staged Global Skill and Local Skill proposals",
