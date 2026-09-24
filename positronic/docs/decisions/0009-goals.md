@@ -1,6 +1,12 @@
 # ADR 0009 — Goals (`@positronic/goal`)
 
-- **Status:** Accepted (F1)
+- **Status:** Accepted (F1) — emendada em 2026-09-24 pelo plano
+  [`POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](../plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md).
+  A lifecycle, completion evidence e defaults permanecem inalterados; a
+  emenda altera apenas a superfície de operador, separando o slash
+  conversacional `/goal` (create/edit) da TUI `/goal-workshop`
+  (read/pause/resume/clear) via Instance HTTP API, e adiciona `opencode
+  goal edit` ao CLI. Ver §*Interfaces*.
 - **Date:** 2026-09-18
 - **Phase:** F1.3
 - **Deciders:** operador + agente
@@ -81,10 +87,33 @@ encaminhamento de usage pelo processor ainda são pendências de F1.8.
 ### Interfaces
 
 - CLI: `opencode goal create <project> --session <id> --objective <text>`;
-  `status`, `pause`, `resume`, `clear` usam `--session <id>`.
-- Slash: `/goal <objective>`, `/goal status`, `/goal pause`, `/goal resume`,
-  `/goal clear`.
+  `status`, `pause`, `resume`, `clear` e `edit --session <id> --objective <text>`
+  usam `--session <id>`. `edit` substitui apenas o objective de uma goal
+  não-terminal, preservando lifecycle, limites e progresso.
+- Slash: `/goal <objective>` cria ou substitui a goal da sessão ativa
+  (sem objetivo: instrui o operador a abrir `/goal-workshop`); o workshop
+  `/goal-workshop` é registrado exclusivamente pelo keymap/plugin da TUI,
+  lê a goal via HTTP e executa `pause|resume|clear`. `/goal <objective>`
+  não reconhece mais `status`, `pause`, `resume` ou `clear` como
+  subcomandos narrativos — eles foram removidos para eliminar a colisão
+  entre o comando conversacional e a TUI.
+- TUI: `/goal-workshop` (palette `Open Goal Workshop`, keybind
+  `Ctrl+Shift+G` por padrão) usa as capabilities HTTP
+  `experimental.positronic.goal.{read,pause,resume,clear}` contra a
+  Instance HTTP API. O workshop representa zero ou uma goal da sessão
+  atual; não há filtro, multi-sessão ou histórico no v1.
+- HTTP: `GET /experimental/positronic/goal/:sessionID`,
+  `POST /experimental/positronic/goal/:sessionID/pause`,
+  `POST /experimental/positronic/goal/:sessionID/resume`,
+  `DELETE /experimental/positronic/goal/:sessionID`. `pause` aceita
+  `{ reason?: string }` opcional; `resume` e `clear` não aceitam payload.
+  Mapeamento canônico de `GoalError` para HTTP:
+  `invalid-input → 400`, `missing → 404`,
+  `invalid-transition|active-goal-exists → 409`,
+  `corrupt-state|io|evidence-required → 500`.
 - Service: `Goal.Service` expõe `create/read/edit/pause/resume/clear/complete/block/recordUsage/context`.
+  `complete` e `block` continuam agent-only e não estão expostos à TUI
+  nem ao CLI `goal` (o agente os dispara via capability).
 
 ## Consequences
 
