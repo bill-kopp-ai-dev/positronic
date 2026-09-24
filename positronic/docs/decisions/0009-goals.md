@@ -103,11 +103,18 @@ encaminhamento de usage pelo processor ainda são pendências de F1.8.
   Instance HTTP API. O workshop representa zero ou uma goal da sessão
   atual; não há filtro, multi-sessão ou histórico no v1.
 - HTTP: `GET /experimental/positronic/goal/:sessionID`,
+  `POST /experimental/positronic/goal/:sessionID/create`,
+  `POST /experimental/positronic/goal/:sessionID/edit`,
   `POST /experimental/positronic/goal/:sessionID/pause`,
   `POST /experimental/positronic/goal/:sessionID/resume`,
-  `DELETE /experimental/positronic/goal/:sessionID`. `pause` aceita
-  `{ reason?: string }` opcional; `resume` e `clear` não aceitam payload.
-  Mapeamento canônico de `GoalError` para HTTP:
+  `DELETE /experimental/positronic/goal/:sessionID`.
+  `create` aceita `{ projectKeyOrName: string, objective: string }` e
+  retorna 409 quando já existe goal não-terminal
+  (`active-goal-exists`). `edit` aceita `{ objective: string }` e
+  retorna 404 quando não há shard (`missing`) ou 409 quando o goal é
+  terminal (`invalid-transition`). `pause` aceita `{ reason?: string }`
+  opcional; `resume` e `clear` não aceitam payload. Mapeamento
+  canônico de `GoalError` para HTTP:
   `invalid-input → 400`, `missing → 404`,
   `invalid-transition|active-goal-exists → 409`,
   `corrupt-state|io|evidence-required → 500`.
@@ -123,3 +130,31 @@ encaminhamento de usage pelo processor ainda são pendências de F1.8.
   completion/block são APIs separadas para a capacidade do agente.
 - As capabilities são documentadas neste commit. O enforcement centralizado de
   policy e audit fica para F1.5, conforme ADR 0006.
+
+## Amendment 1 — 2026-09-24 — `create`/`edit` endpoints + slash wiring
+
+Antes desta amendment, `Goal.Service` declarava `create` e `edit` apenas
+via JSDoc `@capability`, sem HTTP endpoint nem tool invocável. O template
+do slash `/goal` instruía o agente a chamar `experimental.positronic.goal.create`
+/`.edit` diretamente, mas o agente não tinha mecanismo para isso — o
+goal nunca era persistido, e `/goal-workshop` mostrava "0 goals".
+
+Esta amendment:
+
+1. Expõe `POST /experimental/positronic/goal/:sessionID/create` e
+   `POST /experimental/positronic/goal/:sessionID/edit` na Instance HTTP
+   API, com identifiers `experimental.positronic.goal.create` e `.edit`.
+   Schemas `PositronicGoalCreateRequest` e `PositronicGoalEditRequest`.
+2. Adiciona handlers `createGoal`/`editGoal` com mappers
+   `asGoalCreateError` (400/409/500, sem 404 porque `create` não pode
+   falhar com `missing`) e `asGoalMutationError` (já cobria os 4 status
+   canônicos).
+3. Inclui `Active session ID: <sid>` no bloco `<env>` do system prompt
+   para que o agente saiba qual `--session` passar ao invocar o CLI.
+4. Reescreve o template `goal.txt` para que o agente use o tool `bash`
+   com `opencode goal status --session <sid> --format json` (read) e
+   `opencode goal {create,edit} --session <sid> --objective "..."`
+   (write). O CLI delega para os novos endpoints HTTP.
+
+Não há mudança em `Goal.Service`, `GoalStore` ou `Goal.Schema`. A
+canonical `GoalError.reason → HTTP status` permanece a mesma.
