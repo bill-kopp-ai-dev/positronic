@@ -69,6 +69,70 @@ const asDeleteError = (
 
 const asSkillError = (_cause: unknown): HttpApiError.InternalServerError => new HttpApiError.InternalServerError({})
 
+type GoalMutationHttpError =
+  | HttpApiError.BadRequest
+  | HttpApiError.NotFound
+  | HttpApiError.Conflict
+  | HttpApiError.InternalServerError
+
+type GoalReadHttpError = HttpApiError.BadRequest | HttpApiError.InternalServerError
+
+type GoalClearHttpError = HttpApiError.BadRequest | HttpApiError.InternalServerError
+
+const isGoalError = (cause: unknown): cause is Goal.Schema.GoalError => {
+  if (!cause || typeof cause !== "object") return false
+  if (!("_tag" in cause)) return false
+  const tag = (cause as { _tag: unknown })._tag
+  return tag === "GoalError"
+}
+
+/**
+ * Canonical `GoalError.reason → HTTP status` mapping. Used by every
+ * lifecycle endpoint so the operator sees consistent error codes.
+ *
+ *   - `invalid-input`         → 400 Bad Request (malformed payload,
+ *     empty project, etc.)
+ *   - `missing`               → 404 Not Found (no shard for session)
+ *   - `invalid-transition`    → 409 Conflict (wrong lifecycle for op)
+ *   - `active-goal-exists`    → 409 Conflict (create against live)
+ *   - `evidence-required`     → 500 ISE (programmer error: agent
+ *     called complete without structured evidence)
+ *   - `corrupt-state`, `io`   → 500 ISE
+ *
+ * Operators should not see `GoalError` in the wire payload; this
+ * mapper is the only place that reasons about GoalError shape.
+ */
+const asGoalMutationError = (cause: unknown): GoalMutationHttpError => {
+  if (isGoalError(cause)) {
+    const reason = (cause as { reason?: string }).reason
+    switch (reason) {
+      case "invalid-input":
+        return new HttpApiError.BadRequest({})
+      case "missing":
+        return new HttpApiError.NotFound({})
+      case "invalid-transition":
+      case "active-goal-exists":
+        return new HttpApiError.Conflict({})
+      default:
+        return new HttpApiError.InternalServerError({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
+const asGoalReadOrClearError = (cause: unknown): GoalReadHttpError | GoalClearHttpError => {
+  if (isGoalError(cause)) {
+    const reason = (cause as { reason?: string }).reason
+    switch (reason) {
+      case "invalid-input":
+        return new HttpApiError.BadRequest({})
+      default:
+        return new HttpApiError.InternalServerError({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
 const asSkillReadError = (cause: unknown): HttpApiError.NotFound | HttpApiError.InternalServerError => {
   if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag?: unknown })._tag === "WorkshopError") {
     if ((cause as { reason?: string }).reason === "missing") return new HttpApiError.NotFound({})
@@ -280,51 +344,89 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }
     })
 
+    const formatGoal = (current: Goal.Schema.Goal): {
+      schemaVersion: 1
+      id: string
+      sessionID: string
+      projectKey: string
+      projectPath: string
+      displayName: string
+      objective: string
+      status: Goal.GoalStatus
+      createdAt: number
+      updatedAt: number
+      progress: { turns: number; tokens: number; noProgressTurns: number }
+      limits: {
+        maxTurns: number
+        maxDurationSeconds: number
+        maxTokens: number
+        maxNoProgressTurns: number
+        minProgressTokens: number
+      }
+      reason?: string
+    } => ({
+      schemaVersion: 1 as const,
+      id: current.id,
+      sessionID: current.sessionID,
+      projectKey: current.projectKey,
+      projectPath: current.projectPath,
+      displayName: current.displayName,
+      objective: current.objective,
+      status: current.status,
+      createdAt: current.createdAt,
+      updatedAt: current.updatedAt,
+      progress: {
+        turns: current.progress.turns,
+        tokens: current.progress.tokens,
+        noProgressTurns: current.progress.noProgressTurns,
+      },
+      limits: {
+        maxTurns: current.limits.maxTurns,
+        maxDurationSeconds: current.limits.maxDurationSeconds,
+        maxTokens: current.limits.maxTokens,
+        maxNoProgressTurns: current.limits.maxNoProgressTurns,
+        minProgressTokens: current.limits.minProgressTokens,
+      },
+      ...(current.reason !== undefined ? { reason: current.reason } : {}),
+    })
+
     const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: { params: { sessionID: string } }) {
+      // A missing goal is a normal state for read (200 with goal: undefined),
+      // not an error. The mapper is only consulted for actual failures, so
+      // catch the missing case and surface everything else.
       const current = yield* goal.read(ctx.params.sessionID).pipe(
-        Effect.mapError((cause) => {
+        Effect.catch((cause) => {
           if (
-            cause &&
-            typeof cause === "object" &&
-            "_tag" in cause &&
-            (cause as { _tag: unknown })._tag === "GoalError" &&
-            (cause as { reason?: string }).reason === "invalid-input"
+            isGoalError(cause) &&
+            (cause as { reason?: string }).reason === "missing"
           ) {
-            return new HttpApiError.BadRequest({})
+            return Effect.succeed(undefined as Goal.Schema.Goal | undefined)
           }
-          return new HttpApiError.InternalServerError({})
+          return Effect.fail(asGoalReadOrClearError(cause) as HttpApiError.BadRequest | HttpApiError.InternalServerError)
         }),
       )
       if (!current) return { goal: undefined }
-      const limits = current.limits
-      const progress = current.progress
-      return {
-        goal: {
-          schemaVersion: 1 as const,
-          id: current.id,
-          sessionID: current.sessionID,
-          projectKey: current.projectKey,
-          projectPath: current.projectPath,
-          displayName: current.displayName,
-          objective: current.objective,
-          status: current.status,
-          createdAt: current.createdAt,
-          updatedAt: current.updatedAt,
-          progress: {
-            turns: progress.turns,
-            tokens: progress.tokens,
-            noProgressTurns: progress.noProgressTurns,
-          },
-          limits: {
-            maxTurns: limits.maxTurns,
-            maxDurationSeconds: limits.maxDurationSeconds,
-            maxTokens: limits.maxTokens,
-            maxNoProgressTurns: limits.maxNoProgressTurns,
-            minProgressTokens: limits.minProgressTokens,
-          },
-          ...(current.reason !== undefined ? { reason: current.reason } : {}),
-        },
-      }
+      return { goal: formatGoal(current) }
+    })
+
+    const goalPause = Effect.fn("PositronicHttpApi.goalPause")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { reason?: string }
+    }) {
+      const updated = yield* goal.pause(ctx.params.sessionID, ctx.payload.reason).pipe(Effect.mapError(asGoalMutationError))
+      return { goal: formatGoal(updated) }
+    })
+
+    const goalResume = Effect.fn("PositronicHttpApi.goalResume")(function* (ctx: {
+      params: { sessionID: string }
+    }) {
+      const updated = yield* goal.resume(ctx.params.sessionID).pipe(Effect.mapError(asGoalMutationError))
+      return { goal: formatGoal(updated) }
+    })
+
+    const clearGoal = Effect.fn("PositronicHttpApi.clearGoal")(function* (ctx: { params: { sessionID: string } }) {
+      const cleared = yield* goal.clear(ctx.params.sessionID).pipe(Effect.mapError(asGoalReadOrClearError))
+      return { cleared }
     })
 
     const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
@@ -573,6 +675,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("updateIdentity", updateIdentity)
       .handle("journalEntries", journalEntries)
       .handle("goalStatus", goalStatus)
+      .handle("goalPause", goalPause)
+      .handle("goalResume", goalResume)
+      .handle("clearGoal", clearGoal)
       .handle("listSchedules", listSchedules)
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)

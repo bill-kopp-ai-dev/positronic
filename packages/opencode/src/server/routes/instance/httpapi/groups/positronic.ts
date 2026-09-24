@@ -17,6 +17,8 @@ export const PositronicPaths = {
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
   goal: "/experimental/positronic/goal/:sessionID",
+  goalPause: "/experimental/positronic/goal/:sessionID/pause",
+  goalResume: "/experimental/positronic/goal/:sessionID/resume",
   schedule: "/experimental/positronic/schedule",
   policy: "/experimental/positronic/policy/authorize",
   dreamStatus: "/experimental/positronic/dream/status",
@@ -149,35 +151,47 @@ const JournalListResponse = Schema.Struct({
   ),
 }).annotate({ identifier: "PositronicJournalList" })
 
+const GoalSchema = Schema.Struct({
+  schemaVersion: Schema.Literal(1),
+  id: Schema.String,
+  sessionID: Schema.String,
+  projectKey: Schema.String,
+  projectPath: Schema.String,
+  displayName: Schema.String,
+  objective: Schema.String,
+  status: Schema.Literals(["active", "paused", "blocked", "budget_limited", "complete"]),
+  createdAt: Schema.Number,
+  updatedAt: Schema.Number,
+  progress: Schema.Struct({
+    turns: Schema.Number,
+    tokens: Schema.Number,
+    noProgressTurns: Schema.Number,
+  }),
+  limits: Schema.Struct({
+    maxTurns: Schema.Number,
+    maxDurationSeconds: Schema.Number,
+    maxTokens: Schema.Number,
+    maxNoProgressTurns: Schema.Number,
+    minProgressTokens: Schema.Number,
+  }),
+  reason: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicGoal" })
+
 const GoalReadResponse = Schema.Struct({
-  goal: Schema.optional(
-    Schema.Struct({
-      schemaVersion: Schema.Literal(1),
-      id: Schema.String,
-      sessionID: Schema.String,
-      projectKey: Schema.String,
-      projectPath: Schema.String,
-      displayName: Schema.String,
-      objective: Schema.String,
-      status: Schema.Literals(["active", "paused", "blocked", "budget_limited", "complete"]),
-      createdAt: Schema.Number,
-      updatedAt: Schema.Number,
-      progress: Schema.Struct({
-        turns: Schema.Number,
-        tokens: Schema.Number,
-        noProgressTurns: Schema.Number,
-      }),
-      limits: Schema.Struct({
-        maxTurns: Schema.Number,
-        maxDurationSeconds: Schema.Number,
-        maxTokens: Schema.Number,
-        maxNoProgressTurns: Schema.Number,
-        minProgressTokens: Schema.Number,
-      }),
-      reason: Schema.optional(Schema.String),
-    }),
-  ),
+  goal: Schema.optional(GoalSchema),
 }).annotate({ identifier: "PositronicGoalRead" })
+
+const GoalPauseRequest = Schema.Struct({
+  reason: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicGoalPauseRequest" })
+
+const GoalMutationResponse = Schema.Struct({
+  goal: GoalSchema,
+}).annotate({ identifier: "PositronicGoalMutation" })
+
+const GoalClearResponse = Schema.Struct({
+  cleared: Schema.Boolean,
+}).annotate({ identifier: "PositronicGoalClear" })
 
 const ScheduleSummarySchema = Schema.Struct({
   schedule: Schema.Struct({
@@ -535,6 +549,56 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.goal.read",
             summary: "Read a session goal",
             description: "Return the active or terminal goal for a session, or `{ goal: undefined }` when missing.",
+          }),
+        ),
+        HttpApiEndpoint.post("goalPause", PositronicPaths.goalPause, {
+          params: SessionIDPath,
+          payload: GoalPauseRequest,
+          success: described(GoalMutationResponse, "Positronic session goal after pause"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.pause",
+            summary: "Pause a session goal",
+            description:
+              "Move an active goal to paused. Accepts an optional `reason` payload. Returns 404 when the goal is missing, 409 when the lifecycle forbids pausing.",
+          }),
+        ),
+        HttpApiEndpoint.post("goalResume", PositronicPaths.goalResume, {
+          params: SessionIDPath,
+          success: described(GoalMutationResponse, "Positronic session goal after resume"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.resume",
+            summary: "Resume a paused, blocked, or budget-limited session goal",
+            description: "Move a non-terminal goal back to `active`. Returns 404 when the goal is missing.",
+          }),
+        ),
+        HttpApiEndpoint.delete("clearGoal", PositronicPaths.goal, {
+          params: SessionIDPath,
+          success: described(GoalClearResponse, "Positronic session goal clear result"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.clear",
+            summary: "Clear a session goal",
+            description:
+              "Delete the goal shard for the session. Returns `{ cleared: false }` with 200 when the session had no goal; never errors on idempotent replay.",
           }),
         ),
         HttpApiEndpoint.get("listSchedules", PositronicPaths.schedule, {
