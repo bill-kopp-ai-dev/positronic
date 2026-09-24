@@ -6,3 +6,13 @@
 .positronic/journal.lock
 .positronic/scratch/
 .positronic/*.local.*
+
+# Positronic agent memory — project-scoped instructions for the
+# autonomous agent. Always gitignored because the file may carry
+# operator-specific facts (preferences, conventions, confidential
+# context). The project-bootstrap skill is responsible for seeding
+# or extending `<projectRoot>/AGENTS.md` during the bootstrap
+# conversation; this rule keeps it out of any commit the clone
+# flow produces on top of upstream HEAD.
+AGENTS.md
+agents.md

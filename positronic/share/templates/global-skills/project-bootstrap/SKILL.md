@@ -69,6 +69,14 @@ as suggestions, not facts. Confirm them before persistence. A repository's
 technology does not reveal its research purpose, intended outcome, or
 governance requirements.
 
+When the analysis reports `hasAgents: true`, read the file indicated by
+`agentsFilename` (`AGENTS.md` for the canonical name, `agents.md` for the
+upstream lowercase variant). Use it as the project-scoped instruction set
+the operator or maintainer has already authored; surface gaps as suggestions
+rather than re-asking covered questions. When `hasAgents: false`, the
+registry already seeded `<projectRoot>/AGENTS.md` with a minimum template
+during the clone; extend each section as the operator confirms facts.
+
 ### When the capsule came from a clone
 
 If the slash command was `/project-clone <url>` (or `projects clone <url>` on
@@ -92,8 +100,12 @@ with:
 - `inferredVerify[]` (e.g. `["bun run test", "npm run typecheck"]`, `["make
   test", "go test ./..."]`) — derived from `package.json` scripts and
   `Makefile`/`tox.ini`/`noxfile.py`/`go.mod`/`Cargo.toml`;
-- `hasGitignore`, `hasReadme`, `hasLicense` — surface these to keep the
-  conversation about substance, not bookkeeping.
+- `hasGitignore`, `hasReadme`, `hasLicense`, `hasAgents`, `agentsFilename` —
+  surface these to keep the conversation about substance, not bookkeeping.
+  `agentsFilename` is the canonical `AGENTS.md` when the registry seeded it
+  during the clone, the upstream lowercase `agents.md` when the maintainer
+  shipped that variant, or `null` when neither was present (the registry
+  will seed `AGENTS.md` on the next clone).
 
 Treat the analysis as suggestions, not facts. Confirm with the operator
 before persisting. Suggested pre-fill:
