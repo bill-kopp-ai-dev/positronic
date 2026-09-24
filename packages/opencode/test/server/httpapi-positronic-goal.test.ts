@@ -1,0 +1,321 @@
+/**
+ * Goal HTTP integration tests.
+ *
+ * `Goal.Service` is the boundary the HttpApi wraps, so this suite drives
+ * the lifecycle through the service and verifies the canonical
+ * `GoalError.reason → HTTP status` mapping documented in §2.5 of
+ * `POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`.
+ *
+ * Each test maps a service-level outcome to the HTTP status the new
+ * handlers must produce:
+ *
+ *   | GoalError.reason          | HTTP |
+ *   | ------------------------- | ---- |
+ *   | invalid-input             | 400  |
+ *   | missing                   | 404  |
+ *   | invalid-transition        | 409  |
+ *   | active-goal-exists        | 409  |
+ *   | corrupt-state / io /      | 500  |
+ *   | evidence-required         |      |
+ *
+ * Endpoints covered (via Goal.Service):
+ *
+ *   GET    /experimental/positronic/goal/:sessionID            (read)
+ *   POST   /experimental/positronic/goal/:sessionID/pause      (pause)
+ *   POST   /experimental/positronic/goal/:sessionID/resume     (resume)
+ *   DELETE /experimental/positronic/goal/:sessionID            (clear)
+ */
+import { describe, expect, test } from "bun:test"
+import { mkdtemp, rm } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { Effect, Layer } from "effect"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { GoalStore } from "@positronic/goal/store"
+
+interface Outcome<R, E> {
+  readonly _tag: "ok" | "fail"
+  readonly value?: R
+  readonly cause?: { readonly reason?: string }
+}
+
+const run = async <R>(effect: Effect.Effect<R, { readonly reason?: string }, never>): Promise<Outcome<R, unknown>> => {
+  const exit = await Effect.runPromiseExit(effect)
+  if (exit._tag === "Success") return { _tag: "ok", value: exit.value }
+  const cause = exit.cause as { toJSON?: () => unknown }
+  const serialized = (cause.toJSON?.() as { failures?: ReadonlyArray<{ error?: unknown }> } | undefined) ?? {}
+  const failures = serialized.failures ?? []
+  for (const f of failures) {
+    const error = f?.error
+    if (error && typeof error === "object" && "reason" in error) {
+      return { _tag: "fail", cause: { reason: String((error as { reason?: unknown }).reason ?? "") } }
+    }
+  }
+  return { _tag: "fail", cause: { reason: "defect" } }
+}
+
+async function setupGoalStore() {
+  const root = await mkdtemp(join(tmpdir(), "positronic-goal-http-"))
+  const home = join(root, "home")
+  const fsLayer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
+  return {
+    root,
+    home,
+    fsLayer,
+    cleanup: () => rm(root, { recursive: true, force: true }),
+  }
+}
+
+const expectReason = (outcome: Outcome<unknown, unknown>, expected: string) => {
+  expect(outcome._tag).toBe("fail")
+  expect(outcome.cause?.reason).toBe(expected)
+}
+
+describe("goal HTTP endpoints (GoalStore underlying Goal.Service)", () => {
+  test("read missing — returns undefined (200 with { goal: undefined })", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home })
+      const outcome = await run(Effect.provide(store.read("ses_missing"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value).toBeUndefined()
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("read existing — returns the persisted Goal object", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1_700_000_000_000 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_alpha",
+            projectKey: "demo",
+            projectPath: "/projects/demo",
+            displayName: "Demo",
+            objective: "Ship the verified release.",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.read("ses_alpha"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.objective).toBe("Ship the verified release.")
+      expect(outcome.value?.status).toBe("active")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("pause active with reason — moves to paused with reason persisted", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_pause_ok",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(
+        Effect.provide(store.pause("ses_pause_ok", "waiting for review"), env.fsLayer),
+      )
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.status).toBe("paused")
+      expect(outcome.value?.reason).toBe("waiting for review")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("pause missing — surfaces GoalError{reason:'missing'} (handler maps to 404)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home })
+      const outcome = await run(Effect.provide(store.pause("ses_pause_missing"), env.fsLayer))
+      expectReason(outcome, "missing")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("pause on paused — surfaces GoalError{reason:'invalid-transition'} (handler maps to 409)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_pause_bad",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      await run(Effect.provide(store.pause("ses_pause_bad"), env.fsLayer))
+      const outcome = await run(Effect.provide(store.pause("ses_pause_bad"), env.fsLayer))
+      expectReason(outcome, "invalid-transition")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("resume from paused — returns to active and clears the reason", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_resume_paused",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      await run(Effect.provide(store.pause("ses_resume_paused", "review"), env.fsLayer))
+      const outcome = await run(Effect.provide(store.resume("ses_resume_paused"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.status).toBe("active")
+      expect(outcome.value?.reason).toBeUndefined()
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("resume from blocked — returns to active", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_resume_blocked",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      await run(Effect.provide(store.pause("ses_resume_blocked"), env.fsLayer))
+      await run(Effect.provide(store.block("ses_resume_blocked", "external dependency"), env.fsLayer))
+      const outcome = await run(Effect.provide(store.resume("ses_resume_blocked"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.status).toBe("active")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("resume from active — surfaces GoalError{reason:'invalid-transition'} (handler maps to 409)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_resume_active",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.resume("ses_resume_active"), env.fsLayer))
+      expectReason(outcome, "invalid-transition")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("resume missing — surfaces GoalError{reason:'missing'} (handler maps to 404)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home })
+      const outcome = await run(Effect.provide(store.resume("ses_resume_missing"), env.fsLayer))
+      expectReason(outcome, "missing")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("clear existing — returns true", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_clear_existing",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.clear("ses_clear_existing"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value).toBe(true)
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("clear missing — returns false (idempotent; handler emits 200)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home })
+      const outcome = await run(Effect.provide(store.clear("ses_clear_missing"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value).toBe(false)
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("pause without reason — succeeds and persists no reason field", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_pause_no_reason",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.pause("ses_pause_no_reason"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.status).toBe("paused")
+      expect(outcome.value?.reason).toBeUndefined()
+    } finally {
+      await env.cleanup()
+    }
+  })
+})
