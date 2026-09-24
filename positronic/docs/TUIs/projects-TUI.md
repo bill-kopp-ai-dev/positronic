@@ -82,7 +82,7 @@ mas não deve ser usado na documentação.
 
 Hoje o operador gerencia projetos pelo agente com slash commands
 (`/projects-list`, `/project-open <name>`, `/project-close`,
-`/project-create`, `/projects-clone`, `/projects-navigator`) e por
+`/project-create`, `/project-clone`) e por
 subcomandos CLI (`opencode projects list|info|open|close|create|clone|orphans`).
 A rota TUI `/projects` em
 [`packages/tui/src/feature-plugins/positronic/routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
@@ -435,7 +435,10 @@ Listadas apenas para documentar que foram consideradas:
   painel direito carrega o resto sob demanda via `info`.
 - **Conflito de keybinds**: a keymap `positronic.routes` já tem
   bindings para `positronic.projects-navigator.open` (decisão
-  2026-09-21; era `positronic.projects.open`). Não devemos colidir.
+  2026-09-21; era `positronic.projects.open`). O slash
+  `/projects-navigator` foi removido do command index; a TUI
+  continua acessível via esse keybind e pelo palette command.
+  Não devemos colidir com o keybind.
   **Mitigação:** o plugin da TUI estende o `useBindings` da rota
   adicionando bindings específicos do view (`o`, `c`, `n`, `/`, `?`),
   todos no namespace `positronic.projects.view`.
@@ -448,7 +451,8 @@ Listadas apenas para documentar que foram consideradas:
 O plano formal revisado em
 [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 é a fonte de verdade para contratos de implementação. Ele confirmou que a
-rota `projects-navigator` já existe no submódulo, que `ProjectSummary` não
+rota TUI `projects` (exposta via `positronic.projects-navigator.open`)
+já existe no submódulo, que `ProjectSummary` não
 carrega o conteúdo de arquivos e que os subcomandos CLI de edição citados nos
 rascunhos não existem. Portanto, v1 precisa de três endpoints novos: tree,
 leitura de arquivo e escrita condicional por mtime. A TUI edita uma cópia
@@ -524,10 +528,15 @@ uso em cada modo estão documentados em
   `GET /experimental/positronic/projects/:name/tree?depth=N&includeHidden=bool`.
   Respeita gitignore no servidor; anota `(sense)` server-side via
   `policy.sensitivePaths`. Detalhes em §1B do arquivo de layout.
-- **Entry point da TUI (decisão 2026-09-21)**: **`/projects-navigator`**.
-  Era `/projects` antes; mudamos para evitar ambiguidade com
-  `/projects <name>` (alias deprecated de `/project-open`). Ver
-  Story 1.5 do plano formal.
+- **Entry point da TUI (decisão 2026-09-21, atualizada 2026-09-23)**:
+  keybind `positronic.projects-navigator.open` (+ palette command
+  "Open Projects Navigator", `slashName: "projects-navigator"`).
+  O slash `/projects-navigator` foi **removido** em 2026-09-23 porque
+  era um alias confuso de `/projects-list`; a TUI agora abre via
+  keybind ou palette, nunca via slash. A nomenclatura interna
+  `positronic.projects-navigator.open` foi preservada porque
+  /projects <name> já existia como alias deprecated de
+  `/project-open <name>`. Ver Story 1.5 do plano formal.
 - **Help**: **footer contextual**, sem modal. Rodapé mostra os
   atalhos disponíveis no contexto atual (modo `browse` vs modo
   `filter` vs projeto selecionado). Padrão `lazygit`/`gitui`.

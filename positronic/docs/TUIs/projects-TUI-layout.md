@@ -4,8 +4,12 @@
 - **Date:** 2026-09-21
 - **Owner:** `@positronic/projects` + `@opencode-ai/tui`
 - **Stack:** `@opentui/solid` (mesma do opencode)
-- **Entry point:** `/projects-navigator` (decisão 2026-09-21; era
-  `/projects`)
+- **Entry point:** keybind `positronic.projects-navigator.open` /
+  palette "Open Projects Navigator" (decisão 2026-09-21; era
+  `/projects`). Em 2026-09-23 o slash `/projects-navigator` foi
+  removido do command index por ser um alias confuso de
+  `/projects-list`; a TUI agora abre exclusivamente via keybind ou
+  palette command.
 - **Referências primárias:** [LazyVim](https://github.com/LazyVim/LazyVim)
   (sidebar + tabline + statusline + lazy-loading) e
   [lazygit](https://github.com/jesseduffield/lazygit) (modo por linha

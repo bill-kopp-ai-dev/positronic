@@ -9,7 +9,7 @@ Turn a new project capsule into a useful, durable R&D brief. The operator
 should finish with a project that is understandable, actionable, and safe to
 continue—not with a long generic questionnaire.
 
-Use this skill after `/project-create`, `/projects-clone`, or an explicit
+Use this skill after `/project-create`, `/project-clone`, or an explicit
 request to configure a new Positronic project. Do not use it for a small edit
 to an established project or as a substitute for planning the project's first
 goal.
@@ -26,7 +26,7 @@ in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 | --- | --- | --- |
 | `experimental.positronic.project.info` | `projects info <keyOrName> --format json` | Resolve `<projectRoot>` and current summary. |
 | `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
-| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
+| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/project-clone`). |
 | `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 | `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 | `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -71,7 +71,7 @@ governance requirements.
 
 ### When the capsule came from a clone
 
-If the slash command was `/projects-clone <url>` (or `projects clone <url>` on
+If the slash command was `/project-clone <url>` (or `projects clone <url>` on
 the CLI) rather than `/project-create <name>`, the capsule already has a tree
 and a `.git/`. Use the dedicated capability to pre-fill the answer before
 asking the operator:
@@ -118,7 +118,7 @@ before persisting. Suggested pre-fill:
   without committing. Mention uncommitted `.positronic/` only if the
   operator asks; it is not a project fact worth surfacing as a question.
 
-This branch is a `if the slash was /projects-clone` — never invoke the
+This branch is a `if the slash was /project-clone` — never invoke the
 analyzer on a `/project-create` flow, and never depend on it (analysis is a
 hint, not a contract; if it returns empty or fails, fall back to asking the
 operator the same questions you would in a non-cloned bootstrap).

@@ -162,9 +162,10 @@ Na primeira execucao, conecte um provider pela TUI com `/connect`. As
 credenciais ficam no runtime isolado do Positronic. Para sair, use `Ctrl+C`.
 
 As rotas Positronic podem ser abertas pelo palette ou pelos atalhos
-`Ctrl+Shift+P/J/G/S/M/K/E/A`. A excecao e `/projects-navigator`: no prompt,
-ele despacha o command de agente que orienta o operador; a entrada canonica da
-TUI e o comando de palette ou o atalho `Ctrl+Shift+P`.
+`Ctrl+Shift+P/J/G/S/M/K/E/A`. Em 2026-09-23 o slash `/projects-navigator`
+foi removido por ser um alias confuso de `/projects-list`; a TUI
+agora abre exclusivamente via o atalho `Ctrl+Shift+P` ou o comando
+de palette "Open Projects Navigator".
 
 ## Editar e testar mudancas
 
@@ -279,8 +280,11 @@ curto para preservar todos os `api.route.navigate("projects", ...)` ja
 existentes; `projects-navigator` e apenas o `slashName` e o nome publico do
 comando de palette.
 
-No prompt, `/projects-navigator` tem precedencia como command de agente e
-mostra a orientacao para abrir o palette; ele nao navega a rota diretamente.
+No prompt, o slash `/projects-navigator` foi removido em 2026-09-23
+por ser um alias confuso de `/projects-list`. A entrada canonica da
+TUI e exclusivamente `Ctrl+Shift+P` ou o palette command
+"Open Projects Navigator"; o operador nao deve esperar `/projects-navigator`
+no autocomplete.
 Essa e a precedencia registrada: use o palette/atalho como entrada canonica da
 UI. `/projects` permanece o alias deprecado de `/project-open <name>` e
 `/projects-list` continua sendo a listagem canonica pelo agente.
@@ -291,8 +295,8 @@ Smoke manual:
    `Positronic Projects` e os paineis Projects/detalhe.
 2. Pressione `q`; a rota deve voltar a origem. Em modo futuro modal, o
    navegador decide se `q` volta/cancela ou fecha a rota.
-3. Envie `/projects-navigator` no prompt; confirme que a resposta orienta o
-   uso do palette, sem abrir uma segunda rota.
+3. (removido em 2026-09-23) `/projects-navigator` nao existe mais;
+   o smoke anterior a essa data confirmava a orientacao ao palette.
 4. Envie `/projects <name>` e confirme que o fluxo continua sendo
    `/project-open <name>`.
 
@@ -378,7 +382,7 @@ nela e para definir qual projeto esta ativo via headless.
 **Slash commands** (TUI) estao documentados em
 [Slash commands de `projects`](#slash-commands-de-projects) mais abaixo.
 Os nomes canonicos sao `/project-open`, `/projects-list`, `/project-close`,
-`/project-create`, `/projects-clone` (aliases deprecated listados na
+`/project-create`, `/project-clone` (aliases deprecated listados na
 tabela daquela secao).
 
 **Subcomandos CLI:**
@@ -585,7 +589,7 @@ CLI `projects clone <url>`:
 1. Builder exige o positional `<url>` via `.check()` (URL schemes
    reconhecidas: `https?://`, `ssh://`, `git://`, `file://` (so
    testes), `git@host:owner/repo.git`). Sem URL -> erro com hint
-   para abrir `/projects-clone` no agente (fluxo interativo).
+   para abrir `/project-clone` no agente (fluxo interativo).
    Aceita `--name <slug>` para sobrescrever o segmento derivado da
    URL (validado contra `^[a-z0-9][a-z0-9-]{0,62}$`), `--display-name`,
    `--trust` (default `full`), `--skip-bootstrap`,
@@ -655,10 +659,10 @@ CLI `projects clone <url>`:
    `/project-open <name>` no agente — a Fase B nao acontece na CLI
    (headless).
 
-Slash command `/projects-clone $ARGUMENTS`:
+Slash command `/project-clone $ARGUMENTS`:
 
-1. O operador digita `/projects-clone <url>` (com flags opcionais)
-   ou apenas `/projects-clone` (sem argumentos). O agente recebe o
+1. O operador digita `/project-clone <url>` (com flags opcionais)
+   ou apenas `/project-clone` (sem argumentos). O agente recebe o
    template `PROMPT_POSITRONIC_PROJECT_CLONE +
    SKILL_PROJECT_BOOTSTRAP_CONTENT`.
 2. **Quando `<url>` esta ausente**, o agente segue o padrao de
@@ -676,7 +680,7 @@ Slash command `/projects-clone $ARGUMENTS`:
    `experimental.positronic.project.clone.analyze`.
 5. A menos que `--skip-bootstrap` tenha sido passado, o agente
    passa o bastão para a skill `project-bootstrap` (Fase B). A
-   skill detecta que a capsule veio de `/projects-clone` e:
+   skill detecta que a capsule veio de `/project-clone` e:
    - Pula a pergunta 1 (o nome ja foi definido pelo clone).
    - Pre-popula as perguntas 2/3 (display name + description) do
      README / `package.json` quando `hasReadme: true` ou o caller
@@ -858,10 +862,10 @@ interpretados pelo agente a partir do template. Os nomes canonicos sao:
 | Slash canonico                  | Aliases deprecated                  | O que faz                                               |
 |---------------------------------|--------------------------------------|---------------------------------------------------------|
 | `/project-open <name>`          | `/projects <name>`                   | switch active project (`info` + `open`)                 |
-| `/projects-list`                | `/projects-navigator`                | listar todos os projetos registrados                    |
+| `/projects-list`                | — *(ate 2026-09-23: `/projects-navigator` removido por alias confuso)* | listar todos os projetos registrados                    |
 | `/project-close [name]`         | —                                    | desativa o projeto ativo (ou o nomeado)                 |
 | `/project-create <name>`        | —                                    | cria uma capsula nova + Fase B do bootstrap             |
-| `/projects-clone <url> [--opt]` | `/projects clone <url>` *(removido)* | clona um repositorio remoto numa capsula                |
+| `/project-clone <url> [--opt]` | *(ate 2026-09-23: `/projects-clone`)*| clona um repositorio remoto numa capsula                |
 
 > Os aliases estao registrados para nao quebrar o autocomplete de quem ja
 > aprendeu o nome antigo; os templates carregam um preamble avisando que
@@ -880,11 +884,11 @@ interpretados pelo agente a partir do template. Os nomes canonicos sao:
    trust, path, existencia do journal) e sugere `/journal`, `/goal`,
    `/schedule`.
 
-#### `/projects-list` (canonico; alias `/projects-navigator`)
+#### `/projects-list` (canonico; o alias `/projects-navigator` foi removido em 2026-09-23)
 
 1. Substituicao do template: o slash nao aceita argumentos; o template
-   `projects-list.txt` (ou `projects-navigator.txt` no alias) instrui
-   o agente a listar via `experimental.positronic.project.list`.
+   `projects-list.txt` instrui o agente a listar via
+   `experimental.positronic.project.list`.
 2. Sequencia equivalente ao CLI
    `positronic projects list [--format table|json]`:
    a. `Projects.Service.restore()` rehidrata o active set.
@@ -895,7 +899,7 @@ interpretados pelo agente a partir do template. Os nomes canonicos sao:
       `name`, `displayName`, `trust`, `opened`, `created`) e
       adiciona, abaixo, as sugestoes
       `/project-open <name>`, `/project-create <name>`,
-      `/journal <name>`, `/projects-clone <url>`.
+      `/journal <name>`, `/project-clone <url>`.
 
 #### `/project-open` (sem argumentos) - GAP documentado
 
