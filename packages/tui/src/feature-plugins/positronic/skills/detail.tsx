@@ -210,24 +210,32 @@ function InstalledSkill(props: {
   )
 }
 
-function ProposalDetail(props: { api: TuiPluginApi; proposal: ProposalInspectResponse }) {
-  const isGlobal = (): boolean => props.proposal.scope === "global"
+function ProposalDetail(props: { api: TuiPluginApi; proposal: ProposalInspectResponse | undefined }) {
+  // `proposal` can briefly be `undefined` while the parent clears the
+  // detail (e.g. selection moved to a different item). Render nothing
+  // in that window so we never read `.content` on `undefined`.
+  const view = (): ProposalInspectResponse | undefined => props.proposal
+  const isGlobal = (): boolean => view()?.scope === "global"
   const hint = (): string =>
     isGlobal()
       ? "Approving a Global proposal requires typing the exact phrase."
       : "Local proposal — approving will publish into this project."
   return (
-    <box flexGrow={1} minHeight={0} flexDirection="column">
-      <text fg={props.api.theme.current.primary}>
-        {props.proposal.scopeLabel} · {props.proposal.operation} · {props.proposal.status}
-      </text>
-      <text fg={props.api.theme.current.textMuted}>by {props.proposal.agentID}</text>
-      <text fg={props.api.theme.current.textMuted}>{hint()}</text>
-      <box flexGrow={1} minHeight={0} paddingTop={1}>
-        <code syntaxStyle={NEUTRAL_SYNTAX} content={props.proposal.content} filetype="markdown" />
-      </box>
-      <KeyChip api={props.api} label="a approve · x reject" emphasis="muted" />
-    </box>
+    <Show when={view()}>
+      {(proposal) => (
+        <box flexGrow={1} minHeight={0} flexDirection="column">
+          <text fg={props.api.theme.current.primary}>
+            {proposal().scopeLabel} · {proposal().operation} · {proposal().status}
+          </text>
+          <text fg={props.api.theme.current.textMuted}>by {proposal().agentID}</text>
+          <text fg={props.api.theme.current.textMuted}>{hint()}</text>
+          <box flexGrow={1} minHeight={0} paddingTop={1}>
+            <code syntaxStyle={NEUTRAL_SYNTAX} content={proposal().content} filetype="markdown" />
+          </box>
+          <KeyChip api={props.api} label="a approve · x reject" emphasis="muted" />
+        </box>
+      )}
+    </Show>
   )
 }
 
