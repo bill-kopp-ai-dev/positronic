@@ -163,9 +163,12 @@ credenciais ficam no runtime isolado do Positronic. Para sair, use `Ctrl+C`.
 
 As rotas Positronic podem ser abertas pelo palette ou pelos atalhos
 `Ctrl+Shift+P/J/G/S/M/K/E/A`. Em 2026-09-23 o slash `/projects-navigator`
-foi removido por ser um alias confuso de `/projects-list`; a TUI
-agora abre exclusivamente via o atalho `Ctrl+Shift+P` ou o comando
-de palette "Open Projects Navigator".
+foi removido por ser um alias confuso de `/projects-list` **e** o
+`slashName` no registration do TUI plugin também foi removido, para
+eliminar a segunda entrada `/projects-navigator` que ficou sobrando
+no autocomplete do prompt; a TUI agora abre exclusivamente via o
+atalho `Ctrl+Shift+P` ou o comando de palette "Open Projects
+Navigator", sem nenhuma entrada no slash autocomplete.
 
 ## Editar e testar mudancas
 
@@ -277,8 +280,10 @@ junto com a TUI. O smoke manual v1 esta detalhado na secao
 `Ctrl+Shift+P` (ou o comando de palette `Positronic: Open Projects
 Navigator`) abre a rota interna `projects`. O nome da rota e deliberadamente
 curto para preservar todos os `api.route.navigate("projects", ...)` ja
-existentes; `projects-navigator` e apenas o `slashName` e o nome publico do
-comando de palette.
+existentes. `projects-navigator` foi **o `slashName` e o nome publico do
+comando de palette ate 2026-09-23**, quando foi removido do TUI
+plugin para eliminar a segunda entrada `/projects-navigator` que
+ficou sobrando no autocomplete do prompt.
 
 No prompt, o slash `/projects-navigator` foi removido em 2026-09-23
 por ser um alias confuso de `/projects-list`. A entrada canonica da

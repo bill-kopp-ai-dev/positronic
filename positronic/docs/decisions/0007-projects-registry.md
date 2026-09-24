@@ -226,9 +226,12 @@ F1.1 não implementa autorização separada — toda chamada vem do
   (lista + tabs + tree + footer contextual) construído sobre
   `@opentui/solid`. Entry point atual: keybind
   `positronic.projects-navigator.open` (+ palette command "Open
-  Projects Navigator", `slashName: "projects-navigator"`); o slash
-  `/projects-navigator` foi removido em 2026-09-23 por ser um alias
-  confuso de `/projects-list`. Endpoint surface HTTP
+  Projects Navigator", **sem `slashName`** após a remoção de
+  2026-09-23); o slash `/projects-navigator` foi removido em
+  2026-09-23 por ser um alias confuso de `/projects-list`, e o
+  `slashName` no registration do TUI plugin foi removido no mesmo
+  dia para eliminar a segunda entrada `/projects-navigator` que
+  ficou sobrando no autocomplete. Endpoint surface HTTP
   `experimental.positronic.project.{tree,file}` consumida pela TUI via
   `api.request(...)`. Trust gate (`actionFor(trust, sensitive)` em
   `projects/trust.ts`) é UX; validação de path/tamanho/conflict fica

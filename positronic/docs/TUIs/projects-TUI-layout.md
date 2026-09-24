@@ -8,8 +8,11 @@
   palette "Open Projects Navigator" (decisão 2026-09-21; era
   `/projects`). Em 2026-09-23 o slash `/projects-navigator` foi
   removido do command index por ser um alias confuso de
-  `/projects-list`; a TUI agora abre exclusivamente via keybind ou
-  palette command.
+  `/projects-list` **e** o `slashName: "projects-navigator"` foi
+  removido do TUI plugin no mesmo dia, eliminando a segunda
+  entrada `/projects-navigator` que ficou sobrando no autocomplete
+  do prompt. A TUI agora abre exclusivamente via keybind
+  (`Ctrl+Shift+P`) ou palette command — nunca via slash.
 - **Referências primárias:** [LazyVim](https://github.com/LazyVim/LazyVim)
   (sidebar + tabline + statusline + lazy-loading) e
   [lazygit](https://github.com/jesseduffield/lazygit) (modo por linha
