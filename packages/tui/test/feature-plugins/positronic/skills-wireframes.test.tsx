@@ -9,7 +9,12 @@ import { EditInstalledSkill as EditSkill, type EditStatus } from "../../../src/f
 import { SkillFilter } from "../../../src/feature-plugins/positronic/skills/filter"
 import { Loading, ErrorView } from "../../../src/feature-plugins/positronic/skills/loading"
 import { SkillTabs } from "../../../src/feature-plugins/positronic/skills/tabs"
-import type { ProposalSummary, SkillFile, SkillSummary } from "../../../src/feature-plugins/positronic/skills/types"
+import type {
+  ProposalInspectResponse,
+  ProposalSummary,
+  SkillFile,
+  SkillSummary,
+} from "../../../src/feature-plugins/positronic/skills/types"
 import type { ConfirmationIntent } from "../../../src/feature-plugins/positronic/skills/actions"
 
 const baseTheme = {
@@ -105,15 +110,24 @@ const proposalStaged: ProposalSummary = {
   createdAt: "2026-09-22T03:04:05.000Z",
 }
 
-async function frameOf(node: () => JSX.Element): Promise<string> {
-  const api = buildApi()
-  const app = await testRender(() => <box width={WIDTH} height={HEIGHT}>{node()}</box>, {
-    width: WIDTH,
-    height: HEIGHT,
-  })
+async function frameOf(node: () => JSX.Element, width = WIDTH, height = HEIGHT): Promise<string> {
+  const app = await testRender(
+    () => (
+      <box width={width} height={height}>
+        {node()}
+      </box>
+    ),
+    {
+      width,
+      height,
+    },
+  )
   try {
     await app.renderOnce()
-    return app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+    return app
+      .captureCharFrame()
+      .replaceAll(/[ \t]+$/gm, "")
+      .trimEnd()
   } finally {
     app.renderer.destroy()
   }
@@ -122,18 +136,15 @@ async function frameOf(node: () => JSX.Element): Promise<string> {
 describe("Skills TUI wireframes (80x24)", () => {
   test("browse empty", async () => {
     const api = buildApi()
-    const frame = await frameOf(() => (
-      <SkillBrowse api={api} items={[]} selectedIndex={0} />
-    ))
+    const frame = await frameOf(() => <SkillBrowse api={api} items={[]} selectedIndex={0} />)
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("[ ! ] no skills")
+    expect(frame).toContain("No skills")
+    expect(frame).toContain("Nothing to show")
   })
 
   test("browse global+local skills", async () => {
     const api = buildApi()
-    const frame = await frameOf(() => (
-      <SkillBrowse api={api} items={[skillGlobal, skillLocal]} selectedIndex={0} />
-    ))
+    const frame = await frameOf(() => <SkillBrowse api={api} items={[skillGlobal, skillLocal]} selectedIndex={0} />)
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("G release-notes")
     expect(frame).toContain("L project-guide")
@@ -147,15 +158,22 @@ describe("Skills TUI wireframes (80x24)", () => {
         items={[
           proposalStaged,
           { ...proposalStaged, id: "prop-2", operation: "delete" },
-          { ...proposalStaged, id: "prop-3", scope: "project", name: "project-guide", operation: "create", scopeLabel: "Local Skill" },
+          {
+            ...proposalStaged,
+            id: "prop-3",
+            scope: "project",
+            name: "project-guide",
+            operation: "create",
+            scopeLabel: "Local Skill",
+          },
         ]}
         selectedIndex={0}
         groupByScope
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Global Skill")
-    expect(frame).toContain("Local Skill")
+    expect(frame).toContain("GLOBAL SKILL")
+    expect(frame).toContain("LOCAL SKILL")
   })
 
   test("filter input rendered", async () => {
@@ -170,36 +188,29 @@ describe("Skills TUI wireframes (80x24)", () => {
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("filter:")
+    expect(frame).toContain("/ rel")
   })
 
   test("detail global skill — SKILL.md sub-tab default", async () => {
     const api = buildApi()
     const frame = await frameOf(() => (
-      <SkillDetail
-        api={api}
-        file={skillFileGlobal}
-        detailTab="skill-md"
-        onDetailTabChange={() => {}}
-      />
+      <SkillDetail api={api} file={skillFileGlobal} detailTab="skill-md" onDetailTabChange={() => {}} />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Global Skill · release-notes")
+    expect(frame).toContain("G release-notes")
+    expect(frame).toContain("GLOBAL SKILL")
+    expect(frame).toContain("CONTENT")
   })
 
   test("detail local skill — META sub-tab", async () => {
     const api = buildApi()
     const frame = await frameOf(() => (
-      <SkillDetail
-        api={api}
-        file={skillFileLocal}
-        detailTab="meta"
-        onDetailTabChange={() => {}}
-      />
+      <SkillDetail api={api} file={skillFileLocal} detailTab="meta" onDetailTabChange={() => {}} />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Local Skill · project-guide")
-    expect(frame).toContain("path:")
+    expect(frame).toContain("L project-guide")
+    expect(frame).toContain("LOCAL SKILL")
+    expect(frame).toContain("LOCATION")
   })
 
   test("tabs bar with three counters", async () => {
@@ -215,9 +226,9 @@ describe("Skills TUI wireframes (80x24)", () => {
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("staging (3)")
-    expect(frame).toContain("global (1)")
-    expect(frame).toContain("local (1)")
+    expect(frame).toContain("STAGING 3")
+    expect(frame).toContain("GLOBAL 1")
+    expect(frame).toContain("LOCAL 1")
   })
 
   test("confirm-typed-phrase idle (delete global release-notes)", async () => {
@@ -239,7 +250,7 @@ describe("Skills TUI wireframes (80x24)", () => {
       />
     ))
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("delete global skill \"release-notes\"")
+    expect(frame).toContain('delete global skill "release-notes"')
     expect(frame).toContain("delete global skill release-notes")
   })
 
@@ -266,13 +277,7 @@ describe("Skills TUI wireframes (80x24)", () => {
   test("confirm-reject idle", async () => {
     const api = buildApi()
     const frame = await frameOf(() => (
-      <ConfirmReject
-        api={api}
-        proposalName="release-notes"
-        reason=""
-        onReasonChange={() => {}}
-        status="idle"
-      />
+      <ConfirmReject api={api} proposalName="release-notes" reason="" onReasonChange={() => {}} status="idle" />
     ))
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("Reject proposal release-notes")
@@ -281,11 +286,10 @@ describe("Skills TUI wireframes (80x24)", () => {
   test("edit-skill idle (local)", async () => {
     const api = buildApi()
     const status: EditStatus = { _tag: "idle" }
-    const frame = await frameOf(() => (
-      <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />
-    ))
+    const frame = await frameOf(() => <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />)
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Local Skill (edit in place): project-guide")
+    expect(frame).toContain("L project-guide")
+    expect(frame).toContain("Local Skill (edit in place)")
   })
 
   test("edit-skill conflict shows current + draft", async () => {
@@ -296,11 +300,9 @@ describe("Skills TUI wireframes (80x24)", () => {
       draft: "draft version",
       strategy: "initial",
     }
-    const frame = await frameOf(() => (
-      <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />
-    ))
+    const frame = await frameOf(() => <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />)
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("the skill file changed on disk")
+    expect(frame).toContain("The skill file changed on disk")
     expect(frame).toContain("y reload · n keep my draft · esc cancel")
   })
 
@@ -310,9 +312,7 @@ describe("Skills TUI wireframes (80x24)", () => {
       _tag: "no-editor",
       message: "$EDITOR is not configured. Set EDITOR to enable in-place editing.",
     }
-    const frame = await frameOf(() => (
-      <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />
-    ))
+    const frame = await frameOf(() => <EditSkill api={api} scope="local" skill={skillFileLocal} status={status} />)
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("$EDITOR is not configured")
   })
@@ -320,12 +320,11 @@ describe("Skills TUI wireframes (80x24)", () => {
   test("edit-skill stage-update-global ok", async () => {
     const api = buildApi()
     const status: EditStatus = { _tag: "ok", operation: "stage-update-global" }
-    const frame = await frameOf(() => (
-      <EditSkill api={api} scope="global" skill={skillFileGlobal} status={status} />
-    ))
+    const frame = await frameOf(() => <EditSkill api={api} scope="global" skill={skillFileGlobal} status={status} />)
     expect(frame).toMatchSnapshot()
-    expect(frame).toContain("Global Skill (stage update): release-notes")
-    expect(frame).toContain("update proposal staged")
+    expect(frame).toContain("G release-notes")
+    expect(frame).toContain("Global Skill (stage update)")
+    expect(frame).toContain("Update proposal staged")
   })
 
   test("loading label", async () => {
@@ -343,5 +342,51 @@ describe("Skills TUI wireframes (80x24)", () => {
     expect(frame).toMatchSnapshot()
     expect(frame).toContain("unable to load skills: network unreachable")
     expect(frame).toContain("[r retry]")
+  })
+
+  test("wide staging layout uses a compact navigation rail and structured proposal detail", async () => {
+    const api = buildApi()
+    const proposal: ProposalInspectResponse = {
+      ...proposalStaged,
+      description: "Refresh the release workflow.",
+      content: "---\nname: release-notes\ndescription: weekly releases\n---\n\n# Release notes\n",
+    }
+    const frame = await frameOf(
+      () => (
+        <box flexGrow={1} minHeight={0} flexDirection="row">
+          <box
+            width={42}
+            minWidth={34}
+            maxWidth={48}
+            flexDirection="column"
+            paddingRight={1}
+            border={["right"]}
+            borderColor={api.theme.current.primary}
+            backgroundColor={api.theme.current.backgroundPanel}
+          >
+            <SkillTabs
+              api={api}
+              active="staging"
+              onSelect={() => {}}
+              proposalCount={1}
+              globalSkills={[skillGlobal]}
+              localSkills={[skillLocal]}
+            />
+            <SkillBrowse api={api} items={[proposalStaged]} selectedIndex={0} groupByScope focused />
+          </box>
+          <box flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={2}>
+            <SkillDetail api={api} proposal={proposal} detailTab="skill-md" onDetailTabChange={() => {}} focused />
+          </box>
+        </box>
+      ),
+      120,
+      36,
+    )
+    expect(frame).toMatchSnapshot()
+    expect(frame).toContain("▸ STAGING 1")
+    expect(frame).toContain("┃ ~ release-notes")
+    expect(frame).toContain("REVIEW REQUIRED")
+    expect(frame).toContain("PROPOSED CONTENT")
+    expect(frame).toContain("phrase: update global skill release-notes")
   })
 })

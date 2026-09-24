@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import { afterEach, beforeEach, describe, expect, test } from "bun:test"
+import { afterEach, beforeEach, describe, expect, setSystemTime, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { ProjectsBrowse } from "../../../src/feature-plugins/positronic/projects/browse"
 import { ProjectsFilter } from "../../../src/feature-plugins/positronic/projects/filter"
@@ -7,11 +7,7 @@ import { ConfirmClose, ConfirmEdit } from "../../../src/feature-plugins/positron
 import { ProjectDetail } from "../../../src/feature-plugins/positronic/projects/detail"
 import { ProjectTabs } from "../../../src/feature-plugins/positronic/projects/tabs"
 import { ProjectTree } from "../../../src/feature-plugins/positronic/projects/tree"
-import {
-  EditArbitrary,
-  EditStructured,
-  type EditStatus,
-} from "../../../src/feature-plugins/positronic/projects/edit"
+import { EditArbitrary, EditStructured, type EditStatus } from "../../../src/feature-plugins/positronic/projects/edit"
 import { Loading, ErrorView } from "../../../src/feature-plugins/positronic/projects/loading"
 import type {
   JournalResponse,
@@ -20,8 +16,6 @@ import type {
   TreeNode,
 } from "../../../src/feature-plugins/positronic/projects/types"
 import { api, makeItems, makeSummary } from "./__fixtures__"
-
-const baseTheme = api.theme.current
 
 function buildApi(): typeof api {
   return api
@@ -40,7 +34,15 @@ const summaryA: ProjectSummary = makeSummary({
   open: true,
   git: true,
   description: "Positronic-capable opencode fork for the alternative-positronic project.",
-  stats: { lastActivityAt: 1_700_000_000_000, entryCount: 3, fileCount: 12, dirCount: 3, sensitiveCount: 1, treeTruncated: false, branch: "main" },
+  stats: {
+    lastActivityAt: 1_700_000_000_000,
+    entryCount: 3,
+    fileCount: 12,
+    dirCount: 3,
+    sensitiveCount: 1,
+    treeTruncated: false,
+    branch: "main",
+  },
 })
 
 const summaryB: ProjectSummary = makeSummary({
@@ -52,7 +54,14 @@ const summaryB: ProjectSummary = makeSummary({
   trust: "default",
   open: false,
   git: false,
-  stats: { lastActivityAt: 1_700_000_000_000, entryCount: 0, fileCount: 4, dirCount: 1, sensitiveCount: 0, treeTruncated: false },
+  stats: {
+    lastActivityAt: 1_700_000_000_000,
+    entryCount: 0,
+    fileCount: 4,
+    dirCount: 1,
+    sensitiveCount: 0,
+    treeTruncated: false,
+  },
 })
 
 const items: ProjectListItem[] = makeItems([
@@ -105,11 +114,13 @@ const ORIGINAL_EDITOR = process.env.EDITOR
 const ORIGINAL_VISUAL = process.env.VISUAL
 
 beforeEach(() => {
+  setSystemTime(new Date("2026-09-23T12:00:00Z"))
   delete process.env.EDITOR
   delete process.env.VISUAL
 })
 
 afterEach(() => {
+  setSystemTime()
   if (ORIGINAL_EDITOR === undefined) delete process.env.EDITOR
   else process.env.EDITOR = ORIGINAL_EDITOR
   if (ORIGINAL_VISUAL === undefined) delete process.env.VISUAL
@@ -122,13 +133,7 @@ describe("projects wireframes (80x24)", () => {
     const app = await testRender(
       () => (
         <box width={WIDTH} height={HEIGHT}>
-          <ProjectsBrowse
-            api={api}
-            items={items}
-            selectedIndex={0}
-            onActivate={() => {}}
-            onClose={() => {}}
-          />
+          <ProjectsBrowse api={api} items={items} selectedIndex={0} onActivate={() => {}} onClose={() => {}} />
         </box>
       ),
       { width: WIDTH, height: HEIGHT },
@@ -136,7 +141,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       // Section headers split open vs closed projects.
       expect(frame).toContain("▼ OPEN (1)")
@@ -176,7 +184,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("Search projects")
       expect(frame).toContain("Demo Capsule")
@@ -198,7 +209,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("Close project?")
       expect(frame).toContain("[Enter / n / Esc] Cancel")
@@ -222,7 +236,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain(".positronic/PROJECT.md")
       expect(frame).toContain("waiting for editor exit on /tmp/12345.md")
@@ -248,7 +265,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("src/main.ts")
       expect(frame).toContain("waiting for editor exit on /tmp/12345.ts")
@@ -286,7 +306,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain(".env")
       expect(frame).toContain("sense")
@@ -309,7 +332,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("▸ journal")
       expect(frame).toContain("Alternative Positronic · 3 entries")
@@ -333,7 +359,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("loading journal...")
     } finally {
@@ -354,7 +383,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("unable to load projects: backend unreachable")
       expect(frame).toContain("[r retry]")
@@ -376,7 +408,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toContain("loading tree...")
     } finally {
       app.renderer.destroy()
@@ -399,7 +434,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("Alternative Positronic")
       expect(frame).toContain("[full]")
@@ -422,7 +460,10 @@ describe("projects wireframes (80x24)", () => {
 
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
       expect(frame).toContain("Edit .env?")
       expect(frame).toContain("⚠ sensitive")

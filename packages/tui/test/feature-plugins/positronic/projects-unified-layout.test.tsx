@@ -1,11 +1,14 @@
 /** @jsxImportSource @opentui/solid */
-import { describe, expect, test } from "bun:test"
+import { afterAll, beforeAll, describe, expect, setSystemTime, test } from "bun:test"
 import { testRender } from "@opentui/solid"
 import { ProjectsBrowse } from "../../../src/feature-plugins/positronic/projects/browse"
 import { ProjectTree } from "../../../src/feature-plugins/positronic/projects/tree"
 import { ProjectDetail } from "../../../src/feature-plugins/positronic/projects/detail"
 import type { JournalResponse, TreeNode } from "../../../src/feature-plugins/positronic/projects/types"
 import { api, makeItems, makeSummary } from "./__fixtures__"
+
+beforeAll(() => setSystemTime(new Date("2026-09-23T12:00:00Z")))
+afterAll(() => setSystemTime())
 
 /**
  * Tests for the F4 unified layout: a single TUI page that renders the
@@ -82,9 +85,7 @@ const treeNodes: TreeNode[] = [
 
 const journal: JournalResponse = {
   header: { displayName: summary.displayName },
-  entries: [
-    { timestamp: 1_700_000_000_000, author: "agent", preview: "scaffolded project" },
-  ],
+  entries: [{ timestamp: 1_700_000_000_000, author: "agent", preview: "scaffolded project" }],
 }
 
 /**
@@ -97,12 +98,7 @@ function UnifiedLayoutFixture(props: { listFocused: boolean; treeFocused: boolea
   return (
     <box width={160} height={40} flexDirection="row">
       <box width="45%" minHeight={0} flexDirection="column" paddingRight={1}>
-        <ProjectsBrowse
-          api={api}
-          items={items}
-          selectedIndex={0}
-          focused={props.listFocused}
-        />
+        <ProjectsBrowse api={api} items={items} selectedIndex={0} focused={props.listFocused} />
       </box>
       <box flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={1}>
         <box flexShrink={1} minHeight={6} flexDirection="column">
@@ -133,13 +129,16 @@ function UnifiedLayoutFixture(props: { listFocused: boolean; treeFocused: boolea
 
 describe("unified layout: list + tree + detail share the page", () => {
   test("renders the list, the tree and the detail cards simultaneously", async () => {
-        const app = await testRender(() => <UnifiedLayoutFixture listFocused={true} treeFocused={false} />, {
+    const app = await testRender(() => <UnifiedLayoutFixture listFocused={true} treeFocused={false} />, {
       width: 160,
       height: 40,
     })
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       // Collapse whitespace so the wrapped tree/list rows still match.
       const normalized = frame.replaceAll(/\s+/g, " ")
       // Left pane (project list) is present. The row may wrap "Demo"
@@ -195,7 +194,10 @@ describe("unified layout: list + tree + detail share the page", () => {
       )
       try {
         await app.renderOnce()
-        const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+        const frame = app
+          .captureCharFrame()
+          .replaceAll(/[ \t]+$/gm, "")
+          .trimEnd()
         const normalized = frame.replaceAll(/\s+/g, " ")
         expect(normalized).toContain("src")
         expect(normalized).toContain("README.md")
@@ -212,7 +214,10 @@ describe("unified layout: list + tree + detail share the page", () => {
     })
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
     } finally {
       app.renderer.destroy()
@@ -226,7 +231,10 @@ describe("unified layout: list + tree + detail share the page", () => {
     })
     try {
       await app.renderOnce()
-      const frame = app.captureCharFrame().replaceAll(/[ \t]+$/gm, "").trimEnd()
+      const frame = app
+        .captureCharFrame()
+        .replaceAll(/[ \t]+$/gm, "")
+        .trimEnd()
       expect(frame).toMatchSnapshot()
     } finally {
       app.renderer.destroy()

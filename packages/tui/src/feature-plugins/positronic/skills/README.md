@@ -7,25 +7,30 @@ each. It is built on `@opentui/solid`, wired into the same
 `experimental.positronic.skill.*` and
 `experimental.positronic.skill.workshop.*` HTTP capabilities that the
 CLI and slash commands already exercise, and attached to the existing
-`/skills-navigator` route (`Ctrl+Shift+K`).
+`/skill-workshop` route.
 
 For the formal implementation plan see
-[`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../../positronic/docs/plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md).
+[`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md).
+The visual system is specified in
+[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
 
 ## Preview
 
 ```text
-❮ Skills Navigator › Staging › 3 staged                         [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ] global (5) l.││ update global skill release-notes │
-├──────────────────────────────┤│── ─────── ─────── ─────── ────────│
-│ ▸ update release-notes  by a.││ ▾ SKILL.md  FRONTMATTER  META    │
-│   delete release-notes  by b.││ ─────────────────────────────────  │
-│   create project-guide by c. ││ ## release-notes                  │
-│                              ││ helper for the weekly release... │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:list · filter:(empty)   ││ 1/2/3 sub-tab · esc close · draft│
-└──────────────────────────────┘└───────────────────────────────────┘
+❮ Skills Navigator › Staging › release-notes             [? help · esc]
+┌────────────────────────────────────────┬──────────────────────────────┐
+│ ▸ STAGING 3   GLOBAL 5   LOCAL 2      │ ~ release-notes  UPDATE · GLOBAL│
+│────────────────────────────────────────│ proposed by agent-1           │
+│ ▼ GLOBAL SKILL (2)                    │ ┃ REVIEW REQUIRED             │
+│ ┃ ~ release-notes                     │ ┃ type the exact phrase       │
+│     update · global · by agent-1      │                              │
+│   − old-helper                        │ ┃ PROPOSED CONTENT            │
+│     delete · global · by cleanup      │ ┃ # release-notes             │
+│ ▼ LOCAL SKILL (1)                     │ ┃ …                           │
+│   + project-guide                     │                              │
+├────────────────────────────────────────┴──────────────────────────────┤
+│ staging · 3 proposals      list focus    ↵ inspect · a approve · x reject│
+└───────────────────────────────────────────────────────────────────────┘
 ```
 
 ## Canonical state
@@ -35,13 +40,7 @@ tab/pane focus; that was the legacy three-tab mode triad which is now
 removed.
 
 ```ts
-type Mode =
-  | "browse"
-  | "filter"
-  | "help"
-  | "confirm-typed-phrase"
-  | "confirm-reject"
-  | "edit"
+type Mode = "browse" | "filter" | "help" | "confirm-typed-phrase" | "confirm-reject" | "edit"
 
 type Pane = "list" | "detail"
 type DetailTab = "skill-md" | "frontmatter" | "meta"
@@ -54,19 +53,20 @@ keymap is bound to a single orthogonal axis.
 
 ## Source map
 
-| File | Responsibility |
-|------|----------------|
-| [`layout.tsx`](./layout.tsx) | Root composition: `<Frame>`, three-tab strip, keymap dispatcher, fetch orchestration, confirmation gate. |
-| [`actions.ts`](./actions.ts) | Pure decision table for confirmations — `actionForInstalled`, `confirmationForProposal`, `phraseFor`. |
-| [`browse.tsx`](./browse.tsx) | `<SkillBrowse>` — virtual list of skills or proposals, with optional `groupByScope` for the staging tab. |
-| [`filter.tsx`](./filter.tsx) | `<SkillFilter>` — `<input>` + filtered list. |
-| [`detail.tsx`](./detail.tsx) | `<SkillDetail>` + `<InstalledSkill>` with SKILL.md / FRONTMATTER / META sub-tabs. |
-| [`edit.tsx`](./edit.tsx) | `<EditInstalledSkill>` + `EditStatus` discriminated result; helpers for `<ConflictView>`. |
-| [`confirm.tsx`](./confirm.tsx) | `<ConfirmTypedPhrase>` (global mutations + delete-local) and `<ConfirmReject>`. |
-| [`tabs.tsx`](./tabs.tsx) | `<SkillTabs>` — staging / global / local tab strip with live counts. |
-| [`bindings.ts`](./bindings.ts) | `useSkillsBindings(mode, context, actions)` — namespaced keymap. |
-| [`loading.tsx`](./loading.tsx) | Shared `<Loading>` and `<ErrorView>`. |
-| [`types.ts`](./types.ts) | Wire types (`SkillSummary`, `SkillFile`, `ProposalSummary`, canonical state types). |
+| File                           | Responsibility                                                                                           |
+| ------------------------------ | -------------------------------------------------------------------------------------------------------- |
+| [`layout.tsx`](./layout.tsx)   | Root composition: `<Frame>`, three-tab strip, keymap dispatcher, fetch orchestration, confirmation gate. |
+| [`chrome.tsx`](./chrome.tsx)   | Skill-specific `ScopeBadge`, `OperationBadge`, `EmptyState` and scrollable `ContentPanel`.               |
+| [`actions.ts`](./actions.ts)   | Pure decision table for confirmations — `actionForInstalled`, `confirmationForProposal`, `phraseFor`.    |
+| [`browse.tsx`](./browse.tsx)   | `<SkillBrowse>` — virtual list of skills or proposals, with optional `groupByScope` for the staging tab. |
+| [`filter.tsx`](./filter.tsx)   | `<SkillFilter>` — `<input>` + filtered list.                                                             |
+| [`detail.tsx`](./detail.tsx)   | `<SkillDetail>` + `<InstalledSkill>` with SKILL.md / FRONTMATTER / META sub-tabs.                        |
+| [`edit.tsx`](./edit.tsx)       | `<EditInstalledSkill>` + `EditStatus` discriminated result; helpers for `<ConflictView>`.                |
+| [`confirm.tsx`](./confirm.tsx) | `<ConfirmTypedPhrase>` (global mutations + delete-local) and `<ConfirmReject>`.                          |
+| [`tabs.tsx`](./tabs.tsx)       | `<SkillTabs>` — staging / global / local tab strip with live counts.                                     |
+| [`bindings.ts`](./bindings.ts) | `useSkillsBindings(mode, context, actions)` — namespaced keymap.                                         |
+| [`loading.tsx`](./loading.tsx) | Shared `<Loading>` and `<ErrorView>`.                                                                    |
+| [`types.ts`](./types.ts)       | Wire types (`SkillSummary`, `SkillFile`, `ProposalSummary`, canonical state types).                      |
 
 The HTTP surface lives in
 `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`
@@ -78,15 +78,33 @@ The HTTP surface lives in
 Every confirmation routes through [`actions.ts`](./actions.ts) so the
 renderer never decides the wording:
 
-| Intent | Trigger | Gate |
-|--------|---------|------|
-| `global create/update/delete` (installed) | edit or delete a Global Skill | type `<op> global skill <name>` |
-| `global create/update/delete` (proposal) | approve a Global proposal | type `<op> global skill <name>` |
-| `delete-local` | delete a Local Skill | type the skill name (rm -I) |
-| Local edit / Local approve | edit Local Skill / approve Local proposal | none |
+| Intent                                    | Trigger                                   | Gate                            |
+| ----------------------------------------- | ----------------------------------------- | ------------------------------- |
+| `global create/update/delete` (installed) | edit or delete a Global Skill             | type `<op> global skill <name>` |
+| `global create/update/delete` (proposal)  | approve a Global proposal                 | type `<op> global skill <name>` |
+| `delete-local`                            | delete a Local Skill                      | type the skill name (rm -I)     |
+| Local edit / Local approve                | edit Local Skill / approve Local proposal | none                            |
 
 Async failures fall back to the inline `<ErrorView>` and never block
 the renderer.
+
+## Visual system and responsive layout
+
+The navigator reuses the Projects Navigator chrome instead of keeping a
+second design system:
+
+- the navigation rail is 42 columns on terminals at least 100 columns
+  wide, and 34 columns from 80–99;
+- below 80 columns, only the focused pane is shown and `tab` switches
+  between list and detail;
+- the rail uses `backgroundPanel` and one right divider, never a full
+  rectangular border;
+- rows use two lines, a focus-aware `┃` selection accent and semantic
+  `G`/`L`, `+`/`~`/`−` markers;
+- paths and file metadata stay in the `META` view rather than competing
+  with names in the list;
+- proposal, confirmation, edit and conflict views use the shared
+  `Card`, `StatusBadge` and `KeyChip` primitives.
 
 ## Sub-tabs
 
@@ -126,28 +144,28 @@ following sequence:
 
 The full table lives in [`bindings.ts`](./bindings.ts). Highlights:
 
-| Mode | Pane | Key | Action |
-|------|------|-----|--------|
-| browse | list | `1` / `2` / `3` | switch to staging / global / local |
-| browse | detail | `1` / `2` / `3` | sub-tab SKILL.md / FRONTMATTER / META |
-| browse | list | `↑` / `↓` | move selection |
-| browse | — | `tab` / `shift+tab` | focus list ↔ detail |
-| browse | list (staging) | `return` / `a` / `x` | inspect / approve / reject proposal |
-| browse | list (global, local) | `return` | open detail |
-| browse | list (global, local) | `e` | edit (local: direct, global: gate) |
-| browse | list (global, local) | `d` | delete (local: rm-I, global: gate) |
-| browse | — | `/` | enter filter mode |
-| browse | — | `r` | refresh |
-| browse | — | `?` | toggle help overlay |
-| browse | — | `q` / `esc` | close Skills Navigator |
-| filter | — | `escape` | exit filter (preserves query) |
-| filter | — | `return` | open first filtered match |
-| help | — | `escape` / `?` / `q` | close help |
-| confirm-typed-phrase | — | `return` | confirm typed phrase |
-| confirm-typed-phrase | — | `escape` | cancel |
-| confirm-reject | — | `return` | confirm rejection |
-| confirm-reject | — | `escape` | cancel |
-| edit (post-conflict) | — | `y` / `n` / `escape` | reload / keep-draft / cancel |
+| Mode                 | Pane                 | Key                  | Action                                |
+| -------------------- | -------------------- | -------------------- | ------------------------------------- |
+| browse               | list                 | `1` / `2` / `3`      | switch to staging / global / local    |
+| browse               | detail               | `1` / `2` / `3`      | sub-tab SKILL.md / FRONTMATTER / META |
+| browse               | list                 | `↑` / `↓`            | move selection                        |
+| browse               | —                    | `tab` / `shift+tab`  | focus list ↔ detail                  |
+| browse               | list (staging)       | `return` / `a` / `x` | inspect / approve / reject proposal   |
+| browse               | list (global, local) | `return`             | open detail                           |
+| browse               | list (global, local) | `e`                  | edit (local: direct, global: gate)    |
+| browse               | list (global, local) | `d`                  | delete (local: rm-I, global: gate)    |
+| browse               | —                    | `/`                  | enter filter mode                     |
+| browse               | —                    | `r`                  | refresh                               |
+| browse               | —                    | `?`                  | toggle help overlay                   |
+| browse               | —                    | `q` / `esc`          | close Skills Navigator                |
+| filter               | —                    | `escape`             | exit filter (preserves query)         |
+| filter               | —                    | `return`             | open first filtered match             |
+| help                 | —                    | `escape` / `?` / `q` | close help                            |
+| confirm-typed-phrase | —                    | `return`             | confirm typed phrase                  |
+| confirm-typed-phrase | —                    | `escape`             | cancel                                |
+| confirm-reject       | —                    | `return`             | confirm rejection                     |
+| confirm-reject       | —                    | `escape`             | cancel                                |
+| edit (post-conflict) | —                    | `y` / `n` / `escape` | reload / keep-draft / cancel          |
 
 ## Asymmetric protection
 
@@ -158,7 +176,7 @@ Every Global mutation routes through the service-layer guard:
 - The CLI forwards `--i-understand-this-is-global`.
 - The TUI requires the operator to type
   `<op> global skill <name>` exactly (e.g. `update global skill
-  release-notes`).
+release-notes`).
 
 Any bypass returns `WorkshopError({ reason: "forbidden-global-action"
 })` mapped to HTTP 403, CLI exit 4, and a red banner in the TUI.

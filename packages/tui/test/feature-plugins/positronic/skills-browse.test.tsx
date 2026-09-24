@@ -48,8 +48,8 @@ describe("flattenRows", () => {
     const headers = rows.filter((r) => r.kind === "header")
     const items2 = rows.filter((r) => r.kind === "item")
     expect(headers.length).toBe(2)
-    expect((headers[0] as { label: string }).label).toBe("Global Skill")
-    expect((headers[1] as { label: string }).label).toBe("Local Skill")
+    expect((headers[0] as { label: string }).label).toBe("GLOBAL SKILL")
+    expect((headers[1] as { label: string }).label).toBe("LOCAL SKILL")
     expect(items2.length).toBe(3)
     // The cursor is a single global index over items, so headers do not
     // consume index slots; the next item after a header continues the
@@ -63,7 +63,7 @@ describe("flattenRows", () => {
     const rows = flattenRows(items, true)
     const headers = rows.filter((r) => r.kind === "header")
     expect(headers.length).toBe(1)
-    expect((headers[0] as { label: string }).label).toBe("Global Skill")
+    expect((headers[0] as { label: string }).label).toBe("GLOBAL SKILL")
   })
 
   test("grouped on skills is a no-op (returns flat list)", () => {

@@ -3,6 +3,8 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle, TextAttributes } from "@opentui/core"
 import { Match, Show, Switch } from "solid-js"
 import { openEditor, type OpenEditorResult } from "../../../editor"
+import { Card, KeyChip, StatusBadge } from "../projects/chrome"
+import { ScopeBadge } from "./chrome"
 import type { SkillFile } from "./types"
 
 /**
@@ -44,10 +46,24 @@ export function EditInstalledSkill(props: EditInstalledSkillProps) {
   const label = props.scope === "global" ? "Global Skill (stage update)" : "Local Skill (edit in place)"
   return (
     <box data-testid="edit-skill" flexGrow={1} minHeight={0} flexDirection="column">
-      <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.text}>
-        {`${label}: ${props.skill.name}`}
-      </text>
-      <text fg={props.api.theme.current.textMuted}>{props.skill.path}</text>
+      <box
+        flexShrink={0}
+        flexDirection="column"
+        paddingLeft={1}
+        paddingBottom={1}
+        border={["bottom"]}
+        borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
+      >
+        <box flexDirection="row">
+          <ScopeBadge api={props.api} scope={props.scope} compact />
+          <text> </text>
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+            {props.skill.name}
+          </text>
+        </box>
+        <text fg={props.api.theme.current.textMuted}>{label}</text>
+        <text fg={props.api.theme.current.textMuted}>{props.skill.path}</text>
+      </box>
       <EditStatusView api={props.api} status={props.status} />
     </box>
   )
@@ -63,56 +79,81 @@ function EditStatusView(props: { api: TuiPluginApi; status: EditStatus }) {
     <Show when={status()._tag !== "idle"}>
       <Switch>
         <Match when={status()._tag === "loading"}>
-          <text fg={props.api.theme.current.textMuted}>
-            {loadingMessage(
-              status()._tag === "loading" ? (status() as { _tag: "loading"; tmpfile?: string }).tmpfile : undefined,
-            )}
-          </text>
+          <box paddingTop={1}>
+            <Card api={props.api} tone="info" title="editor">
+              <StatusBadge api={props.api} kind="loading" label="working" />
+              <text fg={props.api.theme.current.textMuted}>
+                {loadingMessage(
+                  status()._tag === "loading" ? (status() as { _tag: "loading"; tmpfile?: string }).tmpfile : undefined,
+                )}
+              </text>
+            </Card>
+          </box>
         </Match>
         <Match when={status()._tag === "ok"}>
-          <text fg={props.api.theme.current.primary}>
-            {(status() as { _tag: "ok"; operation: "edit-local" | "stage-update-global" }).operation === "edit-local"
-              ? "saved."
-              : "update proposal staged. approve in /skills-navigator."}
-          </text>
+          <box paddingTop={1}>
+            <Card api={props.api} tone="info" title="complete">
+              <StatusBadge api={props.api} kind="saved" label="saved" />
+              <text>
+                {(status() as { _tag: "ok"; operation: "edit-local" | "stage-update-global" }).operation ===
+                "edit-local"
+                  ? "Local Skill updated in place."
+                  : "Update proposal staged. Review it in /skill-workshop."}
+              </text>
+            </Card>
+          </box>
         </Match>
         <Match when={status()._tag === "no-editor"}>
-          <text fg="red">
-            {(status() as { _tag: "no-editor"; message: string }).message}
-          </text>
+          <EditError api={props.api} message={(status() as { _tag: "no-editor"; message: string }).message} />
         </Match>
         <Match when={status()._tag === "exit"}>
-          <text fg="red">
-            {exitText(
-              status() as { _tag: "exit"; code: number | null; signal: NodeJS.Signals | null },
-            )}
-          </text>
+          <EditError
+            api={props.api}
+            message={exitText(status() as { _tag: "exit"; code: number | null; signal: NodeJS.Signals | null })}
+          />
         </Match>
         <Match when={status()._tag === "spawn-error"}>
-          <text fg="red">
-            {`unable to start editor: ${(status() as { _tag: "spawn-error"; message: string }).message}`}
-          </text>
+          <EditError
+            api={props.api}
+            message={`unable to start editor: ${(status() as { _tag: "spawn-error"; message: string }).message}`}
+          />
         </Match>
         <Match when={status()._tag === "conflict"}>
           <ConflictView
             api={props.api}
-            current={(status() as { _tag: "conflict"; current: SkillFile; draft: string; strategy: "reload" | "keep-draft" | "initial" }).current}
+            current={
+              (
+                status() as {
+                  _tag: "conflict"
+                  current: SkillFile
+                  draft: string
+                  strategy: "reload" | "keep-draft" | "initial"
+                }
+              ).current
+            }
             draft={(status() as { _tag: "conflict"; draft: string }).draft}
             strategy={(status() as { _tag: "conflict"; strategy: "reload" | "keep-draft" | "initial" }).strategy}
           />
         </Match>
         <Match when={status()._tag === "validation-error"}>
-          <text fg="red">
-            {(status() as { _tag: "validation-error"; message: string }).message}
-          </text>
+          <EditError api={props.api} message={(status() as { _tag: "validation-error"; message: string }).message} />
         </Match>
         <Match when={status()._tag === "error"}>
-          <text fg="red">
-            {(status() as { _tag: "error"; message: string }).message}
-          </text>
+          <EditError api={props.api} message={(status() as { _tag: "error"; message: string }).message} />
         </Match>
       </Switch>
     </Show>
+  )
+}
+
+function EditError(props: { api: TuiPluginApi; message: string }) {
+  return (
+    <box paddingTop={1}>
+      <Card api={props.api} tone="danger" title="editor error">
+        <StatusBadge api={props.api} kind="error" label="error" />
+        <text fg={props.api.theme.current.error ?? props.api.theme.current.text}>{props.message}</text>
+      </Card>
+    </box>
   )
 }
 
@@ -141,20 +182,19 @@ function ConflictView(props: {
 }) {
   return (
     <box data-testid="conflict-view" flexDirection="column">
-      <text attributes={TextAttributes.BOLD} fg="red">
-        the skill file changed on disk since you opened it. what would you like to do?
-      </text>
+      <box paddingTop={1}>
+        <Card api={props.api} tone="warn" title="conflict detected">
+          <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.warning ?? props.api.theme.current.text}>
+            The skill file changed on disk since you opened it.
+          </text>
+          <text fg={props.api.theme.current.textMuted}>Choose which version should seed the next editor session.</text>
+        </Card>
+      </box>
       <Show when={props.current}>
         {(current) => (
           <box flexDirection="column">
-            <text fg={props.api.theme.current.textMuted}>
-              {`current (server @ mtime ${current().mtime}):`}
-            </text>
-            <code
-              syntaxStyle={NEUTRAL_SYNTAX}
-              content={current().content}
-              filetype="markdown"
-            />
+            <text fg={props.api.theme.current.textMuted}>{`current (server @ mtime ${current().mtime}):`}</text>
+            <code syntaxStyle={NEUTRAL_SYNTAX} content={current().content} filetype="markdown" />
           </box>
         )}
       </Show>
@@ -166,17 +206,19 @@ function ConflictView(props: {
           </box>
         )}
       </Show>
-      <text fg={props.api.theme.current.textMuted}>
-        {strategyHintText(props.strategy)}
-      </text>
+      <box flexDirection="row" gap={1} paddingTop={1}>
+        <KeyChip api={props.api} label="y reload" emphasis="primary" />
+        <KeyChip api={props.api} label="n keep draft" />
+        <KeyChip api={props.api} label="esc cancel" />
+      </box>
+      <text fg={props.api.theme.current.textMuted}>{strategyHintText(props.strategy)}</text>
     </box>
   )
 }
 
 function strategyHintText(strategy: "reload" | "keep-draft" | "initial"): string {
   if (strategy === "initial") return "y reload · n keep my draft · esc cancel"
-  if (strategy === "reload")
-    return "(reload) y to keep the newest from server, n to keep your draft, esc to cancel"
+  if (strategy === "reload") return "(reload) y to keep the newest from server, n to keep your draft, esc to cancel"
   return "(keep-draft) y to retry with your draft and the newest mtime, esc to cancel"
 }
 

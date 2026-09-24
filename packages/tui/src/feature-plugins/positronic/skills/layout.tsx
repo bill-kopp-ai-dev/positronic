@@ -1,28 +1,12 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
-import {
-  batch,
-  createEffect,
-  createMemo,
-  createSignal,
-  For,
-  Match,
-  onMount,
-  Switch,
-} from "solid-js"
+import { useTerminalDimensions } from "@opentui/solid"
+import { batch, createEffect, createMemo, createSignal, For, Match, onMount, Show, Switch } from "solid-js"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
-import {
-  useSkillsBindings,
-  type SkillsBindingActions,
-} from "./bindings"
+import { useSkillsBindings, type SkillsBindingActions } from "./bindings"
 import { SkillBrowse } from "./browse"
-import {
-  actionForInstalled,
-  confirmationForProposal,
-  phraseFor,
-  type ConfirmationIntent,
-} from "./actions"
+import { actionForInstalled, confirmationForProposal, phraseFor, type ConfirmationIntent } from "./actions"
 import { ConfirmReject, ConfirmTypedPhrase } from "./confirm"
 import { SkillDetail } from "./detail"
 import { EditInstalledSkill, spawnSkillEditor, type EditStatus } from "./edit"
@@ -47,6 +31,14 @@ import type {
 
 type AsyncState<T> = { pending: boolean; error?: unknown; value?: T }
 
+export function skillsLayoutForWidth(width: number): "compact" | "split" {
+  return width < 80 ? "compact" : "split"
+}
+
+export function skillsNavigationWidth(width: number): number {
+  return width < 100 ? 34 : 42
+}
+
 export class RequestError extends Error {
   readonly status: number
   constructor(status: number, statusText: string, message: string) {
@@ -65,18 +57,10 @@ async function safeBody(response: Response): Promise<string> {
   }
 }
 
-async function request<T>(
-  api: TuiPluginApi,
-  path: string,
-  init?: RequestInit,
-): Promise<T> {
+async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
   const response = await api.request(path, init)
   if (!response.ok) {
-    throw new RequestError(
-      response.status,
-      response.statusText,
-      await safeBody(response),
-    )
+    throw new RequestError(response.status, response.statusText, await safeBody(response))
   }
   return (await response.json()) as T
 }
@@ -88,6 +72,9 @@ async function request<T>(
  * per-collection so a failure in one tab does not blank the others.
  */
 export function SkillsLayout(props: { api: TuiPluginApi }) {
+  const dimensions = useTerminalDimensions()
+  const compact = createMemo(() => skillsLayoutForWidth(dimensions().width) === "compact")
+  const navigationWidth = createMemo(() => skillsNavigationWidth(dimensions().width))
   // Per-collection fetched data and their async state. Loading/error
   // are kept independently so a single 5xx on `local` does not mask
   // successful global listings.
@@ -120,24 +107,16 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   // Transient state.
   const [mode, setMode] = createSignal<Mode>("browse")
   const [fileState, setFileState] = createSignal<AsyncState<SkillFile>>({ pending: false })
-  const [proposalState, setProposalState] = createSignal<
-    AsyncState<ProposalInspectResponse>
-  >({ pending: false })
+  const [proposalState, setProposalState] = createSignal<AsyncState<ProposalInspectResponse>>({ pending: false })
   const [editStatus, setEditStatus] = createSignal<EditStatus>({ _tag: "idle" })
   const [editScope, setEditScope] = createSignal<SkillScope | undefined>(undefined)
   const [editName, setEditName] = createSignal<string | undefined>(undefined)
-  const [pendingIntent, setPendingIntent] = createSignal<ConfirmationIntent | undefined>(
-    undefined,
-  )
+  const [pendingIntent, setPendingIntent] = createSignal<ConfirmationIntent | undefined>(undefined)
   const [pendingPhrase, setPendingPhrase] = createSignal("")
   const [confirmInput, setConfirmInput] = createSignal("")
-  const [confirmStatus, setConfirmStatus] = createSignal<"idle" | "loading" | "error">(
-    "idle",
-  )
+  const [confirmStatus, setConfirmStatus] = createSignal<"idle" | "loading" | "error">("idle")
   const [confirmError, setConfirmError] = createSignal<string | undefined>(undefined)
-  const [rejectStatus, setRejectStatus] = createSignal<"idle" | "loading" | "error">(
-    "idle",
-  )
+  const [rejectStatus, setRejectStatus] = createSignal<"idle" | "loading" | "error">("idle")
   const [rejectError, setRejectError] = createSignal<string | undefined>(undefined)
   const [rejectReason, setRejectReason] = createSignal("")
   const [conflictDraft, setConflictDraft] = createSignal<string | undefined>(undefined)
@@ -148,10 +127,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   async function refreshProposals() {
     setProposalsState((s) => ({ ...s, pending: true }))
     try {
-      const r = await request<{ proposals: ProposalSummary[] }>(
-        props.api,
-        "/experimental/positronic/workshop",
-      )
+      const r = await request<{ proposals: ProposalSummary[] }>(props.api, "/experimental/positronic/workshop")
       const previous = visibleProposals()
       // The workshop endpoint deliberately includes its historical
       // decisions. The navigator is a review queue, so only staged work
@@ -159,7 +135,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const next = r.proposals.filter((proposal) => proposal.status === "staged")
       setProposals(next)
       setProposalsState({ pending: false, value: next })
-      const nextVisible = next.filter(filterForTab("staging"))
+      const nextVisible = next.filter(filterForTab())
       setStagingIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
       setProposalsState({ pending: false, error })
@@ -169,15 +145,12 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   async function refreshGlobal() {
     setGlobalState((s) => ({ ...s, pending: true }))
     try {
-      const r = await request<SkillListResponse>(
-        props.api,
-        "/experimental/positronic/skill/list?scope=global",
-      )
+      const r = await request<SkillListResponse>(props.api, "/experimental/positronic/skill/list?scope=global")
       const previous = visibleGlobal()
       const next = r.skills
       setGlobalSkills(next)
       setGlobalState({ pending: false, value: next })
-      const nextVisible = next.filter(filterForTab("global"))
+      const nextVisible = next.filter(filterForTab())
       setGlobalIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
       setGlobalState({ pending: false, error })
@@ -187,15 +160,12 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   async function refreshLocal() {
     setLocalState((s) => ({ ...s, pending: true }))
     try {
-      const r = await request<SkillListResponse>(
-        props.api,
-        "/experimental/positronic/skill/list?scope=local",
-      )
+      const r = await request<SkillListResponse>(props.api, "/experimental/positronic/skill/list?scope=local")
       const previous = visibleLocal()
       const next = r.skills
       setLocalSkills(next)
       setLocalState({ pending: false, value: next })
-      const nextVisible = next.filter(filterForTab("local"))
+      const nextVisible = next.filter(filterForTab())
       setLocalIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
       // Surface the failure rather than masking it as a list of zero.
@@ -208,28 +178,19 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   }
 
   // ────────────────────────────────────────────────── Display helpers
-  function filterForTab(tab: SkillTab) {
+  function filterForTab() {
     const q = filterText()
     return (item: ProposalSummary | SkillSummary) => {
       if (!q) return true
       const needles = q.toLowerCase().split(/\s+/).filter(Boolean)
       const haystack = (() => {
         if ("agentID" in item) {
-          return [
-            item.name,
-            item.agentID,
-            item.scopeLabel,
-            item.status,
-          ]
+          return [item.name, item.agentID, item.scopeLabel, item.status]
             .filter((v): v is string => typeof v === "string")
             .join("\n")
             .toLowerCase()
         }
-        return [
-          (item as SkillSummary).name,
-          (item as SkillSummary).path,
-          (item as SkillSummary).description,
-        ]
+        return [item.name, item.path, item.description]
           .filter((v): v is string => typeof v === "string")
           .join("\n")
           .toLowerCase()
@@ -240,19 +201,19 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
 
   const visibleProposals = createMemo<ProposalSummary[]>(() => {
     const items = proposals()
-    const pred = filterForTab("staging")
+    const pred = filterForTab()
     const filtered = items.filter((p) => pred(p))
     return filtered
   })
   const visibleGlobal = createMemo<SkillSummary[]>(() => {
     const items = globalSkills()
-    const pred = filterForTab("global")
+    const pred = filterForTab()
     const filtered = items.filter((s) => pred(s))
     return filtered
   })
   const visibleLocal = createMemo<SkillSummary[]>(() => {
     const items = localSkills()
-    const pred = filterForTab("local")
+    const pred = filterForTab()
     const filtered = items.filter((s) => pred(s))
     return filtered
   })
@@ -447,10 +408,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  async function refetchSkillAfterConflict(
-    scope: SkillScope,
-    name: string,
-  ): Promise<SkillFile | undefined> {
+  async function refetchSkillAfterConflict(scope: SkillScope, name: string): Promise<SkillFile | undefined> {
     try {
       return await request<SkillFile>(
         props.api,
@@ -629,8 +587,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       } else if (intent.source === "proposal") {
         const target = intent.proposal
           ? proposals().find(
-              (proposal) =>
-                proposal.agentID === intent.proposal!.agentID && proposal.id === intent.proposal!.id,
+              (proposal) => proposal.agentID === intent.proposal!.agentID && proposal.id === intent.proposal!.id,
             )
           : undefined
         if (!target || target.scope !== "global") {
@@ -713,7 +670,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           setPane("detail")
           const loaded = proposalState().value
           if (!loaded || loaded.id !== proposal.id || loaded.agentID !== proposal.agentID) {
-            loadProposal(proposal.agentID, proposal.id)
+            void loadProposal(proposal.agentID, proposal.id)
           }
         }
         return
@@ -722,14 +679,14 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         const skill = selectedGlobal()
         if (skill) {
           setPane("detail")
-          loadSkill("global", skill.name)
+          void loadSkill("global", skill.name)
         }
         return
       }
       const skill = selectedLocal()
       if (skill) {
         setPane("detail")
-        loadSkill("local", skill.name)
+        void loadSkill("local", skill.name)
       }
     },
     filter() {
@@ -769,17 +726,16 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         const proposal = selectedProposal()
         const loaded = proposalState().value
         if (proposal && (!loaded || loaded.id !== proposal.id || loaded.agentID !== proposal.agentID)) {
-          loadProposal(proposal.agentID, proposal.id)
+          void loadProposal(proposal.agentID, proposal.id)
         }
         return
       }
-      const skill =
-        activeTab() === "global" ? selectedGlobal() : selectedLocal()
+      const skill = activeTab() === "global" ? selectedGlobal() : selectedLocal()
       if (!skill) return
       setPane("detail")
       const loaded = fileState().value
       if (!loaded || loaded.name !== skill.name) {
-        loadSkill(skill.scope, skill.name)
+        void loadSkill(skill.scope, skill.name)
       }
     },
     tabStaging() {
@@ -914,11 +870,14 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     if (mode() === "filter") return `filter: ${filterText() || "(empty)"}`
     if (mode() === "help") return "help"
     if (mode() === "edit") return "$EDITOR owns terminal"
+    return `${pane()} focus`
+  }
+
+  const hint = (): string => {
     const tab = activeTab()
-    const focus = pane() === "detail" ? "detail" : "list"
-    if (tab === "staging") return `${proposals().length} proposals · ${focus}`
-    if (tab === "global") return `${globalSkills().length} global · ${focus}`
-    return `${localSkills().length} local · ${focus}`
+    if (tab === "staging") return `staging · ${proposals().length} proposals`
+    if (tab === "global") return `global · ${globalSkills().length} skills`
+    return `local · ${localSkills().length} skills`
   }
 
   const keymap = (): string => {
@@ -926,16 +885,16 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     if (m === "confirm-typed-phrase") return "return confirm · esc cancel"
     if (m === "confirm-reject") return "return reject · esc cancel"
     if (m === "edit") return "esc back"
-    if (m === "filter") return "esc clear · type to filter"
+    if (m === "filter") return "type to filter · ↵ open · esc clear"
     if (m === "help") return "esc/? close help"
-    const paneLabel = pane() === "detail" ? "detail" : "list"
     if (pane() === "list") {
       if (activeTab() === "staging") {
-        return `1/2/3 tab · ↑↓ select · return inspect · a approve · x reject · / filter · ? help · esc close · pane:${paneLabel}`
+        return "↵ inspect · a approve · x reject · ? help"
       }
-      return `1/2/3 tab · ↑↓ select · return open · e edit · d delete · / filter · ? help · esc close · pane:${paneLabel}`
+      return "↵ open · e edit · d delete · ? help"
     }
-    return `tab focus · esc close · pane:${paneLabel}`
+    if (activeTab() === "staging") return "tab list · a approve · x reject · ? help"
+    return "tab list · 1/2/3 view · e edit · ? help"
   }
 
   function renderListPane() {
@@ -945,12 +904,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       return (
         <Switch>
           <Match when={state.error && proposals().length === 0}>
-            <ErrorView
-              api={props.api}
-              error={state.error}
-              label="proposals"
-              retry={() => void refreshProposals()}
-            />
+            <ErrorView api={props.api} error={state.error} label="proposals" retry={() => void refreshProposals()} />
           </Match>
           <Match when={mode() === "filter"}>
             <SkillFilter
@@ -959,6 +913,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
               filterText={filterText()}
               selectedIndex={stagingIndex()}
               onFilterChange={setFilterText}
+              groupByScope
+              focused={pane() === "list"}
+              emptyMessage="No staged proposals"
+              emptyDescription="New proposals from agents appear here."
             />
           </Match>
           <Match when={true}>
@@ -970,7 +928,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
               pending={state.pending}
               error={state.error}
               onRetry={() => void refreshProposals()}
-              emptyMessage="No staged proposals."
+              emptyMessage="No staged proposals"
+              emptyDescription="New proposals from agents appear here."
+              focused={pane() === "list"}
             />
           </Match>
         </Switch>
@@ -981,12 +941,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       return (
         <Switch>
           <Match when={state.error && globalSkills().length === 0}>
-            <ErrorView
-              api={props.api}
-              error={state.error}
-              label="global skills"
-              retry={() => void refreshGlobal()}
-            />
+            <ErrorView api={props.api} error={state.error} label="global skills" retry={() => void refreshGlobal()} />
           </Match>
           <Match when={mode() === "filter"}>
             <SkillFilter
@@ -995,6 +950,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
               filterText={filterText()}
               selectedIndex={globalIndex()}
               onFilterChange={setFilterText}
+              focused={pane() === "list"}
+              emptyMessage="No Global Skills installed"
+              emptyDescription="Install or approve a Global Skill to see it here."
             />
           </Match>
           <Match when={true}>
@@ -1005,7 +963,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
               pending={state.pending}
               error={state.error}
               onRetry={() => void refreshGlobal()}
-              emptyMessage="No Global Skills installed."
+              emptyMessage="No Global Skills installed"
+              emptyDescription="Install or approve a Global Skill to see it here."
+              focused={pane() === "list"}
             />
           </Match>
         </Switch>
@@ -1015,12 +975,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     return (
       <Switch>
         <Match when={state.error && localSkills().length === 0}>
-          <ErrorView
-            api={props.api}
-            error={state.error}
-            label="local skills"
-            retry={() => void refreshLocal()}
-          />
+          <ErrorView api={props.api} error={state.error} label="local skills" retry={() => void refreshLocal()} />
         </Match>
         <Match when={mode() === "filter"}>
           <SkillFilter
@@ -1029,6 +984,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
             filterText={filterText()}
             selectedIndex={localIndex()}
             onFilterChange={setFilterText}
+            focused={pane() === "list"}
+            emptyMessage="No Local Skills in this project"
+            emptyDescription="Create a Local Skill in the active project to see it here."
           />
         </Match>
         <Match when={true}>
@@ -1039,7 +997,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
             pending={state.pending}
             error={state.error}
             onRetry={() => void refreshLocal()}
-            emptyMessage="No Local Skills installed."
+            emptyMessage="No Local Skills in this project"
+            emptyDescription="Create a Local Skill in the active project to see it here."
+            focused={pane() === "list"}
           />
         </Match>
       </Switch>
@@ -1080,14 +1040,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     if (mode() === "edit" && editScope() && fileState().value) {
       const scope = editScope()!
       const skill = fileState().value!
-      return (
-        <EditInstalledSkill
-          api={props.api}
-          scope={scope}
-          skill={skill}
-          status={editStatus()}
-        />
-      )
+      return <EditInstalledSkill api={props.api} scope={scope} skill={skill} status={editStatus()} />
     }
     return (
       <Switch>
@@ -1126,6 +1079,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
             onDetailTabChange={setDetailTab}
             onRetryFile={retryCurrentDetail}
             onRetryProposal={retryCurrentDetail}
+            focused={pane() === "detail"}
           />
         </Match>
       </Switch>
@@ -1138,8 +1092,11 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       <box
         data-testid="skills-help-overlay"
         position="absolute"
-        width="60%"
-        height="60%"
+        zIndex={100}
+        left={Math.max(1, Math.floor((dimensions().width - Math.min(72, dimensions().width - 6)) / 2))}
+        top={Math.max(1, Math.floor((dimensions().height - Math.min(22, dimensions().height - 4)) / 2))}
+        width={Math.min(72, dimensions().width - 6)}
+        height={Math.min(22, dimensions().height - 4)}
         border={["left", "right", "top", "bottom"]}
         borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
         backgroundColor={props.api.theme.current.backgroundPanel}
@@ -1152,22 +1109,23 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
           Skills Navigator · Keybindings
         </text>
-        <For each={HELP_LINES}>
-          {(line) => <text>{line}</text>}
+        <For each={HELP_GROUPS}>
+          {(group) => (
+            <box flexDirection="column" paddingTop={1}>
+              <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+                {group.title}
+              </text>
+              <For each={group.lines}>{(line) => <text>{line}</text>}</For>
+            </box>
+          )}
         </For>
       </box>
     )
   }
 
-  return (
-    <Frame
-      api={props.api}
-      title={`Skills Navigator › ${title()}`}
-      status={status()}
-      keymap={keymap()}
-      headerHint={mode() === "browse" ? "? help · esc close" : "esc cancel"}
-    >
-      <box flexDirection="column" flexGrow={1} minHeight={0}>
+  function renderNavigationPane() {
+    return (
+      <box flexGrow={1} minHeight={0} flexDirection="column">
         <SkillTabs
           api={props.api}
           active={activeTab()}
@@ -1176,46 +1134,90 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           globalSkills={globalState().value ?? globalSkills()}
           localSkills={localState().value ?? localSkills()}
         />
-        <box flexDirection="row" flexGrow={1} minHeight={0}>
-          <box flexShrink={0} width="40%" flexDirection="column" border>
-            <Switch>
-              <Match
-                when={
-                  proposalsState().pending &&
-                  globalState().pending &&
-                  localState().pending &&
-                  proposals().length === 0 &&
-                  globalSkills().length === 0 &&
-                  localSkills().length === 0
-                }
-              >
-                <Loading api={props.api} label="skills" />
-              </Match>
-              <Match when={true}>{renderListPane()}</Match>
-            </Switch>
+        <Switch>
+          <Match
+            when={
+              proposalsState().pending &&
+              globalState().pending &&
+              localState().pending &&
+              proposals().length === 0 &&
+              globalSkills().length === 0 &&
+              localSkills().length === 0
+            }
+          >
+            <Loading api={props.api} label="skills" />
+          </Match>
+          <Match when={true}>{renderListPane()}</Match>
+        </Switch>
+      </box>
+    )
+  }
+
+  function renderDetailPanel() {
+    return (
+      <box flexGrow={1} minWidth={0} minHeight={0} flexDirection="column" paddingLeft={compact() ? 0 : 2}>
+        {renderRightPane()}
+      </box>
+    )
+  }
+
+  const compactDetailVisible = () =>
+    pane() === "detail" || mode() === "confirm-typed-phrase" || mode() === "confirm-reject" || mode() === "edit"
+
+  return (
+    <Frame
+      api={props.api}
+      title={`Skills Navigator › ${title()}`}
+      hint={hint()}
+      status={status()}
+      keymap={keymap()}
+      headerHint={mode() === "browse" ? "? help · esc close" : "esc cancel"}
+    >
+      <box flexDirection="row" flexGrow={1} minHeight={0}>
+        <Show when={!compact()}>
+          <box
+            data-testid="skills-navigation-panel"
+            flexShrink={0}
+            width={navigationWidth()}
+            minWidth={34}
+            maxWidth={48}
+            minHeight={0}
+            flexDirection="column"
+            paddingRight={1}
+            border={["right"]}
+            borderColor={
+              pane() === "list"
+                ? props.api.theme.current.primary
+                : (props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted)
+            }
+            backgroundColor={props.api.theme.current.backgroundPanel}
+          >
+            {renderNavigationPane()}
           </box>
-          <box flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={1}>
-            {renderRightPane()}
-          </box>
-        </box>
+          {renderDetailPanel()}
+        </Show>
+        <Show when={compact()}>
+          <Show when={compactDetailVisible()} fallback={renderNavigationPane()}>
+            {renderDetailPanel()}
+          </Show>
+        </Show>
       </box>
       {renderHelpOverlay()}
     </Frame>
   )
 }
 
-const HELP_LINES = [
-  "↑↓    move selection",
-  "return  open / inspect proposal",
-  "a     approve proposal (staging only)",
-  "e     edit skill",
-  "d     delete skill",
-  "x     reject proposal (staging only)",
-  "1/2/3  primary tab in list focus · sub-tab in detail focus",
-  "/     filter",
-  "r     refresh",
-  "?     toggle this help",
-  "tab   focus list <-> detail",
-  "esc   cancel / close",
-  "q     close Skills Navigator",
+const HELP_GROUPS = [
+  {
+    title: "NAVIGATION",
+    lines: ["↑↓ move selection · return open", "1/2/3 tabs or detail views · tab change focus", "/ filter · r refresh"],
+  },
+  {
+    title: "ACTIONS",
+    lines: ["a approve · x reject", "e edit · d delete"],
+  },
+  {
+    title: "VIEW",
+    lines: ["? toggle help · esc cancel/close · q close"],
+  },
 ]

@@ -1,8 +1,10 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { createMemo, For, Match, Switch } from "solid-js"
 import { Loading, ErrorView } from "./loading"
-import { SectionHeader } from "../projects/chrome"
+import { SectionHeader, SelectionAccent } from "../projects/chrome"
+import { EmptyState, OperationBadge, ScopeBadge } from "./chrome"
 import type { ProposalSummary, SkillSummary } from "./types"
 
 export type SkillBrowseProps = {
@@ -11,9 +13,11 @@ export type SkillBrowseProps = {
   selectedIndex: number
   filterText?: string
   emptyMessage?: string
+  emptyDescription?: string
   pending?: boolean
   error?: unknown
   onRetry?: () => void
+  focused?: boolean
   /**
    * When `true`, group items by scope (`Global` then `Local`) with a
    * `SectionHeader` between groups. Default `false`. Used only by the
@@ -24,17 +28,14 @@ export type SkillBrowseProps = {
 }
 
 function isSkill(item: SkillSummary | ProposalSummary): item is SkillSummary {
-  return (item as SkillSummary).mtime !== undefined
+  return "mtime" in item
 }
 
 function isProposal(item: SkillSummary | ProposalSummary): item is ProposalSummary {
   return !isSkill(item)
 }
 
-function filterSkills(
-  items: readonly SkillSummary[],
-  filterText: string | undefined,
-): SkillSummary[] {
+function filterSkills(items: readonly SkillSummary[], filterText: string | undefined): SkillSummary[] {
   if (!filterText) return [...items]
   const needles = filterText.toLowerCase().split(/\s+/).filter(Boolean)
   return items.filter((item) => {
@@ -46,14 +47,11 @@ function filterSkills(
   })
 }
 
-function filterProposals(
-  items: readonly ProposalSummary[],
-  filterText: string | undefined,
-): ProposalSummary[] {
+function filterProposals(items: readonly ProposalSummary[], filterText: string | undefined): ProposalSummary[] {
   if (!filterText) return [...items]
   const needles = filterText.toLowerCase().split(/\s+/).filter(Boolean)
   return items.filter((item) => {
-    const haystack = [item.name, item.agentID, item.scopeLabel, item.status]
+    const haystack = [item.name, item.agentID, item.scopeLabel, item.status, item.operation, item.description]
       .filter((v): v is string => typeof v === "string")
       .join("\n")
       .toLowerCase()
@@ -65,17 +63,14 @@ export type GroupedRow =
   | { readonly kind: "header"; readonly label: string; readonly count: number; readonly start: number }
   | { readonly kind: "item"; readonly item: SkillSummary | ProposalSummary; readonly index: number }
 
-export function flattenRows(
-  items: Array<SkillSummary | ProposalSummary>,
-  groupByScope: boolean,
-): GroupedRow[] {
+export function flattenRows(items: Array<SkillSummary | ProposalSummary>, groupByScope: boolean): GroupedRow[] {
   if (!groupByScope || !items.every(isProposal)) {
     return items.map((item, index) => ({ kind: "item", item, index }))
   }
-  const proposals = items as ProposalSummary[]
+  const proposals = items
   const groups: { label: string; items: ProposalSummary[] }[] = [
-    { label: "Global Skill", items: proposals.filter((p) => p.scope === "global") },
-    { label: "Local Skill", items: proposals.filter((p) => p.scope === "project") },
+    { label: "GLOBAL SKILL", items: proposals.filter((p) => p.scope === "global") },
+    { label: "LOCAL SKILL", items: proposals.filter((p) => p.scope === "project") },
   ]
   const rows: GroupedRow[] = []
   let cursor = 0
@@ -95,9 +90,9 @@ export function SkillBrowse(props: SkillBrowseProps) {
     const first = props.items[0]
     if (!first) return []
     if (isSkill(first)) {
-      return filterSkills(props.items as SkillSummary[], props.filterText)
+      return filterSkills(props.items.filter(isSkill), props.filterText)
     }
-    return filterProposals(props.items as ProposalSummary[], props.filterText)
+    return filterProposals(props.items.filter(isProposal), props.filterText)
   })
   const rows = createMemo<GroupedRow[]>(() => flattenRows(visible(), props.groupByScope ?? false))
 
@@ -115,32 +110,39 @@ export function SkillBrowse(props: SkillBrowseProps) {
             data-testid="skills-browse-scrollbox"
             flexGrow={1}
             minHeight={0}
+            paddingLeft={1}
+            paddingRight={1}
             verticalScrollbarOptions={{ visible: false }}
           >
             <For each={rows()}>
               {(row) => (
-                <ShowInner row={row} api={props.api} selectedIndex={props.selectedIndex} />
+                <ShowInner
+                  row={row}
+                  api={props.api}
+                  selectedIndex={props.selectedIndex}
+                  focused={props.focused ?? true}
+                />
               )}
             </For>
           </scrollbox>
         </Match>
         <Match when={true}>
-          <box flexGrow={1} alignItems="center" justifyContent="center">
-            <text fg={props.api.theme.current.textMuted}>
-              {props.filterText ? "no matches" : props.emptyMessage ?? "[ ! ] no skills"}
-            </text>
-          </box>
+          <EmptyState
+            api={props.api}
+            title={props.filterText ? "No matches" : (props.emptyMessage ?? "No skills")}
+            description={
+              props.filterText
+                ? "Try a broader name, scope or agent."
+                : (props.emptyDescription ?? "Nothing to show in this collection.")
+            }
+          />
         </Match>
       </Switch>
     </box>
   )
 }
 
-function ShowInner(props: {
-  row: GroupedRow
-  api: TuiPluginApi
-  selectedIndex: number
-}) {
+function ShowInner(props: { row: GroupedRow; api: TuiPluginApi; selectedIndex: number; focused: boolean }) {
   if (props.row.kind === "header") {
     return (
       <box data-testid="skills-browse-header" width="100%">
@@ -151,22 +153,55 @@ function ShowInner(props: {
   const item = props.row.item
   const index = props.row.index
   const isSelected = (): boolean => index === props.selectedIndex
+  if (isSkill(item)) {
+    return (
+      <box
+        data-testid="skills-browse-item"
+        data-selected={isSelected() ? "true" : undefined}
+        flexDirection="column"
+        paddingBottom={1}
+        backgroundColor={isSelected() ? props.api.theme.current.backgroundElement : undefined}
+      >
+        <box flexDirection="row">
+          <SelectionAccent api={props.api} selected={isSelected() && props.focused} />
+          <text> </text>
+          <ScopeBadge api={props.api} scope={item.scope} compact />
+          <text> </text>
+          <text
+            attributes={TextAttributes.BOLD}
+            fg={isSelected() ? props.api.theme.current.primary : props.api.theme.current.text}
+          >
+            {truncate(item.name, 30)}
+          </text>
+        </box>
+        <text fg={props.api.theme.current.textMuted}>
+          {`    ${truncate(item.description ?? "no description", 34)}`}
+        </text>
+      </box>
+    )
+  }
   return (
     <box
       data-testid="skills-browse-item"
       data-selected={isSelected() ? "true" : undefined}
-      backgroundColor={
-        isSelected() ? props.api.theme.current.backgroundElement : undefined
-      }
+      flexDirection="column"
+      paddingBottom={1}
+      backgroundColor={isSelected() ? props.api.theme.current.backgroundElement : undefined}
     >
-      <text
-        fg={
-          isSelected() ? props.api.theme.current.primary : props.api.theme.current.text
-        }
-      >
-        {isSkill(item)
-          ? `${item.scope === "global" ? "G " : "L "}${item.name}  ${truncate(item.path, 40)}`
-          : `${item.status} ${item.name} by ${item.agentID} [${item.scopeLabel}] ${item.operation}`}
+      <box flexDirection="row">
+        <SelectionAccent api={props.api} selected={isSelected() && props.focused} />
+        <text> </text>
+        <OperationBadge api={props.api} operation={item.operation} compact />
+        <text> </text>
+        <text
+          attributes={TextAttributes.BOLD}
+          fg={isSelected() ? props.api.theme.current.primary : props.api.theme.current.text}
+        >
+          {truncate(item.name, 30)}
+        </text>
+      </box>
+      <text fg={props.api.theme.current.textMuted}>
+        {`    ${truncate(`${item.operation} · ${item.scope === "global" ? "global" : "local"} · by ${item.agentID}`, 34)}`}
       </text>
     </box>
   )

@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
 import { For } from "solid-js"
 import type { SkillSummary } from "./types"
 
@@ -25,17 +26,31 @@ export type SkillTabsProps = {
  */
 export function SkillTabs(props: SkillTabsProps) {
   return (
-    <box data-testid="skills-tabs" flexShrink={0} flexDirection="row">
+    <box
+      data-testid="skills-tabs"
+      flexShrink={0}
+      flexDirection="row"
+      gap={1}
+      paddingTop={1}
+      paddingBottom={1}
+      border={["bottom"]}
+      borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+      backgroundColor={props.api.theme.current.backgroundPanel}
+    >
       <For each={SKILL_TABS}>
         {(tab) => (
-          <text
+          <box
             data-testid={`skills-tab-${tab}`}
-            fg={tab === props.active ? props.api.theme.current.primary : props.api.theme.current.textMuted}
+            data-selected={tab === props.active ? "true" : undefined}
+            paddingLeft={1}
+            paddingRight={1}
+            backgroundColor={tab === props.active ? props.api.theme.current.backgroundElement : undefined}
             onMouseUp={() => props.onSelect(tab)}
           >
-            {tab === props.active ? `[ ${label(tab, props)} ]` : `  ${label(tab, props)}  `}
-            {"  "}
-          </text>
+            <text attributes={tab === props.active ? TextAttributes.BOLD : undefined} fg={tabColor(tab, props)}>
+              {`${tab === props.active ? "▸ " : ""}${label(tab, props)}`}
+            </text>
+          </box>
         )}
       </For>
     </box>
@@ -43,7 +58,15 @@ export function SkillTabs(props: SkillTabsProps) {
 }
 
 function label(tab: SkillTab, props: SkillTabsProps): string {
-  if (tab === "staging") return `staging (${props.proposalCount})`
-  if (tab === "global") return `global (${props.globalSkills.length})`
-  return `local (${props.localSkills.length})`
+  if (tab === "staging") return `STAGING ${props.proposalCount}`
+  if (tab === "global") return `GLOBAL ${props.globalSkills.length}`
+  return `LOCAL ${props.localSkills.length}`
+}
+
+function tabColor(tab: SkillTab, props: SkillTabsProps) {
+  if (tab === props.active) return props.api.theme.current.primary
+  if (tab === "staging" && props.proposalCount > 0) {
+    return props.api.theme.current.warning ?? props.api.theme.current.textMuted
+  }
+  return props.api.theme.current.textMuted
 }

@@ -12,124 +12,209 @@ exports[`Skills TUI wireframes (80x24) browse empty 1`] = `
 
 
 
-                                [ ! ] no skills"
+                                   No skills
+                      Nothing to show in this collection."
 `;
 
 exports[`Skills TUI wireframes (80x24) browse global+local skills 1`] = `
-"G release-notes  …ic/global-skills/release-notes/SKILL.md
-L project-guide  …ositronic/skills/project-guide/SKILL.md"
+" ┃ G release-notes
+     …e alternative-positronic project.
+
+   L project-guide
+     Project bootstrap guide."
 `;
 
 exports[`Skills TUI wireframes (80x24) browse staging proposals grouped by scope 1`] = `
-" ▼ Global Skill (2)
-────────────────────────────────────────────────────────────────────────────────
-staged release-notes by agent-1 [Global Skill] update
-staged release-notes by agent-1 [Global Skill] delete
- ▼ Local Skill (1)
-────────────────────────────────────────────────────────────────────────────────
-staged project-guide by agent-1 [Local Skill] create"
+"  ▼ GLOBAL SKILL (2)
+ ──────────────────────────────────────────────────────────────────────────────
+ ┃ ~ release-notes
+     update · global · by agent-1
+
+   − release-notes
+     delete · global · by agent-1
+
+  ▼ LOCAL SKILL (1)
+ ──────────────────────────────────────────────────────────────────────────────
+   + project-guide
+     create · local · by agent-1"
 `;
 
 exports[`Skills TUI wireframes (80x24) filter input rendered 1`] = `
-"filter:
-rel
+"
+ / rel
 
-G release-notes  …ic/global-skills/release-notes/SKILL.md"
+────────────────────────────────────────────────────────────────────────────────
+ ┃ G release-notes
+     …e alternative-positronic project."
 `;
 
 exports[`Skills TUI wireframes (80x24) detail global skill — SKILL.md sub-tab default 1`] = `
-"Global Skill · release-notes
-Generates weekly release notes for the alternative-positronic project.
-/home/bill/.positronic/global-skills/release-notes/SKILL.md
+" G release-notes                                          GLOBAL SKILL · 1234 B
+ Generates weekly release notes for the alternative-positronic project.
+ modified 2023-11-14
 
- ▸ SKILL.md   FRONTMATTER   META  1/2/3 view
+────────────────────────────────────────────────────────────────────────────────
 
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
+  ▸ SKILL.md   FRONTMATTER   META  1/2/3 view
 
----
-name: release-notes
-description: weekly release notes
----
+────────────────────────────────────────────────────────────────────────────────
 
-# release-notes"
+│  CONTENT
+│  ---
+│  name: release-notes
+│  description: weekly release notes
+│  ---
+│
+│  # release-notes
+│
+│
+│
+│
+│
+│
+│"
 `;
 
 exports[`Skills TUI wireframes (80x24) detail local skill — META sub-tab 1`] = `
-"Local Skill · project-guide
-Project bootstrap guide.
-/home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
-SKILL.md
+" L project-guide                                            LOCAL SKILL · 987 B
+ Project bootstrap guide.
+ modified 2023-11-14
 
- SKILL.md   FRONTMATTER   ▸ META  1/2/3 view
-
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
-
- ▼ IDENTITY
 ────────────────────────────────────────────────────────────────────────────────
-Local Skill
-project-guide
-description: Project bootstrap guide.
-━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━━
- ▼ META
+
+  SKILL.md   FRONTMATTER   ▸ META  1/2/3 view
+
 ────────────────────────────────────────────────────────────────────────────────
-path: /home/bill/Projects/alternative-positronic/.positronic/skills/project-
-guide/SKILL.md
-mtime: 1700000000000
-size: 987 B"
+
+│
+│  IDENTITY
+│  project-guide
+│  Local Skill
+│  Project bootstrap guide.
+│
+
+│
+│  LOCATION
+│  /home/bill/Projects/alternative-positronic/.positronic/skills/project-
+│  guide/SKILL.md
+│"
 `;
 
-exports[`Skills TUI wireframes (80x24) tabs bar with three counters 1`] = `"[ staging (3) ]    global (1)      local (1)"`;
+exports[`Skills TUI wireframes (80x24) tabs bar with three counters 1`] = `
+"
+ ▸ STAGING 3   GLOBAL 1   LOCAL 1
+
+────────────────────────────────────────────────────────────────────────────────"
+`;
 
 exports[`Skills TUI wireframes (80x24) confirm-typed-phrase idle (delete global release-notes) 1`] = `
-"delete global skill "release-notes" — type the phrase to confirm: delete global
-skill release-notes
-Type exactly: delete global skill release-notes
-delete global skill release-notes
-return confirm · esc cancel"
+"
+    Confirm destructive action
+
+    │
+    │  DANGER
+    │  delete global skill "release-notes" — type the phrase to confirm:
+    │  delete global skill release-notes
+    │  Type exactly: delete global skill release-notes
+    │
+
+     delete global skill release-notes
+
+
+    [↵ confirm] [esc cancel]"
 `;
 
 exports[`Skills TUI wireframes (80x24) confirm-typed-phrase delete-local (rm-I) 1`] = `
-"Delete local skill "project-guide" — type the name to confirm:
-Type exactly: project-guide
-project-guide
-return confirm · esc cancel"
+"
+    Confirm destructive action
+
+    │
+    │  DANGER
+    │  Delete local skill "project-guide" — type the name to confirm:
+    │  Type exactly: project-guide
+    │
+
+     project-guide
+
+
+    [↵ confirm] [esc cancel]"
 `;
 
 exports[`Skills TUI wireframes (80x24) confirm-reject idle 1`] = `
-"Reject proposal release-notes? Provide a reason:
-reason (required)
-return confirm · esc cancel"
+"
+    Reject proposal
+
+    │
+    │  DECISION NOTE
+    │  Reject proposal release-notes? Provide a reason:
+    │  The proposal remains available for audit.
+    │
+
+     reason (required)
+
+
+    [↵ reject] [esc cancel]"
 `;
 
 exports[`Skills TUI wireframes (80x24) edit-skill idle (local) 1`] = `
-"Local Skill (edit in place): project-guide
-/home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
-SKILL.md"
+" L project-guide
+ Local Skill (edit in place)
+ /home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
+ SKILL.md
+
+────────────────────────────────────────────────────────────────────────────────"
 `;
 
 exports[`Skills TUI wireframes (80x24) edit-skill conflict shows current + draft 1`] = `
-"Local Skill (edit in place): project-guide
-/home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
-SKILL.md
-the skill file changed on disk since you opened it. what would you like to do?
+" L project-guide
+ Local Skill (edit in place)
+ /home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
+ SKILL.md
+
+────────────────────────────────────────────────────────────────────────────────
+
+│
+│  CONFLICT DETECTED
+│  The skill file changed on disk since you opened it.
+│  Choose which version should seed the next editor session.
+│
+
 current (server @ mtime 2):
 server version
 draft (your $EDITOR exit):
 draft version
+
+[y reload] [n keep draft] [esc cancel]
 y reload · n keep my draft · esc cancel"
 `;
 
 exports[`Skills TUI wireframes (80x24) edit-skill no-editor 1`] = `
-"Local Skill (edit in place): project-guide
-/home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
-SKILL.md
-$EDITOR is not configured. Set EDITOR to enable in-place editing."
+" L project-guide
+ Local Skill (edit in place)
+ /home/bill/Projects/alternative-positronic/.positronic/skills/project-guide/
+ SKILL.md
+
+────────────────────────────────────────────────────────────────────────────────
+
+│
+│  EDITOR ERROR
+│   ● error
+│  $EDITOR is not configured. Set EDITOR to enable in-place editing.
+│"
 `;
 
 exports[`Skills TUI wireframes (80x24) edit-skill stage-update-global ok 1`] = `
-"Global Skill (stage update): release-notes
-/home/bill/.positronic/global-skills/release-notes/SKILL.md
-update proposal staged. approve in /skills-navigator."
+" G release-notes
+ Global Skill (stage update)
+ /home/bill/.positronic/global-skills/release-notes/SKILL.md
+
+────────────────────────────────────────────────────────────────────────────────
+
+│
+│  COMPLETE
+│   ● saved
+│  Update proposal staged. Review it in /skill-workshop.
+│"
 `;
 
 exports[`Skills TUI wireframes (80x24) loading label 1`] = `
@@ -161,4 +246,43 @@ exports[`Skills TUI wireframes (80x24) error view 1`] = `
 
                    unable to load skills: network unreachable
                                    [r retry]"
+`;
+
+exports[`Skills TUI wireframes (80x24) wide staging layout uses a compact navigation rail and structured proposal detail 1`] = `
+"                                         │   ~ release-notes                                            UPDATE · GLOBAL
+ ▸ STAGING 1   GLOBAL 1   LOCAL 1        │   proposed by agent-1
+                                         │   Refresh the release workflow.
+──────────────────────────────────────── │
+  ▼ GLOBAL SKILL (1)                     │  ────────────────────────────────────────────────────────────────────────────
+ ──────────────────────────────────────  │
+ ┃ ~ release-notes                       │  │
+     update · global · by agent-1        │  │  REVIEW REQUIRED
+                                         │  │  Approving a Global proposal requires typing the exact phrase.
+                                         │  │  phrase: update global skill release-notes
+                                         │  │
+                                         │
+                                         │
+                                         │  │  PROPOSED CONTENT
+                                         │  │  ---
+                                         │  │  name: release-notes
+                                         │  │  description: weekly releases
+                                         │  │  ---
+                                         │  │
+                                         │  │  # Release notes
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │  │
+                                         │
+                                         │  [a approve] [x reject] [esc back]"
 `;
