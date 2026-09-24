@@ -32,6 +32,14 @@ type AgentResponse = {
 
 const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "skill-workshop", "agent"] as const
 
+function titleCase(name: string): string {
+  return name
+    .split(/[-_]+/)
+    .filter((part) => part.length > 0)
+    .map((part) => part[0]!.toUpperCase() + part.slice(1))
+    .join(" ")
+}
+
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
@@ -234,7 +242,7 @@ const tui: TuiPlugin = async (api) => {
     commands: [
       ...ROUTES.map((route) => ({
         name: route === "projects" ? "positronic.projects-navigator.open" : `positronic.${route}.open`,
-        title: route === "projects" ? "Open Projects Navigator" : `Open ${route}`,
+        title: route === "projects" ? "Open Projects Navigator" : `Open ${titleCase(route)}`,
         slashName: route === "projects" ? "projects-navigator" : route,
         category: "Positronic",
         namespace: "palette" as const,

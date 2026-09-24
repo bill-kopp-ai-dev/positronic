@@ -25,7 +25,6 @@ import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list
 import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
 import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
 import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
-import PROMPT_POSITRONIC_SKILL_WORKSHOP from "./template/positronic/skill-workshop.txt"
 import PROMPT_POSITRONIC_SKILL_LIST from "./template/positronic/skill-list.txt"
 import PROMPT_POSITRONIC_SKILL_SHOW from "./template/positronic/skill-show.txt"
 import PROMPT_POSITRONIC_SKILL_CREATE from "./template/positronic/skill-create.txt"
@@ -88,7 +87,6 @@ export const Positronic = {
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
   AGENT: "agent",
-  SKILL_WORKSHOP: "skill-workshop",
   SKILL_LIST: "skill-list",
   SKILL_SHOW: "skill-show",
   SKILL_CREATE: "skill-create",
@@ -310,13 +308,6 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_AGENT,
         hints: hints(PROMPT_POSITRONIC_AGENT),
-      }
-      commands[Positronic.SKILL_WORKSHOP] = {
-        name: Positronic.SKILL_WORKSHOP,
-        description: "review staged Global Skills and Local Skills",
-        source: "command",
-        template: PROMPT_POSITRONIC_SKILL_WORKSHOP,
-        hints: hints(PROMPT_POSITRONIC_SKILL_WORKSHOP),
       }
       commands[Positronic.SKILL_LIST] = {
         name: Positronic.SKILL_LIST,
