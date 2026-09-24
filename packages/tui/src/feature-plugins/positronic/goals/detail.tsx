@@ -8,7 +8,7 @@ import type { DetailTab, GoalRecord } from "./types"
 function Section(props: { title: string; children: JSX.Element }): JSX.Element {
   return (
     <box flexDirection="column">
-      <text attributes={TextAttributes.BOLD}>┃ {props.title}</text>
+      <text attributes={TextAttributes.BOLD}>{`┃ ${props.title}`}</text>
       {props.children}
     </box>
   )
@@ -29,9 +29,7 @@ function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
       </Section>
       <Section title="BUDGET">
         <text fg={props.api.theme.current.textMuted}>
-          turns {props.goal.progress.turns}/{props.goal.limits.maxTurns} · tokens{" "}
-          {props.goal.progress.tokens}/{props.goal.limits.maxTokens} · no-progress{" "}
-          {props.goal.progress.noProgressTurns}/{props.goal.limits.maxNoProgressTurns}
+          {`turns ${props.goal.progress.turns}/${props.goal.limits.maxTurns} · tokens ${props.goal.progress.tokens}/${props.goal.limits.maxTokens} · no-progress ${props.goal.progress.noProgressTurns}/${props.goal.limits.maxNoProgressTurns}`}
         </text>
       </Section>
     </box>
@@ -64,8 +62,7 @@ function HistoryTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
   return (
     <box flexDirection="column">
       <text fg={props.api.theme.current.textMuted}>
-        History events are recorded by the goal service; the v1 surface exposes only the current
-        state.
+        {"History events are recorded by the goal service; the v1 surface exposes only the current state."}
       </text>
     </box>
   )

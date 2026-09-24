@@ -9,7 +9,7 @@ export type LoadingProps = {
 export function Loading(props: LoadingProps) {
   return (
     <box data-testid="goals-loading" flexGrow={1} minHeight={0} alignItems="center" justifyContent="center">
-      <text fg={props.api.theme.current.textMuted}>loading {props.label}...</text>
+      <text fg={props.api.theme.current.textMuted}>{`loading ${props.label}...`}</text>
     </box>
   )
 }
@@ -43,7 +43,7 @@ export function ErrorView(props: ErrorProps) {
       alignItems="center"
       justifyContent="center"
     >
-      <text fg={props.api.theme.current.error}>unable to load {props.label}: {message()}</text>
+      <text fg={props.api.theme.current.error}>{`unable to load ${props.label}: ${message()}`}</text>
       <text fg={props.api.theme.current.textMuted}>
         {props.retry ? "press esc to close and retry from the route" : ""}
       </text>

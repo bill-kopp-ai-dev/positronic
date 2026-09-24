@@ -85,7 +85,7 @@ export function Frame(props: {
         backgroundColor={props.api.theme.current.backgroundPanel}
       >
         <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-          ❮ {props.title}
+          {`❮ ${props.title}`}
         </text>
         <text fg={props.api.theme.current.textMuted}>[{props.headerHint ?? "? help · esc close"}]</text>
       </box>

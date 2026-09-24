@@ -81,7 +81,9 @@ export function ConfirmGoal(props: ConfirmGoalProps): JSX.Element {
         ) : null}
         <box paddingTop={1}>
           <text fg={props.api.theme.current.textMuted}>
-            ↵ confirm · esc cancel{matched() ? "" : isClear() ? " (type the phrase to enable confirm)" : ""}
+            {`↵ confirm · esc cancel${
+              matched() ? "" : isClear() ? " (type the phrase to enable confirm)" : ""
+            }`}
           </text>
         </box>
       </box>

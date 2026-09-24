@@ -17,6 +17,17 @@ export type GoalBrowseProps = {
  * Always renders zero or one row. The footer copy switches between
  * `0 goals` and `1 goal` to mirror the Skills / Projects navigator
  * vocabulary without pretending we are listing sessions.
+ *
+ * Implementation note: every visible string lives inside its own
+ * `<text>` node and is always a single template-string expression.
+ * Nesting `<text>` inside `<text>` (or `<box>` inside `<text>`) or
+ * mixing multiple JSX children inside one `<text>` crashes the
+ * OpenTUI reconciler with
+ * `TextNodeRenderable only accepts strings, TextNodeRenderable
+ * instances, or StyledText instances`. We therefore render coloured
+ * runs as sibling `<text>` nodes inside a flex `<box>`, never
+ * nested, and use template strings (`${x} · ${y}`) instead of
+ * mixed `{x} · {y}` children.
  */
 export function GoalBrowse(props: GoalBrowseProps) {
   const count = (): number => (props.goal ? 1 : 0)
@@ -36,32 +47,31 @@ export function GoalBrowse(props: GoalBrowseProps) {
             paddingRight={1}
           >
             <text fg={props.api.theme.current.textMuted}>
-              No goal is set for this session. Use the slash command{" "}
-              <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-                /goal &lt;objective&gt;
-              </text>{" "}
-              to create one.
+              {"No goal is set for this session. Use the slash command "}
+            </text>
+            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+              {"/goal <objective>"}
+            </text>
+            <text fg={props.api.theme.current.textMuted}>
+              {" to create one."}
             </text>
           </box>
         }
       >
         {(goal) => (
           <box flexDirection="column" paddingLeft={1} paddingRight={1}>
-            <text>
-              <text fg={props.focused ? props.api.theme.current.primary : props.api.theme.current.textMuted}>
-                {accent()}{" "}
-              </text>
-              {goal().sessionID}
+            <text fg={props.focused ? props.api.theme.current.primary : props.api.theme.current.textMuted}>
+              {`${accent()} ${goal().sessionID}`}
             </text>
             <text>{goal().objective}</text>
             <text fg={props.api.theme.current.textMuted}>
-              {goal().status} · {goal().progress.turns} turns · {goal().progress.tokens} tokens
+              {`${goal().status} · ${goal().progress.turns} turns · ${goal().progress.tokens} tokens`}
             </text>
           </box>
         )}
       </Show>
       <text data-testid="goals-browse-count" fg={props.api.theme.current.textMuted}>
-        goal · {label()}
+        {`goal · ${label()}`}
       </text>
     </box>
   )
