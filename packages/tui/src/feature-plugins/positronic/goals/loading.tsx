@@ -44,7 +44,9 @@ export function ErrorView(props: ErrorProps) {
       justifyContent="center"
     >
       <text fg={props.api.theme.current.error}>unable to load {props.label}: {message()}</text>
-      <text fg={props.api.theme.current.textMuted}>{props.retry ? "[r retry]" : ""}</text>
+      <text fg={props.api.theme.current.textMuted}>
+        {props.retry ? "press esc to close and retry from the route" : ""}
+      </text>
     </box>
   )
 }

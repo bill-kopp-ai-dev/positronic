@@ -119,7 +119,17 @@ export class GoalStore {
     const self = this
     return self.transition(sessionID, (goal) => {
       if (goal.status !== "active") return invalidTransition(goal.status, "pause")
-      return { ...goal, status: "paused", updatedAt: self.now(), ...(reason ? { reason } : {}) }
+      // Mirror the `block` invariant: a pause reason that is provided
+      // but empty (after trim) is a programming error. An absent
+      // reason is fine and yields no `reason` field.
+      if (reason !== undefined) {
+        const trimmed = reason.trim()
+        if (!trimmed) {
+          return new GoalError({ reason: "invalid-input", message: "pause reason must not be empty" })
+        }
+        return { ...goal, status: "paused", updatedAt: self.now(), reason: trimmed }
+      }
+      return { ...goal, status: "paused", updatedAt: self.now() }
     })
   }
 

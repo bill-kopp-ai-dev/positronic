@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import { useTerminalDimensions } from "@opentui/solid"
-import { createSignal, Match, onMount, Show, Switch } from "solid-js"
+import { createMemo, createSignal, Match, onMount, Show, Switch } from "solid-js"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { GoalBrowse } from "./browse"
@@ -9,6 +9,7 @@ import { GoalDetail } from "./detail"
 import { GoalTabs } from "./tabs"
 import { Loading, ErrorView, errorMessage } from "./loading"
 import { evaluate, type GoalConfirmationIntent } from "./actions"
+import { useGoalBindings, type GoalBindingActions } from "./bindings"
 import type {
   DetailTab,
   GoalClearResponse,
@@ -66,10 +67,10 @@ export function goalsNavigationWidth(width: number): number {
  * Goal Workshop entry point. Loads the single goal bound to the route's
  * `sessionID` and renders either zero or one row in the browse pane.
  *
- * Mutations go through `dispatchOp`, which resolves to a confirm intent
- * (or a disabled reason) using the pure action table; the dispatcher
- * then issues the corresponding HTTP request through `api.request`,
- * never through `opencode goal ...`.
+ * Mutations go through the action table + `submitMutation`, which
+ * issues the corresponding HTTP request through `TuiPluginApi.request`.
+ * The workshop **never** spawns `opencode goal ...` and does not import
+ * `@positronic/goal` directly.
  */
 export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
   const dimensions = useTerminalDimensions()
@@ -111,6 +112,11 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
   const [mutationError, setMutationError] = createSignal<string | undefined>(undefined)
   const [pendingIntent, setPendingIntent] = createSignal<GoalConfirmationIntent | undefined>(undefined)
 
+  const resetMutationState = (): void => {
+    setMutation("idle")
+    setMutationError(undefined)
+  }
+
   const dispatchOp = (op: "pause" | "resume" | "clear"): boolean => {
     const current = goal()
     if (!current) return false
@@ -123,13 +129,30 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     setPendingIntent(result.intent)
     setConfirmInput("")
     setMode(op === "pause" ? "confirm-pause" : op === "resume" ? "confirm-resume" : "confirm-clear")
+    resetMutationState()
     return true
   }
+
+  const cancelMutation = (): void => {
+    setPendingIntent(undefined)
+    setPauseReason("")
+    setConfirmInput("")
+    setMode("browse")
+    resetMutationState()
+  }
+
+  const clearPhrase = (): string => `clear goal ${goal()?.sessionID ?? ""}`
+  const phraseMatches = (): boolean => mode() === "confirm-clear" && confirmInput() === clearPhrase()
 
   const submitMutation = async (): Promise<void> => {
     const session = id()
     const intent = pendingIntent()
     if (!session || !intent) return
+    if (intent.kind === "clear" && !phraseMatches()) {
+      setMutationError("Type the phrase to confirm clearing.")
+      setMutation("error")
+      return
+    }
     setMutation("loading")
     setMutationError(undefined)
     try {
@@ -159,7 +182,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
       setPauseReason("")
       setConfirmInput("")
       setMode("browse")
-      setMutation("idle")
+      resetMutationState()
       await refetch()
     } catch (cause) {
       setMutation("error")
@@ -169,40 +192,46 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
 
   const layout = (): "compact" | "split" => goalsLayoutForWidth(dimensions().width)
   const navigationWidth = (): number => goalsNavigationWidth(dimensions().width)
-  const keymapHint = (): string =>
+  const keymapHint = createMemo(() =>
     mode() === "help"
       ? "?/q/esc close help"
       : mode() === "browse"
         ? "↵ inspect · p pause · r resume · c clear · ? help"
-        : "↵ confirm · esc cancel"
+        : "↵ confirm · esc cancel",
+  )
 
   const closeRoute = (): void => navigateToReturnRoute(props.api)
 
-  // Surface dispatcher actions through a stable imperative surface so
-  // the surrounding keymap (registered by `routes.tsx`) can drive the
-  // layout without needing `onKey` handlers on internal boxes.
-  ;(props.api as unknown as { __positronic_goal_workshop_dispatch__?: unknown }).__positronic_goal_workshop_dispatch__ =
-    {
-      close: closeRoute,
-      help: () => setMode((m) => (m === "help" ? "browse" : "help")),
-      inspect: () => setPane((p) => (p === "detail" ? "list" : "detail")),
-      tab: (next: DetailTab) => {
-        setDetailTab(next)
-        setPane("detail")
-      },
-      op: dispatchOp,
-      confirm: () => void submitMutation(),
-      cancel: () => {
-        setPendingIntent(undefined)
-        setPauseReason("")
-        setConfirmInput("")
-        setMode("browse")
-      },
-      setPauseReason,
-      setConfirmInput,
-      phrase: () => `clear goal ${goal()?.sessionID ?? ""}`,
-      ready: () => mode() === "confirm-clear" && confirmInput() === `clear goal ${goal()?.sessionID ?? ""}`,
-    }
+  const actions: GoalBindingActions = {
+    "help.toggle": () => setMode((m) => (m === "help" ? "browse" : "help")),
+    "help.close": () => setMode("browse"),
+    "route.close": () => closeRoute(),
+    "confirm.submit": () => void submitMutation(),
+    "confirm.cancel": () => cancelMutation(),
+    pause: () => dispatchOp("pause"),
+    resume: () => dispatchOp("resume"),
+    clear: () => dispatchOp("clear"),
+    "tab.list": () => setPane("list"),
+    "tab.detail": () => setPane((p) => (p === "detail" ? "list" : "detail")),
+    "tab.status": () => {
+      setDetailTab("status")
+      setPane("detail")
+    },
+    "tab.lifecycle": () => {
+      setDetailTab("lifecycle")
+      setPane("detail")
+    },
+    "tab.history": () => {
+      setDetailTab("history")
+      setPane("detail")
+    },
+    "tab.meta": () => {
+      setDetailTab("meta")
+      setPane("detail")
+    },
+  }
+
+  useGoalBindings(mode, actions)
 
   return (
     <box style={{ flexGrow: 1, height: "100%" }}>

@@ -318,4 +318,52 @@ describe("goal HTTP endpoints (GoalStore underlying Goal.Service)", () => {
       await env.cleanup()
     }
   })
+
+  test("pause with empty reason — surfaces GoalError{reason:'invalid-input'} (handler maps to 400)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_pause_empty",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.pause("ses_pause_empty", "   "), env.fsLayer))
+      expectReason(outcome, "invalid-input")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("pause with trimmed reason — persists the trimmed value", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_pause_trim",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.pause("ses_pause_trim", "  operator  "), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.status).toBe("paused")
+      expect(outcome.value?.reason).toBe("operator")
+    } finally {
+      await env.cleanup()
+    }
+  })
 })

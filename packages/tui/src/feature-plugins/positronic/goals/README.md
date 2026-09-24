@@ -49,7 +49,8 @@ agent-only capabilities.
 ## Bindings
 
 `goals/bindings.ts` is pure data per `Mode`. The dispatcher in
-`layout.tsx` reads `lookup(mode, key)` and dispatches:
+`layout.tsx` reads `lookupBindings(mode)` and dispatches via
+`useGoalBindings(mode, actions)`:
 
 - `browse`: `?` help, `q/esc` close, `↵` toggle pane focus, `tab` switch
   pane, `p` pause, `r` resume, `c` clear, `1..4` jump to detail tab.

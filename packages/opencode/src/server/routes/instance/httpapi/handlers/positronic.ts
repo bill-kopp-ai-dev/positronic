@@ -352,7 +352,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       projectPath: string
       displayName: string
       objective: string
-      status: Goal.GoalStatus
+      status: Goal.Schema.GoalStatus
       createdAt: number
       updatedAt: number
       progress: { turns: number; tokens: number; noProgressTurns: number }

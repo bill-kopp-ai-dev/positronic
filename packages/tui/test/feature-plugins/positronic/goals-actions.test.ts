@@ -1,7 +1,12 @@
 import { describe, expect, test } from "bun:test"
 import { evaluate, __test as act } from "../../../src/feature-plugins/positronic/goals/actions"
-import { bindingsFor, lookup, __test as bind } from "../../../src/feature-plugins/positronic/goals/bindings"
-import type { GoalRecord, GoalStatus } from "../../../src/feature-plugins/positronic/goals/types"
+import {
+  __test as bind,
+  assertNoDuplicateKeys,
+  commandName,
+  lookupBindings,
+} from "../../../src/feature-plugins/positronic/goals/bindings"
+import type { GoalRecord, GoalStatus, Mode } from "../../../src/feature-plugins/positronic/goals/types"
 
 function makeGoal(status: GoalStatus): GoalRecord {
   return {
@@ -100,55 +105,63 @@ describe("actions table — 15 combinations", () => {
   })
 })
 
-describe("bindings — no key collisions per mode and dispatch covers all modes", () => {
-  const modes = ["browse", "help", "confirm-pause", "confirm-resume", "confirm-clear"] as const
+describe("bindings — pure data, no key collisions, dispatch covers all modes", () => {
+  const modes: Mode[] = ["browse", "help", "confirm-pause", "confirm-resume", "confirm-clear"]
 
   test("table contains 15 (status × op) entries", () => {
-    expect(Object.keys(act.table).length).toBe(5)
-    for (const status of Object.keys(act.table) as GoalStatus[]) {
-      expect(Object.keys(act.table[status]).sort()).toEqual(["clear", "pause", "resume"])
+    expect(Object.keys(act.ACTION_TABLE).length).toBe(5)
+    for (const status of Object.keys(act.ACTION_TABLE) as GoalStatus[]) {
+      expect(Object.keys(act.ACTION_TABLE[status]).sort()).toEqual(["clear", "pause", "resume"])
     }
   })
 
   for (const mode of modes) {
-    test(`${mode}: no duplicate actions for distinct keys`, () => {
-      const seen = new Map<string, number>()
-      const map = bindingsFor(mode)
-      for (const [key, action] of Object.entries(map)) {
-        seen.set(action, (seen.get(action) ?? 0) + 1)
-        expect(typeof key).toBe("string")
+    test(`${mode}: lookupBindings returns at least one entry`, () => {
+      const bindings = lookupBindings(mode)
+      expect(bindings.length).toBeGreaterThan(0)
+      for (const binding of bindings) {
+        expect(typeof binding.key).toBe("string")
+        expect(typeof binding.action).toBe("string")
+        expect(typeof binding.desc).toBe("string")
       }
-      // some actions are intentionally shared across keys (e.g. escape=q=close help),
-      // but each key resolves to a single action.
-      const counts = Object.values(map).length
-      const keys = Object.keys(map).length
-      expect(counts).toBe(keys)
     })
 
-    test(`${mode}: lookup returns a binding for known keys`, () => {
-      const map = bindingsFor(mode)
-      for (const key of Object.keys(map)) {
-        expect(lookup(mode, key)).toBe(map[key])
+    test(`${mode}: no duplicate keys`, () => {
+      expect(() => assertNoDuplicateKeys(lookupBindings(mode))).not.toThrow()
+    })
+
+    test(`${mode}: commandName is the action prefixed with the goal-workshop namespace`, () => {
+      for (const binding of lookupBindings(mode)) {
+        expect(commandName(binding.action)).toBe(`positronic.goal-workshop.${binding.action}`)
       }
     })
   }
 
   test("help bindings never trigger a mutation action", () => {
-    const help = bindingsFor("help")
-    for (const action of Object.values(help)) {
-      expect(["pause", "resume", "clear"]).not.toContain(action)
+    for (const binding of lookupBindings("help")) {
+      expect(["pause", "resume", "clear"]).not.toContain(binding.action)
     }
   })
 
   test("confirm-pause/resume/clear share the same confirm bindings", () => {
-    expect(bindingsFor("confirm-pause")).toEqual(bind.CONFIRM)
-    expect(bindingsFor("confirm-resume")).toEqual(bind.CONFIRM)
-    expect(bindingsFor("confirm-clear")).toEqual(bind.CONFIRM)
+    expect(lookupBindings("confirm-pause")).toEqual(bind.CONFIRM)
+    expect(lookupBindings("confirm-resume")).toEqual(bind.CONFIRM)
+    expect(lookupBindings("confirm-clear")).toEqual(bind.CONFIRM)
   })
 
   test("q is not bound to confirm.submit", () => {
-    expect(lookup("confirm-pause", "q")).toBeUndefined()
-    expect(lookup("confirm-resume", "q")).toBeUndefined()
-    expect(lookup("confirm-clear", "q")).toBeUndefined()
+    for (const mode of ["confirm-pause", "confirm-resume", "confirm-clear"] as const) {
+      const bindings = lookupBindings(mode)
+      const hasQ = bindings.find((b) => b.key === "q" && b.action === "confirm.submit")
+      expect(hasQ).toBeUndefined()
+    }
+  })
+
+  test("browse mode exposes all four detail-tab actions", () => {
+    const actions = lookupBindings("browse").map((b) => b.action)
+    expect(actions).toContain("tab.status")
+    expect(actions).toContain("tab.lifecycle")
+    expect(actions).toContain("tab.history")
+    expect(actions).toContain("tab.meta")
   })
 })

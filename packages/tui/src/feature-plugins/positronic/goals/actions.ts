@@ -37,10 +37,11 @@ const CLEAR_ANY: Cell = (goal) => {
 }
 
 const DISABLED_NOT_ACTIVE = "Only an active goal can be paused."
-const DISABLED_NOT_PAUSED_OR_BLOCKED = "Resume applies to paused, blocked or budget-limited goals."
+const DISABLED_NOT_PAUSED_OR_BLOCKED =
+  "Resume applies to paused, blocked or budget-limited goals; the current goal is active."
 const DISABLED_TERMINAL = "Goal is in a terminal state."
 
-const table: Readonly<Record<GoalStatus, Readonly<Record<GoalOp, Cell>>>> = {
+export const ACTION_TABLE: Readonly<Record<GoalStatus, Readonly<Record<GoalOp, Cell>>>> = {
   active: {
     pause: PAUSE_ACTIVE,
     resume: () => ({ kind: "disabled", reason: DISABLED_NOT_PAUSED_OR_BLOCKED }),
@@ -69,7 +70,13 @@ const table: Readonly<Record<GoalStatus, Readonly<Record<GoalOp, Cell>>>> = {
 }
 
 export function evaluate(goal: GoalRecord, op: GoalOp): ActionResult {
-  return table[goal.status][op](goal)
+  return ACTION_TABLE[goal.status][op](goal)
 }
 
-export const __test = { table, DISABLED_NOT_ACTIVE, DISABLED_NOT_PAUSED_OR_BLOCKED, DISABLED_TERMINAL, TERMINAL_NOTICE }
+export const __test = {
+  ACTION_TABLE,
+  DISABLED_NOT_ACTIVE,
+  DISABLED_NOT_PAUSED_OR_BLOCKED,
+  DISABLED_TERMINAL,
+  TERMINAL_NOTICE,
+}

@@ -18,7 +18,7 @@ export type ConfirmGoalProps = {
 function prompt(intent: GoalConfirmationIntent): string {
   switch (intent.kind) {
     case "pause":
-      return `Pause the current goal? Operators may include a reason below.`
+      return `Pause the current goal? Operator may include a reason below.`
     case "resume":
       return `Resume the current goal and clear its pause reason?`
     case "clear":

@@ -1,17 +1,21 @@
 /**
- * Goal Workshop — pure key bindings.
+ * Goal Workshop — key bindings.
  *
  * §2.6 / Épico 3 of POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md.
  *
- * Bindings are declared as plain data per mode. The dispatcher
- * (`layout.tsx`) reads them through `lookup(mode, key)` and translates
- * them into TuiPluginApi calls.
+ * Bindings are declared as pure data per mode in `lookupBindings(mode)`
+ * and the dispatcher (`layout.tsx`) wires them into the keymap engine
+ * via `useBindings`. The strings here are the only source of truth for
+ * keys that are meaningful inside the workshop route.
  *
- * The strings here are the only source of truth for keys that are
- * meaningful inside the workshop route. Helpers in this file assert that
- * no key collides within a single mode.
+ * Stable command names: every command is prefixed with
+ * `positronic.goal-workshop.` so it does not collide with the rest of
+ * the TUI namespace.
  */
 
+import type { Accessor } from "solid-js"
+import type { GoalOp } from "./actions"
+import { useBindings } from "../../../keymap"
 import type { Mode } from "./types"
 
 export type BindingAction =
@@ -30,50 +34,44 @@ export type BindingAction =
   | "tab.history"
   | "tab.meta"
 
-type Bindings = Readonly<Record<string, BindingAction>>
+export type BindingKey = "?" | "q" | "escape" | "return" | "tab" | "p" | "r" | "c" | "1" | "2" | "3" | "4"
 
-const BROWSE: Bindings = {
-  "?": "help.toggle",
-  q: "route.close",
-  escape: "route.close",
-  return: "tab.detail",
-  tab: "tab.list",
-  p: "pause",
-  r: "resume",
-  c: "clear",
-  "1": "tab.status",
-  "2": "tab.lifecycle",
-  "3": "tab.history",
-  "4": "tab.meta",
+export type Binding = { key: BindingKey; action: BindingAction; desc: string }
+
+export type GoalBindingContext = {
+  readonly hasGoal: boolean
+  readonly mode: Mode
 }
 
-const HELP: Bindings = {
-  "?": "help.close",
-  q: "help.close",
-  escape: "help.close",
-}
+export const GOAL_BINDING_COMMAND_PREFIX = "positronic.goal-workshop."
 
-const CONFIRM_BASE: Bindings = {
-  return: "confirm.submit",
-  escape: "confirm.cancel",
-}
+const BROWSE: ReadonlyArray<Binding> = [
+  { key: "?", action: "help.toggle", desc: "Toggle help" },
+  { key: "q", action: "route.close", desc: "Close Goal Workshop" },
+  { key: "escape", action: "route.close", desc: "Close Goal Workshop" },
+  { key: "return", action: "tab.detail", desc: "Toggle detail pane" },
+  { key: "tab", action: "tab.list", desc: "Switch to list pane" },
+  { key: "p", action: "pause", desc: "Pause the goal" },
+  { key: "r", action: "resume", desc: "Resume the goal" },
+  { key: "c", action: "clear", desc: "Clear the goal" },
+  { key: "1", action: "tab.status", desc: "Status detail" },
+  { key: "2", action: "tab.lifecycle", desc: "Lifecycle detail" },
+  { key: "3", action: "tab.history", desc: "History detail" },
+  { key: "4", action: "tab.meta", desc: "Meta detail" },
+]
 
-const CONFIRM: Bindings = { ...CONFIRM_BASE }
+const HELP: ReadonlyArray<Binding> = [
+  { key: "?", action: "help.close", desc: "Close help" },
+  { key: "q", action: "help.close", desc: "Close help" },
+  { key: "escape", action: "help.close", desc: "Close help" },
+]
 
-export function lookup(mode: Mode, key: string): BindingAction | undefined {
-  switch (mode) {
-    case "browse":
-      return BROWSE[key]
-    case "help":
-      return HELP[key]
-    case "confirm-pause":
-    case "confirm-resume":
-    case "confirm-clear":
-      return CONFIRM[key]
-  }
-}
+const CONFIRM: ReadonlyArray<Binding> = [
+  { key: "return", action: "confirm.submit", desc: "Confirm" },
+  { key: "escape", action: "confirm.cancel", desc: "Cancel" },
+]
 
-export function bindingsFor(mode: Mode): Readonly<Record<string, BindingAction>> {
+export function lookupBindings(mode: Mode): ReadonlyArray<Binding> {
   switch (mode) {
     case "browse":
       return BROWSE
@@ -83,6 +81,51 @@ export function bindingsFor(mode: Mode): Readonly<Record<string, BindingAction>>
     case "confirm-resume":
     case "confirm-clear":
       return CONFIRM
+  }
+}
+
+export function commandName(action: BindingAction): string {
+  return `${GOAL_BINDING_COMMAND_PREFIX}${action}`
+}
+
+export type GoalBindingActions = {
+  [K in BindingAction]: () => void
+}
+
+/**
+ * Wire the binding table to the keymap engine. The dispatcher must
+ * pass stable closures (the layout component does this).
+ */
+export function useGoalBindings(mode: Accessor<Mode>, actions: GoalBindingActions): void {
+  useBindings(() => {
+    const bindings = lookupBindings(mode())
+    return {
+      commands: bindings.map((binding) => ({
+        name: commandName(binding.action),
+        title: binding.desc,
+        category: "Positronic Goal Workshop",
+        run: actions[binding.action],
+      })),
+      bindings: bindings.map((binding) => ({
+        key: binding.key,
+        cmd: commandName(binding.action),
+        desc: binding.desc,
+      })),
+    }
+  })
+}
+
+/**
+ * Pure helper used by the unit tests: assert that no key appears twice
+ * within a single mode (which would cause silent shadowing).
+ */
+export function assertNoDuplicateKeys(bindings: ReadonlyArray<Binding>): void {
+  const seen = new Set<BindingKey>()
+  for (const b of bindings) {
+    if (seen.has(b.key)) {
+      throw new Error(`duplicate key "${b.key}" in goal workshop bindings`)
+    }
+    seen.add(b.key)
   }
 }
 

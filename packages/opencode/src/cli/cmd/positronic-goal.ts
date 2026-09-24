@@ -164,6 +164,10 @@ export const PositronicGoalClearCommand = effectCmd({
         return yield* service.clear(args.session as string)
       }),
     )
-    UI.println(cleared ? `cleared goal for ${args.session}` : `no goal for ${args.session}`)
+    if (cleared) {
+      UI.println(UI.Style.TEXT_SUCCESS_BOLD + `cleared goal for ${args.session}` + UI.Style.TEXT_NORMAL)
+    } else {
+      UI.println(`no goal to clear for ${args.session}`)
+    }
   }),
 })

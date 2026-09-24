@@ -588,11 +588,7 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.delete("clearGoal", PositronicPaths.goal, {
           params: SessionIDPath,
           success: described(GoalClearResponse, "Positronic session goal clear result"),
-          error: [
-            HttpApiError.BadRequest,
-            HttpApiError.NotFound,
-            HttpApiError.InternalServerError,
-          ],
+          error: [HttpApiError.BadRequest, HttpApiError.InternalServerError],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.goal.clear",
