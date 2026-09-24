@@ -163,12 +163,14 @@ credenciais ficam no runtime isolado do Positronic. Para sair, use `Ctrl+C`.
 
 As rotas Positronic podem ser abertas pelo palette ou pelos atalhos
 `Ctrl+Shift+P/J/G/S/M/K/E/A`. O slash `/projects-navigator` (canônico
-da TUI) continua disponível e convive com o keybind/palette. Em
-2026-09-23 o **alias obsoleto** `/projects-navigator` ("list projects
-(alias for /projects-list)") registrado no `command/index.ts` foi
-removido por ser uma duplicata confusa; o `slashName:
-"projects-navigator"` no TUI plugin **permanece** porque é a forma
-canônica de abrir a TUI a partir do slash autocomplete.
+da TUI) está disponível e convive com o keybind/palette. Em
+2026-09-23 o registro duplicado em `command/index.ts`
+(`commands[Positronic.PROJECTS_NAVIGATOR]` + template
+`projects-navigator.txt`, descrito como "list projects (alias for
+/projects-list)") foi removido por ser uma duplicata confusa — o
+`slashName: "projects-navigator"` no TUI plugin é agora a **única**
+fonte da entrada de slash, e dispara o command de palette
+diretamente.
 
 ## Editar e testar mudancas
 
@@ -282,16 +284,21 @@ Navigator`, ou o slash `/projects-navigator`) abre a rota interna
 `projects`. O nome da rota e deliberadamente curto para preservar
 todos os `api.route.navigate("projects", ...)` ja existentes;
 `projects-navigator` e o `slashName` e o nome publico do comando de
-palette — e convive com o slash canônico `/projects-navigator`
-registrado no `command/index.ts`.
+palette, e **e tambem a unica entrada de slash** com esse nome —
+em 2026-09-23 o registro duplicado em `command/index.ts`
+(`commands[Positronic.PROJECTS_NAVIGATOR]`) foi removido, entao
+hoje slash, keybind e palette sao tres frentes do mesmo dispatch
+do TUI plugin.
 
-No prompt, o slash `/projects-navigator` (canônico da TUI) **continua
-disponível** e é exibido como "Open Projects Navigator" no
-autocomplete. O que morreu em 2026-09-23 foi o alias obsoleto
-`/projects-navigator` (de "list projects (alias for /projects-list)");
-essa entrada não deve mais aparecer no autocomplete.
-Essa e a precedencia registrada: use o palette/atalho como entrada canonica da
-UI. `/projects` permanece o alias deprecado de `/project-open <name>` e
+No prompt, o slash `/projects-navigator` (canônico da TUI) esta
+disponivel e e exibido como "Open Projects Navigator" no
+autocomplete. Ele dispara `keymap.dispatchCommand("positronic.projects-navigator.open")`
+imediatamente — nao passa por prompt template. O que morreu em
+2026-09-23 foi o alias obsoleto `/projects-navigator` (de "list
+projects (alias for /projects-list)"); essa entrada nao deve mais
+aparecer no autocomplete. Essa e a precedencia registrada: use
+slash/keybind/palette indistintamente — todos abrem a TUI. `/projects`
+permanece o alias deprecado de `/project-open <name>` e
 `/projects-list` continua sendo a listagem canonica pelo agente.
 
 Smoke manual:
@@ -300,9 +307,10 @@ Smoke manual:
    `Positronic Projects` e os paineis Projects/detalhe.
 2. Pressione `q`; a rota deve voltar a origem. Em modo futuro modal, o
    navegador decide se `q` volta/cancela ou fecha a rota.
-3. Envie `/projects-navigator` e confirme que a resposta instrui
-   o operador a abrir o palette ou usar o keybind; nao deve abrir a
-   TUI diretamente pelo agente.
+3. Envie `/projects-navigator` e confirme que **a TUI abre
+   diretamente** (a unica entrada do slash dispara
+   `positronic.projects-navigator.open`); nao deve haver prompt
+   intermediario, nem mensagem do agente pedindo para usar o keybind.
 4. Envie `/projects <name>` e confirme que o fluxo continua sendo
    `/project-open <name>`.
 

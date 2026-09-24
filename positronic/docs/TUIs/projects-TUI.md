@@ -437,10 +437,11 @@ Listadas apenas para documentar que foram consideradas:
   bindings para `positronic.projects-navigator.open` (decisão
   2026-09-21; era `positronic.projects.open`). O slash
   `/projects-navigator` canônico da TUI (registrado via
-  `slashName: "projects-navigator"` no TUI plugin) convive com o
-  keybind/palette; o único `/projects-navigator` que morreu foi o
-  alias obsoleto de `/projects-list` no `command/index.ts`. Não
-  devemos colidir com o keybind.
+  `slashName: "projects-navigator"` no TUI plugin) é a **única**
+  entrada de slash com esse nome — em 2026-09-23 o registro
+  duplicado em `command/index.ts` (`commands[Positronic.PROJECTS_NAVIGATOR]`
+  + template `projects-navigator.txt`) foi removido. Não devemos
+  colidir com o keybind.
   **Mitigação:** o plugin da TUI estende o `useBindings` da rota
   adicionando bindings específicos do view (`o`, `c`, `n`, `/`, `?`),
   todos no namespace `positronic.projects.view`.
@@ -536,12 +537,14 @@ uso em cada modo estão documentados em
   command "Open Projects Navigator".
   Em 2026-09-23 o alias obsoleto `/projects-navigator` ("list
   projects (alias for /projects-list)") registrado no
-  `command/index.ts` foi removido por ser uma duplicata confusa.
-  Houve confusão transitória quando o `slashName: "projects-navigator"`
-  no TUI plugin também foi removido equivocadamente — ele foi
-  restaurado imediatamente, pois essa entrada é a forma canônica
-  de abrir a TUI via slash. Mantida a nomenclatura interna
-  `positronic.projects-navigator.open` porque `/projects <name>`
+  `command/index.ts` foi removido junto do template
+  `projects-navigator.txt`, por ser uma duplicata confusa que
+  produzia duas entradas idênticas no autocomplete do prompt.
+  O slash atual é registrado **uma única vez**, via
+  `slashName: "projects-navigator"` no TUI plugin (em
+  `routes.tsx`), e dispara `keymap.dispatchCommand("positronic.projects-navigator.open")`
+  imediatamente — sem prompt intermediário. Mantida a nomenclatura
+  interna `positronic.projects-navigator.open` porque `/projects <name>`
   já existia como alias deprecated de
   `/project-open <name>`. Ver Story 1.5 do plano formal.
 - **Help**: **footer contextual**, sem modal. Rodapé mostra os

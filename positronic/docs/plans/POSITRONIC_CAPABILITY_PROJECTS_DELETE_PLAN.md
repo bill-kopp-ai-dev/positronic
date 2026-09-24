@@ -11,7 +11,9 @@
 ## 1. Contexto e motivação
 
 Hoje o operador consegue **listar**, **abrir** e **fechar** projetos via
-a rota TUI `projects` (aberta pelo slash `/projects-navigator` /
+a rota TUI `projects` (aberta pelo slash `/projects-navigator` —
+registrado **uma única vez** via `slashName` no TUI plugin, em
+2026-09-23 o duplicata em `command/index.ts` foi removido — /
 keybind `positronic.projects-navigator.open` / palette command "Open
 Projects Navigator") e os equivalentes CLI / slash command. Fechar
 (`c`) apenas remove o projeto do *active set* — os arquivos e o

@@ -28,8 +28,8 @@ este documento foca em **como** executar.
 | Aspecto | Valor |
 |---|---|
 | **Objetivo** | Substituir `ProjectsView` em [routes.tsx](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx) (atualmente linear) por uma TUI split-pane com file tree do `projectRoot`, edição de arquivos via `$EDITOR`, e keybinds no estilo LazyVim/lazygit. |
-| **Entry point da TUI** | **`/projects-navigator`** (slash canônico) → TUI; keybind `positronic.projects-navigator.open`; palette command "Open Projects Navigator". A renomeação da rota `projects` foi entregue no submódulo (`28ef26e3d`); a entrada canônica do slash é re-advertida em 2026-09-23 depois de uma remoção equivocada. Não é trabalho desta implementação. |
-| **Aliases preservados** | `/projects` continua existindo mas como **alias deprecado de `/project-open <name>`** (delega para o agente, NÃO abre TUI). `/projects-list` permanece **canônico para listar via agente** (renderiza markdown table, NÃO abre TUI). `/projects-navigator` **continua** sendo a entrada canônica (slash) para abrir a TUI; o alias obsoleto "list projects (alias for /projects-list)" foi removido em 2026-09-23 do `command/index.ts`. |
+| **Entry point da TUI** | **`/projects-navigator`** (slash canônico) → TUI; keybind `positronic.projects-navigator.open`; palette command "Open Projects Navigator". A renomeação da rota `projects` foi entregue no submódulo (`28ef26e3d`); a entrada canônica do slash é registrada em `routes.tsx` (TUI plugin) via `slashName: "projects-navigator"`. A antiga `commands[Positronic.PROJECTS_NAVIGATOR]` em `command/index.ts` foi removida em 2026-09-23 porque duplicava o slash com comportamento inconsistente. Não é trabalho desta implementação. |
+| **Aliases preservados** | `/projects` continua existindo mas como **alias deprecado de `/project-open <name>`** (delega para o agente, NÃO abre TUI). `/projects-list` permanece **canônico para listar via agente** (renderiza markdown table, NÃO abre TUI). `/projects-navigator` é a **única** entrada de slash da TUI; é registrada exclusivamente pelo TUI plugin e dispara `keymap.dispatchCommand("positronic.projects-navigator.open")` sem prompt template. |
 | **Escopo v1** | browse + open + close + create (via slash) + file tree do `projectRoot` + edit `$EDITOR` (arquivos estruturados + arquivos arbitrários do tree) + footer contextual + confirmação inline `[Y/n]` |
 | **Fora do v1** | create inline, fuzzy filter, marcar com `space`, command palette `:`, auto-refresh polling, cards, multi-painel, drag&drop, edit inline (`<textarea>`) |
 | **Capabilities HTTP** | 3 novas: `tree`, leitura de arquivo e escrita condicionada de arquivo; as demais são reusadas. |
@@ -44,18 +44,20 @@ Esta revisão foi feita contra `source/opencode` em `28ef26e3d`.
 Antes de iniciar qualquer story, as seguintes correções são obrigatórias:
 
 1. A rota TUI já usa `projects`. A entrada canônica é o slash
-   `/projects-navigator` (re-advertido em 2026-09-23 após uma
-   remoção equivocada do `slashName`), o keybind
-   `positronic.projects-navigator.open`, e o palette command "Open
-   Projects Navigator". Em 2026-09-23 o alias obsoleto
-   `/projects-navigator` (de "list projects (alias for
-   /projects-list)") foi deletado do `command/index.ts` por ser
-   um duplicata confusa. Distinguir: havia **dois** registros com
-   esse nome — um registry no command index (alias de
-   `/projects-list`) e um slashName no TUI plugin (entrada da
-   TUI). Apenas o primeiro morreu; o segundo é o canonico. O
-   smoke do dispatch prompt → palette/keybind deixou de ser
-   aplicável e foi removido do `TEST-GUIDE.md`.
+   `/projects-navigator`, registrado em `routes.tsx` (TUI plugin)
+   via `slashName: "projects-navigator"`, sem nenhum prompt
+   template associado; o keybind
+   `positronic.projects-navigator.open` e o palette command "Open
+   Projects Navigator" continuam registrados. Em 2026-09-23 o
+   duplicata confuso foi removido: o registro
+   `commands[Positronic.PROJECTS_NAVIGATOR]` em `command/index.ts`
+   (que apontava para um template `projects-navigator.txt` cujo
+   conteúdo era orientação sobre "como abrir a TUI pelo keybind,
+   já que o slash não pode executar comandos") foi deletado junto
+   do template. A consequência é que o slash agora é **um único
+   disparo do TUI plugin**, sem prompt intermediário — exatamente
+   o que o usuário esperava ver na lista de slash e que evita o
+   atrito do agente responder "use o keybind Ctrl+Shift+P".
 2. `ProjectSummary` não contém `PROJECT.md` nem `policy.json`, e não há os
    subcomandos de CLI alegados no rascunho. Edição exige um contrato HTTP de
    leitura/escrita, inclusive para clientes remotos; a TUI jamais deve assumir
@@ -416,61 +418,58 @@ Lista
 `28ef26e3d` já registra a rota interna `projects`, o command
 `positronic.projects-navigator.open`, o título "Open Projects
 Navigator" e o `slashName: "projects-navigator"` (entrada de
-slash). Não duplicar nem reverter essa mudança. Em 2026-09-23
-houve uma remoção equivocada do `slashName`; ela foi revertida.
+slash). Em 2026-09-23 o registro duplicado em
+[`packages/opencode/src/command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts)
+(constant `Positronic.PROJECTS_NAVIGATOR`, template import e a entrada
+em `commands[]`) também foi removido, junto do template
+`command/template/positronic/projects-navigator.txt`. **Hoje só existe
+uma entrada** de slash `/projects-navigator`: a registrada via
+`slashName` no TUI plugin, que dispara o command de palette
+imediatamente, sem prompt template intermediário.
 
 **Verificada em 2026-09-21 (slash) e revalidada em 2026-09-23
-(após duas movimentações no slash).** A rota interna, o command de
-palette, o `slashName`, os aliases e os templates foram preservados.
-Em 2026-09-23 o alias obsoleto `/projects-navigator` ("list projects
-(alias for /projects-list)") registrado no `command/index.ts` foi
-removido por ser uma duplicata confusa; logo em seguida o
-`slashName: "projects-navigator"` no TUI plugin foi removido por
-engano e restaurado de imediato, pois essa entrada é a forma
-canônica de abrir a TUI via slash.
+(após a limpeza do duplicata).** A rota interna, o command de
+palette, o `slashName`, os aliases e os templates restantes
+foram preservados. Não há dois `/projects-navigator` distintos
+na lista de slash do prompt — só o do TUI plugin.
 
 **DoD:**
 
 - [x] Rota interna continua chamada `projects` (mantém
       `api.route.navigate("projects", ...)` em todos os pontos do
       código).
-
-O template `command/template/positronic/projects-navigator.txt` foi
-removido em 2026-09-23 (não há mais slash a orientar); o histórico
-do contrato de dispatch movido para o `TEST-GUIDE.md` (seção "TUI
-de projetos: entrada e smoke"). Não há mais smoke de dispatch
-prompt → agent prompt necessário.
-
 - [x] Template `command/template/positronic/projects.txt` **permanece
       inalterado** — é alias deprecated de `/project-open <name>`
       (decisão anterior, ver §11 do projects-TUI.md).
 - [x] Template `command/template/positronic/projects-list.txt`
       **permanece inalterado** — canônico para listar via agente.
-- [x] `Positronic.PROJECTS_NAVIGATOR` constant, o template
-      `projects-navigator.txt` e o `slashName: "projects-navigator"`
-      na rota TUI coexistiram/convivem — o alias obsoleto de
-      `/projects-list` foi removido em 2026-09-23; o `slashName`
-      canônico da TUI foi removido por engano e restaurado
-      imediatamente. A entrada canônica da TUI (`/projects-navigator`
-      como slash, keybind, palette, e rota interna `projects`)
-      é registrada em [`command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts)
-      e [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx) e permanece intocada.
+- [x] Slash `/projects-navigator` é registrado **uma única vez**, em
+      [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
+      via `slashName: "projects-navigator"`. Nenhum registro
+      correspondente em
+      [`command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts)
+      (constant `Positronic.PROJECTS_NAVIGATOR`, import de template,
+      `commands[]` entry). Template
+      `command/template/positronic/projects-navigator.txt` não existe.
 - [x] Verificação automatizada:
   - `positronic.projects-navigator.open` continua registrado com o keybind
     default em `packages/tui/test/config.test.tsx`;
   - `projects-route.test.ts` garante a rota `projects`, o título, o
-    `slashName` e a navegação do command de palette.
+    `slashName: "projects-navigator"` e a navegação do command de palette.
 - [x] Smoke manual:
   - `positronic.projects-navigator.open` no palette abre a TUI;
   - `/projects <name>` continua sendo alias de `/project-open`;
-  - `/projects-navigator` no autocomplete do prompt **deve estar
-    ausente** (slash removido).
-- [x] `TEST-GUIDE.md` registra a precedência atual (keybind/palette
-      como entrada canônica; slash removido).
+  - `/projects-navigator` aparece **uma única vez** no autocomplete
+    do prompt e abre a TUI diretamente (dispatch via keymap do TUI
+    plugin, sem prompt intermediário).
+- [x] `TEST-GUIDE.md` registra a precedência atual (slash/keybind/
+      palette como três formas do mesmo dispatch, todas abrindo a
+      mesma TUI).
 
-**Risco principal:** colisão de dispatch para o mesmo texto de slash. O
-palette command tem nome único e é o fallback confiável; não assumir
-precedência até o smoke registrar o comportamento.
+**Risco principal:** o slash é apenas um alias do keybind; se o
+keybind default não estiver registrado, o slash falha em silêncio.
+Mitigação: `config.test.tsx` cobre o lado keybind, e o smoke manual
+acima cobre o lado slash.
 
 ---
 

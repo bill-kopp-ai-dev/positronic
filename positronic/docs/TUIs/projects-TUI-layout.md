@@ -7,11 +7,12 @@
 - **Entry point:** slash `/projects-navigator` (canônico, da TUI) /
   keybind `positronic.projects-navigator.open` / palette "Open
   Projects Navigator" (decisão 2026-09-21; era `/projects`). Em
-  2026-09-23 o alias obsoleto `/projects-navigator` ("list projects
-  (alias for /projects-list)") do `command/index.ts` foi
-  removido por ser uma duplicata confusa; o `slashName:
-  "projects-navigator"` no TUI plugin **continua** expondo a
-  entrada canônica da TUI.
+  2026-09-23 o registro duplicado em `command/index.ts`
+  (`commands[Positronic.PROJECTS_NAVIGATOR]` + template
+  `projects-navigator.txt`) foi removido; hoje o
+  `slashName: "projects-navigator"` no TUI plugin é a **única**
+  fonte da entrada do slash — ele dispara o command de palette
+  diretamente, sem prompt intermediário.
 - **Referências primárias:** [LazyVim](https://github.com/LazyVim/LazyVim)
   (sidebar + tabline + statusline + lazy-loading) e
   [lazygit](https://github.com/jesseduffield/lazygit) (modo por linha
