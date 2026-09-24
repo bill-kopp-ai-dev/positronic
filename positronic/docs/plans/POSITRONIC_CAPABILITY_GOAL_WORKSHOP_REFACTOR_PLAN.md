@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN
 
-> **Status:** rascunho v3 — revisado contra o código atual; pronto para aprovação.
+> **Status:** ✅ Executado (2026-09-24) — todos os 8 épicos fechados.
 > **Date:** 2026-09-24
 > **Owner:** `@positronic/goal` + `packages/opencode` + `@opencode-ai/tui`
 > **Capability namespace:** `experimental.positronic.goal.*` (sem mudança)
@@ -797,6 +797,7 @@ Publicação:
 | 2026-09-24 | rascunho v1 | Proposta inicial após revisão da família `/goal`. |
 | 2026-09-24 | rascunho v2 | Detalhamento em oito épicos. |
 | 2026-09-24 | rascunho v3 | Auditoria de consistência: remove helper cross-package, adota HTTP para mutations, elimina alias/slash conflitante, corrige keybind, cardinalidade, tipos, APIs visuais, CLI edit, ADR, gates e links portáveis. |
+| 2026-09-24 | ✅ executado | Os 8 épicos foram fechados: ADR 0009 emendada; novos endpoints `pause|resume|clear` com mapeamento canônico de `GoalError`; rota `goal-workshop` substitui `goal` (sem alias); keybind `positronic_goal` preservado com novo target; nova estrutura `tui/.../goals/{types,actions,bindings,browse,detail,tabs,loading,confirm,layout}.{ts,tsx}` + 4 testes (`goals-route`, `goals-actions`, `goals-http`, `goals-wireframes`) + README; template `/goal` reescrito; CLI `goal edit` adicionado; typecheck verde nos 40 packages do monorepo. |
 
 ---
 
