@@ -21,6 +21,8 @@
  * Endpoints covered (via Goal.Service):
  *
  *   GET    /experimental/positronic/goal/:sessionID            (read)
+ *   POST   /experimental/positronic/goal/:sessionID/create     (create)
+ *   POST   /experimental/positronic/goal/:sessionID/edit       (edit)
  *   POST   /experimental/positronic/goal/:sessionID/pause      (pause)
  *   POST   /experimental/positronic/goal/:sessionID/resume     (resume)
  *   DELETE /experimental/positronic/goal/:sessionID            (clear)
@@ -362,6 +364,179 @@ describe("goal HTTP endpoints (GoalStore underlying Goal.Service)", () => {
       expect(outcome._tag).toBe("ok")
       expect(outcome.value?.status).toBe("paused")
       expect(outcome.value?.reason).toBe("operator")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("create succeeds — persists an active goal for the session (handler emits 200)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      const outcome = await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_create_ok",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "ship the verified release",
+          }),
+          env.fsLayer,
+        ),
+      )
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.status).toBe("active")
+      expect(outcome.value?.objective).toBe("ship the verified release")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("create on existing non-terminal goal — surfaces GoalError{reason:'active-goal-exists'} (handler maps to 409)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_create_dup",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "first",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_create_dup",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "second",
+          }),
+          env.fsLayer,
+        ),
+      )
+      expectReason(outcome, "active-goal-exists")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("create with empty objective — surfaces GoalError{reason:'invalid-input'} (handler maps to 400)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home })
+      const outcome = await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_create_empty",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "   ",
+          }),
+          env.fsLayer,
+        ),
+      )
+      expectReason(outcome, "invalid-input")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("edit replaces objective of an active goal (handler emits 200)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_edit_ok",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "first",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.edit("ses_edit_ok", "second"), env.fsLayer))
+      expect(outcome._tag).toBe("ok")
+      expect(outcome.value?.objective).toBe("second")
+      expect(outcome.value?.status).toBe("active")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("edit on missing — surfaces GoalError{reason:'missing'} (handler maps to 404)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home })
+      const outcome = await run(Effect.provide(store.edit("ses_edit_missing", "objective"), env.fsLayer))
+      expectReason(outcome, "missing")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("edit on terminal goal — surfaces GoalError{reason:'invalid-transition'} (handler maps to 409)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_edit_terminal",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      await run(
+        Effect.provide(
+          store.complete("ses_edit_terminal", {
+            summary: "done",
+            criteria: [{ criterion: "ship", evidence: "done" }],
+            checks: [],
+            changedFiles: [],
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.edit("ses_edit_terminal", "y"), env.fsLayer))
+      expectReason(outcome, "invalid-transition")
+    } finally {
+      await env.cleanup()
+    }
+  })
+
+  test("edit with empty objective — surfaces GoalError{reason:'invalid-input'} (handler maps to 400)", async () => {
+    const env = await setupGoalStore()
+    try {
+      const store = new GoalStore({ home: env.home, now: () => 1 })
+      await run(
+        Effect.provide(
+          store.create({
+            sessionID: "ses_edit_empty",
+            projectKey: "demo",
+            projectPath: "/p",
+            displayName: "Demo",
+            objective: "x",
+          }),
+          env.fsLayer,
+        ),
+      )
+      const outcome = await run(Effect.provide(store.edit("ses_edit_empty", "   "), env.fsLayer))
+      expectReason(outcome, "invalid-input")
     } finally {
       await env.cleanup()
     }

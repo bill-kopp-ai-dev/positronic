@@ -1256,7 +1256,7 @@ const layer = Layer.effect(
 
             const [skills, env, instructions, globalAgent, goal, mcpInstructions, modelMsgs] = yield* Effect.all([
               sys.skills(agent),
-              sys.environment(model),
+              sys.environment(model, sessionID),
               instruction.system().pipe(Effect.orDie),
               sys.globalAgent(),
               sys.goal(sessionID),

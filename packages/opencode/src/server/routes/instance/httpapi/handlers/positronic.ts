@@ -79,6 +79,8 @@ type GoalReadHttpError = HttpApiError.BadRequest | HttpApiError.InternalServerEr
 
 type GoalClearHttpError = HttpApiError.BadRequest | HttpApiError.InternalServerError
 
+type GoalCreateHttpError = HttpApiError.BadRequest | HttpApiError.Conflict | HttpApiError.InternalServerError
+
 const isGoalError = (cause: unknown): cause is Goal.Schema.GoalError => {
   if (!cause || typeof cause !== "object") return false
   if (!("_tag" in cause)) return false
@@ -126,6 +128,26 @@ const asGoalReadOrClearError = (cause: unknown): GoalReadHttpError | GoalClearHt
     switch (reason) {
       case "invalid-input":
         return new HttpApiError.BadRequest({})
+      default:
+        return new HttpApiError.InternalServerError({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
+/**
+ * `create` cannot return `missing` (the session has no shard yet), so we
+ * narrow the union to the subset the OpenAPI declaration allows:
+ * `invalid-input → 400`, `active-goal-exists → 409`, anything else → 500.
+ */
+const asGoalCreateError = (cause: unknown): GoalCreateHttpError => {
+  if (isGoalError(cause)) {
+    const reason = (cause as { reason?: string }).reason
+    switch (reason) {
+      case "invalid-input":
+        return new HttpApiError.BadRequest({})
+      case "active-goal-exists":
+        return new HttpApiError.Conflict({})
       default:
         return new HttpApiError.InternalServerError({})
     }
@@ -429,6 +451,30 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { cleared }
     })
 
+    const createGoal = Effect.fn("PositronicHttpApi.createGoal")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { projectKeyOrName: string; objective: string }
+    }) {
+      const created = yield* goal
+        .create({
+          sessionID: ctx.params.sessionID,
+          projectKeyOrName: ctx.payload.projectKeyOrName,
+          objective: ctx.payload.objective,
+        })
+        .pipe(Effect.mapError(asGoalCreateError))
+      return { goal: formatGoal(created) }
+    })
+
+    const editGoal = Effect.fn("PositronicHttpApi.editGoal")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { objective: string }
+    }) {
+      const updated = yield* goal
+        .edit(ctx.params.sessionID, ctx.payload.objective)
+        .pipe(Effect.mapError(asGoalMutationError))
+      return { goal: formatGoal(updated) }
+    })
+
     const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
       const all = yield* schedule.list().pipe(Effect.mapError(asInternal))
       return {
@@ -675,6 +721,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("updateIdentity", updateIdentity)
       .handle("journalEntries", journalEntries)
       .handle("goalStatus", goalStatus)
+      .handle("goalCreate", createGoal)
+      .handle("goalEdit", editGoal)
       .handle("goalPause", goalPause)
       .handle("goalResume", goalResume)
       .handle("clearGoal", clearGoal)

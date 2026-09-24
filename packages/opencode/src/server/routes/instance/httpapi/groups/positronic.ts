@@ -17,6 +17,8 @@ export const PositronicPaths = {
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
   goal: "/experimental/positronic/goal/:sessionID",
+  goalCreate: "/experimental/positronic/goal/:sessionID/create",
+  goalEdit: "/experimental/positronic/goal/:sessionID/edit",
   goalPause: "/experimental/positronic/goal/:sessionID/pause",
   goalResume: "/experimental/positronic/goal/:sessionID/resume",
   schedule: "/experimental/positronic/schedule",
@@ -180,6 +182,15 @@ const GoalSchema = Schema.Struct({
 const GoalReadResponse = Schema.Struct({
   goal: Schema.optional(GoalSchema),
 }).annotate({ identifier: "PositronicGoalRead" })
+
+const GoalCreateRequest = Schema.Struct({
+  projectKeyOrName: Schema.String,
+  objective: Schema.String,
+}).annotate({ identifier: "PositronicGoalCreateRequest" })
+
+const GoalEditRequest = Schema.Struct({
+  objective: Schema.String,
+}).annotate({ identifier: "PositronicGoalEditRequest" })
 
 const GoalPauseRequest = Schema.Struct({
   reason: Schema.optional(Schema.String),
@@ -549,6 +560,41 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.goal.read",
             summary: "Read a session goal",
             description: "Return the active or terminal goal for a session, or `{ goal: undefined }` when missing.",
+          }),
+        ),
+        HttpApiEndpoint.post("goalCreate", PositronicPaths.goalCreate, {
+          params: SessionIDPath,
+          payload: GoalCreateRequest,
+          success: described(GoalMutationResponse, "Positronic session goal after create"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.create",
+            summary: "Create a session goal",
+            description:
+              "Create the sole non-terminal goal for a session. `projectKeyOrName` resolves the project through `Projects.Service.info`. Returns 409 when the session already has a non-terminal goal.",
+          }),
+        ),
+        HttpApiEndpoint.post("goalEdit", PositronicPaths.goalEdit, {
+          params: SessionIDPath,
+          payload: GoalEditRequest,
+          success: described(GoalMutationResponse, "Positronic session goal after edit"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.edit",
+            summary: "Edit a session goal",
+            description:
+              "Replace the objective of a non-terminal session goal. Returns 404 when no goal exists, 409 when the goal is terminal.",
           }),
         ),
         HttpApiEndpoint.post("goalPause", PositronicPaths.goalPause, {

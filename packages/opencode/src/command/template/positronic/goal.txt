@@ -3,14 +3,24 @@
 The operator invoked `/goal`, the conversational entry point for creating
 or editing the durable goal of the active session.
 
+The active session ID is exposed by the environment block
+(`Active session ID: ...`); the active project is whatever project is
+open in the workspace. Use them as `--session` and `<project>` when
+invoking the `opencode goal` CLI through the `bash` tool.
+
 Interpret `$ARGUMENTS`:
 
 - Empty or whitespace only: do not mutate goal state. Tell the operator to
   open `/goal-workshop` to inspect, pause, resume, or clear the current goal.
-- Non-empty: resolve the active sessionID and project, then read the current
-  goal. If a non-terminal goal exists, call
-  `experimental.positronic.goal.edit` so lifecycle, limits, and progress are
-  preserved. Otherwise call `experimental.positronic.goal.create`.
+- Non-empty: read the current goal by running
+  `opencode goal status --session <sid> --format json`. If a non-terminal
+  goal exists, replace its objective with
+  `opencode goal edit --session <sid> --objective "$ARGUMENTS"` so lifecycle,
+  limits, and progress are preserved. Otherwise create one with
+  `opencode goal create <projectKeyOrName> --session <sid> --objective "$ARGUMENTS"`.
+  The CLI wraps the underlying `experimental.positronic.goal.create` and
+  `experimental.positronic.goal.edit` capabilities, which the agent cannot
+  call directly.
 
 Do not claim a lifecycle transition in prose. Agent-only completion and
 blocking still require their respective capabilities and validation.
