@@ -711,7 +711,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         const proposal = selectedProposal()
         if (proposal) {
           setPane("detail")
-          loadProposal(proposal.agentID, proposal.id)
+          const loaded = proposalState().value
+          if (!loaded || loaded.id !== proposal.id || loaded.agentID !== proposal.agentID) {
+            loadProposal(proposal.agentID, proposal.id)
+          }
         }
         return
       }
@@ -928,7 +931,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     const paneLabel = pane() === "detail" ? "detail" : "list"
     if (pane() === "list") {
       if (activeTab() === "staging") {
-        return `1/2/3 tab · ↑↓ select · return approve · x reject · / filter · ? help · esc close · pane:${paneLabel}`
+        return `1/2/3 tab · ↑↓ select · return inspect · a approve · x reject · / filter · ? help · esc close · pane:${paneLabel}`
       }
       return `1/2/3 tab · ↑↓ select · return open · e edit · d delete · / filter · ? help · esc close · pane:${paneLabel}`
     }
@@ -1203,10 +1206,11 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
 
 const HELP_LINES = [
   "↑↓    move selection",
-  "return  open / approve",
+  "return  open / inspect proposal",
+  "a     approve proposal (staging only)",
   "e     edit skill",
   "d     delete skill",
-  "x     reject proposal",
+  "x     reject proposal (staging only)",
   "1/2/3  primary tab in list focus · sub-tab in detail focus",
   "/     filter",
   "r     refresh",

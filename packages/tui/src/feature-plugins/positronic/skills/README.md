@@ -132,7 +132,7 @@ The full table lives in [`bindings.ts`](./bindings.ts). Highlights:
 | browse | detail | `1` / `2` / `3` | sub-tab SKILL.md / FRONTMATTER / META |
 | browse | list | `↑` / `↓` | move selection |
 | browse | — | `tab` / `shift+tab` | focus list ↔ detail |
-| browse | list (staging) | `return` / `x` | approve / reject proposal |
+| browse | list (staging) | `return` / `a` / `x` | inspect / approve / reject proposal |
 | browse | list (global, local) | `return` | open detail |
 | browse | list (global, local) | `e` | edit (local: direct, global: gate) |
 | browse | list (global, local) | `d` | delete (local: rm-I, global: gate) |

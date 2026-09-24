@@ -135,7 +135,8 @@ export function skillsBindings(
   // Open/act
   if (context.activeTab === "staging") {
     bindings.push(
-      { key: "return", action: "approve", desc: "Approve selected proposal" },
+      { key: "return", action: "open", desc: "Inspect selected proposal" },
+      { key: "a", action: "approve", desc: "Approve selected proposal" },
       { key: "x", action: "reject", desc: "Reject selected proposal" },
     )
   } else {

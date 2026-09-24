@@ -226,7 +226,7 @@ function ProposalDetail(props: { api: TuiPluginApi; proposal: ProposalInspectRes
       <box flexGrow={1} minHeight={0} paddingTop={1}>
         <code syntaxStyle={NEUTRAL_SYNTAX} content={props.proposal.content} filetype="markdown" />
       </box>
-      <KeyChip api={props.api} label="return approve · x reject" emphasis="muted" />
+      <KeyChip api={props.api} label="a approve · x reject" emphasis="muted" />
     </box>
   )
 }

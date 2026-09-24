@@ -2,7 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { skillsBindings } from "../../../src/feature-plugins/positronic/skills/bindings"
 
 describe("Skills Navigator keymap", () => {
-  test("browse + list focus + staging: 1/2/3 swap primary tabs, return approves, x rejects", () => {
+  test("browse + list focus + staging: 1/2/3 swap primary tabs, return inspects, a approves, x rejects", () => {
     const bindings = skillsBindings("browse", {
       activeTab: "staging",
       pane: "list",
@@ -13,8 +13,10 @@ describe("Skills Navigator keymap", () => {
     expect(keys).toContain("2")
     expect(keys).toContain("3")
     expect(keys).toContain("return")
+    expect(keys).toContain("a")
     expect(keys).toContain("x")
-    expect(bindings.find((b) => b.key === "return")?.action).toBe("approve")
+    expect(bindings.find((b) => b.key === "return")?.action).toBe("open")
+    expect(bindings.find((b) => b.key === "a")?.action).toBe("approve")
     expect(bindings.find((b) => b.key === "x")?.action).toBe("reject")
   })
 
