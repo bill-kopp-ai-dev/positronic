@@ -82,6 +82,7 @@ describe("confirmationForProposal", () => {
     if (r.intent.kind !== "global") throw new Error("wrong intent kind")
     expect(r.intent.operation).toBe(operation as "create" | "update" | "delete")
     expect(r.intent.source).toBe("proposal")
+    expect(r.intent.proposal).toEqual({ agentID: "agent-1", id: "p-1" })
   })
 })
 

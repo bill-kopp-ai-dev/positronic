@@ -29,16 +29,15 @@ describe("Skills Navigator keymap", () => {
     expect(bindings.find((b) => b.key === "3")?.action).toBe("detailMeta")
   })
 
-  test("browse + detail focus + staging: there is no sub-tab binding", () => {
+  test("browse + detail focus + staging: 1/2/3 still switch primary tabs", () => {
     const bindings = skillsBindings("browse", {
       activeTab: "staging",
       pane: "detail",
       selectedScope: "staging",
     })
-    // staging detail does not show sub-tabs; primary tabs do not apply
-    // (we are in detail focus), and there should be no detail* bindings.
-    const subTab = bindings.find((b) => b.action === "detailSkillMd")
-    expect(subTab).toBeUndefined()
+    expect(bindings.find((b) => b.key === "1")?.action).toBe("tabStaging")
+    expect(bindings.find((b) => b.key === "2")?.action).toBe("tabGlobal")
+    expect(bindings.find((b) => b.key === "3")?.action).toBe("tabLocal")
   })
 
   test("browse + list focus + global: 1/2/3 swap primary tabs", () => {
@@ -82,13 +81,16 @@ describe("Skills Navigator keymap", () => {
     expect(bindings.find((b) => b.key === "escape")?.action).toBe("cancelTypedPhrase")
   })
 
-  test("edit mode has escape+return to dismiss", () => {
+  test("edit mode has dismiss and conflict-resolution bindings", () => {
     const bindings = skillsBindings("edit", {
       activeTab: "global",
       pane: "list",
       selectedScope: "global",
     })
-    expect(bindings.every((b) => b.action === "exitEdit")).toBe(true)
+    expect(bindings.find((b) => b.key === "escape")?.action).toBe("exitEdit")
+    expect(bindings.find((b) => b.key === "return")?.action).toBe("exitEdit")
+    expect(bindings.find((b) => b.key === "y")?.action).toBe("conflictReload")
+    expect(bindings.find((b) => b.key === "n")?.action).toBe("conflictKeepDraft")
   })
 
   test("browse always offers / and r", () => {

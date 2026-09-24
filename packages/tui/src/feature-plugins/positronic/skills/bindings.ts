@@ -95,6 +95,8 @@ export function skillsBindings(
     return [
       { key: "escape", action: "exitEdit", desc: "Back to tabs" },
       { key: "return", action: "exitEdit", desc: "Dismiss result" },
+      { key: "y", action: "conflictReload", desc: "Reload current version" },
+      { key: "n", action: "conflictKeepDraft", desc: "Keep draft" },
     ]
   }
   // mode === "browse"
@@ -122,7 +124,13 @@ export function skillsBindings(
         { key: "3", action: "detailMeta", desc: "META" },
       )
     }
-    // staging detail has no sub-tabs; the dispatcher ignores detail1/2/3
+    if (context.selectedScope === "staging") {
+      bindings.push(
+        { key: "1", action: "tabStaging", desc: "Staging tab" },
+        { key: "2", action: "tabGlobal", desc: "Global Skills tab" },
+        { key: "3", action: "tabLocal", desc: "Local Skills tab" },
+      )
+    }
   }
   // Open/act
   if (context.activeTab === "staging") {

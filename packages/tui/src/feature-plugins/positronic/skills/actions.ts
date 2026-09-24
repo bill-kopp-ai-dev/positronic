@@ -33,6 +33,8 @@ export type ConfirmationIntent =
       readonly operation: GlobalMutationOp
       readonly name: string
       readonly source: "installed" | "proposal"
+      /** The staged proposal to approve. Names are not unique across agents. */
+      readonly proposal?: { readonly agentID: string; readonly id: string }
     }
   | { readonly kind: "delete-local"; readonly name: string }
 
@@ -82,6 +84,7 @@ export function confirmationForProposal(proposal: ProposalSummary): ActionResult
       operation: proposal.operation,
       name: proposal.name,
       source: "proposal",
+      proposal: { agentID: proposal.agentID, id: proposal.id },
     },
     phrase: `${proposal.operation} global skill ${proposal.name}`,
   }

@@ -278,24 +278,14 @@ type FrontmatterSplit =
  * caller decide whether to render the raw chunk.
  */
 export function splitFrontmatter(content: string): FrontmatterSplit {
-  if (!content.startsWith("---")) return { kind: "none", body: content }
-  const trimmed = content.slice(3)
-  // Match either `\n---` or `\r\n---` for Windows line endings.
-  const closeLf = trimmed.indexOf("\n---")
-  const closeCrLf = trimmed.indexOf("\r\n---")
-  const close = candidateIndex(closeLf, closeCrLf)
-  if (close < 0) return { kind: "malformed", raw: content }
-  const isCrLf = close === closeCrLf
-  const yaml = trimmed.slice(0, close).replace(/^\r?\n/, "")
-  // Skip the closing CRLF separator plus the `---` marker so the body
-  // starts at the first content character.
-  const offset = isCrLf ? 6 : 5
-  const body = trimmed.slice(close + offset).replace(/^\r?\n/, "")
+  const opening = content.startsWith("---\r\n") ? 5 : content.startsWith("---\n") ? 4 : 0
+  if (!opening) return { kind: "none", body: content }
+  const remainder = content.slice(opening)
+  // A delimiter has to occupy its entire line. Treating `---note` as a
+  // marker would hide valid markdown body text in the FRONTMATTER tab.
+  const close = /(?:^|\r?\n)---(?:\r?\n|$)/.exec(remainder)
+  if (!close || close.index === undefined) return { kind: "malformed", raw: content }
+  const yaml = remainder.slice(0, close.index)
+  const body = remainder.slice(close.index + close[0].length).replace(/^\r?\n/, "")
   return { kind: "ok", yaml, body }
-}
-
-function candidateIndex(a: number, b: number): number {
-  if (a < 0) return b
-  if (b < 0) return a
-  return a < b ? a : b
 }

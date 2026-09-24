@@ -11,7 +11,7 @@ import {
   onMount,
   Switch,
 } from "solid-js"
-import { Frame, navigateToReturnRoute, useCloseRoute } from "../projects/frame"
+import { Frame, navigateToReturnRoute } from "../projects/frame"
 import {
   useSkillsBindings,
   type SkillsBindingActions,
@@ -88,8 +88,6 @@ async function request<T>(
  * per-collection so a failure in one tab does not blank the others.
  */
 export function SkillsLayout(props: { api: TuiPluginApi }) {
-  useCloseRoute(props.api)
-
   // Per-collection fetched data and their async state. Loading/error
   // are kept independently so a single 5xx on `local` does not mask
   // successful global listings.
@@ -144,6 +142,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   const [rejectReason, setRejectReason] = createSignal("")
   const [conflictDraft, setConflictDraft] = createSignal<string | undefined>(undefined)
   const [helpOverlay, setHelpOverlay] = createSignal(false)
+  let detailRequestVersion = 0
 
   // ─────────────────────────────────────────────────────── Refreshes
   async function refreshProposals() {
@@ -153,10 +152,13 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         props.api,
         "/experimental/positronic/workshop",
       )
-      const next = r.proposals
+      const previous = visibleProposals()
+      // The workshop endpoint deliberately includes its historical
+      // decisions. The navigator is a review queue, so only staged work
+      // is actionable or countable here.
+      const next = r.proposals.filter((proposal) => proposal.status === "staged")
       setProposals(next)
       setProposalsState({ pending: false, value: next })
-      const previous = visibleProposals()
       const nextVisible = next.filter(filterForTab("staging"))
       setStagingIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
@@ -171,10 +173,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         props.api,
         "/experimental/positronic/skill/list?scope=global",
       )
+      const previous = visibleGlobal()
       const next = r.skills
       setGlobalSkills(next)
       setGlobalState({ pending: false, value: next })
-      const previous = visibleGlobal()
       const nextVisible = next.filter(filterForTab("global"))
       setGlobalIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
@@ -189,10 +191,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         props.api,
         "/experimental/positronic/skill/list?scope=local",
       )
+      const previous = visibleLocal()
       const next = r.skills
       setLocalSkills(next)
       setLocalState({ pending: false, value: next })
-      const previous = visibleLocal()
       const nextVisible = next.filter(filterForTab("local"))
       setLocalIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
@@ -302,30 +304,75 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     return undefined
   }
 
+  function selectedDetailKey(): string | undefined {
+    const tab = activeTab()
+    if (tab === "staging") {
+      const proposal = selectedProposal()
+      return proposal ? `proposal:${proposal.agentID}:${proposal.id}` : undefined
+    }
+    const skill = tab === "global" ? selectedGlobal() : selectedLocal()
+    return skill ? `skill:${skill.scope}:${skill.name}` : undefined
+  }
+
+  function clearDetail() {
+    detailRequestVersion += 1
+    batch(() => {
+      setFileState({ pending: false })
+      setProposalState({ pending: false })
+    })
+  }
+
+  // A selection is the identity of the item, not its list slot. Keep the
+  // detail pane honest when a tab/filter/refresh selects something else.
+  createEffect((previous: string | undefined) => {
+    const next = selectedDetailKey()
+    if (next !== previous) clearDetail()
+    return next
+  }, undefined)
+
   // ─────────────────────────────────────────────────── HTTP actions
   async function loadSkill(scope: SkillScope, name: string) {
+    const version = ++detailRequestVersion
     setFileState({ pending: true })
+    setProposalState({ pending: false })
     try {
       const url = `/experimental/positronic/skill/show?name=${encodeURIComponent(name)}&scope=${scope}`
       const skill = await request<SkillFile>(props.api, url)
+      if (version !== detailRequestVersion) return
       setFileState({ pending: false, value: skill })
       setDetailTab("skill-md")
     } catch (error) {
+      if (version !== detailRequestVersion) return
       setFileState({ pending: false, error })
     }
   }
 
   async function loadProposal(agentID: string, proposalID: string) {
+    const version = ++detailRequestVersion
     setProposalState({ pending: true })
+    setFileState({ pending: false })
     try {
       const proposal = await request<ProposalInspectResponse>(
         props.api,
         `/experimental/positronic/workshop/${encodeURIComponent(agentID)}/${encodeURIComponent(proposalID)}`,
       )
+      if (version !== detailRequestVersion) return
       setProposalState({ pending: false, value: proposal })
     } catch (error) {
+      if (version !== detailRequestVersion) return
       setProposalState({ pending: false, error })
     }
+  }
+
+  function retryCurrentDetail() {
+    const tab = activeTab()
+    if (tab === "staging") {
+      const proposal = selectedProposal()
+      if (proposal) void loadProposal(proposal.agentID, proposal.id)
+      return
+    }
+    const skill = tab === "global" ? selectedGlobal() : selectedLocal()
+    if (skill) void loadSkill(skill.scope, skill.name)
   }
 
   async function approveProposal(
@@ -343,7 +390,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           body: JSON.stringify({ acknowledgeGlobal } satisfies { acknowledgeGlobal?: boolean }),
         },
       )
-      await refreshProposals()
+      await refreshAll()
       return undefined
     } catch (error) {
       return errorMessage(error)
@@ -522,7 +569,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     const draft = conflictDraft()
     const scope = editScope()
     const name = editName()
-    if (!draft || !scope || !name) return
+    if (draft === undefined || !scope || !name) return
     // Re-fetch the latest SKILL.md regardless of the strategy so the
     // operator can compare with truly current content.
     const fresh = await refetchSkillAfterConflict(scope, name)
@@ -580,14 +627,12 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
           return
         }
       } else if (intent.source === "proposal") {
-        const proposal = proposals().find(
-          (p) => p.name === intent.name && p.status === "staged",
-        )
-        // The proposal identity was captured at the moment the operator
-        // pressed enter; re-derive it from the current visible
-        // selection if the in-memory proposal is gone.
-        const fallback = selectedProposal()
-        const target = proposal ?? fallback
+        const target = intent.proposal
+          ? proposals().find(
+              (proposal) =>
+                proposal.agentID === intent.proposal!.agentID && proposal.id === intent.proposal!.id,
+            )
+          : undefined
         if (!target || target.scope !== "global") {
           setConfirmStatus("error")
           setConfirmError("Proposal is no longer staged.")
@@ -610,7 +655,6 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         // update: open $EDITOR seeded with current content and stage an
         // update proposal via the shared edit flow.
         await runEdit("global", intent.name)
-        setMode("browse")
         setConfirmInput("")
         setPendingIntent(undefined)
         setConfirmStatus("idle")
@@ -639,6 +683,14 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     })
   }
 
+  function selectTab(next: SkillTab) {
+    batch(() => {
+      setActiveTab(next)
+      setPane("list")
+      setDetailTab("skill-md")
+    })
+  }
+
   // ───────────────────────────────────────────────── Actions (binding API)
   const actions: SkillsBindingActions = {
     movePrevious() {
@@ -657,7 +709,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const tab = activeTab()
       if (tab === "staging") {
         const proposal = selectedProposal()
-        if (proposal) loadProposal(proposal.agentID, proposal.id)
+        if (proposal) {
+          setPane("detail")
+          loadProposal(proposal.agentID, proposal.id)
+        }
         return
       }
       if (tab === "global") {
@@ -708,6 +763,11 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         // Staging detail also uses `detail` pane for showing the proposal
         // body. No sub-tabs.
         setPane("detail")
+        const proposal = selectedProposal()
+        const loaded = proposalState().value
+        if (proposal && (!loaded || loaded.id !== proposal.id || loaded.agentID !== proposal.agentID)) {
+          loadProposal(proposal.agentID, proposal.id)
+        }
         return
       }
       const skill =
@@ -720,13 +780,13 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       }
     },
     tabStaging() {
-      setActiveTab("staging")
+      selectTab("staging")
     },
     tabGlobal() {
-      setActiveTab("global")
+      selectTab("global")
     },
     tabLocal() {
-      setActiveTab("local")
+      selectTab("local")
     },
     edit() {
       const tab = activeTab()
@@ -1036,10 +1096,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
             api={props.api}
             error={errorMessage(fileState().error)}
             label="SKILL.md"
-            retry={() => {
-              const skill = fileState().value
-              if (skill) loadSkill(skill.scope, skill.name)
-            }}
+            retry={retryCurrentDetail}
           />
         </Match>
         <Match when={proposalState().pending}>
@@ -1050,10 +1107,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
             api={props.api}
             error={errorMessage(proposalState().error)}
             label="proposal"
-            retry={() => {
-              const proposal = proposalState().value
-              if (proposal) loadProposal(proposal.agentID, proposal.id)
-            }}
+            retry={retryCurrentDetail}
           />
         </Match>
         <Match when={true}>
@@ -1067,14 +1121,8 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
             proposalError={undefined}
             detailTab={detailTab()}
             onDetailTabChange={setDetailTab}
-            onRetryFile={() => {
-              const skill = fileState().value
-              if (skill) loadSkill(skill.scope, skill.name)
-            }}
-            onRetryProposal={() => {
-              const proposal = proposalState().value
-              if (proposal) loadProposal(proposal.agentID, proposal.id)
-            }}
+            onRetryFile={retryCurrentDetail}
+            onRetryProposal={retryCurrentDetail}
           />
         </Match>
       </Switch>
@@ -1109,15 +1157,18 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
   }
 
   return (
-    <Frame api={props.api} title={`❮ Skills Navigator › ${title()}`} status={status()} keymap={keymap()}>
+    <Frame
+      api={props.api}
+      title={`Skills Navigator › ${title()}`}
+      status={status()}
+      keymap={keymap()}
+      headerHint={mode() === "browse" ? "? help · esc close" : "esc cancel"}
+    >
       <box flexDirection="column" flexGrow={1} minHeight={0}>
         <SkillTabs
           api={props.api}
           active={activeTab()}
-          onSelect={(next) => {
-            setActiveTab(next)
-            setDetailTab("skill-md")
-          }}
+          onSelect={selectTab}
           proposalCount={proposalsState().value?.length ?? proposals().length}
           globalSkills={globalState().value ?? globalSkills()}
           localSkills={localState().value ?? localSkills()}

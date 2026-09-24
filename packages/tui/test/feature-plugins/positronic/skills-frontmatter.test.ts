@@ -31,4 +31,9 @@ describe("splitFrontmatter", () => {
     expect(r.yaml).toBe("name: x")
     expect(r.body).toBe("body")
   })
+
+  test("does not mistake a markdown rule prefix for a delimiter", () => {
+    const r = splitFrontmatter("---note\n# body\n---not-a-close")
+    expect(r.kind).toBe("none")
+  })
 })
