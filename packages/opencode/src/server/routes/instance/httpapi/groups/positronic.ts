@@ -529,7 +529,7 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.get("goalStatus", PositronicPaths.goal, {
           params: SessionIDPath,
           success: described(GoalReadResponse, "Positronic session goal"),
-          error: HttpApiError.InternalServerError,
+          error: [HttpApiError.BadRequest, HttpApiError.InternalServerError],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.goal.read",

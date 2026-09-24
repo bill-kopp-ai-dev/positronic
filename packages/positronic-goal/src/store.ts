@@ -165,10 +165,20 @@ export class GoalStore {
 
   block(sessionID: string, reason: string): Effect.Effect<Goal, GoalError> {
     const self = this
+    // Validate the reason before checking the lifecycle so an empty
+    // block reason is reported as `invalid-input` regardless of the
+    // current goal status. Operators should not have to resume a
+    // paused/blocked/limited goal just to discover their reason was
+    // missing.
+    const trimmedReason = reason.trim()
+    if (!trimmedReason) {
+      return self.transition(sessionID, (goal) =>
+        new GoalError({ reason: "invalid-input", message: "block reason must not be empty" }),
+      )
+    }
     return self.transition(sessionID, (goal) => {
       if (goal.status !== "active") return invalidTransition(goal.status, "block")
-      if (!reason.trim()) return new GoalError({ reason: "invalid-input", message: "block reason must not be empty" })
-      return { ...goal, status: "blocked", updatedAt: self.now(), reason: reason.trim() }
+      return { ...goal, status: "blocked", updatedAt: self.now(), reason: trimmedReason }
     })
   }
 

@@ -112,6 +112,18 @@ describe("GoalStore", () => {
     expect(blocked).toMatchObject({ status: "blocked", reason: "waiting for operator credentials" })
   })
 
+  test("reports an empty block reason even when the goal is not active", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    await Effect.runPromise(goalStore.pause("session-1", "operator handoff"))
+
+    // Operators should not have to resume a paused goal just to find
+    // out their block reason was empty.
+    await expect(Effect.runPromise(goalStore.block("session-1", "   "))).rejects.toMatchObject({
+      reason: "invalid-input",
+    })
+  })
+
   test("limits an active goal when its turn budget is reached", async () => {
     const goalStore = await store()
     await Effect.runPromise(

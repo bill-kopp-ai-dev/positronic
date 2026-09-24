@@ -20,7 +20,16 @@ export const PositronicGoalCommand = cmd({
 })
 
 const asCliError = (cause: unknown): CliError =>
-  new CliError({ message: cause instanceof Error ? cause.message : String(cause) })
+  new CliError({
+    message:
+      cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "GoalError"
+        ? `${(cause as { reason?: string }).reason ?? "error"}: ${
+            (cause as { message?: string }).message ?? (cause instanceof Error ? cause.message : String(cause))
+          }`
+        : cause instanceof Error
+          ? cause.message
+          : String(cause),
+  })
 
 const withCliError = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, CliError, R> =>
   effect.pipe(Effect.mapError(asCliError))

@@ -147,7 +147,27 @@ const layer = Layer.effect(
       }),
 
       goal: Effect.fn("SystemPrompt.goal")(function* (sessionID: string) {
-        return yield* goal.context(sessionID).pipe(Effect.catch(() => Effect.succeed(undefined)))
+        // Goal absence (`missing`/`undefined`) is the common case and
+        // must not abort system-prompt assembly. Other `GoalError`
+        // reasons (`corrupt-state`, `io`) signal real problems; we
+        // surface them on stderr and still skip the goal context so the
+        // rest of the system prompt can be assembled. `GoalError:invalid-input`
+        // from `paths.ts` is also treated as "no goal" — the sessionID
+        // was malformed, not the shard.
+        return yield* goal.context(sessionID).pipe(
+          Effect.catch((cause) => {
+            const isGoalError =
+              cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "GoalError"
+            const reason = isGoalError ? (cause as { reason?: string }).reason : undefined
+            if (!isGoalError || reason === "missing" || reason === "invalid-input") {
+              return Effect.succeed(undefined)
+            }
+            return Effect.sync(() => {
+              process.stderr.write(`[system.goal] skipping goal context for ${sessionID}: ${reason}\n`)
+              return undefined
+            })
+          }),
+        )
       }),
 
       globalAgent: Effect.fn("SystemPrompt.globalAgent")(function* () {

@@ -281,7 +281,20 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
 
     const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: { params: { sessionID: string } }) {
-      const current = yield* goal.read(ctx.params.sessionID).pipe(Effect.mapError(asInternal))
+      const current = yield* goal.read(ctx.params.sessionID).pipe(
+        Effect.mapError((cause) => {
+          if (
+            cause &&
+            typeof cause === "object" &&
+            "_tag" in cause &&
+            (cause as { _tag: unknown })._tag === "GoalError" &&
+            (cause as { reason?: string }).reason === "invalid-input"
+          ) {
+            return new HttpApiError.BadRequest({})
+          }
+          return new HttpApiError.InternalServerError({})
+        }),
+      )
       if (!current) return { goal: undefined }
       const limits = current.limits
       const progress = current.progress

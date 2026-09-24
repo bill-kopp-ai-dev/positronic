@@ -12,7 +12,10 @@ Interpret the argument as follows:
    session. A Plan-mode goal must remain paused until the operator explicitly
    resumes it in a Build session.
 4. `clear`: call `experimental.positronic.goal.clear` for the active session.
-5. Any other non-empty text is a new objective. Create it through
+5. Any other non-empty text is the next objective for the active session. If
+   the session already has a non-terminal goal, treat this as a goal edit and
+   call `experimental.positronic.goal.edit` so the budget and progress are
+   preserved. If the session has no non-terminal goal, create one through
    `experimental.positronic.goal.create`, resolving the active project first.
 
 Creation, editing, pause, resume, and clear are operator-directed actions.
