@@ -3,6 +3,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes } from "@opentui/core"
 import {
   batch,
+  createEffect,
   createMemo,
   createSignal,
   For,
@@ -26,7 +27,8 @@ import { ConfirmReject, ConfirmTypedPhrase } from "./confirm"
 import { SkillDetail } from "./detail"
 import { EditInstalledSkill, spawnSkillEditor, type EditStatus } from "./edit"
 import { SkillFilter } from "./filter"
-import { ErrorView, Loading } from "./loading"
+import { errorMessage, ErrorView, Loading } from "./loading"
+import { reconcileIndex } from "./reconcile"
 import { SkillTabs, type SkillTab } from "./tabs"
 import type {
   DetailTab,
@@ -154,7 +156,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const next = r.proposals
       setProposals(next)
       setProposalsState({ pending: false, value: next })
-      normalizeIndex(setStagingIndex, next.length, filterForTab("staging"))
+      const previous = visibleProposals()
+      const nextVisible = next.filter(filterForTab("staging"))
+      setStagingIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
       setProposalsState({ pending: false, error })
     }
@@ -170,7 +174,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const next = r.skills
       setGlobalSkills(next)
       setGlobalState({ pending: false, value: next })
-      normalizeIndex(setGlobalIndex, next.length, filterForTab("global"))
+      const previous = visibleGlobal()
+      const nextVisible = next.filter(filterForTab("global"))
+      setGlobalIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
       setGlobalState({ pending: false, error })
     }
@@ -186,7 +192,9 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const next = r.skills
       setLocalSkills(next)
       setLocalState({ pending: false, value: next })
-      normalizeIndex(setLocalIndex, next.length, filterForTab("local"))
+      const previous = visibleLocal()
+      const nextVisible = next.filter(filterForTab("local"))
+      setLocalIndex((current) => reconcileIndex(nextVisible, previous, current))
     } catch (error) {
       // Surface the failure rather than masking it as a list of zero.
       setLocalState({ pending: false, error })
@@ -228,17 +236,6 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  function normalizeIndex<T>(
-    setIndex: (value: number | ((prev: number) => number)) => void,
-    length: number,
-    predicate: (item: T) => boolean,
-  ) {
-    if (length === 0) {
-      setIndex(0)
-      return
-    }
-  }
-
   const visibleProposals = createMemo<ProposalSummary[]>(() => {
     const items = proposals()
     const pred = filterForTab("staging")
@@ -271,16 +268,18 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     return Math.min(Math.max(value, 0), max)
   }
 
-  // Re-normalize indexes whenever their underlying collection shrinks.
-  createMemo(() => {
+  // Re-clamp indexes whenever the visible list shrinks. We use
+  // `createEffect` because writing to a signal is a side effect;
+  // `createMemo` is for derived values that should not mutate state.
+  createEffect(() => {
     void visibleProposals().length
     setStagingIndex((i) => clampStagingIndex(i))
   })
-  createMemo(() => {
+  createEffect(() => {
     void visibleGlobal().length
     setGlobalIndex((i) => clampGlobalIndex(i))
   })
-  createMemo(() => {
+  createEffect(() => {
     void visibleLocal().length
     setLocalIndex((i) => clampLocalIndex(i))
   })
@@ -297,7 +296,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
 
   function selectedScope(): "global" | "local" | "staging" | undefined {
     const tab = activeTab()
-    if (tab === "staging") return "staging"
+    if (tab === "staging") return selectedProposal() ? "staging" : undefined
     if (tab === "global") return selectedGlobal() ? "global" : undefined
     if (tab === "local") return selectedLocal() ? "local" : undefined
     return undefined
@@ -431,11 +430,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
     })
     if (!file) return
     setFileState({ pending: false, value: file })
-    await launchEditor(file, scope, "initial")
+    await launchEditor(file, scope)
   }
 
-  async function launchEditor(initial: SkillFile, scope: SkillScope, _strategy: string) {
-    const tmpfile: string | undefined = undefined
+  async function launchEditor(initial: SkillFile, scope: SkillScope) {
     const result = await spawnSkillEditor({
       api: props.api,
       value: initial.content,
@@ -443,7 +441,7 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       filename: "SKILL.md",
     })
     if (result._tag === "ok") {
-      setEditStatus({ _tag: "loading", tmpfile: result.tmpfile ?? tmpfile })
+      setEditStatus({ _tag: "loading", tmpfile: result.tmpfile })
       await persistEdit(result.value, scope, initial, "initial")
       return
     }
@@ -789,7 +787,11 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       const proposal = selectedProposal()
       if (!proposal) return
       const reason = rejectReason().trim()
-      if (!reason) return
+      if (!reason) {
+        setRejectStatus("error")
+        setRejectError("A reason is required to reject a proposal.")
+        return
+      }
       void rejectProposal(proposal.agentID, proposal.id, reason)
     },
     cancelReject() {
@@ -1146,17 +1148,6 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       {renderHelpOverlay()}
     </Frame>
   )
-}
-
-function errorMessage(error: unknown): string {
-  if (error instanceof Error) return error.message
-  if (typeof error === "string") return error
-  if (error === null || error === undefined) return "unknown error"
-  try {
-    return JSON.stringify(error)
-  } catch {
-    return String(error)
-  }
 }
 
 const HELP_LINES = [

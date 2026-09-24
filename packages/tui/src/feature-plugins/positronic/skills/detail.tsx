@@ -97,12 +97,6 @@ function SkillDetailBranch(props: SkillDetailProps) {
   )
 }
 
-const DETAIL_TABS: readonly { id: DetailTab; label: string }[] = [
-  { id: "skill-md", label: "SKILL.md" },
-  { id: "frontmatter", label: "FRONTMATTER" },
-  { id: "meta", label: "META" },
-]
-
 function DetailTabChip(props: {
   api: TuiPluginApi
   tab: DetailTab
@@ -244,7 +238,7 @@ function FrontmatterView(props: { api: TuiPluginApi; content: string }) {
       <text fg={props.api.theme.current.textMuted}>
         {fm().kind === "ok" ? "(yaml frontmatter)" : "(no frontmatter detected)"}
       </text>
-      <Show when={fm().kind === "ok" && (fm() as Extract<FrontmatterSplit, { kind: "ok" }>)}>
+      <Show when={fm().kind === "ok" ? fm() : null}>
         {(split) => (
           <code
             syntaxStyle={NEUTRAL_SYNTAX}
@@ -253,16 +247,20 @@ function FrontmatterView(props: { api: TuiPluginApi; content: string }) {
           />
         )}
       </Show>
-      <Show when={fm().kind === "malformed"}>
-        <text fg={props.api.theme.current.warning}>
-          frontmatter delimiters were found but the closing marker is missing — showing
-          raw content.
-        </text>
-        <code
-          syntaxStyle={NEUTRAL_SYNTAX}
-          content={(fm() as Extract<FrontmatterSplit, { kind: "malformed" }>).raw}
-          filetype="markdown"
-        />
+      <Show when={fm().kind === "malformed" ? fm() : null}>
+        {(split) => (
+          <>
+            <text fg={props.api.theme.current.warning}>
+              frontmatter delimiters were found but the closing marker is missing — showing
+              raw content.
+            </text>
+            <code
+              syntaxStyle={NEUTRAL_SYNTAX}
+              content={(split() as Extract<FrontmatterSplit, { kind: "malformed" }>).raw}
+              filetype="markdown"
+            />
+          </>
+        )}
       </Show>
     </box>
   )

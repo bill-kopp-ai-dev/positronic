@@ -1,7 +1,7 @@
 import type { Accessor } from "solid-js"
 import { useBindings } from "../../../keymap"
 import { SKILL_TABS, type SkillTab } from "./tabs"
-import type { Mode, Pane, DetailTab } from "./types"
+import type { Mode, Pane } from "./types"
 
 /**
  * Action names are the boundary between the dispatcher and the renderer:
@@ -75,7 +75,8 @@ export function skillsBindings(
   if (mode === "help") {
     return [
       { key: "escape", action: "exitHelp", desc: "Close help" },
-      { key: "?,q", action: "exitHelp", desc: "Close help" },
+      { key: "?", action: "exitHelp", desc: "Close help" },
+      { key: "q", action: "exitHelp", desc: "Close help" },
     ]
   }
   if (mode === "confirm-typed-phrase") {
@@ -185,6 +186,6 @@ export function useSkillsBindings(
  */
 export const SKILL_TABS_FOR_BINDINGS = SKILL_TABS
 
-// Local: scope names map to binding context. Re-export `DetailTab` so
-// callers don't have to import `./types` twice for the renderer.
-export type { Mode, Pane, DetailTab }
+// Re-export the layout-facing types so renderer consumers don't have
+// to import `./types` twice.
+export type { Mode, Pane }

@@ -92,8 +92,9 @@ export function flattenRows(
 
 export function SkillBrowse(props: SkillBrowseProps) {
   const visible = createMemo<Array<SkillSummary | ProposalSummary>>(() => {
-    if (props.items.length === 0) return []
-    if (isSkill(props.items[0]!)) {
+    const first = props.items[0]
+    if (!first) return []
+    if (isSkill(first)) {
       return filterSkills(props.items as SkillSummary[], props.filterText)
     }
     return filterProposals(props.items as ProposalSummary[], props.filterText)

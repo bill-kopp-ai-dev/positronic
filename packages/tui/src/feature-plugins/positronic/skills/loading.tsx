@@ -21,6 +21,12 @@ export type ErrorProps = {
   retry?: () => void
 }
 
+/**
+ * Render an arbitrary thrown value into a safe-to-print string.
+ * `error: unknown` is what `try { ... } catch (e)` exposes, so callers
+ * pass through whatever the engine hands them. The fallback ladder is:
+ *   `Error.message` → string literal → JSON.stringify → `String()`.
+ */
 export function errorMessage(error: unknown): string {
   if (error instanceof Error) return error.message
   if (typeof error === "string") return error

@@ -1,6 +1,5 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { Match, Show, Switch } from "solid-js"
 import type { ConfirmationIntent } from "./actions"
 
 export type ConfirmTypedPhraseProps = {
@@ -32,9 +31,8 @@ export function ConfirmTypedPhrase(props: ConfirmTypedPhraseProps) {
     if (intent.kind === "delete-local") {
       return `Delete local skill "${intent.name}" — type the name to confirm:`
     }
-    const verb = intent.operation
-    const label = intent.operation
-    return `${verb} global skill "${intent.name}" — type the phrase to confirm: ${label} global skill ${intent.name}`
+    const op = intent.operation
+    return `${op} global skill "${intent.name}" — type the phrase to confirm: ${op} global skill ${intent.name}`
   }
   return (
     <box data-testid="confirm-typed-phrase" flexGrow={1} minHeight={0} flexDirection="column">
@@ -47,6 +45,13 @@ export function ConfirmTypedPhrase(props: ConfirmTypedPhraseProps) {
         focusedBackgroundColor={props.api.theme.current.backgroundElement}
         cursorColor={props.api.theme.current.primary}
       />
+      {props.status === "loading" ? (
+        <text fg={props.api.theme.current.textMuted}>working...</text>
+      ) : props.status === "error" ? (
+        <text fg="red">
+          {`unable to commit: ${props.errorMessage ?? "unknown error"}`}
+        </text>
+      ) : null}
       <text fg={props.api.theme.current.textMuted}>return confirm · esc cancel</text>
     </box>
   )

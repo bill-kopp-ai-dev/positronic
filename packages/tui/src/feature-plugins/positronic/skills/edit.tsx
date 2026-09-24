@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { SyntaxStyle, TextAttributes } from "@opentui/core"
-import { Show } from "solid-js"
+import { Match, Show, Switch } from "solid-js"
 import { openEditor, type OpenEditorResult } from "../../../editor"
 import type { SkillFile } from "./types"
 
@@ -54,71 +54,76 @@ export function EditInstalledSkill(props: EditInstalledSkillProps) {
 }
 
 function EditStatusView(props: { api: TuiPluginApi; status: EditStatus }) {
-  const status = props.status
-  if (status._tag === "idle") return <box></box>
-  if (status._tag === "loading") {
-    const text = status.tmpfile
-      ? `(waiting for $EDITOR exit on ${status.tmpfile}; ctrl+c cancels)`
-      : `(preparing editor...)`
-    return (
-      <box>
-        <text fg={props.api.theme.current.textMuted}>{text}</text>
-      </box>
-    )
-  }
-  if (status._tag === "ok") {
-    const text = status.operation === "edit-local" ? "saved." : "update proposal staged. approve in /skills-navigator."
-    return (
-      <box>
-        <text fg={props.api.theme.current.primary}>{text}</text>
-      </box>
-    )
-  }
-  if (status._tag === "no-editor") {
-    return (
-      <box>
-        <text fg="red">{status.message}</text>
-      </box>
-    )
-  }
-  if (status._tag === "exit") {
-    const tail = status.signal ? ` (signal ${status.signal})` : ""
-    return (
-      <box>
-        <text fg="red">{`editor exited ${status.code ?? "?"}${tail}, no changes`}</text>
-      </box>
-    )
-  }
-  if (status._tag === "spawn-error") {
-    return (
-      <box>
-        <text fg="red">{`unable to start editor: ${status.message}`}</text>
-      </box>
-    )
-  }
-  if (status._tag === "conflict") {
-    return (
-      <ConflictView
-        api={props.api}
-        current={status.current}
-        draft={status.draft}
-        strategy={status.strategy}
-      />
-    )
-  }
-  if (status._tag === "validation-error") {
-    return (
-      <box>
-        <text fg="red">{status.message}</text>
-      </box>
-    )
-  }
-  // status._tag === "error"
+  // We must read the signal reactively here, otherwise the consumer
+  // would never re-render when the status changes. The type guard
+  // alone is not enough — Solid tracks property reads only inside JSX
+  // expressions or signal-aware functions.
+  const status = (): EditStatus => props.status
   return (
-    <box>
-      <text fg="red">{status.message}</text>
-    </box>
+    <Show when={status()._tag !== "idle"}>
+      <Switch>
+        <Match when={status()._tag === "loading"}>
+          <text fg={props.api.theme.current.textMuted}>
+            {loadingMessage(
+              status()._tag === "loading" ? (status() as { _tag: "loading"; tmpfile?: string }).tmpfile : undefined,
+            )}
+          </text>
+        </Match>
+        <Match when={status()._tag === "ok"}>
+          <text fg={props.api.theme.current.primary}>
+            {(status() as { _tag: "ok"; operation: "edit-local" | "stage-update-global" }).operation === "edit-local"
+              ? "saved."
+              : "update proposal staged. approve in /skills-navigator."}
+          </text>
+        </Match>
+        <Match when={status()._tag === "no-editor"}>
+          <text fg="red">
+            {(status() as { _tag: "no-editor"; message: string }).message}
+          </text>
+        </Match>
+        <Match when={status()._tag === "exit"}>
+          <text fg="red">
+            {exitText(
+              status() as { _tag: "exit"; code: number | null; signal: NodeJS.Signals | null },
+            )}
+          </text>
+        </Match>
+        <Match when={status()._tag === "spawn-error"}>
+          <text fg="red">
+            {`unable to start editor: ${(status() as { _tag: "spawn-error"; message: string }).message}`}
+          </text>
+        </Match>
+        <Match when={status()._tag === "conflict"}>
+          <ConflictView
+            api={props.api}
+            current={(status() as { _tag: "conflict"; current: SkillFile; draft: string; strategy: "reload" | "keep-draft" | "initial" }).current}
+            draft={(status() as { _tag: "conflict"; draft: string }).draft}
+            strategy={(status() as { _tag: "conflict"; strategy: "reload" | "keep-draft" | "initial" }).strategy}
+          />
+        </Match>
+        <Match when={status()._tag === "validation-error"}>
+          <text fg="red">
+            {(status() as { _tag: "validation-error"; message: string }).message}
+          </text>
+        </Match>
+        <Match when={status()._tag === "error"}>
+          <text fg="red">
+            {(status() as { _tag: "error"; message: string }).message}
+          </text>
+        </Match>
+      </Switch>
+    </Show>
   )
+}
+
+function loadingMessage(tmpfile: string | undefined): string {
+  if (!tmpfile) return "(preparing editor...)"
+  return `(waiting for $EDITOR exit on ${tmpfile}; ctrl+c cancels)`
+}
+
+function exitText(status: { _tag: "exit"; code: number | null; signal: NodeJS.Signals | null }): string {
+  const tail = status.signal ? ` (signal ${status.signal})` : ""
+  return `editor exited ${status.code ?? "?"}${tail}, no changes`
 }
 
 const NEUTRAL_SYNTAX = SyntaxStyle.create()
