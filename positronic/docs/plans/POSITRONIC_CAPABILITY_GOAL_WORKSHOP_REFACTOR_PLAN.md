@@ -1,21 +1,20 @@
 # POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN
 
-> **Status:** rascunho v2 — detalhamento granular das ações (aguardando aprovação).
+> **Status:** rascunho v3 — revisado contra o código atual; pronto para aprovação.
 > **Date:** 2026-09-24
-> **Owner:** `@positronic/goal` + `@opencode-ai/tui`
-> **Capability namespace:** `experimental.positronic.goal.*` (sem mudança) + novo slash command `/goal-workshop` + entrada TUI `/goal-workshop`.
+> **Owner:** `@positronic/goal` + `packages/opencode` + `@opencode-ai/tui`
+> **Capability namespace:** `experimental.positronic.goal.*` (sem mudança)
 > **ADRs vigentes:**
 > [0009 — Goals](../decisions/0009-goals.md),
 > [0013 — Skills Workshop](../decisions/0013-skill-workshop.md) (referência de processo),
-> [0018 — Skill management](../decisions/0018-skill-management.md) (referência de processo).
-> **Capability documents:**
-> [`goal.md`](../capabilities/goal.md) (preservado; regenerar somente se o contrato de capability mudar).
+> [0018 — Skill management](../decisions/0018-skill-management.md) (referência visual e de processo).
+> **Capability document:** [`goal.md`](../capabilities/goal.md) (o contrato do service permanece inalterado).
 > **Planos irmãos:**
-> - [`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md) (concluído em 2026-09-24; referência visual obrigatória para `Frame`, `chrome`, `Card`, `SectionHeader`, `KeyChip`, paleta, responsividade).
-> - [`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md) (referência de processo).
-> **Entry points propostos:**
-> - `/goal` — slash canônico da **Positronic** para **criar** (ou editar) a tarefa persistente da sessão atual; aceita `<objective>` cru; sem argumentos instrui o operador a abrir `/goal-workshop`.
-> - `/goal-workshop` — slash canônico que abre a TUI navegável de goals (STATUS, LIFECYCLE, HISTORY, META).
+> - [`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md)
+> - [`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
+> **Entry points finais:**
+> - `/goal [objective]` — comando conversacional para criar ou editar a goal da sessão; sem objetivo, orienta o operador a abrir `/goal-workshop`.
+> - `/goal-workshop` — comando TUI para inspecionar, pausar, retomar ou limpar a goal da sessão atual.
 
 ---
 
@@ -23,1218 +22,785 @@
 
 | Aspecto | Valor |
 |---|---|
-| **Objetivo** | Refatorar a família `/goal` separando dois papéis: (1) **criar/editar** objetivo via conversa; (2) **gerenciar** lifecycle/inspect via TUI `/goal-workshop`, análoga a `/skill-workshop`. |
-| **Mudança do `/goal`** | Template encolhe; só fala de criar/editar. Texto vazio redireciona explicitamente para `/goal-workshop`. |
-| **Nova entry point da TUI** | **`/goal-workshop`** registrada em [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx); keybind `Ctrl+Shift+G`; título da palette `Open Goal Workshop`. |
-| **Escopo v1** | Layout split-pane (skills-style): lista de goals escopadas pela `sessionID` recebida como `route.params.sessionID`; detail com 4 sub-tabs (`STATUS`/`LIFECYCLE`/`HISTORY`/`META`). |
-| **Fora do v1** | Edição inline do objective na TUI; multi-session/multi-project listing; endpoints HTTP de lifecycle (F3.2); `recordUsage` (F1.8). |
-| **Capabilities HTTP** | **0 nova** em v1. TUI faz apenas `GET`. Mutações (`pause/resume/clear`) via helper local que executa `opencode goal …` (helper reutilizável). |
-| **Capabilities CLI** | **+1** sub-comando: `opencode goal edit`. |
-| **Pacotes tocados** | `packages/tui` (novo `feature-plugins/positronic/goals/`); `packages/opencode` (template `/goal`, namespace `Positronic`, nova rota TUI, novo sub-comando CLI `goal edit`, helper local). `packages/positronic-goal` inalterado. |
-| **Riscos principais** | (1) colisão `/goal` ↔ `/goal-workshop`; (2) `sessionID` ausente; (3) regressão visual em `/projects-navigator`; (4) bypass acidental de `complete`/`block`; (5) helper local falhar silenciosamente. |
-| **ADR requerida?** | **Não** — extensão semântica da ADR 0009. |
+| **Objetivo** | Separar criação/edição conversacional (`/goal`) da inspeção e das mutações de lifecycle (`/goal-workshop`). |
+| **Escopo v1** | Uma única goal, identificada pela `sessionID` da rota; split-pane responsivo; tabs `STATUS`, `LIFECYCLE`, `HISTORY` e `META`; ações `pause`, `resume` e `clear`. |
+| **Cardinalidade real** | Zero ou uma goal por workshop. O endpoint atual lê um único shard de sessão; multi-session listing fica fora do v1. |
+| **Transporte TUI** | `GET`, `POST` e `DELETE` por `TuiPluginApi.request`, sempre contra o servidor ao qual a TUI está conectada. |
+| **Capabilities HTTP** | Três projeções novas de capabilities existentes: `pause`, `resume` e `clear`. Nenhuma mudança no `Goal.Service`. |
+| **Capabilities CLI** | Um subcomando novo: `opencode goal edit --session <id> --objective <text>`. |
+| **Rota e keybind** | `/goal-workshop`, palette `Open Goal Workshop`, `Ctrl+Shift+G`; a chave de configuração legada `positronic_goal` é preservada. |
+| **Pacotes tocados** | `packages/tui`, `packages/opencode`, artefatos gerados de `packages/client` e docs. `packages/positronic-goal` permanece inalterado. |
+| **Riscos principais** | Colisão entre os dois slashes, mutação no host errado em modo remoto, erros HTTP escondidos, submissão dupla e regressão visual no chrome compartilhado. |
+| **ADR** | Não é necessária uma ADR nova, mas a ADR 0009 **deve ser emendada** porque hoje documenta `/goal status|pause|resume|clear`. |
 
-### §0.1 Baseline confirmado (auditoria anterior)
+### §0.1 Problemas encontrados na revisão v2
 
-1. Template `/goal` tem **5 sub-comandos narrativos** sem fio determinístico até `Goal.Service`. Mantemos apenas **2** (`<objective>` para criar/editar; vazio → redireciona).
-2. CLI `opencode goal` tem `create|status|pause|resume|clear`; **falta `edit`** (capability existe).
-3. HTTP só tem `GET /experimental/positronic/goal/:sessionID`. TUI consome esse endpoint e delega mutações para o helper local.
-4. `<GoalView>` em [`routes.tsx#L95-L133`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx#L95-L133) — read-only flat. **Removido** e substituído por `<GoalWorkshopLayout>`.
-5. Pequena inconsistência do `block reason` (validação atrás da checagem de status) já foi corrigida em commit anterior — não retocada aqui.
+A v3 corrige os seguintes problemas do plano anterior:
 
-### §0.2 Diferenças estruturais vs Skills Navigator
+1. **Dependência impossível:** `packages/tui` não depende de `packages/opencode`; portanto, a TUI não pode importar `packages/opencode/src/effect/goal-helper.ts`.
+2. **API inexistente:** o exemplo baseado em `Process.Process.exitCode(...)` não corresponde às APIs presentes no repositório.
+3. **Semântica remota incorreta:** executar um CLI local mutaria o filesystem da máquina da TUI, não necessariamente o servidor remoto ao qual ela está conectada.
+4. **Colisão de slash:** registrar `goal-workshop` simultaneamente em `packages/opencode/src/command/index.ts` e no keymap da TUI criaria duas fontes para o mesmo slash. A rota TUI deve ser a única proprietária de `/goal-workshop`.
+5. **Alias conflitante:** manter a rota TUI `goal` continuaria concorrendo com o comando conversacional `/goal`. A rota antiga é removida, sem alias.
+6. **Keybind incompleto:** trocar apenas `routes.tsx` não atualiza o `CommandMap` de `positronic_goal` em `packages/tui/src/config/keybind.ts`.
+7. **Cardinalidade falsa:** o workshop recebe uma `sessionID` e o endpoint retorna `goal?: Goal`; não existe coleção de dezenas de goals, índice ou filtro no v1.
+8. **Tipos inválidos:** `GoalOp` era importado e redeclarado no mesmo arquivo; `ActionResult` não era definido; o texto falava em 8 combinações, mas a tabela contém 15.
+9. **Primitives usadas com API errada:** `Card.Title`, children em `StatusBadge`/`SectionHeader`, prop `textMuted` e prop `key` em `KeyChip` não existem no chrome atual.
+10. **CLI com argumento inútil:** `goal edit <project>` recebia `project`, mas `Goal.Service.edit` usa apenas `sessionID` e `objective`.
+11. **META inexata:** o cliente não conhece `$POSITRONIC_HOME`; o hash do objective não é identificador estável entre edições nem entre sessões.
+12. **ADR inconsistente:** a ADR 0009 ainda declara os subcomandos narrativos removidos de `/goal`.
+13. **Gates mascarados:** comandos com `2>/dev/null || true` poderiam aprovar testes ausentes ou quebrados.
+14. **Referências não portáveis:** links `file:///home/...` e anchors de linha ficariam inválidos fora do checkout do autor.
+15. **Contagens frágeis:** o DoD fixava `12/12` testes; o gate correto é executar toda a suíte do pacote e exigir sucesso.
 
-| Skills Navigator | Goal Workshop | Por que difere |
-|---|---|---|
-| 3 coleções (staging, global, local) | **1 coleção** (goals, escopadas por `sessionID`) | Goals são session-scoped. |
-| `SKILL.md` + YAML frontmatter | Apenas `objective` + `progress` + `lifecycle` | Goals são tuplas de estado, sem documento. |
-| Edição via `$EDITOR` | Edição via `/goal <objective>` (não na TUI) | Edição de goal é conversacional. |
-| Aprovação typed-phrase por escopo | Confirmação `Card tone` por lifecycle; `clear` com rm-I | Goals não são "globais do host". |
-| Filter live + 3 tabs primárias | Sem filter; 4 sub-tabs | Cardinalidade baixa (≤ dezenas). |
+### §0.2 Baseline confirmado
+
+- `Goal.Service` já expõe `create`, `read`, `edit`, `pause`, `resume`, `clear`, `complete`, `block`, `recordUsage` e `context`.
+- O HTTP expõe apenas `GET /experimental/positronic/goal/:sessionID`.
+- A TUI atual registra uma rota `goal` read-only e também um slash TUI `/goal`, que conflita conceitualmente com o comando conversacional de mesmo nome.
+- `TuiPluginApi.request` já é o boundary usado pelas mutações de Projects e Skills.
+- `packages/tui` não possui dependência em `packages/opencode` nem em `@positronic/goal`.
+- O chrome compartilhado exporta `Card`, `StatusBadge`, `KeyChip`, `SectionHeader` e `SelectionAccent` com `api` obrigatório.
+- O storage persiste um shard em `$POSITRONIC_HOME/goals/<sessionID>.json`; uma goal `complete` pode ser substituída por uma nova criação para a mesma sessão.
 
 ---
 
 ## §1. Pré-requisitos
 
-Verificar antes de começar a implementar:
+Antes da implementação:
 
-- [ ] Bun >= 1.2 (`bun --version`)
-- [ ] Submódulo `source/opencode/` em dia: `git submodule update --init --recursive`
-- [ ] Working tree limpo no submódulo (`git status --short`)
-- [ ] `./positronic/scripts/positronic-typecheck.sh` verde (gate por épico)
-- [ ] `bun test source/opencode/packages/positronic-goal` verde
-- [ ] Leitura completa de:
-  - `POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`
-  - `POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`
-  - `ADR-0009-goals.md`
-  - `packages/positronic-goal/src/{service,store,schema,paths}.ts`
-  - `packages/opencode/src/command/template/positronic/goal.txt`
-  - `packages/opencode/src/cli/cmd/positronic-goal.ts`
-  - `packages/tui/src/feature-plugins/positronic/{routes.tsx, projects/frame.tsx, projects/chrome.tsx, skills/layout.tsx, skills/tabs.tsx, skills/browse.tsx}`
+- [ ] `bun --version` atende à versão exigida pelo checkout.
+- [ ] Ler `positronic/AGENTS.md` e `source/opencode/AGENTS.md`.
+- [ ] Registrar separadamente qualquer alteração preexistente no superprojeto ou no submódulo; não absorvê-la nos commits deste plano.
+- [ ] Executar `git status --short` no superprojeto e em `source/opencode`.
+- [ ] Ler integralmente:
+  - [ADR 0009](../decisions/0009-goals.md)
+  - [`goal.md`](../capabilities/goal.md)
+  - [`schema.ts`](../../../source/opencode/packages/positronic-goal/src/schema.ts)
+  - [`service.ts`](../../../source/opencode/packages/positronic-goal/src/service.ts)
+  - [`store.ts`](../../../source/opencode/packages/positronic-goal/src/store.ts)
+  - [`paths.ts`](../../../source/opencode/packages/positronic-goal/src/paths.ts)
+  - [`positronic-goal.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-goal.ts)
+  - [`goal.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/goal.txt)
+  - [`groups/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
+  - [`handlers/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+  - [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
+  - [`keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts)
+  - [`projects/chrome.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx)
+  - [`projects/frame.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/frame.tsx)
+  - `skills/{layout,tabs,bindings,confirm,loading}.tsx`
+- [ ] Capturar o baseline das suítes focadas antes de editar.
+
+Os testes nunca devem ser executados da raiz de `source/opencode`; cada comando abaixo informa o package cwd correto.
 
 ---
 
-## §2. Arquitetura proposta
+## §2. Arquitetura corrigida
 
-### §2.1 Árvore de arquivos (após implementação)
+### §2.1 Boundary de execução
+
+```text
+/goal-workshop (packages/tui)
+          │
+          │ TuiPluginApi.request
+          ▼
+Instance HTTP API (packages/opencode)
+          │
+          │ Goal.Service
+          ▼
+$POSITRONIC_HOME/goals/<sessionID>.json (host do servidor)
+```
+
+Esta separação mantém a direção de dependências, funciona em TUI local e remota e centraliza validação, erros e futura autorização no servidor.
+
+Não criar `effect/goal-helper.ts`, não spawnar `opencode goal ...` a partir da TUI e não adicionar `@positronic/goal` às dependências de `packages/tui`.
+
+### §2.2 Árvore de arquivos após implementação
 
 ```text
 source/opencode/packages/
 ├── tui/
-│   └── src/feature-plugins/positronic/
-│       ├── routes.tsx                              [edit]  remover GoalView; adicionar "goal-workshop"
-│       ├── goals/                                  [new]   espelha skills/ em forma reduzida
-│       │   ├── README.md                           [new]
-│       │   ├── actions.ts                          [new]   actionFor(goal, op) → ActionResult
-│       │   ├── bindings.ts                         [new]   keymap + GoalBindingActions
-│       │   ├── browse.tsx                          [new]   lista de goals (uma row por goal)
-│       │   ├── chrome.tsx                          [new]   GoalLifecycleBadge (reusa Card do projects/chrome)
-│       │   ├── confirm.tsx                         [new]   ConfirmPause / ConfirmResume / ConfirmClear
-│       │   ├── detail.tsx                          [new]   <GoalDetail> com 4 sub-tabs
-│       │   ├── layout.tsx                          [new]   estado canônico + fetch + ações
-│       │   ├── loading.tsx                         [new]   Loading + ErrorView
-│       │   ├── tabs.tsx                            [new]   <GoalDetailTabs> STATUS/LIFECYCLE/HISTORY/META
-│       │   ├── types.ts                            [new]   Mode, Pane, DetailTab, ConfirmationIntent
-│       │   └── tests/                              [new]   goals-{wireframes,actions,keymap,http}.test.tsx
-│       ├── projects/frame.tsx                      [reuse, sem cópia]
-│       └── projects/chrome.tsx                     [reuse, sem cópia]
-└── opencode/
-    └── src/
-        ├── cli/cmd/positronic-goal.ts              [edit]  +PositronicGoalEditCommand
-        ├── effect/goal-helper.ts                   [new]   runGoal(action, ...) via shell exec
-        ├── command/
-        │   ├── index.ts                            [edit]  +Positronic.GOAL_WORKSHOP no namespace
-        │   └── template/positronic/goal.txt        [edit]  encolher; redirecionar vazio → /goal-workshop
-        └── tui/feature-plugins/positronic/routes.tsx     [edit]  ver packages/tui acima (mesmo arquivo)
+│   ├── src/config/keybind.ts                         [edit]
+│   ├── src/feature-plugins/positronic/routes.tsx    [edit]
+│   └── src/feature-plugins/positronic/goals/
+│       ├── README.md                                [new]
+│       ├── actions.ts                               [new]
+│       ├── bindings.ts                              [new]
+│       ├── browse.tsx                               [new]
+│       ├── confirm.tsx                              [new]
+│       ├── detail.tsx                               [new]
+│       ├── layout.tsx                               [new]
+│       ├── loading.tsx                              [new]
+│       ├── tabs.tsx                                 [new]
+│       └── types.ts                                 [new]
+├── tui/test/feature-plugins/positronic/
+│   ├── goals-actions.test.ts                        [new]
+│   ├── goals-bindings.test.ts                       [new]
+│   ├── goals-http.test.tsx                          [new]
+│   ├── goals-route.test.ts                          [new]
+│   └── goals-wireframes.test.tsx                    [new]
+├── opencode/
+│   ├── src/cli/cmd/positronic-goal.ts               [edit]
+│   ├── src/command/index.ts                         [edit: descrição de /goal apenas]
+│   ├── src/command/template/positronic/goal.txt     [edit]
+│   ├── src/server/routes/instance/httpapi/
+│   │   ├── groups/positronic.ts                     [edit]
+│   │   └── handlers/positronic.ts                   [edit]
+│   └── test/
+│       ├── cli/positronic-goal.test.ts              [new]
+│       └── server/httpapi-positronic-goal.test.ts   [new]
+└── client/src/{generated,generated-effect}/          [regenerate se houver diff]
+
+positronic/docs/
+├── decisions/0009-goals.md                          [edit]
+└── plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md [edit ao concluir]
 ```
 
-### §2.2 Diagrama de estado
+`positronic/docs/capabilities/goal.md` deve permanecer sem diff, pois o contrato do service não muda.
 
-```text
-                      /goal <objective>
-                              │
-                              ▼
-                 ┌─── sub-agent (LLM) ───┐
-                 │ resolve sessionID     │
-                 │ resolve project       │
-                 │ goals.read(sessionID) │
-                 └────────────┬──────────┘
-                              │
-              ┌─ non-terminal? ┤
-              ▼                ▼
-        goals.edit     goals.create
-              │                │
-              └────────┬───────┘
-                       ▼
-                  report to operator
+### §2.3 Estado canônico da TUI
 
-                   /goal-workshop
-                       │
-                       ▼
-              GoalWorkshopLayout
-                       │
-        ┌──────────────┴──────────────┐
-        │                             │
-     pane=list                    pane=detail
-        │                             │
-   GoalBrowse                  GoalDetail (STATUS|LIFECYCLE|HISTORY|META)
-        │
-   mode overlay:
-   ├─ confirm-pause
-   ├─ confirm-resume
-   ├─ confirm-clear
-   ├─ filter
-   └─ help
-```
-
-Tipos concretos (em `goals/types.ts`):
+O estado modela zero ou uma goal, nunca uma coleção arbitrária:
 
 ```ts
-export type Mode =
-  | "browse"
-  | "filter"
-  | "confirm-pause"
-  | "confirm-resume"
-  | "confirm-clear"
-  | "help"
+export type GoalStatus = "active" | "paused" | "blocked" | "budget_limited" | "complete"
 
+export type GoalRecord = {
+  readonly schemaVersion: 1
+  readonly id: string
+  readonly sessionID: string
+  readonly projectKey: string
+  readonly projectPath: string
+  readonly displayName: string
+  readonly objective: string
+  readonly status: GoalStatus
+  readonly createdAt: number
+  readonly updatedAt: number
+  readonly progress: { readonly turns: number; readonly tokens: number; readonly noProgressTurns: number }
+  readonly limits: {
+    readonly maxTurns: number
+    readonly maxDurationSeconds: number
+    readonly maxTokens: number
+    readonly maxNoProgressTurns: number
+    readonly minProgressTokens: number
+  }
+  readonly reason?: string
+}
+
+export type GoalReadResponse = { readonly goal?: GoalRecord }
+export type Mode = "browse" | "help" | "confirm-pause" | "confirm-resume" | "confirm-clear"
 export type Pane = "list" | "detail"
 export type DetailTab = "status" | "lifecycle" | "history" | "meta"
+```
+
+Estado mínimo de `GoalWorkshopLayout`:
+
+- resource `GoalReadResponse`, alimentado pela `sessionID` da rota;
+- `pane`, `detailTab` e `mode`;
+- `pendingIntent`, `pauseReason`, `confirmInput`;
+- `mutationState: "idle" | "loading" | "error"` e mensagem de erro;
+- nenhum `filterText`, `selectedIndex` ou array `goals` no v1.
+
+O painel esquerdo ainda pode renderizar zero ou uma row para manter a linguagem visual dos navigators. O footer deve dizer `0 goals` ou `1 goal`, nunca `N sessions`.
+
+### §2.4 Tabela pura de ações
+
+```ts
+export type GoalOp = "pause" | "resume" | "clear"
 
 export type GoalConfirmationIntent =
-  | { readonly kind: "pause"; readonly goal: GoalSummary; readonly reason?: string }
-  | { readonly kind: "resume"; readonly goal: GoalSummary }
-  | { readonly kind: "clear"; readonly goal: GoalSummary }
+  | { readonly kind: "pause"; readonly goal: GoalRecord }
+  | { readonly kind: "resume"; readonly goal: GoalRecord }
+  | { readonly kind: "clear"; readonly goal: GoalRecord; readonly notice?: string }
+
+export type ActionResult =
+  | { readonly kind: "disabled"; readonly reason: string }
+  | { readonly kind: "confirm"; readonly intent: GoalConfirmationIntent }
 ```
 
-> **Decisão explícita:** `complete` e `block` permanecem **agent-only**. A TUI **não** expõe essas ações. Isto impede bypass acidental do mecanismo de evidence (ADR 0009 §"Completion evidence"). Se uma goal aparece como `blocked`, a única ação disponível é `Resume` → `active`.
+| Status | pause | resume | clear |
+|---|---|---|---|
+| `active` | confirm | disabled | confirm |
+| `paused` | disabled | confirm | confirm |
+| `blocked` | disabled | confirm | confirm |
+| `budget_limited` | disabled | confirm | confirm |
+| `complete` | disabled | disabled | confirm, com aviso de estado terminal |
 
-### §2.3 Action table (seção §3.3 do Épico 3 detalha)
+São **15 combinações**. `complete` e `block` não pertencem a `GoalOp`; não deve existir fallback de runtime para operações que o tipo torna inexprimíveis. Uma ação `disabled` atualiza o hint e não abre modal nem dispara request.
 
-```ts
-export function actionFor(goal: GoalSummary, op: GoalOp): ActionResult
-```
+### §2.5 Contrato HTTP
 
-Cobertura obrigatória:
+Manter o read existente e adicionar três endpoints no mesmo `HttpApiGroup`:
 
-| Status      | pause | resume | clear |
-|-------------|:-----:|:------:|:-----:|
-| `active`    | confirm | direct (no-op) | confirm |
-| `paused`    | direct (no-op) | confirm | confirm |
-| `blocked`   | direct (no-op) | confirm | confirm |
-| `budget_limited` | direct (no-op) | confirm | confirm |
-| `complete`  | direct (no-op) | direct (no-op) | confirm (com aviso "goal already complete") |
+| Capability | Método e path | Payload | Sucesso |
+|---|---|---|---|
+| `experimental.positronic.goal.read` | `GET /experimental/positronic/goal/:sessionID` | — | `{ goal?: GoalRecord }` |
+| `experimental.positronic.goal.pause` | `POST /experimental/positronic/goal/:sessionID/pause` | `{ reason?: string }` | `{ goal: GoalRecord }` |
+| `experimental.positronic.goal.resume` | `POST /experimental/positronic/goal/:sessionID/resume` | — | `{ goal: GoalRecord }` |
+| `experimental.positronic.goal.clear` | `DELETE /experimental/positronic/goal/:sessionID` | — | `{ cleared: boolean }` |
 
-`complete`/`block` não aparecem na enum `GoalOp`. Se chamados via binding desconhecido, `actionFor` retorna `{ kind: "direct" }` (no-op silencioso).
+Em `groups/positronic.ts`:
 
-### §2.4 Helper local (`packages/opencode/src/effect/goal-helper.ts`)
+- extrair `GoalSchema` para evitar repetir a shape de `GoalReadResponse`;
+- criar `GoalPauseRequest`, `GoalMutationResponse` e `GoalClearResponse`;
+- adicionar paths `goalPause` e `goalResume`; o clear reutiliza `goal` com outro método;
+- anotar cada endpoint e declarar explicitamente os erros possíveis.
 
-A TUI **não** fala HTTP direto com servidor inexistente. Cria-se um helper:
+Mapeamento obrigatório de `GoalError` em `handlers/positronic.ts`:
 
-```ts
-// packages/opencode/src/effect/goal-helper.ts
-import { Effect } from "effect"
-import { Process } from "@effect/platform"
+| `GoalError.reason` | HTTP |
+|---|---|
+| `invalid-input` | 400 Bad Request |
+| `missing` | 404 Not Found |
+| `invalid-transition`, `active-goal-exists` | 409 Conflict |
+| `corrupt-state`, `io`, `evidence-required` | 500 Internal Server Error |
 
-export const runGoalCli = Effect.fn("Opencode.runGoalCli")(function* (action: "pause" | "resume" | "clear", args: { session: string; reason?: string }) {
-  const process = yield* Process.Process
-  const argv = (() => {
-    switch (action) {
-      case "pause": return ["goal", "pause", "--session", args.session, ...(args.reason ? ["--reason", args.reason] : [])]
-      case "resume": return ["goal", "resume", "--session", args.session]
-      case "clear": return ["goal", "clear", "--session", args.session]
-    }
-  })()
-  const exit = yield* process.exitCode(argv, { cwd: process.cwd })
-  if (exit !== 0) return yield* Effect.fail(new Error(`opencode goal ${action} exited ${exit}`))
-})
-```
+O mapper deve ser único e testado. `clear` continua idempotente quando o service retorna `false`.
 
-A TUI importa este helper e o invoca em modo confirm-pause/resume/clear. Quando F3.2 introduzir endpoints HTTP, **basta substituir o helper por uma chamada HTTP** — o contrato `Effect.fn` se mantém.
+Depois de alterar o `HttpApi`, executar o gerador de `packages/client` e commitar qualquer diff gerado. A TUI continua usando `api.request`; os artefatos são regenerados para manter o contrato público consistente.
 
-### §2.5 Estrutura visual (proposta)
+### §2.6 Registro de rota e ausência de colisão
+
+Em [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx):
+
+1. substituir `"goal"` por `"goal-workshop"` em `ROUTES`;
+2. remover `GoalView` e `GoalResponse` locais;
+3. renderizar `<GoalWorkshopLayout api={props.api} />` apenas para `goal-workshop`;
+4. registrar `positronic.goal-workshop.open`, `slashName: "goal-workshop"` e title `Open Goal Workshop`;
+5. navegar para `goal-workshop` com `sessionID` e `returnRoute`;
+6. trocar a entrada do `keybinds.gather` para `positronic.goal-workshop.open`.
+
+Em [`keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts):
+
+- preservar a opção pública `positronic_goal` e seu default `ctrl+shift+g`;
+- alterar sua descrição para `Open Positronic Goal Workshop`;
+- mapear `positronic_goal` para `positronic.goal-workshop.open` em `TuiKeybind.CommandMap`.
+
+Não adicionar `Positronic.GOAL_WORKSHOP` a `packages/opencode/src/command/index.ts`. Esse registry cria comandos conversacionais; ele não tem acesso à navegação de rota. `/goal-workshop` pertence exclusivamente ao keymap/plugin da TUI.
+
+Também não manter alias de rota `goal`: isso voltaria a registrar um slash TUI `/goal` e reintroduziria a colisão que a refatoração pretende remover.
+
+### §2.7 Estrutura visual
 
 ```text
 ┌──────────────────────────────────────────────────────────────────┐
 │ ❮ Goal Workshop › STATUS · ses_abc          [? help · esc close] │
 ├──────────────────────────────┬───────────────────────────────────┤
-│ ▸ SESSIONS (1)               │ STATUS  LIFECYCLE  HISTORY  META  │
-│ ────────────────────────────│ ─────────────────────────────────  │
-│ ┃ ~ ses_abc                  │ ┃ OBJECTIVE                        │
-│    Ship the verified release │ ┃   Ship the verified release.     │
-│    active · 12 turns · 4.2k  │ │                                   │
-│                              │ ┃ BUDGET                           │
-│                              │ ┃   turns 12/25  · tokens 4.2k/200k│
-│                              │ ┃   no-progress 0                  │
-│                              │ │                                   │
-│                              │ ┃ LIFECYCLE                         │
-│                              │ ┃   active (since 12 min ago)      │
+│ ▾ CURRENT GOAL (1)           │ STATUS  LIFECYCLE  HISTORY  META  │
+│ ┃ ~ ses_abc                  │                                   │
+│   Ship the verified release  │ ┃ OBJECTIVE                       │
+│   active · 12 turns · 4.2k   │ ┃ Ship the verified release.      │
+│                              │                                   │
+│                              │ ┃ BUDGET                          │
+│                              │ ┃ turns 12/25 · tokens 4.2k/200k │
 ├──────────────────────────────┴───────────────────────────────────┤
-│ goal · 1 session   list focus   ↵ inspect · p pause · r resume · c clear · ? help│
+│ goal · 1 goal  list focus       ↵ inspect · p pause · c clear   │
 └──────────────────────────────────────────────────────────────────┘
 ```
 
-- Largura de navegação idêntica ao Skills Navigator (§2.6).
-- Footer contextual (§2.7).
-
-### §2.6 Largura de navegação
-
-| Largura terminal | Coluna esquerda |
+| Largura | Comportamento |
 |---|---|
-| `>= 100` | 42 (limites 34–48) |
-| `80–99` | 34 (descrições truncadas) |
-| `< 80` | modo compacto: pane focada |
+| `>= 100` | navegação com largura 42, limitada a 34–48 |
+| `80–99` | navegação com largura 34 e objective truncado |
+| `< 80` | apenas a pane focada; `tab` alterna list/detail |
 
-### §2.7 Footer contextual
+Uso correto das primitives existentes:
 
-| Modo/pane | Conteúdo |
-|---|---|
-| `list` | `goal · 1 session   list focus   ↵ inspect · p pause · r resume · c clear · ? help` |
-| `detail` | `status · ses_abc   detail focus   esc back · p pause · r resume · c clear` |
-| `confirm-pause` | `return confirm · esc cancel` |
-| `confirm-resume` | `return confirm · esc cancel` |
-| `confirm-clear` | `type sessionID · return clear · esc cancel` |
-| `filter` | `type to filter · esc clear` |
-| `help` | `esc/? close help` |
+```tsx
+<Card api={props.api} tone="warn" title="reason">
+  <text>{goal.reason}</text>
+</Card>
+<StatusBadge api={props.api} kind="info" label={goal.status} />
+<SectionHeader api={props.api} label="CURRENT GOAL" count={goal ? 1 : 0} />
+<KeyChip api={props.api} label="esc cancel" />
+```
 
-### §2.8 `/goal` reescrito (template encolhido)
+Texto secundário usa `fg={props.api.theme.current.textMuted}`. Tabs espelham o padrão real de `ProjectTabs`/`SkillTabs` com `<box>` e `<text>`, não `SectionHeader` como child de um elemento `<tabs>` inexistente.
 
-Substituir conteúdo de [`packages/opencode/src/command/template/positronic/goal.txt`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/command/template/positronic/goal.txt) por:
+### §2.8 Conteúdo das tabs
+
+**STATUS**
+
+- OBJECTIVE;
+- BUDGET: turns, tokens, no-progress e limites de duração/progresso;
+- REASON, somente quando presente;
+- badge de lifecycle e `updatedAt`.
+
+**LIFECYCLE**
+
+- `active → paused | blocked | budget_limited | complete`;
+- `paused | blocked | budget_limited → active`;
+- `complete → terminal`;
+- deixar explícito que `blocked` e `complete` são agent-only;
+- mostrar apenas ações válidas para o status atual.
+
+**HISTORY**
+
+- declarar que o endpoint v1 não fornece histórico;
+- mostrar o snapshot atual (`status`, `reason`, `createdAt`, `updatedAt`);
+- não prometer ADR ou endpoint específico ainda não aprovado.
+
+**META**
+
+- `goal.id`, `sessionID`, `projectKey`, `displayName`, `projectPath`, `schemaVersion`;
+- `createdAt` e `updatedAt` em ISO;
+- não reconstruir `$POSITRONIC_HOME` no cliente;
+- não chamar hash do objective de identificador estável.
+
+### §2.9 Confirmações e mutations
+
+- `pause`: `Card tone="warn"`, reason opcional, `return` confirma;
+- `resume`: `Card tone="info"`, confirmação simples;
+- `clear`: `Card tone="danger"`, exige a `sessionID` exata, case-sensitive;
+- durante `loading`, bloquear nova submissão;
+- em erro, manter o modal aberto, renderizar a mensagem e permitir retry/cancel;
+- em sucesso, fechar o modal e refazer o `GET`; `clear` deve resultar no empty state;
+- payload JSON inclui `content-type: application/json`;
+- nunca atualizar a UI como sucesso antes de `response.ok`.
+
+O input OpenTUI usa `onInput`, não `onChange`.
+
+### §2.10 `/goal` e CLI `goal edit`
+
+O template [`goal.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/goal.txt) deve conter somente este comportamento:
 
 ```text
 /goal $ARGUMENTS
 
-The operator invoked `/goal`. This is the operator-directed entry point
-for **creating or editing** the durable session goal. The active goal is
-injected into the system context whenever it exists.
-
-Lifecycle, inspection, and clearing are operator-facing actions in the
-`/goal-workshop` TUI and through `opencode goal {pause,resume,clear,status}`.
+The operator invoked `/goal`, the conversational entry point for creating
+or editing the durable goal of the active session.
 
 Interpret `$ARGUMENTS`:
 
-- Empty / whitespace only: acknowledge the no-op, recommend the operator
-  open `/goal-workshop` (or run `opencode goal status --session <id>`).
-  Do NOT silently leave the message unanswered.
-- Non-empty text: this is the next objective for the active session.
-  Resolve the active sessionID and project first. Then:
-  - If a non-terminal goal already exists for the session, call
-    `experimental.positronic.goal.edit` to replace the objective while
-    preserving lifecycle, budget, and progress.
-  - Otherwise call `experimental.positronic.goal.create`.
+- Empty or whitespace only: do not mutate goal state. Tell the operator to
+  open `/goal-workshop` to inspect, pause, resume, or clear the current goal.
+- Non-empty: resolve the active sessionID and project, then read the current
+  goal. If a non-terminal goal exists, call
+  `experimental.positronic.goal.edit` so lifecycle, limits, and progress are
+  preserved. Otherwise call `experimental.positronic.goal.create`.
 
-Only creation and edit are exposed through `/goal`. The agent must
-never complete or block a goal in prose: call
-`experimental.positronic.goal.complete` with `[goal:evidence]` containing
-a non-empty summary, criterion evidence, checks, and changed files.
-If external work prevents progress, use `experimental.positronic.goal.block`
-with a concrete blocker.
+Do not claim a lifecycle transition in prose. Agent-only completion and
+blocking still require their respective capabilities and validation.
 ```
 
-### §2.9 CLI `opencode goal edit`
+Atualizar a description de `commands[Positronic.GOAL]` para `create or edit the active session goal`. Não criar outro comando nesse registry.
 
-Adicionar em [`positronic-goal.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/cli/cmd/positronic-goal.ts):
+O CLI novo não recebe project:
 
 ```ts
 export const PositronicGoalEditCommand = effectCmd({
-  command: "edit <project>",
-  describe: "replace the objective of the active session goal",
+  command: "edit",
+  describe: "replace the objective of a non-terminal session goal",
   instance: false,
   builder: (yargs) =>
     yargs
-      .positional("project", { type: "string", demandOption: true })
       .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("objective", { alias: "o", type: "string", demandOption: true, describe: "new goal objective" }),
-  handler: Effect.fn("Cli.positronic.goal.edit")(function* (args) {
-    const goal = yield* withCliError(
-      Effect.gen(function* () {
-        const service = yield* Goal.Service
-        return yield* service.edit(args.session as string, args.objective as string)
-      }),
-    )
-    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `edited goal for ${goal.sessionID}` + UI.Style.TEXT_NORMAL)
-    console.log(formatGoal(goal))
-  }),
+  // handler: Goal.Service.edit(session, objective), withCliError, formatGoal
 })
 ```
 
-E adicionar `.command(PositronicGoalEditCommand)` em `PositronicGoalCommand.builder`.
+Registrar o comando em `PositronicGoalCommand.builder` e atualizar o help test. O projeto já está persistido na goal; pedir `<project>` seria redundante e enganoso.
 
-### §2.10 Positronic namespace
+### §2.11 Emenda da ADR 0009
 
-Em [`packages/opencode/src/command/index.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/command/index.ts):
+Antes dos commits de código, atualizar a seção `Interfaces` da ADR 0009:
 
-```ts
-export const Positronic = {
-  PROJECTS: "projects",
-  PROJECTS_NAVIGATOR: "projects-navigator",
-  PROJECTS_LIST: "projects-list",
-  PROJECT_OPEN: "project-open",
-  PROJECT_CLOSE: "project-close",
-  PROJECT_CREATE: "project-create",
-  PROJECT_DELETE: "project-delete",
-  PROJECT_CLONE: "projects-clone",
-  JOURNAL: "journal",
-  JOURNAL_ADD: "journal-add",
-  GOAL: "goal",
-  GOAL_WORKSHOP: "goal-workshop",        // [new]
-  SCHEDULE_ADD: "schedule-add",
-  SCHEDULE_LIST: "schedule-list",
-  SCHEDULE_PAUSE: "schedule-pause",
-  SCHEDULE: "schedule",
-  AGENT: "agent",
-  SKILL_LIST: "skill-list",
-  SKILL_SHOW: "skill-show",
-  SKILL_CREATE: "skill-create",
-  SKILL_EDIT: "skill-edit",
-  SKILL_DELETE: "skill-delete",
-}
-```
+- Slash: `/goal <objective>` cria/edita; `/goal` vazio direciona a `/goal-workshop`;
+- TUI: `/goal-workshop` lê e executa `pause|resume|clear` via Instance HTTP API;
+- CLI: acrescentar `goal edit`;
+- HTTP: registrar as projeções `read|pause|resume|clear`;
+- `complete` e `block` continuam agent-only;
+- não alterar lifecycle nem evidence gate.
 
-E o registro:
-
-```ts
-commands[Positronic.GOAL_WORKSHOP] = {
-  name: Positronic.GOAL_WORKSHOP,
-  description: "open the goal workshop to inspect, pause, resume, or clear goals",
-  source: "command",
-  template: "/goal-workshop is a TUI route. The command dispatcher opens the route directly; no agent context is invoked.",
-  hints: ["open", "inspect"],
-}
-```
-
-### §2.11 Routes TUI
-
-Em [`packages/tui/src/feature-plugins/positronic/routes.tsx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx):
-
-1. `ROUTES`: adicionar `"goal-workshop"`.
-2. Remover `function GoalView(props)` e o tipo `GoalResponse`.
-3. Adicionar `<Match when={props.route === "goal-workshop"}><GoalWorkshopLayout api={props.api} /></Match>`.
-4. Keybind layer: incluir `"positronic.goal-workshop.open"`; default `Ctrl+Shift+G` (configurável via `tuiConfig.keybinds.gather("positronic.routes", [...])`).
-5. `slashName: "goal-workshop"` e `title: "Open Goal Workshop"`.
-6. `run()` navega para `"goal-workshop"` passando `sessionID`, **não** mais para `"goal"`.
-7. Substituir a entrada `"goal"` por `"goal-workshop"` na `keybinds.gather` para que `Ctrl+Shift+G` não colida com a keybind do `goal` legado (se ela ainda existir).
-8. (Opcional, dec.) Manter `"goal"` em `ROUTES` re-roteando para `goal-workshop`: `<Match when={props.route === "goal"}><GoalWorkshopLayout api={props.api} /></Match>`. **Recomendação:** manter `"goal"` em `ROUTES` apenas como alias de `"goal-workshop"` no V1, removendo-o na v2.
+Isso é uma emenda da decisão aceita, não uma ADR nova, porque preserva owners e regras de lifecycle e muda apenas a superfície de operador.
 
 ---
 
-## §3. Épicos — ações atômicas
+## §3. Épicos e ações atômicas
 
-Cada épico é uma sequência de **ações atômicas** numeradas. Cada ação lista:
+### Épico 1 — Decisão e contrato HTTP
 
-- **Arquivo** exato a alterar/criar
-- **Antes** (snippet atual, quando aplicável)
-- **Depois** (snippet do que substituir/criar)
-- **Verificação** comando exato a executar
-- **Critério de aceitação** esperado
+#### Ação 1.1 — emendar ADR 0009
 
-### Épico 1 — Fundação (rota + estado canônico + Frame)
+- **Arquivo:** `positronic/docs/decisions/0009-goals.md`
+- **Mudança:** aplicar §2.11.
+- **Aceitação:** nenhum trecho ainda promete `/goal status|pause|resume|clear` como subcomandos narrativos.
 
-> Entrega: a TUI `/goal-workshop` abre, faz fetch, mostra split-pane vazio ou lista mínima, e responde ao `esc`/`q`/`r`. Sem chrome visual rico ainda.
+#### Ação 1.2 — extrair schemas e declarar endpoints
 
-#### Ação 1.1 — registrar `GOAL_WORKSHOP` no namespace
+- **Arquivo:** `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`
+- **Mudança:** aplicar §2.5, sem duplicar `GoalSchema`.
+- **Aceitação:** OpenAPI contém quatro identifiers `experimental.positronic.goal.{read,pause,resume,clear}`.
 
-- **Arquivo:** `packages/opencode/src/command/index.ts`
-- **Antes:** (não existe)
-- **Depois:** adicionar `GOAL_WORKSHOP: "goal-workshop"` no objeto `Positronic` (após `GOAL: "goal"`).
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/opencode && bun typecheck
-  ```
-- **Critério:** typecheck verde; `Positronic.GOAL_WORKSHOP === "goal-workshop"`.
+#### Ação 1.3 — implementar handlers e mapper de erro
 
-#### Ação 1.2 — registrar o comando `goal-workshop` em `commands`
+- **Arquivo:** `packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts`
+- **Mudança:** chamar `Goal.Service` diretamente e mapear erros conforme §2.5.
+- **Aceitação:** nenhuma mutation usa subprocesso ou acessa storage diretamente.
 
-- **Arquivo:** `packages/opencode/src/command/index.ts`
-- **Antes:** (não existe)
-- **Depois:** adicionar o bloco descrito em §2.10 na seção de registros de comandos.
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/opencode && bun test src/command/index.test.ts 2>/dev/null || true
-  bun typecheck
-  ```
-- **Critério:** typecheck verde; `commands["goal-workshop"]` definido.
+#### Ação 1.4 — teste HTTP focado
 
-#### Ação 1.3 — criar `goals/types.ts`
+- **Arquivo:** `packages/opencode/test/server/httpapi-positronic-goal.test.ts`
+- **Casos mínimos:** read missing; read malformed session; pause com reason; pause inválido; resume de paused/blocked/budget-limited; resume inválido; clear existente; clear ausente; erro corrupt/io vira 500.
 
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/types.ts` (novo)
-- **Depois:**
-  ```ts
-  import type { JSX } from "solid-js"
+#### Ação 1.5 — regenerar client
 
-  export type GoalStatus = "active" | "paused" | "blocked" | "budget_limited" | "complete"
+```bash
+cd source/opencode/packages/client
+bun run generate
+bun typecheck
+git diff --check -- src/generated src/generated-effect
+```
 
-  export type GoalSummary = {
-    readonly sessionID: string
-    readonly projectKey: string
-    readonly projectPath: string
-    readonly displayName: string
-    readonly objective: string
-    readonly status: GoalStatus
-    readonly progress: { turns: number; tokens: number; noProgressTurns: number }
-    readonly limits: { maxTurns: number; maxTokens: number; maxNoProgressTurns: number }
-    readonly updatedAt: number
-    readonly reason?: string
-  }
+### Épico 2 — Rota, slash e keybind sem colisão
 
-  export type Mode =
-    | "browse"
-    | "filter"
-    | "confirm-pause"
-    | "confirm-resume"
-    | "confirm-clear"
-    | "help"
-
-  export type Pane = "list" | "detail"
-  export type DetailTab = "status" | "lifecycle" | "history" | "meta"
-
-  export type GoalConfirmationIntent =
-    | { readonly kind: "pause"; readonly goal: GoalSummary; readonly reason?: string }
-    | { readonly kind: "resume"; readonly goal: GoalSummary }
-    | { readonly kind: "clear"; readonly goal: GoalSummary }
-
-  export type GoalSummaryRowProps = {
-    readonly api: import("@opencode-ai/plugin/tui").TuiPluginApi
-    readonly goal: GoalSummary
-    readonly selected: boolean
-    readonly focused: boolean
-  }
-
-  export const GoalSummaryRow = (props: GoalSummaryRowProps): JSX.Element => null  // stub
-  ```
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/tui && bun typecheck
-  ```
-- **Critério:** typecheck verde; arquivo exporta `Mode`, `Pane`, `DetailTab`, `GoalConfirmationIntent`, `GoalSummary`.
-
-#### Ação 1.4 — criar `goals/loading.tsx`
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/loading.tsx` (novo)
-- **Depois:** espelhar [`skills/loading.tsx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/skills/loading.tsx) trocando `"skills"` por `"goal"`.
-- **Verificação:** typecheck TUI.
-- **Critério:** exporta `Loading`, `ErrorView`, `errorMessage`.
-
-#### Ação 1.5 — criar `goals/layout.tsx` (esqueleto)
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/layout.tsx` (novo)
-- **Depois:** importar `Frame` de `../projects/frame`; declarar `GoalsLayout(props)` com:
-  - `useTerminalDimensions()`
-  - signals: `goals`, `state`, `index`, `pane`, `mode`, `helpOverlay`
-  - `onMount(() => void refresh())`
-  - render `<Frame>` com split vazio + `Loading` + help overlay stub
-  - **sem** confirmar ações ainda; bindings só para `closeRoute`, `help`, `refresh`
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/tui && bun test test/feature-plugins/positronic/goals-frame.test.tsx
-  ```
-- **Critério de teste:** snapshot 80×24 mostra frame com breadcrumb `Goal Workshop › STATUS · <sessionID>`; footer `goal · 0 sessions   list focus   r refresh · ? help`.
-
-#### Ação 1.6 — adicionar rota TUI e keybind
+#### Ação 2.1 — substituir a rota legada
 
 - **Arquivo:** `packages/tui/src/feature-plugins/positronic/routes.tsx`
-- **Antes:** `const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "skill-workshop", "agent"] as const`
-- **Depois:** `const ROUTES = ["projects", "journal", "goal", "goal-workshop", "schedule", "mcp", "skill-workshop", "agent"] as const` (manter `goal` como alias nesta v1)
-- **Antes:** há `function GoalView(props)` que renderiza read-only flat
-- **Depois:**
-  - remover o corpo de `GoalView`
-  - adicionar `<Match when={props.route === "goal-workshop"}><GoalWorkshopLayout api={props.api} /></Match>`
-  - adicionar `<Match when={props.route === "goal"}><GoalWorkshopLayout api={props.api} /></Match>` (alias)
-- **Antes:** `keybinds.gather("positronic.routes", ["positronic.projects-navigator.open", ..., "positronic.goal.open", ...])`
-- **Depois:** adicionar `"positronic.goal-workshop.open"` na lista.
-- **Antes:** mapeamento de ROUTES → keybinds com `name: \`positronic.${route}.open\``
-- **Depois:** para `"goal-workshop"` manter convenção `positronic.goal-workshop.open`; `slashName: "goal-workshop"`; `title: "Open Goal Workshop"`. Para a entrada `"goal"` (legado), **remover** o registro de slash command dedicado e deixar apenas o alias TUI — a v2 remove a rota `goal` por completo.
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/tui && bun typecheck
-  bun test test/feature-plugins/positronic/routes.test.tsx 2>/dev/null || true
-  ```
-- **Critério:** typecheck verde; `/goal-workshop` aparece em `useRouteNames()` quando registrado.
+- **Mudança:** aplicar §2.6.
+- **Aceitação:** a TUI registra `goal-workshop`, não registra `goal`, e o comando abre a rota com a `sessionID` atual.
 
-#### Ação 1.7 — adicionar helper `runGoalCli` (esqueleto)
+#### Ação 2.2 — preservar a configuração do keybind
 
-- **Arquivo:** `packages/opencode/src/effect/goal-helper.ts` (novo)
-- **Depois:** stub descrito em §2.4 com implementação real via `Process.Process`.
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/opencode && bun typecheck
-  bun test src/effect/goal-helper.test.ts  # novo teste
-  ```
-- **Critério:** typecheck verde; teste unitário mockando `Process` valida argv por `action`.
+- **Arquivo:** `packages/tui/src/config/keybind.ts`
+- **Mudança:** manter `positronic_goal`, mudar description e `CommandMap`.
+- **Aceitação:** `Ctrl+Shift+G` despacha `positronic.goal-workshop.open` sem migração de config.
 
-#### DoD do Épico 1 (testável)
+#### Ação 2.3 — teste de rota
 
-```bash
-cd source/opencode/packages/tui && bun typecheck && \
-  bun test test/feature-plugins/positronic/goals-frame.test.tsx
-cd source/opencode/packages/opencode && bun typecheck && \
-  bun test src/command/index.test.ts
-```
+- **Arquivo:** `packages/tui/test/feature-plugins/positronic/goals-route.test.ts`
+- **Casos:** rota registrada; command name/title/slash corretos; `run()` preserva `returnRoute` e `sessionID`; nenhum slash TUI `goal`.
 
-E o smoke manual mínimo:
+### Épico 3 — Tipos, action table e bindings
 
-```bash
-cd source/opencode && bun run dev -- tui
-# dentro da TUI:
-#  1. Ctrl+Shift+G → abre Goal Workshop
-#  2. ? → help overlay aparece, esc fecha
-#  3. r → refaz fetch
-#  4. q → fecha rota de volta
-```
+#### Ação 3.1 — tipos puros
 
-### Épico 2 — Reuso do chrome visual
+- **Arquivo:** `goals/types.ts`
+- **Mudança:** tipos de §2.3; sem JSX, stubs ou componente de row.
 
-> Entrega: a TUI usa primitives do `projects/chrome.tsx` (Card/StatusBadge/KeyChip/SectionHeader) sem duplicar.
+#### Ação 3.2 — action table
 
-#### Ação 2.1 — espelhar `HELP_GROUPS` em `goals/layout.tsx`
+- **Arquivo:** `goals/actions.ts`
+- **Mudança:** tipos e tabela de §2.4.
+- **Teste:** `goals-actions.test.ts` cobre as 15 combinações e as reasons de disabled.
 
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/layout.tsx`
-- **Depois:** declarar `const HELP_GROUPS = [...]` próprio para goals (copiar estrutura de [`skills/layout.tsx#L1210-L1223`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/skills/layout.tsx#L1210-L1223) e ajustar títulos/linhas).
-- **Critério:** linhas refletem **apenas** as ações Pause/Resume/Clear; `complete`/`block` **não** aparecem.
+#### Ação 3.3 — bindings puros
 
-#### Ação 2.2 — usar `Card`/`StatusBadge`/`KeyChip` em `goals/detail.tsx`
+- **Arquivo:** `goals/bindings.ts`
+- **Browse:** `tab`, `return`, `p`, `r`, `c`, `1..4` quando detail está focado, `?`, `q`, `escape`.
+- **Help:** `?`, `q`, `escape` fecham help, não a rota.
+- **Confirmação:** `return` confirma; `escape` cancela; `q` não executa mutation.
+- **Teste:** `goals-bindings.test.ts` verifica ausência de keys duplicadas e coerência por modo.
 
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/detail.tsx` (novo)
-- **Depois:** importar de `../projects/chrome`:
-  ```ts
-  import { Card, StatusBadge, KeyChip, SectionHeader } from "../projects/chrome"
-  ```
-  Renderizar o estado STATUS inicial com `<Card>` agrupando `OBJECTIVE` + `BUDGET` + `LIFECYCLE`.
-- **Verificação:** typecheck + snapshot test.
+### Épico 4 — Layout read-only e chrome
 
-#### Ação 2.3 — usar `SelectionAccent` em `goals/browse.tsx`
+#### Ação 4.1 — loading e errors
 
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/browse.tsx` (novo)
-- **Depois:** importar `SelectionAccent` de `../projects/chrome`; usar em cada row de goal.
-- **Critério:** snapshot comprova uso consistente.
+- **Arquivo:** `goals/loading.tsx`
+- **Mudança:** adaptar o padrão de Skills, com `data-testid` próprio de goals e `retry` explícito.
 
-#### DoD do Épico 2
+#### Ação 4.2 — browse zero/um
 
-```bash
-bun test test/feature-plugins/positronic/goals-wireframes.test.tsx
-bun test test/feature-plugins/positronic/skills-wireframes.test.tsx   # regressão: deve passar idêntico
-bun test test/feature-plugins/positronic/projects-wireframes.test.tsx # regressão
-```
+- **Arquivo:** `goals/browse.tsx`
+- **Mudança:** `SectionHeader` + `SelectionAccent`; empty state orienta `/goal <objective>`.
 
-### Épico 3 — `actions.ts` (tabela pura)
+#### Ação 4.3 — tabs e detail
 
-> Entrega: action table testada, com cobertura 100% das 8 combinações `status × op`.
+- **Arquivos:** `goals/tabs.tsx`, `goals/detail.tsx`
+- **Mudança:** §2.7 e §2.8, usando as assinaturas reais do chrome.
 
-#### Ação 3.1 — criar `goals/actions.ts`
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/actions.ts` (novo)
-- **Depois:**
-  ```ts
-  import type { GoalOp, GoalSummary, GoalConfirmationIntent, ActionResult } from "./types"
-
-  export type GoalOp = "pause" | "resume" | "clear"
-  export type { GoalConfirmationIntent, ActionResult }
-
-  export function actionFor(goal: GoalSummary, op: GoalOp): ActionResult {
-    switch (op) {
-      case "pause":
-        return goal.status === "active"
-          ? { kind: "confirm", intent: { kind: "pause", goal } }
-          : { kind: "direct" }
-      case "resume":
-        return goal.status === "paused" || goal.status === "blocked" || goal.status === "budget_limited"
-          ? { kind: "confirm", intent: { kind: "resume", goal } }
-          : { kind: "direct" }
-      case "clear":
-        return { kind: "confirm", intent: { kind: "clear", goal } }
-    }
-  }
-  ```
-  Restringir `GoalOp` ao literal union `pause|resume|clear` para que `complete`/`block` **não compilem**.
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/tui && bun test test/feature-plugins/positronic/goals-actions.test.ts
-  ```
-
-#### Ação 3.2 — tabela de testes obrigatória
-
-- **Arquivo:** `packages/tui/test/feature-plugins/positronic/goals-actions.test.ts` (novo)
-- **Após:** casos:
-  ```
-  status=active × pause      → confirm
-  status=active × resume     → direct
-  status=active × clear      → confirm
-  status=paused × pause      → direct
-  status=paused × resume     → confirm
-  status=paused × clear      → confirm
-  status=blocked × pause     → direct
-  status=blocked × resume    → confirm
-  status=blocked × clear     → confirm
-  status=budget_limited × pause   → direct
-  status=budget_limited × resume  → confirm
-  status=budget_limited × clear   → confirm
-  status=complete × pause    → direct
-  status=complete × resume   → direct
-  status=complete × clear    → confirm (com flag meta "goal already complete" no intent)
-  ```
-- **Critério:** todos os 15 casos verdes; sem `ts-expect-error`; typecheck verde.
-
-#### DoD do Épico 3
-
-```bash
-cd source/opencode/packages/tui && bun test test/feature-plugins/positronic/goals-actions.test.ts
-```
-
-### Épico 4 — Confirmações Pause/Resume/Clear
-
-> Entrega: cada intenção vira um overlay semântico; `clear` com rm-I; cancelamentos nunca fecham a rota.
-
-#### Ação 4.1 — criar `goals/confirm.tsx`
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/confirm.tsx` (novo)
-- **Depois:** três componentes, cada um usando `<Card>` com tom:
-  ```tsx
-  export function ConfirmPause(props: { api; goal; reason; onReasonChange; onConfirm; onCancel }) {
-    return (
-      <Card tone="warn" title={`Pausing ${props.goal.sessionID}`}>
-        <text>Pause will hide the goal from active planning until resumed.</text>
-        <input value={props.reason} onChange={...} placeholder="optional reason" />
-        <KeyChip key="return" label="confirm" /> <KeyChip key="esc" label="cancel" />
-      </Card>
-    )
-  }
-  export function ConfirmResume(props: ...) { /* Card tone=info */ }
-  export function ConfirmClear(props: ...) { /* Card tone=danger, typed-phrase */ }
-  ```
-  `ConfirmClear` renderiza texto `Type exactly: <sessionID>` e exige match case-sensitive no `onConfirm`.
-- **Critério:** typecheck verde; `ConfirmClear` rejeita input com casing diferente.
-
-#### Ação 4.2 — bindings `confirmX/cancelX`
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/bindings.ts` (novo)
-- **Depois:** declarar `GoalBindingActions` com `pause()`, `resume()`, `clear()`, `confirmPause()`, `cancelPause()`, `confirmResume()`, `cancelResume()`, `confirmClear()`, `cancelClear()`. `useGoalBindings` decide o que registrar conforme `mode` (overlay).
-- **Detalhe:** em `mode === "browse"`, registrar `p → pause()`, `r → resume()`, `c → clear()`. Em overlay, registrar `return → confirmX()` e `esc → cancelX()`.
-- **Verificação:** cobertura de keymap no teste abaixo.
-
-#### Ação 4.3 — `confirmations` lifecycle no layout
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/layout.tsx`
-- **Depois:** dispatcher central:
-  ```ts
-  async function runAction(op: GoalOp, goal: GoalSummary, reason?: string) {
-    const result = actionFor(goal, op)
-    if (result.kind === "direct") return
-    setPendingIntent(result.intent)
-    setPendingReason(reason ?? "")
-    setConfirmInput("")
-    setMode(result.intent.kind === "pause" ? "confirm-pause" : result.intent.kind === "resume" ? "confirm-resume" : "confirm-clear")
-  }
-  ```
-  E `commitConfirmed()` que resolve `helper.runGoalCli(action, { session: goal.sessionID, reason })`, atualiza `goals()`, e chama `refresh()`.
-
-#### Ação 4.4 — testes de keymap
-
-- **Arquivo:** `packages/tui/test/feature-plugins/positronic/goals-keymap.test.ts` (novo)
-- **Após:** casos mínimo:
-  - `p` em status=active → mode=confirm-pause
-  - `r` em status=paused → mode=confirm-resume
-  - `r` em status=active → mode permanece browse (actionFor=direct)
-  - `c` em qualquer status → mode=confirm-clear (clear é sempre confirmável)
-  - `return` em confirm-clear com input≠sessionID → mode permanece
-  - `return` em confirm-clear com input=sessionID → helper chamado com argv correto
-  - `esc` em qualquer overlay → mode=browse
-  - `esc` em browse → closeRoute()
-- **Critério:** todos os casos verdes.
-
-#### DoD do Épico 4
-
-```bash
-cd source/opencode/packages/tui && \
-  bun test test/feature-plugins/positronic/goals-keymap.test.ts && \
-  bun test test/feature-plugins/positronic/goals-actions.test.ts
-```
-
-### Épico 5 — `<GoalDetail>` com sub-tabs STATUS/LIFECYCLE/HISTORY/META
-
-> Entrega: detail com 4 sub-tabs; `1`/`2`/`3`/`4` em detail-focus alternam; HISTORY tem placeholder honesto quando a capability não retorna histórico.
-
-#### Ação 5.1 — criar `goals/tabs.tsx`
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/tabs.tsx` (novo)
-- **Depois:** exportar `<GoalDetailTabs api activeTab onSelect />` com 4 tabs:
-  ```tsx
-  <tabs>
-    <SectionHeader>STATUS</SectionHeader>
-    <SectionHeader>LIFECYCLE</SectionHeader>
-    <SectionHeader>HISTORY</SectionHeader>
-    <SectionHeader>META</SectionHeader>
-  </tabs>
-  ```
-  Comportamento visual idêntico ao de `<ProjectDetailTabs>` em [`projects/`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/) (referência).
-- **Critério:** typecheck verde; snapshot.
-
-#### Ação 5.2 — STATUS tab
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/detail.tsx`
-- **Renderização:**
-  ```tsx
-  <Card>
-    <Card.Title>OBJECTIVE</Card.Title>
-    <text>{goal.objective}</text>
-  </Card>
-  <Card>
-    <Card.Title>BUDGET</Card.Title>
-    <text>turns {progress.turns}/{limits.maxTurns}</text>
-    <text>tokens {progress.tokens.toLocaleString()}/{limits.maxTokens.toLocaleString()}</text>
-    <text>no-progress {progress.noProgressTurns}/{limits.maxNoProgressTurns}</text>
-  </Card>
-  {goal.reason && (
-    <Card tone="warn">
-      <Card.Title>REASON</Card.Title>
-      <text>{goal.reason}</text>
-    </Card>
-  )}
-  <Card>
-    <Card.Title>LIFECYCLE</Card.Title>
-    <StatusBadge kind={lifecycleBadgeKind(goal.status)}>{goal.status}</StatusBadge>
-    <text>since {humanTime(goal.updatedAt)}</text>
-  </Card>
-  ```
-- **Critério:** snapshot 100×40 mostra as 4 subzonas com hierarquia clara.
-
-#### Ação 5.3 — LIFECYCLE tab
-
-- **Renderização:**
-  ```tsx
-  <Card>
-    <Card.Title>VALID TRANSITIONS</Card.Title>
-    <text>active  → paused | blocked | budget_limited | complete</text>
-    <text>paused  → active (resume)</text>
-    <text>blocked → active (resume)</text>
-    <text>budget_limited → active (resume)</text>
-    <text>complete → terminal</text>
-  </Card>
-  <Card tone="info" title="pause / resume / clear from this session (this TUI)">
-    <text>p pause · r resume · c clear</text>
-  </Card>
-  ```
-- **Critério:** diagrama legível em 80×24.
-
-#### Ação 5.4 — HISTORY tab (placeholder honesto v1)
-
-- **Renderização:**
-  ```tsx
-  <Card title="HISTORY">
-    <text>Capability `experimental.positronic.goal.read` does not yet return history.</text>
-    <text>Showing only the current state below:</text>
-    <text>  status    {goal.status}</text>
-    <text>  reason    {goal.reason ?? "—"}</text>
-    <text>  updatedAt {new Date(goal.updatedAt).toISOString()}</text>
-    <text textMuted>Rich history will be wired in the v2 ADR alongside HTTP history endpoints.</text>
-  </Card>
-  ```
-- **Critério:** o placeholder **não mente** dizendo "no history" — declara explicitamente a limitação.
-
-#### Ação 5.5 — META tab
-
-- **Renderização:**
-  ```tsx
-  <Card title="IDENTITY">
-    <text>sessionID    {goal.sessionID}</text>
-    <text>project      {goal.displayName} ({goal.projectKey})</text>
-  </Card>
-  <Card title="LOCATION">
-    <text>path         {shardPath(goal.sessionID, home)}</text>
-    <text>projectPath  {goal.projectPath}</text>
-  </Card>
-  <Card title="OBJECTIVE HASH">
-    <text>sha256 {sha256Short(goal.objective)}</text>
-    <text textMuted>Stable identifier for cross-session references.</text>
-  </Card>
-  ```
-- **Helper** `shardPath(sessionID, home)`: retorna `${home}/goals/${sessionID}.json`. `home` é resolvido do env (`process.env.POSITRONIC_HOME ?? "${POSITRONIC_HOME}"`) e injetado via prop para teste.
-
-#### Ação 5.6 — bindings detail-tab
-
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/bindings.ts`
-- **Depois:** registrar `detailStatus()`, `detailLifecycle()`, `detailHistory()`, `detailMeta()` invocados quando `pane === "detail"`.
-- **Verificação:** snapshot + keymap test.
-
-#### DoD do Épico 5
-
-```bash
-cd source/opencode/packages/tui && \
-  bun test test/feature-plugins/positronic/goals-detail.test.tsx && \
-  bun test test/feature-plugins/positronic/goals-wireframes.test.tsx
-```
-
-### Épico 6 — Polimento
-
-> Entrega: empty states, help overlay funcional, refresh, `esc`/`q` corretos, sem trap de modos, footer cabe em 80×24.
-
-#### Ação 6.1 — empty states explícitos
-
-- **Arquivos:** `goals/layout.tsx`, `goals/browse.tsx`
-- **Renderização:**
-  ```
-  ┌──────────────────────────────────────────┐
-  │  ! No goal                              │
-  │    This session has no non-terminal goal.│
-  │    /goal <objective> to set one.         │
-  └──────────────────────────────────────────┘
-  ```
-- **Critério:** empty state aparece quando `goals().length === 0`; clique/enter em `[ set goal ]` é no-op (a UI não cria goal — `/goal` faz isso).
-
-#### Ação 6.2 — help overlay completo
+#### Ação 4.4 — layout e responsividade
 
 - **Arquivo:** `goals/layout.tsx`
-- **Verificação:** snapshot 80×24 mostra modal com 3 grupos (NAVIGATION, ACTIONS, VIEW).
-- **Critério:** `?` abre, `esc`/`?` fecha; modal centralizado em `Math.max(1, floor((width-72)/2))` × `Math.max(1, floor((height-22)/2))`.
+- **Mudança:** resource condicionado à `sessionID`, Frame, split/compact, panes, help e refresh.
+- **Aceitação:** sem `sessionID`, não faz request e mostra `Open from a session context`.
 
-#### Ação 6.3 — refresh contextual
+#### Ação 4.5 — wireframes
 
-- **Arquivo:** `goals/bindings.ts`
-- **Depois:** registrar `refresh()` que chama `refresh()` (refetch do GET). Não dispara enquanto overlay aberto.
+- **Arquivo:** `goals-wireframes.test.tsx`
+- **Casos:** 80×24 e 100×40; missing session; loading; error; zero goal; cada status; quatro tabs; help; compact mode.
 
-#### Ação 6.4 — `esc` e `q` corretos
+### Épico 5 — Confirmações e mutations HTTP
 
-- **Arquivo:** `goals/bindings.ts`
-- **Depois:** registrar `esc` e `q` conforme modo:
-  - `mode === "browse"` → `navigateToReturnRoute(props.api)`
-  - overlay → `cancelX()`
+#### Ação 5.1 — componentes de confirmação
 
-#### Ação 6.5 — verifica 80×24
+- **Arquivo:** `goals/confirm.tsx`
+- **Mudança:** §2.9; inputs com `onInput`; status loading/error visível.
 
-- **Verificação:**
-  ```bash
-  bun test test/feature-plugins/positronic/goals-wireframes.test.tsx -t "80"
-  ```
-- **Critério:** footer cabe sem truncamento destrutivo (sem cortar ação primária).
+#### Ação 5.2 — dispatcher de mutation
 
-#### DoD do Épico 6
+- **Arquivo:** `goals/layout.tsx`
+- **Mudança:** usar `api.request` com os contratos de §2.5; impedir double-submit; refetch após sucesso.
 
-Todos os testes de wireframe + smoke manual (`? help →  esc cancel → q close`).
+#### Ação 5.3 — testes HTTP da TUI
 
-### Épico 7 — CLI `goal edit` + template `/goal` encolhido
+- **Arquivo:** `goals-http.test.tsx`
+- **Casos:** URL/método/body corretos; reason opcional; clear exige typed phrase; 400/404/409/500 permanecem visíveis; retry; sucesso refaz GET.
 
-> Entrega: `opencode goal edit` funciona; `/goal` reescrito; capabilities doc inalterado.
+### Épico 6 — `/goal` e CLI edit
 
-#### Ação 7.1 — `PositronicGoalEditCommand`
+#### Ação 6.1 — reescrever template e description
 
-- **Arquivo:** `packages/opencode/src/cli/cmd/positronic-goal.ts`
-- **Depois:** adicionar o comando descrito em §2.9 e registrá-lo em `PositronicGoalCommand.builder`.
-- **Verificação:**
-  ```bash
-  cd source/opencode/packages/opencode && bun typecheck
-  bun run opencode goal --help
-  ```
-- **Critério:** `goal edit` aparece na lista de sub-comandos; `goal edit <project> --session <id> --objective <text>` chama `Goal.Service.edit` e imprime `formatGoal(goal)`.
+- **Arquivos:** `goal.txt`, `command/index.ts`
+- **Mudança:** §2.10.
+- **Aceitação:** template não interpreta `status`, `pause`, `resume` ou `clear` como subcomandos.
 
-#### Ação 7.2 — reescrever `goal.txt`
+#### Ação 6.2 — adicionar `goal edit`
 
-- **Arquivo:** `packages/opencode/src/command/template/positronic/goal.txt`
-- **Depois:** substituir pelo conteúdo de §2.8.
-- **Verificação:** tipo `grep -F "experimental.positronic.goal.pause" packages/opencode/src/command/template/positronic/goal.txt` deve **retornar vazio** (template não cita mais pause/resume/clear diretamente).
-- **Critério:** template fala apenas de `create`/`edit`; `pause`/`resume`/`clear` apenas como recomendação para `/goal-workshop`.
+- **Arquivo:** `cli/cmd/positronic-goal.ts`
+- **Mudança:** comando sem positional project; registrar no builder.
 
-#### Ação 7.3 — capabilities doc
+#### Ação 6.3 — teste CLI
 
-- **Arquivo:** `positronic/docs/capabilities/goal.md`
-- **Status:** **inalterado**. Capability contract não muda.
-- **Verificação:** `git diff positronic/docs/capabilities/goal.md` retorna vazio.
+- **Arquivo:** `test/cli/positronic-goal.test.ts`
+- **Casos:** help lista `edit`; flags obrigatórias; edição preserva project/lifecycle/limits/progress; goal missing retorna erro legível.
 
-#### DoD do Épico 7
+### Épico 7 — README e regressão
 
-```bash
-cd source/opencode && bun test packages/opencode/src/cli/cmd/positronic-goal.test.ts 2>/dev/null || true
-bun run opencode goal --help | grep -E "edit"
-grep -F "experimental.positronic.goal.pause" packages/opencode/src/command/template/positronic/goal.txt || echo "OK"
+#### Ação 7.1 — README do workshop
+
+- **Arquivo:** `goals/README.md`
+- **Conteúdo:** entry point, keymap, action table, HTTP boundary, tabs, responsividade e limites agent-only.
+
+#### Ação 7.2 — regressões focadas
+
+- executar tests de goals, Projects e Skills;
+- executar suíte integral de `@positronic/goal` sem depender de contagem fixa;
+- executar typechecks por package;
+- executar smoke manual local e, se disponível, attach remoto.
+
+### Épico 8 — fechamento documental
+
+- confirmar que `goal.md` não mudou;
+- atualizar o status deste plano para `concluído`, com SHAs reais no histórico;
+- não declarar smoke ou teste como concluído sem evidência registrada.
+
+---
+
+## §4. Fluxos críticos
+
+### §4.1 `/goal <objective>`
+
+```text
+operator ── /goal Ship the verified release ──► comando conversacional
+                                                   │
+                                                   ├─ resolve session/project
+                                                   ├─ goal.read(sessionID)
+                                                   ├─ non-terminal: goal.edit(...)
+                                                   └─ missing/complete: goal.create(...)
 ```
 
-### Épico 8 — README + Capacidades (docs)
+### §4.2 `/goal` vazio
 
-> Entrega: documentação pública reflete o novo estado.
+Não chama capability e responde com instrução curta para abrir `/goal-workshop`.
 
-#### Ação 8.1 — `goals/README.md`
+### §4.3 pause
 
-- **Arquivo:** `packages/tui/src/feature-plugins/positronic/goals/README.md`
-- **Conteúdo mínimo:**
-  - Entry point (`/goal-workshop`)
-  - Keymap (tabela)
-  - Action table
-  - Limites: edição de objective é via `/goal`; `complete`/`block` são agent-only
-  - Status sub-tabs e responsabilidade de cada uma
-  - Links cruzados para `skill-workshop` (referência visual), ADR 0009 e capability doc
+```text
+p ─► actionFor(active, pause) ─► confirm-pause
+return ─► POST /goal/<session>/pause { reason? }
+       ├─ 2xx: close modal + GET refresh
+       └─ error: keep modal + show message
+```
 
-#### Ação 8.2 — atualizar plano com data de execução
+### §4.4 resume
 
-- **Arquivo:** `positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`
-- **Ação:** quando épicos forem entregues, atualizar §16 Histórico e §0 status (`concluído`).
-- **Critério:** plano permanece fonte canônica de verdade.
+```text
+r ─► actionFor(paused|blocked|budget_limited, resume) ─► confirm-resume
+return ─► POST /goal/<session>/resume ─► refresh
+```
 
-#### DoD do Épico 8
+### §4.5 clear
 
-```bash
-ls packages/tui/src/feature-plugins/positronic/goals/README.md
+```text
+c ─► confirm-clear ─► type exact sessionID
+return ─► DELETE /goal/<session>
+       ├─ { cleared: true }: refresh to empty state
+       └─ mismatch/error: remain in modal
 ```
 
 ---
 
-## §4. Reuso de código
+## §5. Backward compatibility
 
-### §4.1 Reuso `projects/` (sem cópia)
-
-- `Frame` ([`projects/frame.tsx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/frame.tsx)) — importar.
-- `Card`, `StatusBadge`, `KeyChip`, `SectionHeader`, `SelectionAccent` ([`projects/chrome.tsx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx)) — reusar APIs existentes.
-- Padrão `RequestError` ([`projects/layout.tsx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/projects/layout.tsx)) — espelhar a classe local em `goals/layout.tsx`.
-
-### §4.2 Reuso `skills/` (espelho de padrões)
-
-- `HELP_GROUPS` — estrutura de overlay (não o componente) copiada para `goals/layout.tsx`.
-- `async function request()` com `safeBody` — copiar literalmente em `goals/layout.tsx`.
-- Ortogonalidade `Mode × Pane × DetailTab` — espelhar em `goals/types.ts`.
-
-### §4.3 Não reusar
-
-- `<ProjectsBrowse>`, `<SkillBrowse>`, `<SkillTabs>`, `<SkillDetail>` — semântica específica.
-- `actions.ts` de skills (`actionForInstalled`, `confirmationForProposal`, `phraseFor`) — confusão semântica; goals tem action table própria.
-- `EditInstalledSkill`, `<ConflictView>` — irrelevante para goals.
+- O service e o formato do shard não mudam.
+- `experimental.positronic.goal.*` mantém owners e schemas de domínio.
+- `opencode goal create|status|pause|resume|clear` permanece; `edit` é aditivo.
+- A opção de config `positronic_goal` e `Ctrl+Shift+G` permanecem válidos.
+- `/goal` continua, mas deixa de aceitar subcomandos narrativos de lifecycle conforme a emenda da ADR 0009.
+- A rota TUI interna `goal` é removida intencionalmente para eliminar a colisão de slash. Não há alias.
+- `goal.md` não é regenerado porque `Goal.Service` não muda.
 
 ---
 
-## §5. HTTP: zero mudança (v1)
-
-| Capability | Status |
-|---|---|
-| `GET /experimental/positronic/goal/:sessionID` | já existe; TUI consome |
-| `POST /experimental/positronic/goal/:sessionID/pause` (proposta) | **fora do v1**; helper local CLI cobre |
-| `POST /experimental/positronic/goal/:sessionID/resume` (proposta) | **fora do v1**; helper local CLI cobre |
-| `POST /experimental/positronic/goal/:sessionID/clear` (proposta) | **fora do v1**; helper local CLI cobre |
-
-Quando F3.2 introduzir endpoints, a v2 deste plano substitui o helper local por uma camada HTTP fina. **A UI não muda** — apenas o adapter.
-
----
-
-## §6. Fluxos críticos (storyboards ASCII)
-
-### §6.1 `/goal <objective>` cria nova goal
-
-```
-OPERATOR                                  sub-agent (LLM)
-──────────────────────────────────────────────────────────
-<l:build>
-/goal Ship the verified release.
-                                          resolve sessionID  ← context
-                                          resolve project    ← context
-                                          goal = goals.read(sessionID)
-                                          ┌── non-terminal? ──┐
-                                          ▼                    │
-                                          goals.edit           │
-                                          └── else:             ▼
-                                              goals.create({sessionID, projectKeyOrName, objective})
-                                          report to operator
-```
-
-### §6.2 `/goal <objective>` edita goal ativa
-
-Idêntico ao §6.1 — ramo `edit`. Preserva budget/progress/lifecycle.
-
-### §6.3 `/goal <empty>` instrui a abrir TUI
-
-```
-OPERATOR                                  sub-agent
-──────────────────────────────────────────────────────────
-/goal
-                                          "The /goal slash creates or edits
-                                           the session goal. To inspect,
-                                           pause, resume, or clear, open
-                                           /goal-workshop or run
-                                           opencode goal status --session <id>."
-```
-
-### §6.4 `/goal-workshop` (abrir e navegar)
-
-```
-OPERATOR                                          TUI
-───────────────────────────────────────────────────────────
-/goal-workshop   ─────────► GoalWorkshopLayout
-                                onMount → refresh()
-                                  GET /experimental/positronic/goal/<session>
-                                [STATUS  LIFECYCLE  HISTORY  META]
-                                [objective · budget · reason · lifecycle]
-↵ on row selected ─► refresh detail
-p on active         ─► actionFor → confirm-pause (Card warn)
-r on paused         ─► actionFor → confirm-resume (Card info)
-c on any            ─► actionFor → confirm-clear (Card danger)
-1/2/3/4 in detail   ─► switch sub-tab
-?                    ─► help overlay
-⌫                    ─► cancel overlay | close (browse)
-q                    ─► close
-```
-
-### §6.5 `pause` confirmado
-
-```
-selected: ses_abc status=active
-p                  actionFor(goal, "pause") → { kind: "confirm", intent: { kind: "pause", goal } }
-                   [Card tone=warn "Pausing ses_abc"]
-                   [Optional reason input]
-return             helper.runGoalCli("pause", { session: "ses_abc", reason })
-                   → opencode goal pause --session ses_abc --reason "..."
-                   → refresh() list + detail
-                   show "paused ses_abc"
-```
-
-### §6.6 `resume` confirmado
-
-```
-selected: ses_abc status=paused
-r                  actionFor(goal, "resume") → { kind: "confirm", intent: { kind: "resume", goal } }
-                   [Card tone=info "Resuming ses_abc"]
-return             helper.runGoalCli("resume", { session: "ses_abc" })
-                   → opencode goal resume --session ses_abc
-                   → refresh()
-                   show "resumed ses_abc"
-```
-
-### §6.7 `clear` confirmado (rm-I)
-
-```
-selected: ses_abc status=active
-c                  actionFor(goal, "clear") → { kind: "confirm", intent: { kind: "clear", goal } }
-                   [Card tone=danger "Clearing ses_abc"]
-                   Type exactly: ses_abc
-                   [_________________]
-ses_abc + return   helper.runGoalCli("clear", { session: "ses_abc" })
-                   → opencode goal clear --session ses_abc
-                   → remove from list
-                   show "cleared ses_abc"
-ses_ABC + return   reject "must match exactly ses_abc"
-```
-
----
-
-## §7. Backward compatibility
-
-- `/goal` permanece como slash conversacional (criar/editar). Sub-argumentos narrativos `status/pause/resume/clear` foram **removidos** do template.
-- Endpoints HTTP permanecem inalterados.
-- Capability namespace `experimental.positronic.goal.*` inalterado.
-- Pacote `@positronic/goal` inalterado (12 testes verdes, sem mudanças).
-- Slashs `/skill-*` permanecem inalterados.
-- **Quebra intencional:** `<GoalView>` read-only flat é removido. Rota `goal` permanece como alias de `goal-workshop` por enquanto; removida em v2.
-
----
-
-## §8. Risks and mitigations
+## §6. Riscos e mitigação
 
 | # | Risco | Mitigação |
 |---|---|---|
-| R1 | Operador digitar `/goal` esperando TUI e cair em sub-agent de edit | Template do `/goal` instrui explicitamente "vazio → abra `/goal-workshop`"; LLM redireciona. |
-| R2 | `sessionID` ausente na rota TUI | Layout exibe empty state "Open from a session context". |
-| R3 | Reuso de `Frame` introduzir regressão visual em `/projects-navigator` | Mudanças aditivas; rodar `projects-frame.test.tsx` em CI. |
-| R4 | Mutações destrutivas sem typed-phrase | `clear` sempre rm-I; `pause`/`resume` confirmadas por `Card`. |
-| R5 | `complete`/`block` acionados acidentalmente via bindings | A enum `GoalOp` é literal-union `pause\|resume\|clear`; tentar invocar `complete` resulta em erro de tipo e em no-op no runtime (`actionFor` desconhecido nem é exportado). |
-| R6 | `recordUsage` ainda não wired (F1.8) | TUI exibe progresso sem cobrança visual especial. |
-| R7 | Colisão de slash `/goal` vs `/goal-workshop` | `/goal-workshop` é o único TUI handler; `/goal` é o único narrador; coexistem no dispatcher. |
-| R8 | TUI esquece `/goal` se operador esquecer TUI | Keybind `Ctrl+Shift+G` documentado em `routes.tsx` e em help. |
-| R9 | Helper `runGoalCli` falhar silenciosamente | Mostrar erro inline no footer + indicator; `ErrorView` recupera retry. |
-| R10 | Listagem > 1 goal (multi-session) | Empty state cobre 0; v1 não implementa multi-session listing. Filtro trivial vira relevante em v2+. |
+| R1 | `/goal` ser capturado pela rota TUI antiga | remover a rota e testar que a TUI não registra slash `goal` |
+| R2 | mutation atingir o host local em attach remoto | usar exclusivamente `api.request` contra o Instance HTTP API |
+| R3 | transição inválida parecer sucesso | mapear para 409 e manter modal aberto |
+| R4 | clear acidental | typed phrase com `sessionID` exata e Card danger |
+| R5 | double-submit | mutation state `loading` bloqueia novo dispatch |
+| R6 | erro de storage oculto | 500 visível com retry; nenhuma falha silenciosa |
+| R7 | `sessionID` ausente | zero request e empty state específico |
+| R8 | config de keybind quebrada | preservar `positronic_goal`; mudar somente o target no CommandMap |
+| R9 | drift entre HttpApi e clients | executar generator e commitar artefatos |
+| R10 | bypass de evidence | `complete`/`block` ausentes de `GoalOp` e da UI |
+| R11 | regressão visual compartilhada | chrome é somente consumido; rodar snapshots de Projects e Skills |
 
 ---
 
-## §9. Tests
+## §7. Matriz de testes e gates
 
-### §9.1 Wireframes
-
-`bun test test/feature-plugins/positronic/goals-wireframes.test.tsx`. Cobre:
-
-- 80×24: empty/error/loading + confirm-pause/resume/clear + help + status com goal ativa
-- 100×40: HISTORY, META, LIFECYCLE lado a lado
-- 80×24: status truncado e reason multilinha
-
-### §9.2 Action table
-
-`bun test test/feature-plugins/positronic/goals-actions.test.ts`. 15 casos (§Ação 3.2).
-
-### §9.3 Keymap smoke
-
-`bun test test/feature-plugins/positronic/goals-keymap.test.ts`. Casos listados em §Ação 4.4.
-
-### §9.4 HTTP integration
-
-`bun test test/feature-plugins/positronic/goals-http.test.ts`. Mock `api.request`:
-
-- 200 `{ goal: undefined }` → empty state
-- 404 (futuro) → empty state com aviso
-- 500 → `ErrorView` com retry
-
-### §9.5 Regressão
+### §7.1 TUI
 
 ```bash
-bun test test/feature-plugins/positronic/skills-*.test.tsx
-bun test test/feature-plugins/positronic/projects-*.test.tsx
-bun test source/opencode/packages/positronic-goal
+cd source/opencode/packages/tui
+bun typecheck
+bun test test/feature-plugins/positronic/goals-actions.test.ts
+bun test test/feature-plugins/positronic/goals-bindings.test.ts
+bun test test/feature-plugins/positronic/goals-http.test.tsx
+bun test test/feature-plugins/positronic/goals-route.test.ts
+bun test test/feature-plugins/positronic/goals-wireframes.test.tsx
+bun test test/feature-plugins/positronic/skills-wireframes.test.tsx
+bun test test/feature-plugins/positronic/projects-wireframes.test.tsx
 ```
 
----
+### §7.2 Server e CLI
 
-## §10. Definition of done (global)
+```bash
+cd source/opencode/packages/opencode
+bun typecheck
+bun test test/server/httpapi-positronic-goal.test.ts
+bun test test/cli/positronic-goal.test.ts
+```
 
-- [ ] Épicos 1–8 entregues, cada um em commit isolado, todos verdes
-- [ ] `/goal` reescrito (apenas criar/editar; redireciona `/goal-workshop`)
-- [ ] `/goal-workshop` registrado (slash + keybind + palette)
-- [ ] `opencode goal edit` adicionado
-- [ ] `<GoalView>` read-only flat removido; rota `goal` agora é alias de `goal-workshop`
-- [ ] `./positronic/scripts/positronic-typecheck.sh` verde
-- [ ] Testes `goals-*` verdes; `skills-*` e `projects-*` permanecem verdes
-- [ ] `positronic-goal/test/store.test.ts` continua verde (12/12)
-- [ ] `goals/README.md` redigido
-- [ ] Capability `goal.md` inalterado (verificar com `git diff`)
-- [ ] Plano atualizado em §16 com datas de execução
-- [ ] Push submódulo `main:fork-tracking-main`; bump do gitlink; push do superproject
-- [ ] Smoke manual:
-  - `opencode run`, executar `/goal Ship a thing`
-  - executar `/goal-workshop`
-  - navegar nas 4 sub-tabs
-  - fazer `pause → resume → clear`
-  - repetir tudo via CLI `opencode goal …`
+### §7.3 Goal service
 
----
+```bash
+cd source/opencode/packages/positronic-goal
+bun typecheck
+bun test test/store.test.ts
+```
 
-## §11. Out of scope (consciente)
+### §7.4 Client gerado
 
-- Edição do objective via TUI (continua conversacional em `/goal`)
-- Endpoints HTTP de lifecycle (F3.2)
-- `recordUsage` automático (F1.8)
-- Multi-session listing
-- Journal real de goal
-- Drag&drop, fuzzy filter, polling
-- Typed-phrase global para pause/resume
+```bash
+cd source/opencode/packages/client
+bun run generate
+bun typecheck
+git diff --check -- src/generated src/generated-effect
+```
 
----
+### §7.5 Gate agregado
 
-## §12. Decisões diferidas (v2+)
+```bash
+./positronic/scripts/positronic-typecheck.sh
+git diff --check
+```
 
-1. Endpoints HTTP `pause|resume|clear`
-2. Action `{edit,complete,block}` na TUI
-3. Multi-session listing
-4. Journal real de goal
-5. Typed-phrase global para pause/resume
-6. HISTORY rich (diff de objective + transições)
-7. Remoção definitiva da rota `/goal` alias
+Nenhum gate pode terminar em `|| true`, esconder stderr ou depender de arquivo de teste inexistente.
 
----
+### §7.6 Smoke manual
 
-## §13. Política de baseline e regressão
-
-Gate obrigatório:
-
-- Suíte focada `goals-*` + regressão `skills-*` + regressão `projects-*`.
-- `bun test` em `source/opencode/packages/positronic-goal` (12/12).
-
-Falhas pré-existentes em outros workspaces **não** pertencem ao DoD.
+1. abrir uma sessão sem goal e executar `/goal-workshop`;
+2. executar `/goal Ship a thing` e reabrir o workshop;
+3. percorrer as quatro tabs;
+4. pausar com e sem reason;
+5. retomar de `paused`, `blocked` e `budget_limited` usando fixtures/CLI adequadas;
+6. tentar uma transição inválida e confirmar erro visível;
+7. cancelar e confirmar clear, incluindo phrase incorreta;
+8. executar `opencode goal edit --session ... --objective ...` e confirmar preservação de progresso;
+9. repetir o fluxo em attach remoto quando o ambiente estiver disponível.
 
 ---
 
-## §14. Cronograma sugerido (não-estimativa em horas)
+## §8. Definition of done
 
-Sequência de commits, cada commit passa por gate local:
-
-1. **Ação 1.1 + 1.2** — namespace `Positronic.GOAL_WORKSHOP` + comando registrado
-2. **Ação 1.3 + 1.4 + 1.5** — esqueleto `goals/{types,loading,layout}.ts` retornando frame vazio
-3. **Ação 1.6** — rota TUI + keybind
-4. **Ação 1.7** — helper local `runGoalCli`
-5. **ÉPICO 1 gate** — typecheck + smoke
-6. **Épico 2** — chrome reusado + visual
-7. **Épico 3** — `actions.ts` puro + 15 testes
-8. **Épico 4** — confirmações + keymap
-9. **Épico 5** — `<GoalDetail>` com sub-tabs
-10. **Épico 6** — polimento
-11. **Épico 7** — CLI `goal edit` + template `/goal`
-12. **Épico 8** — `goals/README.md`
-13. **Push submódulo** → bump gitlink → push superproject
-
----
-
-## §15. Decisões para aprovação
-
-1. Manter `/goal` como slash conversacional (criar/editar); introduzir `/goal-workshop` como TUI navegável.
-2. Keybind default `Ctrl+Shift+G`, configurável.
-3. v1 sem endpoints HTTP novos; helper local CLI persiste.
-4. Edição de objective **não** entra na TUI.
-5. `complete`/`block` permanecem **agent-only**; TUI não as expõe. Adicionalmente, a `GoalOp` enum é literal-union `pause|resume|clear` para tornar isso **inacessível por tipo**.
-6. Reusar Frame e chrome do Projects; criar `goals/` espelhando `skills/`.
-7. Helper `runGoalCli` em `packages/opencode/src/effect/goal-helper.ts` é o adapter local; v2 substitui por HTTP sem mudança de UI.
-
-Nenhuma nova ADR é necessária: trata-se de clarificação operacional dentro da ADR 0009.
+- [ ] ADR 0009 emendada antes da implementação da nova superfície.
+- [ ] `/goal` cria/edita e vazio orienta `/goal-workshop`.
+- [ ] `/goal-workshop` é o único slash TUI da feature.
+- [ ] A TUI não registra rota/slash `goal`.
+- [ ] `Ctrl+Shift+G` continua configurável por `positronic_goal` e abre o workshop.
+- [ ] `GET`, `POST pause`, `POST resume` e `DELETE clear` possuem schemas, handlers e testes.
+- [ ] TUI usa somente `api.request`; nenhum helper de subprocesso existe.
+- [ ] Action table cobre 15 combinações.
+- [ ] `complete` e `block` não aparecem nas ações de operador.
+- [ ] Confirmations tratam loading, erro, cancelamento e typed phrase.
+- [ ] Layout representa zero ou uma goal e funciona em modo compacto.
+- [ ] `opencode goal edit` não pede project.
+- [ ] Artefatos do client foram regenerados após a mudança de HttpApi.
+- [ ] Tests focados e regressões de Projects/Skills passam.
+- [ ] Suíte integral de `@positronic/goal` passa.
+- [ ] `positronic/docs/capabilities/goal.md` permanece sem diff.
+- [ ] Smoke manual registrado no histórico do plano.
+- [ ] Submódulo publicado em `fork-tracking-main`, gitlink atualizado e superprojeto publicado em `main` somente depois dos gates.
 
 ---
 
-## §16. Histórico
+## §9. Fora do escopo
+
+- edição de objective dentro da TUI;
+- multi-session ou multi-project listing;
+- histórico persistido de transições;
+- mutation `complete` ou `block` pela TUI;
+- wiring automático de `recordUsage`;
+- polling, fuzzy filter, drag-and-drop;
+- mudança do schema do shard;
+- novo sistema de authorization/audit além do boundary HTTP existente.
+
+---
+
+## §10. Sequência de commits sugerida
+
+Cada commit deve passar por seu gate focado; a divisão pode ser ajustada se um commit intermediário não compilar.
+
+1. `docs(goal): amend operator surfaces in ADR 0009`
+2. `feat(opencode): expose goal lifecycle HTTP endpoints`
+3. `feat(tui): register goal workshop route and keybind`
+4. `feat(tui): add goal workshop read-only layout`
+5. `feat(tui): add goal lifecycle confirmations`
+6. `feat(opencode): add goal edit CLI command`
+7. `docs(goal-workshop): document TUI behavior`
+8. `chore(client): regenerate HTTP API clients` (somente se houver diff)
+9. `docs(goal-workshop): record implementation evidence`
+
+Publicação:
+
+1. do cwd `source/opencode`, publicar o commit do submódulo em `main:fork-tracking-main`;
+2. do cwd do superprojeto, atualizar apenas o gitlink e os docs relacionados;
+3. confirmar o SHA remoto de `fork-tracking-main` antes de publicar `main`;
+4. nunca usar force push para este fluxo.
+
+---
+
+## §11. Decisões para aprovação
+
+1. `/goal` permanece conversacional e passa a tratar somente create/edit.
+2. `/goal-workshop` é registrado exclusivamente pela TUI.
+3. A rota TUI `goal` é removida sem alias para eliminar colisão.
+4. Mutações usam Instance HTTP API já no v1; não existe helper CLI local.
+5. O key de configuração `positronic_goal` é preservado com novo target.
+6. O workshop representa apenas a sessão atual; não há filter no v1.
+7. `complete` e `block` permanecem agent-only.
+8. A ADR 0009 é emendada, sem criar nova ADR.
+9. `Goal.Service` e `goal.md` permanecem inalterados.
+
+---
+
+## §12. Histórico
 
 | Data | Estado | Mudança |
 |---|---|---|
-| 2026-09-24 | rascunho v1 | Proposta inicial redigida após revisão da família `/goal`. |
-| 2026-09-24 | rascunho v2 | Detalhamento atômico: 8 épicos em ações numeradas com arquivo exato, snippet antes/depois, comando de verificação e critério de aceitação por ação. |
+| 2026-09-24 | rascunho v1 | Proposta inicial após revisão da família `/goal`. |
+| 2026-09-24 | rascunho v2 | Detalhamento em oito épicos. |
+| 2026-09-24 | rascunho v3 | Auditoria de consistência: remove helper cross-package, adota HTTP para mutations, elimina alias/slash conflitante, corrige keybind, cardinalidade, tipos, APIs visuais, CLI edit, ADR, gates e links portáveis. |
 
 ---
 
-## §17. Referências
+## §13. Referências
 
 - [ADR 0009 — Goals](../decisions/0009-goals.md)
 - [`capabilities/goal.md`](../capabilities/goal.md)
@@ -1247,8 +813,10 @@ Nenhuma nova ADR é necessária: trata-se de clarificação operacional dentro d
 - [`packages/opencode/src/cli/cmd/positronic-goal.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-goal.ts)
 - [`packages/opencode/src/command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts)
 - [`packages/opencode/src/command/template/positronic/goal.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/goal.txt)
+- [`groups/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
+- [`handlers/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+- [`packages/tui/src/config/keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts)
 - [`packages/tui/src/feature-plugins/positronic/routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
 - [`packages/tui/src/feature-plugins/positronic/skills/layout.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/layout.tsx)
-- [`packages/tui/src/feature-plugins/positronic/skills/loading.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/loading.tsx)
 - [`packages/tui/src/feature-plugins/positronic/projects/chrome.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/chrome.tsx)
 - [`packages/tui/src/feature-plugins/positronic/projects/frame.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/frame.tsx)
