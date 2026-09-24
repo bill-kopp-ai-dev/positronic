@@ -1,268 +1,260 @@
-# Skills TUI — layout and wireframes (v2 — Skills Navigator)
+# Skills TUI — layout and wireframes (v3)
 
-The Skills TUI is a three-tab navigator (`staging` / `global` / `local`)
-attached to the existing `/skills-navigator` route (`Ctrl+Shift+K`).
-It mirrors the structure of the Projects Navigator but uses the
-operator-first contract of the skill management capabilities:
+The Skills Navigator is the visual surface opened by `/skill-workshop`.
+It combines the proposal review queue (`staging`) with installed Global
+and Local Skills and deliberately shares its chrome with the Projects
+Navigator.
 
-- **Local** skills can be inspected, edited in place (through
-  `$EDITOR`), and deleted with an `rm -I` style confirmation.
-- **Global** skills require an exact typed phrase before any mutation:
-  - `create global skill <name>`
-  - `update global skill <name>`
-  - `delete global skill <name>`
-- **Staging** shows every proposal still waiting on the operator and
-  groups them by scope (`Global Skill` / `Local Skill`).
+The command remains `/skill-workshop`; “Skills Navigator” is the title of
+the surface. The TUI consumes the existing
+`experimental.positronic.skill.*` and
+`experimental.positronic.skill.workshop.*` capabilities.
+
+## Visual contract
+
+- navigation rail: 42 columns on terminals `>=100`, 34 columns from
+  `80–99`;
+- compact mode below 80 columns: only the focused pane is rendered;
+- one vertical divider, no complete border around the list;
+- `backgroundPanel` for navigation, `backgroundElement` for selection;
+- focus-aware `┃` selection accent;
+- two-line rows: identity first, description/context second;
+- semantic markers: `G`/`L` for scope and `+`/`~`/`−` for operation;
+- paths and file metadata appear only in the detail pane;
+- tabs use a `▸` marker, bold active label and an element background;
+- proposal, confirmation, conflict and metadata surfaces use the same
+  `Card`, `StatusBadge` and `KeyChip` vocabulary as Projects Navigator.
 
 ## State machine
 
 ```text
-                 ┌──────────────┐
-                 │ mode: browse │ ← default after refresh
-                 └──────┬───────┘
-                        │
-        activeTab ─┐    │     ┌── pane (list | detail)
-                   ▼    ▼     ▼
-            staging ────────────────── → confirm-typed-phrase / confirm-reject / edit
-            global  ─────── DetailTab: skill-md | frontmatter | meta
-            local   ───────
+activeTab: staging ───────── global ───────── local
+                │               │               │
+                └───────────────┴───────────────┘
+                                │
+pane:                       list ⇄ detail
+                                │
+detailTab:              skill-md | frontmatter | meta
+
+mode: browse | filter | help | confirm-typed-phrase | confirm-reject | edit
 ```
 
-The two confirm overlays (`confirm-typed-phrase`, `confirm-reject`) and
-the `edit` overlay are modal: the keymap binds only to `return` /
-`escape` (or `y` / `n` after a 409).
+`activeTab`, `pane` and `detailTab` are orthogonal. `mode` is reserved
+for transient flows and never duplicates the active tab or focused pane.
 
-## Wireframes
+## Wide layout
 
-### `browse` + `staging` + proposal selected (list focus)
+### Staging with a Global proposal
 
 ```text
-❮ Skills Navigator › Staging › 3 staged                      [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ] global (5) l.││ update global skill release-notes │
-│ ──── Global Skill ───── 2 ──││ update · staged                    │
-│ ▸ update release-notes  by a.││ by agent-1                         │
-│   delete release-notes  by b.││ Approving a Global proposal       │
-│ ──── Local Skill ────── 1 ──││ requires typing the phrase exactly.│
-│   create project-guide by c. ││                                   │
-│                              ││ ## release-notes                  │
-│                              ││ (proposal body shown below)       │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:list · filter:(empty)   ││ return approve · x reject · esc   │
-└──────────────────────────────┘└───────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│ ❮ Skills Navigator › Staging › release-notes          [? help · esc]    │
+├──────────────────────────────────────────────────────────────────────────┤
+│ ▸ STAGING 3   GLOBAL 5   LOCAL 2 │ ~ release-notes       UPDATE · GLOBAL │
+│───────────────────────────────────│ proposed by agent-1                    │
+│ ▼ GLOBAL SKILL (2)               │───────────────────────────────────────│
+│ ┃ ~ release-notes                │ ┃ REVIEW REQUIRED                     │
+│     update · global · by agent-1 │ ┃ Global approval requires the phrase.│
+│   − old-helper                   │ ┃ phrase: update global skill …       │
+│     delete · global · by cleanup │                                       │
+│                                  │ ┃ PROPOSED CONTENT                    │
+│ ▼ LOCAL SKILL (1)                │ ┃ ---                                 │
+│   + project-guide                │ ┃ name: release-notes                 │
+│     create · local · by bootstrap│ ┃ ---                                 │
+│                                  │ ┃ # Release notes                     │
+│                                  │                                       │
+│                                  │ [a approve] [x reject] [esc back]     │
+├───────────────────────────────────┴───────────────────────────────────────┤
+│ staging · 3 proposals      list focus    ↵ inspect · a approve · x reject│
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-### `browse` + `global` + SKILL.md sub-tab (detail focus)
+Proposal rows do not repeat `staged`; the tab already defines the queue.
+Global and Local groups use `SectionHeader`. Create, update and delete
+remain distinguishable when color is unavailable.
+
+### Installed Global Skill — `SKILL.md`
 
 ```text
-❮ Skills Navigator › Global · release-notes                [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│   staging (3) [ global (5) ] ││ Global Skill · release-notes     │
-│        local (2)             ││ ## release-notes                  │
-├──────────────────────────────┤│ helper for the weekly release... │
-│ ▸ G release-notes            ││ ## Verify                          │
-│   G agent-of-the-week        ││ bun test                           │
-│   G weekly-digest            ││ ## Inputs                          │
-│                              ││ $EDITOR seed is SKILL.md          │
-├──────────────────────────────┤├───────────────────────────────────┤
-│                              ││ ▾ SKILL.md  FRONTMATTER  META     │
-│                              ││ ────────────────────────────────  │
-│                              ││ # body                            │
-│                              ││ (markdown body rendered here)     │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:detail · 1/2/3 sub-tab   ││ 1/2/3 sub-tab · esc close         │
-└──────────────────────────────┘└───────────────────────────────────┘
+┌──────────────────────────────────────────────────────────────────────────┐
+│ ❮ Skills Navigator › Global › project-bootstrap       [? help · esc]    │
+├──────────────────────────────────────────────────────────────────────────┤
+│   STAGING 3  ▸ GLOBAL 5   LOCAL 2 │ G project-bootstrap    GLOBAL SKILL │
+│───────────────────────────────────│ Configure a new Positronic project…  │
+│ ┃ G project-bootstrap            │ modified 2026-09-24                  │
+│     Configure a new project…     │──────────────────────────────────────│
+│   G skill-creator                │ ▸ SKILL.md  FRONTMATTER  META         │
+│     Create or update skills…     │──────────────────────────────────────│
+│                                  │ ┃ CONTENT                             │
+│                                  │ ┃ ---                                 │
+│                                  │ ┃ name: project-bootstrap             │
+│                                  │ ┃ ---                                 │
+│                                  │ ┃ # Project bootstrap                 │
+│                                  │ ┃ …                                   │
+├───────────────────────────────────┴───────────────────────────────────────┤
+│ global · 5 skills          detail focus   tab list · 1/2/3 view · e edit│
+└──────────────────────────────────────────────────────────────────────────┘
 ```
 
-### `browse` + `global` + FRONTMATTER sub-tab
+The description is the secondary line in the list. The absolute path is
+not rendered there.
+
+### Installed Local Skill — `META`
 
 ```text
-❮ Skills Navigator › Global · release-notes                [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ]  global (5)  ││ Global Skill · release-notes     │
-│   local (2)                  ││ (yaml frontmatter)                │
-├──────────────────────────────┤│ ────────────────────────────────  │
-│ ▸ G release-notes            ││ name: release-notes               │
-│   G weekly-digest            ││ description: weekly release notes │
-│                              ││ tags: [weekly, draft]             │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:detail · 1/2/3 sub-tab   ││ 1/2/3 sub-tab · esc close         │
-└──────────────────────────────┘└───────────────────────────────────┘
+L project-guide                                      LOCAL SKILL · 987 B
+Project bootstrap guide.
+modified 2026-09-24
+────────────────────────────────────────────────────────────────────────
+  SKILL.md   FRONTMATTER  ▸ META
+────────────────────────────────────────────────────────────────────────
+┃ IDENTITY
+┃ project-guide
+┃ Local Skill
+┃ Project bootstrap guide.
+
+┃ LOCATION
+┃ /project/.positronic/skills/project-guide/SKILL.md
+
+┃ FILE
+┃ size      987 B
+┃ modified  2026-09-24
+┃ mtime     1790208000000
 ```
 
-### `browse` + `local` + META sub-tab
+`META` uses cards for identity, location and file facts. `SKILL.md` and
+`FRONTMATTER` use a scrollable `ContentPanel` with one semantic left edge.
+
+## Compact layout
+
+At fewer than 80 columns, the split is replaced by one focused pane:
 
 ```text
-❮ Skills Navigator › Local · project-guide                  [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ]  global (5)  ││ Local Skill · project-guide       │
-│ [ local (2) ]                ││ path: /…/skills/project-guide/... │
-├──────────────────────────────┤│ ────────────────────────────────  │
-│ ▸ L project-guide            ││ IDENTITY                          │
-│   L runbook                  ││ Local Skill                       │
-│                              ││ project-guide                     │
-│                              ││ description: project bootstrap …  │
-│                              ││ ────────────────────────────────  │
-│                              ││ META                              │
-│                              ││ path: /…/skills/project-guide/... │
-│                              ││ mtime: 1700000000000              │
-│                              ││ size: 987 B                       │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:detail · 1/2/3 sub-tab   ││ 1/2/3 sub-tab · esc close         │
-└──────────────────────────────┘└───────────────────────────────────┘
+list focus                         detail focus
+┌──────────────────────────────┐   ┌──────────────────────────────┐
+│ ▸ STAGING 3  GLOBAL 5 LOCAL 2│   │ G project-bootstrap          │
+│──────────────────────────────│   │ ▸ SKILL.md FRONTMATTER META  │
+│ ▼ GLOBAL SKILL (2)           │ ⇄ │ ┃ CONTENT                    │
+│ ┃ ~ release-notes            │tab│ ┃ # Project bootstrap        │
+│     update · global · by a.  │   │ ┃ …                          │
+└──────────────────────────────┘   └──────────────────────────────┘
 ```
 
-### `confirm-typed-phrase` overlay (delete a Global Skill)
+Confirmation and edit modes always show the detail pane in compact mode,
+even when the action originated in list focus.
+
+## Empty, loading and error states
+
+Empty states have a title plus one actionable line:
 
 ```text
-❮ Skills Navigator › Global · release-notes · confirm       [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│   staging (3) [ global (5) ]  ││ delete global skill "release-notes│
-│        local (2)             ││ type the phrase to confirm:       │
-├──────────────────────────────┤│ delete global skill release-notes │
-│ ▸ G release-notes            ││ [_________________________________]│
-│                              ││                                   │
-│                              ││ return confirm · esc cancel       │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:list · mode:confirm     ││                                   │
-└──────────────────────────────┘└───────────────────────────────────┘
+No skill selected
+↑/↓ choose · ↵ open details
 ```
 
-### `confirm-typed-phrase` overlay (delete a Local Skill, rm-I)
+- staging: `No staged proposals` / `New proposals from agents appear here.`;
+- global: `No Global Skills installed`;
+- local: `No Local Skills in this project`;
+- filter: `No matches` / `Try a broader name, scope or agent.`.
+
+Loading and error resources remain independent per collection. A failed
+Local request never turns into an empty list and never blocks Global or
+staging.
+
+## Confirmations
+
+Global mutations and Local deletes use a centered, width-limited surface:
 
 ```text
-❮ Skills Navigator › Local · project-guide · confirm        [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ]  global (5)  ││ Delete local skill "project-guide"│
-│ [ local (2) ]                ││ Type the name to confirm:         │
-├──────────────────────────────┤│ [_________________________________]│
-│ ▸ L project-guide            ││                                   │
-│                              ││ return confirm · esc cancel       │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:list · mode:confirm     ││                                   │
-└──────────────────────────────┘└───────────────────────────────────┘
+Confirm destructive action
+
+┃ DANGER
+┃ Delete local skill "project-guide" — type the name to confirm:
+┃ Type exactly: project-guide
+
+[ project-guide____________________________________________ ]
+
+[↵ confirm] [esc cancel]
 ```
 
-### `edit` + local skill + 409 conflict
+- Global mutation: warning card, or danger card for delete;
+- Local delete: danger card;
+- rejection: decision-note card and required reason input;
+- errors use `theme.error`, never a hardcoded color;
+- server-side protection and typed phrases are unchanged.
+
+## Edit and conflict
+
+Edit status uses cards with semantic badges. A successful Global edit
+states that the update proposal is available in `/skill-workshop`.
+
+On HTTP 409, the right pane shows:
 
 ```text
-❮ Skills Navigator › Local · project-guide · edit · conflict[help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ]  global (5)  ││ the skill file changed on disk    │
-│ [ local (2) ]                ││ since you opened it. what would    │
-├──────────────────────────────┤│ you like to do?                   │
-│ ▸ L project-guide            ││                                   │
-│                              ││ current (server @ mtime 1700…):  │
-│                              ││ <server content here>             │
-│                              ││                                   │
-│                              ││ draft (your $EDITOR exit):        │
-│                              ││ <draft content here>              │
-│                              ││                                   │
-│                              ││ y reload · n keep my draft · esc  │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:list · mode:edit        ││                                   │
-└──────────────────────────────┘└───────────────────────────────────┘
+┃ CONFLICT DETECTED
+┃ The skill file changed on disk since you opened it.
+┃ Choose which version should seed the next editor session.
+
+current (server @ mtime …):
+<server content>
+
+draft (your $EDITOR exit):
+<draft content>
+
+[y reload] [n keep draft] [esc cancel]
 ```
 
-### `edit` + global skill + ok (staged update)
+The resolution behavior is unchanged: `y` seeds the latest server
+content, `n` retains the draft with the newest mtime, and `esc` cancels.
+
+## Help overlay
+
+Help is centered and grouped instead of being an unstructured command
+list:
 
 ```text
-❮ Skills Navigator › Global · release-notes · edit         [help]
-┌──────────────────────────────┐┌───────────────────────────────────┐
-│ [ staging (3) ]  global (5)  ││ Global Skill (stage update):      │
-│        local (2)             ││ release-notes                     │
-├──────────────────────────────┤│ update proposal staged. approve in │
-│ ▸ G release-notes            ││ /skills-navigator.                │
-│                              ││                                   │
-│                              ││ esc back                          │
-├──────────────────────────────┤├───────────────────────────────────┤
-│ pane:list · mode:edit        ││                                   │
-└──────────────────────────────┘└───────────────────────────────────┘
-```
+Skills Navigator · Keybindings
 
-### `help` overlay (any pane)
+NAVIGATION
+↑↓ move selection · return open
+1/2/3 tabs or detail views · tab change focus
+/ filter · r refresh
 
-```text
-❮ Skills Navigator · help                                   [help]
-┌───────────────────────────────────────────────────────────┐
-│ Skills Navigator · Keybindings                             │
-│ ↑↓     move selection                                      │
-│ return open / approve                                      │
-│ e      edit skill                                          │
-│ d      delete skill                                         │
-│ x      reject proposal                                      │
-│ 1/2/3   primary tab in list focus · sub-tab in detail focus│
-│ /      filter                                              │
-│ r      refresh                                              │
-│ ?      toggle this help                                      │
-│ tab    focus list <-> detail                                 │
-│ esc    cancel / close                                        │
-│ q      close Skills Navigator                                │
-└───────────────────────────────────────────────────────────┘
+ACTIONS
+a approve · x reject
+e edit · d delete
+
+VIEW
+? toggle help · esc cancel/close · q close
 ```
 
 ## Keymap
 
-The full table lives in
-[`bindings.ts`](../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/bindings.ts).
-Highlights:
-
 | Mode | Pane | Key | Action |
-|------|------|-----|--------|
-| `browse` | `list` | `1` / `2` / `3` | switch staging / global / local |
-| `browse` | `detail` | `1` / `2` / `3` | sub-tab SKILL.md / FRONTMATTER / META |
-| `browse` | `list` | `↑` / `↓` | move selection |
-| `browse` | — | `tab` / `shift+tab` | focus list ↔ detail |
-| `browse` | `list` (`staging`) | `return` / `x` | approve / reject proposal |
-| `browse` | `list` (`global` / `local`) | `return` | open detail |
-| `browse` | `list` (`global` / `local`) | `e` | edit (Local: direct, Global: gate) |
-| `browse` | `list` (`global` / `local`) | `d` | delete (Local: rm-I, Global: gate) |
-| `browse` | — | `/` | enter filter mode |
-| `browse` | — | `r` | refresh |
-| `browse` | — | `?` | toggle help overlay |
-| `browse` | — | `q` / `esc` | close Skills Navigator |
-| `filter` | — | `escape` | exit filter (preserves query) |
-| `filter` | — | `return` | open first filtered match |
-| `help` | — | `escape` / `?` / `q` | close help |
-| `confirm-typed-phrase` | — | `return` | confirm typed phrase |
-| `confirm-typed-phrase` | — | `escape` | cancel |
-| `confirm-reject` | — | `return` | confirm rejection |
-| `confirm-reject` | — | `escape` | cancel rejection |
-| `edit` (post-conflict) | — | `y` / `n` / `escape` | reload / keep-draft / cancel |
+|---|---|---|---|
+| browse | list | `1` / `2` / `3` | switch staging / global / local |
+| browse | detail | `1` / `2` / `3` | switch SKILL.md / FRONTMATTER / META |
+| browse | list | `↑` / `↓` | move selection |
+| browse | — | `tab` / `shift+tab` | focus list ⇄ detail |
+| browse | staging | `return` / `a` / `x` | inspect / approve / reject |
+| browse | global/local | `return` | load detail |
+| browse | global/local | `e` / `d` | edit / delete with scope gate |
+| browse | — | `/` / `r` / `?` | filter / refresh / help |
+| browse | — | `q` / `esc` | close Skills Navigator |
+| filter | — | `return` / `escape` | open match / clear filter |
+| confirm-* | — | `return` / `escape` | commit / cancel |
+| edit conflict | — | `y` / `n` / `escape` | reload / keep draft / cancel |
 
-## Asymmetric protection
+## Test matrix
 
-Every Global mutation routes through the service-layer guard in
-[`protect.ts`](../../source/opencode/packages/positronic-skill-workshop/src/protect.ts):
-
-- HTTP handler forwards `acknowledgeGlobal: true`.
-- CLI forwards `--i-understand-this-is-global`.
-- TUI requires the operator to type `<op> global skill <name>`
-  exactly.
-
-Any bypass returns `WorkshopError({ reason: "forbidden-global-action" })`
-mapped to HTTP 403, CLI exit 4, and a red banner in the TUI.
-
-## Conflict flow (Local edit)
-
-A 409 from `POST /experimental/positronic/skill/edit` triggers:
-
-1. **Refetch** the latest SKILL.md (`GET skill/show`) before rendering
-   so the operator sees the actual current content.
-2. The right pane shows the refreshed server content alongside the
-   `$EDITOR` exit draft with three hints:
-   - `y` reload — reopen `$EDITOR` seeded with the freshly refetched
-     content.
-   - `n` keep-draft — reopen `$EDITOR` seeded with the draft and use
-     the refetched mtime for the next `expectedMtime`.
-   - `esc` cancel the whole edit.
-3. On `y` / `n` the dispatcher opens `$EDITOR` again with the chosen
-   seed and `POST`s a fresh edit. On a new 409 the same view appears
-   with the strategy switched.
+The component snapshots cover 80×24 and a composed 120×36 staging
+screen. Pure tests pin responsive boundaries at 79, 80, 99 and 100
+columns. Regression tests for the shared Projects `Frame` and wireframes
+must be run whenever shared chrome changes.
 
 ## Related documents
 
-- [Skills Navigator TUI README](../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/README.md)
-- [Skills Navigator refactor plan](../plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
-- [Capability skills](../capabilities/skills.md)
+- [Visual refactor plan](../plans/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md)
+- [Functional refactor plan](../plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
+- [Skills capability](../capabilities/skills.md)
 - [ADR 0018 — Skills management](../decisions/0018-skill-management.md)
