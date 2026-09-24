@@ -435,13 +435,12 @@ Listadas apenas para documentar que foram consideradas:
   painel direito carrega o resto sob demanda via `info`.
 - **Conflito de keybinds**: a keymap `positronic.routes` já tem
   bindings para `positronic.projects-navigator.open` (decisão
-  2026-09-21; era `positronic.projects.open`). Em 2026-09-23 o
-  slash `/projects-navigator` foi removido do command index e o
-  `slashName: "projects-navigator"` foi removido do TUI plugin,
-  eliminando a segunda entrada `/projects-navigator` do
-  autocomplete. A TUI continua acessível exclusivamente via esse
-  keybind (`Ctrl+Shift+P`) e pelo palette command "Open Projects
-  Navigator". Não devemos colidir com o keybind.
+  2026-09-21; era `positronic.projects.open`). O slash
+  `/projects-navigator` canônico da TUI (registrado via
+  `slashName: "projects-navigator"` no TUI plugin) convive com o
+  keybind/palette; o único `/projects-navigator` que morreu foi o
+  alias obsoleto de `/projects-list` no `command/index.ts`. Não
+  devemos colidir com o keybind.
   **Mitigação:** o plugin da TUI estende o `useBindings` da rota
   adicionando bindings específicos do view (`o`, `c`, `n`, `/`, `?`),
   todos no namespace `positronic.projects.view`.
@@ -532,17 +531,18 @@ uso em cada modo estão documentados em
   Respeita gitignore no servidor; anota `(sense)` server-side via
   `policy.sensitivePaths`. Detalhes em §1B do arquivo de layout.
 - **Entry point da TUI (decisão 2026-09-21, atualizada 2026-09-23)**:
-  keybind `positronic.projects-navigator.open` (+ palette command
-  "Open Projects Navigator", sem `slashName`).
-  O slash `/projects-navigator` foi **removido** em 2026-09-23
-  porque era um alias confuso de `/projects-list`; em 2026-09-23 o
-  `slashName` no registration do TUI plugin também foi removido
-  para eliminar uma segunda entrada `/projects-navigator` que ficou
-  sobrando no autocomplete. A TUI agora abre exclusivamente via
-  keybind (`Ctrl+Shift+P` / `positronic_projects`) ou pelo palette
-  command "Open Projects Navigator" — nunca via slash. A
-  nomenclatura interna `positronic.projects-navigator.open` foi
-  preservada porque /projects <name> já existia como alias deprecated de
+  slash `/projects-navigator` (canônico) → TUI; keybind
+  `positronic.projects-navigator.open` (ctrl+shift+p); palette
+  command "Open Projects Navigator".
+  Em 2026-09-23 o alias obsoleto `/projects-navigator` ("list
+  projects (alias for /projects-list)") registrado no
+  `command/index.ts` foi removido por ser uma duplicata confusa.
+  Houve confusão transitória quando o `slashName: "projects-navigator"`
+  no TUI plugin também foi removido equivocadamente — ele foi
+  restaurado imediatamente, pois essa entrada é a forma canônica
+  de abrir a TUI via slash. Mantida a nomenclatura interna
+  `positronic.projects-navigator.open` porque `/projects <name>`
+  já existia como alias deprecated de
   `/project-open <name>`. Ver Story 1.5 do plano formal.
 - **Help**: **footer contextual**, sem modal. Rodapé mostra os
   atalhos disponíveis no contexto atual (modo `browse` vs modo

@@ -11,11 +11,11 @@
 ## 1. Contexto e motivação
 
 Hoje o operador consegue **listar**, **abrir** e **fechar** projetos via
-a rota TUI `projects` (aberta pelo keybind `positronic.projects-navigator.open`
-ou pelo palette command "Open Projects Navigator"; o slash
-`/projects-navigator` foi removido em 2026-09-23) e os equivalentes
-CLI / slash command. Fechar (`c`) apenas remove o projeto do
-*active set* — os arquivos e o diretório continuam intactos. Isso é correto para o
+a rota TUI `projects` (aberta pelo slash `/projects-navigator` /
+keybind `positronic.projects-navigator.open` / palette command "Open
+Projects Navigator") e os equivalentes CLI / slash command. Fechar
+(`c`) apenas remove o projeto do *active set* — os arquivos e o
+diretório continuam intactos. Isso é correto para o
 caso de uso atual de "trocar de projeto sem perder dados", mas deixa
 um **buraco operacional**: não há como descartar um projeto que se
 tornou obsoleto (clone errado, experimento abandonado, lixo de

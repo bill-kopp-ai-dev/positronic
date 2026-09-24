@@ -4,15 +4,14 @@
 - **Date:** 2026-09-21
 - **Owner:** `@positronic/projects` + `@opencode-ai/tui`
 - **Stack:** `@opentui/solid` (mesma do opencode)
-- **Entry point:** keybind `positronic.projects-navigator.open` /
-  palette "Open Projects Navigator" (decisão 2026-09-21; era
-  `/projects`). Em 2026-09-23 o slash `/projects-navigator` foi
-  removido do command index por ser um alias confuso de
-  `/projects-list` **e** o `slashName: "projects-navigator"` foi
-  removido do TUI plugin no mesmo dia, eliminando a segunda
-  entrada `/projects-navigator` que ficou sobrando no autocomplete
-  do prompt. A TUI agora abre exclusivamente via keybind
-  (`Ctrl+Shift+P`) ou palette command — nunca via slash.
+- **Entry point:** slash `/projects-navigator` (canônico, da TUI) /
+  keybind `positronic.projects-navigator.open` / palette "Open
+  Projects Navigator" (decisão 2026-09-21; era `/projects`). Em
+  2026-09-23 o alias obsoleto `/projects-navigator` ("list projects
+  (alias for /projects-list)") do `command/index.ts` foi
+  removido por ser uma duplicata confusa; o `slashName:
+  "projects-navigator"` no TUI plugin **continua** expondo a
+  entrada canônica da TUI.
 - **Referências primárias:** [LazyVim](https://github.com/LazyVim/LazyVim)
   (sidebar + tabline + statusline + lazy-loading) e
   [lazygit](https://github.com/jesseduffield/lazygit) (modo por linha
