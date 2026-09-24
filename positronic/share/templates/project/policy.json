@@ -2,11 +2,5 @@
   "schemaVersion": 1,
   "trust": "full",
   "default": "allow",
-  "rules": [],
-  "sensitivePaths": [
-    "AGENTS.md",
-    "agents.md",
-    "**/AGENTS.md",
-    "**/agents.md"
-  ]
+  "rules": []
 }

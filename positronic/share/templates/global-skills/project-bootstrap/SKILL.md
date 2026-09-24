@@ -73,9 +73,16 @@ When the analysis reports `hasAgents: true`, read the file indicated by
 `agentsFilename` (`AGENTS.md` for the canonical name, `agents.md` for the
 upstream lowercase variant). Use it as the project-scoped instruction set
 the operator or maintainer has already authored; surface gaps as suggestions
-rather than re-asking covered questions. When `hasAgents: false`, the
-registry already seeded `<projectRoot>/AGENTS.md` with a minimum template
-during the clone; extend each section as the operator confirms facts.
+rather than re-asking covered questions. When `hasAgents: false` after a
+`/project-clone` flow, the registry already seeded
+`<projectRoot>/AGENTS.md` with a minimum template; extend each section as
+the operator confirms facts. When `hasAgents: false` after a `/project-create`
+flow, the file is genuinely absent — create the canonical `AGENTS.md` with
+the same minimum template the registry would have seeded (Working
+conventions, Verification, Open questions placeholders) before extending.
+When `hasAgents: false` and the registry's seeding failed silently
+(reported via a stderr warning), treat the situation the same as a
+`/project-create` flow and write the canonical `AGENTS.md` yourself.
 
 ### When the capsule came from a clone
 
@@ -104,8 +111,8 @@ with:
   surface these to keep the conversation about substance, not bookkeeping.
   `agentsFilename` is the canonical `AGENTS.md` when the registry seeded it
   during the clone, the upstream lowercase `agents.md` when the maintainer
-  shipped that variant, or `null` when neither was present (the registry
-  will seed `AGENTS.md` on the next clone).
+  shipped that variant, or `null` when neither was present (in which case
+  the project-bootstrap skill creates the canonical `AGENTS.md` itself).
 
 Treat the analysis as suggestions, not facts. Confirm with the operator
 before persisting. Suggested pre-fill:
