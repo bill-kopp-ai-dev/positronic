@@ -228,7 +228,7 @@ export const Definitions = {
 
   positronic_projects: keybind("ctrl+shift+p", "Open Positronic projects"),
   positronic_journal: keybind("ctrl+shift+j", "Open Positronic journal"),
-  positronic_goal: keybind("ctrl+shift+g", "Open Positronic goal"),
+  positronic_goal: keybind("ctrl+shift+g", "Open Positronic Goal Workshop"),
   positronic_schedule: keybind("ctrl+shift+s", "Open Positronic schedule"),
   positronic_mcp: keybind("ctrl+shift+m", "Open Positronic MCP Docker"),
   positronic_workshop: keybind("ctrl+shift+k", "Open Positronic skill workshop"),
@@ -417,7 +417,7 @@ export const CommandMap = {
   plugin_install: "plugins.install",
   positronic_projects: "positronic.projects-navigator.open",
   positronic_journal: "positronic.journal.open",
-  positronic_goal: "positronic.goal.open",
+  positronic_goal: "positronic.goal-workshop.open",
   positronic_schedule: "positronic.schedule.open",
   positronic_mcp: "positronic.mcp.open",
   positronic_workshop: "positronic.skill-workshop.open",

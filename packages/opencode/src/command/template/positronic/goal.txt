@@ -1,26 +1,16 @@
 /goal $ARGUMENTS
 
-The operator invoked `/goal`. Goals are durable, focused objectives scoped to
-the current session. The active goal is injected into the system context.
+The operator invoked `/goal`, the conversational entry point for creating
+or editing the durable goal of the active session.
 
-Interpret the argument as follows:
-1. `status`: read the active session goal through
-   `experimental.positronic.goal.read` and report its objective, lifecycle
-   state, consumed budget, and reason if present.
-2. `pause`: call `experimental.positronic.goal.pause` for the active session.
-3. `resume`: call `experimental.positronic.goal.resume` for the active
-   session. A Plan-mode goal must remain paused until the operator explicitly
-   resumes it in a Build session.
-4. `clear`: call `experimental.positronic.goal.clear` for the active session.
-5. Any other non-empty text is the next objective for the active session. If
-   the session already has a non-terminal goal, treat this as a goal edit and
-   call `experimental.positronic.goal.edit` so the budget and progress are
-   preserved. If the session has no non-terminal goal, create one through
-   `experimental.positronic.goal.create`, resolving the active project first.
+Interpret `$ARGUMENTS`:
 
-Creation, editing, pause, resume, and clear are operator-directed actions.
-Only agent lifecycle actions may complete or block a goal. Never claim a goal
-complete in prose: call `experimental.positronic.goal.complete` with
-`[goal:evidence]` containing a non-empty summary, criterion evidence, checks,
-and changed files. If external work prevents progress, use
-`experimental.positronic.goal.block` with a concrete blocker.
+- Empty or whitespace only: do not mutate goal state. Tell the operator to
+  open `/goal-workshop` to inspect, pause, resume, or clear the current goal.
+- Non-empty: resolve the active sessionID and project, then read the current
+  goal. If a non-terminal goal exists, call
+  `experimental.positronic.goal.edit` so lifecycle, limits, and progress are
+  preserved. Otherwise call `experimental.positronic.goal.create`.
+
+Do not claim a lifecycle transition in prose. Agent-only completion and
+blocking still require their respective capabilities and validation.

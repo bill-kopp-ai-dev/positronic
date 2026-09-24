@@ -6,15 +6,8 @@ import type { BuiltinTuiPlugin } from "../builtins"
 import { Frame, useCloseRoute } from "./projects/frame"
 import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
+import { GoalWorkshopLayout } from "./goals/layout"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
-type GoalResponse = {
-  goal?: {
-    objective: string
-    status: string
-    progress: { turns: number; tokens: number; noProgressTurns: number }
-    reason?: string
-  }
-}
 type ScheduleResponse = {
   schedules: {
     schedule: { name: string; enabled: boolean; kind: string; trigger: string; prompt: string }
@@ -30,7 +23,7 @@ type AgentResponse = {
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
 }
 
-const ROUTES = ["projects", "journal", "goal", "schedule", "mcp", "skill-workshop", "agent"] as const
+const ROUTES = ["projects", "journal", "goal-workshop", "schedule", "mcp", "skill-workshop", "agent"] as const
 
 function titleCase(name: string): string {
   return name
@@ -86,46 +79,6 @@ function JournalView(props: { api: TuiPluginApi }) {
               </text>
             )}
           </For>
-        </Show>
-      </Show>
-    </Frame>
-  )
-}
-
-function GoalView(props: { api: TuiPluginApi }) {
-  useCloseRoute(props.api)
-  const id = sessionID(props.api)
-  const [data] = createResource(() =>
-    id ? request<GoalResponse>(props.api, `/experimental/positronic/goal/${encodeURIComponent(id)}`) : undefined,
-  )
-  return (
-    <Frame api={props.api} title="Goal">
-      <Show
-        when={id}
-        fallback={
-          <text fg={props.api.theme.current.textMuted}>Open this route from a session to inspect its goal.</text>
-        }
-      >
-        <Show when={data()} fallback={<Loading error={data.error} />}>
-          <Show
-            when={data()!.goal}
-            fallback={<text fg={props.api.theme.current.textMuted}>No goal for this session.</text>}
-          >
-            {(goal) => (
-              <>
-                <text>
-                  {goal().status}: {goal().objective}
-                </text>
-                <text>
-                  Turns {goal().progress.turns} | Tokens {goal().progress.tokens} | No progress{" "}
-                  {goal().progress.noProgressTurns}
-                </text>
-                <Show when={goal().reason}>
-                  <text>{goal().reason}</text>
-                </Show>
-              </>
-            )}
-          </Show>
         </Show>
       </Show>
     </Frame>
@@ -217,8 +170,8 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       <Match when={props.route === "journal"}>
         <JournalView api={props.api} />
       </Match>
-      <Match when={props.route === "goal"}>
-        <GoalView api={props.api} />
+      <Match when={props.route === "goal-workshop"}>
+        <GoalWorkshopLayout api={props.api} />
       </Match>
       <Match when={props.route === "schedule"}>
         <ScheduleView api={props.api} />
@@ -267,7 +220,7 @@ const tui: TuiPlugin = async (api) => {
     bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
       "positronic.projects-navigator.open",
       "positronic.journal.open",
-      "positronic.goal.open",
+      "positronic.goal-workshop.open",
       "positronic.schedule.open",
       "positronic.mcp.open",
       "positronic.skill-workshop.open",

@@ -269,7 +269,7 @@ const layer = Layer.effect(
       }
       commands[Positronic.GOAL] = {
         name: Positronic.GOAL,
-        description: "create or manage the active session goal",
+        description: "create or edit the active session goal",
         source: "command",
         template: PROMPT_POSITRONIC_GOAL,
         hints: hints(PROMPT_POSITRONIC_GOAL),

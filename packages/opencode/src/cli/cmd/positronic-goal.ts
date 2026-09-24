@@ -11,6 +11,7 @@ export const PositronicGoalCommand = cmd({
   builder: (yargs: Argv) =>
     yargs
       .command(PositronicGoalCreateCommand)
+      .command(PositronicGoalEditCommand)
       .command(PositronicGoalStatusCommand)
       .command(PositronicGoalPauseCommand)
       .command(PositronicGoalResumeCommand)
@@ -65,6 +66,26 @@ export const PositronicGoalCreateCommand = effectCmd({
       }),
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created active goal for ${goal.sessionID}` + UI.Style.TEXT_NORMAL)
+    console.log(formatGoal(goal))
+  }),
+})
+
+export const PositronicGoalEditCommand = effectCmd({
+  command: "edit",
+  describe: "replace the objective of a non-terminal session goal",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
+      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "new goal objective" }),
+  handler: Effect.fn("Cli.positronic.goal.edit")(function* (args) {
+    const goal = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.edit(args.session as string, args.objective as string)
+      }),
+    )
+    UI.println(`edited goal for ${goal.sessionID}`)
     console.log(formatGoal(goal))
   }),
 })
