@@ -42,6 +42,7 @@ export function ConfirmTypedPhrase(props: ConfirmTypedPhraseProps) {
         value={props.input}
         onInput={(value) => props.onInputChange(value)}
         placeholder={props.phrase}
+        focused
         focusedBackgroundColor={props.api.theme.current.backgroundElement}
         cursorColor={props.api.theme.current.primary}
       />
@@ -76,6 +77,7 @@ export function ConfirmReject(props: ConfirmRejectProps) {
         value={props.reason}
         onInput={(value) => props.onReasonChange(value)}
         placeholder="reason (required)"
+        focused
         focusedBackgroundColor={props.api.theme.current.backgroundElement}
         cursorColor={props.api.theme.current.primary}
       />
