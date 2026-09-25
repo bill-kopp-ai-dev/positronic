@@ -118,7 +118,7 @@ alternative-positronic/
 |---|---|---|
 | `POSITRONIC_HOME` | `$HOME/.positronic` | raiz do estado global |
 | `POSITRONIC_PROJECTS` | `$HOME` | pai do registry; resultado `$HOME/Projects/<name>` em dev e prod |
-| `POSITRONIC_OPENCODE_PORT` | `0` (tenta `4096`, depois uma porta livre) | porta padrão do `opencode serve`; `--port` e `server.port` explícitos têm precedência |
+| `POSITRONIC_OPENCODE_PORT` | sem efeito nesta build | variável histórica ainda sem leitor; `opencode serve` usa `--port`, `server.port` ou porta aleatória (`0`) |
 | `GRAPHIFY_MAX_CONTEXTS` | `16` | contextos simultâneos no Graphify |
 | `GRAPHIFY_ENDPOINT` | `http://localhost:8742` | endpoint do Graphify |
 | `OPENCODE_PROJECT` | n/a | projeto ativo na sessão |

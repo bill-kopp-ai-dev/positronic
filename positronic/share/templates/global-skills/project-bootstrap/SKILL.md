@@ -9,15 +9,15 @@ Turn a new project capsule into a useful, durable R&D brief. The operator
 should finish with a project that is understandable, actionable, and safe to
 continue—not with a long generic questionnaire.
 
-Use this skill after `/project-create`, `/project-clone`, or an explicit
+Use this skill after `/project-create`, `/projects-clone`, or an explicit
 request to configure a new Positronic project. Do not use it for a small edit
 to an established project or as a substitute for planning the project's first
 goal.
 
 ## How to invoke the capabilities
 
-Use the local CLI adapters by default. They call the same domain services,
-schema validation, and atomic writers as the HTTP routes but work inside a TUI
+Use the local CLI adapters by default. They call project domain services and
+atomic writers without an HTTP listener, so they work inside a TUI
 or single-shot agent without a parallel `serve` process. Resolve the executable
 in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 `PATH`, then `opencode` from `PATH`. Do not rely on a shell alias.
@@ -26,7 +26,7 @@ in this order: the absolute path in `$POSITRONIC_CLI`, then `positronic` from
 | --- | --- | --- |
 | `experimental.positronic.project.info` | `projects info <keyOrName> --format json` | Resolve `<projectRoot>` and current summary. |
 | `experimental.positronic.project.create` | `projects create <name> ... --format json` | Create a fresh project capsule. |
-| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/project-clone`). |
+| `experimental.positronic.project.clone.analyze` | `projects clone-analyze <keyOrName> --format json` | Read-only introspection of a freshly cloned tree (used only on `/projects-clone`). |
 | `experimental.positronic.project.instructions.update` | `projects update-instructions <keyOrName> --file <path>` | Rewrite `PROJECT.md` atomically. |
 | `experimental.positronic.project.policy.update` | `projects update-policy <keyOrName> --file <path>` | Validate and rewrite `policy.json`. |
 | `experimental.positronic.project.git.init` | `projects git-init <keyOrName> ...` | Idempotent `.git/` initialization. |
@@ -36,16 +36,23 @@ For multiline instructions, policy JSON, `.gitignore`, or `SKILL.md`, create a
 mode-0600 input file in a temporary directory, pass it with `--file` (or
 `--gitignore-file`), and remove the temporary directory after the command.
 Never interpolate operator content into shell syntax. These input files are
-not project state; only the adapter may write `<projectRoot>/.positronic/*`.
+not project state; use adapters for the capsule files except the narrow
+`project.json` metadata exception below.
 
-A remote-only agent with no local executable may use the equivalent HTTP
-routes under `/experimental/positronic/...`. Prefer `$POSITRONIC_URL`; when it
-is unset, read `$POSITRONIC_HOME/runtime/opencode.port` and use
-`http://127.0.0.1:<port>`. Never create or edit the discovery file. Reuse the
-authorization used for `GET /api/health`, send JSON bodies, and surface any 4xx
-error verbatim. If neither a local executable nor a reachable HTTP runtime is
-available, stop and explain how to expose one; do not write capsule files
-directly.
+A remote-only agent may bootstrap an existing capsule through the HTTP
+project info and file routes under `/experimental/positronic/...`. Creation,
+clone, clone analysis, Git init, and Local Skill proposal require a CLI on the
+project host in this build; explain the limitation if it is unavailable.
+Prefer `$POSITRONIC_URL`; otherwise use
+an explicitly configured server URL. Reuse the authorization used for
+`GET /api/health`, send JSON bodies, and surface any 4xx error verbatim.
+The current HTTP surface writes `PROJECT.md` and `policy.json` through
+`POST /experimental/positronic/projects/:keyOrName/file`. First read each
+file with `GET` on the same route and `?path=<encoded-relative-path>`, then
+send `{path, content, expectedMtime: <read-response.mtime>}` in the POST body.
+A 409 conflict means the file changed; read it again and merge the confirmed
+edits before retrying. If neither a local executable nor a reachable HTTP
+runtime is available, stop and explain how to expose one.
 
 The shorthand `<keyOrName>` accepts the project's `name`, `projectKey`, or
 absolute `<projectRoot>` path; pick whichever is in scope.
@@ -74,7 +81,7 @@ When the analysis reports `hasAgents: true`, read the file indicated by
 upstream lowercase variant). Use it as the project-scoped instruction set
 the operator or maintainer has already authored; surface gaps as suggestions
 rather than re-asking covered questions. When `hasAgents: false` after a
-`/project-clone` flow, the registry already seeded
+`/projects-clone` flow, the registry already seeded
 `<projectRoot>/AGENTS.md` with a minimum template; extend each section as
 the operator confirms facts. When `hasAgents: false` after a `/project-create`
 flow, the file is genuinely absent — create the canonical `AGENTS.md` with
@@ -86,7 +93,7 @@ When `hasAgents: false` and the registry's seeding failed silently
 
 ### When the capsule came from a clone
 
-If the slash command was `/project-clone <url>` (or `projects clone <url>` on
+If the slash command was `/projects-clone <url>` (or `projects clone <url>` on
 the CLI) rather than `/project-create <name>`, the capsule already has a tree
 and a `.git/`. Use the dedicated capability to pre-fill the answer before
 asking the operator:
@@ -137,7 +144,7 @@ before persisting. Suggested pre-fill:
   without committing. Mention uncommitted `.positronic/` only if the
   operator asks; it is not a project fact worth surfacing as a question.
 
-This branch is a `if the slash was /project-clone` — never invoke the
+Only invoke the analyzer after `/projects-clone`; never invoke the
 analyzer on a `/project-create` flow, and never depend on it (analysis is a
 hint, not a contract; if it returns empty or fails, fall back to asking the
 operator the same questions you would in a non-cloned bootstrap).
@@ -276,22 +283,20 @@ and unresolved, decision-relevant items under `Open questions`.
 
 Persistence mapping:
 
-- **Display name:** limit it to 256 characters. The display name is part of
-  the project capsule's metadata (`project.json`); the new
-  `experimental.positronic.project.info` summary already returns the live
-  value. The leading `PROJECT.md` heading must match exactly — write both
-  in the same `instructions.update` call to avoid drift.
-- **Description:** mirror it in the brief's `## Purpose and intended outcome`
-  section. There is no separate description endpoint yet; updating
-  `instructions.update` is the supported way to keep project listings and
-  the brief aligned.
+- **Display name:** limit it to 256 characters. Update
+  `project.json.displayName` and the leading `PROJECT.md` heading to the
+  same confirmed value. The instructions adapter only changes `PROJECT.md`.
+- **Description:** update `project.json.description` and mirror it in
+  `## Purpose and intended outcome`. There is no metadata adapter yet. For
+  these two confirmed metadata fields only, read and rewrite `project.json`
+  as valid JSON while preserving every other key.
 - **Trust:** call `experimental.positronic.project.policy.update` with the
   confirmed policy (`{ trust, default?, rules?, sensitivePaths? }`). The
-  endpoint re-validates `sensitivePaths` patterns and rejects traversal
+  adapter re-validates `sensitivePaths` patterns and rejects traversal
   sequences before any write to disk.
 - **Project brief and working practices:** merge through
   `experimental.positronic.project.instructions.update`; never replace
-  unrelated operator content. Empty content is rejected (`400 Bad Request`).
+  unrelated operator content. Empty content is rejected.
 
 ## Optional technical setup
 
@@ -308,12 +313,10 @@ Do not ask these by default when they do not help the project:
 - If a repeatable project-specific procedure would benefit from a Local Skill,
   offer it only after the core setup. Submit confirmed drafts through
   `experimental.positronic.skill.workshop.propose` with `scope: "project"`
-  and `projectPath: <projectRoot>`; approval remains with the operator. The
-  endpoint requires `acknowledgeGlobal: true` only when `scope: "global"`
-  (HTTP 403 otherwise).
+  and `projectPath: <projectRoot>`; approval remains with the operator.
 - If `experimental.positronic.project.info` reports `git: false`, explain
   that initialization was skipped or failed and offer to call
-  `experimental.positronic.project.git.init`. The endpoint is idempotent:
+  `experimental.positronic.project.git.init`. The adapter is idempotent:
   a second call on a project that already has `.git/` returns
   `{ initialized: true, committed: false, reason: "already-initialized" }`.
   Use the packaged baseline `.gitignore` only with confirmation. Never
@@ -324,7 +327,8 @@ Do not ask these by default when they do not help the project:
 ## Boundaries
 
 - **Never** write directly to `<projectRoot>/.positronic/*` with a generic
-  write tool. Use
+  write tool except for the two confirmed `project.json` metadata fields above.
+  Use
   `experimental.positronic.project.instructions.update`,
   `experimental.positronic.project.policy.update`, and
   `experimental.positronic.skill.workshop.propose` to preserve validation

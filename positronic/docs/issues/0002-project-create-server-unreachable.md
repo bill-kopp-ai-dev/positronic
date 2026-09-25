@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Resolvido** (2026-09-23; reabertura saneada com adapters CLI locais para as Fases A e B) |
+| Status | **Resolvido** (2026-09-25, pela implementação da Issue 0005; a resolução documentada em 2026-09-23 não estava no código) |
 | Severidade | Alta (bloqueava projeto novo em TUI/dev e CLI single-shot sem `serve` paralelo) |
 | Componente | `packages/opencode/src/command/template/positronic/project-create.txt`, `packages/opencode/src/cli/cmd/positronic-projects.ts`, `packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md`, `positronic/scripts/positronic-dev.sh` |
 | Reproduzido em | opencode CLI single-shot, ambiente sem `opencode serve` ativo (confirmado em 2026-09-23) |
@@ -10,6 +10,13 @@
 | Aberto em | 2026-09-23 |
 
 ## TL;DR
+
+**Correção de registro (2026-09-25):** a seção "Resolução da reabertura"
+abaixo descrevia adapters ainda não implementados. A Issue 0005 confirmou a
+lacuna e implementou os comandos CLI, os templates e a skill. A variável
+`POSITRONIC_OPENCODE_PORT` e o arquivo de descoberta descritos na resolução
+original continuam sem implementação; o fluxo local agora usa a CLI e
+independe de HTTP.
 
 A correção original implementou porta configurável, port file e recovery, mas
 a reabertura demonstrou que isso ainda exigia um `positronic serve` paralelo:
