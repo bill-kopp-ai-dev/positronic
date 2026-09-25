@@ -18,6 +18,15 @@
 
 ---
 
+> **Atualização visual (2026-09-25):** A implementação atual usa um resumo
+> compacto para a única goal da sessão, detalhes em cards e ações de teclado
+> filtradas pelo estado. Abaixo de 80 colunas, `Tab` alterna entre resumo e
+> detalhe, exibindo apenas um painel por vez. A aba `HISTORY` foi retirada
+> porque o endpoint v1 não expõe eventos; as abas são `STATUS`, `LIFECYCLE`
+> e `META`. As seções abaixo preservam o plano original de 2026-09-24;
+> o comportamento atual está descrito no README da TUI em
+> `source/opencode/packages/tui/src/feature-plugins/positronic/goals/README.md`.
+
 ## §0. Resumo executivo
 
 | Aspecto | Valor |
