@@ -82,18 +82,18 @@ const layer = Layer.effect(
         const references = yield* Effect.gen(function* () {
           return (yield* (yield* Reference.Service).list()).filter((reference) => reference.description !== undefined)
         }).pipe(Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(ctx.directory) }))))
-        const opened = yield* projects
-          .opened()
-          .pipe(
-            Effect.catch(() =>
-              Effect.succeed([] as ReadonlyArray<Projects.ProjectSummary>),
-            ),
-          )
-        // `opened()` already returns `readonly ProjectSummary[]` per registry.
+        // `Projects.opened()` is `Effect.sync(...)` (registry.ts): infallible in
+        // practice, so we read it directly without a fallible fallback. The
+        // array is `readonly ProjectSummary[]` per the registry schema.
+        const opened = yield* projects.opened()
         // Extract the single active project so we can announce its absolute
         // path; agents should treat `Project root` as authoritative for
         // filesystem operations when it differs from `Working directory`.
         const activeProject = opened.length === 1 ? opened[0] : undefined
+        // Resolve $POSITRONIC_HOME once so we do not embed the literal
+        // placeholder into the system prompt when the env is unset; the
+        // agent never expands $-style strings on its own.
+        const positronicHome = process.env.POSITRONIC_HOME ?? "<POSITRONIC_HOME unset>"
         const activeProjectLine =
           opened.length === 1
             ? `  Active project: ${opened[0].displayName} (${opened[0].projectKey})`
@@ -104,7 +104,7 @@ const layer = Layer.effect(
           ? [
               `  Project root: ${activeProject.projectRoot}`,
               `  Project capsule: ${activeProject.projectRoot}/.positronic`,
-              `  Project journal: ${process.env.POSITRONIC_HOME ?? "$POSITRONIC_HOME"}/journals/${activeProject.projectKey}/JOURNAL.md`,
+              `  Project journal: ${positronicHome}/journals/${activeProject.projectKey}/JOURNAL.md`,
             ]
           : []
         return [
@@ -122,7 +122,7 @@ const layer = Layer.effect(
             ...activeProjectPathLines,
             ...(activeProject
               ? [
-                  `  Project scope tip: when a project is active, prefer running shell commands with workdir=<Project root>; for project-scoped reads/writes, use the experimental.positronic.project.file.read, project.file.write, and project.tree capabilities (they take projectKeyOrName and resolve paths against the project root).`,
+                  `  Project scope tip: when a project is active, prefer running shell commands with workdir=Project root; for project-scoped reads/writes, use the experimental.positronic.project.tree, .file.read, and .file.write capabilities (they take projectKeyOrName and resolve paths against the project root).`,
                 ]
               : []),
             `  Positronic CLI: ${process.env.POSITRONIC_CLI ?? "opencode"}`,
@@ -135,7 +135,7 @@ const layer = Layer.effect(
                   `  <key>${activeProject.projectKey}</key>`,
                   `  <root>${activeProject.projectRoot}</root>`,
                   `  <capsule>${activeProject.projectRoot}/.positronic</capsule>`,
-                  `  <journal>${process.env.POSITRONIC_HOME ?? "$POSITRONIC_HOME"}/journals/${activeProject.projectKey}/JOURNAL.md</journal>`,
+                  `  <journal>${positronicHome}/journals/${activeProject.projectKey}/JOURNAL.md</journal>`,
                   `  <trust>${activeProject.trust}</trust>`,
                   `  <git>${activeProject.git ? "yes" : "no"}</git>`,
                   `  <branch>${activeProject.stats.branch ?? "unknown"}</branch>`,
