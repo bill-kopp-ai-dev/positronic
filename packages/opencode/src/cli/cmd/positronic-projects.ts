@@ -1,5 +1,5 @@
 import type { Argv } from "yargs"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
 import * as prompts from "@clack/prompts"
 import { cmd } from "./cmd"
 import { effectCmd, CliError } from "../effect-cmd"
@@ -19,6 +19,10 @@ export const PositronicProjectsCommand = cmd({
       .command(PositronicProjectsDeleteCommand)
       .command(PositronicProjectsCreateCommand)
       .command(PositronicProjectsCloneCommand)
+      .command(PositronicProjectsCloneAnalyzeCommand)
+      .command(PositronicProjectsUpdateInstructionsCommand)
+      .command(PositronicProjectsUpdatePolicyCommand)
+      .command(PositronicProjectsGitInitCommand)
       .demandCommand(),
   async handler() {},
 })
@@ -197,13 +201,11 @@ export const PositronicProjectsDeleteCommand = effectCmd({
   describe: "permanently delete a project directory and all of its contents (cannot be undone)",
   instance: false,
   builder: (yargs) =>
-    yargs
-      .positional("name", { type: "string", demandOption: true })
-      .option("yes", {
-        type: "boolean",
-        default: false,
-        describe: "skip the interactive type-the-name prompt",
-      }),
+    yargs.positional("name", { type: "string", demandOption: true }).option("yes", {
+      type: "boolean",
+      default: false,
+      describe: "skip the interactive type-the-name prompt",
+    }),
   handler: Effect.fn("Cli.positronic.projects.delete")(function* (args) {
     const summary = yield* withCliError(
       Effect.gen(function* () {
@@ -252,6 +254,7 @@ export const PositronicProjectsCreateCommand = effectCmd({
           "directory name under $POSITRONIC_PROJECTS/Projects (defaults to the project-bootstrap skill's first question)",
       })
       .option("display-name", { type: "string", describe: "human-readable name (defaults to <name>)" })
+      .option("format", { type: "string", choices: ["table", "json"], default: "table" })
       .option("trust", {
         type: "string",
         choices: ["full", "minimal", "default"],
@@ -366,14 +369,16 @@ export const PositronicProjectsCreateCommand = effectCmd({
             enabled: !args["skip-git"],
             ...(args["git-commit"] ? { commitInitial: true } : {}),
             ...(typeof args["git-author-name"] === "string" ? { authorName: args["git-author-name"] } : {}),
-            ...(typeof args["git-author-email"] === "string"
-              ? { authorEmail: args["git-author-email"] }
-              : {}),
+            ...(typeof args["git-author-email"] === "string" ? { authorEmail: args["git-author-email"] } : {}),
             ...(typeof args["git-branch"] === "string" ? { branch: args["git-branch"] } : {}),
           },
         })
       }),
     )
+    if (args.format === "json") {
+      console.log(JSON.stringify(summary))
+      return
+    }
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created project ${summary.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  ${summary.projectRoot}`)
     console.log(`  git: ${summary.git ? "initialized" : "not initialized"}`)
@@ -408,6 +413,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
         type: "string",
         describe: "human-readable name (defaults to the URL-derived slug)",
       })
+      .option("format", { type: "string", choices: ["table", "json"], default: "table" })
       .option("trust", {
         type: "string",
         choices: ["full", "minimal", "default"],
@@ -434,7 +440,8 @@ export const PositronicProjectsCloneCommand = effectCmd({
       .option("git-commit", {
         type: "boolean",
         default: false,
-        describe: "after the clone, create a 'chore(positronic): bootstrap project <name>' commit on top of upstream HEAD",
+        describe:
+          "after the clone, create a 'chore(positronic): bootstrap project <name>' commit on top of upstream HEAD",
       })
       .option("git-author-name", {
         type: "string",
@@ -523,9 +530,7 @@ export const PositronicProjectsCloneCommand = effectCmd({
             enabled: !args["skip-git"],
             ...(args["git-commit"] ? { commitInitial: true } : {}),
             ...(typeof args["git-author-name"] === "string" ? { authorName: args["git-author-name"] } : {}),
-            ...(typeof args["git-author-email"] === "string"
-              ? { authorEmail: args["git-author-email"] }
-              : {}),
+            ...(typeof args["git-author-email"] === "string" ? { authorEmail: args["git-author-email"] } : {}),
             ...(typeof args["git-branch"] === "string" && args["git-branch"].length > 0
               ? { branch: args["git-branch"] }
               : {}),
@@ -540,6 +545,10 @@ export const PositronicProjectsCloneCommand = effectCmd({
         return { summary, analysis }
       }),
     )
+    if (args.format === "json") {
+      console.log(JSON.stringify(result))
+      return
+    }
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `cloned project ${result.summary.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  ${result.summary.projectRoot}`)
     console.log(`  git: ${result.summary.git ? "initialized" : "not initialized"}`)
@@ -556,10 +565,126 @@ export const PositronicProjectsCloneCommand = effectCmd({
     if (!args["skip-bootstrap"]) {
       UI.println("")
       UI.println(
-          "Next: in the agent, run `/project-open " +
+        "Next: in the agent, run `/project-open " +
           result.summary.name +
           "` to switch into the project — the agent will offer to bootstrap it via the project-bootstrap skill.",
       )
     }
+  }),
+})
+
+export const PositronicProjectsCloneAnalyzeCommand = effectCmd({
+  command: "clone-analyze <name>",
+  describe: "inspect a cloned project without a server",
+  instance: false,
+  builder: (yargs) =>
+    yargs.positional("name", { type: "string", demandOption: true }).option("format", {
+      type: "string",
+      choices: ["json"],
+      default: "json",
+    }),
+  handler: Effect.fn("Cli.positronic.projects.cloneAnalyze")(function* (args) {
+    const analysis = yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        const summary = yield* svc.info(args.name)
+        return yield* svc.analyzeClone({ projectRoot: summary.projectRoot })
+      }),
+    )
+    console.log(JSON.stringify(analysis))
+  }),
+})
+
+export const PositronicProjectsUpdateInstructionsCommand = effectCmd({
+  command: "update-instructions <name>",
+  describe: "atomically update a project's PROJECT.md",
+  instance: false,
+  builder: (yargs) =>
+    yargs.positional("name", { type: "string", demandOption: true }).option("file", {
+      type: "string",
+      demandOption: true,
+      describe: "UTF-8 file containing the confirmed brief",
+    }),
+  handler: Effect.fn("Cli.positronic.projects.updateInstructions")(function* (args) {
+    const content = yield* withCliError(
+      Effect.tryPromise({
+        try: () => Bun.file(args.file).text(),
+        catch: asCliError,
+      }),
+    )
+    yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        yield* svc.updateInstructions(args.name, content)
+      }),
+    )
+    console.log(`updated instructions for ${args.name}`)
+  }),
+})
+
+export const PositronicProjectsUpdatePolicyCommand = effectCmd({
+  command: "update-policy <name>",
+  describe: "validate and atomically update a project's policy.json",
+  instance: false,
+  builder: (yargs) =>
+    yargs.positional("name", { type: "string", demandOption: true }).option("file", {
+      type: "string",
+      demandOption: true,
+      describe: "JSON file containing ProjectPolicy",
+    }),
+  handler: Effect.fn("Cli.positronic.projects.updatePolicy")(function* (args) {
+    const content = yield* withCliError(
+      Effect.tryPromise({
+        try: () => Bun.file(args.file).text(),
+        catch: asCliError,
+      }),
+    )
+    const policy = yield* withCliError(
+      Schema.decodeUnknownEffect(Schema.fromJsonString(Projects.ProjectPolicy))(content),
+    )
+    yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        yield* svc.updatePolicy(args.name, policy)
+      }),
+    )
+    console.log(`updated policy for ${args.name}`)
+  }),
+})
+
+export const PositronicProjectsGitInitCommand = effectCmd({
+  command: "git-init <name>",
+  describe: "initialize Git in a project if it is not already initialized",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .positional("name", { type: "string", demandOption: true })
+      .option("git-commit", { type: "boolean", default: false })
+      .option("git-author-name", { type: "string" })
+      .option("git-author-email", { type: "string" })
+      .option("git-branch", { type: "string" })
+      .option("gitignore-file", { type: "string" }),
+  handler: Effect.fn("Cli.positronic.projects.gitInit")(function* (args) {
+    const gitignore = args.gitignoreFile
+      ? yield* withCliError(
+          Effect.tryPromise({
+            try: () => Bun.file(args.gitignoreFile).text(),
+            catch: asCliError,
+          }),
+        )
+      : undefined
+    const result = yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        return yield* svc.initGit(args.name, {
+          ...(args.gitCommit ? { commitInitial: true } : {}),
+          ...(args.gitAuthorName ? { authorName: args.gitAuthorName } : {}),
+          ...(args.gitAuthorEmail ? { authorEmail: args.gitAuthorEmail } : {}),
+          ...(args.gitBranch ? { branch: args.gitBranch } : {}),
+          ...(gitignore !== undefined ? { gitignore } : {}),
+        })
+      }),
+    )
+    console.log(JSON.stringify(result))
   }),
 })

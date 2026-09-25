@@ -32,8 +32,15 @@ command is interactive: ask for the URL, validate it, and then proceed.
 
 Operate in two phases:
 
-**Phase A (deterministic).** Validate the URL, call
-`experimental.positronic.project.clone` with the parsed input.
+In a local TUI session (`OPENCODE_PID` present), use `$POSITRONIC_CLI`
+or `positronic`/`opencode` from PATH with `projects clone <url> ...
+--format json`. Pass only confirmed flags. The CLI needs no HTTP listener.
+A genuinely remote agent must run this CLI on the project host; the current
+HTTP surface does not expose clone or clone analysis. If no host CLI is
+available, explain the limitation and stop. Never guess a local port.
+
+**Phase A (deterministic).** Validate the URL, then call the local CLI clone
+adapter with the parsed input.
 The input shape is:
 
 ```ts
@@ -58,7 +65,7 @@ The input shape is:
 
 On success, echo the returned summary (name, display name, trust,
 project key, absolute path, `git: true|false`). Unless `--skip-analyze`
-was supplied, then call `experimental.positronic.project.clone.analyze`
+was supplied, then call `projects clone-analyze <name> --format json`
 and include `defaultBranch`, `headCommit` short SHA, `inferredStack[]`,
 `inferredVerify[]`, `hasGitignore`, `hasReadme`, and `hasLicense`.
 
@@ -87,7 +94,7 @@ following overrides:
 - Propose display name and description from README/package metadata
   when useful, but **always confirm before persisting**.
 - Treat stack and verify commands from
-  `experimental.positronic.project.clone.analyze` as inferred
+  `projects clone-analyze` as inferred
   suggestions that require confirmation.
 - Ask for the repository's purpose and intended outcome, deliverables
   and success evidence, material constraints, and trust when these are

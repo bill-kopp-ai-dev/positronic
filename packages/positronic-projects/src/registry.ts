@@ -245,6 +245,18 @@ export interface Interface {
   readonly opened: () => Effect.Effect<readonly ProjectSummary[]>
   readonly restore: () => Effect.Effect<readonly ProjectSummary[], never, Requirements>
   readonly resolveKey: (projectKeyOrName: string) => Effect.Effect<string, RegistryErrorOrFs, Requirements>
+  readonly updateInstructions: (
+    projectKeyOrName: string,
+    instructions: string,
+  ) => Effect.Effect<void, RegistryErrorOrFs, Requirements>
+  readonly updatePolicy: (
+    projectKeyOrName: string,
+    policy: Capsule.ProjectPolicy,
+  ) => Effect.Effect<void, RegistryErrorOrFs, Requirements>
+  readonly initGit: (
+    projectKeyOrName: string,
+    options?: Git.GitInitOptions,
+  ) => Effect.Effect<Git.GitInitResult, RegistryErrorOrFs, Requirements>
   /**
    * Returns a directory listing of `projectRoot` for the file tree UI.
    * Hidden files are filtered out unless `includeHidden` is set; never
@@ -357,6 +369,56 @@ export class RegistryImpl implements Interface {
       const resolved = yield* self.resolveKey(projectKeyOrName)
       const summary = yield* self.summaryFor(resolved)
       return { ...summary, open: self.openedProjects.has(resolved) }
+    })
+  }
+
+  updateInstructions(
+    projectKeyOrName: string,
+    instructions: string,
+  ): Effect.Effect<void, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const projectRoot = yield* self.resolveKey(projectKeyOrName)
+      if (!instructions.trim() || Buffer.byteLength(instructions, "utf8") > Tree.MAX_FILE_BYTES) {
+        return yield* new RegistryError({
+          reason: "io",
+          path: projectRoot,
+          message: "instructions must be non-empty and at most 1 MiB",
+        })
+      }
+      yield* Capsule.updateInstructions({ projectRoot, instructions }).pipe(
+        Effect.mapError((cause) => ioError(projectRoot, cause)),
+      )
+    })
+  }
+
+  updatePolicy(
+    projectKeyOrName: string,
+    policy: Capsule.ProjectPolicy,
+  ): Effect.Effect<void, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const projectRoot = yield* self.resolveKey(projectKeyOrName)
+      const invalidPattern = policy.sensitivePaths && Capsule.validateSensitivePaths(policy.sensitivePaths)
+      if (invalidPattern) {
+        return yield* new RegistryError({ reason: "io", path: projectRoot, message: invalidPattern.message })
+      }
+      yield* Capsule.updatePolicy({ projectRoot, policy }).pipe(Effect.mapError((cause) => ioError(projectRoot, cause)))
+    })
+  }
+
+  initGit(
+    projectKeyOrName: string,
+    options?: Git.GitInitOptions,
+  ): Effect.Effect<Git.GitInitResult, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const projectRoot = yield* self.resolveKey(projectKeyOrName)
+      const fs = yield* FSUtil.Service
+      if (yield* fs.existsSafe(join(projectRoot, ".git"))) {
+        return { initialized: true, committed: false, reason: "already-initialized" }
+      }
+      return yield* Git.initGit({ projectRoot, ...(options ? { options } : {}) })
     })
   }
 
