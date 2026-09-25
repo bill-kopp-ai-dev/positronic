@@ -184,7 +184,7 @@ const GoalReadResponse = Schema.Struct({
 }).annotate({ identifier: "PositronicGoalRead" })
 
 const GoalCreateRequest = Schema.Struct({
-  projectKeyOrName: Schema.String,
+  projectKeyOrName: Schema.optional(Schema.String),
   objective: Schema.String,
 }).annotate({ identifier: "PositronicGoalCreateRequest" })
 

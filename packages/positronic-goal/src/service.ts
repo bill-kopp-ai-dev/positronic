@@ -8,7 +8,13 @@ import type { CreateInput } from "./store"
 
 export interface CreateGoalInput {
   readonly sessionID: string
-  readonly projectKeyOrName: string
+  /**
+   * Optional. When omitted, the create falls back to the unique open
+   * project (singleton semantics). When multiple projects are open or
+   * none is open, the call fails with `GoalError{reason:'invalid-input'}`
+   * so the operator can disambiguate explicitly.
+   */
+  readonly projectKeyOrName?: string
   readonly objective: string
   readonly limits?: Partial<GoalLimits>
 }
@@ -113,7 +119,10 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
   return {
     create: Effect.fn("Goal.create")(function* (input: CreateGoalInput) {
       const projects = yield* Projects.Service
-      const project = yield* projects.info(input.projectKeyOrName).pipe(
+      const projectKeyOrName = yield* resolveProjectKeyOrName(input.projectKeyOrName, projects).pipe(
+        Effect.mapError((cause) => new GoalError({ reason: "invalid-input", message: message(cause) })),
+      )
+      const project = yield* projects.info(projectKeyOrName).pipe(
         Effect.mapError((cause) => new GoalError({ reason: "invalid-input", message: message(cause) })),
       )
       const create: CreateInput = {
@@ -150,6 +159,36 @@ export const node = makeGlobalNode({
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
+}
+
+/**
+ * Resolve the `projectKeyOrName` argument for `create`. When the
+ * caller already supplied a value, return it unchanged. When omitted,
+ * fall back to the unique open project (singleton semantics). Fails
+ * with `string` when 0 or >1 projects are open so the operator
+ * disambiguates explicitly.
+ *
+ * The caller wraps this failure in `GoalError{reason:'invalid-input'}`
+ * for HTTP/CLI consistency; the raw `string` lets the wrapping site
+ * preserve a meaningful message.
+ */
+const resolveProjectKeyOrName = (
+  explicit: string | undefined,
+  projects: Projects.Interface,
+): Effect.Effect<string, string> => {
+  if (explicit !== undefined && explicit.trim() !== "") {
+    return Effect.succeed(explicit.trim())
+  }
+  return Effect.gen(function* () {
+    const opened = yield* projects.opened()
+    if (opened.length === 1) {
+      return opened[0].projectKey
+    }
+    if (opened.length === 0) {
+      return yield* Effect.fail("no open project; open one with `/project-open <name>` before creating a goal")
+    }
+    return yield* Effect.fail(`${opened.length} projects are open; specify projectKeyOrName explicitly`)
+  })
 }
 
 export * from "./paths"

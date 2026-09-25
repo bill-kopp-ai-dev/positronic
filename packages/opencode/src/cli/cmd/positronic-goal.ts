@@ -46,21 +46,22 @@ const formatGoal = (goal: Goal.Schema.Goal): string =>
   ].join("\n")
 
 export const PositronicGoalCreateCommand = effectCmd({
-  command: "create <project>",
+  command: "create [project]",
   describe: "create the active goal for a session",
   instance: false,
   builder: (yargs) =>
     yargs
-      .positional("project", { type: "string", demandOption: true })
+      .positional("project", { type: "string", describe: "project key or name; defaults to the unique open project" })
       .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
       .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" }),
   handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
     const goal = yield* withCliError(
       Effect.gen(function* () {
         const service = yield* Goal.Service
+        const project = args.project as string | undefined
         return yield* service.create({
           sessionID: args.session as string,
-          projectKeyOrName: args.project as string,
+          ...(project !== undefined && project !== "" ? { projectKeyOrName: project } : {}),
           objective: args.objective as string,
         })
       }),

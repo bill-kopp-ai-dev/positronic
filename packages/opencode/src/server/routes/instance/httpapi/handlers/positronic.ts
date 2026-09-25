@@ -453,12 +453,14 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const createGoal = Effect.fn("PositronicHttpApi.createGoal")(function* (ctx: {
       params: { sessionID: string }
-      payload: { projectKeyOrName: string; objective: string }
+      payload: { projectKeyOrName?: string; objective: string }
     }) {
       const created = yield* goal
         .create({
           sessionID: ctx.params.sessionID,
-          projectKeyOrName: ctx.payload.projectKeyOrName,
+          ...(ctx.payload.projectKeyOrName !== undefined
+            ? { projectKeyOrName: ctx.payload.projectKeyOrName }
+            : {}),
           objective: ctx.payload.objective,
         })
         .pipe(Effect.mapError(asGoalCreateError))

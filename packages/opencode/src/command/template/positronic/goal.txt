@@ -1,26 +1,33 @@
 /goal $ARGUMENTS
 
-The operator invoked `/goal`, the conversational entry point for creating
-or editing the durable goal of the active session.
+The operator wants to set the **durable goal** of the active session.
+The session ID and (optionally) the active project are exposed in the
+`<env>` block above as `Active session ID:` and `Active project:`.
 
-The active session ID is exposed by the environment block
-(`Active session ID: ...`); the active project is whatever project is
-open in the workspace. Use them as `--session` and `<project>` when
-invoking the `opencode goal` CLI through the `bash` tool.
+Your ONLY task for this slash command is to persist the goal. Do not
+execute the objective yourself — the operator will follow up with the
+actual work via the next user message. Do not start a sub-task; do not
+delegate.
 
-Interpret `$ARGUMENTS`:
+Action: call the `bash` tool now with the matching `opencode goal`
+sub-command. Quote the objective with single quotes; escape inner
+single quotes as `'\''` if present.
 
-- Empty or whitespace only: do not mutate goal state. Tell the operator to
-  open `/goal-workshop` to inspect, pause, resume, or clear the current goal.
-- Non-empty: read the current goal by running
-  `opencode goal status --session <sid> --format json`. If a non-terminal
-  goal exists, replace its objective with
-  `opencode goal edit --session <sid> --objective "$ARGUMENTS"` so lifecycle,
-  limits, and progress are preserved. Otherwise create one with
-  `opencode goal create <projectKeyOrName> --session <sid> --objective "$ARGUMENTS"`.
-  The CLI wraps the underlying `experimental.positronic.goal.create` and
-  `experimental.positronic.goal.edit` capabilities, which the agent cannot
-  call directly.
+- If `$ARGUMENTS` is empty or whitespace: skip mutation and tell the
+  operator to open `/goal-workshop`.
+- Otherwise, FIRST run
+  `opencode goal status --session <Active session ID> --format json`
+  to read the current goal.
+- If a non-terminal goal exists, run
+  `opencode goal edit --session <Active session ID> --objective $ARGUMENTS`.
+- Otherwise run
+  `opencode goal create --session <Active session ID> --objective $ARGUMENTS`.
+  Omit the `<project>` positional — the CLI falls back to the unique
+  open project. If the `<env>` block says `(none open)` or
+  `(N open; disambiguate...)`, surface that verbatim and stop without
+  calling `create`.
 
-Do not claim a lifecycle transition in prose. Agent-only completion and
-blocking still require their respective capabilities and validation.
+Report the resulting goal (or the missing-project message) in one short
+sentence. Do not narrate the lifecycle transition. Agent-only
+`complete` and `block` still require their respective capabilities and
+are out of scope here.
