@@ -2,11 +2,24 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberto** — raiz reproduzida; plano de remediação em revisão; **revisado em 2026-09-25 com pesquisa em forks upstream (seção "Pesquisa em fontes upstream")** |
+| Status | **Resolvido em 2026-09-25 (fluxo essencial)** — execução, medição, transições e atualização do workshop implementadas; auditoria independente e auto-continuação seguem como evolução opt-in |
 | Severidade | Alta — quebra a promessa central do recurso `experimental.positronic.goal.*` |
 | Componente | `packages/positronic-goal/src/{store,service,schema}.ts`; `packages/opencode/src/session/{prompt,processor,system,summary}.ts`; `packages/opencode/src/tool/registry.ts`; `packages/opencode/src/cli/cmd/positronic-goal.ts`; `packages/opencode/src/server/routes/instance/httpapi/{groups,handlers}/positronic.ts`; `packages/opencode/src/command/template/positronic/goal.txt` |
 | Aberto em | 2026-09-24 |
 | Reproduzido em | `bun packages/opencode/src/index.ts` (TUI/dev), qualquer sessão com `/goal <objetivo>` ativo |
+
+## Resolução implementada
+
+O diagnóstico e o roadmap abaixo registram o estado **anterior** à correção. A implementação final usa estas decisões:
+
+1. `/goal` persiste a meta e **inicia o trabalho no mesmo turno**. O contexto persistente da meta orienta os turnos seguintes.
+2. Cada `step-finish` do processador contabiliza um turno e os tokens no `Goal.Service.recordUsage`. Metas ausentes são ignoradas; demais falhas são registradas em log sem interromper a sessão.
+3. `goal_complete` e `goal_block` são tools nativas do agente, vinculadas ao `sessionID` da chamada. A conclusão exige `GoalEvidence` estruturada e persistida. HTTP e CLI oferecem as mesmas transições ao operador; o CLI lê a evidência de um arquivo privado (0600 ou mais restritivo).
+4. `<env>` revela o CLI e os comandos disponíveis. `/goal-workshop` consulta o estado enquanto está aberto, exibe transições externas em até dois segundos e apresenta a evidência de conclusão, mantendo os limites consumidos visíveis.
+
+Escolhemos tools tipadas em vez de marcadores textuais: o modelo de evidência existente requer critérios, verificações e arquivos estruturados, e a tool preserva a validação do schema e o isolamento por sessão. A atualização do workshop usa polling limitado à tela aberta em vez de criar um segundo canal de eventos somente para esta capability. Auditoria independente da evidência e auto-continuação ao ficar ocioso continuam fora do fluxo essencial e exigem opt-in e política próprios; uma meta ativa não dispara trabalho ilimitado em segundo plano.
+
+Validação automatizada: testes de tool, CLI em subprocesso, servidor HTTP real, contabilidade de uso e renderização da TUI; typecheck dos pacotes afetados. O smoke com um provedor LLM externo e a execução manual de 30 turnos não foram automatizados neste patch.
 
 ## TL;DR
 
