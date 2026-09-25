@@ -71,8 +71,10 @@ inferido de output textual do modelo.
 
 ### Limits and context
 
-Defaults: 25 turns, 1800 segundos, 200000 tokens, dois turnos consecutivos
-abaixo de 50 output tokens. `recordUsage` move um goal ativo para
+Defaults: 75 turns, 1800 segundos, 1.000.000 tokens, dois turnos consecutivos
+abaixo de 50 output tokens. O fluxo `/goal <objective>` exige orçamento
+informado pelo humano para tokens e turnos; esses defaults atendem outros
+invocadores do service. `recordUsage` move um goal ativo para
 `budget_limited` ao exceder turnos, duração, tokens ou no-progress. A F1.3
 persiste e expõe esses limites, mas não agenda uma continuação automática: o
 runtime V2 não tem um ponto de dispatch seguro para acordar uma sessão sem
@@ -86,11 +88,13 @@ encaminhamento de usage pelo processor ainda são pendências de F1.8.
 
 ### Interfaces
 
-- CLI: `opencode goal create <project> --session <id> --objective <text>`;
-  `status`, `pause`, `resume`, `clear` e `edit --session <id> --objective <text>`
-  usam `--session <id>`. `edit` substitui apenas o objective de uma goal
-  não-terminal, preservando lifecycle, limites e progresso.
-- Slash: `/goal <objective>` cria ou substitui a goal da sessão ativa
+- CLI: `opencode goal create [project] --session <id> --objective <text>
+  --max-tokens-m <M> --max-turns <turns>` e `edit` com os mesmos flags,
+  sem positional de projeto. `status`, `pause`, `resume` e `clear` usam
+  `--session <id>`. `edit` grava objetivo e orçamento juntos, preservando
+  o progresso e os demais limites.
+- Slash: `/goal <objective>` pergunta ao humano os orçamentos de tokens
+  (em milhões) e turnos antes de criar ou substituir a goal da sessão ativa
   (sem objetivo: instrui o operador a abrir `/goal-workshop`); o workshop
   `/goal-workshop` é registrado exclusivamente pelo keymap/plugin da TUI,
   lê a goal via HTTP e executa `pause|resume|clear`. `/goal <objective>`
@@ -195,3 +199,18 @@ Novos testes em `packages/positronic-goal/test/service.test.ts`
 cobrem o fallback: 1 projeto aberto (sucesso), 0 projetos (erro com
 mensagem útil), >1 projetos (erro), `projectKeyOrName` explícito
 (bypass). 42 testes goal-related passam no total.
+
+## Amendment 3 — 2026-09-25 — Orçamento humano por task
+
+Cada invocação de `/goal <objective>` pergunta ao operador dois valores
+antes de alterar a goal: orçamento em milhões de tokens (M) e orçamento
+em turnos. Resposta ausente ou inválida impede a execução. As respostas
+são passadas à CLI como `--max-tokens-m` e `--max-turns`; ambos os flags
+são obrigatórios em `goal create` e `goal edit`. O valor em M aceita até
+seis casas decimais e é convertido em tokens inteiros sem arredondamento.
+
+`create` persiste os limites junto com a nova goal. `edit` persiste
+objetivo e limites de forma atômica, preservando o progresso existente.
+O Goal Workshop lê esses limites do registro da goal e os mostra em M
+tokens e turnos. A API de service mantém orçamento opcional para outros
+invocadores; a obrigação de perguntar vale para o fluxo `/goal`.
