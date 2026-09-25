@@ -1,8 +1,9 @@
 /** @jsxImportSource @opentui/solid */
-import { TextAttributes } from "@opentui/core"
 import { Show } from "solid-js"
-import { SectionHeader } from "../projects/chrome"
+import { TextAttributes } from "@opentui/core"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { KeyChip, SectionHeader, SelectionAccent, StatusBadge } from "../projects/chrome"
+import { actionHint, ageLabel, statusKind, statusLabel } from "./presentation"
 import type { GoalRecord } from "./types"
 
 export type GoalBrowseProps = {
@@ -11,68 +12,42 @@ export type GoalBrowseProps = {
   focused: boolean
 }
 
-/**
- * Goal Workshop — left pane.
- *
- * Always renders zero or one row. The footer copy switches between
- * `0 goals` and `1 goal` to mirror the Skills / Projects navigator
- * vocabulary without pretending we are listing sessions.
- *
- * Implementation note: every visible string lives inside its own
- * `<text>` node and is always a single template-string expression.
- * Nesting `<text>` inside `<text>` (or `<box>` inside `<text>`) or
- * mixing multiple JSX children inside one `<text>` crashes the
- * OpenTUI reconciler with
- * `TextNodeRenderable only accepts strings, TextNodeRenderable
- * instances, or StyledText instances`. We therefore render coloured
- * runs as sibling `<text>` nodes inside a flex `<box>`, never
- * nested, and use template strings (`${x} · ${y}`) instead of
- * mixed `{x} · {y}` children.
- */
+/** A compact summary of the session's one goal, not a one-item list. */
 export function GoalBrowse(props: GoalBrowseProps) {
-  const count = (): number => (props.goal ? 1 : 0)
-  const label = (): string => (props.goal ? "1 goal" : "0 goals")
-  const accent = (): string => (props.focused ? "┃" : " ")
   return (
     <box data-testid="goals-browse" flexDirection="column" width="100%" height="100%">
-      <SectionHeader api={props.api} label="CURRENT GOAL" count={count()} />
+      <SectionHeader api={props.api} label="GOAL SUMMARY" />
       <Show
         when={props.goal}
         fallback={
-          <box
-            data-testid="goals-empty"
-            flexDirection="column"
-            paddingTop={1}
-            paddingLeft={1}
-            paddingRight={1}
-          >
-            <text fg={props.api.theme.current.textMuted}>
-              {"No goal is set for this session. Use the slash command "}
-            </text>
-            <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
-              {"/goal <objective>"}
-            </text>
-            <text fg={props.api.theme.current.textMuted}>
-              {" to create one."}
-            </text>
+          <box data-testid="goals-empty" flexDirection="column" paddingTop={2} paddingLeft={2} paddingRight={2}>
+            <text attributes={TextAttributes.BOLD}>No goal for this session</text>
+            <text fg={props.api.theme.current.textMuted}>Use /goal &lt;objective&gt; to create one.</text>
           </box>
         }
       >
         {(goal) => (
-          <box flexDirection="column" paddingLeft={1} paddingRight={1}>
-            <text fg={props.focused ? props.api.theme.current.primary : props.api.theme.current.textMuted}>
-              {`${accent()} ${goal().sessionID}`}
-            </text>
-            <text>{goal().objective}</text>
-            <text fg={props.api.theme.current.textMuted}>
-              {`${goal().status} · ${goal().progress.turns} turns · ${goal().progress.tokens} tokens`}
-            </text>
+          <box flexDirection="column" paddingTop={1} paddingLeft={1} paddingRight={1} gap={1}>
+            <box flexDirection="row" gap={1} backgroundColor={props.focused ? props.api.theme.current.backgroundElement : undefined}>
+              <SelectionAccent api={props.api} selected={props.focused} />
+              <text attributes={TextAttributes.BOLD}>{goal().displayName || goal().projectKey}</text>
+            </box>
+            <StatusBadge api={props.api} kind={statusKind(goal().status)} label={statusLabel(goal().status)} />
+            <text fg={props.api.theme.current.textMuted}>{`Updated ${ageLabel(goal().updatedAt)}`}</text>
+            <box paddingTop={1} flexDirection="column">
+              <text attributes={TextAttributes.BOLD}>LIMITS USED</text>
+              <text fg={props.api.theme.current.textMuted}>{`Turns  ${goal().progress.turns} / ${goal().limits.maxTurns}`}</text>
+              <text fg={props.api.theme.current.textMuted}>
+                {`Tokens ${goal().progress.tokens.toLocaleString("en-US")} / ${goal().limits.maxTokens.toLocaleString("en-US")}`}
+              </text>
+            </box>
+            <box paddingTop={1} flexDirection="column">
+              <text attributes={TextAttributes.BOLD}>AVAILABLE ACTIONS</text>
+              <KeyChip api={props.api} label={actionHint(goal())} emphasis="primary" />
+            </box>
           </box>
         )}
       </Show>
-      <text data-testid="goals-browse-count" fg={props.api.theme.current.textMuted}>
-        {`goal · ${label()}`}
-      </text>
     </box>
   )
 }

@@ -14,9 +14,9 @@
  */
 
 import type { Accessor } from "solid-js"
-import type { GoalOp } from "./actions"
+import { evaluate, type GoalOp } from "./actions"
 import { useBindings } from "../../../keymap"
-import type { Mode } from "./types"
+import type { GoalRecord, Mode } from "./types"
 
 export type BindingAction =
   | "help.toggle"
@@ -31,10 +31,9 @@ export type BindingAction =
   | "tab.detail"
   | "tab.status"
   | "tab.lifecycle"
-  | "tab.history"
   | "tab.meta"
 
-export type BindingKey = "?" | "q" | "escape" | "return" | "tab" | "p" | "r" | "c" | "1" | "2" | "3" | "4"
+export type BindingKey = "?" | "q" | "escape" | "return" | "tab" | "p" | "r" | "c" | "1" | "2" | "3"
 
 export type Binding = { key: BindingKey; action: BindingAction; desc: string }
 
@@ -50,14 +49,13 @@ const BROWSE: ReadonlyArray<Binding> = [
   { key: "q", action: "route.close", desc: "Close Goal Workshop" },
   { key: "escape", action: "route.close", desc: "Close Goal Workshop" },
   { key: "return", action: "tab.detail", desc: "Toggle detail pane" },
-  { key: "tab", action: "tab.list", desc: "Switch to list pane" },
+  { key: "tab", action: "tab.list", desc: "Switch summary and detail" },
   { key: "p", action: "pause", desc: "Pause the goal" },
   { key: "r", action: "resume", desc: "Resume the goal" },
   { key: "c", action: "clear", desc: "Clear the goal" },
   { key: "1", action: "tab.status", desc: "Status detail" },
   { key: "2", action: "tab.lifecycle", desc: "Lifecycle detail" },
-  { key: "3", action: "tab.history", desc: "History detail" },
-  { key: "4", action: "tab.meta", desc: "Meta detail" },
+  { key: "3", action: "tab.meta", desc: "Meta detail" },
 ]
 
 const HELP: ReadonlyArray<Binding> = [
@@ -71,10 +69,13 @@ const CONFIRM: ReadonlyArray<Binding> = [
   { key: "escape", action: "confirm.cancel", desc: "Cancel" },
 ]
 
-export function lookupBindings(mode: Mode): ReadonlyArray<Binding> {
+export function lookupBindings(mode: Mode, goal?: GoalRecord): ReadonlyArray<Binding> {
   switch (mode) {
     case "browse":
-      return BROWSE
+      return BROWSE.filter((binding) => {
+        if (binding.action !== "pause" && binding.action !== "resume" && binding.action !== "clear") return true
+        return goal ? evaluate(goal, binding.action).kind === "confirm" : false
+      })
     case "help":
       return HELP
     case "confirm-pause":
@@ -96,9 +97,9 @@ export type GoalBindingActions = {
  * Wire the binding table to the keymap engine. The dispatcher must
  * pass stable closures (the layout component does this).
  */
-export function useGoalBindings(mode: Accessor<Mode>, actions: GoalBindingActions): void {
+export function useGoalBindings(mode: Accessor<Mode>, goal: Accessor<GoalRecord | undefined>, actions: GoalBindingActions): void {
   useBindings(() => {
-    const bindings = lookupBindings(mode())
+    const bindings = lookupBindings(mode(), goal())
     return {
       commands: bindings.map((binding) => ({
         name: commandName(binding.action),

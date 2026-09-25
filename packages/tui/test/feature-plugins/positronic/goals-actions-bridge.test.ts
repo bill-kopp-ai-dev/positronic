@@ -50,7 +50,7 @@ describe("goal workshop bindings/actions bridge", () => {
   test("every browse-mode binding has a unique key but stable command name", () => {
     const seenKey = new Set<string>()
     const seenCmd = new Set<string>()
-    for (const binding of lookupBindings("browse")) {
+    for (const binding of lookupBindings("browse", makeGoal("active"))) {
       // Keys must be unique within a mode (no silent shadowing).
       expect(seenKey.has(binding.key)).toBe(false)
       seenKey.add(binding.key)
@@ -59,32 +59,19 @@ describe("goal workshop bindings/actions bridge", () => {
       const cmd = commandName(binding.action)
       seenCmd.add(cmd)
     }
-    // The 12 bindings map to at least 11 commands because q and
+    // The browse bindings map to distinct commands because q and
     // escape share `route.close`. Multiple keys may legitimately share
     // a command (escape and q are an alias for the same action).
-    expect(seenCmd.size).toBeGreaterThanOrEqual(11)
+    expect(seenCmd.size).toBeGreaterThanOrEqual(9)
   })
 
   test("browse mutation keys map to the action table and never to a disabled reason", () => {
     for (const status of ["active", "paused", "blocked", "budget_limited", "complete"] as const) {
       const goal = makeGoal(status)
-      for (const binding of lookupBindings("browse")) {
+      for (const binding of lookupBindings("browse", goal)) {
         if (!MUTATION_ACTIONS.has(binding.action)) continue
         const result = evaluate(goal, binding.action as "pause" | "resume" | "clear")
-        // The bind-table guarantees a binding exists; the action table
-        // guarantees a result. We only assert they agree: the binding
-        // must not pretend an op is available when the action table
-        // disables it for this status.
-        if (binding.action === "clear") continue
-        if (status === "active" && binding.action === "resume") {
-          expect(result.kind).toBe("disabled")
-        }
-        if ((status === "paused" || status === "blocked" || status === "budget_limited") && binding.action === "pause") {
-          expect(result.kind).toBe("disabled")
-        }
-        if (status === "complete" && (binding.action === "pause" || binding.action === "resume")) {
-          expect(result.kind).toBe("disabled")
-        }
+        expect(result.kind).toBe("confirm")
       }
     }
   })

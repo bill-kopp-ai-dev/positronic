@@ -157,11 +157,23 @@ describe("bindings — pure data, no key collisions, dispatch covers all modes",
     }
   })
 
-  test("browse mode exposes all four detail-tab actions", () => {
+  test("browse mode exposes the three populated detail tabs", () => {
     const actions = lookupBindings("browse").map((b) => b.action)
     expect(actions).toContain("tab.status")
     expect(actions).toContain("tab.lifecycle")
-    expect(actions).toContain("tab.history")
     expect(actions).toContain("tab.meta")
+    expect(actions).not.toContain("tab.history")
+  })
+
+  test("browse mutation bindings follow the goal's current state", () => {
+    const available = (status: GoalStatus) => lookupBindings("browse", makeGoal(status))
+      .map((binding) => binding.action)
+      .filter((action) => ["pause", "resume", "clear"].includes(action))
+    expect(available("active")).toEqual(["pause", "clear"])
+    expect(available("paused")).toEqual(["resume", "clear"])
+    expect(available("blocked")).toEqual(["resume", "clear"])
+    expect(available("budget_limited")).toEqual(["resume", "clear"])
+    expect(available("complete")).toEqual(["clear"])
+    expect(lookupBindings("browse").some((binding) => binding.action === "clear")).toBe(false)
   })
 })

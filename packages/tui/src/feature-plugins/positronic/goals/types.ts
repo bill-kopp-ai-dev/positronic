@@ -55,7 +55,7 @@ export type GoalErrorReason =
 
 export type Mode = "browse" | "help" | "confirm-pause" | "confirm-resume" | "confirm-clear"
 export type Pane = "list" | "detail"
-export type DetailTab = "status" | "lifecycle" | "history" | "meta"
+export type DetailTab = "status" | "lifecycle" | "meta"
 
 export type MutationState = "idle" | "loading" | "error"
 

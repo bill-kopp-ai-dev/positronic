@@ -15,18 +15,18 @@ describe("goal workshop wireframes — pure layout helpers", () => {
     expect(goalsLayoutForWidth(120)).toBe("split")
   })
 
-  test("navigation width adapts: 34 below 100 cols, 42 above", () => {
-    expect(goalsNavigationWidth(79)).toBe(34)
-    expect(goalsNavigationWidth(99)).toBe(34)
-    expect(goalsNavigationWidth(100)).toBe(42)
-    expect(goalsNavigationWidth(160)).toBe(42)
+  test("summary width stays compact while detail gets the available space", () => {
+    expect(goalsNavigationWidth(79)).toBe(30)
+    expect(goalsNavigationWidth(99)).toBe(30)
+    expect(goalsNavigationWidth(100)).toBe(34)
+    expect(goalsNavigationWidth(160)).toBe(34)
   })
 
   test("wireframe dimensions covered by helpers: 80×24, 100×40", () => {
     expect(goalsLayoutForWidth(80)).toBe("split")
     expect(goalsLayoutForWidth(100)).toBe("split")
-    expect(goalsNavigationWidth(80)).toBe(34)
-    expect(goalsNavigationWidth(100)).toBe(42)
+    expect(goalsNavigationWidth(80)).toBe(30)
+    expect(goalsNavigationWidth(100)).toBe(34)
   })
 
   test("wireframe dimensions for compact (less than 80 cols)", () => {
@@ -36,6 +36,6 @@ describe("goal workshop wireframes — pure layout helpers", () => {
 
   test("dimensions for a typical 200x50 terminal", () => {
     expect(goalsLayoutForWidth(200)).toBe("split")
-    expect(goalsNavigationWidth(200)).toBe(42)
+    expect(goalsNavigationWidth(200)).toBe(34)
   })
 })

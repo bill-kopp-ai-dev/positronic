@@ -1,0 +1,102 @@
+/** @jsxImportSource @opentui/solid */
+import { expect, test } from "bun:test"
+import { testRender } from "@opentui/solid"
+import { GoalBrowse } from "../../../src/feature-plugins/positronic/goals/browse"
+import { GoalDetail } from "../../../src/feature-plugins/positronic/goals/detail"
+import { GoalTabs } from "../../../src/feature-plugins/positronic/goals/tabs"
+import { ConfirmGoal } from "../../../src/feature-plugins/positronic/goals/confirm"
+import type { GoalRecord } from "../../../src/feature-plugins/positronic/goals/types"
+import { api } from "./__fixtures__"
+
+const goal: GoalRecord = {
+  schemaVersion: 1,
+  id: "goal-123",
+  sessionID: "ses-123",
+  projectKey: "demo",
+  projectPath: "/Projects/demo",
+  displayName: "Demo project",
+  objective: "Review the Docker implementation.",
+  status: "active",
+  createdAt: Date.now() - 3_600_000,
+  updatedAt: Date.now() - 60_000,
+  progress: { turns: 3, tokens: 1500, noProgressTurns: 0 },
+  limits: { maxTurns: 25, maxDurationSeconds: 3600, maxTokens: 20_000, maxNoProgressTurns: 2, minProgressTokens: 100 },
+}
+
+test("wide Goal Workshop shows one objective, status, limits, and only valid actions", async () => {
+  const app = await testRender(
+    () => (
+      <box width={120} height={30} flexDirection="row">
+        <box width={34} height="100%" border={["right"]}>
+          <GoalBrowse api={api} goal={goal} focused={false} />
+        </box>
+        <box width={86} height="100%" flexDirection="column">
+          <GoalTabs api={api} active="status" onSelect={() => {}} />
+          <GoalDetail api={api} goal={goal} tab="status" />
+        </box>
+      </box>
+    ),
+    { width: 120, height: 30 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("GOAL SUMMARY")
+    expect(frame).toContain("▸ STATUS")
+    expect(frame).toContain("OBJECTIVE")
+    expect(frame).toContain(goal.objective)
+    expect(frame.split(goal.objective).length - 1).toBe(1)
+    expect(frame).toContain("LIMITS USED")
+    expect(frame).toContain("p pause · c clear")
+    expect(frame).not.toContain("r resume")
+    expect(frame).not.toContain("HISTORY")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("narrow detail is independently visible and lifecycle explains the next action", async () => {
+  const app = await testRender(
+    () => (
+      <box width={72} height={24} flexDirection="column">
+        <GoalTabs api={api} active="lifecycle" onSelect={() => {}} />
+        <GoalDetail api={api} goal={{ ...goal, status: "paused", reason: "Operator requested a pause." }} tab="lifecycle" />
+      </box>
+    ),
+    { width: 72, height: 24 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("▸ LIFECYCLE")
+    expect(frame).toContain("Operator requested a pause.")
+    expect(frame).toContain("r resume · c clear")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("clear confirmation uses a danger card and shows the exact phrase", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={20}>
+        <ConfirmGoal
+          api={api}
+          intent={{ kind: "clear", goal }}
+          confirmInput=""
+          status="idle"
+        />
+      </box>
+    ),
+    { width: 80, height: 20 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("DESTRUCTIVE ACTION")
+    expect(frame).toContain("clear goal ses-123")
+    expect(frame).toContain("esc cancel")
+  } finally {
+    app.renderer.destroy()
+  }
+})

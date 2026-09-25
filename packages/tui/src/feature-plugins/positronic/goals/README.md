@@ -23,15 +23,16 @@ published HTTP contract (§2.5 of
 
 `GoalWorkshopState` (`goals/types.ts`) is intentionally minimal:
 
-- `pane: "list" | "detail"` — left vs right pane focus.
-- `detailTab: "status" | "lifecycle" | "history" | "meta"`.
+- `pane: "list" | "detail"` — summary vs detail focus; below 80 columns only the focused pane is rendered.
+- `detailTab: "status" | "lifecycle" | "meta"`.
 - `mode: "browse" | "help" | "confirm-pause" | "confirm-resume" | "confirm-clear"`.
 - `pauseReason`, `confirmInput` — input fields.
 - `mutation: "idle" | "loading" | "error"` plus `mutationError`.
 
 There is no `selectedIndex` or array of goals. The workshop is bounded
-to zero or one goal; the footer copy switches between `0 goals` and
-`1 goal`.
+to zero or one goal. Its left pane summarizes status, project, limits used,
+and available actions; the full objective appears once in the detail pane.
+The unavailable History tab is omitted until the API exposes events.
 
 ## Action table
 
@@ -40,8 +41,9 @@ covering the five statuses × three operations (`pause`, `resume`,
 `clear`) — **15 combinations**. Each result is either:
 
 - `{ kind: "confirm", intent: ... }` — opens a confirm modal.
-- `{ kind: "disabled", reason: string }` — surfaces the reason in the
-  footer; no modal opens, no request fires.
+- `{ kind: "disabled", reason: string }` — the key is absent from the
+  current browse keymap; direct dispatch still surfaces the reason and
+  never issues a request.
 
 `complete` and `block` are intentionally absent: they remain
 agent-only capabilities.
@@ -49,11 +51,13 @@ agent-only capabilities.
 ## Bindings
 
 `goals/bindings.ts` is pure data per `Mode`. The dispatcher in
-`layout.tsx` reads `lookupBindings(mode)` and dispatches via
-`useGoalBindings(mode, actions)`:
+`layout.tsx` dispatches via
+`useGoalBindings(mode, goal, actions)`:
 
-- `browse`: `?` help, `q/esc` close, `↵` toggle pane focus, `tab` switch
-  pane, `p` pause, `r` resume, `c` clear, `1..4` jump to detail tab.
+- `browse`: `?` help, `q/esc` close, `↵`/`tab` switch summary and detail,
+  `1..3` jump to a detail tab. Mutation keys follow the current status:
+  active exposes `p`/`c`; paused, blocked, or budget-limited expose `r`/`c`;
+  complete exposes `c`.
 - `help`: `?`, `q`, `esc` close help (not the route).
 - `confirm-*`: `↵` confirm (clear requires the typed phrase), `esc`
   cancel; `q` is intentionally **not** bound to `confirm.submit`.

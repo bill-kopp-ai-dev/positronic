@@ -10,6 +10,8 @@ import { GoalTabs } from "./tabs"
 import { Loading, ErrorView, errorMessage } from "./loading"
 import { evaluate, type GoalConfirmationIntent } from "./actions"
 import { useGoalBindings, type GoalBindingActions } from "./bindings"
+import { actionHint, statusLabel } from "./presentation"
+import { Card } from "../projects/chrome"
 import type {
   DetailTab,
   GoalClearResponse,
@@ -60,7 +62,7 @@ export function goalsLayoutForWidth(width: number): "compact" | "split" {
 }
 
 export function goalsNavigationWidth(width: number): number {
-  return width < 100 ? 34 : 42
+  return width < 100 ? 30 : 34
 }
 
 /**
@@ -103,7 +105,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
   const goal = (): GoalRecord | undefined => state().value?.goal
   const error = (): unknown => state().error
 
-  const [pane, setPane] = createSignal<Pane>("list")
+  const [pane, setPane] = createSignal<Pane>("detail")
   const [detailTab, setDetailTab] = createSignal<DetailTab>("status")
   const [mode, setMode] = createSignal<Mode>("browse")
   const [pauseReason, setPauseReason] = createSignal("")
@@ -196,7 +198,15 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     mode() === "help"
       ? "?/q/esc close help"
       : mode() === "browse"
-        ? "↵ inspect · p pause · r resume · c clear · ? help"
+        ? goal()
+          ? dimensions().width < 60
+            ? `${actionHint(goal()!)} · ? help`
+            : dimensions().width < 100
+              ? `tab view · ${actionHint(goal()!)} · ? help`
+              : `tab summary/detail · ${actionHint(goal()!)} · ? help`
+          : dimensions().width < 60
+            ? "/goal <objective>"
+            : "Use /goal <objective> to create a goal · ? help"
         : "↵ confirm · esc cancel",
   )
 
@@ -211,7 +221,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     pause: () => dispatchOp("pause"),
     resume: () => dispatchOp("resume"),
     clear: () => dispatchOp("clear"),
-    "tab.list": () => setPane("list"),
+    "tab.list": () => setPane((p) => (p === "list" ? "detail" : "list")),
     "tab.detail": () => setPane((p) => (p === "detail" ? "list" : "detail")),
     "tab.status": () => {
       setDetailTab("status")
@@ -221,27 +231,23 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
       setDetailTab("lifecycle")
       setPane("detail")
     },
-    "tab.history": () => {
-      setDetailTab("history")
-      setPane("detail")
-    },
     "tab.meta": () => {
       setDetailTab("meta")
       setPane("detail")
     },
   }
 
-  useGoalBindings(mode, actions)
+  useGoalBindings(mode, goal, actions)
 
   return (
     <box style={{ flexGrow: 1, height: "100%" }}>
       <Frame
         api={props.api}
-        title="Goal Workshop"
+        title={`Goal Workshop${goal() && layout() === "split" ? ` › ${statusLabel(goal()!.status)}` : ""}`}
         hint={keymapHint()}
         status={mutation() === "error" ? mutationError() ?? "error" : ""}
-        keymap={`${layout()} · ${goal() ? "1 goal" : "0 goals"}`}
-        headerHint="? help · esc close"
+        keymap={dimensions().width < 80 ? "" : `${goal() ? "goal" : "no goal"} · ${pane()} focus`}
+        headerHint={layout() === "compact" ? "? · esc" : "? help · esc close"}
       >
         <Show
           when={id()}
@@ -254,7 +260,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
             >
               <Switch>
                 <Match when={mode() === "help"}>
-                  <HelpView api={props.api} />
+                  <HelpView api={props.api} goal={goal()} />
                 </Match>
                 <Match when={mode().startsWith("confirm-") && pendingIntent()}>
                   {(intent) => (
@@ -275,10 +281,12 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
                     when={layout() === "split"}
                     fallback={
                       <box flexDirection="column" width="100%" height="100%">
-                        <GoalBrowse api={props.api} goal={goal()} focused={pane() === "list"} />
+                        <Show when={pane() === "list" || !goal()}>
+                          <GoalBrowse api={props.api} goal={goal()} focused />
+                        </Show>
                         <Show when={goal() && pane() === "detail" ? goal() : undefined}>
                           {(g) => (
-                            <box flexDirection="column" paddingTop={1}>
+                            <box flexDirection="column" width="100%" height="100%">
                               <GoalTabs api={props.api} active={detailTab()} onSelect={setDetailTab} />
                               <GoalDetail api={props.api} goal={g()} tab={detailTab()} />
                             </box>
@@ -288,16 +296,25 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
                     }
                   >
                     <box flexDirection="row" width="100%" height="100%">
-                      <box width={navigationWidth()} flexDirection="column">
+                      <box width={navigationWidth()} flexDirection="column" border={["right"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
                         <GoalBrowse api={props.api} goal={goal()} focused={pane() === "list"} />
                       </box>
-                      <box flexGrow={1} minHeight={0} flexDirection="column" paddingLeft={2}>
-                        <Show when={goal()}>
+                      <box flexGrow={1} minHeight={0} flexDirection="column" alignItems="center" paddingLeft={2}>
+                        <Show
+                          when={goal()}
+                          fallback={
+                            <box width="100%" maxWidth={70} paddingTop={2}>
+                              <Card api={props.api} tone="muted" title="no goal for this session">
+                                <text>Use /goal &lt;objective&gt; to create one.</text>
+                              </Card>
+                            </box>
+                          }
+                        >
                           {(g) => (
-                            <>
+                            <box width="100%" maxWidth={92} height="100%" flexDirection="column">
                               <GoalTabs api={props.api} active={detailTab()} onSelect={setDetailTab} />
                               <GoalDetail api={props.api} goal={g()} tab={detailTab()} />
-                            </>
+                            </box>
                           )}
                         </Show>
                       </box>
@@ -313,14 +330,14 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
   )
 }
 
-function HelpView(props: { api: TuiPluginApi }) {
+function HelpView(props: { api: TuiPluginApi; goal?: GoalRecord }) {
   return (
     <box data-testid="goals-help" flexDirection="column" paddingLeft={1}>
       <text attributes={3 /* TextAttributes.BOLD */} fg={props.api.theme.current.primary}>
         Goal Workshop — keys
       </text>
-      <text>↵ inspect the goal · p pause · r resume · c clear</text>
-      <text>1..4 jump to a detail tab · tab switch pane focus</text>
+      <text>{`↵/tab switch summary and detail · ${props.goal ? actionHint(props.goal) : "no actions"}`}</text>
+      <text>1..3 jump to a detail tab</text>
       <text>? toggle help · q/esc close</text>
       <text fg={props.api.theme.current.textMuted}>
         In a confirmation: ↵ confirm · esc cancel · q is not bound to confirm.
