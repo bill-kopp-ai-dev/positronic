@@ -7,7 +7,7 @@
 | Componente | `packages/opencode/src/session/system.ts`, `packages/positronic-projects/src/registry.ts` |
 | Aberto em | 2026-09-25 |
 | Decidido em | `feat(opencode): expose project paths via active_project block + workdir guidance` (481bd9712) |
-| Código relacionado | `experimental.positronic.project.file.read` / `project.file.write` / `project.tree` em `packages/positronic-projects/src/registry.ts:354-...` |
+| Código relacionado | `experimental.positronic.project.file.read` / `project.file.write` / `project.tree` em [`registry.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-projects/src/registry.ts) (linhas 255, 268, 279) |
 
 ## TL;DR
 
@@ -41,11 +41,11 @@ Quando `opened.length !== 1`, nada disso é emitido, e o agente recebe a linha `
 
 Se algum dos sinais a seguir aparecer, vale reconsiderar uma `project_run` real:
 
-- Operador ou agente reclama que `% workdir=<Project root>` em `bash` é verboso demais ou atrapalha a leitura do comando.
-- `% experimental.positronic.project.file.read` para arquivos grandes começar a falhar por timeout (i.e., a capacidade atual ficar pequena demais para o caso de uso).
-- Aparecer um use case novo onde `cd` automático **dentro de um comando composto** (`a && b && c`) seja necessário (hoje `workdir=` cobre **um comando só**, não compostos via `&&`).
+- Operador ou agente reclama que `workdir=Project root` em `bash` é verboso demais ou atrapalha a leitura do comando.
+- `experimental.positronic.project.file.read` para arquivos grandes começar a falhar por timeout (i.e., a capacidade atual ficar pequena demais para o caso de uso).
+- Aparecer um caso de uso novo onde `cd` automático **dentro de um comando composto** (`a && b && c`) seja necessário (hoje `workdir=` cobre **um comando só**, não compostos via `&&`).
 
-Nesses casos, reabra a issue 0004 com evidências (logs do agente, comando falho) e meça o custo/benefício contra os 600 LOC de duplicação parcial de `shell.ts`.
+Nesses casos, reabra a issue 0004 com evidências (logs do agente, comando falho) e meça o custo/benefício contra as ~600 LOC de duplicação parcial de `shell.ts`.
 
 ## Próximos passos (Fase 2)
 
