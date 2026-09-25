@@ -86,15 +86,27 @@ const layer = Layer.effect(
           .opened()
           .pipe(
             Effect.catch(() =>
-              Effect.succeed([] as ReadonlyArray<{ readonly projectKey: string; readonly displayName: string }>),
+              Effect.succeed([] as ReadonlyArray<{ readonly projectKey: string; readonly displayName: string; readonly projectRoot: string; readonly trust: string; readonly git: boolean; readonly stats: { branch?: string } }>),
             ),
           )
+        // `opened()` already returns `readonly ProjectSummary[]` per registry.
+        // Extract the single active project so we can announce its absolute
+        // path; agents should treat `Project root` as authoritative for
+        // filesystem operations when it differs from `Working directory`.
+        const activeProject = opened.length === 1 ? opened[0] : undefined
         const activeProjectLine =
           opened.length === 1
             ? `  Active project: ${opened[0].displayName} (${opened[0].projectKey})`
             : opened.length === 0
               ? `  Active project: (none open)`
               : `  Active project: (${opened.length} open; disambiguate before persisting goal)`
+        const activeProjectPathLines = activeProject
+          ? [
+              `  Project root: ${activeProject.projectRoot}`,
+              `  Project capsule: ${activeProject.projectRoot}/.positronic`,
+              `  Project journal: $POSITRONIC_HOME/journals/${activeProject.projectKey}/JOURNAL.md`,
+            ]
+          : []
         return [
           [
             `You are powered by the model named ${model.api.id}. The exact model ID is ${model.providerID}/${model.api.id}`,
@@ -107,9 +119,29 @@ const layer = Layer.effect(
             `  Today's date: ${new Date().toDateString()}`,
             `  Active session ID: ${sessionID}`,
             activeProjectLine,
+            ...activeProjectPathLines,
+            ...(activeProject
+              ? [
+                  `  Project scope tip: when a project is active, prefer running shell commands with workdir=<Project root>; for project-scoped reads/writes, use the experimental.positronic.project.file.read, project.file.write, and project.tree capabilities (they take projectKeyOrName and resolve paths against the project root).`,
+                ]
+              : []),
             `  Positronic CLI: ${process.env.POSITRONIC_CLI ?? "opencode"}`,
             `  Goal commands: status, create, edit, pause, resume, clear, complete, block (use the goal_complete and goal_block tools for this session).`,
             `</env>`,
+            activeProject
+              ? [
+                  "<positronic_active_project>",
+                  `  <name>${activeProject.displayName}</name>`,
+                  `  <key>${activeProject.projectKey}</key>`,
+                  `  <root>${activeProject.projectRoot}</root>`,
+                  `  <capsule>${activeProject.projectRoot}/.positronic</capsule>`,
+                  `  <journal>$POSITRONIC_HOME/journals/${activeProject.projectKey}/JOURNAL.md</journal>`,
+                  `  <trust>${activeProject.trust}</trust>`,
+                  `  <git>${activeProject.git ? "yes" : "no"}</git>`,
+                  `  <branch>${activeProject.stats.branch ?? "unknown"}</branch>`,
+                  "</positronic_active_project>",
+                ].join("\n")
+              : undefined,
           ].join("\n"),
           references.length === 0
             ? undefined
