@@ -4,7 +4,8 @@ import { Tool } from "./tool"
 
 export const Parameters = Schema.Struct({
   evidence: Goal.Schema.GoalEvidence.annotate({
-    description: "Structured evidence: a summary, at least one criterion with evidence, checks, and changed files.",
+    description:
+      'Structured evidence. Example: {"summary":"Updated the SDK and verified the build.","criteria":[{"criterion":"SDK updated","evidence":"package.json specifies version 2.0.4"}],"checks":[{"name":"unit tests","status":"passed"}],"changedFiles":["package.json"]}. The checks array is a required top-level field of evidence.',
   }),
 })
 

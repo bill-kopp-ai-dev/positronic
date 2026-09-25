@@ -2,6 +2,7 @@ import type { Argv } from "yargs"
 import { Effect, Schema } from "effect"
 import { stat } from "node:fs/promises"
 import { Goal } from "@positronic/goal"
+import { Projects } from "@positronic/projects"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
 import { UI } from "../ui"
@@ -61,6 +62,8 @@ export const PositronicGoalCreateCommand = effectCmd({
   handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
     const goal = yield* withCliError(
       Effect.gen(function* () {
+        const projects = yield* Projects.Service
+        yield* projects.restore()
         const service = yield* Goal.Service
         const project = args.project as string | undefined
         return yield* service.create({

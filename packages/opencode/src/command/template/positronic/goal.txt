@@ -9,20 +9,22 @@ session. The goal remains available in subsequent turns through
 `<positronic_active_goal>` until it is completed, blocked, paused or
 limited by budget.
 
-Action: call the `bash` tool now with the matching goal sub-command.
-The examples below use `opencode`; if `Positronic CLI:` in `<env>`
-names a different executable, use that instead. Quote the objective
-with single quotes; escape inner single quotes as `'\''` if present.
+First, read `Positronic CLI:` in `<env>` and use that exact executable
+for every command below. If it is unavailable, report that and stop.
+In the commands below, replace `<CLI>` with that executable (for
+example, use `opencode` only when `<env>` names `opencode`).
+Quote the objective with single quotes; escape inner single quotes as
+`'\''` if present. Then call the `bash` tool with the matching command.
 
 - If `$ARGUMENTS` is empty or whitespace: skip mutation and tell the
   operator to open `/goal-workshop`.
 - Otherwise, FIRST run
-  `opencode goal status --session <Active session ID> --format json`
+  `<CLI> goal status --session <Active session ID> --format json`
   to read the current goal.
 - If a non-terminal goal exists, run
-  `opencode goal edit --session <Active session ID> --objective $ARGUMENTS`.
+  `<CLI> goal edit --session <Active session ID> --objective $ARGUMENTS`.
 - Otherwise run
-  `opencode goal create --session <Active session ID> --objective $ARGUMENTS`.
+  `<CLI> goal create --session <Active session ID> --objective $ARGUMENTS`.
   Omit the `<project>` positional — the CLI falls back to the unique
   open project. If the `<env>` block says `(none open)` or
   `(N open; disambiguate...)`, surface that verbatim and stop without
@@ -30,7 +32,13 @@ with single quotes; escape inner single quotes as `'\''` if present.
 
 After the create/edit command succeeds, carry out the objective using
 your normal tools. When you have verified the requested work, call the
-`goal_complete` tool with structured evidence for every criterion. If
-an external dependency prevents further progress, call `goal_block`
+`goal_complete` tool with structured evidence for every criterion. For
+example, a valid `evidence` value is:
+
+```json
+{"summary":"Updated the SDK and verified the build.","criteria":[{"criterion":"SDK updated","evidence":"package.json specifies version 2.0.4"}],"checks":[{"name":"unit tests","status":"passed"}],"changedFiles":["package.json"]}
+```
+
+If an external dependency prevents further progress, call `goal_block`
 with a concrete reason. Do not mark a goal complete merely because a
 response ended. If persistence fails, report the error and stop.

@@ -54,6 +54,31 @@ describe("positronic goal edit — CLI contract", () => {
   })
 })
 
+describe("positronic goal create — restored project", () => {
+  cliIt.live("uses the project opened by an earlier CLI invocation", (fixture) =>
+    Effect.gen(function* () {
+      const env = { POSITRONIC_PROJECTS: fixture.home }
+      const created = yield* fixture.opencode.spawn(
+        ["projects", "create", "goal-cli", "--skip-git", "--format", "json"],
+        { env },
+      )
+      fixture.opencode.expectExit(created, 0, "projects create")
+      const project = JSON.parse(created.stdout.trim()) as { projectKey: string }
+      const opened = yield* fixture.opencode.spawn(["projects", "open", "goal-cli"], { env })
+      fixture.opencode.expectExit(opened, 0, "projects open")
+
+      const result = yield* fixture.opencode.spawn(
+        ["goal", "create", "--session", "ses_restored_project", "--objective", "Verify project restoration"],
+        { env },
+      )
+      fixture.opencode.expectExit(result, 0, "goal create without positional project")
+      const goal = yield* new GoalStore({ home: join(fixture.home, ".positronic") }).read("ses_restored_project")
+      expect(goal?.projectKey).toBe(project.projectKey)
+      expect(goal?.status).toBe("active")
+    }),
+  )
+})
+
 describe("positronic goal terminal CLI commands", () => {
   test("registers complete and block subcommands", () => {
     expect(PositronicGoalCompleteCommand.command).toBe("complete")
