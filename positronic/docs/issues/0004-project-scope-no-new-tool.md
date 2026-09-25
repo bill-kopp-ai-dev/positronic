@@ -6,8 +6,8 @@
 | Severidade | Baixa (lacuna de descoberta, não bloqueante) |
 | Componente | `packages/opencode/src/session/system.ts`, `packages/positronic-projects/src/registry.ts` |
 | Aberto em | 2026-09-25 |
-| Decidido em | `feat(opencode): expose project paths via active_project block + workdir guidance` (481bd9712) |
-| Código relacionado | `experimental.positronic.project.file.read` / `project.file.write` / `project.tree` em [`registry.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-projects/src/registry.ts) (linhas 255, 268, 279) |
+| Decidido em | `feat(opencode): expose project paths via active_project block + workdir guidance` ([481bd9712](https://github.com/bill-kopp-ai-dev/alternative-positronic/commit/481bd971284a78fba3ff7e29bed3e7026817a964) na `fork-tracking-main`), posteriormente endurecido por `chore(opencode): type opened() fallback` ([dc40feac1](https://github.com/bill-kopp-ai-dev/alternative-positronic/commit/dc40feac1a06a7e8bd27c33c271c1b0a6823520c)) e `fix(opencode): drop dead catch` ([c2bd82a71](https://github.com/bill-kopp-ai-dev/alternative-positronic/commit/c2bd82a712135debead3b466ff84fcdd611f4dae)). |
+| Código relacionado | `experimental.positronic.project.tree` (linha 255), `project.file.read` (linha 268) e `project.file.write` (linha 279) em [`registry.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-projects/src/registry.ts) |
 
 ## TL;DR
 
