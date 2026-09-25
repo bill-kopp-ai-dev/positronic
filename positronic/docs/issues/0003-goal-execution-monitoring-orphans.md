@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberto** — raiz reproduzida; plano de remediação em revisão |
+| Status | **Aberto** — raiz reproduzida; plano de remediação em revisão; **revisado em 2026-09-25 com pesquisa em forks upstream (seção "Pesquisa em fontes upstream")** |
 | Severidade | Alta — quebra a promessa central do recurso `experimental.positronic.goal.*` |
 | Componente | `packages/positronic-goal/src/{store,service,schema}.ts`; `packages/opencode/src/session/{prompt,processor,system,summary}.ts`; `packages/opencode/src/tool/registry.ts`; `packages/opencode/src/cli/cmd/positronic-goal.ts`; `packages/opencode/src/server/routes/instance/httpapi/{groups,handlers}/positronic.ts`; `packages/opencode/src/command/template/positronic/goal.txt` |
 | Aberto em | 2026-09-24 |
@@ -210,6 +210,147 @@ $ grep -n 'complete\|block\|goalComplete\|goalBlock' \
 
 [`actions.ts:15`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/tui/src/feature-plugins/positronic/goals/actions.ts#L15) define `type GoalOp = "pause" | "resume" | "clear"` — `complete` e `block` nem estão na enumeração. A TUI só permite ações manuais do operador; nunca delega ao agente nem conduz o agente a transições terminais.
 
+## Pesquisa em fontes upstream — soluções inspiradoras
+
+Antes de fechar o leque de alternativas internas (A–E), vale mapear o que já foi construído por forks e bibliotecas de referência que tratam o mesmo problema de "goal persistida que precisa ser executada, monitorada e finalizada pelo agente". Os itens abaixo foram inspecionados entre 2026-09-24 e 2026-09-25 a partir do [`packages/web/src/content/docs/ecosystem.mdx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/web/src/content/docs/ecosystem.mdx#L56) e da literatura adjacente. Não há cópia literal; cada padrão é mapeado para uma decisão concreta do Positronic.
+
+### Fonte 1 — [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) (ex-`willytop8`, v0.10.0)
+
+Plugin npm (`opencode-goal-plugin@0.10.0`) que implementa um workflow `/goal` session-scoped para OpenCode 1.x. É a única referência externa que ataca **literalmente** o mesmo problema descrito neste issue.
+
+**Padrões transferíveis:**
+
+1. **Marcadores textuais de completion** — citação do README, seção *Completion markers*:
+   > The plugin stops when it sees one of these at the end of an assistant response:
+   > ```
+   > [goal:evidence] ran npm test (83 passing), verified the build output
+   >
+   > [goal:complete]
+   > ```
+   > or
+   > ```
+   > The deploy step needs a production API token I don't have.
+   > [goal:blocked]
+   > ```
+   > ([README.md, william-ricchiuti/OpenCode-goal-plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/README.md#completion-markers))
+
+   **Convergência observada:** o nosso `GoalStore.complete` em [`store.ts:170`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/store.ts#L170) já carrega a mensagem `"[goal:complete] requires [goal:evidence]"` — sintoma de que o padrão textual é **uma alternativa natural** ao wiring de tool/endpoint que estamos tentando fazer. A diferença é que o plugin upstream deixa o parser no hook de mensagem; o Positronic delega ao agente via capability. Os dois caminhos convergem no mesmo invariante: "evidence precede complete".
+
+2. **Auto-continuation gated by budget** — citação do README, seção *How it works*:
+   > Each time the session goes idle, the plugin sends a continuation prompt containing the remaining budget and completion audit while the original goal remains in conversation history.
+   > ([README.md, william-ricchiuti/OpenCode-goal-plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/README.md#how-it-works))
+
+   O nosso [`processor.ts:485-490`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/session/processor.ts#L485-L490) (ponto de injeção do `recordUsage`) é o equivalente server-side: a cada turn ele toca o budget, mas **não dispara continuation prompt**. Para fechar o loop, basta um hook `experimental.session.idle` (ou escutar o `step-finish` antes do `summarize`) que injete `<positronic_active_goal>` como continuation. Detalhes em alternativa H abaixo.
+
+3. **Completion audit independente e fail-closed** — citação do README, seção *What it provides*:
+   > Evidence-gated completion with an optional independent, fail-closed verifier.
+   > ([README.md, william-ricchiuti/OpenCode-goal-plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/README.md))
+
+   E, de `docs/providers.md`:
+   > Since the completion-evidence requirement was added, a bare `[goal:complete]` with no evidence line is **rejected** and the plugin re-prompts with an explicit `<evidence_required>` block — this is a real safety net, not just documentation.
+   > ([docs/providers.md, william-ricchiuti/OpenCode-goal-plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/providers.md))
+
+   Já temos o gate de evidence (`Schema.decodeUnknownOption(GoalEvidence)` em [`store.ts:169`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/store.ts#L169)). Falta o **verifier independente** — uma segunda sessão que lê o `evidence` proposto e o workspace, e devolve `{ approved: bool, reason?: string }`. Padrão transferível como alternativa G.
+
+4. **Restricted agents (planning-only restriction)** — citação do `index.d.ts`:
+   > `restrictedAgents?: string[]` — Agent names treated as planning-only. A goal created while one of these agents is active is recorded but held paused instead of starting, and auto-continue stays suppressed while one is active. Matching is case-insensitive. Pass `[]` to release the restriction entirely.
+   > ([index.d.ts, william-ricchiuti/OpenCode-goal-plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/index.d.ts))
+
+   O nosso `<env>` block em [`system.ts:90-98`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/session/system.ts#L90-L98) não expõe o agente ativo. Se a goal foi criada pelo `Plan agent`, hoje ela fica `active` e o agente entra em auto-continue — comportamento divergente do upstream que segura como `paused`. Vale alinhar (issue separada; não bloqueia este).
+
+5. **Compatibilidade testada contra OpenCode real** — citação de `docs/providers.md`:
+   > All rows below were verified against real OpenCode processes with live provider credentials and no mocked plugin hooks on OpenCode 1.17.15 before the in-place command-parts change. They drove the plugin through `/goal status`, `/goal <condition> --max-turns N`, and inspected the persisted state file to confirm state mutations (limit parsing, turn/stop accounting, evidence-gated completion detection) independent of what was rendered in the terminal.
+   > ([docs/providers.md, william-ricchiuti/OpenCode-goal-plugin](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/providers.md))
+
+   **Lição para nós:** nosso `tests/` precisa fazer o mesmo — rodar `bun packages/opencode/src/index.ts` real e inspecionar `state.json` no disco após N turns, não apenas asserções unitárias sobre `GoalStore.transition`. Está alinhado com a "Validação proposta" abaixo.
+
+### Fonte 2 — [`derekbar90/opencode-conductor`](https://github.com/derekbar90/opencode-conductor) (v1.32.0, 129 ⭐)
+
+Plugin que implementa um lifecycle **Context → Spec → Plan → Implement** via sub-agente dedicado. Não é goal-driven no sentido que precisamos, mas três decisões de design transferem:
+
+1. **Slash commands com sub-agente dedicado** — citação do README:
+   > A dedicated subagent that acts as your Project Architect and Technical Lead.
+   > Native Slash Commands: Integrated shortcuts like `/conductor:setup`, `/conductor:newTrack`, and `/conductor:implement`.
+   > ([README.md, derekbar90/opencode-conductor](https://github.com/derekbar90/opencode-conductor/blob/main/README.md))
+
+   **Implicação:** o nosso `/goal` poderia delegar a parte de "explorar + propor critérios" para um sub-agente `goal-planner` registrado em `~/.config/opencode/positronic/agents/goal-planner.md`. Reduz a carga cognitiva do agente principal (não precisa inventar `criteria`).
+
+2. **Spec/Plan como artefatos persistidos** — citação:
+   > Specification (`spec.md`): Conductor asks 3-5 targeted questions to clarify the "What" and "Why".
+   > Implementation Plan (`plan.md`): Once the spec is approved, Conductor generates a step-by-step checklist adhering to your project's workflow rules.
+   > ([README.md, derekbar90/opencode-conductor](https://github.com/derekbar90/opencode-conductor/blob/main/README.md))
+
+   **Implicação:** o nosso `GoalSchema` poderia carregar um `plan.md` opcional junto com `objective`. A `GoalEvidence.criteria` já é praticamente isso (cada `criterion` é um item verificável). Vale considerar aceitar `goal create --plan <path>` que importa um plan pré-existente.
+
+3. **Smart revert** — citação:
+   > A Git-aware revert system that understands logical units of work (Tracks, Phases, Tasks) instead of just raw commit hashes.
+   > ([README.md, derekbar90/opencode-conductor](https://github.com/derekbar90/opencode-conductor/blob/main/README.md))
+
+   **Implicação (fora do escopo deste issue):** quando o agente transita `active → blocked`, o operador pode querer reverter todas as mudanças feitas durante a goal. Vale anotar como follow-up do issue 0003.
+
+### Fonte 3 — [`vtemian/micode`](https://github.com/vtemian/micode) (Brainstorm → Plan → Implement, 414 ⭐)
+
+Plugin de workflow estruturado com **session continuity via ledgers**. Decisões transferíveis:
+
+1. **Auto-compaction no system prompt** — citação:
+   > Auto-Compact: At 50% context usage, automatically summarizes session to reduce context
+   > ([README.md, vtemian/micode](https://github.com/vtemian/micode/blob/main/README.md))
+
+   **Implicação:** quando o OpenCode dispara compaction (`experimental.session.compacting` hook), o nosso `<positronic_active_goal>` é injetado do state file, **não** do histórico de conversa (já garantido pelo `Goal.Service.context()` em [`schema.ts:93-109`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/schema.ts#L93-L109)). Mas hoje não há hook ativo — vale adicionar (issue separada).
+
+2. **File Ops Tracker para logging determinístico** — citação:
+   > File Ops Tracker: Tracks read/write/edit for deterministic logging
+   > ([README.md, vtemian/micode](https://github.com/vtemian/micode/blob/main/README.md))
+
+   **Implicação:** o nosso `GoalStore.recordUsage` poderia ser cross-checked com um `FileOpsTracker` (conta arquivos modificados na sessão durante a goal ativa) e expor isso na `GoalEvidence.changedFiles` como sugestão. Hoje esse campo é livre (o agente tem que lembrar).
+
+### Fonte 4 — [`spoons-and-mirrors/subtask2`](https://github.com/spoons-and-mirrors/subtask2) v0.3.5 (`@spoons-and-mirrors/subtask2`)
+
+Plugin que estende `/commands` em um sistema de orquestração com `return`, `loop`, `parallel`, `$RESULT[name]`. Padrão transferível:
+
+1. **`loop` com condição avaliada pelo orquestrador** — citação:
+   > Run a command repeatedly, either a fixed number of times or until a condition is satisfied.
+   > How it works (orchestrator-decides pattern):
+   > 1. Subtask runs and completes
+   > 2. Main session receives evaluation prompt with the condition
+   > 3. Main LLM evaluates: reads files, checks git, runs tests if needed
+   > 4. Responds with `<subtask2 loop="break"/>` (satisfied) or `<subtask2 loop="continue"/>` (more work needed)
+   > ([README.md, spoons-and-mirrors/subtask2](https://github.com/spoons-and-mirrors/subtask2/blob/main/README.md))
+
+   **Implicação:** poderíamos aceitar `/goal <objetivo> --until "tests pass" --max-turns 10` que usa o orquestrador principal para avaliar a cada turn se a condition foi satisfeita. Compatível com nossa infra (cada turn já é um novo prompt).
+
+### Fonte 5 — [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent) (ex-`oh-my-opencode`)
+
+Plugin "discipline agents" com `ultrawork`, `Ralph Loop`, `Todo Enforcer`, `Prometheus Planner`. Padrão transferível:
+
+1. **Ralph Loop / `ulw-loop`** — citação:
+   > Self-referential loop. Doesn't stop until 100% done.
+   > ([README.md, code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent/blob/main/dev/README.md))
+
+   **Implicação:** equivalente direto ao "auto-continuation" do `willytop8/OpenCode-goal-plugin`. Esse padrão está bem documentado em dois forks independentes — convergência forte de que vale a pena. Detalhes em alternativa H.
+
+2. **Todo Enforcer** — citação:
+   > Agent goes idle? System yanks it back. Your task gets done, period.
+   > ([README.md, code-yeongyu/oh-my-openagent](https://github.com/code-yeongyu/oh-my-openagent/blob/main/dev/README.md))
+
+   **Implicação:** nosso `processor.ts` tem `step-finish` mas não tem hook de idle explícito. O `experimental.session.idle` hook (citado em `docs/compatibility.md` do `willytop8/OpenCode-goal-plugin`) é a interface canônica. Vale explorar.
+
+### Fonte 6 — Princípios de design ([HumanLayer 12-Factor Agents](https://github.com/humanlayer/12-factor-agents))
+
+Os 5 primeiros fatores da metodologia 12-Factor Agents têm aplicação direta:
+
+- **Fator 1 (Natural Language to Tool Calls)** — citação do README: "Define clear, structured tool boundaries." Reforça alternativa B (tools nativas no registry).
+- **Fator 3 (Own your context window)** — citação: "Explicit token budgeting and pruning." Reforça o nosso `GoalStore.recordUsage` com budget explícito (já implementado).
+- **Fator 5 (Unify execution state and business state)** — citação: "Single source of truth in the Thread." Reforça o nosso design atual de `GoalStore` (estado persistido é fonte única de verdade). Não precisa adaptação.
+- **Fator 6 (Launch/Pause/Resume with simple APIs)** — citação:
+  > Because state is unified in the Thread, persistence becomes a trivial serialization task. This is the foundation for Factor 6: Launch/Pause/Resume.
+  > ([DeepWiki, Factor 5](https://deepwiki.com/humanlayer/12-factor-agents/3.5-factor-5:-unify-execution-state-and-business-state))
+
+  Reforça o nosso padrão `create/pause/resume/clear`. Falta análogo: `complete/block` precisam ser "Launch/Pause/Resume" no ciclo terminal — são os próximos passos.
+- **Fator 8 (Own your control flow)** — citação: "Don't let the LLM drive everything — drive it." Reforça que o auto-continuation (alternativa H) deve ser determinístico, não uma heurística fraca.
+
+Discussão adicional sobre **harness engineering** em [Addy Osmani — Agent Harness Engineering](https://addyosmani.com/blog/agent-harness-engineering/) reforça a lição "the harness is the product", que é exatamente a tese deste issue: o wiring do `Goal` (não o LLM) é o que falta.
+
 ## Teorias descartadas
 
 > Esta lista registra hipóteses que foram consideradas para explicar o sintoma mas que não são necessárias.
@@ -308,16 +449,137 @@ Resolve R5 (UX TUI para complete/block).
 
 **Contras**: implementação significativa. Pode ser protelada para depois que A/B estão prontos.
 
-## Recomendação
+### Solução F — Marcadores textuais como canal agent-friendly de completion (importado de [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin))
 
-Adotar **A + C + D** em uma fase curta (2-3 commits), e **E como follow-up** numa segunda fase:
+> Inspirado por **Fonte 1.1** da pesquisa externa. Esta alternativa resolve R2 sem exigir tool registry nem CLI sub-comando.
 
-1. **A imediato:** adicionar `recordUsage` wiring, `goalComplete`/`goalBlock` HTTP endpoints, e CLI `opencode goal complete|block`. Sem isso, o agente não consegue perseguir a goal até o fim.
-2. **C em paralelo:** emitir `$POSITRONIC_CLI` e a lista de capabilities no `<env>` block. Isso destrava o agente sem depender do slash template.
-3. **D na mesma fase:** adicionar `Goal.Transitioned` event + subscribe no TUI workshop. Torna a transição visível ao operador.
-4. **E como follow-up (issue separada):** TUI workshop com modo `complete` interativo. Pode esperar até que A-C-D estejam estáveis.
+Em vez de esperar que o agente invoque `experimental.positronic.goal.complete` (capability inalcançável hoje), o `processor.ts` registra um **parser textual** que observa o output do assistant:
 
-B (tools dedicadas) é **exploratória e opcional** — pode ser adicionada depois se A + shell não forem suficientes. As tools nativas têm o benefício de aparecer no system prompt automaticamente, mas adicionam nova superfície. Vale prototipar primeiro A e medir se o agente realmente consegue invocar `bash` consistentemente para chegar a `complete`.
+1. Em [`processor.ts:485-490`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/session/processor.ts#L485-L490), após gravar `ctx.assistantMessage.text`, faz `matchAll(/^\[goal:(evidence|complete|blocked)\] ?(.*)$/gm)` e, se encontrar:
+   - `[goal:evidence] <texto>` → acumula em `goal.provisionalEvidence` (não persiste).
+   - `[goal:complete]` (somente se houver `provisionalEvidence` não-vazio) → chama `GoalStore.complete(sessionID, parsedEvidence)`.
+   - `[goal:blocked] <reason>` (somente se `reason.trim()` não-vazio) → chama `GoalStore.block(sessionID, reason)`.
+2. Substitui (ou complementa) a instrução literal `<positronic_active_goal>` em [`schema.ts:93-109`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/schema.ts#L93-L109) por:
+   > To complete: end your response with `[goal:evidence] <what you verified>` followed by `[goal:complete]` on its own line. To block: end with `[goal:blocked] <concrete external blocker>`.
+
+Resolve R2 **sem** A nem B. Convergência forte com o design (já temos a mensagem de erro `"[goal:complete] requires [goal:evidence]"` em [`store.ts:170`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/store.ts#L170)).
+
+**Prós:** zero novo endpoint, zero nova tool, zero CLI sub-comando. O agente já produz texto; basta o harness observar. Padrão testado contra 4 provedores reais no fork upstream ([`docs/providers.md`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/providers.md)).
+
+**Contras:** o agente tem que lembrar de emitir os marcadores. Se não emitir, R2 não é resolvido. O LLM pode "alucinar" um `[goal:complete]` sem ter verificado — daí a necessidade de G.
+
+### Solução G — Completion audit independente e fail-closed (importado de [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin))
+
+> Inspirado por **Fonte 1.3** da pesquisa externa. Reforça qualquer das alternativas A/B/F.
+
+Adiciona uma segunda camada antes de `GoalStore.complete` persistir: uma **sessão filha** (sub-session com `permission=read-only`) lê o `evidence` proposto + workspace, e devolve `{ approved, reason }`:
+
+1. Novo método `GoalStore.completeWithAudit(sessionID, evidence, auditOptions)` em [`store.ts:166-174`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/store.ts#L166-L174): chama `complete` apenas se a auditoria aprovar.
+2. Novo módulo `packages/positronic-goal/src/audit.ts` com `auditCompletion(goal, evidence): Effect.Effect<CompletionAuditVerdict>` que spawna uma `promptAsync` em uma sub-session com `agent: "goal-verify"` e timeout 120s default.
+3. Em [`groups/positronic.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts), adicionar `goalCompleteWithAudit` (POST `/goal/:sessionID/complete-with-audit`).
+4. CLI opcional: `opencode goal complete <sid> --evidence-file <path> [--audit-mode child-session|skip]`.
+
+**Prós:** fail-closed por default — um `[goal:complete]` não verificado é rejeitado pelo `goal-verify` agent. Convergência com o 12-Factor Fator 5 (unified state) e Fator 8 (own your control flow).
+
+**Contras:** adiciona latência (mais um round-trip). Custo extra de tokens. Em modelos fracos, o verifier pode aprovar ou rejeitar inadequadamente.
+
+### Solução H — Auto-continuation via hook `experimental.session.idle` (importado de [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) e [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent))
+
+> Inspirado por **Fontes 1.2 e 5.1** da pesquisa externa. Resolve o problema de "goal fica abandonada depois que o agente responde".
+
+Adiciona um hook que, ao detectar idle com goal ativa e budget restante, injeta uma continuation prompt determinística:
+
+1. Em [`packages/opencode/src/plugin/positronic/index.ts`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/plugin/positronic/index.ts) (a criar), registrar hook `experimental.session.idle`:
+   ```ts
+   "experimental.session.idle": async (input, output) => {
+     const goal = yield* Goal.Service.read(input.sessionID)
+     if (goal?.status === "active" && remainingBudget(goal) > 0) {
+       output.inject = [{
+         role: "user",
+         content: `<positronic_continuation>${activeGoalContext(goal)}</positronic_continuation>`,
+       }]
+     }
+   }
+   ```
+2. Adicionar um cooldown mínimo (ex.: 1500ms, alinhado com [`index.d.ts`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/index.d.ts) do upstream).
+3. Re-checar antes de injetar: se o usuário enviou mensagem ou se o agente está em plan mode, abortar.
+4. Quando o budget esgotar ou goal for `complete`/`blocked`, **desabilitar** o auto-continue nativo do OpenCode durante a goal ativa (análogo ao que o upstream faz em `experimental.compaction.autocontinue`).
+
+**Prós:** fecha o loop. Goal vira "agent-driven até o fim" sem intervenção do operador. Padrão testado em 4 provedores (citados em [`docs/providers.md`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/providers.md)).
+
+**Contras:** introduz latência e custo. Pode incomodar usuário que está pensando. Requer opt-in (`positronic.goal.autoContinue: true` na config). Pode mascarar bugs do agente que nunca termina sozinho.
+
+### Solução I — Multi-goal support + ordered sequences (importado de [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin))
+
+> Inspirado por **Fonte 1** seção *Multiple goals* / *Ordered sequences*. **Fora do escopo deste issue** — vale abrir issue separada.
+
+Substitui o modelo "1 goal ativa por sessão" por "N goals focadas + backgrounded" e "ordered sequence":
+
+1. `GoalStore` ganha campo `goals: Goal[]` em vez de 1 goal por sessão. Cada goal tem `focused: boolean`.
+2. `Goal.Service.addGoal`, `Goal.Service.focusGoal(n)`, `Goal.Service.listGoals`.
+4. Auto-continuation (alternativa H) só age sobre a `focused`.
+5. `goal sequence a; b; c` cria 3 goals e foca a primeira; quando ela vai para `complete`, promove a próxima.
+
+**Prós:** workflow mais rico para casos de uso complexos.
+
+**Contras:** adiciona muita complexidade de modelo de dados. O objetivo deste issue é "uma goal funciona"; multi-goal é problema de issue dedicada.
+
+## Recomendação (revisada com pesquisa externa)
+
+### Roadmap de remediação (revisado)
+
+Adotar **F + A + C + D + G + H** em uma fase curta (3-5 commits), e **B + E + I** numa segunda fase opcional:
+
+**Fase 1 — "Goal funciona end-to-end" (essencial, sem fork externo pesado):**
+
+1. **F primeiro** (commit `feat(positronic): wire [goal:evidence]+[goal:complete] marker parser`):
+   - Substituir `<positronic_active_goal>` para instruir o agente a emitir os marcadores.
+   - Adicionar parser textual em `processor.ts:485` que invoca `GoalStore.complete`/`block` quando os marcadores aparecem corretamente.
+   - **Resolve R2 sem** tool/endpoint/CLI. Convergência com [`willytop8/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin). Custo: ~80 LOC + testes.
+
+2. **A em paralelo** (commit `fix(positronic): wire recordUsage + add goalComplete|goalBlock HTTP/CLI`):
+   - Wiring de `recordUsage` em `processor.ts:485` (resolve R1).
+   - Endpoints HTTP `goalComplete`/`goalBlock` (resolve R2 para clientes remotos).
+   - CLI `opencode goal complete|block` (resolve R2 para invocação via shell). Reuso do padrão estabelecido em `e36dffaa5`.
+   - Testes: 2 unit + 2 CLI por capability.
+
+3. **C no mesmo PR** (commit `feat(opencode): expose positronic CLI in <env> block`):
+   - Linhas `Positronic CLI:` + `Positronic capabilities (goal):` em `<env>` block.
+   - **Resolve R3 + R4**.
+
+4. **D na mesma fase** (commit `feat(positronic): emit Goal.Transitioned event + TUI subscribe`):
+   - `Goal.Transitioned` event + subscribe no TUI workshop.
+   - **Resolve R6**.
+
+**Fase 2 — "Goal é confiável e contínua" (qualidade de produção):**
+
+5. **G como opt-in** (commit `feat(positronic): opt-in completion audit via goal-verify sub-session`):
+   - `GoalStore.completeWithAudit` + módulo `audit.ts` + agent `goal-verify` + endpoint `goalCompleteWithAudit`.
+   - Convergência com **Fonte 1.3** (verifier fail-closed) e **12-Factor Fator 8** (own your control flow).
+
+6. **H como opt-in** (commit `feat(positronic): opt-in auto-continuation via experimental.session.idle`):
+   - Hook `experimental.session.idle` com cooldown + re-check + disable do auto-continue nativo durante goal ativa.
+   - Convergência com **Fontes 1.2 + 5.1** (auto-continuation testado em 4 provedores).
+
+**Fase 3 — "Goal é rica" (follow-ups):**
+
+7. **B (tools nativas `goal_complete`/`goal_block`)** — só se A + F não forem suficientes. O parser textual (F) deve dar conta para a maioria dos LLMs. B vale a pena para LLMs que não seguem bem instruções textuais (modelos fracos).
+8. **E (TUI interativa de complete)** — após A-C-D-F-G-H estáveis.
+9. **I (multi-goal + sequences)** — issue dedicada, fora do escopo deste issue.
+
+### Tabela de transferibilidade por fonte
+
+| Fonte | Padrão | Alternativa Positronic | Risco de transferência |
+|---|---|---|---|
+| [`willytop8/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) | Marcadores textuais `[goal:evidence]+[goal:complete]` | F | Baixo — convergência parcial já existe em [`store.ts:170`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/positronic-goal/src/store.ts#L170) |
+| [`willytop8/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) | Auto-continuation gated by budget | H | Médio — depende de hook `experimental.session.idle` que não temos exercitado |
+| [`willytop8/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) | Completion audit fail-closed | G | Médio — exige sub-session + agent `goal-verify` |
+| [`willytop8/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) | Multi-goal + sequences | I | Alto — exige refactor do `GoalStore` (issue separada) |
+| [`derekbar90/opencode-conductor`](https://github.com/derekbar90/opencode-conductor) | Slash + sub-agente dedicado | follow-up | Baixo — `goal-planner` agent é adição isolada |
+| [`vtemian/micode`](https://github.com/vtemian/micode) | Auto-compaction no system prompt | follow-up | Baixo — alinhado com `Goal.Service.context()` |
+| [`spoons-and-mirrors/subtask2`](https://github.com/spoons-and-mirrors/subtask2) | `loop` com condition avaliada | follow-up | Baixo — já temos `recordUsage` que computa no-progress |
+| [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent) | Ralph Loop / auto-continue | H (idem acima) | Médio |
+| [HumanLayer 12-Factor Agents](https://github.com/humanlayer/12-factor-agents) | Fator 5/6/8 — unified state + Launch/Pause/Resume | confirma o design atual | Zero — só validação |
 
 ## Estado atual do código
 
@@ -338,35 +600,58 @@ O que falta:
 - `Goal.Transitioned` event em `GoalStore.transition`.
 - TUI subscribe a `Goal.Transitioned` no `layout.tsx`.
 
-## Validação proposta para a Fase 1 (A + C + D)
+## Validação proposta (revisada para F + A + C + D, com G/H como Fase 2)
+
+### Fase 1 — F + A + C + D
 
 1. **Testes de unidade**:
    - `httpapi-positronic-goal.test.ts`: +2 testes para `goalComplete` (success com evidence válido, failure com evidence vazio retornando 400 `evidence-required`); +2 testes para `goalBlock` (success com reason não-vazio, failure com whitespace retornando 400 `invalid-input`).
    - `positronic-goal-cli.test.ts`: +2 testes para `opencode goal complete --evidence-file <path>` (subprocess real, lê arquivo 0600, persiste evidence); +2 testes para `opencode goal block --reason <reason>` (subprocess real, persiste blocked).
-2. **Testes de integração**:
+   - **F (parser de marcadores)**: +1 teste para `[goal:evidence] foo\n\n[goal:complete]` em output válido → `GoalStore.complete` invocado; +1 teste para `[goal:complete]` sem evidence prévia → `evidence-required` rejeitado; +1 teste para `[goal:blocked] waiting on X` válido → `GoalStore.block` invocado; +1 teste para `[goal:blocked]` com reason whitespace → `invalid-input`.
+2. **Testes de integração** (inspirado por [`docs/providers.md`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/providers.md) que testa contra `opencode serve` real):
    - `processor.test.ts` ou similar: hook de `recordUsage` em `case "step-finish"` — usar `Layer` com `Goal.Service` mock para capturar invocações e verificar que `usage.tokens.output` é o argumento correto.
+   - **`end-to-end.test.ts`** (NOVO, inspirado em Fonte 1.5): subir `bun packages/opencode/src/index.ts` em subprocess, abrir sessão via SDK, criar goal via CLI, gerar output com marcadores, ler `state.json` no disco e asserir transição. Equivalente ao `deepseek-v4-flash-free` canary do upstream.
 3. **Smoke manual**:
    - Criar goal via `/goal objetivo de teste`.
    - Pedir 30 turns (acima do `maxTurns: 25` default) em uma sessão real.
    - Confirmar que `goal.status` transitou para `budget_limited` antes do turno 26.
    - Confirmar que `<budget>` no system prompt do próximo turno reflete `25/25`.
-4. **Smoke de complete**:
+4. **Smoke de complete via marker (F)**:
+   - Criar goal via `/goal objetivo simples`.
+   - Em um prompt: "verifique X e finalize".
+   - Confirmar no log que o agente emitiu `[goal:evidence] … [goal:complete]` na ordem correta.
+   - Confirmar que `state.json` mostra `status: "complete"`, `evidence.criteria` populado.
+5. **Smoke de complete via CLI (A)**:
    - Criar goal via `/goal`.
    - Em outro shell: `opencode goal complete <sid> --evidence-file /tmp/evidence.json` (com payload válido).
    - Confirmar que `/goal-workshop` mostra `STATUS complete` + `BUDGET turns N/M · tokens X/Y` (valores pré-complete).
-5. **Smoke de block**:
+6. **Smoke de block**:
    - Criar goal via `/goal`.
    - `opencode goal block <sid> --reason "waiting for credentials"`.
    - Confirmar `/goal-workshop` mostra `STATUS blocked`, `BUDGET` preservado, `REASON: waiting for credentials`.
 
-## Próximos passos
+### Fase 2 — G + H (opt-in)
 
-1. Abrir PR com a Solução A (commit único `fix(positronic): wire recordUsage + add goalComplete|goalBlock HTTP/CLI`).
-2. Adicionar Solução C no mesmo PR (commit `feat(opencode): expose positronic CLI in <env> block`).
-3. Adicionar Solução D no mesmo PR (commit `feat(positronic): emit Goal.Transitioned event + TUI subscribe`).
-4. Validar suíte completa: `bun typecheck` em todos os 40 packages, `bun test` em `positronic-goal` + `opencode/server` + `opencode/cli` + `tui`.
-5. Smoke manual conforme acima.
-6. Após merge, abrir issue separada para Solução E (TUI interativa de complete).
+7. **G (completion audit)**:
+   - Teste: `goal_complete` com `goal-verify` agent ratificando → persiste.
+   - Teste: `goal_complete` com `goal-verify` rejeitando → `audit rejected`, goal volta para `paused`.
+   - Teste de timeout: `goal-verify` não responde em 120s → `failurePolicy: reject` (default).
+8. **H (auto-continuation)**:
+   - Teste: goal `active` com budget restante → continuation prompt injetado em idle.
+   - Teste: usuário envia texto durante continuation → continuation abortada.
+   - Teste: budget esgotado → auto-continue desabilitado.
+
+## Próximos passos (revisados)
+
+1. Abrir PR-1 com **F + A + C + D** (4 commits ou 1 monorepo commit):
+   - `feat(positronic): wire [goal:evidence]+[goal:complete] marker parser`
+   - `fix(positronic): wire recordUsage + add goalComplete|goalBlock HTTP/CLI`
+   - `feat(opencode): expose positronic CLI in <env> block`
+   - `feat(positronic): emit Goal.Transitioned event + TUI subscribe`
+2. Validar suíte completa: `bun typecheck` em todos os 40 packages, `bun test` em `positronic-goal` + `opencode/server` + `opencode/cli` + `tui`. Adicionar teste e2e contra `opencode serve` real (alinhado com Fonte 1.5).
+3. Smoke manual conforme acima.
+4. Abrir PR-2 com **G** (completion audit) e **H** (auto-continuation) — ambos opt-in via `positronic.goal.{audit,autoContinue}` config.
+5. Após merge de PR-2, abrir issues separadas para **B**, **E**, **I**.
 
 ## Follow-up provável (não escopado neste issue)
 
@@ -409,6 +694,22 @@ O que falta:
   - [`positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md) — plano de refatoração
 - Issue anterior relacionada:
   - [Issue 0002 — `/project-create` falhava sem runtime HTTP](file:///home/bill/Projects/alternative-positronic/positronic/docs/issues/0002-project-create-server-unreachable.md) — formato de issue seguido nesta entrada; mesma classe de problema (Fase A do projeto, Fase B órfã)
+- Fontes externas (pesquisa 2026-09-24/25 — citada em "Pesquisa em fontes upstream"):
+  - [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin) (v0.10.0) — plugin npm que implementa `/goal` session-scoped; **fonte primária** das alternativas F, G, H e I. Ver:
+    - [`README.md`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/README.md) — visão geral, completion markers, How it works
+    - [`docs/compatibility.md`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/compatibility.md) — política de compatibilidade, formato de hooks experimentais
+    - [`docs/providers.md`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/docs/providers.md) — matriz de provedores (deepseek-v4-flash-free, qwen3.7-plus, glm-5.2, deepseek-chat, nemotron-3.5-lightning-free) e lifecycle canary em OpenCode 1.17.15/1.18.25
+    - [`index.d.ts`](https://github.com/william-ricchiuti/OpenCode-goal-plugin/blob/main/index.d.ts) — `GoalPluginOptions` (40+ opções de tuning), `CompletionAuditVerdict`, `GoalAuditSnapshot`
+  - [`derekbar90/opencode-conductor`](https://github.com/derekbar90/opencode-conductor) (v1.32.0, 129⭐) — plugin Context→Spec→Plan→Implement; inspiração para `goal-planner` agent e `Goal.Schema.planPath`
+  - [`vtemian/micode`](https://github.com/vtemian/micode) (414⭐) — workflow Brainstorm→Plan→Implement; inspiração para File Ops Tracker (auto-popular `GoalEvidence.changedFiles`)
+  - [`spoons-and-mirrors/subtask2`](https://github.com/spoons-and-mirrors/subtask2) (v0.3.5) — orquestração de /commands com `loop`+`until`; inspiração para `--until "<condition>"` em `goal create`
+  - [`code-yeongyu/oh-my-openagent`](https://github.com/code-yeongyu/oh-my-openagent) — Ralph Loop / `ulw-loop` / Todo Enforcer; convergência com alternativa H (auto-continuation)
+  - [`kdcokenny/opencode-background-agents`](https://github.com/kdcokenny/opencode-background-agents) — async delegation + persistence; inspiração para o `goal-verify` sub-session em G
+  - [`kdcokenny/opencode-workspace`](https://github.com/kdcokenny/opencode-workspace) — multi-agent orchestration harness; inspiração de longo prazo para multi-goal (alternativa I)
+  - [HumanLayer 12-Factor Agents](https://github.com/humanlayer/12-factor-agents) — metodologia de design para production-grade agents; Fatores 5/6/8 validam o design atual do Goal
+  - [Addy Osmani — Agent Harness Engineering](https://addyosmani.com/blog/agent-harness-engineering/) — "the model is one input into a running agent. The rest is the harness"; tese central deste issue
+- Documentação upstream OpenCode (referenciada nas fontes):
+  - [`packages/web/src/content/docs/ecosystem.mdx`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/web/src/content/docs/ecosystem.mdx) — tabela de forks/plugins (linha 56: `opencode-goal-plugin`)
 - ADR relacionado:
   - [ADR 0003 — server mode](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0003-server-mode.md) — `opencode serve` estendido, padrão de adapter local (Issue 0002)
 - Skeleton do template de issue:
