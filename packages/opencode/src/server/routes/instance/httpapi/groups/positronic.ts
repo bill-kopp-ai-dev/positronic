@@ -20,6 +20,7 @@ export const PositronicPaths = {
   goal: "/experimental/positronic/goal/:sessionID",
   goalCreate: "/experimental/positronic/goal/:sessionID/create",
   goalEdit: "/experimental/positronic/goal/:sessionID/edit",
+  goalLimits: "/experimental/positronic/goal/:sessionID/limits",
   goalPause: "/experimental/positronic/goal/:sessionID/pause",
   goalResume: "/experimental/positronic/goal/:sessionID/resume",
   goalComplete: "/experimental/positronic/goal/:sessionID/complete",
@@ -195,6 +196,10 @@ const GoalCreateRequest = Schema.Struct({
 const GoalEditRequest = Schema.Struct({
   objective: Schema.String,
 }).annotate({ identifier: "PositronicGoalEditRequest" })
+
+const GoalLimitsUpdateRequest = Goal.Schema.GoalLimitsUpdate.annotate({
+  identifier: "PositronicGoalLimitsUpdateRequest",
+})
 
 const GoalPauseRequest = Schema.Struct({
   reason: Schema.optional(Schema.String),
@@ -599,6 +604,17 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Edit a session goal",
             description:
               "Replace the objective of a non-terminal session goal. Returns 404 when no goal exists, 409 when the goal is terminal.",
+          }),
+        ),
+        HttpApiEndpoint.post("goalLimits", PositronicPaths.goalLimits, {
+          params: SessionIDPath,
+          payload: GoalLimitsUpdateRequest,
+          success: described(GoalMutationResponse, "Positronic session goal with updated limits"),
+          error: [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.limits",
+            summary: "Update the turn and token limits for a session goal",
           }),
         ),
         HttpApiEndpoint.post("goalPause", PositronicPaths.goalPause, {

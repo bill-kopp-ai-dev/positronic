@@ -4,6 +4,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Card, KeyChip, StatusBadge } from "../projects/chrome"
 import { actionHint, ageLabel, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
 import type { DetailTab, GoalRecord } from "./types"
+import { GoalLimitsPanel } from "./limits"
 
 function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
   return (
@@ -104,7 +105,18 @@ function MetaTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
   )
 }
 
-export function GoalDetail(props: { api: TuiPluginApi; goal: GoalRecord; tab: DetailTab }) {
+export function GoalDetail(props: {
+  api: TuiPluginApi
+  goal: GoalRecord
+  tab: DetailTab
+  editingLimits?: boolean
+  maxTurns?: string
+  maxTokens?: string
+  limitsFocus?: "tokens" | "turns"
+  limitsError?: string
+  onMaxTurnsChange?: (value: string) => void
+  onMaxTokensChange?: (value: string) => void
+}) {
   return (
     <scrollbox
       data-testid="goals-detail"
@@ -123,6 +135,19 @@ export function GoalDetail(props: { api: TuiPluginApi; goal: GoalRecord; tab: De
           </Match>
           <Match when={props.tab === "meta"}>
             <MetaTab goal={props.goal} api={props.api} />
+          </Match>
+          <Match when={props.tab === "limits"}>
+            <GoalLimitsPanel
+              api={props.api}
+              goal={props.goal}
+              editing={props.editingLimits ?? false}
+              maxTurns={props.maxTurns ?? String(props.goal.limits.maxTurns)}
+              maxTokens={props.maxTokens ?? String(props.goal.limits.maxTokens)}
+              focus={props.limitsFocus ?? "tokens"}
+              error={props.limitsError}
+              onMaxTurnsChange={props.onMaxTurnsChange ?? (() => {})}
+              onMaxTokensChange={props.onMaxTokensChange ?? (() => {})}
+            />
           </Match>
         </Switch>
       </box>

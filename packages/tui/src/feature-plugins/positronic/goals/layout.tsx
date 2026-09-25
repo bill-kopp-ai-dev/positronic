@@ -7,6 +7,7 @@ import { GoalBrowse } from "./browse"
 import { ConfirmGoal } from "./confirm"
 import { GoalDetail } from "./detail"
 import { GoalTabs } from "./tabs"
+import { parsePositiveInteger } from "./limits"
 import { Loading, ErrorView, errorMessage } from "./loading"
 import { evaluate, type GoalConfirmationIntent } from "./actions"
 import { useGoalBindings, type GoalBindingActions } from "./bindings"
@@ -16,6 +17,7 @@ import type {
   DetailTab,
   GoalClearResponse,
   GoalMutationResponse,
+  GoalLimitsUpdateRequest,
   GoalPauseRequest,
   GoalReadResponse,
   GoalRecord,
@@ -139,6 +141,9 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
   const [mutation, setMutation] = createSignal<"idle" | "loading" | "error">("idle")
   const [mutationError, setMutationError] = createSignal<string | undefined>(undefined)
   const [pendingIntent, setPendingIntent] = createSignal<GoalConfirmationIntent | undefined>(undefined)
+  const [limitTurns, setLimitTurns] = createSignal("")
+  const [limitTokens, setLimitTokens] = createSignal("")
+  const [limitFocus, setLimitFocus] = createSignal<"tokens" | "turns">("tokens")
 
   const resetMutationState = (): void => {
     setMutation("idle")
@@ -166,6 +171,17 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     setPauseReason("")
     setConfirmInput("")
     setMode("browse")
+    resetMutationState()
+  }
+
+  const beginLimitsEdit = (): void => {
+    const current = goal()
+    if (!current || current.status === "complete") return
+    setDetailTab("limits")
+    setLimitTurns(String(current.limits.maxTurns))
+    setLimitTokens(String(current.limits.maxTokens))
+    setLimitFocus("tokens")
+    setMode("edit-limits")
     resetMutationState()
   }
 
@@ -214,6 +230,34 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     }
   }
 
+  const submitLimits = async (): Promise<void> => {
+    const session = id()
+    if (!session) return
+    const maxTurns = parsePositiveInteger(limitTurns())
+    const maxTokens = parsePositiveInteger(limitTokens())
+    if (maxTurns === undefined || maxTokens === undefined) {
+      setMutationError("Enter a positive whole number for both limits.")
+      setMutation("error")
+      return
+    }
+    setMutation("loading")
+    setMutationError(undefined)
+    try {
+      const body: GoalLimitsUpdateRequest = { maxTurns, maxTokens }
+      await request<GoalMutationResponse>(
+        props.api,
+        `/experimental/positronic/goal/${encodeURIComponent(session)}/limits`,
+        { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
+      )
+      setMode("browse")
+      resetMutationState()
+      await refetch()
+    } catch (cause) {
+      setMutation("error")
+      setMutationError(errorMessage(cause))
+    }
+  }
+
   const layout = (): "compact" | "split" => goalsLayoutForWidth(dimensions().width)
   const navigationWidth = (): number => goalsNavigationWidth(dimensions().width)
   const keymapHint = createMemo(() =>
@@ -222,14 +266,16 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
       : mode() === "browse"
         ? goal()
           ? dimensions().width < 60
-            ? `${actionHint(goal()!)} · ? help`
+            ? `1..4 tabs · e edit · ${actionHint(goal()!)} · ? help`
             : dimensions().width < 100
-              ? `tab view · ${actionHint(goal()!)} · ? help`
-              : `tab summary/detail · ${actionHint(goal()!)} · ? help`
+              ? `1..4 tabs · e edit limits · ${actionHint(goal()!)} · ? help`
+              : `tab summary/detail · 1..4 tabs · e edit limits · ${actionHint(goal()!)} · ? help`
           : dimensions().width < 60
             ? "/goal <objective>"
             : "Use /goal <objective> to create a goal · ? help"
-        : "↵ confirm · esc cancel",
+        : mode() === "edit-limits"
+          ? "↵ save · tab next field · esc cancel"
+          : "↵ confirm · esc cancel",
   )
 
   const closeRoute = (): void => navigateToReturnRoute(props.api)
@@ -238,7 +284,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     "help.toggle": () => setMode((m) => (m === "help" ? "browse" : "help")),
     "help.close": () => setMode("browse"),
     "route.close": () => closeRoute(),
-    "confirm.submit": () => void submitMutation(),
+    "confirm.submit": () => void (mode() === "edit-limits" ? submitLimits() : submitMutation()),
     "confirm.cancel": () => cancelMutation(),
     pause: () => dispatchOp("pause"),
     resume: () => dispatchOp("resume"),
@@ -257,6 +303,12 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
       setDetailTab("meta")
       setPane("detail")
     },
+    "tab.limits": () => {
+      setDetailTab("limits")
+      setPane("detail")
+    },
+    "limits.edit": beginLimitsEdit,
+    "limits.nextField": () => setLimitFocus((focus) => (focus === "tokens" ? "turns" : "tokens")),
   }
 
   useGoalBindings(mode, goal, actions)
@@ -295,6 +347,25 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
                     />
                   )}
                 </Match>
+                <Match when={mode() === "edit-limits" && goal()}>
+                  {(g) => (
+                    <box flexDirection="column" width="100%" height="100%">
+                      <GoalTabs api={props.api} active="limits" onSelect={setDetailTab} />
+                      <GoalDetail
+                        api={props.api}
+                        goal={g()}
+                        tab="limits"
+                        editingLimits
+                        maxTurns={limitTurns()}
+                        maxTokens={limitTokens()}
+                        limitsFocus={limitFocus()}
+                        limitsError={mutation() === "error" ? mutationError() : undefined}
+                        onMaxTurnsChange={setLimitTurns}
+                        onMaxTokensChange={setLimitTokens}
+                      />
+                    </box>
+                  )}
+                </Match>
                 <Match when={mode() === "browse"}>
                   <Show
                     when={layout() === "split"}
@@ -307,7 +378,12 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
                           {(g) => (
                             <box flexDirection="column" width="100%" height="100%">
                               <GoalTabs api={props.api} active={detailTab()} onSelect={setDetailTab} />
-                              <GoalDetail api={props.api} goal={g()} tab={detailTab()} />
+                              <GoalDetail
+                                api={props.api}
+                                goal={g()}
+                                tab={detailTab()}
+                                limitsError={mutation() === "error" ? mutationError() : undefined}
+                              />
                             </box>
                           )}
                         </Show>
@@ -338,7 +414,12 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
                           {(g) => (
                             <box width="100%" maxWidth={92} height="100%" flexDirection="column">
                               <GoalTabs api={props.api} active={detailTab()} onSelect={setDetailTab} />
-                              <GoalDetail api={props.api} goal={g()} tab={detailTab()} />
+                              <GoalDetail
+                                api={props.api}
+                                goal={g()}
+                                tab={detailTab()}
+                                limitsError={mutation() === "error" ? mutationError() : undefined}
+                              />
                             </box>
                           )}
                         </Show>
@@ -362,7 +443,7 @@ function HelpView(props: { api: TuiPluginApi; goal?: GoalRecord }) {
         Goal Workshop — keys
       </text>
       <text>{`↵/tab switch summary and detail · ${props.goal ? actionHint(props.goal) : "no actions"}`}</text>
-      <text>1..3 jump to a detail tab</text>
+      <text>1..4 jump to a detail tab · l limits · e edit turn and token ceilings</text>
       <text>? toggle help · q/esc close</text>
       <text fg={props.api.theme.current.textMuted}>
         In a confirmation: ↵ confirm · esc cancel · q is not bound to confirm.

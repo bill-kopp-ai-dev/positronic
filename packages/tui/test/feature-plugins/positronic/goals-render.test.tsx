@@ -4,6 +4,7 @@ import { testRender } from "@opentui/solid"
 import { GoalBrowse } from "../../../src/feature-plugins/positronic/goals/browse"
 import { GoalDetail } from "../../../src/feature-plugins/positronic/goals/detail"
 import { GoalTabs } from "../../../src/feature-plugins/positronic/goals/tabs"
+import { parsePositiveInteger } from "../../../src/feature-plugins/positronic/goals/limits"
 import { ConfirmGoal } from "../../../src/feature-plugins/positronic/goals/confirm"
 import type { GoalRecord } from "../../../src/feature-plugins/positronic/goals/types"
 import { api } from "./__fixtures__"
@@ -106,6 +107,73 @@ test("completed goal shows persisted evidence and pre-completion usage", async (
   } finally {
     app.renderer.destroy()
   }
+})
+
+test("limits tab presents budget meters and current configuration", async () => {
+  const app = await testRender(
+    () => (
+      <box width={92} height={30} flexDirection="column">
+        <GoalTabs api={api} active="limits" onSelect={() => {}} />
+        <GoalDetail api={api} goal={goal} tab="limits" />
+      </box>
+    ),
+    { width: 92, height: 30 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("▸ LIMITS")
+    expect(frame).toContain("BUDGET GUARDRAILS")
+    expect(frame).toContain("TOKEN BUDGET")
+    expect(frame).toContain("1,500 / 20,000")
+    expect(frame).toContain("TURN BUDGET")
+    expect(frame).toContain("3 / 25 turns")
+    expect(frame).toContain("HOW LIMITS WORK")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("limits editor explains retained usage and exposes both ceilings", async () => {
+  const app = await testRender(
+    () => (
+      <box width={92} height={30} flexDirection="column">
+        <GoalTabs api={api} active="limits" onSelect={() => {}} />
+        <GoalDetail
+          api={api}
+          goal={goal}
+          tab="limits"
+          editingLimits
+          maxTokens="30000"
+          maxTurns="40"
+          onMaxTokensChange={() => {}}
+          onMaxTurnsChange={() => {}}
+        />
+      </box>
+    ),
+    { width: 92, height: 30 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("CONFIGURE BUDGET")
+    expect(frame).toContain("TOKEN CEILING")
+    expect(frame).toContain("TURN CEILING")
+    expect(frame).toContain("Current usage is kept")
+    expect(frame).toContain("↵ save")
+    expect(frame).toContain("tab next field")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("limit inputs accept only positive safe whole numbers", () => {
+  expect(parsePositiveInteger("200000")).toBe(200_000)
+  expect(parsePositiveInteger(" 25 ")).toBe(25)
+  expect(parsePositiveInteger("0")).toBeUndefined()
+  expect(parsePositiveInteger("1.5")).toBeUndefined()
+  expect(parsePositiveInteger("9e4")).toBeUndefined()
+  expect(parsePositiveInteger(String(Number.MAX_SAFE_INTEGER + 1))).toBeUndefined()
 })
 
 test("clear confirmation uses a danger card and shows the exact phrase", async () => {

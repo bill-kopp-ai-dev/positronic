@@ -510,6 +510,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return { goal: formatGoal(updated) }
     })
 
+    const updateGoalLimits = Effect.fn("PositronicHttpApi.updateGoalLimits")(function* (ctx: {
+      params: { sessionID: string }
+      payload: Goal.Schema.GoalLimitsUpdate
+    }) {
+      const updated = yield* goal
+        .updateLimits(ctx.params.sessionID, ctx.payload)
+        .pipe(Effect.mapError(asGoalMutationError))
+      return { goal: formatGoal(updated) }
+    })
+
     const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
       const all = yield* schedule.list().pipe(Effect.mapError(asInternal))
       return {
@@ -769,6 +779,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("goalStatus", goalStatus)
       .handle("goalCreate", createGoal)
       .handle("goalEdit", editGoal)
+      .handle("goalLimits", updateGoalLimits)
       .handle("goalPause", goalPause)
       .handle("goalResume", goalResume)
       .handle("goalComplete", goalComplete)

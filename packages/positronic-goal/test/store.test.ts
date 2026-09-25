@@ -111,6 +111,70 @@ describe("GoalStore", () => {
     expect(completed.evidence).toEqual(evidence)
   })
 
+  test("updates turn and token ceilings without resetting usage", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150, outputTokens: 80 }))
+
+    const updated = await Effect.runPromise(
+      goalStore.updateLimits("session-1", { maxTurns: 10, maxTokens: 500 }),
+    )
+    expect(updated).toMatchObject({
+      status: "active",
+      progress: { turns: 2, tokens: 150 },
+      limits: { maxTurns: 10, maxTokens: 500 },
+    })
+    expect(updated.limits.maxDurationSeconds).toBeGreaterThan(0)
+  })
+
+  test("lowering an active limit below current usage immediately limits the goal", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150, outputTokens: 80 }))
+
+    const updated = await Effect.runPromise(
+      goalStore.updateLimits("session-1", { maxTurns: 1, maxTokens: 500 }),
+    )
+    expect(updated).toMatchObject({ status: "budget_limited", reason: "maximum turns reached" })
+    expect(updated.progress).toMatchObject({ turns: 2, tokens: 150 })
+  })
+
+  test("a budget-limited goal cannot resume until reached ceilings are raised", async () => {
+    const goalStore = await store()
+    await Effect.runPromise(
+      goalStore.create({
+        sessionID: "session-1",
+        projectKey: "project-key",
+        projectPath: "/tmp/Projects/example",
+        displayName: "Example",
+        objective: "Ship the goal package",
+        limits: { maxTurns: 1, maxTokens: 100 },
+      }),
+    )
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 50, outputTokens: 30 }))
+
+    await expect(Effect.runPromise(goalStore.resume("session-1"))).rejects.toMatchObject({
+      reason: "invalid-transition",
+      message: "cannot resume: raise the maximum turn limit before resuming",
+    })
+    await Effect.runPromise(goalStore.updateLimits("session-1", { maxTurns: 3, maxTokens: 100 }))
+    expect((await Effect.runPromise(goalStore.resume("session-1"))).status).toBe("active")
+  })
+
+  test("rejects zero, fractional and unsafe limit updates", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    for (const limits of [
+      { maxTurns: 0, maxTokens: 500 },
+      { maxTurns: 2.5, maxTokens: 500 },
+      { maxTurns: 5, maxTokens: Number.MAX_SAFE_INTEGER + 1 },
+    ]) {
+      await expect(Effect.runPromise(goalStore.updateLimits("session-1", limits))).rejects.toMatchObject({
+        reason: "invalid-input",
+      })
+    }
+  })
+
   test("blocks a goal only with a concrete reason", async () => {
     const goalStore = await store()
     await create(goalStore)

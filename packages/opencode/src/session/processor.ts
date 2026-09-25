@@ -70,6 +70,7 @@ interface ProcessorContext extends Input {
   shouldBreak: boolean
   snapshot: string | undefined
   blocked: boolean
+  goalBudgetLimited: boolean
   needsCompaction: boolean
   currentText: SessionV1.TextPart | undefined
   reasoningMap: Record<string, SessionV1.ReasoningPart>
@@ -110,6 +111,7 @@ const layer = Layer.effect(
         shouldBreak: false,
         snapshot: initialSnapshot,
         blocked: false,
+        goalBudgetLimited: false,
         needsCompaction: false,
         currentText: undefined,
         reasoningMap: {},
@@ -470,17 +472,18 @@ const layer = Layer.effect(
               cost: usage.cost,
             })
             yield* session.updateMessage(ctx.assistantMessage)
-            yield* goal.recordUsage(ctx.sessionID, goalUsage(usage.tokens)).pipe(
+            const updatedGoal = yield* goal.recordUsage(ctx.sessionID, goalUsage(usage.tokens)).pipe(
               Effect.catch((cause) =>
                 cause.reason === "missing"
-                  ? Effect.void
+                  ? Effect.succeed(undefined)
                   : Effect.logWarning("could not record goal usage", {
                       sessionID: ctx.sessionID,
                       reason: cause.reason,
                       message: cause.message,
-                    }),
+                    }).pipe(Effect.as(undefined)),
               ),
             )
+            if (updatedGoal?.status === "budget_limited") ctx.goalBudgetLimited = true
             if (ctx.snapshot) {
               const patch = yield* snapshot.patch(ctx.snapshot)
               if (patch.files.length) {
@@ -703,6 +706,7 @@ const layer = Layer.effect(
             Effect.ensuring(cleanup()),
           )
 
+          if (ctx.goalBudgetLimited) return "stop"
           if (ctx.needsCompaction) return "compact"
           if (ctx.blocked || ctx.assistantMessage.error) return "stop"
           return "continue"

@@ -9,6 +9,7 @@ const TABS: ReadonlyArray<{ id: DetailTab; label: string }> = [
   { id: "status", label: "STATUS" },
   { id: "lifecycle", label: "LIFECYCLE" },
   { id: "meta", label: "META" },
+  { id: "limits", label: "LIMITS" },
 ]
 
 export function GoalTabs(props: { api: TuiPluginApi; active: DetailTab; onSelect: (tab: DetailTab) => void }) {

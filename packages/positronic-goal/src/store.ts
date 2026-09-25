@@ -8,6 +8,7 @@ import {
   GoalError,
   GoalEvidence,
   GoalLimits,
+  GoalLimitsUpdate,
   GoalStatus,
   GoalUsage,
   GOAL_SCHEMA_VERSION,
@@ -116,6 +117,30 @@ export class GoalStore {
     })
   }
 
+  updateLimits(sessionID: string, input: GoalLimitsUpdate): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      const parsed = Schema.decodeUnknownOption(GoalLimitsUpdate)(input)
+      if (parsed._tag === "None") {
+        return new GoalError({ reason: "invalid-input", message: "turn and token limits must be positive integers" })
+      }
+      if (isTerminal(goal.status)) return invalidTransition(goal.status, "update limits")
+      const limits = { ...goal.limits, ...parsed.value }
+      const reason =
+        goal.progress.turns >= limits.maxTurns
+          ? "maximum turns reached"
+          : goal.progress.tokens >= limits.maxTokens
+            ? "maximum tokens reached"
+            : undefined
+      return {
+        ...goal,
+        limits,
+        updatedAt: self.now(),
+        ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
+      }
+    })
+  }
+
   pause(sessionID: string, reason?: string): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.transition(sessionID, (goal) => {
@@ -139,6 +164,20 @@ export class GoalStore {
     return self.transition(sessionID, (goal) => {
       if (!["paused", "blocked", "budget_limited"].includes(goal.status))
         return invalidTransition(goal.status, "resume")
+      if (goal.status === "budget_limited") {
+        if (goal.progress.turns >= goal.limits.maxTurns) {
+          return new GoalError({
+            reason: "invalid-transition",
+            message: "cannot resume: raise the maximum turn limit before resuming",
+          })
+        }
+        if (goal.progress.tokens >= goal.limits.maxTokens) {
+          return new GoalError({
+            reason: "invalid-transition",
+            message: "cannot resume: raise the maximum token limit before resuming",
+          })
+        }
+      }
       return { ...goal, status: "active", updatedAt: self.now(), reason: undefined }
     })
   }

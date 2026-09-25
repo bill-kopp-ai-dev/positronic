@@ -56,6 +56,7 @@ export type GoalMutationResponse = { readonly goal: GoalRecord }
 export type GoalClearResponse = { readonly cleared: boolean }
 
 export type GoalPauseRequest = { readonly reason?: string }
+export type GoalLimitsUpdateRequest = { readonly maxTurns: number; readonly maxTokens: number }
 
 export type GoalErrorReason =
   | "invalid-input"
@@ -66,9 +67,9 @@ export type GoalErrorReason =
   | "io"
   | "evidence-required"
 
-export type Mode = "browse" | "help" | "confirm-pause" | "confirm-resume" | "confirm-clear"
+export type Mode = "browse" | "help" | "confirm-pause" | "confirm-resume" | "confirm-clear" | "edit-limits"
 export type Pane = "list" | "detail"
-export type DetailTab = "status" | "lifecycle" | "meta"
+export type DetailTab = "status" | "lifecycle" | "meta" | "limits"
 
 export type MutationState = "idle" | "loading" | "error"
 

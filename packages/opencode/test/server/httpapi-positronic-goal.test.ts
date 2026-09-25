@@ -555,7 +555,7 @@ describe("goal HTTP endpoints (live server)", () => {
     (fixture) =>
       Effect.gen(function* () {
         const store = new GoalStore({ home: join(fixture.home, ".positronic") })
-        for (const sessionID of ["ses_http_complete", "ses_http_block"]) {
+        for (const sessionID of ["ses_http_complete", "ses_http_block", "ses_http_limits"]) {
           yield* store.create({
             sessionID,
             projectKey: "demo",
@@ -594,6 +594,22 @@ describe("goal HTTP endpoints (live server)", () => {
           goal: { status: string; reason: string }
         }
         expect(blockedBody.goal).toMatchObject({ status: "blocked", reason: "waiting for credentials" })
+
+        const invalidLimits = yield* Effect.promise(() =>
+          post("ses_http_limits", "limits", { maxTurns: 0, maxTokens: 250_000 }),
+        )
+        expect(invalidLimits.status).toBe(400)
+        const updatedLimits = yield* Effect.promise(() =>
+          post("ses_http_limits", "limits", { maxTurns: 40, maxTokens: 250_000 }),
+        )
+        expect(updatedLimits.status).toBe(200)
+        const limitsBody = (yield* Effect.promise(() => updatedLimits.json())) as {
+          goal: { status: string; limits: { maxTurns: number; maxTokens: number } }
+        }
+        expect(limitsBody.goal).toMatchObject({
+          status: "active",
+          limits: { maxTurns: 40, maxTokens: 250_000 },
+        })
 
         const workshopRead = yield* Effect.promise(() =>
           fetch(`${server.url}/experimental/positronic/goal/ses_http_complete`),

@@ -2,7 +2,7 @@ import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Paths, Projects } from "@positronic/projects"
-import { Goal, GoalError, GoalEvidence, GoalLimits, GoalUsage } from "./schema"
+import { Goal, GoalError, GoalEvidence, GoalLimits, GoalLimitsUpdate, GoalUsage } from "./schema"
 import { GoalStore } from "./store"
 import type { CreateInput } from "./store"
 
@@ -53,6 +53,8 @@ export interface Interface {
    * @adr 0009
    */
   readonly edit: (sessionID: string, objective: string) => Effect.Effect<Goal, GoalError>
+  /** Updates the configurable turn and token ceilings for a non-terminal goal. */
+  readonly updateLimits: (sessionID: string, limits: GoalLimitsUpdate) => Effect.Effect<Goal, GoalError>
   /**
    * Pauses an active goal with an optional operator reason.
    *
@@ -137,6 +139,7 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     }),
     read: store.read.bind(store),
     edit: store.edit.bind(store),
+    updateLimits: store.updateLimits.bind(store),
     pause: store.pause.bind(store),
     resume: store.resume.bind(store),
     clear: store.clear.bind(store),

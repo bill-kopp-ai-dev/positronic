@@ -16,6 +16,12 @@ export const GoalLimits = Schema.Struct({
 })
 export interface GoalLimits extends Schema.Schema.Type<typeof GoalLimits> {}
 
+export const GoalLimitsUpdate = Schema.Struct({
+  maxTurns: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+  maxTokens: Schema.Number.check(Schema.isInt(), Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER)),
+})
+export interface GoalLimitsUpdate extends Schema.Schema.Type<typeof GoalLimitsUpdate> {}
+
 export const GoalEvidenceCriterion = Schema.Struct({
   criterion: NonBlank,
   evidence: NonBlank,

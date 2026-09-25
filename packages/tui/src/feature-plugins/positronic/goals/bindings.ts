@@ -32,8 +32,11 @@ export type BindingAction =
   | "tab.status"
   | "tab.lifecycle"
   | "tab.meta"
+  | "tab.limits"
+  | "limits.edit"
+  | "limits.nextField"
 
-export type BindingKey = "?" | "q" | "escape" | "return" | "tab" | "p" | "r" | "c" | "1" | "2" | "3"
+export type BindingKey = "?" | "q" | "escape" | "return" | "tab" | "p" | "r" | "c" | "e" | "l" | "1" | "2" | "3" | "4"
 
 export type Binding = { key: BindingKey; action: BindingAction; desc: string }
 
@@ -56,6 +59,9 @@ const BROWSE: ReadonlyArray<Binding> = [
   { key: "1", action: "tab.status", desc: "Status detail" },
   { key: "2", action: "tab.lifecycle", desc: "Lifecycle detail" },
   { key: "3", action: "tab.meta", desc: "Meta detail" },
+  { key: "4", action: "tab.limits", desc: "Limits detail" },
+  { key: "l", action: "tab.limits", desc: "Limits detail" },
+  { key: "e", action: "limits.edit", desc: "Edit turn and token limits" },
 ]
 
 const HELP: ReadonlyArray<Binding> = [
@@ -69,10 +75,16 @@ const CONFIRM: ReadonlyArray<Binding> = [
   { key: "escape", action: "confirm.cancel", desc: "Cancel" },
 ]
 
+const EDIT_LIMITS: ReadonlyArray<Binding> = [
+  ...CONFIRM,
+  { key: "tab", action: "limits.nextField", desc: "Next limit field" },
+]
+
 export function lookupBindings(mode: Mode, goal?: GoalRecord): ReadonlyArray<Binding> {
   switch (mode) {
     case "browse":
       return BROWSE.filter((binding) => {
+        if (binding.action === "limits.edit") return Boolean(goal && goal.status !== "complete")
         if (binding.action !== "pause" && binding.action !== "resume" && binding.action !== "clear") return true
         return goal ? evaluate(goal, binding.action).kind === "confirm" : false
       })
@@ -82,6 +94,8 @@ export function lookupBindings(mode: Mode, goal?: GoalRecord): ReadonlyArray<Bin
     case "confirm-resume":
     case "confirm-clear":
       return CONFIRM
+    case "edit-limits":
+      return EDIT_LIMITS
   }
 }
 
@@ -130,4 +144,4 @@ export function assertNoDuplicateKeys(bindings: ReadonlyArray<Binding>): void {
   }
 }
 
-export const __test = { BROWSE, HELP, CONFIRM }
+export const __test = { BROWSE, HELP, CONFIRM, EDIT_LIMITS }

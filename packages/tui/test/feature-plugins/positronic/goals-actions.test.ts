@@ -80,6 +80,12 @@ describe("actions table — 15 combinations", () => {
     expect(result.kind).toBe("confirm")
   })
 
+  test("resume budget_limited at a reached ceiling → disabled until limits are raised", () => {
+    const goal = { ...makeGoal("budget_limited"), progress: { turns: 25, tokens: 100, noProgressTurns: 0 } }
+    expect(evaluate(goal, "resume")).toEqual({ kind: "disabled", reason: act.DISABLED_LIMITS_STILL_REACHED })
+    expect(evaluate({ ...goal, limits: { ...goal.limits, maxTurns: 26 } }, "resume").kind).toBe("confirm")
+  })
+
   test("resume active → disabled with reason", () => {
     const result = evaluate(makeGoal("active"), "resume")
     expect(result).toEqual({ kind: "disabled", reason: act.DISABLED_NOT_PAUSED_OR_BLOCKED })
@@ -106,7 +112,7 @@ describe("actions table — 15 combinations", () => {
 })
 
 describe("bindings — pure data, no key collisions, dispatch covers all modes", () => {
-  const modes: Mode[] = ["browse", "help", "confirm-pause", "confirm-resume", "confirm-clear"]
+  const modes: Mode[] = ["browse", "help", "confirm-pause", "confirm-resume", "confirm-clear", "edit-limits"]
 
   test("table contains 15 (status × op) entries", () => {
     expect(Object.keys(act.ACTION_TABLE).length).toBe(5)
@@ -150,7 +156,7 @@ describe("bindings — pure data, no key collisions, dispatch covers all modes",
   })
 
   test("q is not bound to confirm.submit", () => {
-    for (const mode of ["confirm-pause", "confirm-resume", "confirm-clear"] as const) {
+    for (const mode of ["confirm-pause", "confirm-resume", "confirm-clear", "edit-limits"] as const) {
       const bindings = lookupBindings(mode)
       const hasQ = bindings.find((b) => b.key === "q" && b.action === "confirm.submit")
       expect(hasQ).toBeUndefined()
@@ -162,6 +168,7 @@ describe("bindings — pure data, no key collisions, dispatch covers all modes",
     expect(actions).toContain("tab.status")
     expect(actions).toContain("tab.lifecycle")
     expect(actions).toContain("tab.meta")
+    expect(actions).toContain("tab.limits")
     expect(actions).not.toContain("tab.history")
   })
 
@@ -175,5 +182,12 @@ describe("bindings — pure data, no key collisions, dispatch covers all modes",
     expect(available("budget_limited")).toEqual(["resume", "clear"])
     expect(available("complete")).toEqual(["clear"])
     expect(lookupBindings("browse").some((binding) => binding.action === "clear")).toBe(false)
+  })
+
+  test("limits can be edited until the goal is complete", () => {
+    expect(lookupBindings("browse", makeGoal("active")).map((binding) => binding.action)).toContain("limits.edit")
+    expect(lookupBindings("browse", makeGoal("budget_limited")).map((binding) => binding.action)).toContain("limits.edit")
+    expect(lookupBindings("browse", makeGoal("complete")).map((binding) => binding.action)).not.toContain("limits.edit")
+    expect(lookupBindings("edit-limits").map((binding) => binding.action)).toContain("limits.nextField")
   })
 })

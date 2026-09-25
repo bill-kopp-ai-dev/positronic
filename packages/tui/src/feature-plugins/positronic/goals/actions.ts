@@ -39,6 +39,7 @@ const CLEAR_ANY: Cell = (goal) => {
 const DISABLED_NOT_ACTIVE = "Only an active goal can be paused."
 const DISABLED_NOT_PAUSED_OR_BLOCKED =
   "Resume applies to paused, blocked or budget-limited goals; the current goal is active."
+const DISABLED_LIMITS_STILL_REACHED = "Raise the reached turn or token ceiling on the Limits tab before resuming."
 const DISABLED_TERMINAL = "Goal is in a terminal state."
 
 export const ACTION_TABLE: Readonly<Record<GoalStatus, Readonly<Record<GoalOp, Cell>>>> = {
@@ -59,7 +60,10 @@ export const ACTION_TABLE: Readonly<Record<GoalStatus, Readonly<Record<GoalOp, C
   },
   budget_limited: {
     pause: () => ({ kind: "disabled", reason: DISABLED_NOT_ACTIVE }),
-    resume: RESUME_FROM_PAUSED,
+    resume: (goal) =>
+      goal.progress.turns >= goal.limits.maxTurns || goal.progress.tokens >= goal.limits.maxTokens
+        ? { kind: "disabled", reason: DISABLED_LIMITS_STILL_REACHED }
+        : RESUME_FROM_PAUSED(goal),
     clear: CLEAR_ANY,
   },
   complete: {
@@ -77,6 +81,7 @@ export const __test = {
   ACTION_TABLE,
   DISABLED_NOT_ACTIVE,
   DISABLED_NOT_PAUSED_OR_BLOCKED,
+  DISABLED_LIMITS_STILL_REACHED,
   DISABLED_TERMINAL,
   TERMINAL_NOTICE,
 }

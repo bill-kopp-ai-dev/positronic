@@ -246,9 +246,29 @@ const goalUsageEnv = LayerNode.compile(root, [
     Goal.node,
     Layer.mock(Goal.Service, {
       recordUsage: (sessionID, usage) =>
-        Effect.gen(function* () {
+        Effect.sync(() => {
           goalUsageCalls.push({ sessionID, usage })
-          return yield* Effect.fail(new Goal.Schema.GoalError({ reason: "missing" }))
+          return {
+            schemaVersion: 1,
+            id: "goal_test",
+            sessionID,
+            projectKey: "demo",
+            projectPath: "/projects/demo",
+            displayName: "Demo",
+            objective: "Count usage",
+            status: "budget_limited",
+            createdAt: 0,
+            updatedAt: 1,
+            limits: {
+              maxTurns: 1,
+              maxDurationSeconds: 1800,
+              maxTokens: 200_000,
+              maxNoProgressTurns: 2,
+              minProgressTokens: 50,
+            },
+            progress: { turns: usage.turns, tokens: usage.tokens, noProgressTurns: 0 },
+            reason: "maximum turns reached",
+          } satisfies Goal.Schema.Goal
         }),
     }),
   ],
@@ -277,7 +297,7 @@ itGoalUsage.live("session.processor records goal usage once per finished step", 
         const msg = yield* assistant(chat.id, parent.id, path.resolve(dir))
         const mdl = yield* provider.getModel(ref.providerID, ref.modelID)
         const handle = yield* processors.create({ assistantMessage: msg, sessionID: chat.id, model: mdl })
-        yield* handle.process({
+        const result = yield* handle.process({
           user: {
             id: parent.id,
             sessionID: chat.id,
@@ -293,6 +313,7 @@ itGoalUsage.live("session.processor records goal usage once per finished step", 
           messages: [{ role: "user", content: "count usage" }],
           tools: {},
         })
+        expect(result).toBe("stop")
         expect(goalUsageCalls).toHaveLength(1)
         expect(goalUsageCalls[0]).toMatchObject({
           sessionID: chat.id,
