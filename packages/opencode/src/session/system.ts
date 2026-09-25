@@ -86,7 +86,7 @@ const layer = Layer.effect(
           .opened()
           .pipe(
             Effect.catch(() =>
-              Effect.succeed([] as ReadonlyArray<{ readonly projectKey: string; readonly displayName: string; readonly projectRoot: string; readonly trust: string; readonly git: boolean; readonly stats: { branch?: string } }>),
+              Effect.succeed([] as ReadonlyArray<Projects.ProjectSummary>),
             ),
           )
         // `opened()` already returns `readonly ProjectSummary[]` per registry.
@@ -104,7 +104,7 @@ const layer = Layer.effect(
           ? [
               `  Project root: ${activeProject.projectRoot}`,
               `  Project capsule: ${activeProject.projectRoot}/.positronic`,
-              `  Project journal: $POSITRONIC_HOME/journals/${activeProject.projectKey}/JOURNAL.md`,
+              `  Project journal: ${process.env.POSITRONIC_HOME ?? "$POSITRONIC_HOME"}/journals/${activeProject.projectKey}/JOURNAL.md`,
             ]
           : []
         return [
@@ -135,7 +135,7 @@ const layer = Layer.effect(
                   `  <key>${activeProject.projectKey}</key>`,
                   `  <root>${activeProject.projectRoot}</root>`,
                   `  <capsule>${activeProject.projectRoot}/.positronic</capsule>`,
-                  `  <journal>$POSITRONIC_HOME/journals/${activeProject.projectKey}/JOURNAL.md</journal>`,
+                  `  <journal>${process.env.POSITRONIC_HOME ?? "$POSITRONIC_HOME"}/journals/${activeProject.projectKey}/JOURNAL.md</journal>`,
                   `  <trust>${activeProject.trust}</trust>`,
                   `  <git>${activeProject.git ? "yes" : "no"}</git>`,
                   `  <branch>${activeProject.stats.branch ?? "unknown"}</branch>`,
