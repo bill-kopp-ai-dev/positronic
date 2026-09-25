@@ -158,3 +158,40 @@ Esta amendment:
 
 Não há mudança em `Goal.Service`, `GoalStore` ou `Goal.Schema`. A
 canonical `GoalError.reason → HTTP status` permanece a mesma.
+
+## Amendment 2 — 2026-09-24 — Active project fallback + imperative slash
+
+A primeira tentativa (Amendment 1) ainda falhava em sessões sem
+projeto aberto: o template pedia `opencode goal create <project> ...`,
+mas o agente não sabia qual `<project>` usar (a `<env>` block só
+expedia `Active session ID`, não o projeto ativo). Resultado: o agente
+escrevia a interpretação em prosa, sem invocar o `bash` tool, e o goal
+nunca era persistido.
+
+Esta amendment fecha a lacuna:
+
+1. `Goal.Service.create` agora aceita `projectKeyOrName?: string`
+   opcional. Quando ausente, faz fallback para o único projeto aberto
+   (`Projects.Service.opened().length === 1`). Com 0 ou >1 projetos
+   abertos, devolve `GoalError{reason:'invalid-input', message:'...'}`
+   com mensagem útil para o operador desambiguar.
+2. `Groups.PositronicPaths.goalCreate` aceita `projectKeyOrName`
+   opcional no payload `PositronicGoalCreateRequest`; o handler HTTP
+   propaga a omissão para o service.
+3. CLI `opencode goal create [project]`: o positional `[project]`
+   agora é opcional, espelhando o service. Quando omitido, o CLI
+   passa `{}` e o service aplica o fallback.
+4. `SystemPrompt.environment` ganha `Active project: <name> (<key>)`
+   no bloco `<env>`, com mensagens claras para os casos 0, 1 e >1
+   projetos abertos (com fallback gracioso quando `Projects.Service`
+   está indisponível).
+5. Template `goal.txt` reescrito como instrução **sucinta e
+   imperativa**: o agente é instruído a chamar `bash` **imediatamente**
+   com o comando certo (read status → edit ou create), a não executar
+   o objetivo como tarefa, e a omitir o positional `<project>` para que
+   o fallback resolva. Aspas simples são usadas para quoting.
+
+Novos testes em `packages/positronic-goal/test/service.test.ts`
+cobrem o fallback: 1 projeto aberto (sucesso), 0 projetos (erro com
+mensagem útil), >1 projetos (erro), `projectKeyOrName` explícito
+(bypass). 42 testes goal-related passam no total.
