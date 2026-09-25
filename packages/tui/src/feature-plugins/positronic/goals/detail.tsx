@@ -4,7 +4,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Card, KeyChip, StatusBadge } from "../projects/chrome"
 import { actionHint, ageLabel, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
 import type { DetailTab, GoalRecord } from "./types"
-import { GoalLimitsPanel } from "./limits"
+import { formatMillionTokens, GoalLimitsPanel } from "./limits"
 
 function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
   return (
@@ -19,7 +19,7 @@ function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
       <Card api={props.api} tone="muted" title="limits used">
         <box flexDirection="column">
           <text>{`Turns                 ${props.goal.progress.turns} / ${props.goal.limits.maxTurns}`}</text>
-          <text>{`Tokens                ${props.goal.progress.tokens.toLocaleString("en-US")} / ${props.goal.limits.maxTokens.toLocaleString("en-US")}`}</text>
+          <text>{`Tokens                ${formatMillionTokens(props.goal.progress.tokens)} / ${formatMillionTokens(props.goal.limits.maxTokens)} tokens`}</text>
           <text>{`No-progress turns     ${props.goal.progress.noProgressTurns} / ${props.goal.limits.maxNoProgressTurns}`}</text>
           <text fg={props.api.theme.current.textMuted}>
             {`Duration cap          ${durationLabel(props.goal.limits.maxDurationSeconds)}`}

@@ -43,16 +43,16 @@ export interface Interface {
    */
   readonly read: (sessionID: string) => Effect.Effect<Goal | undefined, GoalError>
   /**
-   * Replaces the objective of a non-terminal session goal.
+   * Replaces the objective and optionally the budget of a non-terminal session goal.
    *
    * @capability experimental.positronic.goal.edit
    * @invoker operator
-   * @input { sessionID: string, objective: string }
+   * @input { sessionID: string, objective: string, budget?: GoalLimitsUpdate }
    * @output Goal
    * @example const goal = yield* goals.edit("ses_123", "Ship the verified release.")
    * @adr 0009
    */
-  readonly edit: (sessionID: string, objective: string) => Effect.Effect<Goal, GoalError>
+  readonly edit: (sessionID: string, objective: string, budget?: GoalLimitsUpdate) => Effect.Effect<Goal, GoalError>
   /** Updates the configurable turn and token ceilings for a non-terminal goal. */
   readonly updateLimits: (sessionID: string, limits: GoalLimitsUpdate) => Effect.Effect<Goal, GoalError>
   /**

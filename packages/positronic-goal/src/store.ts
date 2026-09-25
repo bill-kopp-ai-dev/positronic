@@ -107,13 +107,31 @@ export class GoalStore {
     })
   }
 
-  edit(sessionID: string, objective: string): Effect.Effect<Goal, GoalError> {
+  edit(sessionID: string, objective: string, budget?: GoalLimitsUpdate): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.transition(sessionID, (goal) => {
       const trimmed = objective.trim()
       if (!trimmed) return new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
+      const parsed = budget === undefined ? undefined : Schema.decodeUnknownOption(GoalLimitsUpdate)(budget)
+      if (parsed?._tag === "None") {
+        return new GoalError({ reason: "invalid-input", message: "turn and token limits must be positive integers" })
+      }
       if (isTerminal(goal.status)) return invalidTransition(goal.status, "edit")
-      return { ...goal, objective: trimmed, updatedAt: self.now() }
+      const limits = parsed?.value ? { ...goal.limits, ...parsed.value } : goal.limits
+      const reason = parsed?.value
+        ? goal.progress.turns >= limits.maxTurns
+          ? "maximum turns reached"
+          : goal.progress.tokens >= limits.maxTokens
+            ? "maximum tokens reached"
+            : undefined
+        : undefined
+      return {
+        ...goal,
+        objective: trimmed,
+        limits,
+        ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
+        updatedAt: self.now(),
+      }
     })
   }
 

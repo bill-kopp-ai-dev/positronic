@@ -4,8 +4,9 @@ The operator wants to set the **durable goal** of the active session.
 The session ID and (optionally) the active project are exposed in the
 `<env>` block above as `Active session ID:` and `Active project:`.
 
-Persist the goal first, then begin working on its objective in this
-session. The goal remains available in subsequent turns through
+Ask the operator for this task's token and turn budgets, persist them
+with the goal, then begin working on its objective in this session.
+The goal remains available in subsequent turns through
 `<positronic_active_goal>` until it is completed, blocked, paused or
 limited by budget.
 
@@ -21,14 +22,40 @@ Quote the objective with single quotes; escape inner single quotes as
 - Otherwise, FIRST run
   `<CLI> goal status --session <Active session ID> --format json`
   to read the current goal.
+- If no non-terminal goal exists and `<env>` says `(none open)` or
+  `(N open; disambiguate...)`, surface that verbatim and stop.
+- Before create OR edit, use the `question` tool to ask the operator
+  **two questions in one call**: "What is the token budget for this task
+  in millions of tokens (M, cumulative model usage)?" and "What is
+  the turn budget for this task (one model step counts as one turn)?".
+  Mention that the separate duration cap remains 30 minutes.
+  Provide numeric choices; the tool also allows a custom answer. For
+  example, pass:
+
+  ```json
+  {"questions":[{"header":"Tokens (M)","question":"What is the token budget for this task in millions of tokens (M)? A separate 30-minute duration cap also applies.","options":[{"label":"0.25","description":"250,000 tokens"},{"label":"1","description":"1,000,000 tokens"},{"label":"2","description":"2,000,000 tokens"}]},{"header":"Turns","question":"What is the turn budget for this task?","options":[{"label":"25","description":"25 model steps"},{"label":"75","description":"75 model steps"},{"label":"150","description":"150 model steps"}]}]}
+  ```
+
+  If editing an existing goal, mention its current limits from `status`
+  in the questions so the operator can choose a new budget deliberately.
+  Wait for both answers. Never infer, reuse, or silently default either
+  budget. If the question is dismissed or the tool is unavailable, ask
+  in text and stop until the operator supplies both values.
+- Accept a positive token amount in M with up to six decimal places
+  using a dot as the decimal separator (for example, `0.25` means
+  250,000 tokens) and a positive whole
+  number of turns. If either answer is invalid, ask again before
+  mutating the goal. Use the operator's exact values as the CLI flags
+  `--max-tokens-m <M>` and `--max-turns <turns>`.
 - If a non-terminal goal exists, run
-  `<CLI> goal edit --session <Active session ID> --objective $ARGUMENTS`.
+  `<CLI> goal edit --session <Active session ID> --objective $ARGUMENTS --max-tokens-m <M> --max-turns <turns>`.
 - Otherwise run
-  `<CLI> goal create --session <Active session ID> --objective $ARGUMENTS`.
+  `<CLI> goal create --session <Active session ID> --objective $ARGUMENTS --max-tokens-m <M> --max-turns <turns>`.
   Omit the `<project>` positional — the CLI falls back to the unique
-  open project. If the `<env>` block says `(none open)` or
-  `(N open; disambiguate...)`, surface that verbatim and stop without
-  calling `create`.
+  open project.
+
+Confirm that the CLI reports the chosen budget. It is stored in the
+goal record and shown under Limits in `/goal-workshop`.
 
 After the create/edit command succeeds, carry out the objective using
 your normal tools. When you have verified the requested work, call the

@@ -5,6 +5,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { KeyChip, SectionHeader, SelectionAccent, StatusBadge } from "../projects/chrome"
 import { actionHint, ageLabel, statusKind, statusLabel } from "./presentation"
 import type { GoalRecord } from "./types"
+import { formatMillionTokens } from "./limits"
 
 export type GoalBrowseProps = {
   api: TuiPluginApi
@@ -38,7 +39,7 @@ export function GoalBrowse(props: GoalBrowseProps) {
               <text attributes={TextAttributes.BOLD}>LIMITS USED</text>
               <text fg={props.api.theme.current.textMuted}>{`Turns  ${goal().progress.turns} / ${goal().limits.maxTurns}`}</text>
               <text fg={props.api.theme.current.textMuted}>
-                {`Tokens ${goal().progress.tokens.toLocaleString("en-US")} / ${goal().limits.maxTokens.toLocaleString("en-US")}`}
+                {`Tokens ${formatMillionTokens(goal().progress.tokens)} / ${formatMillionTokens(goal().limits.maxTokens)}`}
               </text>
             </box>
             <box paddingTop={1} flexDirection="column">

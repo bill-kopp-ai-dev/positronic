@@ -1,10 +1,9 @@
 /**
  * Tests for the `positronic goal edit` subcommand.
  *
- * The plan (§2.10) requires a no-positional `goal edit` that takes
- * `--session` and `--objective` only — the project is recovered from
- * the persisted goal. These tests pin that contract on the exported
- * command object.
+ * Goal edit has no project positional — the project is recovered from
+ * the persisted goal. The slash workflow supplies a fresh human budget
+ * with each create or edit.
  */
 import { describe, expect, test } from "bun:test"
 import { Effect } from "effect"
@@ -67,15 +66,59 @@ describe("positronic goal create — restored project", () => {
       const opened = yield* fixture.opencode.spawn(["projects", "open", "goal-cli"], { env })
       fixture.opencode.expectExit(opened, 0, "projects open")
 
-      const result = yield* fixture.opencode.spawn(
+      const missingBudget = yield* fixture.opencode.spawn(
         ["goal", "create", "--session", "ses_restored_project", "--objective", "Verify project restoration"],
         { env },
       )
+      expect(missingBudget.exitCode).not.toBe(0)
+      expect(yield* new GoalStore({ home: join(fixture.home, ".positronic") }).read("ses_restored_project")).toBeUndefined()
+
+      const result = yield* fixture.opencode.spawn(
+        [
+          "goal", "create", "--session", "ses_restored_project", "--objective", "Verify project restoration",
+          "--max-tokens-m", "0.375", "--max-turns", "12",
+        ],
+        { env },
+      )
       fixture.opencode.expectExit(result, 0, "goal create without positional project")
+      expect(result.stdout).toContain("0M/0.375M tokens")
       const goal = yield* new GoalStore({ home: join(fixture.home, ".positronic") }).read("ses_restored_project")
       expect(goal?.projectKey).toBe(project.projectKey)
       expect(goal?.status).toBe("active")
+      expect(goal?.limits.maxTokens).toBe(375_000)
+      expect(goal?.limits.maxTurns).toBe(12)
     }),
+    30000,
+  )
+})
+
+describe("positronic goal CLI budgets", () => {
+  cliIt.live("requires both budgets and edits objective plus budget together", (fixture) =>
+    Effect.gen(function* () {
+      yield* Effect.promise(() => seed(fixture.home, "ses_budget"))
+      const original = yield* new GoalStore({ home: join(fixture.home, ".positronic") }).read("ses_budget")
+      const missing = yield* fixture.opencode.spawn([
+        "goal", "edit", "--session", "ses_budget", "--objective", "New objective",
+      ])
+      expect(missing.exitCode).not.toBe(0)
+      const invalid = yield* fixture.opencode.spawn([
+        "goal", "edit", "--session", "ses_budget", "--objective", "New objective",
+        "--max-tokens-m", "0.0000001", "--max-turns", "40",
+      ])
+      expect(invalid.exitCode).not.toBe(0)
+      expect((yield* new GoalStore({ home: join(fixture.home, ".positronic") }).read("ses_budget"))).toEqual(original)
+
+      const updated = yield* fixture.opencode.spawn([
+        "goal", "edit", "--session", "ses_budget", "--objective", "New objective",
+        "--max-tokens-m", "1.000001", "--max-turns", "40",
+      ])
+      fixture.opencode.expectExit(updated, 0, "goal edit with human budget")
+      const goal = yield* new GoalStore({ home: join(fixture.home, ".positronic") }).read("ses_budget")
+      expect(goal?.objective).toBe("New objective")
+      expect(goal?.limits.maxTokens).toBe(1_000_001)
+      expect(goal?.limits.maxTurns).toBe(40)
+    }),
+    30000,
   )
 })
 

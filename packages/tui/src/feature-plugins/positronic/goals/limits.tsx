@@ -11,6 +11,20 @@ export function parsePositiveInteger(input: string): number | undefined {
   return Number.isSafeInteger(parsed) && parsed > 0 ? parsed : undefined
 }
 
+const TOKENS_PER_MILLION = 1_000_000
+
+export function parsePositiveMillionTokens(input: string): number | undefined {
+  const value = input.trim()
+  const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(value)
+  if (!match) return undefined
+  const parsed = BigInt(match[1]) * BigInt(TOKENS_PER_MILLION) + BigInt((match[2] ?? "").padEnd(6, "0"))
+  return parsed > 0n && parsed <= BigInt(Number.MAX_SAFE_INTEGER) ? Number(parsed) : undefined
+}
+
+export function formatMillionTokens(tokens: number): string {
+  return `${(tokens / TOKENS_PER_MILLION).toLocaleString("en-US", { maximumFractionDigits: 6 })}M`
+}
+
 function meter(value: number, limit: number): string {
   const ratio = Math.max(0, Math.min(1, value / limit))
   const filled = Math.round(ratio * 20)
@@ -48,30 +62,30 @@ export function GoalLimitsPanel(props: GoalLimitsPanelProps) {
         <Card api={props.api} tone="info" title="session limits">
           <box flexDirection="column" gap={1}>
             <text fg={props.api.theme.current.textMuted}>
-              Positive whole numbers. Current usage is kept; limits apply to this session goal.
+              Token limits use millions: 1 = 1M tokens (up to six decimal places). Current usage is kept.
             </text>
             <box flexDirection="column">
-              <text attributes={TextAttributes.BOLD}>TOKEN CEILING</text>
+              <text attributes={TextAttributes.BOLD}>TOKEN CEILING (M TOKENS)</text>
               <text fg={props.api.theme.current.textMuted}>
-                {`Used ${props.goal.progress.tokens.toLocaleString("en-US")} tokens · currently ${props.goal.limits.maxTokens.toLocaleString("en-US")}`}
+                {`Used ${formatMillionTokens(props.goal.progress.tokens)} tokens · currently ${formatMillionTokens(props.goal.limits.maxTokens)} tokens`}
               </text>
               <input
                 value={props.maxTokens}
                 onInput={props.onMaxTokensChange}
-                placeholder="200000"
+                placeholder="1"
                 focused={props.focus === "tokens"}
                 cursorColor={props.api.theme.current.primary}
               />
             </box>
             <box flexDirection="column">
-              <text attributes={TextAttributes.BOLD}>TURN CEILING</text>
+              <text attributes={TextAttributes.BOLD}>TURN CEILING (TURNS)</text>
               <text fg={props.api.theme.current.textMuted}>
-                {`Used ${props.goal.progress.turns} turns · currently ${props.goal.limits.maxTurns}`}
+                {`Used ${props.goal.progress.turns} turns · currently ${props.goal.limits.maxTurns} turns`}
               </text>
               <input
                 value={props.maxTurns}
                 onInput={props.onMaxTurnsChange}
-                placeholder="25"
+                placeholder="75"
                 focused={props.focus === "turns"}
                 cursorColor={props.api.theme.current.primary}
               />
@@ -89,7 +103,7 @@ export function GoalLimitsPanel(props: GoalLimitsPanelProps) {
           <Card api={props.api} title="token budget" tone={tokenPercent() >= 100 ? "warn" : "info"}>
             <box flexDirection="column">
               <box flexDirection="row" justifyContent="space-between">
-                <text attributes={TextAttributes.BOLD}>{`${props.goal.progress.tokens.toLocaleString("en-US")} / ${props.goal.limits.maxTokens.toLocaleString("en-US")}`}</text>
+                <text attributes={TextAttributes.BOLD}>{`${formatMillionTokens(props.goal.progress.tokens)} / ${formatMillionTokens(props.goal.limits.maxTokens)} tokens`}</text>
                 <text fg={props.api.theme.current.textMuted}>{`${tokenPercent()}%`}</text>
               </box>
               <text fg={tokenPercent() >= 100 ? props.api.theme.current.warning : props.api.theme.current.primary}>

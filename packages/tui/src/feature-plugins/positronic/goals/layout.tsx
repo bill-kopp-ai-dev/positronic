@@ -7,7 +7,7 @@ import { GoalBrowse } from "./browse"
 import { ConfirmGoal } from "./confirm"
 import { GoalDetail } from "./detail"
 import { GoalTabs } from "./tabs"
-import { parsePositiveInteger } from "./limits"
+import { parsePositiveInteger, parsePositiveMillionTokens } from "./limits"
 import { Loading, ErrorView, errorMessage } from "./loading"
 import { evaluate, type GoalConfirmationIntent } from "./actions"
 import { useGoalBindings, type GoalBindingActions } from "./bindings"
@@ -179,7 +179,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     if (!current || current.status === "complete") return
     setDetailTab("limits")
     setLimitTurns(String(current.limits.maxTurns))
-    setLimitTokens(String(current.limits.maxTokens))
+    setLimitTokens(String(current.limits.maxTokens / 1_000_000))
     setLimitFocus("tokens")
     setMode("edit-limits")
     resetMutationState()
@@ -234,9 +234,9 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     const session = id()
     if (!session) return
     const maxTurns = parsePositiveInteger(limitTurns())
-    const maxTokens = parsePositiveInteger(limitTokens())
+    const maxTokens = parsePositiveMillionTokens(limitTokens())
     if (maxTurns === undefined || maxTokens === undefined) {
-      setMutationError("Enter a positive whole number for both limits.")
+      setMutationError("Enter a positive whole number of turns and a positive token amount in millions (up to six decimal places).")
       setMutation("error")
       return
     }

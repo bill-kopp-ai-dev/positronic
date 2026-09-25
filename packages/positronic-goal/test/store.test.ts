@@ -127,6 +127,30 @@ describe("GoalStore", () => {
     expect(updated.limits.maxDurationSeconds).toBeGreaterThan(0)
   })
 
+  test("edits the task and its budget atomically while retaining usage", async () => {
+    const goalStore = await store()
+    await create(goalStore)
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150, outputTokens: 80 }))
+    const before = await Effect.runPromise(goalStore.read("session-1"))
+
+    await expect(
+      Effect.runPromise(goalStore.edit("session-1", "New task", { maxTurns: 0, maxTokens: 500 })),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+    expect(await Effect.runPromise(goalStore.read("session-1"))).toEqual(before)
+
+    const edited = await Effect.runPromise(
+      goalStore.edit("session-1", "New task", { maxTurns: 5, maxTokens: 100 }),
+    )
+    expect(edited).toMatchObject({
+      objective: "New task",
+      status: "budget_limited",
+      reason: "maximum tokens reached",
+      progress: { turns: 2, tokens: 150 },
+      limits: { maxTurns: 5, maxTokens: 100 },
+    })
+    expect(await Effect.runPromise(goalStore.read("session-1"))).toEqual(edited)
+  })
+
   test("lowering an active limit below current usage immediately limits the goal", async () => {
     const goalStore = await store()
     await create(goalStore)

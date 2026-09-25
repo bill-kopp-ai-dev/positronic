@@ -91,9 +91,9 @@ export class GoalError extends Schema.TaggedErrorClass<GoalError>()("GoalError",
 }) {}
 
 export const DEFAULT_LIMITS: GoalLimits = {
-  maxTurns: 25,
+  maxTurns: 75,
   maxDurationSeconds: 1800,
-  maxTokens: 200000,
+  maxTokens: 1_000_000,
   maxNoProgressTurns: 2,
   minProgressTokens: 50,
 }

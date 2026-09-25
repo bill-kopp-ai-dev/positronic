@@ -39,13 +39,34 @@ const asCliError = (cause: unknown): CliError =>
 const withCliError = <A, E, R>(effect: Effect.Effect<A, E, R>): Effect.Effect<A, CliError, R> =>
   effect.pipe(Effect.mapError(asCliError))
 
+const parseBudget = (turns: string, tokensM: string): Effect.Effect<Goal.Schema.GoalLimitsUpdate, CliError> =>
+  Effect.try({
+    try: () => {
+      const maxTurns = Number(turns)
+      if (!/^\d+$/.test(turns) || !Number.isSafeInteger(maxTurns) || maxTurns <= 0) {
+        throw new Error("--max-turns must be a positive whole number")
+      }
+      const match = /^(\d+)(?:\.(\d{1,6}))?$/.exec(tokensM)
+      if (!match) throw new Error("--max-tokens-m must be a positive amount in millions (up to six decimal places)")
+      const tokens = BigInt(match[1]) * 1_000_000n + BigInt((match[2] ?? "").padEnd(6, "0"))
+      if (tokens <= 0n || tokens > BigInt(Number.MAX_SAFE_INTEGER)) {
+        throw new Error("--max-tokens-m must resolve to a positive safe token count")
+      }
+      return { maxTurns, maxTokens: Number(tokens) }
+    },
+    catch: asCliError,
+  })
+
+const formatMillionTokens = (tokens: number): string =>
+  `${(tokens / 1_000_000).toLocaleString("en-US", { maximumFractionDigits: 6 })}M`
+
 const formatGoal = (goal: Goal.Schema.Goal): string =>
   [
     `Session:   ${goal.sessionID}`,
     `Project:   ${goal.displayName} (${goal.projectKey})`,
     `Status:    ${goal.status}`,
     `Objective: ${goal.objective}`,
-    `Budget:    ${goal.progress.turns}/${goal.limits.maxTurns} turns, ${goal.progress.tokens}/${goal.limits.maxTokens} tokens`,
+    `Budget:    ${goal.progress.turns}/${goal.limits.maxTurns} turns, ${formatMillionTokens(goal.progress.tokens)}/${formatMillionTokens(goal.limits.maxTokens)} tokens`,
     ...(goal.reason ? [`Reason:    ${goal.reason}`] : []),
     ...(goal.evidence ? [`Evidence:  ${goal.evidence.summary}`] : []),
   ].join("\n")
@@ -58,8 +79,11 @@ export const PositronicGoalCreateCommand = effectCmd({
     yargs
       .positional("project", { type: "string", describe: "project key or name; defaults to the unique open project" })
       .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
-      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" }),
+      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "goal objective" })
+      .option("max-tokens-m", { type: "string", demandOption: true, describe: "human-approved token budget in millions" })
+      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" }),
   handler: Effect.fn("Cli.positronic.goal.create")(function* (args) {
+    const budget = yield* parseBudget(args.maxTurns as string, args.maxTokensM as string)
     const goal = yield* withCliError(
       Effect.gen(function* () {
         const projects = yield* Projects.Service
@@ -70,6 +94,7 @@ export const PositronicGoalCreateCommand = effectCmd({
           sessionID: args.session as string,
           ...(project !== undefined && project !== "" ? { projectKeyOrName: project } : {}),
           objective: args.objective as string,
+          limits: budget,
         })
       }),
     )
@@ -85,12 +110,15 @@ export const PositronicGoalEditCommand = effectCmd({
   builder: (yargs) =>
     yargs
       .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
-      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "new goal objective" }),
+      .option("objective", { alias: "o", type: "string", demandOption: true, describe: "new goal objective" })
+      .option("max-tokens-m", { type: "string", demandOption: true, describe: "human-approved token budget in millions" })
+      .option("max-turns", { type: "string", demandOption: true, describe: "human-approved turn budget" }),
   handler: Effect.fn("Cli.positronic.goal.edit")(function* (args) {
+    const budget = yield* parseBudget(args.maxTurns as string, args.maxTokensM as string)
     const goal = yield* withCliError(
       Effect.gen(function* () {
         const service = yield* Goal.Service
-        return yield* service.edit(args.session as string, args.objective as string)
+        return yield* service.edit(args.session as string, args.objective as string, budget)
       }),
     )
     UI.println(`edited goal for ${goal.sessionID}`)

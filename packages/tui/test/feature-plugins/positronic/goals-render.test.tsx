@@ -4,7 +4,7 @@ import { testRender } from "@opentui/solid"
 import { GoalBrowse } from "../../../src/feature-plugins/positronic/goals/browse"
 import { GoalDetail } from "../../../src/feature-plugins/positronic/goals/detail"
 import { GoalTabs } from "../../../src/feature-plugins/positronic/goals/tabs"
-import { parsePositiveInteger } from "../../../src/feature-plugins/positronic/goals/limits"
+import { parsePositiveInteger, parsePositiveMillionTokens } from "../../../src/feature-plugins/positronic/goals/limits"
 import { ConfirmGoal } from "../../../src/feature-plugins/positronic/goals/confirm"
 import type { GoalRecord } from "../../../src/feature-plugins/positronic/goals/types"
 import { api } from "./__fixtures__"
@@ -103,18 +103,19 @@ test("completed goal shows persisted evidence and pre-completion usage", async (
     expect(frame).toContain("tests pass: bun test succeeded")
     expect(frame).toContain("Changed files: src/example.ts")
     expect(frame).toContain("No live provider smoke test.")
-    expect(frame).toContain("2,400 / 20,000")
+    expect(frame).toContain("0.0024M / 0.02M tokens")
   } finally {
     app.renderer.destroy()
   }
 })
 
 test("limits tab presents budget meters and current configuration", async () => {
+  const budgeted = { ...goal, limits: { ...goal.limits, maxTokens: 375_000, maxTurns: 12 } }
   const app = await testRender(
     () => (
       <box width={92} height={30} flexDirection="column">
         <GoalTabs api={api} active="limits" onSelect={() => {}} />
-        <GoalDetail api={api} goal={goal} tab="limits" />
+        <GoalDetail api={api} goal={budgeted} tab="limits" />
       </box>
     ),
     { width: 92, height: 30 },
@@ -125,9 +126,9 @@ test("limits tab presents budget meters and current configuration", async () => 
     expect(frame).toContain("▸ LIMITS")
     expect(frame).toContain("BUDGET GUARDRAILS")
     expect(frame).toContain("TOKEN BUDGET")
-    expect(frame).toContain("1,500 / 20,000")
+    expect(frame).toContain("0.0015M / 0.375M tokens")
     expect(frame).toContain("TURN BUDGET")
-    expect(frame).toContain("3 / 25 turns")
+    expect(frame).toContain("3 / 12 turns")
     expect(frame).toContain("HOW LIMITS WORK")
   } finally {
     app.renderer.destroy()
@@ -144,7 +145,7 @@ test("limits editor explains retained usage and exposes both ceilings", async ()
           goal={goal}
           tab="limits"
           editingLimits
-          maxTokens="30000"
+          maxTokens="0.03"
           maxTurns="40"
           onMaxTokensChange={() => {}}
           onMaxTurnsChange={() => {}}
@@ -159,7 +160,8 @@ test("limits editor explains retained usage and exposes both ceilings", async ()
     expect(frame).toContain("CONFIGURE BUDGET")
     expect(frame).toContain("TOKEN CEILING")
     expect(frame).toContain("TURN CEILING")
-    expect(frame).toContain("Current usage is kept")
+    expect(frame).toContain("Token limits use millions: 1 = 1M tokens")
+    expect(frame).toContain("is kept.")
     expect(frame).toContain("↵ save")
     expect(frame).toContain("tab next field")
   } finally {
@@ -174,6 +176,14 @@ test("limit inputs accept only positive safe whole numbers", () => {
   expect(parsePositiveInteger("1.5")).toBeUndefined()
   expect(parsePositiveInteger("9e4")).toBeUndefined()
   expect(parsePositiveInteger(String(Number.MAX_SAFE_INTEGER + 1))).toBeUndefined()
+})
+
+test("million-token inputs convert exact decimals to token counts", () => {
+  expect(parsePositiveMillionTokens("0.375")).toBe(375_000)
+  expect(parsePositiveMillionTokens("1.000001")).toBe(1_000_001)
+  expect(parsePositiveMillionTokens("0")).toBeUndefined()
+  expect(parsePositiveMillionTokens("0.0000001")).toBeUndefined()
+  expect(parsePositiveMillionTokens("9e1")).toBeUndefined()
 })
 
 test("clear confirmation uses a danger card and shows the exact phrase", async () => {
