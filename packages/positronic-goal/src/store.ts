@@ -48,7 +48,8 @@ export class GoalStore {
         input.sessionID,
         Effect.gen(function* () {
           const objective = input.objective.trim()
-          if (!objective) return yield* new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
+          if (!objective)
+            return yield* new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
           const existing = yield* self.read(input.sessionID)
           if (existing && !isTerminal(existing.status)) {
             return yield* new GoalError({
@@ -136,7 +137,8 @@ export class GoalStore {
   resume(sessionID: string): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.transition(sessionID, (goal) => {
-      if (!["paused", "blocked", "budget_limited"].includes(goal.status)) return invalidTransition(goal.status, "resume")
+      if (!["paused", "blocked", "budget_limited"].includes(goal.status))
+        return invalidTransition(goal.status, "resume")
       return { ...goal, status: "active", updatedAt: self.now(), reason: undefined }
     })
   }
@@ -167,7 +169,8 @@ export class GoalStore {
     const self = this
     return self.transition(sessionID, (goal) => {
       const parsed = Schema.decodeUnknownOption(GoalEvidence)(evidence)
-      if (parsed._tag === "None") return new GoalError({ reason: "evidence-required", message: "[goal:complete] requires [goal:evidence]" })
+      if (parsed._tag === "None")
+        return new GoalError({ reason: "evidence-required", message: "goal completion requires structured evidence" })
       if (goal.status !== "active") return invalidTransition(goal.status, "complete")
       return { ...goal, status: "complete", updatedAt: self.now(), evidence: parsed.value, reason: undefined }
     })
@@ -182,8 +185,9 @@ export class GoalStore {
     // missing.
     const trimmedReason = reason.trim()
     if (!trimmedReason) {
-      return self.transition(sessionID, (goal) =>
-        new GoalError({ reason: "invalid-input", message: "block reason must not be empty" }),
+      return self.transition(
+        sessionID,
+        (goal) => new GoalError({ reason: "invalid-input", message: "block reason must not be empty" }),
       )
     }
     return self.transition(sessionID, (goal) => {
@@ -202,9 +206,7 @@ export class GoalStore {
         turns: goal.progress.turns + parsed.value.turns,
         tokens: goal.progress.tokens + parsed.value.tokens,
         noProgressTurns:
-          parsed.value.outputTokens < goal.limits.minProgressTokens
-            ? goal.progress.noProgressTurns + 1
-            : 0,
+          parsed.value.outputTokens < goal.limits.minProgressTokens ? goal.progress.noProgressTurns + 1 : 0,
       }
       const durationExceeded = self.now() - goal.createdAt >= goal.limits.maxDurationSeconds * 1000
       const reason =
@@ -231,10 +233,7 @@ export class GoalStore {
     return this.read(sessionID).pipe(Effect.map((goal) => (goal ? activeGoalContext(goal) : undefined)))
   }
 
-  private transition(
-    sessionID: string,
-    change: (goal: Goal) => Goal | GoalError,
-  ): Effect.Effect<Goal, GoalError> {
+  private transition(sessionID: string, change: (goal: Goal) => Goal | GoalError): Effect.Effect<Goal, GoalError> {
     const self = this
     return self.semaphoreFor(sessionID).withPermits(1)(
       self.withSessionLock(
@@ -302,9 +301,7 @@ export class GoalStore {
     return Effect.try({
       try: () => Paths.goalShardPath(this.home, sessionID),
       catch: (cause) =>
-        cause instanceof GoalError
-          ? cause
-          : new GoalError({ reason: "invalid-input", message: message(cause) }),
+        cause instanceof GoalError ? cause : new GoalError({ reason: "invalid-input", message: message(cause) }),
     })
   }
 

@@ -4,14 +4,15 @@ The operator wants to set the **durable goal** of the active session.
 The session ID and (optionally) the active project are exposed in the
 `<env>` block above as `Active session ID:` and `Active project:`.
 
-Your ONLY task for this slash command is to persist the goal. Do not
-execute the objective yourself — the operator will follow up with the
-actual work via the next user message. Do not start a sub-task; do not
-delegate.
+Persist the goal first, then begin working on its objective in this
+session. The goal remains available in subsequent turns through
+`<positronic_active_goal>` until it is completed, blocked, paused or
+limited by budget.
 
-Action: call the `bash` tool now with the matching `opencode goal`
-sub-command. Quote the objective with single quotes; escape inner
-single quotes as `'\''` if present.
+Action: call the `bash` tool now with the matching goal sub-command.
+The examples below use `opencode`; if `Positronic CLI:` in `<env>`
+names a different executable, use that instead. Quote the objective
+with single quotes; escape inner single quotes as `'\''` if present.
 
 - If `$ARGUMENTS` is empty or whitespace: skip mutation and tell the
   operator to open `/goal-workshop`.
@@ -27,7 +28,9 @@ single quotes as `'\''` if present.
   `(N open; disambiguate...)`, surface that verbatim and stop without
   calling `create`.
 
-Report the resulting goal (or the missing-project message) in one short
-sentence. Do not narrate the lifecycle transition. Agent-only
-`complete` and `block` still require their respective capabilities and
-are out of scope here.
+After the create/edit command succeeds, carry out the objective using
+your normal tools. When you have verified the requested work, call the
+`goal_complete` tool with structured evidence for every criterion. If
+an external dependency prevents further progress, call `goal_block`
+with a concrete reason. Do not mark a goal complete merely because a
+response ended. If persistence fails, report the error and stop.

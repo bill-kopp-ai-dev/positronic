@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import { useTerminalDimensions } from "@opentui/solid"
-import { createMemo, createSignal, Match, onMount, Show, Switch } from "solid-js"
+import { createMemo, createSignal, Match, onCleanup, onMount, Show, Switch } from "solid-js"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { GoalBrowse } from "./browse"
@@ -79,27 +79,53 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
   const id = (): string | undefined => sessionID(props.api)
 
   const [state, setState] = createSignal<AsyncState<GoalReadResponse>>({ pending: true })
+  let disposed = false
+  let pollInFlight = false
+  let requestSequence = 0
+  let pollTimer: ReturnType<typeof setInterval> | undefined
 
-  const refetch = async (): Promise<void> => {
+  const refetch = async (silent = false, notify = false): Promise<void> => {
+    if (silent && pollInFlight) return
+    if (silent) pollInFlight = true
+    const sequence = ++requestSequence
     const session = id()
     if (!session) {
       setState({ pending: false, value: { goal: undefined } })
+      pollInFlight = false
       return
     }
-    setState({ pending: true })
+    if (!silent) setState({ pending: true, value: state().value })
     try {
       const value = await request<GoalReadResponse>(
         props.api,
         `/experimental/positronic/goal/${encodeURIComponent(session)}`,
       )
+      if (disposed || sequence !== requestSequence) return
+      const previous = state().value?.goal
       setState({ pending: false, value })
+      if (notify && previous && value.goal && previous.status !== value.goal.status) {
+        props.api.ui.toast({
+          variant: value.goal.status === "complete" ? "success" : "info",
+          title: "Goal updated",
+          message: `${previous.status} → ${value.goal.status}`,
+        })
+      }
     } catch (cause) {
-      setState({ pending: false, error: cause })
+      if (!disposed && sequence === requestSequence && !silent) setState({ pending: false, error: cause })
+    } finally {
+      if (silent) pollInFlight = false
     }
   }
 
   onMount(() => {
     void refetch()
+    pollTimer = setInterval(() => {
+      if (mode() === "browse") void refetch(true, true)
+    }, 2_000)
+  })
+  onCleanup(() => {
+    disposed = true
+    if (pollTimer) clearInterval(pollTimer)
   })
 
   const goal = (): GoalRecord | undefined => state().value?.goal
@@ -159,9 +185,7 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
     setMutationError(undefined)
     try {
       if (intent.kind === "pause") {
-        const body: GoalPauseRequest = pauseReason().trim()
-          ? { reason: pauseReason().trim() }
-          : {}
+        const body: GoalPauseRequest = pauseReason().trim() ? { reason: pauseReason().trim() } : {}
         await request<GoalMutationResponse>(
           props.api,
           `/experimental/positronic/goal/${encodeURIComponent(session)}/pause`,
@@ -174,11 +198,9 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
           { method: "POST" },
         )
       } else {
-        await request<GoalClearResponse>(
-          props.api,
-          `/experimental/positronic/goal/${encodeURIComponent(session)}`,
-          { method: "DELETE" },
-        )
+        await request<GoalClearResponse>(props.api, `/experimental/positronic/goal/${encodeURIComponent(session)}`, {
+          method: "DELETE",
+        })
       }
       setPendingIntent(undefined)
       setPauseReason("")
@@ -245,14 +267,11 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
         api={props.api}
         title={`Goal Workshop${goal() && layout() === "split" ? ` › ${statusLabel(goal()!.status)}` : ""}`}
         hint={keymapHint()}
-        status={mutation() === "error" ? mutationError() ?? "error" : ""}
+        status={mutation() === "error" ? (mutationError() ?? "error") : ""}
         keymap={dimensions().width < 80 ? "" : `${goal() ? "goal" : "no goal"} · ${pane()} focus`}
         headerHint={layout() === "compact" ? "? · esc" : "? help · esc close"}
       >
-        <Show
-          when={id()}
-          fallback={<text fg={props.api.theme.current.textMuted}>Open from a session context.</text>}
-        >
+        <Show when={id()} fallback={<text fg={props.api.theme.current.textMuted}>Open from a session context.</text>}>
           <Show when={!state().pending} fallback={<Loading api={props.api} label="goal" />}>
             <Show
               when={!error()}
@@ -296,7 +315,13 @@ export function GoalWorkshopLayout(props: { api: TuiPluginApi }) {
                     }
                   >
                     <box flexDirection="row" width="100%" height="100%">
-                      <box width={navigationWidth()} flexDirection="column" border={["right"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
+                      <box
+                        width={navigationWidth()}
+                        flexDirection="column"
+                        border={["right"]}
+                        borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}
+                        backgroundColor={props.api.theme.current.backgroundPanel}
+                      >
                         <GoalBrowse api={props.api} goal={goal()} focused={pane() === "list"} />
                       </box>
                       <box flexGrow={1} minHeight={0} flexDirection="column" alignItems="center" paddingLeft={2}>

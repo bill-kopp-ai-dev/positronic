@@ -35,6 +35,14 @@ import { Effect, Layer } from "effect"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { GoalStore } from "@positronic/goal/store"
+import { cliIt } from "../lib/cli-process"
+
+const completionEvidence = {
+  summary: "Verified the change.",
+  criteria: [{ criterion: "tests pass", evidence: "bun test succeeded" }],
+  checks: [{ name: "unit tests", status: "passed" }],
+  changedFiles: ["src/example.ts"],
+}
 
 interface Outcome<R, E> {
   readonly _tag: "ok" | "fail"
@@ -128,9 +136,7 @@ describe("goal HTTP endpoints (GoalStore underlying Goal.Service)", () => {
           env.fsLayer,
         ),
       )
-      const outcome = await run(
-        Effect.provide(store.pause("ses_pause_ok", "waiting for review"), env.fsLayer),
-      )
+      const outcome = await run(Effect.provide(store.pause("ses_pause_ok", "waiting for review"), env.fsLayer))
       expect(outcome._tag).toBe("ok")
       expect(outcome.value?.status).toBe("paused")
       expect(outcome.value?.reason).toBe("waiting for review")
@@ -541,4 +547,61 @@ describe("goal HTTP endpoints (GoalStore underlying Goal.Service)", () => {
       await env.cleanup()
     }
   })
+})
+
+describe("goal HTTP endpoints (live server)", () => {
+  cliIt.live(
+    "complete and block persist transitions consumed by Goal Workshop",
+    (fixture) =>
+      Effect.gen(function* () {
+        const store = new GoalStore({ home: join(fixture.home, ".positronic") })
+        for (const sessionID of ["ses_http_complete", "ses_http_block"]) {
+          yield* store.create({
+            sessionID,
+            projectKey: "demo",
+            projectPath: "/projects/demo",
+            displayName: "Demo",
+            objective: "Verify the change",
+          })
+        }
+        const server = yield* fixture.opencode.serve()
+        const post = (sessionID: string, action: string, payload: unknown) =>
+          fetch(`${server.url}/experimental/positronic/goal/${sessionID}/${action}`, {
+            method: "POST",
+            headers: { "content-type": "application/json" },
+            body: JSON.stringify(payload),
+          })
+
+        const invalidCompletion = yield* Effect.promise(() => post("ses_http_complete", "complete", { evidence: {} }))
+        expect(invalidCompletion.status).toBe(400)
+        const completed = yield* Effect.promise(() =>
+          post("ses_http_complete", "complete", { evidence: completionEvidence }),
+        )
+        expect(completed.status).toBe(200)
+        const completedBody = (yield* Effect.promise(() => completed.json())) as {
+          goal: { status: string; evidence: unknown }
+        }
+        expect(completedBody.goal.status).toBe("complete")
+        expect(completedBody.goal.evidence).toEqual(completionEvidence)
+
+        const invalidBlock = yield* Effect.promise(() => post("ses_http_block", "block", { reason: "  " }))
+        expect(invalidBlock.status).toBe(400)
+        const blocked = yield* Effect.promise(() =>
+          post("ses_http_block", "block", { reason: "waiting for credentials" }),
+        )
+        expect(blocked.status).toBe(200)
+        const blockedBody = (yield* Effect.promise(() => blocked.json())) as {
+          goal: { status: string; reason: string }
+        }
+        expect(blockedBody.goal).toMatchObject({ status: "blocked", reason: "waiting for credentials" })
+
+        const workshopRead = yield* Effect.promise(() =>
+          fetch(`${server.url}/experimental/positronic/goal/ses_http_complete`),
+        )
+        expect(workshopRead.status).toBe(200)
+        const workshopBody = (yield* Effect.promise(() => workshopRead.json())) as { goal: { evidence: unknown } }
+        expect(workshopBody.goal.evidence).toEqual(completionEvidence)
+      }),
+    60_000,
+  )
 })

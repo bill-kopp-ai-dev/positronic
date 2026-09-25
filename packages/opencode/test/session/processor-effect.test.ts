@@ -25,7 +25,8 @@ import { RuntimeFlags } from "@/effect/runtime-flags"
 import { ProviderV2 } from "@opencode-ai/core/provider"
 import { ModelV2 } from "@opencode-ai/core/model"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
-import { LLMEvent } from "@opencode-ai/llm"
+import { LLMEvent, Usage } from "@opencode-ai/llm"
+import { Goal } from "@positronic/goal"
 
 const summary = Layer.succeed(
   SessionSummary.Service,
@@ -226,6 +227,34 @@ const fragmentFailureLLM = Layer.succeed(
 const fragmentFailureEnv = LayerNode.compile(root, [...replacements, [LLM.node, fragmentFailureLLM]])
 const itFragmentFailure = testEffect(fragmentFailureEnv)
 
+const goalUsageCalls: Array<{ sessionID: string; usage: Goal.Schema.GoalUsage }> = []
+const goalUsageLLM = Layer.succeed(
+  LLM.Service,
+  LLM.Service.of({
+    stream: () =>
+      Stream.make(
+        LLMEvent.stepStart({ index: 0 }),
+        LLMEvent.stepFinish({ index: 0, reason: "stop", usage: new Usage({ inputTokens: 100, outputTokens: 120 }) }),
+        LLMEvent.finish({ reason: "stop" }),
+      ),
+  }),
+)
+const goalUsageEnv = LayerNode.compile(root, [
+  ...replacements,
+  [LLM.node, goalUsageLLM],
+  [
+    Goal.node,
+    Layer.mock(Goal.Service, {
+      recordUsage: (sessionID, usage) =>
+        Effect.gen(function* () {
+          goalUsageCalls.push({ sessionID, usage })
+          return yield* Effect.fail(new Goal.Schema.GoalError({ reason: "missing" }))
+        }),
+    }),
+  ],
+])
+const itGoalUsage = testEffect(goalUsageEnv)
+
 const boot = Effect.fn("test.boot")(function* () {
   const processors = yield* SessionProcessor.Service
   const session = yield* Session.Service
@@ -236,6 +265,44 @@ const boot = Effect.fn("test.boot")(function* () {
 // ---------------------------------------------------------------------------
 // Tests
 // ---------------------------------------------------------------------------
+
+itGoalUsage.live("session.processor records goal usage once per finished step", () =>
+  provideTmpdirInstance(
+    (dir) =>
+      Effect.gen(function* () {
+        goalUsageCalls.length = 0
+        const { processors, session, provider } = yield* boot()
+        const chat = yield* session.create({})
+        const parent = yield* user(chat.id, "count usage")
+        const msg = yield* assistant(chat.id, parent.id, path.resolve(dir))
+        const mdl = yield* provider.getModel(ref.providerID, ref.modelID)
+        const handle = yield* processors.create({ assistantMessage: msg, sessionID: chat.id, model: mdl })
+        yield* handle.process({
+          user: {
+            id: parent.id,
+            sessionID: chat.id,
+            role: "user",
+            time: parent.time,
+            agent: parent.agent,
+            model: { providerID: ref.providerID, modelID: ref.modelID },
+          } satisfies SessionV1.User,
+          sessionID: chat.id,
+          model: mdl,
+          agent: agent(),
+          system: [],
+          messages: [{ role: "user", content: "count usage" }],
+          tools: {},
+        })
+        expect(goalUsageCalls).toHaveLength(1)
+        expect(goalUsageCalls[0]).toMatchObject({
+          sessionID: chat.id,
+          usage: { turns: 1, outputTokens: 120 },
+        })
+        expect(goalUsageCalls[0].usage.tokens).toBeGreaterThanOrEqual(220)
+      }),
+    { config: cfg },
+  ),
+)
 
 it.live("session.processor effect tests capture llm input cleanly", () =>
   provideTmpdirServer(

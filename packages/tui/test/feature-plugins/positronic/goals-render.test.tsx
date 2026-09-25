@@ -60,7 +60,11 @@ test("narrow detail is independently visible and lifecycle explains the next act
     () => (
       <box width={72} height={24} flexDirection="column">
         <GoalTabs api={api} active="lifecycle" onSelect={() => {}} />
-        <GoalDetail api={api} goal={{ ...goal, status: "paused", reason: "Operator requested a pause." }} tab="lifecycle" />
+        <GoalDetail
+          api={api}
+          goal={{ ...goal, status: "paused", reason: "Operator requested a pause." }}
+          tab="lifecycle"
+        />
       </box>
     ),
     { width: 72, height: 24 },
@@ -76,16 +80,39 @@ test("narrow detail is independently visible and lifecycle explains the next act
   }
 })
 
+test("completed goal shows persisted evidence and pre-completion usage", async () => {
+  const completed: GoalRecord = {
+    ...goal,
+    status: "complete",
+    progress: { turns: 4, tokens: 2400, noProgressTurns: 0 },
+    evidence: {
+      summary: "Verified the requested change.",
+      criteria: [{ criterion: "tests pass", evidence: "bun test succeeded" }],
+      checks: [{ name: "unit tests", status: "passed" }],
+      changedFiles: ["src/example.ts"],
+      limitations: "No live provider smoke test.",
+    },
+  }
+  const app = await testRender(() => <GoalDetail api={api} goal={completed} tab="status" />, { width: 100, height: 30 })
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("COMPLETION EVIDENCE")
+    expect(frame).toContain("Verified the requested change.")
+    expect(frame).toContain("tests pass: bun test succeeded")
+    expect(frame).toContain("Changed files: src/example.ts")
+    expect(frame).toContain("No live provider smoke test.")
+    expect(frame).toContain("2,400 / 20,000")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
 test("clear confirmation uses a danger card and shows the exact phrase", async () => {
   const app = await testRender(
     () => (
       <box width={80} height={20}>
-        <ConfirmGoal
-          api={api}
-          intent={{ kind: "clear", goal }}
-          confirmInput=""
-          status="idle"
-        />
+        <ConfirmGoal api={api} intent={{ kind: "clear", goal }} confirmInput="" status="idle" />
       </box>
     ),
     { width: 80, height: 20 },

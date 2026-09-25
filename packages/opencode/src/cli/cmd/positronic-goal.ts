@@ -1,5 +1,6 @@
 import type { Argv } from "yargs"
-import { Effect } from "effect"
+import { Effect, Schema } from "effect"
+import { stat } from "node:fs/promises"
 import { Goal } from "@positronic/goal"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
@@ -15,6 +16,8 @@ export const PositronicGoalCommand = cmd({
       .command(PositronicGoalStatusCommand)
       .command(PositronicGoalPauseCommand)
       .command(PositronicGoalResumeCommand)
+      .command(PositronicGoalCompleteCommand)
+      .command(PositronicGoalBlockCommand)
       .command(PositronicGoalClearCommand)
       .demandCommand(),
   async handler() {},
@@ -43,6 +46,7 @@ const formatGoal = (goal: Goal.Schema.Goal): string =>
     `Objective: ${goal.objective}`,
     `Budget:    ${goal.progress.turns}/${goal.limits.maxTurns} turns, ${goal.progress.tokens}/${goal.limits.maxTokens} tokens`,
     ...(goal.reason ? [`Reason:    ${goal.reason}`] : []),
+    ...(goal.evidence ? [`Evidence:  ${goal.evidence.summary}`] : []),
   ].join("\n")
 
 export const PositronicGoalCreateCommand = effectCmd({
@@ -141,7 +145,8 @@ export const PositronicGoalResumeCommand = effectCmd({
   command: "resume",
   describe: "resume a paused, blocked, or budget-limited goal",
   instance: false,
-  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "Positronic session ID" }),
+  builder: (yargs) =>
+    yargs.option("session", { type: "string", demandOption: true, describe: "Positronic session ID" }),
   handler: Effect.fn("Cli.positronic.goal.resume")(function* (args) {
     const goal = yield* withCliError(
       Effect.gen(function* () {
@@ -153,11 +158,67 @@ export const PositronicGoalResumeCommand = effectCmd({
   }),
 })
 
+export const PositronicGoalCompleteCommand = effectCmd({
+  command: "complete",
+  describe: "complete an active goal with structured evidence from a private JSON file",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
+      .option("evidence-file", {
+        type: "string",
+        demandOption: true,
+        describe: "0600 JSON file containing GoalEvidence",
+      }),
+  handler: Effect.fn("Cli.positronic.goal.complete")(function* (args) {
+    const evidenceFile = args.evidenceFile as string
+    const raw = yield* Effect.tryPromise({
+      try: async () => {
+        const info = await stat(evidenceFile)
+        if (!info.isFile()) throw new Error("evidence path must be a regular file")
+        if ((info.mode & 0o077) !== 0) throw new Error("evidence file must have mode 0600 or stricter")
+        return await Bun.file(evidenceFile).json()
+      },
+      catch: (cause) => asCliError(cause),
+    })
+    const evidence = yield* Schema.decodeUnknownEffect(Goal.Schema.GoalEvidence)(raw).pipe(
+      Effect.mapError(() => new CliError({ message: "evidence file does not contain a valid GoalEvidence object" })),
+    )
+    const completed = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.complete(args.session as string, evidence)
+      }),
+    )
+    UI.println(UI.Style.TEXT_SUCCESS_BOLD + `completed goal for ${completed.sessionID}` + UI.Style.TEXT_NORMAL)
+  }),
+})
+
+export const PositronicGoalBlockCommand = effectCmd({
+  command: "block",
+  describe: "block an active goal with a concrete external reason",
+  instance: false,
+  builder: (yargs) =>
+    yargs
+      .option("session", { type: "string", demandOption: true, describe: "Positronic session ID" })
+      .option("reason", { type: "string", demandOption: true, describe: "external blocker" }),
+  handler: Effect.fn("Cli.positronic.goal.block")(function* (args) {
+    const blocked = yield* withCliError(
+      Effect.gen(function* () {
+        const service = yield* Goal.Service
+        return yield* service.block(args.session as string, args.reason as string)
+      }),
+    )
+    UI.println(`blocked goal for ${blocked.sessionID}: ${blocked.reason}`)
+  }),
+})
+
 export const PositronicGoalClearCommand = effectCmd({
   command: "clear",
   describe: "clear the goal for a session",
   instance: false,
-  builder: (yargs) => yargs.option("session", { type: "string", demandOption: true, describe: "Positronic session ID" }),
+  builder: (yargs) =>
+    yargs.option("session", { type: "string", demandOption: true, describe: "Positronic session ID" }),
   handler: Effect.fn("Cli.positronic.goal.clear")(function* (args) {
     const cleared = yield* withCliError(
       Effect.gen(function* () {

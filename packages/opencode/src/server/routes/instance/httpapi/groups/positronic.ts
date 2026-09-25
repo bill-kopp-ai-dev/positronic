@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { ContainerInfo, Manifest } from "@positronic/mcp-docker"
+import { Goal } from "@positronic/goal"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
@@ -21,6 +22,8 @@ export const PositronicPaths = {
   goalEdit: "/experimental/positronic/goal/:sessionID/edit",
   goalPause: "/experimental/positronic/goal/:sessionID/pause",
   goalResume: "/experimental/positronic/goal/:sessionID/resume",
+  goalComplete: "/experimental/positronic/goal/:sessionID/complete",
+  goalBlock: "/experimental/positronic/goal/:sessionID/block",
   schedule: "/experimental/positronic/schedule",
   policy: "/experimental/positronic/policy/authorize",
   dreamStatus: "/experimental/positronic/dream/status",
@@ -177,6 +180,7 @@ const GoalSchema = Schema.Struct({
     minProgressTokens: Schema.Number,
   }),
   reason: Schema.optional(Schema.String),
+  evidence: Schema.optional(Goal.Schema.GoalEvidence),
 }).annotate({ identifier: "PositronicGoal" })
 
 const GoalReadResponse = Schema.Struct({
@@ -195,6 +199,14 @@ const GoalEditRequest = Schema.Struct({
 const GoalPauseRequest = Schema.Struct({
   reason: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicGoalPauseRequest" })
+
+const GoalCompleteRequest = Schema.Struct({
+  evidence: Goal.Schema.GoalEvidence,
+}).annotate({ identifier: "PositronicGoalCompleteRequest" })
+
+const GoalBlockRequest = Schema.Struct({
+  reason: Schema.String,
+}).annotate({ identifier: "PositronicGoalBlockRequest" })
 
 const GoalMutationResponse = Schema.Struct({
   goal: GoalSchema,
@@ -455,11 +467,7 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.delete("deleteProject", PositronicPaths.deleteProject, {
           params: ProjectKeyOrNamePath,
           success: described(DeleteProjectResponse, "Positronic project delete result"),
-          error: [
-            HttpApiError.NotFound,
-            HttpApiError.Conflict,
-            HttpApiError.InternalServerError,
-          ],
+          error: [HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.InternalServerError],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.project.delete",
@@ -566,11 +574,7 @@ export const PositronicApi = HttpApi.make("positronic")
           params: SessionIDPath,
           payload: GoalCreateRequest,
           success: described(GoalMutationResponse, "Positronic session goal after create"),
-          error: [
-            HttpApiError.BadRequest,
-            HttpApiError.Conflict,
-            HttpApiError.InternalServerError,
-          ],
+          error: [HttpApiError.BadRequest, HttpApiError.Conflict, HttpApiError.InternalServerError],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.goal.create",
@@ -629,6 +633,38 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.goal.resume",
             summary: "Resume a paused, blocked, or budget-limited session goal",
             description: "Move a non-terminal goal back to `active`. Returns 404 when the goal is missing.",
+          }),
+        ),
+        HttpApiEndpoint.post("goalComplete", PositronicPaths.goalComplete, {
+          params: SessionIDPath,
+          payload: GoalCompleteRequest,
+          success: described(GoalMutationResponse, "Positronic session goal after completion"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.complete",
+            summary: "Complete an active session goal with structured evidence",
+          }),
+        ),
+        HttpApiEndpoint.post("goalBlock", PositronicPaths.goalBlock, {
+          params: SessionIDPath,
+          payload: GoalBlockRequest,
+          success: described(GoalMutationResponse, "Positronic session goal after blocking"),
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.goal.block",
+            summary: "Block an active session goal with a concrete reason",
           }),
         ),
         HttpApiEndpoint.delete("clearGoal", PositronicPaths.goal, {
@@ -761,7 +797,12 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.post("skillEdit", PositronicPaths.skillEdit, {
           payload: SkillEditRequestSchema,
           success: described(SkillEditResponse, "Positronic skill after edit"),
-          error: [HttpApiError.Forbidden, HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
+          error: [
+            HttpApiError.Forbidden,
+            HttpApiError.Conflict,
+            HttpApiError.NotFound,
+            HttpApiError.InternalServerError,
+          ],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.skill.edit",
@@ -773,7 +814,12 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.post("skillDelete", PositronicPaths.skillDelete, {
           payload: SkillDeleteRequestSchema,
           success: described(SkillDeleteResponse, "Positronic skill delete result"),
-          error: [HttpApiError.Forbidden, HttpApiError.Conflict, HttpApiError.NotFound, HttpApiError.InternalServerError],
+          error: [
+            HttpApiError.Forbidden,
+            HttpApiError.Conflict,
+            HttpApiError.NotFound,
+            HttpApiError.InternalServerError,
+          ],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.skill.delete",

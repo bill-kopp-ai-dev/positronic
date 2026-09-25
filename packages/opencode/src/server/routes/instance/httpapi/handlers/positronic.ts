@@ -20,7 +20,12 @@ const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
 }
 
 const asNotFoundOrInternal = (cause: unknown): HttpApiError.NotFound | HttpApiError.InternalServerError => {
-  if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "ProjectRegistryError") {
+  if (
+    cause &&
+    typeof cause === "object" &&
+    "_tag" in cause &&
+    (cause as { _tag: unknown })._tag === "ProjectRegistryError"
+  ) {
     const tag = (cause as { reason?: string }).reason
     if (tag === "not-found" || tag === "outside-root") {
       return new HttpApiError.NotFound({})
@@ -32,7 +37,12 @@ const asNotFoundOrInternal = (cause: unknown): HttpApiError.NotFound | HttpApiEr
 const asConflictOrInternal = (
   cause: unknown,
 ): HttpApiError.Conflict | HttpApiError.NotFound | HttpApiError.InternalServerError => {
-  if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "ProjectRegistryError") {
+  if (
+    cause &&
+    typeof cause === "object" &&
+    "_tag" in cause &&
+    (cause as { _tag: unknown })._tag === "ProjectRegistryError"
+  ) {
     const reason = (cause as { reason?: string }).reason
     if (reason === "outside-root" || reason === "not-found") {
       return new HttpApiError.NotFound({})
@@ -51,7 +61,12 @@ const asConflictOrInternal = (
 const asDeleteError = (
   cause: unknown,
 ): HttpApiError.Conflict | HttpApiError.NotFound | HttpApiError.InternalServerError => {
-  if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "ProjectRegistryError") {
+  if (
+    cause &&
+    typeof cause === "object" &&
+    "_tag" in cause &&
+    (cause as { _tag: unknown })._tag === "ProjectRegistryError"
+  ) {
     const reason = (cause as { reason?: string }).reason
     if (reason === "not-found" || reason === "outside-root") {
       return new HttpApiError.NotFound({})
@@ -97,8 +112,7 @@ const isGoalError = (cause: unknown): cause is Goal.Schema.GoalError => {
  *   - `missing`               → 404 Not Found (no shard for session)
  *   - `invalid-transition`    → 409 Conflict (wrong lifecycle for op)
  *   - `active-goal-exists`    → 409 Conflict (create against live)
- *   - `evidence-required`     → 500 ISE (programmer error: agent
- *     called complete without structured evidence)
+ *   - `evidence-required`     → 400 Bad Request (invalid completion evidence)
  *   - `corrupt-state`, `io`   → 500 ISE
  *
  * Operators should not see `GoalError` in the wire payload; this
@@ -109,6 +123,7 @@ const asGoalMutationError = (cause: unknown): GoalMutationHttpError => {
     const reason = (cause as { reason?: string }).reason
     switch (reason) {
       case "invalid-input":
+      case "evidence-required":
         return new HttpApiError.BadRequest({})
       case "missing":
         return new HttpApiError.NotFound({})
@@ -306,9 +321,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       query: { path: string }
     }) {
       yield* projects.restore()
-      return yield* projects
-        .readFile(ctx.params.keyOrName, ctx.query.path)
-        .pipe(Effect.mapError(asNotFoundOrInternal))
+      return yield* projects.readFile(ctx.params.keyOrName, ctx.query.path).pipe(Effect.mapError(asNotFoundOrInternal))
     })
 
     const writeProjectFile = Effect.fn("PositronicHttpApi.writeProjectFile")(function* (ctx: {
@@ -366,7 +379,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }
     })
 
-    const formatGoal = (current: Goal.Schema.Goal): {
+    const formatGoal = (
+      current: Goal.Schema.Goal,
+    ): {
       schemaVersion: 1
       id: string
       sessionID: string
@@ -410,6 +425,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         minProgressTokens: current.limits.minProgressTokens,
       },
       ...(current.reason !== undefined ? { reason: current.reason } : {}),
+      ...(current.evidence !== undefined ? { evidence: current.evidence } : {}),
     })
 
     const goalStatus = Effect.fn("PositronicHttpApi.goalStatus")(function* (ctx: { params: { sessionID: string } }) {
@@ -418,13 +434,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       // catch the missing case and surface everything else.
       const current = yield* goal.read(ctx.params.sessionID).pipe(
         Effect.catch((cause) => {
-          if (
-            isGoalError(cause) &&
-            (cause as { reason?: string }).reason === "missing"
-          ) {
+          if (isGoalError(cause) && (cause as { reason?: string }).reason === "missing") {
             return Effect.succeed(undefined as Goal.Schema.Goal | undefined)
           }
-          return Effect.fail(asGoalReadOrClearError(cause) as HttpApiError.BadRequest | HttpApiError.InternalServerError)
+          return Effect.fail(
+            asGoalReadOrClearError(cause) as HttpApiError.BadRequest | HttpApiError.InternalServerError,
+          )
         }),
       )
       if (!current) return { goal: undefined }
@@ -435,14 +450,34 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       params: { sessionID: string }
       payload: { reason?: string }
     }) {
-      const updated = yield* goal.pause(ctx.params.sessionID, ctx.payload.reason).pipe(Effect.mapError(asGoalMutationError))
+      const updated = yield* goal
+        .pause(ctx.params.sessionID, ctx.payload.reason)
+        .pipe(Effect.mapError(asGoalMutationError))
       return { goal: formatGoal(updated) }
     })
 
-    const goalResume = Effect.fn("PositronicHttpApi.goalResume")(function* (ctx: {
-      params: { sessionID: string }
-    }) {
+    const goalResume = Effect.fn("PositronicHttpApi.goalResume")(function* (ctx: { params: { sessionID: string } }) {
       const updated = yield* goal.resume(ctx.params.sessionID).pipe(Effect.mapError(asGoalMutationError))
+      return { goal: formatGoal(updated) }
+    })
+
+    const goalComplete = Effect.fn("PositronicHttpApi.goalComplete")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { evidence: Goal.Schema.GoalEvidence }
+    }) {
+      const updated = yield* goal
+        .complete(ctx.params.sessionID, ctx.payload.evidence)
+        .pipe(Effect.mapError(asGoalMutationError))
+      return { goal: formatGoal(updated) }
+    })
+
+    const goalBlock = Effect.fn("PositronicHttpApi.goalBlock")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { reason: string }
+    }) {
+      const updated = yield* goal
+        .block(ctx.params.sessionID, ctx.payload.reason)
+        .pipe(Effect.mapError(asGoalMutationError))
       return { goal: formatGoal(updated) }
     })
 
@@ -458,9 +493,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       const created = yield* goal
         .create({
           sessionID: ctx.params.sessionID,
-          ...(ctx.payload.projectKeyOrName !== undefined
-            ? { projectKeyOrName: ctx.payload.projectKeyOrName }
-            : {}),
+          ...(ctx.payload.projectKeyOrName !== undefined ? { projectKeyOrName: ctx.payload.projectKeyOrName } : {}),
           objective: ctx.payload.objective,
         })
         .pipe(Effect.mapError(asGoalCreateError))
@@ -554,19 +587,22 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const workshopInspect = Effect.fn("PositronicHttpApi.workshopInspect")(function* (ctx: {
       params: { agentID: string; proposalID: string }
     }) {
-      const proposal = yield* workshop
-        .inspect({ agentID: ctx.params.agentID, proposalID: ctx.params.proposalID })
-        .pipe(
-          Effect.mapError((cause) => {
-            if (cause && typeof cause === "object" && "_tag" in cause && (cause as { _tag: unknown })._tag === "WorkshopError") {
-              const reason = (cause as { reason?: string }).reason
-              if (reason === "missing" || reason === "corrupt-staging") {
-                return new HttpApiError.NotFound({})
-              }
+      const proposal = yield* workshop.inspect({ agentID: ctx.params.agentID, proposalID: ctx.params.proposalID }).pipe(
+        Effect.mapError((cause) => {
+          if (
+            cause &&
+            typeof cause === "object" &&
+            "_tag" in cause &&
+            (cause as { _tag: unknown })._tag === "WorkshopError"
+          ) {
+            const reason = (cause as { reason?: string }).reason
+            if (reason === "missing" || reason === "corrupt-staging") {
+              return new HttpApiError.NotFound({})
             }
-            return new HttpApiError.InternalServerError({})
-          }),
-        )
+          }
+          return new HttpApiError.InternalServerError({})
+        }),
+      )
       const scopeLabel: "Global Skill" | "Local Skill" = proposal.scope === "global" ? "Global Skill" : "Local Skill"
       return {
         id: proposal.id,
@@ -618,7 +654,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const skillList = Effect.fn("PositronicHttpApi.skillList")(function* (ctx: {
       query: { scope: "global" | "local"; projectPath?: string }
     }) {
-      const projectPath = ctx.query.scope === "local" ? (ctx.query.projectPath ?? (yield* InstanceState.context).directory) : undefined
+      const projectPath =
+        ctx.query.scope === "local" ? (ctx.query.projectPath ?? (yield* InstanceState.context).directory) : undefined
       const skills = yield* skillManage
         .list({ scope: ctx.query.scope, ...(projectPath ? { projectPath } : {}) })
         .pipe(Effect.mapError(asSkillError))
@@ -628,7 +665,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const skillShow = Effect.fn("PositronicHttpApi.skillShow")(function* (ctx: {
       query: { name: string; scope: "global" | "local"; projectPath?: string }
     }) {
-      const projectPath = ctx.query.scope === "local" ? (ctx.query.projectPath ?? (yield* InstanceState.context).directory) : undefined
+      const projectPath =
+        ctx.query.scope === "local" ? (ctx.query.projectPath ?? (yield* InstanceState.context).directory) : undefined
       const skill = yield* skillManage
         .show({
           name: ctx.query.name,
@@ -657,7 +695,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         acknowledgeGlobal?: boolean
       }
     }) {
-      const projectPath = ctx.payload.scope === "local" ? (ctx.payload.projectPath ?? (yield* InstanceState.context).directory) : undefined
+      const projectPath =
+        ctx.payload.scope === "local"
+          ? (ctx.payload.projectPath ?? (yield* InstanceState.context).directory)
+          : undefined
       const skill = yield* skillManage
         .edit({
           name: ctx.payload.name,
@@ -687,7 +728,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         acknowledgeGlobal?: boolean
       }
     }) {
-      const projectPath = ctx.payload.scope === "local" ? (ctx.payload.projectPath ?? (yield* InstanceState.context).directory) : undefined
+      const projectPath =
+        ctx.payload.scope === "local"
+          ? (ctx.payload.projectPath ?? (yield* InstanceState.context).directory)
+          : undefined
       const result = yield* skillManage
         .delete({
           name: ctx.payload.name,
@@ -727,6 +771,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("goalEdit", editGoal)
       .handle("goalPause", goalPause)
       .handle("goalResume", goalResume)
+      .handle("goalComplete", goalComplete)
+      .handle("goalBlock", goalBlock)
       .handle("clearGoal", clearGoal)
       .handle("listSchedules", listSchedules)
       .handle("authorize", authorize)

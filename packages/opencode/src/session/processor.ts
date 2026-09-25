@@ -25,6 +25,7 @@ import { isRecord } from "@/util/record"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Database } from "@opencode-ai/core/database/database"
 import { Usage, type LLMEvent } from "@opencode-ai/llm"
+import { Goal } from "@positronic/goal"
 
 const DOOM_LOOP_THRESHOLD = 3
 export type Result = "compact" | "stop" | "continue"
@@ -94,6 +95,7 @@ const layer = Layer.effect(
     const image = yield* Image.Service
     const events = yield* EventV2Bridge.Service
     const database = yield* Database.Service
+    const goal = yield* Goal.Service
 
     const create = Effect.fn("SessionProcessor.create")(function* (input: Input) {
       // Pre-capture snapshot before the LLM stream starts. The AI SDK
@@ -468,6 +470,17 @@ const layer = Layer.effect(
               cost: usage.cost,
             })
             yield* session.updateMessage(ctx.assistantMessage)
+            yield* goal.recordUsage(ctx.sessionID, goalUsage(usage.tokens)).pipe(
+              Effect.catch((cause) =>
+                cause.reason === "missing"
+                  ? Effect.void
+                  : Effect.logWarning("could not record goal usage", {
+                      sessionID: ctx.sessionID,
+                      reason: cause.reason,
+                      message: cause.message,
+                    }),
+              ),
+            )
             if (ctx.snapshot) {
               const patch = yield* snapshot.patch(ctx.snapshot)
               if (patch.files.length) {
@@ -726,7 +739,14 @@ export const node = LayerNode.make({
     Image.node,
     EventV2Bridge.node,
     Database.node,
+    Goal.node,
   ],
 })
+
+export function goalUsage(tokens: ReturnType<typeof Session.getUsage>["tokens"]): Goal.Schema.GoalUsage {
+  const safe = (value: number | undefined) => (Number.isFinite(value) ? Math.max(0, Math.round(value!)) : 0)
+  const total = tokens.total ?? tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
+  return { turns: 1, tokens: safe(total), outputTokens: safe(tokens.output) }
+}
 
 export * as SessionProcessor from "./processor"

@@ -10,6 +10,18 @@
 
 export type GoalStatus = "active" | "paused" | "blocked" | "budget_limited" | "complete"
 
+export type GoalEvidence = {
+  readonly summary: string
+  readonly criteria: ReadonlyArray<{ readonly criterion: string; readonly evidence: string }>
+  readonly checks: ReadonlyArray<{
+    readonly name: string
+    readonly status: "passed" | "not-run"
+    readonly detail?: string
+  }>
+  readonly changedFiles: ReadonlyArray<string>
+  readonly limitations?: string
+}
+
 export type GoalRecord = {
   readonly schemaVersion: 1
   readonly id: string
@@ -34,6 +46,7 @@ export type GoalRecord = {
     readonly minProgressTokens: number
   }
   readonly reason?: string
+  readonly evidence?: GoalEvidence
 }
 
 export type GoalReadResponse = { readonly goal?: GoalRecord }

@@ -82,9 +82,13 @@ const layer = Layer.effect(
         const references = yield* Effect.gen(function* () {
           return (yield* (yield* Reference.Service).list()).filter((reference) => reference.description !== undefined)
         }).pipe(Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(ctx.directory) }))))
-        const opened = yield* projects.opened().pipe(
-          Effect.catch(() => Effect.succeed([] as ReadonlyArray<{ readonly projectKey: string; readonly displayName: string }>)),
-        )
+        const opened = yield* projects
+          .opened()
+          .pipe(
+            Effect.catch(() =>
+              Effect.succeed([] as ReadonlyArray<{ readonly projectKey: string; readonly displayName: string }>),
+            ),
+          )
         const activeProjectLine =
           opened.length === 1
             ? `  Active project: ${opened[0].displayName} (${opened[0].projectKey})`
@@ -103,6 +107,8 @@ const layer = Layer.effect(
             `  Today's date: ${new Date().toDateString()}`,
             `  Active session ID: ${sessionID}`,
             activeProjectLine,
+            `  Positronic CLI: ${process.env.POSITRONIC_CLI ?? "opencode"}`,
+            `  Goal commands: status, create, edit, pause, resume, clear, complete, block (use the goal_complete and goal_block tools for this session).`,
             `</env>`,
           ].join("\n"),
           references.length === 0
@@ -183,10 +189,9 @@ const layer = Layer.effect(
       }),
 
       globalAgent: Effect.fn("SystemPrompt.globalAgent")(function* () {
-        return yield* globalAgent.context().pipe(
-          Effect.provideService(FSUtil.Service, fs),
-          Effect.provideService(Projects.Service, projects),
-        )
+        return yield* globalAgent
+          .context()
+          .pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects))
       }),
     })
   }),

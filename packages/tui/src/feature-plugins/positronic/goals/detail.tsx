@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import { Match, Show, Switch } from "solid-js"
+import { For, Match, Show, Switch } from "solid-js"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Card, KeyChip, StatusBadge } from "../projects/chrome"
 import { actionHint, ageLabel, durationLabel, statusKind, statusLabel, timestamp } from "./presentation"
@@ -32,6 +32,25 @@ function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
           </Card>
         )}
       </Show>
+      <Show when={props.goal.evidence}>
+        {(evidence) => (
+          <Card api={props.api} tone="info" title="completion evidence">
+            <box flexDirection="column">
+              <text>{evidence().summary}</text>
+              <For each={evidence().criteria}>{(item) => <text>{`${item.criterion}: ${item.evidence}`}</text>}</For>
+              <For each={evidence().checks}>
+                {(check) => <text>{`${check.status} · ${check.name}${check.detail ? ` · ${check.detail}` : ""}`}</text>}
+              </For>
+              <Show when={evidence().changedFiles.length > 0}>
+                <text>{`Changed files: ${evidence().changedFiles.join(", ")}`}</text>
+              </Show>
+              <Show when={evidence().limitations}>
+                {(limitations) => <text>{`Limitations: ${limitations()}`}</text>}
+              </Show>
+            </box>
+          </Card>
+        )}
+      </Show>
     </box>
   )
 }
@@ -42,9 +61,7 @@ function LifecycleTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
       <Card api={props.api} title="current state">
         <box flexDirection="column">
           <StatusBadge api={props.api} kind={statusKind(props.goal.status)} label={statusLabel(props.goal.status)} />
-          <Show when={props.goal.reason}>
-            {(reason) => <text>{reason()}</text>}
-          </Show>
+          <Show when={props.goal.reason}>{(reason) => <text>{reason()}</text>}</Show>
         </box>
       </Card>
       <Card api={props.api} tone="muted" title="timing">
@@ -89,7 +106,13 @@ function MetaTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
 
 export function GoalDetail(props: { api: TuiPluginApi; goal: GoalRecord; tab: DetailTab }) {
   return (
-    <scrollbox data-testid="goals-detail" flexGrow={1} minHeight={0} width="100%" verticalScrollbarOptions={{ visible: false }}>
+    <scrollbox
+      data-testid="goals-detail"
+      flexGrow={1}
+      minHeight={0}
+      width="100%"
+      verticalScrollbarOptions={{ visible: false }}
+    >
       <box flexDirection="column" paddingTop={1} paddingLeft={1} paddingRight={1}>
         <Switch>
           <Match when={props.tab === "status"}>

@@ -98,6 +98,14 @@ describe("GoalStore", () => {
     await expect(Effect.runPromise(goalStore.complete("session-1", {} as never))).rejects.toMatchObject({
       reason: "evidence-required",
     })
+    await expect(
+      Effect.runPromise(
+        goalStore.complete("session-1", {
+          ...evidence,
+          criteria: [{ criterion: "tests pass", evidence: "   " }],
+        }),
+      ),
+    ).rejects.toMatchObject({ reason: "evidence-required" })
     const completed = await Effect.runPromise(goalStore.complete("session-1", evidence))
     expect(completed.status).toBe("complete")
     expect(completed.evidence).toEqual(evidence)
@@ -107,7 +115,9 @@ describe("GoalStore", () => {
     const goalStore = await store()
     await create(goalStore)
 
-    await expect(Effect.runPromise(goalStore.block("session-1", "  "))).rejects.toMatchObject({ reason: "invalid-input" })
+    await expect(Effect.runPromise(goalStore.block("session-1", "  "))).rejects.toMatchObject({
+      reason: "invalid-input",
+    })
     const blocked = await Effect.runPromise(goalStore.block("session-1", "waiting for operator credentials"))
     expect(blocked).toMatchObject({ status: "blocked", reason: "waiting for operator credentials" })
   })
@@ -137,7 +147,9 @@ describe("GoalStore", () => {
       }),
     )
 
-    const limited = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 60 }))
+    const limited = await Effect.runPromise(
+      goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 60 }),
+    )
     expect(limited).toMatchObject({ status: "budget_limited", reason: "maximum turns reached" })
   })
 
@@ -146,7 +158,9 @@ describe("GoalStore", () => {
     await create(goalStore)
 
     await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 0 }))
-    const limited = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 0 }))
+    const limited = await Effect.runPromise(
+      goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 0 }),
+    )
     expect(limited).toMatchObject({ status: "budget_limited", reason: "no progress threshold reached" })
   })
 
