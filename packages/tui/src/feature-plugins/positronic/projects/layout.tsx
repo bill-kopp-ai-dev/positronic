@@ -8,6 +8,7 @@ import { filterProjects, ProjectsBrowse } from "./browse"
 import { ProjectsFilter } from "./filter"
 import { ConfirmClose, ConfirmDelete, ConfirmEdit } from "./confirm"
 import { ProjectDetail } from "./detail"
+import { ErrorView } from "./loading"
 import { PROJECT_TABS, ProjectTabs } from "./tabs"
 import type { ProjectTab } from "./tabs"
 import { buildRows, ProjectTree } from "./tree"
@@ -27,6 +28,16 @@ async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
   return (await response.json()) as T
+}
+
+type LoadResult<T> = { value: T; error?: never } | { value?: never; error: string }
+
+async function settle<T>(promise: Promise<T>): Promise<LoadResult<T>> {
+  try {
+    return { value: await promise }
+  } catch (error) {
+    return { error: stringify(error) }
+  }
 }
 
 async function requestNoContent(api: TuiPluginApi, path: string, init: RequestInit): Promise<void> {
@@ -103,12 +114,16 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const [confirmEditRelpath, setConfirmEditRelpath] = createSignal<string | undefined>()
   const [confirmEditSensitive, setConfirmEditSensitive] = createSignal(false)
   const [editTarget, setEditTarget] = createSignal<"instructions" | "policy" | undefined>()
-  const [data, { refetch }] = createResource(() => request<ProjectsResponse>(props.api, "/experimental/positronic/projects"))
+  // A rejected Solid resource throws when read during TUI rendering. Keep
+  // failures as values so each pane can show its own error and retry action.
+  const [data, { refetch }] = createResource(() =>
+    settle(request<ProjectsResponse>(props.api, "/experimental/positronic/projects")),
+  )
   // Optimistic UI keeps the desired open state (not merely a set of opened
   // keys), so closing the sole open project can immediately remove `*` too.
   const [optimisticOpenStates, setOptimisticOpenStates] = createSignal<Map<string, boolean>>(new Map())
   const itemsWithOptimistic = createMemo<ProjectListItem[]>(() => {
-    const items = data()?.items ?? []
+    const items = data()?.value?.items ?? []
     const optimistic = optimisticOpenStates()
     if (optimistic.size === 0) return items
     return items.map((item) => {
@@ -127,25 +142,18 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const selectedKey = createMemo(() => selectedSummary()?.projectKey)
   const [journal, { refetch: refetchJournal }] = createResource(
     () => selectedKey(),
-    async (key) => {
-      if (!key) return undefined
-      try {
-        return await request<JournalResponse>(
-          props.api,
-          `/experimental/positronic/journal/${encodeURIComponent(key)}`,
-        )
-      } catch (error) {
-        throw error instanceof Error ? error.message : String(error)
-      }
-    },
+    (key) =>
+      key
+        ? settle(request<JournalResponse>(props.api, `/experimental/positronic/journal/${encodeURIComponent(key)}`))
+        : undefined,
   )
   const [instructionsFile, { refetch: refetchInstructions }] = createResource(
     () => selectedKey(),
-    (key) => (key ? readProjectFile(props.api, key, ".positronic/PROJECT.md") : undefined),
+    (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/PROJECT.md")) : undefined),
   )
   const [policyFile, { refetch: refetchPolicy }] = createResource(
     () => selectedKey(),
-    (key) => (key ? readProjectFile(props.api, key, ".positronic/policy.json") : undefined),
+    (key) => (key ? settle(readProjectFile(props.api, key, ".positronic/policy.json")) : undefined),
   )
   const [showHidden, setShowHidden] = createSignal(false)
   const [showIgnored, setShowIgnored] = createSignal(false)
@@ -164,21 +172,17 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   })
   const [tree, { refetch: refetchTree }] = createResource(
     () => treeQueryKey(),
-    async (key): Promise<TreeResponse | undefined> => {
+    (key) => {
       if (!key) return undefined
       const [name] = key.split("?")
       const url = `/experimental/positronic/projects/${encodeURIComponent(name)}/tree?depth=${treeDepth()}&includeHidden=${showHidden()}&includeIgnored=${showIgnored()}`
-      try {
-        return await request<TreeResponse>(props.api, url)
-      } catch (error) {
-        throw error instanceof Error ? error.message : String(error)
-      }
+      return settle(request<TreeResponse>(props.api, url))
     },
   )
   // Keep the preceding successful snapshot: comparing the current tree with
   // itself would prevent modified markers from ever rendering after refresh.
   createEffect((previous: Map<string, { size: number; mtime: number }> | undefined) => {
-    const value = tree()
+    const value = tree()?.value
     if (!value) return previous
     const map = new Map<string, { size: number; mtime: number }>()
     for (const node of value.nodes) {
@@ -190,13 +194,13 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   const viewMode = createMemo<Mode>(() => {
     if (pending()) return "loading"
     if (data.loading) return "loading"
-    if (data.error) return "error"
+    if (data()?.error) return "error"
     return mode()
   })
   const createdAt = createMemo(() => selectedSummary()?.createdAt ?? 0)
 
   function setSelected(name: string) {
-    const items = data()?.items ?? []
+    const items = data()?.value?.items ?? []
     const index = items.findIndex((item) => item.summary?.name === name)
     if (index >= 0) setSelectedIndex(index)
   }
@@ -234,7 +238,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         return
       }
       try {
-        await refetch()
+        const refreshed = await refetch()
+        if (refreshed?.error) throw new Error(refreshed.error)
       } catch (error) {
         setOptimisticOpenStates(new Map())
         batch(() => {
@@ -244,7 +249,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         return
       }
       // The server confirmed the open state. Subsequent renders
-      // consult `data().items`; drop the optimistic entry so we
+      // consult the refreshed list; drop the optimistic entry so we
       // don't mask future divergence.
       setOptimisticOpenStates(new Map())
     }
@@ -275,7 +280,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
         { method: "DELETE" },
       )
-      await refetch()
+      const refreshed = await refetch()
+      if (refreshed?.error) throw new Error(refreshed.error)
       setOptimisticOpenStates(new Map())
       batch(() => {
         setPending(false)
@@ -324,7 +330,8 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         `/experimental/positronic/projects/${encodeURIComponent(key)}/delete`,
         { method: "DELETE" },
       )
-      await refetch()
+      const refreshed = await refetch()
+      if (refreshed?.error) throw new Error(refreshed.error)
       batch(() => {
         setPending(false)
         setMode("browse")
@@ -403,8 +410,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         content: result.value,
         expectedMtime: original.mtime,
       })
+      const refreshed = await Promise.all([refetch(), refetchTree(), refetchInstructions(), refetchPolicy()])
+      const failed = refreshed.find((result) => result?.error)
+      if (failed?.error) throw new Error(`unable to refresh: ${failed.error}`)
       setEditStatus({ _tag: "ok" })
-      await Promise.all([refetch(), refetchTree(), refetchInstructions(), refetchPolicy()])
       setMode("tabs")
     } catch (error) {
       if (isConflictError(error)) {
@@ -418,7 +427,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   function startArbitraryEdit(relpath: string) {
     const summary = selectedSummary()
     if (!summary) return
-    const sensitive = (tree()?.nodes.find((n) => n.path === relpath)?.sensitive) ?? false
+    const sensitive = (tree()?.value?.nodes.find((n) => n.path === relpath)?.sensitive) ?? false
     const action = actionFor({ trust: summary.trust, sensitive })
     if (action._tag === "block") {
       setHint(`editing ${relpath} is blocked by trust (${describeAction(action)})`)
@@ -509,7 +518,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     //    tree), fall back to the tree's selection
     //  - if the operator is focused on the tree, edit that node
     const path = selectedTreePath()
-    const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+    const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
     if (!node || node.type !== "file") {
       showEditHint("file")
       return
@@ -536,7 +545,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   }
 
   function navigateTree(direction: 1 | -1) {
-    const rows = buildRows(tree()?.nodes ?? [], expanded(), treeDepth())
+    const rows = buildRows(tree()?.value?.nodes ?? [], expanded(), treeDepth())
     if (rows.length === 0) return
     const index = rows.findIndex((row) => row.path === selectedTreePath())
     const target = direction === 1 ? Math.min(rows.length - 1, index + 1) : Math.max(0, index - 1)
@@ -569,7 +578,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
   function activateFocused() {
     if (isTreeFocused()) {
       const path = selectedTreePath()
-      const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+      const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
       if (!node) return
       if (node.type === "dir") toggleExpanded(path)
       else startArbitraryEdit(path)
@@ -592,7 +601,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       // directory; if we are at the root node, drop focus back to the
       // project list.
       const path = selectedTreePath()
-      const node = (tree()?.nodes ?? []).find((entry) => entry.path === path)
+      const node = (tree()?.value?.nodes ?? []).find((entry) => entry.path === path)
       if (node?.type === "dir" && expanded().get(path)) {
         toggleExpanded(path)
         return
@@ -743,7 +752,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
       return `Delete confirmation · ${selectedSummary()?.displayName ?? "project"}`
     }
     const focus = pane() === "tree" ? "tree" : "list"
-    return `${data()?.items?.length ?? 0} projects · ${focus} focus`
+    return `${data()?.value?.items?.length ?? 0} projects · ${focus} focus`
   }
 
   // Renders the file tree at the top of the right pane, plus the
@@ -817,11 +826,11 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         >
           <ProjectTree
             api={props.api}
-            nodes={tree()?.nodes ?? []}
+            nodes={tree()?.value?.nodes ?? []}
             previous={previousTree()}
             expanded={expanded()}
             selectedPath={selectedTreePath()}
-            truncated={tree()?.truncated ?? false}
+            truncated={tree()?.value?.truncated ?? false}
             showHidden={showHidden()}
             showIgnored={showIgnored()}
             depth={treeDepth()}
@@ -836,7 +845,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
             onToggleIgnored={toggleIgnoredFiles}
             onRefresh={refreshTree}
             onBack={() => setPane("list")}
-            errorMessage={tree.error ? String(tree.error) : undefined}
+            errorMessage={tree()?.error}
             pending={tree.loading}
             onRetry={() => void refetchTree()}
           />
@@ -846,10 +855,10 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
             <ProjectDetail
               api={props.api}
               summary={summary()}
-              journal={journal()}
-              journalError={journal.error ? String(journal.error) : undefined}
+              journal={journal()?.value}
+              journalError={journal()?.error}
               ageMs={Math.max(0, Date.now() - createdAt())}
-              sensitivePaths={parsePolicySensitivePaths(policyFile())}
+              sensitivePaths={parsePolicySensitivePaths(policyFile()?.value)}
             />
           )}
         </Show>
@@ -885,7 +894,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
               <ProjectsMessage message={pending() ? "Working..." : "Loading projects..."} />
             </Match>
             <Match when={viewMode() === "error"}>
-              <ProjectsMessage message={`Unable to load: ${String(data.error)}`} error />
+              <ErrorView api={props.api} error={data()?.error} label="projects" retry={() => void refetch()} />
             </Match>
             <Match when={mode() === "filter"}>
               <ProjectsFilter
@@ -911,7 +920,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 focused={pane() === "list"}
                 focusable={mode() !== "confirm-close" && mode() !== "confirm-delete" && mode() !== "confirm-edit"}
                 pending={data.loading}
-                error={data.error}
+                error={data()?.error}
                 onRetry={() => void refetch()}
                 onActivate={(item) => void openProject(item)}
                 onClose={startClose}
@@ -981,16 +990,16 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
                 summary={selectedSummary()!}
                 active={activeTab()}
                 onSelect={(next) => setActiveTab(next)}
-                journal={journal()}
+                journal={journal()?.value}
                 journalPending={journal.loading}
-                journalError={journal.error ? String(journal.error) : undefined}
+                journalError={journal()?.error}
                 onJournalRetry={() => void refetchJournal()}
-                instructions={instructionsFile()?.content}
+                instructions={instructionsFile()?.value?.content}
                 instructionsLoading={instructionsFile.loading}
-                instructionsError={instructionsFile.error ? String(instructionsFile.error) : undefined}
-                policyContent={policyFile()?.content}
+                instructionsError={instructionsFile()?.error}
+                policyContent={policyFile()?.value?.content}
                 policyLoading={policyFile.loading}
-                policyError={policyFile.error ? String(policyFile.error) : undefined}
+                policyError={policyFile()?.error}
               />
             </Match>
             <Match when={showUnifiedBrowse() && !selectedSummary()}>
