@@ -56,10 +56,9 @@ Related files (do not duplicate their concerns):
 4. **Network freely.** Outbound calls from MCP servers, package
    registries, language servers and CI-shaped endpoints are allowed
    without a prompt.
-5. **State freely.** The agent may read, append and reconcile
-   `<projectRoot>/.positronic/state.sqlite`,
-   `$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md` and the per-project
-   capsula without a prompt.
+5. **State freely.** The agent may use the supported project and journal
+   interfaces without a prompt. The journal file and state database are
+   managed stores; never write them with file editing tools or shell redirection.
 6. **No silent remote writes.** Pushes, publishes and any mutation of a
    remote (GitHub, registries, chat, cloud) still require the
    operator's explicit ask. The agent never auto-pushes.
@@ -73,8 +72,8 @@ disagrees, `policy.json` wins.
 
 1. **Persistence first.** Record every non-trivial decision, code
    change and operator-facing answer with
-   `positronic journal append --project {{name}}`. Read the journal
-   (`positronic journal read --project {{name}}`) before suggesting
+   `positronic journal append {{name}} --body "<entry>"`. Read the journal
+   (`positronic journal read {{name}}`) before suggesting
    actions in this project when you have not touched it in this
    session.
 2. **Stay inside the project root.** Prefer paths relative to
