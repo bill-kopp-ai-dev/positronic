@@ -71,11 +71,11 @@ inferido de output textual do modelo.
 
 ### Limits and context
 
-Defaults: 75 turns, 1800 segundos, 1.000.000 tokens, dois turnos consecutivos
-abaixo de 50 output tokens. O fluxo `/goal <objective>` exige orçamento
-informado pelo humano para tokens e turnos; esses defaults atendem outros
+Defaults: 75 turns, 1800 segundos e 1.000.000 tokens. O fluxo
+`/goal <objective>` exige orçamento informado pelo humano para tokens e
+turnos; esses defaults atendem outros
 invocadores do service. `recordUsage` move um goal ativo para
-`budget_limited` ao exceder turnos, duração, tokens ou no-progress. A F1.3
+`budget_limited` ao exceder turnos, duração ou tokens. A F1.3
 persiste e expõe esses limites, mas não agenda uma continuação automática: o
 runtime V2 não tem um ponto de dispatch seguro para acordar uma sessão sem
 interferir com entrada humana. Esse loop será uma decisão explícita posterior.
@@ -214,3 +214,26 @@ objetivo e limites de forma atômica, preservando o progresso existente.
 O Goal Workshop lê esses limites do registro da goal e os mostra em M
 tokens e turnos. A API de service mantém orçamento opcional para outros
 invocadores; a obrigação de perguntar vale para o fluxo `/goal`.
+
+## Amendment 4 — 2026-09-27 — Remoção da parada por output curto
+
+Uma sessão real foi interrompida após duas chamadas `read` concluídas, cujos
+passos do modelo emitiram 38 e 42 output tokens. O critério antigo tratava
+comprimento da resposta como progresso da tarefa, embora chamadas de
+ferramenta curtas possam avançar o trabalho. O operador havia aprovado
+100 turnos e 15 milhões de tokens; apenas 4 turnos e 68.161 tokens tinham
+sido consumidos.
+
+`recordUsage` agora limita a goal somente pelos tetos de turnos, tokens e
+duração. A duração conta desde o início da execução ativa; `resume` abre
+uma nova janela sem alterar `createdAt`. O novo campo opcional
+`runStartedAt` preserva a leitura dos shards v1 antigos. A contagem de
+output tokens foi removida do input de uso para impedir que seja reutilizada
+como sinal de progresso. Os campos
+`maxNoProgressTurns`, `minProgressTokens` e `noProgressTurns` continuam no
+schema v1 para ler shards existentes, mas não controlam a execução e não
+aparecem no Goal Workshop. A contagem legada é zerada ao registrar uso ou
+retomar uma goal. Goals antigas com reason `no progress threshold reached`
+podem ser retomadas sem elevar os tetos de turnos ou tokens, desde que
+estes não tenham sido atingidos. Retomar altera o estado; a sessão precisa
+de um novo prompt para voltar a executar.
