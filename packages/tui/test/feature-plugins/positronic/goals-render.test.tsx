@@ -48,6 +48,7 @@ test("wide Goal Workshop shows one objective, status, limits, and only valid act
     expect(frame).toContain(goal.objective)
     expect(frame.split(goal.objective).length - 1).toBe(1)
     expect(frame).toContain("LIMITS USED")
+    expect(frame).not.toContain("No-progress turns")
     expect(frame).toContain("p pause · c clear")
     expect(frame).not.toContain("r resume")
     expect(frame).not.toContain("HISTORY")
@@ -130,6 +131,8 @@ test("limits tab presents budget meters and current configuration", async () => 
     expect(frame).toContain("TURN BUDGET")
     expect(frame).toContain("3 / 12 turns")
     expect(frame).toContain("HOW LIMITS WORK")
+    expect(frame).toContain("duration cap applies to each active run")
+    expect(frame).toContain("send a prompt to continue")
   } finally {
     app.renderer.destroy()
   }

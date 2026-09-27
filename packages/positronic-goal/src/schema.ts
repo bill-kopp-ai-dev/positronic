@@ -47,7 +47,6 @@ export interface GoalEvidence extends Schema.Schema.Type<typeof GoalEvidence> {}
 export const GoalUsage = Schema.Struct({
   turns: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   tokens: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
-  outputTokens: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
 })
 export interface GoalUsage extends Schema.Schema.Type<typeof GoalUsage> {}
 
@@ -68,6 +67,8 @@ export const Goal = Schema.Struct({
   objective: Schema.String.check(Schema.isMinLength(1)),
   status: GoalStatus,
   createdAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  // Optional so schema v1 shards written before per-run duration tracking still load.
+  runStartedAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
   updatedAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   limits: GoalLimits,
   progress: GoalProgress,
@@ -94,6 +95,7 @@ export const DEFAULT_LIMITS: GoalLimits = {
   maxTurns: 75,
   maxDurationSeconds: 1800,
   maxTokens: 1_000_000,
+  // Retained for schema v1 shards. Output length is not evidence of task progress.
   maxNoProgressTurns: 2,
   minProgressTokens: 50,
 }

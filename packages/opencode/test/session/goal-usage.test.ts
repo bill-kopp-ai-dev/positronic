@@ -5,7 +5,7 @@ import type { Session } from "../../src/session/session"
 type Tokens = ReturnType<typeof Session.getUsage>["tokens"]
 
 describe("goal usage accounting", () => {
-  test("counts one finished step and its output tokens", () => {
+  test("counts one finished step and its total tokens", () => {
     const usage = goalUsage({
       input: 900,
       output: 120,
@@ -13,7 +13,7 @@ describe("goal usage accounting", () => {
       cache: { read: 40, write: 10 },
       total: 1100,
     } as Tokens)
-    expect(usage).toEqual({ turns: 1, tokens: 1100, outputTokens: 120 })
+    expect(usage).toEqual({ turns: 1, tokens: 1100 })
   })
 
   test("falls back to component totals when provider omits total", () => {
@@ -23,6 +23,6 @@ describe("goal usage accounting", () => {
       reasoning: 20,
       cache: { read: 25, write: 5 },
     } as Tokens)
-    expect(usage).toEqual({ turns: 1, tokens: 630, outputTokens: 80 })
+    expect(usage).toEqual({ turns: 1, tokens: 630 })
   })
 })

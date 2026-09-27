@@ -317,7 +317,7 @@ itGoalUsage.live("session.processor records goal usage once per finished step", 
         expect(goalUsageCalls).toHaveLength(1)
         expect(goalUsageCalls[0]).toMatchObject({
           sessionID: chat.id,
-          usage: { turns: 1, outputTokens: 120 },
+          usage: { turns: 1 },
         })
         expect(goalUsageCalls[0].usage.tokens).toBeGreaterThanOrEqual(220)
       }),

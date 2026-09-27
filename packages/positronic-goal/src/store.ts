@@ -73,6 +73,7 @@ export class GoalStore {
             objective,
             status: "active",
             createdAt: now,
+            runStartedAt: now,
             updatedAt: now,
             limits: limits.value,
             progress: { turns: 0, tokens: 0, noProgressTurns: 0 },
@@ -196,7 +197,15 @@ export class GoalStore {
           })
         }
       }
-      return { ...goal, status: "active", updatedAt: self.now(), reason: undefined }
+      const now = self.now()
+      return {
+        ...goal,
+        status: "active",
+        updatedAt: now,
+        runStartedAt: now,
+        reason: undefined,
+        progress: { ...goal.progress, noProgressTurns: 0 },
+      }
     })
   }
 
@@ -262,10 +271,11 @@ export class GoalStore {
       const progress = {
         turns: goal.progress.turns + parsed.value.turns,
         tokens: goal.progress.tokens + parsed.value.tokens,
-        noProgressTurns:
-          parsed.value.outputTokens < goal.limits.minProgressTokens ? goal.progress.noProgressTurns + 1 : 0,
+        // Legacy v1 field. A short tool-call step can still make useful progress.
+        noProgressTurns: 0,
       }
-      const durationExceeded = self.now() - goal.createdAt >= goal.limits.maxDurationSeconds * 1000
+      const now = self.now()
+      const durationExceeded = now - (goal.runStartedAt ?? goal.createdAt) >= goal.limits.maxDurationSeconds * 1000
       const reason =
         progress.turns >= goal.limits.maxTurns
           ? "maximum turns reached"
@@ -273,14 +283,12 @@ export class GoalStore {
             ? "maximum tokens reached"
             : durationExceeded
               ? "maximum duration reached"
-              : progress.noProgressTurns >= goal.limits.maxNoProgressTurns
-                ? "no progress threshold reached"
-                : undefined
+              : undefined
       return {
         ...goal,
         progress,
         status: reason ? "budget_limited" : "active",
-        updatedAt: self.now(),
+        updatedAt: now,
         ...(reason ? { reason } : {}),
       }
     })

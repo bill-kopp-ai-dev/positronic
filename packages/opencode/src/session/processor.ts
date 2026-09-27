@@ -750,7 +750,7 @@ export const node = LayerNode.make({
 export function goalUsage(tokens: ReturnType<typeof Session.getUsage>["tokens"]): Goal.Schema.GoalUsage {
   const safe = (value: number | undefined) => (Number.isFinite(value) ? Math.max(0, Math.round(value!)) : 0)
   const total = tokens.total ?? tokens.input + tokens.output + tokens.reasoning + tokens.cache.read + tokens.cache.write
-  return { turns: 1, tokens: safe(total), outputTokens: safe(tokens.output) }
+  return { turns: 1, tokens: safe(total) }
 }
 
 export * as SessionProcessor from "./processor"

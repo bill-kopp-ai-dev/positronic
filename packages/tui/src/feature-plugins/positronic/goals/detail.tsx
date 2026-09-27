@@ -20,7 +20,6 @@ function StatusTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
         <box flexDirection="column">
           <text>{`Turns                 ${props.goal.progress.turns} / ${props.goal.limits.maxTurns}`}</text>
           <text>{`Tokens                ${formatMillionTokens(props.goal.progress.tokens)} / ${formatMillionTokens(props.goal.limits.maxTokens)} tokens`}</text>
-          <text>{`No-progress turns     ${props.goal.progress.noProgressTurns} / ${props.goal.limits.maxNoProgressTurns}`}</text>
           <text fg={props.api.theme.current.textMuted}>
             {`Duration cap          ${durationLabel(props.goal.limits.maxDurationSeconds)}`}
           </text>
@@ -98,7 +97,6 @@ function MetaTab(props: { goal: GoalRecord; api: TuiPluginApi }) {
       <Card api={props.api} tone="muted" title="configuration">
         <box flexDirection="column">
           <text>{`Schema version        ${props.goal.schemaVersion}`}</text>
-          <text>{`Minimum progress      ${props.goal.limits.minProgressTokens.toLocaleString("en-US")} tokens`}</text>
         </box>
       </Card>
     </box>

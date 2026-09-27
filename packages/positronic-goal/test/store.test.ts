@@ -114,7 +114,7 @@ describe("GoalStore", () => {
   test("updates turn and token ceilings without resetting usage", async () => {
     const goalStore = await store()
     await create(goalStore)
-    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150, outputTokens: 80 }))
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150 }))
 
     const updated = await Effect.runPromise(
       goalStore.updateLimits("session-1", { maxTurns: 10, maxTokens: 500 }),
@@ -130,7 +130,7 @@ describe("GoalStore", () => {
   test("edits the task and its budget atomically while retaining usage", async () => {
     const goalStore = await store()
     await create(goalStore)
-    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150, outputTokens: 80 }))
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150 }))
     const before = await Effect.runPromise(goalStore.read("session-1"))
 
     await expect(
@@ -154,7 +154,7 @@ describe("GoalStore", () => {
   test("lowering an active limit below current usage immediately limits the goal", async () => {
     const goalStore = await store()
     await create(goalStore)
-    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150, outputTokens: 80 }))
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 2, tokens: 150 }))
 
     const updated = await Effect.runPromise(
       goalStore.updateLimits("session-1", { maxTurns: 1, maxTokens: 500 }),
@@ -175,7 +175,7 @@ describe("GoalStore", () => {
         limits: { maxTurns: 1, maxTokens: 100 },
       }),
     )
-    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 50, outputTokens: 30 }))
+    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 50 }))
 
     await expect(Effect.runPromise(goalStore.resume("session-1"))).rejects.toMatchObject({
       reason: "invalid-transition",
@@ -236,20 +236,80 @@ describe("GoalStore", () => {
     )
 
     const limited = await Effect.runPromise(
-      goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 60 }),
+      goalStore.recordUsage("session-1", { turns: 1, tokens: 10 }),
     )
     expect(limited).toMatchObject({ status: "budget_limited", reason: "maximum turns reached" })
   })
 
-  test("limits an active goal after consecutive low-progress turns", async () => {
+  test("limits an active goal when its token budget is reached", async () => {
+    const goalStore = await store()
+    await Effect.runPromise(goalStore.create({
+      sessionID: "session-1",
+      projectKey: "project-key",
+      projectPath: "/tmp/Projects/example",
+      displayName: "Example",
+      objective: "Ship the goal package",
+      limits: { maxTokens: 100 },
+    }))
+
+    const limited = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 100 }))
+    expect(limited).toMatchObject({ status: "budget_limited", reason: "maximum tokens reached" })
+  })
+
+  test("starts a fresh duration window when a timed-out goal is resumed", async () => {
+    let now = 1_700_000_000_000
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-store-"))
+    const goalStore = new GoalStore({ home, now: () => now })
+    const created = await Effect.runPromise(goalStore.create({
+      sessionID: "session-1",
+      projectKey: "project-key",
+      projectPath: "/tmp/Projects/example",
+      displayName: "Example",
+      objective: "Ship the goal package",
+      limits: { maxDurationSeconds: 30 },
+    }))
+    now += 31_000
+    const limited = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10 }))
+    expect(limited).toMatchObject({ status: "budget_limited", reason: "maximum duration reached" })
+
+    const resumed = await Effect.runPromise(goalStore.resume("session-1"))
+    expect(resumed.createdAt).toBe(created.createdAt)
+    expect(resumed.runStartedAt).toBe(now)
+    now += 1_000
+    const continued = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10 }))
+    expect(continued.status).toBe("active")
+  })
+
+  test("does not stop useful short tool steps before the approved budget is spent", async () => {
     const goalStore = await store()
     await create(goalStore)
 
-    await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 0 }))
-    const limited = await Effect.runPromise(
-      goalStore.recordUsage("session-1", { turns: 1, tokens: 10, outputTokens: 0 }),
-    )
-    expect(limited).toMatchObject({ status: "budget_limited", reason: "no progress threshold reached" })
+    for (let step = 1; step <= 4; step++) {
+      const updated = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 17_000 }))
+      expect(updated).toMatchObject({
+        status: "active",
+        progress: { turns: step, tokens: step * 17_000, noProgressTurns: 0 },
+      })
+    }
+  })
+
+  test("resumes a legacy no-progress-limited goal without retaining its stale counter", async () => {
+    const home = await mkdtemp(join(tmpdir(), "positronic-goal-store-"))
+    const goalStore = new GoalStore({ home, now: () => 1_700_000_000_000 })
+    const created = await create(goalStore)
+    const path = join(home, "goals", "session-1.json")
+    await Bun.write(path, JSON.stringify({
+      ...created,
+      runStartedAt: undefined,
+      status: "budget_limited",
+      reason: "no progress threshold reached",
+      progress: { turns: 4, tokens: 68_161, noProgressTurns: 2 },
+    }))
+
+    const resumed = await Effect.runPromise(goalStore.resume("session-1"))
+    expect(resumed).toMatchObject({ status: "active", progress: { turns: 4, tokens: 68_161, noProgressTurns: 0 } })
+    const updated = await Effect.runPromise(goalStore.recordUsage("session-1", { turns: 1, tokens: 17_000 }))
+    expect(updated).toMatchObject({ status: "active", progress: { turns: 5, noProgressTurns: 0 } })
   })
 
   test("omits paused goals from system context and bounds active objectives", async () => {

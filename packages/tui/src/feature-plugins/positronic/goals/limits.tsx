@@ -126,8 +126,10 @@ export function GoalLimitsPanel(props: GoalLimitsPanelProps) {
           </Card>
           <Card api={props.api} tone="muted" title="how limits work">
             <box flexDirection="column">
-              <text>Reaching either ceiling pauses this goal and stops its current run after the active model step.</text>
-              <text>Raise the reached ceiling and save; once usage is below both limits, press r to resume.</text>
+              <text>Turn and token budgets are cumulative. The duration cap applies to each active run.</text>
+              <text>Reaching a limit stops the current run after the active model step.</text>
+              <text>For turn or token limits, raise the reached ceiling and save, then press r to resume.</text>
+              <text>Resuming changes goal status; send a prompt to continue the session.</text>
             </box>
           </Card>
           {props.error ? <text fg={props.api.theme.current.error}>{props.error}</text> : null}
