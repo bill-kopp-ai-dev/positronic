@@ -18,7 +18,7 @@ A tese central:
 | [ADR 0001](./docs/decisions/0001-fork-strategy.md) | Cherry-pick modular + rebase opcional | Não criar cadência fixa de sync; usar `positronic/scripts/positronic-sync-upstream.sh` sob demanda |
 | [ADR 0002](./docs/decisions/0002-graphify-from-start.md) | Graphify desde F0 | `@positronic/memory-graphify` referencia `Graphify-Labs/graphify`; SQLite + FTS5 só como fallback |
 | [ADR 0003](./docs/decisions/0003-server-mode.md) | `opencode serve` extendido, sem daemon próprio | Adicionar rotas em `packages/server/`; não criar `positronicd` |
-| [ADR 0004](./docs/decisions/0004-mcp-docker-direct.md) | MCP Docker via broker próprio, sem Gateway | `@positronic/mcp-docker` com `Container Broker`; manifest JSON próprio |
+| [ADR 0004](./docs/decisions/0004-mcp-docker-direct.md) | ~~MCP Docker via broker próprio, sem Gateway~~ **Superseded por [0004-bis](./docs/decisions/0004-bis-mcp-docker-catalog.md) (F5)** | Substrate passa a ser `docker mcp` (Docker Desktop 4.62+); wrapper Positronic preserva digest pin, audit log e policy gate |
 | [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite upstream; journal em `$POSITRONIC_HOME/journals/<key>/` |
 | [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
 | [ADR 0013](./docs/decisions/0013-skill-workshop.md) | Skill Workshop: staging area para skills autorais por agentes | `@positronic/skill-workshop`; `proposal.json` imutável; atomic approve/reject |
@@ -29,6 +29,7 @@ A tese central:
 - **Fase:** F4 concluída (com lacunas saneadas em 2026-09-22; ver `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13)
 - **Entregue:** F1.1--F1.8, F2.1--F2.8 e F4 (skills refactor) — 12 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Skill Workshop + Management, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
+- **Planejada:** F5 — refatoração da capability MCP para Docker MCP Catalog & Toolkit + superfície Docker Desktop CLI (33 capabilities, draft em `docs/plans/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`; ADR 0004-bis Superseded; depende de F3 marketplace)
 
 ## Workflow do agente
 
