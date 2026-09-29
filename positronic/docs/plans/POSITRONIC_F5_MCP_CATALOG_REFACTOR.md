@@ -1,479 +1,176 @@
-# Plano F5 — Refatoração da capability MCP para Docker MCP Catalog & Toolkit
+# Plano F5 — Refatoração do MCP Docker para Docker MCP Catalog e Gateway
 
-- **Status:** draft
-- **Date:** 2026-09-29
-- **Phase:** F5 (pós-F3, pré-F6)
-- **Depends:** F2 (completa), F3 (esboço), F4 (skills refactor — completa)
-- **Supersedes:** [ADR 0004](../decisions/0004-mcp-docker-direct.md) (ver [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md))
-- **Modifies:** [ADR 0006](../decisions/0006-permissive-default.md) §5 (operator-only list)
-- **Related:** [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — entrega Custom Catalog marketplace (F5.2 delega)
+- **Status:** draft, revisado em 2026-09-29
+- **Fase:** F5, após F2.1 e F4; integração com o marketplace depende de entregas F3 ainda pendentes
+- **Decisão de arquitetura:** [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md), que substitui o [ADR 0004](../decisions/0004-mcp-docker-direct.md)
+- **Política e projetos:** [ADR 0006](../decisions/0006-permissive-default.md) e [ADR 0005](../decisions/0005-project-organization.md)
 
-## Context
+## Estado verificado e correções necessárias
 
-A capability `@positronic/mcp-docker` foi construída em F2.1 com broker próprio (`ContainerBroker` em `packages/positronic-mcp-docker/src/broker.ts`), manifest registry (`registry.json`), ativação per-project via `flock` e surface de 10 capabilities expostas via CLI/TUI/HTTP. O [ADR 0004](../decisions/0004-mcp-docker-direct.md) justificou a abordagem "escrevemos do zero" com argumentos de:
+F2.1 já entrega `@positronic/mcp-docker` em `source/opencode/packages/positronic-mcp-docker/`. O pacote tem registro de manifests, `validateManifest`, broker próprio, armazenamento de ativações e `activeConfigs`. A CLI está em `source/opencode/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts`; a integração com MCP upstream está em `source/opencode/packages/opencode/src/mcp/index.ts`. A rota HTTP `/experimental/positronic/mcp` e a view `/mcp` são hoje somente de leitura. O lock atual em `store.ts` usa criação de diretório, **não `flock`**.
 
-1. Tamanho mínimo de código auditável
-2. Não dependência de Docker Desktop
-3. Controle total sobre digest pinning e secrets
+O [plano F3](./POSITRONIC_F3_EXECUTION_PLAN.md) prevê um marketplace, pelo menos três MCPs e cinco skills, mas não especifica nem comprova a publicação de `positronic-mcp-catalog` como catálogo OCI. Os templates locais `mcp-docker-workflow` e `docker-desktop` já existem em `positronic/share/templates/global-skills/`; sua presença não prova instalação, publicação ou aprovação pelo operador. A integração F5 com um catálogo publicado precisa de uma referência OCI real, versão fixa e critério de aceitação próprios. F5.1 pode começar sem essa entrega.
 
-Após seis meses de evolução, a Docker publicou o **MCP Catalog and Toolkit** (Beta em Docker Desktop 4.40+, GA em 4.62+) com CLI `docker mcp` em [`github.com/docker/mcp-gateway`](https://github.com/docker/mcp-gateway) (1.6k stars, 72 tags, releases Feb 2026 → hoje). O conjunto entrega o que construímos à mão **mais**:
+As fontes Docker consultadas em 2026-09-29 indicam:
 
-- 300+ servidores MCP verificados no catálogo público ([hub.docker.com/mcp](https://hub.docker.com/mcp))
-- Custom Catalogs via OCI registry (criar/push/pull/curate/tag/remove servers)
-- Profiles nomeados, compartilháveis via OCI (`docker mcp profile push/pull`)
-- OAuth flow integrado, secrets armazenados no keyring do Desktop VM (4.43+)
-- Build provenance + SBOM assinados para todos os servers Docker-built
-- CLI `--verify-signatures` para o gateway
-- `--port`/`--transport streaming` para modes SSE e HTTP
-- Tool allowlist por profile (`docker mcp profile tools --enable/--disable`)
+- `docker mcp` com os comandos documentados exige Docker Desktop 4.62+; a página de **Profiles** exige 4.63+ para o recurso. O plugin `docker-mcp` pode ser instalado separadamente com Docker Engine, mas o fluxo de profiles e os comandos necessários devem passar por verificação no host alvo. O Desktop CLI é opcional e deve degradar separadamente no host headless.
+- O Gateway aceita `--profile <id>` e serve o cliente por `stdio`. Os perfis são mantidos na instalação Docker, e o CLI usa `docker mcp profile list`, `profile server add`, `catalog server inspect` e `profile tools <id>`. Não há evidência de suporte a `--label` no Gateway nem de uma opção que combine vários profiles em um único processo.
+- O catálogo contém servidores locais e remotos. Um URI de catálogo, assinatura do catálogo ou tag `:latest` **não equivale** a um digest fixo da imagem, e servidor remoto não tem imagem local para validar. Docker assina os servidores locais que constrói; a afirmação não cobre automaticamente todos os servidores de terceiros.
+- O Desktop CLI documenta `docker desktop update --check-only`, `docker desktop kubernetes status` e `reset-cluster`. `feature ls`, `update check`, `kubernetes restart`, `logs --tail`, `diagnose --no-upload` e `update --yes` não constam da referência atual. `docker desktop diagnose --upload` é uma opção explícita.
 
-**Trade-off aceito:** o refactor exige Docker Desktop 4.62+ como dependência hard. Linux headless (homelab do operador) continua suportado instalando o binário `docker-mcp` manualmente em `~/.docker/cli-plugins/docker-mcp` (documentado em [MCP Gateway / Install manually](https://docs.docker.com/ai/mcp-catalog-and-toolkit/mcp-gateway/#install-the-mcp-gateway-manually)).
+Antes da implementação, emendar o ADR 0004-bis e o ADR 0006 §5 para corrigir as promessas de label, digest, dependência do Desktop e autorização. Atualizar os dois templates de skill conforme a superfície final. Este plano registra o trabalho; não altera decisões aceitas por si só.
 
-**Substrate preservado:** o wrapper Positronic continua existindo — validamos manifest, gravamos audit log, mantemos digest pinning, label de ownership no container e lock de ativação. O que muda é quem decide o catálogo: Docker CLI passa a ser o broker.
+## Objetivo e limites
 
-## Decisions locked
+Substituir o ciclo de containers do broker F2.1 pelo Docker MCP Gateway, mantendo a seleção de servidores por projeto, a autorização de ferramentas, a migração dos manifests antigos e um registro auditável. O catálogo público fica disponível para inspeção, mas a exposição de servidores ao agente exige ativação explícita pelo operador e uma política de confiança por projeto. O suporte ao Desktop CLI é uma integração opcional com disponibilidade e permissões próprias.
 
-1. **ADR 0004 Superseded** — `0004-bis-mcp-docker-catalog.md` documenta a mudança de contexto. A justificativa "escrevemos do zero" deixa de ser válida agora que a Docker publicou um gateway oficial, mantido, com verificação de assinaturas.
-2. **ADR 0006 §5 modificado** — `mcp.activate`/`mcp.deactivate` continuam operator-only. `docker.run` permanece operator-only. **Adiciona** `mcp.invoke` como agent-allowed quando origem do servidor é catálogo confiável configurado em `<projectPath>/.positronic/policy.json` (`policy.mcp.trustedCatalogs`). Default = vazio (zero agent-allowed servers).
-3. **Custom Catalog marketplace é F3, não F5** — a parte de criação, push, distribuição de Custom Catalog do operador (positronic-mcp-catalog como repo OCI público) vive em F3 (`POSITRONIC_F3_EXECUTION_PLAN.md`). F5 inclui apenas o **consumo** local do Custom Catalog (F5.2 read-side) e integração com o marketplace já entregue por F3.
-4. **Wrapper de segurança mantido** — `validateManifest`, digest pin, label Docker `positronic.mcp`, lock de ativação, audit log. Apenas delegamos o ciclo de container ao `docker mcp`.
-5. **TUI Positronic própria** — não usamos MCP Inspector TUI nem cc-switch-tui como dependência. Construímos sobre o feature-plugin TUI já existente.
-6. **Docker Desktop CLI é agent-allowed tudo** — operador decidiu expor toda a CLI `docker desktop` ao agente (decisão registrada neste plano). Read-only capabilities (`status`, `version`, `logs`, `feature.ls`, `engine.ls`, `kubernetes.status`) podem ser invocadas em loop de health-check autonomous. Mutating (`start`, `stop`, `restart`, `update`, `feature.enable`, `feature.disable`, `engine.use`, `kubernetes.restart`, `diagnose --upload`) **exigem confirmação verbal do operador** (ensinado pelas skills `mcp-docker-workflow` e `docker-desktop`, instaladas em F3 como templates globais).
+Não presumir que o Gateway oferece controle individual dos containers, labels customizadas, digest pinning ou isolamento de credenciais por projeto. Cada garantia só entra no DoD quando houver mecanismo comprovado e teste correspondente; quando o Gateway não a oferecer, a ação sensível falha fechada ou recebe uma exceção explícita do operador registrada na política.
 
-## Goal
-
-Reescrever `@positronic/mcp-docker` para que o agente tenha acesso ao Docker MCP Catalog completo (300+ servers verificados + Custom Catalog distribuído via F3), com segregação **Global vs Local** já prevista no ADR 0005, sem perder as garantias de segurança e auditabilidade que construímos em F2, e expondo a CLI `docker desktop` para diagnóstico e manutenção do host.
-
-## Filosofia
-
-- **Substrate da Docker, policy nossa** — `docker mcp` cuida do ciclo de container, rede, recursos, OAuth, build provenance. Positronic cuida de quem pode ativar o quê, em qual projeto, com qual audit trail.
-- **Marketplace vem de F3, F5 só consome** — `positronic-mcp-catalog` (e equivalentes) é responsabilidade do F3. F5 implementa o que o agente faz **com** o catálogo já instalado.
-- **Operador no controle da superfície agent-allowed** — `policy.mcp.trustedCatalogs` controla quais catálogos habilitam invocação pelo LLM. Sem entrada, agent invocation = 0.
-- **Backward-compatible na CLI** — subcomandos `opencode mcp-docker …` migram de `pull/up/down/logs/list/activate/deactivate` para `profile/catalog/server/connect`, mas expostos sob o mesmo nome de comando raiz.
-- **Read-only por default** — capabilities read-only (`status`, `version`, `logs`, `ls`) são autonomous-safe. Mutating exigem skill training (`mcp-docker-workflow`) ou TUI action.
-
-## Arquitetura proposta
+## Modelo de execução
 
 ```text
-                    ┌──────────────────────────────────────────────┐
-                    │  Alternative-Positronic (this fork)            │
-                    │                                              │
-   Operator         │   opencode mcp-docker <subcommand>           │
-     ───────────────►   CLI thin wrapper                          │
-                      │      │                                     │
-                      │      ▼                                     │
-                      │   McpDockerService (Effect service)         │
-                      │      │                                     │
-   Agent (LLM)       │   ┌──┴───────────────────────────────┐      │
-     ───────────────►   │  Wrapper de segurança             │      │
-     (só allowed)  │   │  • validateManifest (digest pin)   │      │
-                      │  │  • label ownership                │      │
-                      │  │  • flock activation               │      │
-                      │  │  • audit log                      │      │
-                      │  │  • policy.mcp.trustedCatalogs     │      │
-                      │  └───┬───────────────────────────────┘      │
-                      │      │                                     │
-                      └──────┼─────────────────────────────────────┘
-                             │
-                             ▼  BUN.spawn(["docker", "mcp", …])  /  ["docker", "desktop", …]
-                       ┌─────────────────────────────────────┐
-                       │   docker mcp + docker desktop       │
-                       │   (Docker CLI plugins)              │
-                       └──────────────┬──────────────────────┘
+CLI / TUI / HTTP do operador ──► McpDockerService ──► docker mcp catalog/profile
                                       │
-                                      ▼
-                          Docker Engine / Docker Desktop
-                          ┌─────────────────────────────┐
-                          │  Container per MCP server   │
-                          │  + Desktop process state   │
-                          └─────────────────────────────┘
+                                      ├── estado Positronic e política por projeto
+                                      └── auditoria
+
+MCP upstream do OpenCode ──► configuração local de um Gateway por projeto
+                              └── docker mcp gateway run --profile <id> (stdio)
+
+Agente ──► descoberta e chamada MCP ──► gate Positronic ──► Gateway
 ```
 
-## Capability surface (33 capabilities)
+O `activeConfigs(projectPath)` continua sendo o ponto de injeção em `src/mcp/index.ts`. Ele gera **uma** configuração local do Gateway para o projeto, com nome de MCP estável, e não uma configuração por servidor. O Gateway tem perfil efetivo próprio para cada projeto; o nome Docker deve incluir uma chave estável do projeto para evitar colisões, pois o namespace de profiles da Docker não segue as pastas Positronic. A configuração MCP declarada pelo usuário (`cfg.mcp`) continua tendo precedência em colisões de nome, com aviso visível. Não sobrescrever um perfil Docker existente que não pertença ao Positronic.
 
-### `experimental.positronic.mcp.*` — 17 capabilities
+### Global e local
 
-**Operador-only (10):**
+- Definições globais ficam em `$POSITRONIC_HOME/mcp/profiles/<name>.json`; definições locais em `<projectPath>/.positronic/mcp/profiles/<name>.json`. Esses arquivos são **especificações Positronic**, não profiles Docker gerenciados apenas por cópia de arquivo.
+- `<projectPath>/.positronic/mcp.json` guarda ativações com `schemaVersion: 2` e entradas `{scope, name}`. A ativação global é guardada em `$POSITRONIC_HOME/mcp/activation.json`; uma definição global não é ativada automaticamente para todos os projetos. A composição usa as ativações globais e locais, e a entrada local vence colisões pelo identificador lógico do servidor.
+- Para cada projeto, reconciliar a composição em um profile Docker gerado. Reconciliar é idempotente: calcular diff, validar origens e imagens, aplicar mudança sob o lock já existente, confirmar o resultado e só então publicar a ativação. Em falha, preservar o último estado válido e registrar o erro. O lock cobre a operação de leitura, reconciliação e gravação; não afirmar atomicidade transacional entre arquivos e Docker.
+- Uma alteração global requer reconciliar os projetos registrados antes de ser considerada concluída. Registrar falhas por projeto e permitir retry; não remover profiles ativos de outros projetos. A remoção de uma ativação local não executa `docker mcp profile remove` em um profile compartilhado.
+- Profile Docker e credenciais OAuth são estado do Docker. A documentação Docker informa que credenciais OAuth são compartilhadas entre profiles. A política Positronic controla **acesso do agente**, mas não separa contas do mesmo serviço entre projetos.
 
-| Capability | Substrato CLI | Função |
+### Confiança e invocação
+
+`policy.mcp.trustedCatalogs` é uma extensão versionada do schema em `@positronic/policy-hierarchy`, não um JSON ad hoc. O valor inicial efetivo é `[]`. Para permitir uma chamada do agente, o projeto deve listar explicitamente a identidade **exata e verificável** do catálogo: referência por digest, se suportada pelo CLI, ou referência versionada acompanhada do digest do conteúdo obtido após o pull. A política global pode restringir esse conjunto; workspace e sessão só podem restringi-lo ainda mais. Ausência de entrada em um nível não é veto adicional, mas ausência de opt-in do projeto é. Não aceitar globs, `:latest` nem confiar apenas no nome do profile. A origem é resolvida da definição do servidor e conferida contra o catálogo instalado; se não for possível provar a origem, negar.
+
+O gate deve operar tanto na **descoberta** quanto na **chamada** da tool. Expor um servidor no Gateway sem filtrar as tools publicadas pelo MCP upstream contornaria `mcp.invoke`. Implementar a checagem na fronteira de integração MCP usada pelo agente, antes de registrar ferramentas e novamente antes de cada chamada; executar a operação do operador por caminho separado. Verificar profile ativo, referência do catálogo, ferramenta habilitada e política vigente em cada chamada. Um `docker mcp tools call` direto ou um `docker mcp gateway run` manual fora do wrapper não recebe as garantias Positronic e não deve ser apresentado como superfície agent-allowed.
+
+Para servidores locais, validar o digest da imagem efetivamente referenciada na entrada e rejeitar tag mutável onde o pin for obrigatório. `validateManifest` permanece apenas para manifests F2.1; o novo formato precisa de validador próprio. Para servidores remotos, decidir e registrar uma política separada antes de habilitar chamadas do agente. Verificação de assinatura, quando disponível no Gateway, complementa a validação de digest; não substitui a identificação da origem. Secrets e OAuth permanecem no mecanismo Docker, sem logar credenciais.
+
+### Auditoria e falhas
+
+Gravar tentativas permitidas e negadas em `$POSITRONIC_HOME/logs/audit.jsonl`, com `ts`, capability, invoker, projeto, sessão quando houver, profile, servidor, tool, decisão, motivo, resultado e duração. Nunca gravar argumentos, respostas, tokens ou ambiente; um hash dos argumentos só entra se houver caso de uso e normalização estável. Antes de executar mutações e chamadas agent-allowed, registrar a decisão de autorização de forma durável; se a gravação falhar, negar a operação. Registrar o resultado depois e sinalizar falha de auditoria. Reusar rotação e retenção do audit log existente, verificando a implementação real antes de prometer 10 MB ou 30 dias.
+
+Ausência do plugin MCP degrada só a capability MCP. Ausência do Desktop CLI degrada só as ações Desktop. Timeouts para comandos curtos não se aplicam ao Gateway `stdio`, que vive enquanto o cliente MCP estiver conectado. O wrapper deve limitar saída de comandos de diagnóstico, interromper subprocessos em cancelamento e tratar stderr sem exibir segredos.
+
+## Superfície proposta
+
+Os nomes MCP abaixo usam o prefixo `experimental.positronic.mcp.*`; os nomes Desktop usam `experimental.positronic.docker.desktop.*`. São contratos de trabalho. Antes de congelar a contagem de capabilities e gerar documentação, registrar cada método com `@capability`, invoker, schema de entrada e saída, e conferir a CLI disponível na versão fixada. Evitar a promessa anterior de “33 capabilities”: as listas do rascunho não fechavam a contagem e misturavam comandos Docker, comandos Positronic e ações sem substrato comprovado.
+
+| Área | Ações Positronic | Substrato ou regra |
 |---|---|---|
-| `mcp.catalog.list` | `docker mcp catalog ls` | Lista catálogos (público + custom) disponíveis |
-| `mcp.catalog.pull` | `docker mcp catalog pull <oci-ref>` | Pull de Custom Catalog do registry OCI (F3 entregou o marketplace) |
-| `mcp.catalog.create` | `docker mcp catalog create <oci>` | Cria Custom Catalog a partir de profile |
-| `mcp.catalog.push` | `docker mcp catalog push <oci>` | Push de Custom Catalog (F3) |
-| `mcp.profile.activate` | `docker mcp profile create --name <p>` + `add` | Ativa profile (atomic via flock) |
-| `mcp.profile.deactivate` | `docker mcp profile remove` ou `server remove` | Desativa |
-| `mcp.profile.tools` | `docker mcp profile tools --enable/--disable` | Allowlist per-server |
-| `mcp.server.inspect` | `docker mcp server inspect` + `profile show` | Detalha server |
-| `mcp.containers.down` | `docker rm -f <container>` filtrando `label=positronic.mcp` | Stop + remove |
-| `mcp.policy.trusted.add` / `remove` / `list` | wrapper sobre policy.json | Gerencia `policy.mcp.trustedCatalogs` |
+| Catálogos | `catalog.list`, `catalog.show`, `catalog.search`, `catalog.pull` | `docker mcp catalog ls/show/server ls/pull`; busca filtra a lista local |
+| Publicação | `catalog.create`, `catalog.push` | Operator-only, se F5 também mantiver autoria; `docker mcp catalog create/push` |
+| Definições | `profile.list`, `profile.show`, `profile.activate`, `profile.deactivate`, `profile.tools` | Estado Positronic; reconciliação usa `docker mcp profile create/show/server add/server remove/tools` |
+| Servidores | `server.inspect`, `tools.list` | `docker mcp catalog server inspect <catalog> <server>`; descoberta MCP pelo Gateway do profile efetivo para listar tools |
+| Política | `policy.trusted.list/add/remove` | Escrita atômica do documento de policy e validação da referência OCI |
+| Invocação | `invoke` | Gate na descoberta e chamada MCP; origem exata e tool permitida |
 
-**Read-only — operator or agent allowed (6):**
+Leituras e buscas podem ser chamadas pelo agente sem alterar estado; `invoke` exige o gate acima. Ativação, desativação, pull, publicação, allowlist e mudança de política são ações do operador, mesmo em `trust: full`. `profile.tools` deve seguir a granularidade por tool documentada; ativar ou desativar todas as tools de um servidor só como atalho explícito. Remover o gerenciamento genérico de containers (`containers.down/logs/list`) da nova API: o Gateway controla o ciclo de vida e não há label Positronic garantida. Preservar os comandos F2.1 apenas durante a janela de migração para containers antigos cujo ownership possa ser comprovado.
 
-| Capability | Substrato CLI | Função |
-|---|---|---|
-| `mcp.profile.list` | `docker mcp profile ls` | Lista profiles (global+local marcados) |
-| `mcp.profile.show` | `docker mcp profile show <name>` | Detalha profile |
-| `mcp.tools.list` | `docker mcp tools ls` + `profile tools --list` | Lista tools expostas |
-| `mcp.containers.list` | `docker ps --filter label=positronic.mcp` | Lista running |
-| `mcp.containers.logs` | `docker logs <id>` filtrando label | Tail (read-only) |
-| `mcp.catalog.search` | `docker mcp catalog server ls <oci>` + filter client-side | Filtra servers do catalog |
+### Docker Desktop opcional
 
-**Agent-allowed condicional (1):**
+Implementar somente comandos documentados e presentes no binário detectado. A integração não é pré-requisito para MCP standalone.
 
-| Capability | Gate | Função |
-|---|---|---|
-| `mcp.invoke` | origem do server em `policy.mcp.trustedCatalogs` resolvido + tool no allowlist do profile | Invoca tool via gateway |
-
-### `experimental.positronic.docker.desktop.*` — 16 capabilities (agent-allowed tudo)
-
-`docker desktop` CLI (oficial, [Docker Desktop 4.44+](https://docs.docker.com/desktop/features/desktop-cli/)). Executadas via `Bun.spawn(["docker", "desktop", ...])`. Audit log com `{ts, capability, invoker, args_hash, exit_code, duration_ms}`.
-
-**Read-only (6):**
-
-| Capability | Substrato CLI | Função |
-|---|---|---|
-| `docker.desktop.status` | `docker desktop status` | Running/stopped |
-| `docker.desktop.version` | `docker desktop version` | Versão do CLI |
-| `docker.desktop.logs` | `docker desktop logs [--tail N] [--since ts]` | Tail de logs do Desktop |
-| `docker.desktop.engine.ls` | `docker desktop engine ls` | Engines (Windows-only) |
-| `docker.desktop.feature.ls` | wrapper | Lista features ativas/available |
-| `docker.desktop.kubernetes.status` | `docker desktop kubernetes` | Cluster K8s bundled (4.44+) |
-
-**Mutating — skill-gated (10):** skill `mcp-docker-workflow` exige confirmação verbal antes de invocar.
-
-| Capability | Substrato CLI | Função |
-|---|---|---|
-| `docker.desktop.start` / `stop` / `restart` | `docker desktop {start,stop,restart}` | Ciclo de vida |
-| `docker.desktop.update.check` | `docker desktop update check` | Check update disponível |
-| `docker.desktop.update.apply` | `docker desktop update` (`--yes` se !isTTY) | Aplica update |
-| `docker.desktop.feature.enable` / `disable` | `docker desktop {enable,disable} <feature>` | Beta features |
-| `docker.desktop.engine.use` | `docker desktop engine use <name>` | Switch engine (Windows-only) |
-| `docker.desktop.kubernetes.restart` | `docker desktop kubernetes restart` | Restart cluster |
-| `docker.desktop.diagnose` | `docker desktop diagnose` (`--no-upload` por default) | Diagnostics bundle |
-
-**Plataforma gating:** `docker.desktop.engine.ls` e `docker.desktop.engine.use` retornam `capability-not-applicable` em `process.platform !== "win32"`.
-
-**Timeouts:** 10s read, 60s update, 30s diagnose. `isTTY=false` injeta `--yes` em `update.apply`. Wrapper envia `--no-upload` em `diagnose` por default; `--upload` exige operador.
-
-## Estrutura de arquivos
-
-```text
-packages/positronic-mcp-docker/
-├── package.json             # versão 0.1 → 0.2
-├── src/
-│   ├── index.ts             # re-exports
-│   ├── service.ts           # Effect service — 33 capabilities
-│   ├── schema.ts            # mantemos + TrustedCatalogRef
-│   ├── paths.ts             # registry/activation paths
-│   ├── store.ts             # activation store com TrustedCatalogs
-│   ├── catalog.ts           # NEW — wrapper docker mcp catalog *
-│   ├── profile.ts           # NEW — wrapper docker mcp profile *
-│   ├── server.ts            # NEW — wrapper docker mcp server *
-│   ├── gateway.ts           # NEW — wrapper docker mcp gateway run
-│   ├── tools.ts             # NEW — wrapper docker mcp tools *
-│   ├── policy.ts            # NEW — merge policy.mcp.trustedCatalogs
-│   ├── invoker.ts           # NEW — capability mcp.invoke
-│   ├── audit.ts             # NEW — wrapper audit log + rotation
-│   ├── desktop.ts           # NEW — wrapper docker desktop * (16 caps)
-│   ├── docker.ts            # NEW — Bun.spawn helper com retry/timeout
-│   └── docker-cli.ts        # NEW — check docker mcp --version + docker desktop --version na boot
-├── test/
-│   ├── service.test.ts      # atualizado para 33 caps
-│   ├── catalog.test.ts
-│   ├── profile.test.ts
-│   ├── policy.test.ts
-│   ├── invoker.test.ts      # trustedCatalogs gate
-│   └── desktop.test.ts      # 16 caps desktop + platform gating
-└── resources/
-    └── custom-catalog.example.json   # exemplo de Custom Catalog
-```
-
-## Cherry-pick / reuso
-
-| Componente | Fonte | Status |
-|---|---|---|
-| `validateManifest` (digest pin) | próprio F2.1 | reusar verbatim, ampliar com `trustedDigest` opcional |
-| `flock`-based activation | próprio F2.1 | reusar verbatim |
-| Active injection em `packages/opencode/src/mcp/index.ts` | próprio F2.1 | reusar — única mudança é chamar `gateway.ts` em vez de `broker.ts` |
-| Container label `positronic.mcp` | próprio F2.1 | reusar — gateway CLI aceita labels via `--label` |
-| Audit log append-only | ADR 0006 §6 | **estender** — capability-level (mcp.activate, mcp.invoke) |
-| TUI `/mcp` (read-only hoje) | próprio F2.1 | **estender** — listagem de profiles, tools, allowlist, tab Desktop |
-| CLI command `opencode mcp-docker.ts` | próprio F2.1 | **reescrever** subcomandos |
-| HTTP route `/experimental/positronic/mcp` | próprio F2.1 | **estender** com write actions |
-| Skills `mcp-docker-workflow` + `docker-desktop` | **F3 entrega templates em `share/templates/global-skills/`** | F5 referencia via skill-workshop approve |
-
-## Entregas F5
-
-### F5.1 — Adapter sobre `docker mcp` (foundation)
-
-- `src/docker-cli.ts`: detecta `docker mcp --version` e `docker desktop --version` na boot, falha gracefully se ausentes (log warning + capability degradada)
-- `src/docker.ts`: helper `Bun.spawn(["docker", "mcp", ...])` com timeout (30s padrão, 120s para `gateway run`), retry em exit code 125, capture de stderr
-- Tabelas de tradução: capability ↔ argumentos CLI
-- **Test:** mock Docker CLI com `Bun.spawn` fake
-- **DoD:** `service.ts` reescrito, 17 capabilities `mcp.*` implementadas, testes passando, CLI thin wrapper para `catalog`, `profile`, `server`, `tools`
-
-### F5.2 — Integração com Custom Catalog (F3)
-
-- Wrapper CLI: `opencode mcp-docker catalog pull <oci-ref>` delega ao binário distribuído por F3
-- `positronic-mcp-catalog` (definido em F3) é a fonte primária; F5 só consome via registry pull
-- **`server-mcp.feature-mcp`** do catálogo é identificado pelo origin e ativado automaticamente em todos os projetos que tenham o catalog em `trustedCatalogs`
-- **DoD:** catalog F3 pullável, schema validado, 3-5 servers expostos via `docker mcp catalog server ls`, `mcp.profile.activate` aceita servers do catalog
-
-### F5.3 — Wrapper de segurança (mantém garantias F2)
-
-- `audit.ts` — extend `$POSITRONIC_HOME/logs/audit.jsonl` para incluir:
-  - `{ts, capability, invoker, server?, profile?, projectKey, sessionID, args_hash, result}`
-  - `args_hash = sha256(JSON(args))` — não loga args em clear (10 MB rotation, 30 dias retention como ADR 0006 §6)
-- `policy.ts` — adiciona `policy.mcp.trustedCatalogs: string[]` ao schema de `<projectPath>/.positronic/policy.json` (extensão retrocompatível — default `[]`)
-- `policy.ts` — merge precedence conforme ADR 0006 §4 (global < project < workspace < session); entrada em trustedCatalogs **necessária em TODOS os níveis** para agent invocation (deny > allow)
-- `invoker.ts` — antes de chamar `mcp.invoke`, verifica:
-  1. Capability origem é `agent` (não `operator`)
-  2. Profile ativo do projeto tem catálogo origem em `trustedCatalogs` resolvido
-  3. Tool sendo invocada está no allowlist do profile (`docker mcp profile tools <p> --list`)
-  4. Caso qualquer check falhe: log deny no audit, retorna 403, **NÃO** chama gateway
-- **DoD:** testes em `policy.test.ts` cobrem: catalog confiável vazio, matched, mismatch, deny precedence. Testes em `invoker.test.ts` cobrem: agent invoke allowed, agent invoke denied (3 motivos), operator invoke sempre allowed
-
-### F5.4 — Global vs Local (ADR 0005 §3 refinado)
-
-- Layout (sobrescreve F2.1):
-  - **Global profiles**: `$POSITRONIC_HOME/mcp/profiles/<name>.json` — aplicado a TODOS os projetos
-  - **Local profiles**: `<projectPath>/.positronic/mcp/profiles/<name>.json` — aplicado só ao projeto
-  - **Activation**: `<projectPath>/.positronic/mcp.json` aponta para `[{scope: "global", name: "github"}, {scope: "local", name: "backend-tools"}]`
-- Carregamento (em `packages/opencode/src/mcp/index.ts`):
-  - Server config global = `docker mcp profile show <name>` expandido em todos os `cfg.mcp` **antes** do merge per-project
-  - Server config local = merge por cima (local ganha em colisão)
-  - **Não** duplica container — mesma gateway processa ambos via `--catalog` ou `--profile`
-- Capability `mcp.profile.activate` recebe `{scope, name}`:
-  - `scope: "global"` → grava em `$POSITRONIC_HOME/mcp/profiles/`
-  - `scope: "local"` → grava em `<projectPath>/.positronic/mcp/profiles/`
-  - Lock: flock em ambos os paths durante escrita
-- **DoD:** testes mostram que global profile é visto por projeto sem config local; local override ganha; remove de global remove de todos os projetos
-
-### F5.5 — TUI `/mcp` interativa
-
-- Estende `packages/tui/src/feature-plugins/positronic/routes.tsx` (route já existente em `McpView`):
-  - **Tab 1: Servers** — lista de catálogos pullados + servers em cada (read)
-  - **Tab 2: Profiles** — global vs local, lista de servers em cada, **ação:** activate/deactivate, add server, allowlist tools
-  - **Tab 3: Containers** — running, logs (read), down (action)
-  - **Tab 4: Catalog config** — pull custom catalog, set trusted catalogs
-  - **Tab 5: Desktop** — status (running/stopped), version, features ativas, K8s cluster status, **ação:** restart/update/diagnose
-- Keybindings (não usar `j/k` puro — OpenCode TUI reserva):
-  - `Tab` cycle entre tabs
-  - `Enter` ação default do item focado
-  - `Space` toggle allowlist
-  - `Ctrl+R` pull catalog
-  - `Ctrl+L` deactivate
-  - `Ctrl+D` Desktop restart (confirmação obrigatória)
-  - `?` help
-- Render via Solid (já é o framework) — **não** trazer dependência de Ink/React
-- **Decisão: não usar MCP Inspector TUI.** Razões: (a) focado em debugging single-MCP, não em gestão de catálogos; (b) React/Ink — mistura framework; (c) o que precisamos cabe em ~250 linhas Solid
-- **Decisão: não usar cc-switch-tui.** Razões: (a) focado em provider switching Claude/Codex/etc, não em Docker MCP; (b) dependeria do nosso formato de config
-- **DoD:** `/mcp` mostra 5 tabs, pull de catalog funciona, activate/deactivate funciona, allowlist edit funciona, tab Desktop permite restart/update/diagnose com confirmação, footer mostra `trust: full|minimal|default`
-
-### F5.6 — CLI thin wrapper `opencode mcp-docker`
-
-| Subcomando | Substrato | Mutating |
-|---|---|---|
-| `registry ls` | `docker mcp catalog ls` | no |
-| `registry pull <oci>` | `docker mcp catalog pull` | yes |
-| `registry create <oci>` | `docker mcp catalog create` | yes |
-| `registry push <oci>` | `docker mcp catalog push` | yes |
-| `registry search <query>` | `docker mcp catalog server ls` | no |
-| `profile ls` | `docker mcp profile ls` | no |
-| `profile show <name>` | `docker mcp profile show` | no |
-| `profile activate <name> --scope=global\|local` | `docker mcp profile create/add` | yes |
-| `profile deactivate <name>` | `docker mcp profile remove/server remove` | yes |
-| `profile tools <name> --enable/--disable <server.tool>` | `docker mcp profile tools` | yes |
-| `server inspect <name>` | `docker mcp server inspect` + `profile show` | no |
-| `tools ls --profile=<p>` | `docker mcp tools ls` | no |
-| `containers ls` | `docker ps --filter label=positronic.mcp` | no |
-| `containers logs <id>` | `docker logs` | no |
-| `containers down <id>` | `docker rm -f` | yes |
-| `policy trusted add\|rm\|ls <oci>` | wrapper sobre policy.json | yes (add/rm) |
-| `desktop start\|stop\|restart` | `docker desktop` | yes |
-| `desktop status\|version\|logs` | `docker desktop` | no |
-| `desktop update check\|apply` | `docker desktop update` | yes (apply) |
-| `desktop feature ls\|enable\|disable` | `docker desktop` | yes (enable/disable) |
-| `desktop engine ls\|use` | `docker desktop engine` | yes (use) |
-| `desktop kubernetes` | `docker desktop kubernetes` | no |
-| `desktop kubernetes restart` | `docker desktop kubernetes restart` | yes |
-| `desktop diagnose [--upload]` | `docker desktop diagnose` | yes (--upload) |
-
-**Backcompat:** deprecate F2.1 com warning, mantemos por 1 release:
-- `opencode mcp-docker pull <manifest>` → redireciona para `registry pull`
-- `opencode mcp-docker up <manifest>` → erro explicando migração
-- `opencode mcp-docker activate <project> <manifest>` → redireciona para `profile activate --scope=local`
-
-### F5.7 — HTTP write actions
-
-- Estende `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`:
-  - `POST /experimental/positronic/mcp/profile` `{name, scope}` → `mcp.profile.activate`
-  - `DELETE /experimental/positronic/mcp/profile/{name}` → `mcp.profile.deactivate`
-  - `PATCH /experimental/positronic/mcp/profile/{name}/tools` `{enable|disable, server, tool}` → `mcp.profile.tools`
-  - `POST /experimental/positronic/mcp/catalog/pull` `{oci}` → `mcp.catalog.pull`
-  - `POST /experimental/positronic/mcp/policy/trusted` `{oci, action: add|rm}` → trusted catalog mgmt
-  - `GET /experimental/positronic/mcp/desktop/<status|version|feature|kubernetes.status>` — read-only, sem auth
-  - `POST /experimental/positronic/mcp/desktop/{start|stop|restart|update.apply|kubernetes.restart}` — mutating, exige `permission: "admin"`
-- Todas as write actions exigem bearer token com `permission: "admin"` na sessão HTTP
-- `mcp.invoke` (agent-allowed condicional) **NÃO** expõe via HTTP — HTTP é sempre operator-only
-
-### F5.8 — Migração F2.1 → F5
-
-- Script `scripts/migrate-mcp-docker.ts`:
-  - Lê `$POSITRONIC_HOME/mcp/registry.json` (formato F2.1)
-  - Para cada manifest, cria Custom Catalog local com tag `imported-from-f2-1:latest`
-  - Push (opcional, `--push <oci>`) para registry do operador (depende de F3 marketplace estar pronto)
-  - Lê `<projectPath>/.positronic/mcp.json` (formato F2.1), converte para `{scope: "local", name: <profile>}` apontando para profile criado
-- **Backcompat:** mantemos leitor de `mcp.json` formato antigo por 1 release — se projeto tem só formato antigo, log warning, oferece migrate
-- `packages/positronic-mcp-docker/src/store.ts` aceita ambos formatos, marca `legacy: true` em activation records novos
-- **DoD:** rodar migrate em 3 projetos reais, garantir que activate post-migrate reativa os mesmos servers
-
-### F5.9 — Telemetria mínima
-
-- Contadores em `$POSITRONIC_HOME/state.sqlite` (reusa engine F2):
-  - `mcp_invocations_total{project, profile, server, tool}` (Prometheus exposition)
-  - `mcp_activate_total{project, scope}`
-  - `mcp_deny_total{project, reason}`
-  - `desktop_invocations_total{capability, mutating}`
-- Endpoint `GET /experimental/positronic/metrics/mcp` retorna Prometheus exposition
-- Endpoint `GET /experimental/positronic/metrics/desktop` retorna Prometheus exposition
-- **Não** envia telemetria para fora — leitura local apenas
-- **DoD:** curl ao endpoint retorna série temporal após 5 invocações de teste
-
-### F5.10 — Auditoria: removendo o que não é mais necessário
-
-- `broker.ts` (F2.1) **inteiro** deletado — substituído por `gateway.ts` que delega ao `docker mcp gateway run`
-- Schema F2.1 `Manifest` **mantido** como tipo histórico (read-only) para o script de migrate
-- `pull/up` capabilities removidas — equivalentes são `catalog pull` e `gateway run`
-- HTTP `mcpStatus` simplificado — só `summary`, demais métricas vão para F5.9
-- **DoD:** nenhum import referencia `broker.ts`, testes passam, docs auto-geradas (`bun scripts/generate-capabilities-docs.ts`) listam 33 capabilities novas
-
-### F5.11 — Docker Desktop CLI surface (16 capabilities)
-
-- **`src/desktop.ts`** — wrapper sobre `docker desktop <subcommand>` com:
-  - 16 capabilities (F5.11 tabela acima), todas agent-allowed
-  - `isTTY` detection — envia `--yes` automaticamente para `update` quando não-TTY
-  - Platform gating para `engine.ls`/`engine.use` (Windows-only)
-  - Audit log estendido com `{ts, capability, invoker, args_hash, exit_code, duration_ms}`
-  - Timeout: 10s read (status, version, logs), 60s update, 30s diagnose
-- **`test/desktop.test.ts`** — mock Docker Desktop CLI, valida shape de chamadas, platform gating, audit log entries
-- **CLI integration:** adiciona `opencode mcp-docker desktop <subcommand>` (read + mutating)
-- **HTTP integration:** endpoints read-only sem auth; mutating exigem bearer token `admin`
-- **TUI integration:** adiciona tab "Desktop" em `/mcp` (F5.5)
-- **Skill gating:** skill `mcp-docker-workflow` (F3) ensina o agente a pedir confirmação verbal antes de chamar capabilities mutating (`start`/`stop`/`restart`/`update.apply`/`kubernetes.restart`/`feature.enable`/`feature.disable`/`engine.use`/`diagnose --upload`)
-- **DoD:** 16 capabilities funcionando, plataforma gating correto, audit log gravando para todas, TUI mostra tab Desktop, agente autônomo em `/goal` consegue diagnosticar mas pede confirmação antes de mutar
-
-### F5.12 — Skills globais (instaladas via F3 marketplace)
-
-Skills não são entregues em F5 — F3 é responsável pelos templates em `share/templates/global-skills/`, publicação como entries `skill-loader` no Custom Catalog privado (`positronic-mcp-catalog`) e auto-install via `registry pull`. F5 referencia e consome:
-
-- **`mcp-docker-workflow`** (entregue em F3) — workflow: pull → inspect → profile add → restart. Mutating exige confirmação verbal. Mapa de erros comuns (digest mismatch, OAuth required, port collision) → próximos passos.
-- **`docker-desktop`** (entregue em F3) — guia de referência completo do `docker desktop` CLI com decision tree, padrões de manutenção, troubleshooting.
-- **DoD:** ambas as skills existem (F3), aparecem em `/skill-workshop` após pull do Custom Catalog, operador pode aprovar. Agente autônomo respeita o treinamento das skills antes de chamar capabilities F5.11 mutating.
-
-## Plano de teste
-
-| Camada | Ferramenta | Cobre |
-|---|---|---|
-| Unit | `bun test` | docker.ts, policy.ts, store.ts, schema.ts, desktop.ts |
-| Integration | `bun test` com Docker CLI mock | service.ts (33 caps), invoker.ts, desktop.ts |
-| E2E | docker compose com `docker-mcp` real | registry pull, profile activate, tool invoke, desktop status |
-| Smoke | script bash | CLI commands funcionam, audit log gravado |
-| Property | fast-check | policy merge é comutativa, idempotente |
-
-**Cobertura mínima por capability:**
-- Operator-only: 1 happy-path test
-- Agent-allowed read-only: 1 happy-path + 1 deny test (gate não aplicável)
-- Agent-allowed condicional (`mcp.invoke`): 3 testes (allowed, denied-trustedCatalogs-empty, denied-trustedCatalogs-mismatch)
-- Mutating `docker.desktop.*`: 1 happy-path + 1 platform-gating test (Windows-only)
-
-## Migration path (operador)
-
-```bash
-# 1. Update para versão F5 do fork (após F3)
-$ cd alternative-positronic && git pull
-
-# 2. Instalar Docker Desktop 4.62+ OU docker-mcp standalone
-$ docker mcp --version        # confirmar substrate MCP
-$ docker desktop --version    # confirmar substrate Desktop (4.44+)
-
-# 3. Migrar F2.1 → F5
-$ bun scripts/migrate-mcp-docker.ts --push ghcr.io/bill-kopp-ai-dev/positronic-mcp-catalog
-
-# 4. Configurar trusted catalogs (policy.mcp.trustedCatalogs)
-$ opencode mcp-docker policy trusted add ghcr.io/bill-kopp-ai-dev/positronic-mcp-catalog
-
-# 5. Pull Custom Catalog privado (entregue em F3)
-$ opencode mcp-docker registry pull ghcr.io/.../positronic-mcp-catalog:latest
-
-# 6. Ativar profile per-project (operator-only)
-$ opencode mcp-docker profile activate web-dev --scope=local
-
-# 7. Validar tools disponíveis
-$ opencode mcp-docker tools ls --profile=web-dev
-
-# 8. Confirmar Desktop CLI disponível
-$ opencode mcp-docker desktop status
-
-# 9. (Opcional) Audit log
-$ tail -f ~/.positronic/logs/audit.jsonl | jq 'select(.capability | startswith("mcp.") or startswith("docker.desktop."))'
-```
-
-## Riscos e mitigações
-
-| Risco | Mitigação |
+| Leitura | CLI |
 |---|---|
-| `docker mcp` é Beta — API pode quebrar | Pin em versão 0.40.x; camada `catalog.ts` isola forma de CLI; CI roda contra tag fixa |
-| Custom Catalog privado (F3) vira ponto único de falha | Workflow CI F3 valida YAML + digest em cada PR; mirror para Docker Hub como fallback opcional |
-| Agent invocation habilitada vaza surface de ataque | `policy.mcp.trustedCatalogs` é opt-in por projeto, default vazio; allowlist por server/tool; audit log de toda invocação |
-| Wrapper de segurança próprio adiciona latência | Audit log é fire-and-forget (não bloqueia resposta); wrapper só inspeciona manifest, não fluxo stdio |
-| `docker.desktop.*` mutating chamado por agent autônomo sem confirmação | Skills `mcp-docker-workflow` + `docker-desktop` ensinam confirmação verbal; TUI exige Enter para confirmar |
-| Operador perde familiaridade com F2.1 | Backcompat 1 release, warning logs, script migrate, tabela de mapeamento na doc |
-| Homelab sem Docker Desktop | Documenta install standalone do `docker-mcp` em `~/.docker/cli-plugins/`; CI matrix inclui esse caso |
-| F3 marketplace não entregue antes de F5 começar | Bloqueador; F5.2 não pode ser testado E2E sem F3 done. F5.1 pode ser desenvolvido isoladamente. |
+| `desktop.status`, `desktop.version`, `desktop.logs` | `docker desktop status`, `version`, `logs` (limitar saída no wrapper) |
+| `desktop.update.check` | `docker desktop update --check-only` |
+| `desktop.engine.list` | `docker desktop engine ls`, somente Windows |
+| `desktop.kubernetes.status` | `docker desktop kubernetes status`, quando disponível |
 
-## Open questions (resolver durante execução)
+| Mutação | CLI |
+|---|---|
+| `desktop.start`, `stop`, `restart` | `docker desktop start/stop/restart` |
+| `desktop.update.apply` | `docker desktop update` |
+| `desktop.engine.use` | `docker desktop engine use`, somente Windows |
+| `desktop.kubernetes.reset` | `docker desktop kubernetes reset-cluster` |
+| `desktop.feature.enable/disable` | Apenas subcomandos de feature suportados pelo CLI instalado; a referência atual documenta `model-runner` |
+| `desktop.diagnose`, `desktop.diagnose.upload` | `docker desktop diagnose`, com `--upload` somente na ação explícita de upload |
 
-1. **Quem assina o Custom Catalog?** — operador mesmo (cosign self-signed) ou GitHub OIDC? Default: OIDC do GHCR (built-in)
-2. **`policy.mcp.trustedCatalogs` aceita globs?** — começar literal, evoluir para glob se preciso
-3. **Allowlist granular por tool ou por server?** — começar por server (1 toggle), evoluir para per-tool
-4. **`mcp.invoke` retorna erro em deny ou passa silent?** — erro explícito (audit log entry já deixa rastro)
-5. **Profiles expostos ao agent têm que estar em trustedCatalogs ou o server dentro do profile?** — começar pelo server (origem do OCI), evoluir para profile se perfil virar risco
-6. **`docker.desktop.diagnose --upload` fica em capability agent-allowed?** — operador decidiu tudo agent-allowed, então sim; mas skill gating exige confirmação verbal. Reconsiderar se ocorrer abuso.
-7. **Auto-start do Docker Desktop quando `status` retorna stopped?** — não implementar. Auto-start é decisão de operador, não do agente.
+As mutações Desktop, inclusive diagnóstico que cria um bundle local, exigem autorização **aplicada em código** na CLI, TUI, HTTP e invocação pelo agente. Skill instrui o agente a pedir consentimento, mas não é uma barreira de segurança. `diagnose.upload` requer consentimento específico para envio externo. Não injetar opções não documentadas para automatizar confirmação; se `update` pedir interação, devolver estado `interaction-required`. Na API HTTP, leitura de logs e dados de diagnóstico também requer autenticação, pois podem conter dados do host.
 
-## DoD
+## Entregas em ordem
 
-- [ ] ADR 0004-bis (Superseded) aceito
-- [ ] ADR 0006 §5 atualizado (mcp.invoke agent-allowed condicional)
-- [ ] 33 capabilities implementadas e testadas
-- [ ] `positronic-mcp-catalog` repo criado (F3, não bloqueia F5.1)
-- [ ] TUI `/mcp` interativa (5 tabs)
-- [ ] CLI `opencode mcp-docker` com 24 subcomandos
-- [ ] HTTP write actions para activate/deactivate/policy + read-only Desktop
-- [ ] Script migrate F2.1 → F5 funcional
-- [ ] Audit log estendido, telemetria mínima exposta
-- [ ] `broker.ts` deletado, sem imports pendentes
-- [ ] Docs auto-geradas (`docs/capabilities/mcp-docker.md`) refletem 33 caps novas
-- [ ] CHANGELOG documenta breaking change F2.1 → F5
-- [ ] Migration guide em `docs/guides/mcp-docker-migration.md`
-- [ ] Skills `mcp-docker-workflow` + `docker-desktop` instaladas (F3 dependencia, F5 referencia)
+### F5.0 — Contrato e prova do substrato
 
-## References
+1. Fixar versão suportada do plugin MCP e matriz Desktop 4.63+, plugin standalone com Docker Engine e Desktop CLI ausente. Capturar `--help` dos comandos usados, formatos de saída e comportamento de profiles no host alvo.
+2. Emendar ADR 0004-bis e ADR 0006; corrigir skills e guia de operação. Resolver como validar digest de entradas do catálogo, como tratar servidores remotos e como o agente acessará o Gateway com gate real.
+3. Registrar a referência OCI do catálogo F3 e seu fluxo de publicação como dependência verificável. Se F3 não o entregar, criar tarefa F3 explícita antes do E2E de catálogo customizado.
 
-- [Docker MCP Catalog and Toolkit](https://docs.docker.com/ai/mcp-catalog-and-toolkit/)
-- [Docker MCP Gateway](https://docs.docker.com/ai/mcp-catalog-and-toolkit/mcp-gateway/)
-- [Docker MCP Gateway CLI](https://docs.docker.com/ai/mcp-catalog-and-toolkit/cli/)
-- [MCP Catalog](https://docs.docker.com/ai/mcp-catalog-and-toolkit/catalog/)
-- [MCP Profiles](https://docs.docker.com/ai/mcp-catalog-and-toolkit/profiles/)
-- [MCP Toolkit FAQs (security)](https://docs.docker.com/ai/mcp-catalog-and-toolkit/faqs/)
-- [Docker Desktop CLI](https://docs.docker.com/desktop/features/desktop-cli/)
-- [docker/mcp-gateway](https://github.com/docker/mcp-gateway) — CLI Go plugin
-- [docker/mcp-registry](https://github.com/docker/mcp-registry) — community server registry
-- [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — entrega marketplace (Custom Catalog + Skills)
-- [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 (skills refactor)
-- ADR 0004 (Superseded) — broker próprio
-- ADR 0005 — project organization (path = identity, mcp.json per-project)
-- ADR 0006 — permissive default mode (operator-only list)
-- F2.1 — capability `mcp-docker` original
+### F5.1 — Adapter e modelo de estado
+
+Criar adapter de CLI em `source/opencode/packages/positronic-mcp-docker/src/` com argv em array, timeout para comandos curtos, saída limitada e erros tipados. Estender schemas para definições global/local e ativações v2. Implementar reconciliação de profile efetivo por projeto, com nomes reservados, lock, rollback e leitura v1. Manter `activeConfigs` como contrato da integração MCP e gerar uma entrada Gateway `stdio` por projeto. Testar colisões de nomes, alterações globais, falhas parciais e host sem plugin.
+
+### F5.2 — Catálogo e política
+
+Implementar listagem, inspeção e pull de catálogos, verificação de origem e digest, allowlist por tool e extensão versionada da policy. Exercitar catálogo público em leitura. Para o catálogo F3, exigir pull por referência versionada, persistir e conferir o digest do conteúdo, validar schema/assinatura conforme suporte real, e exigir ativação **manual** de cada servidor. Não ativar automaticamente `server-mcp.feature-mcp` nem instalar skills ao adicionar um catálogo confiável: confiança para invocação não autoriza mudança de configuração ou instalação.
+
+### F5.3 — Gate MCP e auditoria
+
+Filtrar descoberta e chamada no `src/mcp/index.ts` ou na camada MCP que publica as tools ao modelo; revalidar a política na chamada. Cobrir acesso por `cfg.mcp` e por outras rotas de chamada expostas ao agente para evitar bypass. Integrar audit log de allow, deny e falha. Um operador pode invocar fora do gate agent-allowed, com identidade e auditoria próprias. Testar projeto sem opt-in, origem divergente, `:latest`, tool desabilitada, policy alterada após descoberta, falha de audit log e servidor remoto.
+
+### F5.4 — Interfaces
+
+Atualizar `source/opencode/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts`, a rota HTTP em `source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts` e `McpView` em `source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx`. A CLI deve usar `catalog`, `profile`, `server`, `tools` e `policy`; `registry` antigo permanece somente como alias de leitura durante uma release. As interfaces devem resolver projeto por caminho/chave, exibir escopo e perfil efetivo e exigir o mesmo gate de operador para mutações. HTTP de escrita requer autenticação administrativa comprovada no servidor; se ela ainda não existir, não publicar endpoint de escrita. HTTP de leitura deve seguir a política de exposição do dado, sem prometer “sem auth” para logs ou policy.
+
+Na TUI, começar por catálogos, profiles e tools; apresentar Desktop apenas quando instalado. Confirmar mutações na própria UI. Definir teclas após confrontar os atalhos do OpenTUI e testar navegação; não reservar `Ctrl+D`, `Ctrl+L` ou `Tab` sem verificar conflitos. Não assumir quantidade fixa de abas ou tamanho de implementação.
+
+### F5.5 — Migração e compatibilidade
+
+Criar `positronic/scripts/migrate-mcp-docker.ts` ou script no local de scripts do pacote, com `--dry-run`, backup e relatório por projeto. Ler `$POSITRONIC_HOME/mcp/registry.json` e `<projectPath>/.positronic/mcp.json` v1; converter apenas manifests representáveis no novo formato. Para cada imagem, confirmar digest e configuração equivalente; mounts, rede e secrets exigem análise explícita. Não criar nem fazer push de catálogo automaticamente. Manter leitor v1 por uma release, com aviso e sem gravar `legacy: true` em registros v2. Não apagar registry, profiles ou containers F2.1 antes de validar equivalência e obter ação explícita do operador.
+
+Documentar mapeamento real de comandos: `pull <manifest>` não equivale a `catalog pull <oci>`, e `activate <project> <manifest>` só pode ser redirecionado após migração desse manifest. `up/down/logs/containers` antigos não ganham aliases sobre containers do Gateway. Criar guia de migração e changelog.
+
+### F5.6 — Desktop, observabilidade e encerramento
+
+Adicionar adapter Desktop opcional, com detecção de comandos e versão, gating de plataforma e autorização aplicada em código. Expor status e erros na TUI/CLI; publicar ações HTTP somente após autenticação administrativa. Medir invocações e denies por contadores locais sem labels de alta cardinalidade como sessão ou argumentos. Definir storage e rota de métricas só depois de confirmar que `$POSITRONIC_HOME/state.sqlite` e exposição Prometheus são contratos existentes; não tratá-los como reuso pronto.
+
+Depois da migração e da janela de compatibilidade, remover `broker.ts` e referências órfãs, atualizar a documentação gerada com `bun scripts/generate-capabilities-docs.ts` a partir dos `@capability` reais e atualizar os templates de skill. Não fixar contagens antes dessa geração.
+
+## Verificação e critérios de aceite
+
+| Camada | Evidência requerida |
+|---|---|
+| Contrato | Comandos e opções usados existem na versão Docker fixada; matriz Desktop e standalone registrada |
+| Estado | Ativação local/global compõe o profile efetivo sem colidir entre projetos; falhas preservam estado anterior |
+| Segurança | Descoberta e chamada negadas sem opt-in, origem exata e tool habilitada; nenhuma mutação do agente passa só por instrução de skill |
+| Supply chain | Imagem local validada por digest; assinatura conferida quando suportada; remoto segue decisão específica |
+| Auditoria | Allow, deny e erro persistidos sem payload sensível; falha de gravação impede ação sensível |
+| Interfaces | CLI, TUI e HTTP aplicam a mesma autorização; HTTP mutante não abre sem auth administrativa |
+| Migração | `--dry-run`, backup, conversão de projetos reais com permissão do operador e rollback documentado |
+| Integração | E2E com catálogo F3 publicado em referência fixa, Gateway `stdio`, tool real e Desktop ausente |
+
+Rodar testes por pacote conforme `positronic/AGENTS.md`, smoke Docker em ambiente isolado e verificação da documentação gerada. Não testar contra profiles ou containers de uso pessoal. A entrega está concluída quando os critérios acima passarem, os ADRs e skills refletirem o comportamento implementado e o guia permitir migrar sem perda de configuração.
+
+## Riscos e pendências de decisão
+
+1. **Docker CLI em evolução:** pin por versão e teste de contrato. A documentação de CLI diz 4.62+, enquanto a página de profiles pede 4.63+; usar 4.63+ como baseline Desktop até prova contrária.
+2. **Profiles Docker são globais ao host:** nomes reservados, reconciliação por projeto e proibição de editar profiles alheios.
+3. **Gateway gerencia containers:** sem label ou identificador de ownership comprovado, não oferecer `docker rm -f` como capability F5.
+4. **Catálogo e imagem são objetos distintos:** resolver digest do servidor local antes da ativação; decidir política para remotos e imagens sem digest.
+5. **Credenciais OAuth compartilhadas:** documentar o alcance entre profiles e impedir promessa de isolamento por projeto.
+6. **Marketplace F3 incompleto para este fluxo:** especificar artefato OCI e versão antes do E2E; skills existentes exigem revisão e aprovação próprias.
+7. **Autorização Desktop:** definir a política efetiva de agente, operador e HTTP no ADR 0006; `trust: full` e texto de skill não substituem consentimento para manutenção do host e upload.
+
+## Fontes
+
+- Código F2.1: `source/opencode/packages/positronic-mcp-docker/src/{schema,store,service,broker}.ts`, `source/opencode/packages/opencode/src/mcp/index.ts`, CLI, HTTP e TUI citados acima
+- [Plano F3](./POSITRONIC_F3_EXECUTION_PLAN.md), [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md), [ADR 0005](../decisions/0005-project-organization.md), [ADR 0006](../decisions/0006-permissive-default.md)
+- [Docker: Use MCP Toolkit from the CLI](https://docs.docker.com/ai/mcp-catalog-and-toolkit/cli/)
+- [Docker: MCP Profiles](https://docs.docker.com/ai/mcp-catalog-and-toolkit/profiles/)
+- [Docker: MCP Gateway e instalação manual](https://docs.docker.com/ai/mcp-catalog-and-toolkit/mcp-gateway/)
+- [Docker: MCP Catalog](https://docs.docker.com/ai/mcp-catalog-and-toolkit/catalog/)
+- [Docker: Desktop CLI e referência de comandos](https://docs.docker.com/desktop/features/desktop-cli/)
+- [docker/mcp-gateway: comandos atuais do plugin](https://github.com/docker/mcp-gateway)
