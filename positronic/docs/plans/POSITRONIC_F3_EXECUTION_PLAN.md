@@ -252,6 +252,10 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - [ ] Release CI dispara em push de tag e publica artefatos assinados
 - [ ] Pelo menos 5 skills públicas no marketplace
 - [ ] Pelo menos 3 MCPs "first-class" no catalog (imagens Docker próprias)
+- [ ] Publicar `positronic-mcp-catalog` como artefato OCI em referência versionada
+      (sem `:latest`), registrar o digest do conteúdo e um procedimento de
+      verificação independente. O E2E F5 só pode usar a referência publicada,
+      depois de ativação manual de cada servidor pelo operador.
 - [ ] WebSocket bridge funcional com auth bearer
 - [ ] Site de documentação deployado
 - [ ] `alternative-positronic doctor` reporta issues conhecidas

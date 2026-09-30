@@ -90,23 +90,42 @@ explicit deny > explicit allow > ask > inherit
 
 Independente do `trust: "full"`, algumas capabilities **nunca** auto-aprovam:
 
-- `mcp.activate` / `mcp.deactivate` — ativar/desativar MCPs pode mudar contexto drasticamente
+- Ativação/desativação de MCP, pull/push de catálogo, mudança de tools e de `mcp.trustedCatalogs` — alteram a superfície do agente
+- Docker Desktop: start/stop/restart/update, engine use, Kubernetes reset, feature enable/disable e diagnose; upload de diagnóstico exige consentimento específico
 - `docker.run` — iniciar containers
 - `service.*` — restart serviços do host
 - `system.shutdown` — desligar a máquina
 - `goal.edit` (mudança de objetivo mid-flight) — operator-only
 
+`policy.mcp.trustedCatalogs` é uma extensão versionada do documento de policy,
+com valor efetivo inicial `[]`. Cada projeto deve optar por identidades exatas
+de catálogos: referência por digest quando o CLI suportar, ou referência
+versionada com digest do conteúdo verificado após pull. `:latest`, glob e nome
+de profile não estabelecem confiança. Política global, workspace e sessão
+podem restringir esse conjunto, nunca ampliá-lo. Ausência de entrada global
+não veta um opt-in explícito do projeto. A descoberta e cada chamada de tool
+devem revalidar ativação, origem e tool habilitada. Servidores remotos exigem
+decisão de confiança própria e ficam negados até ela existir. Um comando
+`docker mcp` executado fora do wrapper não recebe esta política.
+
+`trust: "full"` não remove esses gates. Interfaces HTTP de escrita exigem
+autenticação administrativa aplicada no servidor; sem ela, a rota não é
+publicada. Logs e diagnóstico também precisam de autenticação para leitura.
+
 ### 6. Audit log
 
-Toda capability executada vai para `$POSITRONIC_HOME/logs/audit.jsonl`:
+O writer de policy atual anexa decisões de `authorize` em
+`$POSITRONIC_HOME/logs/audit.jsonl`. F5 deve adicionar eventos de decisão e
+resultado para mutações MCP/Desktop e chamadas agent-allowed antes de anunciar
+cobertura de toda capability:
 
 ```jsonl
 {"ts":"2026-09-18T10:00:00Z","level":"info","permission":"bash","pattern":"rm -rf /tmp/foo","action":"allow","projectKey":"...","sessionID":"...","callID":"..."}
 ```
 
 - Append-only
-- Rotação por tamanho (10 MB → `audit.jsonl.1`)
-- Retention 30 dias default, configurável
+- O writer atual é append-only e **ainda não implementa** rotação nem retenção;
+  esses limites só serão anunciados quando existirem e forem testados
 - Não inclui payload (tool args), só metadata
 
 ### 7. Por que `default: "allow"` é seguro no nosso modelo

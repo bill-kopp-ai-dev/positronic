@@ -5,6 +5,47 @@
 - **Decisão de arquitetura:** [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md), que substitui o [ADR 0004](../decisions/0004-mcp-docker-direct.md)
 - **Política e projetos:** [ADR 0006](../decisions/0006-permissive-default.md) e [ADR 0005](../decisions/0005-project-organization.md)
 
+## Registro de execução — 2026-09-29
+
+- F5.0: ADRs, templates e dependência OCI de F3 corrigidos. A [matriz do
+  substrato](./POSITRONIC_F5_SUBSTRATE_CONTRACT.md) registra a ausência inicial
+  dos plugins MCP e Desktop, seguida da instalação e verificação no host.
+- F5.1/F5.2: adapter de comandos curtos, schemas e armazenamento v2,
+  composição de profiles e `policy.mcp.trustedCatalogs` versionada iniciados,
+  com testes por pacote. A reconciliação manual cria um profile Docker
+  validado, mas a ativação v2 ainda não a aciona automaticamente.
+- F5.4: CLI de leitura `mcp catalog list/show`, `mcp profile list/show/preview`
+  adicionada. A ausência do plugin retorna erro tipado; TUI e HTTP F5 ainda
+  não foram publicados.
+- F5.3–F5.6: pendentes. A descoberta e a chamada agent-allowed pelo Gateway
+  permanecem desabilitadas até provar ownership de tools e origem, integrar
+  auditoria durável da invocação e completar a migração. O smoke real do
+  substrato passou; o E2E do catálogo customizado exige o artefato OCI de F3.
+- `bun scripts/generate-capabilities-docs.ts --check` ainda falha em uma
+  capability preexistente de `positronic-projects/src/registry.ts` sem
+  `@example` e `@adr`. A geração final depende de corrigir esse gate e de
+  congelar a superfície F5.
+- Após a instalação, o host foi verificado com Docker MCP v0.43.3 e Docker
+  Desktop CLI v0.4.4. O adapter passou a usar `catalog list` (não `catalog ls`),
+  `profile tools` somente para mutação explícita e JSON para comprovar o digest
+  instalado. A CLI já lista catálogos reais e oferece leitura/inspeção e
+  verificação exata do digest. Profiles e catálogo vazios usados no smoke
+  foram removidos. O resultado não libera `invoke` nem a migração F5.
+- Um catálogo Docker público e um profile temporário com `duckduckgo` foram
+  usados para validar `profile validate`, imagem pinada, allowlist de uma tool
+  e `gateway run --dry-run`; ambos os catálogos e o profile foram removidos.
+  O Gateway também expôs tools internas de gerenciamento pela feature
+  `dynamic-tools`, que está habilitada no host. Isso confirma que o gate F5.3
+  deve filtrar essas tools na descoberta e revalidar chamadas; nenhum Gateway
+  é injetado no agente por F5 nesta etapa.
+- A reconciliação manual F5.1 agora cria um profile Docker imutável por hash
+  de conteúdo, aplica `--disable-all` antes de cada allowlist, compara o JSON
+  do profile final e grava marcador de ownership somente após sucesso. A
+  auditoria é escrita antes da mutação e após o resultado; falha durante a
+  criação remove o profile novo e mantém o marcador anterior. Smoke real e
+  repetição idempotente passaram com `duckduckgo.search`; os artefatos de
+  teste foram removidos. Injeção `activeConfigs` e gate de agente pendem F5.3.
+
 ## Estado verificado e correções necessárias
 
 F2.1 já entrega `@positronic/mcp-docker` em `source/opencode/packages/positronic-mcp-docker/`. O pacote tem registro de manifests, `validateManifest`, broker próprio, armazenamento de ativações e `activeConfigs`. A CLI está em `source/opencode/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts`; a integração com MCP upstream está em `source/opencode/packages/opencode/src/mcp/index.ts`. A rota HTTP `/experimental/positronic/mcp` e a view `/mcp` são hoje somente de leitura. O lock atual em `store.ts` usa criação de diretório, **não `flock`**.
