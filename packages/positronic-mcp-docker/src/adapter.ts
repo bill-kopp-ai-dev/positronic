@@ -33,6 +33,7 @@ export class DockerMcpAdapter {
   catalogShow(reference: string) { return this.run(["catalog", "show", reference]) }
   catalogDigest(reference: string) { return this.run(["catalog", "show", reference, "--format", "json", "--yq", ".digest"]) }
   catalogServers(reference: string) { return this.run(["catalog", "server", "ls", reference]) }
+  catalogServersJson(reference: string) { return this.run(["catalog", "server", "ls", reference, "--format", "json"]) }
   catalogInspect(reference: string, server: string) { return this.run(["catalog", "server", "inspect", reference, server, "--format", "json"]) }
   catalogPull(reference: string) { return this.run(["catalog", "pull", reference]) }
   profileList() { return this.run(["profile", "list"]) }

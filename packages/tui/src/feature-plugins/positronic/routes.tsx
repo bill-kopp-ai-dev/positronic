@@ -7,16 +7,14 @@ import { Frame, useCloseRoute } from "./projects/frame"
 import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
+import { McpLayout } from "./mcp/layout"
+import type { McpSection } from "./mcp/types"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
 type ScheduleResponse = {
   schedules: {
     schedule: { name: string; enabled: boolean; kind: string; trigger: string; prompt: string }
     nextRunAt?: number
   }[]
-}
-type McpResponse = {
-  manifests: { id: string; displayName: string; scope: string; capabilities?: string[] }[]
-  containers: { id: string; manifestID: string; status: string }[]
 }
 type AgentResponse = {
   identity: { soul?: string; user?: string }
@@ -104,34 +102,6 @@ function ScheduleView(props: { api: TuiPluginApi }) {
   )
 }
 
-function McpView(props: { api: TuiPluginApi }) {
-  useCloseRoute(props.api)
-  const [data] = createResource(() => request<McpResponse>(props.api, "/experimental/positronic/mcp"))
-  return (
-    <Frame api={props.api} title="MCP Docker">
-      <Show when={data()} fallback={<Loading error={data.error} />}>
-        <For each={data()!.manifests}>
-          {(item) => (
-            <text>
-              {item.displayName} ({item.id}) [{item.scope}] {item.capabilities?.join(", ")}
-            </text>
-          )}
-        </For>
-        <Show when={data()!.containers.length > 0}>
-          <text attributes={TextAttributes.BOLD}>Containers</text>
-          <For each={data()!.containers}>
-            {(item) => (
-              <text>
-                {item.manifestID}: {item.status} ({item.id})
-              </text>
-            )}
-          </For>
-        </Show>
-      </Show>
-    </Frame>
-  )
-}
-
 function AgentView(props: { api: TuiPluginApi }) {
   useCloseRoute(props.api)
   const [data] = createResource(async () => ({
@@ -177,7 +147,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
         <ScheduleView api={props.api} />
       </Match>
       <Match when={props.route === "mcp"}>
-        <McpView api={props.api} />
+        <McpLayout api={props.api} />
       </Match>
       <Match when={props.route === "skill-workshop"}>
         <SkillsLayout api={props.api} />
@@ -200,10 +170,19 @@ const tui: TuiPlugin = async (api) => {
         category: "Positronic",
         namespace: "palette" as const,
         run() {
+          if (route === "mcp") return openMcp(api, "overview")
           const current = api.route.current
           api.route.navigate(route, { sessionID: sessionID(api), returnRoute: current })
           api.ui.dialog.clear()
         },
+      })),
+      ...(["catalogs", "profiles", "legacy"] as const).map((section) => ({
+        name: `positronic.mcp-${section}.open`,
+        title: `Open MCP ${titleCase(section)}`,
+        slashName: `mcp-${section}`,
+        category: "Positronic",
+        namespace: "palette" as const,
+        run() { openMcp(api, section) },
       })),
       {
         name: "positronic.memory.open",
@@ -223,11 +202,20 @@ const tui: TuiPlugin = async (api) => {
       "positronic.goal-workshop.open",
       "positronic.schedule.open",
       "positronic.mcp.open",
+      "positronic.mcp-catalogs.open",
+      "positronic.mcp-profiles.open",
+      "positronic.mcp-legacy.open",
       "positronic.skill-workshop.open",
       "positronic.memory.open",
       "positronic.agent.open",
     ]),
   })
+}
+
+export function openMcp(api: TuiPluginApi, section: McpSection) {
+  const current = api.route.current
+  api.route.navigate("mcp", { section, sessionID: sessionID(api), returnRoute: current })
+  api.ui.dialog.clear()
 }
 
 const plugin: BuiltinTuiPlugin = { id: "internal:positronic-routes", tui }

@@ -1,4 +1,4 @@
-import { Context, Effect, Layer, Schema } from "effect"
+import { Context, Effect, Layer, Option, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { dirname, resolve } from "node:path"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
@@ -8,7 +8,7 @@ import { ContainerBroker } from "./broker"
 import { DockerMcpAdapter } from "./adapter"
 import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath, profilePath, reconcileLockPath, registryPath } from "./paths"
 import { projectProfile, type Projection } from "./projection"
-import { DockerCatalogIdentity, DockerCatalogServer, DockerProfileState, McpDockerError, validateCatalogReference, type Activation, type ContainerInfo, type ManagedProfile, type Manifest } from "./schema"
+import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type Activation, type ContainerInfo, type ManagedProfile, type Manifest } from "./schema"
 import { McpStore } from "./store"
 
 export type LocalMcpConfig = {
@@ -18,6 +18,13 @@ export type LocalMcpConfig = {
 }
 
 export interface Interface {
+  readonly managed: (projectPath: string) => Effect.Effect<ManagedProfile | undefined, McpDockerError>
+  readonly catalogs: () => Effect.Effect<readonly DockerCatalogIdentity[], McpDockerError>
+  readonly catalog: (reference: string) => Effect.Effect<DockerCatalogIdentity, McpDockerError>
+  readonly servers: (reference: string) => Effect.Effect<readonly DockerCatalogServerSummary[], McpDockerError>
+  readonly server: (reference: string, server: string) => Effect.Effect<DockerCatalogServer, McpDockerError>
+  readonly profiles: () => Effect.Effect<readonly DockerProfileSummary[], McpDockerError>
+  readonly profile: (profile: string) => Effect.Effect<DockerProfileDetail, McpDockerError>
   /**
    * Lists catalogs installed in the Docker MCP plugin.
    * @capability experimental.positronic.mcp.catalog.list
@@ -236,6 +243,36 @@ export class Service extends Context.Service<Service, Interface>()("@positronic/
 export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(), adapter = new DockerMcpAdapter()): Interface => {
   const store = new McpStore()
   const registry = () => store.readRegistry(registryPath(paths))
+  const decodeDocker = <A>(output: string, decode: (value: unknown) => Option.Option<A>, label: string): Effect.Effect<A, McpDockerError> =>
+    Effect.gen(function* () {
+      const value = yield* Effect.try({
+        try: () => JSON.parse(output) as unknown,
+        catch: () => new McpDockerError({ reason: "docker", message: `Docker MCP returned invalid ${label} JSON` }),
+      })
+      const decoded = decode(value)
+      if (decoded._tag === "None") return yield* new McpDockerError({ reason: "docker", message: `Docker MCP returned an invalid ${label}` })
+      return decoded.value
+    })
+  const dockerError = (cause: { message: string }) => new McpDockerError({ reason: "docker", message: cause.message })
+  const catalogs = () => adapter.catalogListJson().pipe(
+    Effect.mapError(dockerError),
+    Effect.flatMap((output) => decodeDocker(output, Schema.decodeUnknownOption(Schema.Array(DockerCatalogIdentity)), "catalog list")),
+  )
+  const profiles = () => adapter.profileListJson().pipe(
+    Effect.mapError(dockerError),
+    Effect.flatMap((output) => decodeDocker(output, Schema.decodeUnknownOption(Schema.Array(DockerProfileSummary)), "profile list")),
+  )
+  const servers = Effect.fn("McpDocker.servers")(function* (reference: string) {
+    const found = (yield* catalogs()).some((item) => item.ref === reference)
+    if (!found) return yield* new McpDockerError({ reason: "not-found", message: "MCP catalog not found" })
+    const output = yield* adapter.catalogServersJson(reference).pipe(Effect.mapError(dockerError))
+    const entries = yield* decodeDocker(output, Schema.decodeUnknownOption(Schema.Array(DockerCatalogServerListEntry)), "catalog server list")
+    return entries.map((entry) => typeof entry === "string"
+      ? { name: entry }
+      : "name" in entry
+        ? entry
+        : { name: entry.snapshot.server.name, image: entry.image, type: entry.type })
+  })
   const manifest = (manifestID: string) => registry().pipe(Effect.flatMap((value) => store.find(value, manifestID)))
   const projectPath = (projectKeyOrName: string) =>
     Effect.gen(function* () {
@@ -420,6 +457,28 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
   })
 
   return {
+    managed: (projectPath) => store.readManagedProfile(managedProfilePath(resolve(projectPath))),
+    catalogs,
+    catalog: Effect.fn("McpDocker.catalog")(function* (reference: string) {
+      const found = (yield* catalogs()).find((item) => item.ref === reference)
+      if (!found) return yield* new McpDockerError({ reason: "not-found", message: "MCP catalog not found" })
+      return found
+    }),
+    servers,
+    server: Effect.fn("McpDocker.server")(function* (reference: string, server: string) {
+      const entries = yield* servers(reference)
+      if (!entries.some((item) => item.name === server)) return yield* new McpDockerError({ reason: "not-found", message: "MCP server not found" })
+      const detail = yield* adapter.catalogInspect(reference, server).pipe(Effect.mapError(dockerError))
+      return yield* decodeDocker(detail, Schema.decodeUnknownOption(DockerCatalogServer), "server")
+    }),
+    profiles,
+    profile: Effect.fn("McpDocker.profile")(function* (profile: string) {
+      if (!(yield* profiles()).some((item) => item.id === profile)) {
+        return yield* new McpDockerError({ reason: "not-found", message: "MCP profile not found" })
+      }
+      const output = yield* adapter.profileShowJson(profile).pipe(Effect.mapError(dockerError))
+      return yield* decodeDocker(output, Schema.decodeUnknownOption(DockerProfileDetail), "profile")
+    }),
     catalogList: () => adapter.catalogList().pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message }))),
     catalogShow: Effect.fn("McpDocker.catalogShow")(function* (reference: string) {
       const output = yield* adapter.catalogListJson().pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))

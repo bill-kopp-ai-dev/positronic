@@ -7,7 +7,7 @@ import { Schedule } from "@positronic/schedule"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Tokens } from "@positronic/global-agent/tokens"
-import { McpDocker } from "@positronic/mcp-docker"
+import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
@@ -16,6 +16,14 @@ import { InstanceHttpApi } from "../api"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   void cause
+  return new HttpApiError.InternalServerError({})
+}
+
+export const asMcpReadError = (cause: unknown): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.InternalServerError => {
+  if (cause instanceof McpSchema.McpDockerError) {
+    if (cause.reason === "not-found") return new HttpApiError.NotFound({})
+    if (cause.reason.startsWith("invalid-")) return new HttpApiError.BadRequest({})
+  }
   return new HttpApiError.InternalServerError({})
 }
 
@@ -587,7 +595,41 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         mcpDocker.list(),
         mcpDocker.containers().pipe(Effect.catch(() => Effect.succeed([]))),
       ]).pipe(Effect.mapError(asInternal))
-      return { manifests, containers }
+      const pluginAvailable = yield* mcpDocker.catalogs().pipe(Effect.map(() => true), Effect.catch(() => Effect.succeed(false)))
+      yield* projects.restore().pipe(Effect.catch(() => Effect.void))
+      const opened = yield* projects.opened().pipe(Effect.catch(() => Effect.succeed([])))
+      const managedProfile = opened[0]
+        ? yield* mcpDocker.managed(opened[0].projectRoot).pipe(Effect.catch(() => Effect.succeed(undefined)))
+        : undefined
+      return { manifests, containers, pluginAvailable, ...(managedProfile ? { managedProfile } : {}) }
+    })
+
+    const mcpCatalogs = Effect.fn("PositronicHttpApi.mcpCatalogs")(function* () {
+      return { catalogs: yield* mcpDocker.catalogs().pipe(Effect.mapError(asMcpReadError)) }
+    })
+    const mcpCatalogShow = Effect.fn("PositronicHttpApi.mcpCatalogShow")(function* (ctx: { payload: { reference: string } }) {
+      return yield* mcpDocker.catalog(ctx.payload.reference).pipe(Effect.mapError(asMcpReadError))
+    })
+    const mcpCatalogServers = Effect.fn("PositronicHttpApi.mcpCatalogServers")(function* (ctx: { payload: { reference: string } }) {
+      return { servers: yield* mcpDocker.servers(ctx.payload.reference).pipe(Effect.mapError(asMcpReadError)) }
+    })
+    const mcpCatalogVerify = Effect.fn("PositronicHttpApi.mcpCatalogVerify")(function* (ctx: { payload: { reference: string; digest: string } }) {
+      return yield* mcpDocker.catalogVerify(ctx.payload.reference, ctx.payload.digest).pipe(Effect.mapError(asMcpReadError))
+    })
+    const mcpServerInspect = Effect.fn("PositronicHttpApi.mcpServerInspect")(function* (ctx: { payload: { reference: string; server: string } }) {
+      return yield* mcpDocker.server(ctx.payload.reference, ctx.payload.server).pipe(Effect.mapError(asMcpReadError))
+    })
+    const mcpProfiles = Effect.fn("PositronicHttpApi.mcpProfiles")(function* () {
+      return { profiles: yield* mcpDocker.profiles().pipe(Effect.mapError(asMcpReadError)) }
+    })
+    const mcpProfileShow = Effect.fn("PositronicHttpApi.mcpProfileShow")(function* (ctx: { payload: { profile: string } }) {
+      return yield* mcpDocker.profile(ctx.payload.profile).pipe(Effect.mapError(asMcpReadError))
+    })
+    const mcpProfilePreview = Effect.fn("PositronicHttpApi.mcpProfilePreview")(function* (ctx: { payload: { projectPath: string } }) {
+      return yield* mcpDocker.profilePreview(ctx.payload.projectPath).pipe(Effect.mapError(asMcpReadError))
+    })
+    const mcpProfileValidate = Effect.fn("PositronicHttpApi.mcpProfileValidate")(function* (ctx: { payload: { projectPath: string } }) {
+      return yield* mcpDocker.profileValidate(ctx.payload.projectPath).pipe(Effect.mapError(asMcpReadError))
     })
 
     const workshopList = Effect.fn("PositronicHttpApi.workshopList")(function* () {
@@ -789,6 +831,15 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
       .handle("mcpStatus", mcpStatus)
+      .handle("mcpCatalogs", mcpCatalogs)
+      .handle("mcpCatalogShow", mcpCatalogShow)
+      .handle("mcpCatalogServers", mcpCatalogServers)
+      .handle("mcpCatalogVerify", mcpCatalogVerify)
+      .handle("mcpServerInspect", mcpServerInspect)
+      .handle("mcpProfiles", mcpProfiles)
+      .handle("mcpProfileShow", mcpProfileShow)
+      .handle("mcpProfilePreview", mcpProfilePreview)
+      .handle("mcpProfileValidate", mcpProfileValidate)
       .handle("workshopList", workshopList)
       .handle("workshopInspect", workshopInspect)
       .handle("workshopApprove", workshopApprove)

@@ -56,8 +56,45 @@ export const DockerCatalogIdentity = Schema.Struct({
   ref: Schema.String,
   digest: Schema.String,
   title: Schema.optional(Schema.String),
-})
+}).annotate({ identifier: "DockerMcpCatalogIdentity" })
 export type DockerCatalogIdentity = Schema.Schema.Type<typeof DockerCatalogIdentity>
+
+export const DockerCatalogServerSummary = Schema.Struct({
+  name: Schema.String,
+  image: Schema.optional(Schema.String),
+  type: Schema.optional(Schema.String),
+}).annotate({ identifier: "DockerMcpCatalogServerSummary" })
+export type DockerCatalogServerSummary = Schema.Schema.Type<typeof DockerCatalogServerSummary>
+
+export const DockerCatalogServerListEntry = Schema.Union([
+  DockerCatalogServerSummary,
+  Schema.String,
+  Schema.Struct({
+    type: Schema.optional(Schema.String),
+    image: Schema.optional(Schema.String),
+    snapshot: Schema.Struct({ server: Schema.Struct({ name: Schema.String }) }),
+  }),
+])
+
+export const DockerProfileSummary = Schema.Struct({
+  id: Schema.String,
+  name: Schema.optional(Schema.String),
+}).annotate({ identifier: "DockerMcpProfileSummary" })
+export type DockerProfileSummary = Schema.Schema.Type<typeof DockerProfileSummary>
+
+export const DockerProfileDetail = Schema.Struct({
+  id: Schema.String,
+  name: Schema.String,
+  servers: Schema.Array(Schema.Struct({
+    type: Schema.String,
+    image: Schema.optional(Schema.String),
+    source: Schema.optional(Schema.String),
+    catalogRef: Schema.optional(Schema.String),
+    tools: Schema.optional(Schema.Union([Schema.Null, Schema.Array(Schema.String)])),
+    snapshot: Schema.optional(Schema.Struct({ server: Schema.Struct({ name: Schema.String, image: Schema.optional(Schema.String) }) })),
+  })),
+}).annotate({ identifier: "DockerMcpProfileDetail" })
+export type DockerProfileDetail = Schema.Schema.Type<typeof DockerProfileDetail>
 
 export const DockerCatalogServer = Schema.Struct({
   type: Schema.Literal("image"),
@@ -69,7 +106,7 @@ export const DockerCatalogServer = Schema.Struct({
       tools: Schema.Array(Schema.Struct({ name: Schema.String })),
     }),
   }),
-})
+}).annotate({ identifier: "DockerMcpCatalogServer" })
 export type DockerCatalogServer = Schema.Schema.Type<typeof DockerCatalogServer>
 
 export const DockerProfileState = Schema.Struct({

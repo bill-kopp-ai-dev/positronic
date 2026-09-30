@@ -1,16 +1,22 @@
 import { createHash } from "node:crypto"
 import { resolve } from "node:path"
-import { McpDockerError, type ActivationV2, type CatalogServer, type ProfileSpec } from "./schema"
+import { Schema } from "effect"
+import { McpDockerError, CatalogServer, type ActivationV2, type ProfileSpec } from "./schema"
 
 export interface Definition {
   readonly scope: "global" | "local"
   readonly profile: ProfileSpec
 }
 
-export interface Projection {
-  readonly dockerProfile: string
-  readonly servers: readonly (CatalogServer & { readonly scope: "global" | "local"; readonly profile: string })[]
-}
+export const ProjectionSchema = Schema.Struct({
+  dockerProfile: Schema.String,
+  servers: Schema.Array(Schema.Struct({
+    ...CatalogServer.fields,
+    scope: Schema.Literals(["global", "local"]),
+    profile: Schema.String,
+  })),
+}).annotate({ identifier: "PositronicMcpProjection" })
+export type Projection = Schema.Schema.Type<typeof ProjectionSchema>
 
 export function dockerProfileName(projectPath: string): string {
   return `positronic-${createHash("sha256").update(resolve(projectPath)).digest("hex").slice(0, 20)}`

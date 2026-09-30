@@ -43,6 +43,38 @@ async function setup() {
 }
 
 describe("mcp docker", () => {
+  test("decodes read-only Docker JSON into structured catalog, server and profile data", async () => {
+    const { paths } = await setup()
+    const reference = "registry.example.com:5000/team/catalog@sha256:" + "a".repeat(64)
+    const calls: string[][] = []
+    const adapter = new DockerMcpAdapter({ run: async (args) => {
+      calls.push([...args])
+      if (args.includes("inspect")) return JSON.stringify({ type: "image", image: `example/search@${digest}`, snapshot: { server: { name: "search", image: `example/search@${digest}`, tools: [{ name: "query" }] } } })
+      if (args.includes("server") && args.includes("ls")) return JSON.stringify([{ name: "search", image: `example/search@${digest}` }])
+      if (args.includes("profile") && args.includes("show")) return JSON.stringify({ id: "research", name: "Research", servers: [] })
+      if (args.includes("profile")) return JSON.stringify([{ id: "research", name: "Research" }])
+      return JSON.stringify([{ ref: reference, digest: "a".repeat(64), title: "Catalog" }])
+    } })
+    const service = make(paths, new ContainerBroker(), adapter)
+    expect(await Effect.runPromise(service.catalog(reference))).toMatchObject({ ref: reference, title: "Catalog" })
+    expect(await Effect.runPromise(service.servers(reference))).toMatchObject([{ name: "search" }])
+    expect(await Effect.runPromise(service.server(reference, "search"))).toMatchObject({ snapshot: { server: { name: "search" } } })
+    expect(await Effect.runPromise(service.profiles())).toMatchObject([{ id: "research" }])
+    expect(await Effect.runPromise(service.profile("research"))).toMatchObject({ name: "Research", servers: [] })
+    expect(calls.some((args) => args.join(" ").includes("catalog server ls") && args.includes("json"))).toBe(true)
+    await expect(Effect.runPromise(service.catalog("missing"))).rejects.toMatchObject({ reason: "not-found" })
+    await expect(Effect.runPromise(service.profile("missing"))).rejects.toMatchObject({ reason: "not-found" })
+  })
+
+  test("rejects malformed Docker JSON and keeps missing-plugin failures recoverable", async () => {
+    const { paths } = await setup()
+    const broken = make(paths, new ContainerBroker(), new DockerMcpAdapter({ run: async () => "not json" }))
+    await expect(Effect.runPromise(broken.catalogs())).rejects.toMatchObject({ reason: "docker" })
+    const absent = make(paths, new ContainerBroker(), new DockerMcpAdapter({ run: async () => { throw new Error("unknown command: docker mcp") } }))
+    const error = await Effect.runPromise(absent.profiles().pipe(Effect.flip))
+    expect(error.reason).toBe("docker")
+    expect(error.message).not.toContain("unknown command")
+  })
   test("verifies the exact digest returned by Docker MCP before trusting a catalog", async () => {
     const { paths } = await setup()
     const calls: string[][] = []

@@ -37,6 +37,13 @@ describe("Docker MCP adapter", () => {
     expect(error.reason).toBe("unavailable")
   })
 
+  test("classifies output above the bounded buffer without leaking it", async () => {
+    const adapter = new DockerMcpAdapter({ run: async () => { throw Object.assign(new Error("secret output"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }) } })
+    const error = await Effect.runPromise(adapter.catalogServersJson("example/catalog:v1").pipe(Effect.flip))
+    expect(error.reason).toBe("output-limit")
+    expect(error.message).not.toContain("secret output")
+  })
+
   test("does not mistake Docker's generic help for an installed MCP plugin", async () => {
     const adapter = new DockerMcpAdapter({ run: async () => "Usage: docker [OPTIONS] COMMAND" })
     expect(await Effect.runPromise(adapter.available())).toBe(false)
