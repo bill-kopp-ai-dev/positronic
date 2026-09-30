@@ -5,6 +5,11 @@ project, workspace, and ephemeral session policy with `deny > allow > ask >
 inherit`, then appends metadata-only audit records to
 `$POSITRONIC_HOME/logs/audit.jsonl`.
 
+Schema v2 adds `mcp.trustedCatalogs` as exact `{reference, digest}` entries.
+The project must opt in; global and workspace entries, when present, can only
+restrict it. This lookup is not yet an MCP invocation gate. The current audit
+writer is append-only without rotation or retention.
+
 The legacy OpenCode `PermissionV1.ask` service calls this package before it
 prompts, so `trust: "full"` projects stay non-interactive without weakening
 explicit deny rules on that path. `opencode serve` uses `PermissionV2`, whose

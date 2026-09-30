@@ -53,6 +53,7 @@ export interface Interface {
     readonly project?: Document
     readonly workspace?: Document
   }, PolicyError>
+  readonly trustedCatalog: (input: { projectPath: string; workspaceID?: string; reference: string; digest: string }) => Effect.Effect<boolean, PolicyError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/PolicyHierarchy") {}
@@ -64,6 +65,7 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
     setSessionRules: store.setSessionRules.bind(store),
     clearSessionRules: store.clearSessionRules.bind(store),
     document: store.document.bind(store),
+    trustedCatalog: store.trustedCatalog.bind(store),
   }
 }
 

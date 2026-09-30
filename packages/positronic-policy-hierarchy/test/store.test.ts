@@ -112,4 +112,29 @@ describe("PolicyStore", () => {
     expect(event.pattern).not.toContain("secret-value")
     expect(event.pattern).toContain("REDACTED")
   })
+
+  test("MCP trust requires project opt-in and exact catalog content digest", async () => {
+    const { home, project, store } = await fixture()
+    const digest = `sha256:${"a".repeat(64)}`
+    const input = { projectPath: project, reference: "ghcr.io/example/catalog:v1", digest }
+    expect(await Effect.runPromise(store.trustedCatalog(input))).toBe(false)
+
+    await writePolicy(join(project, ".positronic", "policy.json"), {
+      schemaVersion: 2,
+      trust: "full",
+      mcp: { trustedCatalogs: [{ reference: input.reference, digest }] },
+    })
+    expect(await Effect.runPromise(store.trustedCatalog(input))).toBe(true)
+    expect(await Effect.runPromise(store.trustedCatalog({ ...input, digest: `sha256:${"b".repeat(64)}` }))).toBe(false)
+    expect(await Effect.runPromise(store.trustedCatalog({ ...input, reference: "ghcr.io/example/catalog:latest" }))).toBe(false)
+
+    await writePolicy(join(home, "policy.json"), { schemaVersion: 2, mcp: { trustedCatalogs: [] } })
+    expect(await Effect.runPromise(store.trustedCatalog(input))).toBe(false)
+  })
+
+  test("MCP trust rejects an unversioned policy document", async () => {
+    const { project, store } = await fixture()
+    await writePolicy(join(project, ".positronic", "policy.json"), { schemaVersion: 1, mcp: { trustedCatalogs: [] } })
+    await expect(Effect.runPromise(store.trustedCatalog({ projectPath: project, reference: "ghcr.io/example/catalog:v1", digest: `sha256:${"a".repeat(64)}` }))).rejects.toMatchObject({ reason: "corrupt-policy" })
+  })
 })

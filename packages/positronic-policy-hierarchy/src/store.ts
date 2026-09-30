@@ -67,6 +67,27 @@ export class PolicyStore {
     })
   }
 
+  trustedCatalog(input: { projectPath: string; workspaceID?: string; reference: string; digest: string }): Effect.Effect<boolean, PolicyError> {
+    const self = this
+    return Effect.gen(function* () {
+      if (
+        !input.projectPath ||
+        !/^sha256:[a-f0-9]{64}$/.test(input.digest) ||
+        !/^[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:\/[a-z0-9][a-z0-9._-]*)+(?::[a-zA-Z0-9][a-zA-Z0-9._-]*|@sha256:[a-f0-9]{64})$/.test(input.reference) ||
+        /:latest(?:$|@)/i.test(input.reference)
+      ) return false
+      const project = yield* self.read(Paths.projectPolicyPath(input.projectPath))
+      const global = yield* self.read(Paths.globalPolicyPath(self.home))
+      const workspace = input.workspaceID ? yield* self.readWorkspace(input.projectPath, input.workspaceID) : undefined
+      const matches = (entries: readonly { reference: string; digest: string }[]) =>
+        entries.some((entry) => entry.reference === input.reference && entry.digest === input.digest)
+      if (!matches(project?.mcp?.trustedCatalogs ?? [])) return false
+      if (global?.mcp && !matches(global.mcp.trustedCatalogs)) return false
+      if (workspace?.mcp && !matches(workspace.mcp.trustedCatalogs)) return false
+      return true
+    })
+  }
+
   setSessionRules(sessionID: string, rules: readonly RuleType[]): Effect.Effect<void, PolicyError> {
     return Effect.try({
       try: () => {
@@ -131,6 +152,11 @@ export class PolicyStore {
       })
       return yield* Schema.decodeUnknownEffect(Document)(parsed).pipe(
         Effect.mapError((cause) => new PolicyError({ reason: "corrupt-policy", path, message: message(cause) })),
+        Effect.flatMap((document) =>
+          document.mcp && document.schemaVersion !== 2
+            ? Effect.fail(new PolicyError({ reason: "corrupt-policy", path, message: "MCP trust requires policy schemaVersion 2" }))
+            : Effect.succeed(document),
+        ),
       )
     })
   }

@@ -1,4 +1,6 @@
 export * as Broker from "./broker"
+export * as Adapter from "./adapter"
+export * as Projection from "./projection"
 export * as Paths from "./paths"
 export * as McpSchema from "./schema"
 export * as Store from "./store"

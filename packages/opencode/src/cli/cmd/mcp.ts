@@ -23,11 +23,14 @@ import { Effect } from "effect"
 import {
   PositronicMcpActivateCommand,
   PositronicMcpContainersCommand,
+  PositronicMcpCatalogCommand,
   PositronicMcpDeactivateCommand,
   PositronicMcpDownCommand,
   PositronicMcpLogsCommand,
   PositronicMcpPullCommand,
+  PositronicMcpProfileCommand,
   PositronicMcpRegistryCommand,
+  PositronicMcpServerCommand,
   PositronicMcpUpCommand,
 } from "./positronic-mcp-docker"
 
@@ -113,6 +116,9 @@ export const McpCommand = cmd({
       .command(McpLogoutCommand)
       .command(McpDebugCommand)
       .command(PositronicMcpRegistryCommand)
+      .command(PositronicMcpCatalogCommand)
+      .command(PositronicMcpProfileCommand)
+      .command(PositronicMcpServerCommand)
       .command(PositronicMcpActivateCommand)
       .command(PositronicMcpDeactivateCommand)
       .command(PositronicMcpPullCommand)

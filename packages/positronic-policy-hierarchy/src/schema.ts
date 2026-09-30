@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 
-export const POLICY_SCHEMA_VERSION = 1
+export const POLICY_SCHEMA_VERSION = 2
 
 export const Action = Schema.Literals(["allow", "deny", "ask", "inherit"])
 export type Action = Schema.Schema.Type<typeof Action>
@@ -18,11 +18,15 @@ export const Rule = Schema.Struct({
 })
 export interface Rule extends Schema.Schema.Type<typeof Rule> {}
 
+export const TrustedCatalog = Schema.Struct({ reference: Schema.String, digest: Schema.String })
+export type TrustedCatalog = Schema.Schema.Type<typeof TrustedCatalog>
+
 export const Document = Schema.Struct({
-  schemaVersion: Schema.optional(Schema.Literal(POLICY_SCHEMA_VERSION)),
+  schemaVersion: Schema.optional(Schema.Literals([1, POLICY_SCHEMA_VERSION])),
   trust: Schema.optional(Trust),
   default: Schema.optional(Action),
   rules: Schema.optional(Schema.Array(Rule)),
+  mcp: Schema.optional(Schema.Struct({ trustedCatalogs: Schema.Array(TrustedCatalog) })),
 })
 export interface Document extends Schema.Schema.Type<typeof Document> {}
 
