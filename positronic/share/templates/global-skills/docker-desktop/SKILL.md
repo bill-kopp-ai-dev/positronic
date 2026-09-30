@@ -1,31 +1,57 @@
 ---
 name: docker-desktop
-description: Check Docker Desktop CLI availability and use only verified Desktop commands with operator authorization.
+description: Inspect Docker Desktop status and guide explicitly requested Desktop CLI maintenance; use the MCP workflow skill for catalogs, servers and profiles.
 ---
 
-# Docker Desktop
+# Docker Desktop CLI
 
-Docker Desktop is optional for a standalone Docker MCP plugin. Check
-`docker desktop --help` and the relevant subcommand help on the target host.
-Do not promise Desktop operations when the CLI is absent. Docker Desktop
-4.63+ is the baseline for the documented MCP profile workflow.
+Use this skill for Docker Desktop itself: status, updates, logs, diagnostics and
+Kubernetes managed by Desktop. Use `mcp-docker-workflow` for Docker MCP
+catalogs and profiles. The standalone Docker MCP plugin can work with Docker
+Engine without a running Desktop. `docker desktop status`, the selected
+`docker context` and `docker mcp --version` answer different questions.
 
-Documented read commands include `status`, `version`, `logs`,
-`update --check-only`, `kubernetes status` where available, and `engine ls`
-on Windows. Limit log output in the caller; the reference does not document
-`logs --tail`.
+## Check the installed CLI
 
-Documented mutations include `start`, `stop`, `restart`, `update`,
-`engine use` on Windows, `kubernetes reset-cluster`, and supported feature
-subcommands. Inspect installed feature help before using one. `diagnose`
-creates a local bundle; `diagnose --upload` sends it outside the machine.
-Do not use `update --yes`, `update check`, `feature ls`,
-`kubernetes restart` or `diagnose --no-upload` as presumed CLI contracts.
-If `update` needs interaction, report `interaction-required`.
+Run `docker desktop --help` and the relevant `docker desktop <command> --help`
+before choosing a command or flag. On the verified Linux host, the CLI offers
+`status`, `version`, `logs`, `start`, `stop`, `restart`, `update`, `diagnose` and
+`kubernetes`; it does not offer `engine` or a top-level `feature` command.
+Desktop 4.63+ is the documented baseline for MCP profiles when Desktop is the
+substrate. Do not infer that Desktop is required when a standalone MCP plugin
+and Docker Engine are available.
 
-Mutations require operator authorization enforced by Positronic code in
-every exposed interface. Upload requires separate explicit consent. Host
-logs and diagnostic data require authentication before HTTP exposure. A
-skill instruction is not an authorization gate. Until the F5 Desktop
-adapter and its gate are implemented, report the capability unavailable
-rather than issuing an unmediated shell command on behalf of the agent.
+For inspection, use the commands the installed CLI supports:
+
+| Need | Command |
+| --- | --- |
+| Desktop state and CLI version | `docker desktop status`; `docker desktop version` |
+| Available Desktop update | `docker desktop update --check-only` |
+| Desktop Kubernetes state | `docker desktop kubernetes status` |
+| Desktop logs | `docker desktop logs` |
+
+Bound log output in the caller and treat it as host-sensitive data. Do not
+invent `logs --tail`. Use `docker context ls` or `docker info` separately to
+check Engine connectivity; a stopped Desktop status alone does not establish
+whether `docker mcp` works. If the Desktop CLI is absent, report Desktop
+operations unavailable without treating the MCP capability as unavailable.
+
+## Changes to Desktop
+
+The Positronic Desktop adapter and its authorization gate are not implemented
+yet. Direct `docker desktop` execution is a host operation outside Positronic's
+MCP policy and audit. Perform it only for an explicit operator request through
+the normal shell authorization path; do not present it as a `docker.desktop.*`
+capability or expose it for autonomous agent invocation.
+
+Installed commands include `start`, `stop`, `restart`, `update`,
+`kubernetes reset-cluster` and `diagnose`. `diagnose` creates a local bundle;
+`diagnose --upload` sends it outside the host and needs a separate explicit
+request. `update --quiet` can apply an update without interaction, so use it
+only when that behavior was requested. If `update` asks for interaction,
+report that it needs the operator. Check help before any platform-specific
+`engine` or feature action. Do not assume `update --yes`, `update check`,
+`kubernetes restart` or `diagnose --no-upload` exist.
+
+Do not expose logs or diagnostics over HTTP until server-side authentication
+is implemented. Skill instructions do not provide an authorization gate.
