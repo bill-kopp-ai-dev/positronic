@@ -1,6 +1,6 @@
 # Plano MCP Percival Bench — quatro servidores no Positronic
 
-- **Status:** draft, revisado em 2026-09-30
+- **Status:** executado em 2026-09-30; evidências em [POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md](./POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md)
 - **Escopo:** integrar `percival-agentmail-mcp`, `percival-khan-calendar`, `percival-deep-research` e `percival-notes-mcp` ao projeto `alternative-positronic`, com descoberta e chamada MCP comprovadas.
 - **Runtime deste bench:** contrato legado F2.1 (`Registry` v1 + `Activation` v1). A migração F5 é separada.
 - **Estado afetado na execução:** `$POSITRONIC_HOME/mcp/registry.json`, `<projectPath>/.positronic/mcp.json`, quatro imagens Docker e diretórios de dados/credenciais escolhidos pelo operador.
@@ -121,14 +121,14 @@ Na migração F5, criar **um profile por servidor** apenas quando houver catálo
 
 ## Critérios de aceite
 
-- [ ] Quatro imagens executáveis por referências OCI imutáveis; commit/contexto e digest registrados.
-- [ ] Registry v1 válido com quatro manifests adicionados, sem perda das entradas anteriores.
-- [ ] Ativação v1 do projeto contém os quatro IDs pretendidos e preserva ativações anteriores.
-- [ ] Mounts e credenciais de teste são legíveis/graváveis só onde necessário; nenhum segredo entrou no repositório ou relatório.
-- [ ] `initialize`, `tools/list` e chamada real funcionam para cada servidor na sessão do projeto.
-- [ ] Khan executa uma tool dependente de `khal`; Notes lê e escreve somente no vault de bench.
-- [ ] Estado anterior pode ser recuperado dos backups e rollback por ID está descrito.
-- [ ] Pendências para F5 estão registradas sem profiles ou digests fictícios.
+- [x] Quatro imagens executáveis por referências OCI imutáveis; commit/contexto e digest registrados.
+- [x] Registry v1 válido com quatro manifests adicionados, sem perda das entradas anteriores.
+- [x] Ativação v1 do projeto contém os quatro IDs pretendidos e preserva ativações anteriores.
+- [x] Mounts e credenciais de teste são legíveis/graváveis só onde necessário; nenhum segredo entrou no repositório ou relatório.
+- [x] `initialize`, `tools/list` e chamada real funcionam para cada servidor na sessão do projeto.
+- [x] Khan executa uma tool dependente de `khal`; Notes lê e escreve somente no vault de bench.
+- [x] Estado anterior pode ser recuperado dos backups e rollback por ID está descrito.
+- [x] Pendências para F5 estão registradas sem profiles ou digests fictícios.
 
 ## Referências locais
 

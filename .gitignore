@@ -9,6 +9,10 @@
 # Local sync state
 .sync-state/
 
+# Machine-local Positronic activation; project identity remains versioned.
+/.positronic/mcp.json
+/.positronic/mcp.json.lock/
+
 # Editor
 .vscode/
 .idea/
