@@ -24,6 +24,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 | [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) | `experimental.positronic.skill.*` (F4): workflow skills; classes Global/Local; hierarquia `/skill-*`; proteção por confirmação explícita em Global Skills; TUI robusta estilo `/projects` anexada à rota `/skill-workshop` (abas `Staging` / `Global` / `Local`) | rascunho |
 | [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | Plano de execução da F4: 7 épicos (slash+CLI, services+flag, TUI, rotas HTTP, componentes, ADR+docs, README) | rascunho |
 | [POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md) | `/skill-workshop`: refinamento visual da Skills Navigator, alinhado ao chrome, densidade, rows, tabs e cards do `/projects-navigator` | concluído em 2026-09-24 |
+| [POSITRONIC_MCP_TUI_SURFACE.md](./POSITRONIC_MCP_TUI_SURFACE.md) | `experimental.positronic.mcp.*`: atalhos globais de navegação e rota `/mcp` dedicada, como plano filho da interface F5.4 | em aprovação |
 
 Convenção para criar um plan individual:
 

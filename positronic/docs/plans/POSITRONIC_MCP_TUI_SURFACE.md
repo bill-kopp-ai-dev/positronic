@@ -1,791 +1,489 @@
-# Plano MCP TUI Surface — dividir comandos slash entre paleta global e rota dedicada
+# Plano MCP TUI Surface — atalhos globais e rota dedicada
 
-- **Status:** rascunho, escopo aprovado em conversa em 2026-09-30
-- **Fase alvo:** F5 (em execução)
-- **ADR relacionado:** [`0004-bis`](../decisions/0004-bis-mcp-docker-catalog.md) — substitui a navegação ad-hoc por uma separação clara entre inspeção (paleta global) e workflow (rota dedicada).
-- **Skill relacionada:** [`mcp-docker-workflow`](../../share/templates/global-skills/mcp-docker-workflow/SKILL.md) — provê a taxonomia "operator-only vs runtime" e a cadeia de comandos que esta UI vai espelhar.
+- **Status:** em aprovação; revisão técnica em 2026-09-30
+- **Fase:** F5.4 — Interfaces
+- **Plano pai:** [`POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
+- **Decisões vigentes:** [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md) e [ADR 0006 §5](../decisions/0006-permissive-default.md#5-capabilities-que-permanecem-operator-only)
+- **Skill operacional:** [`mcp-docker-workflow`](../../share/templates/global-skills/mcp-docker-workflow/SKILL.md)
 
-## Contexto e motivação
+## Objetivo
 
-A capability `@positronic/mcp-docker` expõe **22 comandos** declarados em [`Interface`](../../../../source/opencode/packages/positronic-mcp-docker/src/service.ts#L20-L232) e materializados como 11 subcomandos yargs em [`positronic-mcp-docker.ts`](../../../../source/opencode/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts#L9-L247) e 1 endpoint HTTP read-only em [`positronic.ts`](../../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts#L730-L739). A TUI principal hoje só registra `/mcp` (`positronic.mcp.open` em [`routes.tsx`](../../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx#L196-L207)), que renderiza a `McpView` read-only com manifests e containers.
+Transformar a rota `/mcp`, hoje uma lista read-only do broker F2.1, em uma
+superfície navegável para inspecionar o estado Docker MCP F5. A paleta global
+fica pequena: ela contém somente atalhos sem argumentos que abrem a rota na
+seção correta. Ações contextuais, argumentos, resultados e eventuais
+confirmações pertencem à rota dedicada.
 
-Levantar 22 slashes no autocomplete principal polui a paleta (`/agents`, `/variants`, `/models`, `/mcps` já disputam atenção) e expõe comandos destrutivos (`pull`, `up`, `down`, `reconcile`) a contextos onde o operador pode estar editando código — fora do "modo MCP". Por outro lado, recolher tudo no shell yargs quebra o ciclo "operador dentro do TUI quer inspecionar/operar sem sair da sessão".
+Este documento é um plano filho da entrega **F5.4**, não uma nova sequência
+“F5.7–F5.13”. O plano pai e os ADRs prevalecem em caso de divergência. Em
+particular:
 
-A solução é **dividir a superfície em duas camadas com policies diferentes**:
+- não se congela uma contagem de capabilities;
+- o Gateway substitui o gerenciamento genérico de containers como direção F5;
+- HTTP mutativo não é publicado sem autenticação administrativa comprovada;
+- confirmação visual e `confirm: true` expressam intenção, mas não substituem
+  autenticação, autorização ou auditoria.
 
-1. **Paleta global** — 4 slashes read-only, idempotentes, sem parâmetros posicionais.
-2. **Rota `/mcp` dedicada** — view navegável com 18 comandos restantes, prompts para argumentos, `DialogConfirm` para mutações.
+## Estado atual verificado
 
-## Decisão de design (resumo)
+Referências válidas no checkout atual:
 
-| Critério | Paleta global | Rota `/mcp` |
+- [`McpDocker.Interface`](../../../source/opencode/packages/positronic-mcp-docker/src/service.ts)
+- [CLI `mcp-docker`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts)
+- [grupo HTTP Positronic](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
+- [handlers HTTP Positronic](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts)
+- [rota TUI Positronic](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
+
+| Superfície | Estado em 2026-09-30 |
+|---|---|
+| Service | 20 métodos com `@capability`: 10 F5 e 10 legados F2.1; `activeConfigs` é helper interno e não é comando de operador |
+| CLI | 18 comandos-folha: 10 F5 e 8 legados; `registry [query]` reúne listagem e busca, e `inspect` legado não tem subcomando próprio |
+| HTTP | um `GET /experimental/positronic/mcp`, que retorna somente manifests e containers F2.1 |
+| TUI | um comando global `/mcp`, que abre uma `McpView` read-only baseada nesse endpoint legado |
+| F5 | catálogo e profiles têm leitura; `profile.reconcile` é a única mutação F5 já implementada; gate do agente, migração e auth administrativa para HTTP continuam pendentes |
+
+A contagem antiga “4 slashes + 18 comandos restantes” estava incorreta: ela
+duplicava `catalog.list`, incluía `activeConfigs`, omitiria/mesclaria operações
+legadas de forma inconsistente e confundia atalhos de navegação com chamadas de
+capability. Este plano não usa essa contagem como contrato.
+
+## Decisões de produto
+
+### 1. A paleta global navega; ela não executa operações MCP
+
+Manter o `/mcp` existente e adicionar três atalhos:
+
+| Slash | Seção inicial | Efeito |
 |---|---|---|
-| Mutatividade | Nunca | Permitida, com `DialogConfirm` |
-| Parâmetros | Nenhum obrigatório | Coletados via `DialogPrompt.show` |
-| Risco | Zero side-effect | Pode parar container / criar Docker profile |
-| Frequência | "Inspect antes de mexer" | "Executar workflow completo" |
-| Categoria no comando | `category: "Positronic"` | mesma; fica agrupada por `route === "mcp"` |
+| `/mcp` | Overview | abre o resumo e preserva a rota de retorno |
+| `/mcp-catalogs` | Catalogs | abre a lista de catálogos instalados |
+| `/mcp-profiles` | Profiles | abre a lista de profiles Docker |
+| `/mcp-legacy` | Legacy | abre o estado F2.1 em modo de compatibilidade read-only |
 
-A categoria única ("Positronic") no autocomplete evita que o operador se perca entre namespaces. A diferença de comportamento vem do contexto (rota aberta vs sessão livre), não de nomenclatura.
+Os três novos slashes são aliases de navegação, não aliases de
+`catalogList()`, `profileList()` ou `containers()`. O fetch ocorre dentro da
+rota, com loading, erro e retry visíveis. Assim, abrir a paleta nunca dispara
+uma mutação e um erro do Docker não fecha o diálogo sem contexto.
 
-## Mapeamento dos 22 comandos
+`/mcp-servers` não entra na paleta: servidor é filho de um catálogo e precisa
+do `reference` selecionado. `/mcp-status`, `/mcp-list` e `/mcp-registry` também
+não entram, pois os nomes são ambíguos entre F5 e o legado.
 
-### ✅ 4 slashes na paleta global (read-only, sem parâmetros)
+Implementação esperada em `routes.tsx`:
 
-| Slash | Capability | Service method | Por que merece a paleta |
-|---|---|---|---|
-| `/mcp-list` | `experimental.positronic.mcp.catalog.list` | `docker.catalogList()` | Visão geral de catálogos instalados (Docker MCP). Espelha `/agents`, `/variants`. |
-| `/mcp-status` | `experimental.positronic.docker.list` | `docker.containers()` | Containers broker-owned ativos na sessão. |
-| `/mcp-registry` | `experimental.positronic.mcp.list` | `docker.list()` | Manifests do `$POSITRONIC_HOME/mcp/registry.json` (F2.1). |
-| `/mcp-profiles` | `experimental.positronic.mcp.profile.list` | `docker.profileList()` | Perfis Docker conhecidos. |
+- helper único `openMcp(api, section)`;
+- `api.route.navigate("mcp", { section, sessionID, returnRoute })`;
+- `api.ui.dialog.clear()` após a navegação;
+- comandos registrados com `namespace: "palette"` e categoria
+  `Positronic`;
+- aliases incluídos em `tuiConfig.keybinds.gather("positronic.routes", ...)`
+  apenas para permitir keybind configurável. `gather` não é o mecanismo que
+  os torna visíveis na paleta.
 
-> Todos os quatro são idempotentes e nenhum escreve — exatamente o perfil dos slashes que já vivem na paleta.
+### 2. A rota tem quatro seções, mas servidores são contextuais
 
-### 🔒 18 comandos ficam exclusivamente na rota `/mcp`
-
-| Categoria | Comandos | Justificativa |
+| Seção | Conteúdo | Ações da primeira entrega |
 |---|---|---|
-| **Catálogo** (4) | `catalog.show`, `catalog.servers`, `catalog.verify`, `server.inspect` | Exigem `<reference>` (e `verify` exige `<digest>`); debug profundo. |
-| **Perfil — leitura** (3) | `profile.show`, `profile.preview`, `profile.validate` | Exigem `<profile>` ou `<projectPath>` absoluto. |
-| **Perfil — mutação** (1) | `profile.reconcile` | **Mutativo** — cria/verifica Docker profile + audit log + marker. `DialogConfirm` obrigatório. |
-| **Registry search** (1) | `searchCapabilities` | Filtra por `<query>`; é busca, não overview. |
-| **Activate / Deactivate** (2) | `activate`, `deactivate` | Mutativos + exigem `<projectKeyOrName>` + `<manifestID>`; F2.1 legacy. |
-| **Ciclo de vida container** (5) | `pull`, `up`, `down`, `logs`, `containers` | Mutativos (Docker daemon). `pull`/`up` criam container; `down` remove. Logs exigem container ID. |
-| **Helper interno** (1) | `activeConfigs` | Helper de spawn do upstream MCP — nunca deve ser slash. |
-| **Catalog.list (duplicado)** (1) | `catalog.list` | Aparece também na paleta como `/mcp-list`. |
+| Overview | disponibilidade do plugin, projeto atual, profile gerenciado, avisos F5 e contadores legados | refresh e navegação |
+| Catalogs | catálogos instalados; servidores do catálogo selecionado no detail | list, show, servers, verify e inspect |
+| Profiles | profiles Docker e composição Positronic do projeto | list, show, preview e validate |
+| Legacy | manifests e containers broker-owned F2.1, com aviso de migração | listagem, filtro e detalhe read-only |
 
-## Layout da rota `/mcp` (substitui a `McpView` atual)
+Não criar aba `Servers`: sem catálogo selecionado ela não possui identidade
+suficiente. Tools aparecem no detalhe do servidor/profile, mas edição de
+allowlist e invocação ficam fora deste plano enquanto F5.3 estiver pendente.
 
-A rota `/mcp` deixa de ser uma única `McpView` read-only e vira um **plugin TUI completo** seguindo o padrão estabelecido por [`projects`](../../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/) e [`skills`](../../../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/): split-pane, modos de operação finitos, máquina de estados, help overlay, prompt inline e confirmações. Mantemos `Frame` do projeto (sem reinventar chrome) e reusamos os primitivos compartilhados (`Loading`, `ErrorView`, `Card`, `SectionHeader`, `KeyChip`, `StatusBadge`).
+A seção Legacy não oferece `activate`, `deactivate`, `pull`, `up` ou `down`.
+Esses comandos continuam disponíveis na CLI durante a janela de migração, mas
+não devem ganhar uma nova superfície TUI. Logs também ficam fora da primeira
+entrega: podem conter dados do host e o ADR 0006 exige autenticação de leitura.
 
-### Wireframe (split layout, `browse` mode)
+### 3. Read-only primeiro; reconcile depende de auth administrativa
 
+A primeira entrega é integralmente não mutativa. Ela pode ser publicada antes
+do mecanismo administrativo porque reutiliza a política de autenticação normal
+do servidor e não amplia a superfície de escrita.
+
+`profile.reconcile` entra depois, como extensão condicionada aos seguintes
+gates:
+
+1. o servidor distingue um operador administrativo de um bearer token remoto
+   comum e aplica essa distinção no endpoint;
+2. requests não administrativas recebem `401` ou `403` antes de alcançar o
+   service;
+3. a TUI mostra o preview efetivo, exige confirmação tipada e envia
+   `confirm: true`;
+4. o handler delega a auditoria a `profileReconcile()`, que já grava
+   `denied`/`verified` ou `started` → `committed`/`failed`; o handler não cria
+   uma segunda sequência de eventos;
+5. testes provam que a mutação não ocorre quando auth ou confirmação faltam.
+
+Enquanto qualquer gate estiver ausente, o action menu mostra reconcile como
+indisponível, explica “requires administrative server authorization” e aponta
+para a CLI operator-only. Não publicar um endpoint de escrita “temporário”.
+
+### 4. Actions contextuais em vez de uma paleta interna de 18 comandos
+
+Na rota, `a` abre um `api.ui.DialogSelect` com as ações válidas para o item
+selecionado. Isso evita dezenas de keybindings, mantém o namespace global
+limpo e permite adicionar capabilities F5 sem alterar a navegação primária.
+
+Exemplos:
+
+- catálogo: show, list servers, verify digest;
+- servidor: inspect;
+- profile: show;
+- projeto atual: preview, validate e, depois do gate administrativo,
+  reconcile;
+- legacy: sem ação mutativa.
+
+Ações que exigem argumentos usam `api.ui.dialog.replace` com
+`api.ui.DialogPrompt`. Para mais de um argumento, uma pequena máquina de
+estados substitui o diálogo atual pelo próximo; não importar
+`DialogPrompt.show` interno nem criar um loop de Promises fora da API de
+plugin. Cancelar qualquer passo limpa a fila e volta ao estado anterior.
+
+## Layout e interação
+
+### Wireframe split (largura ≥ 80)
+
+```text
+❮ MCP Docker › Catalogs                              [? help · esc close]
+────────────────────────────────────────────────────────────────────────
+ OVERVIEW  CATALOGS  PROFILES  LEGACY
+
+ CATALOGS (2)                       DETAIL — CATALOG
+ ▸ docker/mcp/catalog:v1            reference  docker/mcp/catalog:v1
+   ghcr.io/acme/catalog:v2          digest     sha256:…
+                                    title      Docker MCP Catalog
+                                    servers    12
+
+ catalog: docker/mcp/catalog:v1     2 catalogs · list focus
+────────────────────────────────────────────────────────────────────────
+ ↑↓ select · ↵ detail · a actions · / filter · r refresh · ? help
 ```
-❮ MCP Docker › Catalogs · ghcr.io/docker/mcp/catalog:v1           [? help · esc close]
-─────────────────────────────────────────────────────────────────────────────────
- CATALOGS (2)                              ╱ DETAIL — CATALOG METADATA
- ▸ docker/mcp/catalog:v1        ●         ╱ ref        docker/mcp/catalog:v1
-   ghcr.io/docker/mcp/catalog:…           ╱ digest     sha256:aaaa…
- ▸ my-corp/internal:v2          ○        ╱ title      "Docker MCP official"
-                                          ╱ servers    12
- CATALOG SERVERS (12)                     ╱ source     /opt/.../catalog.json
- ▸ filesystem                             ╱ created    2026-09-15
- ▸ github                                 ╱
- ▸ git                                    ╱
-   …                                      ╱
-─────────────────────────────────────────────────────────────────────────────────
- catalog: docker/mcp/catalog:v1            [2] catalogs  · list focus
-                                          ↑↓ move · ↵ detail · 1/2/3 sections · / filter · ? help · q close
-```
 
-### Wireframe (single-pane `<80 col`, `browse` mode)
+Em largura menor que 80, lista e detail são páginas alternadas. `return` ou
+`tab` abre detail; `shift+tab`, `h` ou `escape` volta à lista. A função pura
+`mcpLayoutForWidth(width)` segue o breakpoint já testado por Skills.
 
-```
-❮ MCP Docker › Catalog: docker/mcp/catalog:v1                       [esc close]
-──────────────────────────────────────────────────────────────────────────
-▼ CATALOGS (2)
-  ▸ docker/mcp/catalog:v1   ●
-  ▸ my-corp/internal:v2     ○
-                                                                  2 catalogs
-                                                          ↑↓ move · ↵ open · esc back · q close
-```
+### Estado da UI
 
-### Source map (espelha o padrão dos plugins Projects/Skills)
-
-| Arquivo | Responsabilidade | Inspirado em |
-|---|---|---|
-| `feature-plugins/positronic/mcp/README.md` | Entry point + wireframes + keymap | `projects/README.md`, `skills/README.md` |
-| `feature-plugins/positronic/mcp/frame.tsx` | Re-exporta `Frame` de `projects/frame.tsx` (zero duplicação) | já existe |
-| `feature-plugins/positronic/mcp/chrome.tsx` | `McpStatusBadge` (color-coded por container status), `CatalogRow`, `ProfileRow`, `ContainerRow` | `projects/chrome.tsx`, `skills/chrome.tsx` |
-| `feature-plugins/positronic/mcp/types.ts` | Wire types + `Mode`, `Pane`, `Section` | `projects/types.ts`, `skills/types.ts` |
-| `feature-plugins/positronic/mcp/bindings.ts` | `mcpBindings(mode, context)` + `useMcpBindings` | `projects/bindings.ts`, `skills/bindings.ts` |
-| `feature-plugins/positronic/mcp/browse.tsx` | `<McpBrowse>` — virtual list com seções lazygit-style | `projects/browse.tsx`, `skills/browse.tsx` |
-| `feature-plugins/positronic/mcp/tabs.tsx` | `<McpTabs>` — Catalogs / Servers / Profiles / Legacy tabs com indicator `▸` | `projects/tabs.tsx` |
-| `feature-plugins/positronic/mcp/filter.tsx` | `<McpFilter>` — `<input>` live filter | `projects/filter.tsx`, `skills/filter.tsx` |
-| `feature-plugins/positronic/mcp/detail.tsx` | `<McpDetail>` — JSON viewer + status badges para o item selecionado | `projects/detail.tsx`, `skills/detail.tsx` |
-| `feature-plugins/positronic/mcp/confirm.tsx` | `<McpConfirm>` — `<DialogConfirm>` inline com diff do que vai mudar; `<McpConfirmTyped>` — `rm -I` style para `down`/`reconcile` (digit `<profile id>` antes de aceitar) | `projects/confirm.tsx`, `skills/confirm.tsx` |
-| `feature-plugins/positronic/mcp/prompt.tsx` | `<McpPrompt>` — wrapper sobre `DialogPrompt.show` que conhece a aridade de cada comando (`reference`, `digest`, `projectPath`, `containerID`, `tail`) e empilha prompts até completar | `dialog-prompt.tsx` (reuso) |
-| `feature-plugins/positronic/mcp/loading.tsx` | Re-exporta `Loading`/`ErrorView` de `projects/loading.tsx` | já existe |
-| `feature-plugins/positronic/mcp/layout.tsx` | Root: `<Frame>` + split-pane + state machine + bindings | `projects/layout.tsx`, `skills/layout.tsx` |
-| `feature-plugins/positronic/mcp/help.tsx` | `<McpHelp>` overlay — lista keymaps por seção (`?` toggle) | `skills/layout.tsx` `renderHelpOverlay` |
-| `test/feature-plugins/positronic/mcp-wireframes.test.tsx` | Snapshots 80×24 e 120×40 dos 8 estados (4 seções × `{browse, filter, confirm, prompt}`) | `projects-wireframes.test.tsx` |
-| `test/feature-plugins/positronic/mcp-bindings.test.ts` | Tabela de bindings por `(mode, section, pane)` | `projects-bindings.test.ts` |
-| `test/feature-plugins/positronic/mcp-confirm.test.tsx` | Diff preview em cada mutação | `projects-confirm.test.tsx` |
-
-### Layout strategy (decisões explícitas)
-
-1. **Split-pane em ≥ 80 col, single-pane em < 80 col.** Igual a `skills/layout.tsx` (`skillsLayoutForWidth(width): "compact" | "split"`). O `compact` mode esconde o painel esquerdo e mostra `tabs` + `browse` + `detail` em sequência (igual a `skills`).
-2. **Quatro seções (tabs primárias)**: `Catalogs` (lê `docker mcp catalog *`), `Servers` (`docker mcp server inspect`), `Profiles` (`docker mcp profile *`), `Legacy` (registry F2.1 + activate/deactivate/pull/up/down/logs/containers). Atalho: `1/2/3/4`.
-3. **Modo machine** (state finito, igual a `skills`):
-
-   | Mode | Quando entra | Sai para |
-   |---|---|---|
-   | `browse` | default | `filter`, `detail`, `confirm-*`, `prompt`, `help`, `close` |
-   | `filter` | `/` | `browse` (esc), `detail` (↵) |
-   | `detail` | ↵ em browse | `browse` (h), `prompt` (executar comando) |
-   | `prompt` | ↵ em item que exige args | `confirm-*` (recolhido args) ou `browse` (cancel) |
-   | `confirm-readonly` | comandos read-only com args (`catalog.show`) | `browse` após mostrar JSON inline |
-   | `confirm-mutate` | `pull`, `up`, `down`, `activate`, `deactivate` (diff preview) | `browse` após HTTP OK |
-   | `confirm-typed` | `reconcile` (digita `<profile id>`) | `browse` após HTTP OK |
-   | `help` | `?` | `browse` |
-   | `loading` | qualquer HTTP em voo | estado de origem após resolver |
-   | `error` | última HTTP falhou + retry manual | `browse` |
-
-4. **Pane focus**: `list` ↔ `detail` via `tab`. `list` é o default; `detail` exibe `<McpDetail>` com o JSON ou tabela do item selecionado. **Cross-pane**: `r` (refresh) e `esc` funcionam em qualquer pane.
-5. **Confirm gate**: o componente `<McpConfirm>` é mountado no slot `detail` quando `mode ∈ {confirm-readonly, confirm-mutate, confirm-typed}`. Não usa `dialog.replace` (mantém contexto). Reusa `KeyChip`, `Card`, `StatusBadge` de `projects/chrome.tsx`.
-6. **Prompt inline**: `<McpPrompt>` empilha `DialogPrompt.show` para cobrir aridade 2/3 sem aninhar modais. Implementação: `let queue: ArgSpec[] = pendingCommand.args; while (queue.length) { const value = await DialogPrompt.show(…); args.push(value); queue = queue.shift()!.next ?? []; }`. Cancel = return ao `browse`.
-7. **Status row no footer**: `"<n> catalogs · <n> profiles · <n> containers running"` em browse; status do comando em voo durante `loading`. Espelha `frameStatus()` em `skills/layout.tsx`.
-8. **Help overlay** (`?` toggle): lista `KEYMAPS_BY_SECTION` em 3 grupos (`NAVIGATION`, `ACTIONS`, `VIEW`) — reusa o padrão de `HELP_GROUPS` em `skills/layout.tsx:1210`.
-
-### Confirm gate — diff preview por comando mutativo
-
-| Comando | Diff mostrado em `<McpConfirm>` | Tipo de confirm |
-|---|---|---|
-| `pull <manifest>` | `Will pull <image>@<sha256>` + estimated size (se disponível) | `confirm-mutate` — `y/n` |
-| `up <manifest>` | `Will run container <id> on network <net>, mounts: <…>` | `confirm-mutate` — `y/n` |
-| `down <container>` | `Will rm -f container <id> (manifest <id>, status <status>)` | `confirm-typed` — digita `<container-id>` |
-| `activate <project> <manifest>` | `Will add <manifest> to <project>/.positronic/mcp.json` | `confirm-mutate` — `y/n` |
-| `deactivate <project> <manifest>` | `Will remove <manifest> from <project>/.positronic/mcp.json` | `confirm-mutate` — `y/n` |
-| `reconcile <projectPath>` | `Will create Docker profile <name>-<hash12> for <servers.length> servers, <tools.total> tools allowed` | `confirm-typed` — digita `<projectPath>` (rm -I style) |
-| `registry.search`, `catalog.show/servers/verify`, `server.inspect`, `profile.show/preview/validate` | `Read-only — no changes` | `confirm-readonly` — só exibe JSON |
-
-`reconcile` e `down` ganham o `confirm-typed` (mais forte) por dois motivos: `reconcile` cria um profile Docker novo no host e `down` remove container irreversivelmente. Mesma motivação de `ConfirmDelete` em `projects/confirm.tsx:179`.
-
-### Bindings (keymap por seção)
-
-Reusa `mcpBindings(mode, context): readonly McpBinding[]` no padrão de `skillsBindings`. Tabela consolidada:
-
-| Mode | Key | Action | Disponível em |
-|---|---|---|---|
-| `browse` | `up`/`down` | move seleção | list pane |
-| `browse` | `return` | abrir detail / iniciar comando | list pane |
-| `browse` | `tab` | focar detail pane | sempre |
-| `browse` | `1`/`2`/`3`/`4` | trocar section | list pane |
-| `browse` | `e` | executar comando (abre prompt) | list pane |
-| `browse` | `/` | filter mode | list pane |
-| `browse` | `r` | refresh seção atual | sempre |
-| `browse` | `?` | help overlay | sempre |
-| `browse` | `q` / `esc` | fechar rota | sempre |
-| `filter` | `esc` | sair filter | list pane |
-| `filter` | `return` | abrir match | list pane |
-| `detail` | `h` / `esc` | voltar para list | detail pane |
-| `detail` | `e` | executar comando selecionado | detail pane |
-| `confirm-readonly` | `esc` / `q` | voltar para browse | detail pane |
-| `confirm-mutate` | `y` | confirmar | detail pane |
-| `confirm-mutate` | `n` / `esc` | cancelar | detail pane |
-| `confirm-typed` | `return` | submeter texto | detail pane |
-| `confirm-typed` | `esc` / `ctrl+c` | cancelar | detail pane |
-| `prompt` | `enter` (submit) | enviar valor | prompt overlay |
-| `prompt` | `esc` | cancelar e voltar | prompt overlay |
-| `help` | `?` / `esc` / `q` | fechar overlay | overlay |
-
-`confirm-typed` rejeita submissão enquanto `input !== phrase` (igual a `ConfirmDelete` em `projects/confirm.tsx:179`). Footer keymap string é gerada por `mcpKeymapFooter(mode, section, pane)` — espelha `footer()` em `projects/layout.tsx:1057`.
-
-### HTTP surface (consumido pela TUI via `api.request`)
-
-Mesma tabela da versão anterior do plano; mantida por completude aqui com o tipo de body:
-
-| Path | Method | Body | Mutativo? |
-|---|---|---|---|
-| `/experimental/positronic/mcp` | GET | — | não (existente) |
-| `/experimental/positronic/mcp/catalogs/:ref/show` | POST | `{}` | não |
-| `/experimental/positronic/mcp/catalogs/:ref/servers` | POST | `{}` | não |
-| `/experimental/positronic/mcp/catalogs/:ref/verify` | POST | `{ digest }` | não |
-| `/experimental/positronic/mcp/catalogs/:ref/servers/:server` | POST | `{}` | não |
-| `/experimental/positronic/mcp/profiles` | GET | — | não |
-| `/experimental/positronic/mcp/profiles/:id/show` | POST | `{}` | não |
-| `/experimental/positronic/mcp/profiles/preview` | POST | `{ projectPath }` | não |
-| `/experimental/positronic/mcp/profiles/validate` | POST | `{ projectPath }` | não |
-| `/experimental/positronic/mcp/profiles/reconcile` | POST | `{ projectPath, confirm: true }` | sim |
-| `/experimental/positronic/mcp/registry/search` | POST | `{ query }` | não |
-| `/experimental/positronic/mcp/activate` | POST | `{ project, manifest, confirm: true }` | sim |
-| `/experimental/positronic/mcp/deactivate` | POST | `{ project, manifest, confirm: true }` | sim |
-| `/experimental/positronic/mcp/docker/pull` | POST | `{ manifest, confirm: true }` | sim |
-| `/experimental/positronic/mcp/docker/up` | POST | `{ manifest, confirm: true }` | sim |
-| `/experimental/positronic/mcp/docker/down` | POST | `{ containerID, confirm: true }` | sim |
-| `/experimental/positronic/mcp/docker/logs` | POST | `{ containerID, tail }` | não |
-
-### Endpoint guards (handler wrapper)
-
-Helper único `mcpMutation(api, body, fn)`:
+Seguir o padrão real de Skills, separando modo de interação de estado
+assíncrono:
 
 ```ts
-const mcpMutation = <A>(body: { confirm?: boolean } | undefined, capability: string, fn: () => Effect.Effect<A, McpDockerError, R>) =>
-  Effect.gen(function* () {
-    if (!body?.confirm) {
-      return yield* new HttpApiError.BadRequest({ message: `${capability} requires confirm: true` })
-    }
-    const result = yield* fn().pipe(Effect.catchTag("McpDockerError", (cause) => {
-      switch (cause.reason) {
-        case "not-found":       return new HttpApiError.NotFound({ message: cause.message })
-        case "invalid-manifest":
-        case "invalid-profile":
-        case "invalid-activation":
-        case "io":              return new HttpApiError.BadRequest({ message: cause.message })
-        case "docker":          return new HttpApiError.InternalServerError({ message: cause.message })
-      }
-    }))
-    // audit log entry written by fn() before the mutation
-    return result
-  })
+type McpSection = "overview" | "catalogs" | "profiles" | "legacy"
+type McpMode = "browse" | "filter" | "help" | "prompt" | "confirm-typed"
+type McpPane = "list" | "detail"
+type AsyncState<T> = { pending: boolean; value?: T; error?: unknown }
 ```
 
-Garantias:
+Cada seção e cada detail têm `AsyncState` próprio. Uma falha em Profiles não
+apaga Catalogs já carregado; retry refaz apenas a request que falhou. Índice de
+seleção é mantido por seção e normalizado quando filtro ou resposta mudam.
 
-1. `confirm: true` é obrigatório em **qualquer** endpoint mutativo; ausente → 400 Bad Request sem side-effect.
-2. `McpDockerError.reason` mapeado 1-para-1 para `HttpApiError` apropriado.
-3. Cada mutação grava uma linha em `$POSITRONIC_HOME/logs/audit.jsonl` **antes** de chamar `docker`/`reconcile`, exatamente como o `reconcile` atual já faz em `service.ts:370-373`.
+### Keymap
 
-### Testes (replicar o padrão de projects/skills)
+Bindings da rota usam `useBindings`, como Projects e Skills. Eles não ficam em
+um layer global permanente.
 
-`bun test packages/tui/test/feature-plugins/positronic/`:
+| Contexto | Tecla | Ação |
+|---|---|---|
+| browse/list | `up` / `down` | mover seleção |
+| browse/list | `return` | abrir detail |
+| browse | `tab` / `shift+tab` | focar detail/list |
+| browse/list | `1` / `2` / `3` / `4` | Overview/Catalogs/Profiles/Legacy |
+| browse | `a` | abrir actions do item/contexto |
+| browse/list | `/` | filtrar seção atual |
+| browse | `r` | recarregar seção atual |
+| browse | `?` | abrir help |
+| browse | `q` / `escape` | voltar à `returnRoute` |
+| detail | `h` / `escape` | voltar à lista |
+| filter | `escape` | limpar filtro e voltar |
+| filter | `return` | abrir o match selecionado |
+| help | `?` / `q` / `escape` | fechar help |
+| confirm-typed | `return` | submeter quando a frase coincide |
+| confirm-typed | `escape` / `ctrl+c` | cancelar |
 
-- `mcp-wireframes.test.tsx` — snapshots 80×24 dos 8 estados (4 sections × `{browse, filter, confirm-mutate, confirm-typed}`) + snapshots 120×40 do split-pane.
-- `mcp-bindings.test.ts` — tabela de bindings para cada `(mode, section, pane)`; checa que `e` em `detail` com item de `Servers` aciona `prompt` com aridade correta.
-- `mcp-confirm.test.tsx` — `<McpConfirm>` para `pull`, `up`, `down`, `reconcile`; verifica que o diff string contém image/container/profile e que `confirm-typed` rejeita submit com input vazio.
-- `mcp-loading.test.tsx` — `<Loading>`/`<ErrorView>` reusados; verifica que `r` retry refaz a última HTTP.
-- `mcp-help.test.tsx` — overlay mostra `KEYMAPS_BY_SECTION` em três grupos; `?` fecha.
-- `mcp-prompt.test.tsx` — `pull` (1 arg) → 1 prompt; `verify` (2 args) → 2 prompts sequenciais; `cancel` no primeiro → não chama HTTP.
+O footer é derivado da mesma tabela de bindings para não divergir do
+dispatcher. Help usa os grupos `NAVIGATION`, `ACTIONS` e `VIEW`, já adotados
+em Skills.
 
-`bun test packages/opencode/test/server/positronic-mcp.test.ts`:
+## Contrato HTTP e modelos de dados
 
-- Cada endpoint mutativo sem `confirm: true` → 400 Bad Request.
-- `McpDockerError.reason === "not-found"` → 404 NotFound.
-- `McpDockerError.reason === "docker"` → 500 InternalServerError.
-- Audit log escrito em ordem: `started` → `committed`/`failed`.
+### Regras
+
+1. A TUI não interpreta tabelas ou texto livre emitido por `docker mcp`.
+2. JSON do adapter é decodificado no pacote `@positronic/mcp-docker` com
+   `Schema`; o service retorna tipos estruturados para a camada HTTP.
+3. Todo request e response tem schema nomeado no `HttpApi`.
+4. Referências OCI não vão em path params: contêm `/`, `:` e possivelmente
+   `@`; entram no payload de POST read-only.
+5. O endpoint existente permanece compatível enquanto a seção Legacy existir.
+6. Erros Docker não expõem `stderr`, argv sensível ou paths além dos já
+   autorizados pelo contrato.
+
+Isso requer completar os modelos atuais: há JSON helpers no adapter para
+catalog/profile list e show, mas `catalogServers()` ainda retorna texto e
+`Projection` ainda é apenas interface TypeScript. Antes da TUI, adicionar
+schemas estruturados para summary de catálogo, servidor, profile e projection.
+
+### Endpoints read-only propostos
+
+| Method | Path | Payload | Resposta |
+|---|---|---|---|
+| GET | `/experimental/positronic/mcp` | — | overview compatível, mantendo `manifests` e `containers` |
+| GET | `/experimental/positronic/mcp/catalogs` | — | summaries tipados de catálogos |
+| POST | `/experimental/positronic/mcp/catalog/show` | `{ reference }` | catálogo tipado |
+| POST | `/experimental/positronic/mcp/catalog/servers` | `{ reference }` | summaries tipados de servidores |
+| POST | `/experimental/positronic/mcp/catalog/verify` | `{ reference, digest }` | identidade verificada |
+| POST | `/experimental/positronic/mcp/server/inspect` | `{ reference, server }` | servidor tipado |
+| GET | `/experimental/positronic/mcp/profiles` | — | summaries tipados de profiles |
+| POST | `/experimental/positronic/mcp/profile/show` | `{ profile }` | profile tipado |
+| POST | `/experimental/positronic/mcp/profile/preview` | `{ projectPath }` | projection tipada |
+| POST | `/experimental/positronic/mcp/profile/validate` | `{ projectPath }` | projection validada |
+
+POST nos sete casos acima não significa mutação; ele evita identidades
+complexas na URL e fornece payload validado. OpenAPI deve descrevê-los como
+read-only. Se a revisão do framework confirmar suporte seguro a query params
+tipados para OCI refs, GET com query pode ser adotado antes de congelar a API.
+
+### Endpoint mutativo condicionado
+
+| Method | Path | Payload | Publicação |
+|---|---|---|---|
+| POST | `/experimental/positronic/mcp/profile/reconcile` | `{ projectPath, confirm: true }` | somente após o gate administrativo |
+
+O mapeamento de `McpDockerError` fica em helper único e é coberto por tabela de
+testes. `not-found` vira 404; entradas inválidas viram 400; falhas de I/O ou
+Docker permanecem 500 enquanto o conjunto de erros HTTP não oferecer uma
+categoria operacional mais precisa. Não devolver `cause.message` sem revisar
+se contém dados do host.
+
+## Organização de código
+
+Criar somente arquivos que já tenham responsabilidade real; não fazer uma fase
+de placeholders. Estrutura inicial sugerida:
+
+```text
+packages/tui/src/feature-plugins/positronic/mcp/
+├── actions.ts        # action specs e fila de argumentos
+├── api.ts            # request helper + wire types
+├── bindings.ts       # tabela pura + useMcpBindings
+├── browse.tsx        # listas por seção
+├── confirm.tsx       # confirmação tipada, quando habilitada
+├── detail.tsx        # catálogo/server/profile/legacy detail
+├── layout.tsx        # estado, fetch, responsive layout e dispatch
+├── tabs.tsx          # quatro tabs
+└── types.ts          # section/mode/pane e modelos de apresentação
+```
+
+Reusar diretamente:
+
+- `projects/frame.tsx` para `Frame` e retorno de rota;
+- `projects/loading.tsx` ou `skills/loading.tsx` para loading/error;
+- componentes de chrome já compartilháveis, quando os props forem adequados;
+- o padrão `skillsBindings(mode, context)` e o help overlay de Skills.
+
+Não criar `frame.tsx`, `loading.tsx` ou `chrome.tsx` que apenas reexportem outro
+módulo. Extrair um primitivo compartilhado só quando pelo menos dois plugins
+precisarem de uma API estável e os testes existentes continuarem passando.
 
 ## Fases de implementação
 
-### Fase A — Esqueleto do plugin (apenas arquivos vazios + entry)
+### Fase A — Contrato estruturado do service
 
-**Arquivos novos (zero lógica):**
+1. Adicionar schemas para listas/details F5 e para `Projection`.
+2. Fazer os métodos de leitura consumidos pela TUI retornarem dados tipados,
+   preservando a saída humana da CLI no presenter da CLI.
+3. Testar JSON inválido, plugin ausente, catálogo/profile inexistente e output
+   acima do limite.
 
+**Gate:** nenhum parser de output Docker em `packages/tui` ou no handler HTTP.
+
+### Fase B — HTTP read-only
+
+1. Adicionar os endpoints da tabela read-only e o mapper de erro.
+2. Estender o overview sem remover `manifests`/`containers` do contrato atual.
+3. Testar schemas, autenticação normal do servidor e ausência de vazamento de
+   stderr.
+
+**Gate:** nenhuma rota chama `profileReconcile`, legacy mutation ou Desktop.
+
+### Fase C — Rota navegável e atalhos
+
+1. Substituir `McpView` por `McpLayout` em um vertical slice funcional.
+2. Entregar Overview/Catalogs/Profiles/Legacy, responsive layout, filtro,
+   detail, action select, loading/error por seção e help.
+3. Adicionar os três aliases globais e validar `section` vindo dos params;
+   valor ausente/inválido cai em `overview`.
+4. Mostrar explicitamente que um profile reconciliado ainda não prova que o
+   gate F5.3 esteja ativo para o agente.
+
+**Gate:** a rota completa funciona sem qualquer endpoint mutativo.
+
+### Fase D — Auth administrativa (dependência)
+
+Definir e implementar, no contrato próprio de server/global-agent, como o
+servidor reconhece uma request administrativa. O teste mínimo diferencia:
+
+- TUI/operator local autorizado;
+- Basic auth configurada e válida;
+- bearer remoto não administrativo;
+- request sem credencial quando o servidor exige auth.
+
+Esta fase pode viver em outro plano/ADR. Este documento apenas a trata como
+pré-condição e não presume que “token válido” significa “admin”.
+
+### Fase E — Reconcile na TUI (condicional)
+
+1. Habilitar a action somente quando o server anunciar suporte administrativo.
+2. Rodar preview e validate imediatamente antes da confirmação.
+3. Mostrar profile previsto, servidores, tools e projeto; exigir que o operador
+   digite o caminho canônico do projeto.
+4. Enviar `confirm: true`, manter a UI ocupada sem bloquear o renderer, exibir
+   resultado e recarregar Profiles/Overview.
+5. Testar falhas entre criação, verificação, cleanup e auditoria usando o
+   service real com adapter falso.
+
+### Fase F — Documentação e encerramento
+
+1. Atualizar a skill apenas com superfícies realmente entregues.
+2. Atualizar o status deste plano e do plano F5; não marcar F5.3, migração ou
+   agent invocation como concluídos por causa da TUI.
+3. Atualizar `positronic/AGENTS.md` somente quando o runtime estiver entregue,
+   sem referências frágeis a número de linha.
+4. Publicar commits do submódulo e bump do gitlink conforme a receita canônica
+   vigente em `positronic/AGENTS.md`; conferir os SHAs remotos após o push.
+
+## Verificação
+
+Executar a partir de `source/opencode` quando o teste pertence ao submódulo:
+
+```bash
+bun test packages/positronic-mcp-docker/test/
+bun test packages/opencode/test/server/httpapi-positronic-mcp.test.ts
+bun test packages/tui/test/feature-plugins/positronic/mcp-bindings.test.ts
+bun test packages/tui/test/feature-plugins/positronic/mcp-responsive.test.ts
+bun test packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
+bun test packages/tui/test/feature-plugins/positronic/mcp-wireframes.test.tsx
 ```
-packages/tui/src/feature-plugins/positronic/mcp/
-├── README.md             # entry point com wireframes + keymap
-├── types.ts              # types vazios exportando McpBindingAction
-├── bindings.ts           # mcpBindings(mode) → [] por enquanto
-├── loading.tsx           # re-export de projects/loading
-├── frame.tsx             # re-export de projects/frame
-├── layout.tsx            # placeholder <box>test</box>
-├── browse.tsx            # placeholder
-├── tabs.tsx              # placeholder
-├── detail.tsx            # placeholder
-├── filter.tsx            # placeholder
-├── confirm.tsx           # placeholder
-├── prompt.tsx            # placeholder
-└── help.tsx              # placeholder
+
+Depois, da raiz do superproject:
+
+```bash
+./positronic/scripts/positronic-typecheck.sh
 ```
 
-`routes.tsx` continua importando `McpView` de `./routes` mas `McpView` agora faz `return <McpLayout api={api} />` chamando o novo módulo.
+Testes mínimos:
 
-**Verificação:** `bun run check` passa; `/mcp` ainda abre mas mostra o placeholder. Smoke: `positronic mcp-docker ...` (CLI) continua funcionando — nenhuma regressão.
+- aliases abrem a seção correta e preservam `returnRoute`/`sessionID`;
+- params inválidos caem em Overview;
+- breakpoint 79/80 e navegação compact/split;
+- erro em uma seção não apaga dados das demais;
+- action select contém apenas ações válidas ao item;
+- cancelamento no primeiro ou segundo prompt não chama HTTP;
+- OCI ref com `/`, `:` e `@` atravessa o payload sem corrupção;
+- endpoint existente continua retornando manifests/containers legados;
+- Legacy não apresenta ações mutativas;
+- sem plugin Docker MCP, Catalogs/Profiles mostram erro recuperável e Legacy
+  continua utilizável;
+- se Fase E for entregue: falta de auth admin ou `confirm: true` resulta em
+  zero chamadas ao service; sucesso produz uma única sequência de auditoria.
 
-### Fase B — Slashes read-only na paleta global
+Smoke manual read-only:
 
-**Arquivo:** `packages/tui/src/feature-plugins/positronic/routes.tsx`
+1. abrir `/mcp`, alternar as quatro seções e voltar à rota anterior;
+2. abrir `/mcp-catalogs`, selecionar catálogo, listar servidores e inspecionar
+   um servidor;
+3. abrir `/mcp-profiles`, executar preview/validate para um projeto real;
+4. abrir `/mcp-legacy` e confirmar que o estado F2.1 é identificável como
+   legado, sem botões de mutação;
+5. repetir com plugin `docker mcp` indisponível e verificar degradação parcial.
 
-1. Adicionar 4 entradas no array de `commands` do `registerLayer` (linha 196):
-   - `{ name: "positronic.mcp.catalog.list", slashName: "mcp-list", title: "List MCP catalogs", category: "Positronic", run() { openMcpSection(props.api, "catalogs", { query: "" }) } }`
-   - idem para `mcp-status` (`"containers"` section), `mcp-registry` (`"legacy"` section com filtro vazio), `mcp-profiles` (`"profiles"` section).
-2. `openMcpSection` é um helper que faz `api.route.navigate("mcp", { section, returnRoute: api.route.current })` — abre a rota dedicada já com a seção selecionada. Reusa o `params` pattern de `memory-explorer.tsx:31`.
-3. `bindings`: `api.tuiConfig.keybinds.gather("positronic.mcp-slashes", [...])` para que `tab agents` e `ctrl+p commands` capturem os atalhos.
+Smoke mutativo, somente após Fase D:
 
-**Verificação:** TUI sobe, `ctrl+p` lista os 4 novos slashes no namespace `Positronic`. Cada um abre `/mcp` com a seção pré-selecionada. Wireframe snapshot atualizado.
+1. usar projeto e profile isolados;
+2. confirmar preview/validate;
+3. reconciliar pela TUI e comparar o `profile` retornado com
+   `positronic mcp-docker profile reconcile <project>` em estado equivalente;
+4. testar bearer remoto não administrativo e ausência de `confirm: true`;
+5. remover apenas os artefatos de smoke cuja ownership foi comprovada.
 
-### Fase C — Endpoints HTTP para mutações + read-only
+## Definition of Done
 
-**Arquivos:**
-- `packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts` (adiciona `Paths` + 16 endpoints)
-- `packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts` (handlers + `mcpMutation` wrapper)
+### Entrega read-only
 
-Tabela completa de endpoints está acima. Schemas `HttpApiError` declarados: `BadRequest`, `NotFound`, `Conflict`, `InternalServerError`. Cada endpoint de leitura retorna o JSON do service method. Cada endpoint mutativo chama `auditMutation(capability, payload)` (helper) antes do dispatch.
+- [ ] `/mcp` continua existente e três novos aliases apenas navegam.
+- [ ] Overview, Catalogs, Profiles e Legacy funcionam em 79 e 80 colunas.
+- [ ] Servidores são contextuais ao catálogo, sem tab ou slash global próprio.
+- [ ] TUI consome responses tipadas; nenhum output Docker é parseado no client.
+- [ ] `GET /experimental/positronic/mcp` permanece compatível.
+- [ ] Legacy é explicitamente F2.1 e não expõe mutações.
+- [ ] Plugin ausente degrada Catalogs/Profiles sem quebrar Legacy ou a rota.
+- [ ] Testes focados e typecheck Positronic passam.
+- [ ] Skill e status documental descrevem somente o que foi entregue.
 
-**Verificação:** `bun test packages/opencode/test/server/positronic-mcp.test.ts` cobre os 6 cenários do helper. CLI continua funcional.
+### Extensão reconcile
 
-### Fase D — Layout + Browse + Tabs + Loading + Filter + Help
-
-**Arquivos:** `mcp/layout.tsx`, `mcp/browse.tsx`, `mcp/tabs.tsx`, `mcp/filter.tsx`, `mcp/help.tsx`.
-
-Implementação segue literalmente o padrão de `skills/layout.tsx:74-1208`:
-
-1. `McpLayout` é a root; usa `useTerminalDimensions` para decidir `compact`/`split`.
-2. Sinais primários: `mode`, `section`, `pane`, `selectedIndex` (por seção), `filterText`, `proposals/browse/legacy state` (substitui por seção atual).
-3. `McpBrowse` lista itens da seção ativa (read-only), agrupados por `SectionHeader`.
-4. `McpTabs` renderiza `1/2/3/4` no topo do split-pane (ou no single-pane); indicador `▸` na ativa.
-5. `McpFilter` é `<input>` + lista filtrada (igual `SkillFilter`).
-6. `McpHelp` é overlay `position="absolute"` no centro, idêntico a `skills/layout.tsx:1089`.
-7. Frame title: `MCP Docker › <Section>` (espelha `Skills Navigator › <Tab>`).
-
-**Verificação:** snapshots 80×24 + 120×40 dos 4 estados de `browse` (1 por seção). Navegação com `tab` alterna pane. `/` entra em filter; `esc` sai. `?` abre help.
-
-### Fase E — Detail + Confirm + Prompt (fluxos de execução)
-
-**Arquivos:** `mcp/detail.tsx`, `mcp/confirm.tsx`, `mcp/prompt.tsx`.
-
-1. `McpDetail` renderiza o JSON do item selecionado (read-only) ou, se o item for um comando, mostra `<KeyChip>e execute</KeyChip>`.
-2. `<McpPrompt>` empilha `DialogPrompt.show` por argumento do comando (usa `ARGS_SPEC` table).
-3. `<McpConfirm>` cobre os três tipos:
-   - `confirm-readonly`: badge `info`, mostra JSON inline após HTTP OK.
-   - `confirm-mutate`: `Card tone="warn"`, diff + `[y] confirm · [n/esc] cancel`.
-   - `confirm-typed`: reusa exatamente o pattern de `ConfirmDelete` (typed `<profile id>` antes de submit virar `error` color).
-4. Após commit, `layout.tsx` volta para `browse`, refetcha a seção afetada e mostra `<StatusBadge kind="saved">.
-
-**Verificação:**
-- `mcp-confirm.test.tsx`: 4 mutações com diff; `confirm-typed` rejeita input parcial.
-- `mcp-prompt.test.tsx`: 1, 2, 3 prompts sequenciais; cancel não chama HTTP.
-- Smoke E2E manual: `opencode mcp-docker profile reconcile /home/bill/Projects/percival-deep-research` (CLI) vs `/mcp → Profiles → reconcile` (TUI) devem produzir o mesmo profile ID.
-
-### Fase F — Skill, AGENTS.md, commit, push
-
-1. Atualizar skill [`mcp-docker-workflow`](../../share/templates/global-skills/mcp-docker-workflow/SKILL.md) com a seção "Slash surface" referenciando `/mcp` (rota dedicada) e os 4 slashes globais.
-2. Atualizar `positronic/AGENTS.md` (linha 32) marcando F5.13 = "MCP TUI surface".
-3. Conventional commits (escopo por pacote):
-   - `feat(positronic-tui): mcp plugin layout split (frame + browse + tabs + filter + help)`
-   - `feat(positronic-tui): mcp confirm gate + prompt queue + audit indicator`
-   - `feat(positronic-tui): expose 4 mcp read-only slashes in global palette`
-   - `feat(positronic-mcp-docker): 16 mutation/inspection endpoints under /experimental/positronic/mcp/...`
-   - `docs(positronic): mcp-docker-workflow skill — slash surface + /mcp route`
-4. Push conforme [`AGENTS.md` §"Receita canônica de push"](../../AGENTS.md): superproject → `main`, submódulo → `fork-tracking-main`, bump do gitlink.
-
-## Critérios de aceitação
-
-- [ ] `ctrl+p` na paleta principal lista apenas 4 novos slashes (`/mcp-list`, `/mcp-status`, `/mcp-registry`, `/mcp-profiles`) no namespace `Positronic`.
-- [ ] `/mcp` (já existente) abre uma view navegável com 4 seções (Catalogs, Servers, Profiles, Legacy F2.1) totalizando 18 comandos acessíveis.
-- [ ] Comandos que exigem argumentos (ex: `catalog.show`) abrem `DialogPrompt` em sequência até a aridade estar completa; cancel volta ao menu.
-- [ ] Comandos mutativos (`reconcile`, `pull`, `up`, `down`, `activate`, `deactivate`) só executam após `DialogConfirm` com `confirm: true` no body.
-- [ ] Endpoint `POST .../mcp/profiles/reconcile` rejeita body sem `confirm: true` com 400 Bad Request.
-- [ ] Audit log (`$POSITRONIC_HOME/logs/audit.jsonl`) registra uma linha por operação mutativa com `capability`, `invoker`, `project`, `decision`, `result`.
-- [ ] Typecheck passa (`./positronic/scripts/positronic-typecheck.sh`).
-- [ ] Smoke manual: `positronic mcp-docker profile preview /home/bill/Projects/percival-deep-research` (CLI legada) e `/mcp → Profiles → preview` (TUI) retornam o mesmo JSON.
-
-## Riscos e mitigações
-
-| Risco | Mitigação |
-|---|---|
-| `DialogConfirm` esquecer de mandar `confirm: true` em alguma mutação | Handler genérico `mcpOperation` aplica um guard `if (!body.confirm) yield* new HttpApiError.BadRequest(...)` antes de despachar. |
-| Sub-comandos sobreporem o mesmo `slashName` (`/mcp`) | Bindings usam `name` único (`positronic.mcp.catalog.list`); `slashName` é apenas cosmético para autocomplete. |
-| `up`/`pull` travarem o TUI enquanto Docker roda | `DialogPrompt` com `busy: true` + `Spinner` durante a chamada HTTP; reusa o padrão de `plugins.tsx:48`. |
-| Refatorar `routes.tsx` quebrar `positronic.memory.open` que está no mesmo bloco | Manter o array existente e adicionar 2 `commands` novos (slashes + bindings). Não remover nada. |
-| Auditoria esquecer uma mutação | Helper único `auditMutation(capability, payload)` chamado de todos os handlers mutativos. |
+- [ ] Auth administrativa existe e diferencia token remoto comum.
+- [ ] Endpoint mutativo não é publicado antes desse gate.
+- [ ] Preview + validate + confirmação tipada precedem a mutação.
+- [ ] `confirm: true` é obrigatório, mas não tratado como autorização.
+- [ ] Uma única camada grava auditoria; não há eventos duplicados pelo handler.
+- [ ] Falha e sucesso preservam as garantias de rollback/ownership do service.
 
 ## Não-objetivos
 
-- Não criar CLI nova: os 11 subcomandos yargs existentes em `positronic-mcp-docker.ts` permanecem como fonte de verdade para operadores no shell.
-- Não expor mutações como slash da paleta global. A divisão é intencional.
-- Não implementar `mcp.catalog.list` em duplicidade na rota `/mcp` se já estiver na paleta — permanece apenas na paleta como `/mcp-list`.
-- Não criar TUI separada; a `McpView` da rota `/mcp` é a única superfície TUI dedicada.
-- Não tocar em capabilities fora de `experimental.positronic.mcp.*` e `experimental.positronic.docker.*`.
+- Expor todos os métodos do service como slash ou item da TUI.
+- Promover `activeConfigs` a capability de operador.
+- Dar UI nova às mutações legadas F2.1.
+- Chamar tools MCP, editar allowlists ou afirmar conclusão do gate F5.3.
+- Gerenciar containers do Gateway por `up/down/logs/containers`.
+- Adicionar Docker Desktop à mesma rota nesta entrega.
+- Criar auth administrativa dentro de um handler MCP ad hoc.
+- Fixar número de arquivos, snapshots, capabilities ou endpoints como métrica
+  de sucesso.
 
-## Compatibilidade
+## Rollback
 
-- A skill `mcp-docker-workflow` continua autoritativa para uso via CLI; este plano adiciona a superfície TUI sem alterar os comandos.
-- O endpoint `GET /experimental/positronic/mcp` (atual `mcpStatus`) permanece read-only e estável; novos endpoints são aditivos sob `/experimental/positronic/mcp/...`.
-- O submódulo `source/opencode` ganha feature-plugin e handlers HTTP; o superproject ganha plano + skill atualizada. Nenhum arquivo de capability (`@positronic/mcp-docker`) precisa de mudança além dos comentários JSDoc já presentes na `Interface`.
-- A rota `positronic.memory.open` e os slashes de outros feature-plugins (`agents`, `goals`, `projects`, `skills`) **permanecem inalterados**. A Fase B adiciona 4 entradas ao array `commands` em `routes.tsx:196` sem remover nenhum dos existentes (verificado manualmente em revisão).
+- Os aliases globais são aditivos e podem ser removidos sem alterar estado.
+- A rota antiga pode ser restaurada enquanto o endpoint legado for preservado.
+- Endpoints read-only novos podem ser revertidos sem migração de storage.
+- Reverter a UI não remove profiles Docker já reconciliados; remoção exige
+  comprovar ownership e ação explícita do operador.
+- Se o gate administrativo não ficar pronto, manter a entrega read-only e a
+  CLI operator-only como superfície de reconcile.
 
-## Referências cruzadas
+## Riscos e mitigação
 
-- **Continuação de** [`POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) — entrega F5.1-F5.12 (catálogo + profiles + audit + skills). Este plano é a entrega F5.13 (TUI surface).
-- **Aplicado a** [`POSITRONIC_MCP_PERCIVAL_BENCH.md`](./POSITRONIC_MCP_PERCIVAL_BENCH.md) — o plano de bench dos 4 servers Percival será executado via TUI `/mcp → Profiles → reconcile` em vez da CLI yargs pura, uma vez que Fase D/E esteja pronta.
-- **Mover para F3** (Futuro, fora deste plano): quando o F3 (positronic-mcp-catalog marketplace) for implementado, a section `Catalogs` ganha um `▸ install <ref>` mutativo que segue exatamente o mesmo padrão `confirm-mutate` documentado em "Confirm gate".
-- **Substitui** [`mcp-docker.md` capability](../capabilities/mcp-docker.md) — TUI surface vira a superfície canônica do agente, complementando a CLI.
+| Risco | Mitigação |
+|---|---|
+| TUI acoplar ao texto instável do plugin Docker | decodificar JSON e schemas no service |
+| Alias parecer executar comando | nomes por seção e fetch somente após navegar |
+| Token remoto ganhar mutação de host | endpoint condicionado a auth administrativa real |
+| `confirm: true` ser confundido com segurança | tratar como anti-acidente, depois de auth/authz |
+| Estado legado dominar a UI F5 | Legacy isolado, read-only e marcado para migração |
+| Falha de uma coleção apagar toda a tela | `AsyncState` por seção/detail |
+| Referência OCI quebrar roteamento | payload tipado, não path param |
+| Auditoria duplicada ou fora de ordem | ownership no service, handler apenas delega |
+| Plano divergir do F5 | plano pai e ADRs explicitamente normativos |
 
-## Fluxos end-to-end (referência para testes de aceitação)
+## Referências
 
-### Cenário 1 — Inspeção read-only via paleta global
+- [Plano F5](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
+- [Contrato do substrato F5](./POSITRONIC_F5_SUBSTRATE_CONTRACT.md)
+- [Plano de migração F5](./POSITRONIC_F5_MIGRATION.md)
+- [Bench Percival](./POSITRONIC_MCP_PERCIVAL_BENCH.md) — usa F2.1; a TUI não o converte em F5
+- [Projects bindings](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/bindings.ts)
+- [Skills layout](../../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/layout.tsx)
+- [Plugin TUI API](../../../source/opencode/packages/plugin/src/tui.ts)
 
-Operador em qualquer projeto executa `/mcp-profiles`. A paleta despacha:
+## Histórico
 
-```ts
-// routes.tsx:comando slash
-{
-  name: "positronic.mcp.profile.list",
-  slashName: "mcp-profiles",
-  title: "List MCP profiles",
-  category: "Positronic",
-  run: () => openMcpSection(api, "profiles", { query: "" })
-}
-```
-
-`openMcpSection` faz `api.route.navigate("mcp", { section: "profiles", query: "" })`. O `McpLayout` lê `params.section` na primeira renderização e seleciona a tab `Profiles` automaticamente. Resultado: a view abre já na seção certa, sem navegação extra.
-
-### Cenário 2 — Execução mutativa via rota `/mcp`
-
-Operador dentro de `/mcp → Profiles` seleciona `reconcile /home/bill/Projects/percival-deep-research` e aperta `e`.
-
-```
-┌─ MCP Docker › Profiles                                          [? help]
-──────────────────────────────────────────────────────────────────────
-▼ PROFILES (4)
-  ▸ percival-deep-research-a1b2c3d4e5f6   ●  (in sync)
-  ▸ percival-agentmail-mcp-7g8h9i0j1k2l    ●  (in sync)
-  ▸ percival-khan-calendar-3m4n5o6p7q8r    ⚠  (drift detected)
-  ▸ percival-notes-mcp-9s0t1u2v3w4x        ●  (in sync)
-
-                                            4 profiles · e execute · / filter
-```
-
-Sequência:
-
-1. `mode: browse` → `mode: prompt` (primeiro argumento: `projectPath`).
-2. `DialogPrompt.show(dialog, "Project path", { placeholder: "/path/to/project" })` exibe input com valor sugerido `cwd` se for Positronic project.
-3. Usuário confirma; como `reconcile` exige `confirm-typed`, o prompt é seguido de `McpConfirmTyped` pedindo para digitar `/home/bill/Projects/percival-deep-research` antes de aceitar.
-4. TUI chama `POST /experimental/positronic/mcp/profiles/reconcile` com `{ projectPath, confirm: true }`.
-5. Endpoint: `mcpMutation(...)` valida `confirm`, executa `docker.profileReconcile(projectPath)`, grava audit `started` → `committed`.
-6. TUI exibe `<StatusBadge kind="saved"> Profile reconciled: percival-deep-research-a1b2c3d4e5f6</StatusBadge>` no rodapé e refaz `GET /experimental/positronic/mcp/profiles` para atualizar a lista.
-
-### Cenário 3 — E2E agent (integrado com `POSITRONIC_MCP_PERCIVAL_BENCH.md`)
-
-Operador roda `positronic` e pede "suba os 4 servers Percival via MCP". O agente:
-
-1. Lê a skill `mcp-docker-workflow` (já diz: usar TUI `/mcp` ou CLI yargs).
-2. Decide usar TUI porque é mais seguro para o operador ver os diffs.
-3. Executa `/mcp-registry` (palette) para ver os 4 manifests já pinados.
-4. Navega `/mcp → Profiles → reconcile /home/bill/Projects/percival-deep-research`.
-5. Após sucesso, replica o fluxo para os outros 3 projects.
-
-> Importante: o agente não deve chamar `docker pull`/`up` diretamente — deve passar pelo reconcile. Esta regra é codificada na skill `mcp-docker-workflow` (Decision tree).
-
-## Diagrama de sequência — fluxo confirm-typed
-
-```
-Operador       McpLayout          McpPrompt         McpConfirm       HTTP API           service.reconcile     audit.log
-  │                │                  │                  │                │                       │                 │
-  │  e (em reconcile)                  │                  │                │                       │                 │
-  ├───────────────►│                  │                  │                │                       │                 │
-  │                │ mode: prompt     │                  │                │                       │                 │
-  │                ├─────────────────►│                  │                │                       │                 │
-  │  type path + ↵  │                  │                  │                │                       │                 │
-  ├───────────────►│                  │                  │                │                       │                 │
-  │                │                  │   args collected │                │                       │                 │
-  │                │ mode: confirm-typed                  │                │                       │                 │
-  │                ├─────────────────────────────────────►│                │                       │                 │
-  │  type phrase + ↵                  │                  │                │                       │                 │
-  ├───────────────►│                  │                  │                │                       │                 │
-  │                │                  │       submit ─────►                │                       │                 │
-  │                │                  │                  │ POST /reconcile │                       │                 │
-  │                │                  │                  ├───────────────►│                       │                 │
-  │                │                  │                  │                │ audit started ──────────────────────►   │
-  │                │                  │                  │                │ profileReconcile()    │                 │
-  │                │                  │                  │                ├──────────────────────►│                 │
-  │                │                  │                  │                │                       │ flock + Docker  │
-  │                │                  │                  │                │                       │ profile create  │
-  │                │                  │                  │                │◄─────────────────────┤                 │
-  │                │                  │                  │                │ audit committed ──────────────────────►  │
-  │                │                  │                  │◄───────────────┤                       │                 │
-  │                │                  │                  │ { profileID }  │                       │                 │
-  │                │ mode: browse      │                  │                │                       │                 │
-  │                │   + refetch      │                  │                │                       │                 │
-  │                │◄─────────────────┼──────────────────┤                │                       │                 │
-  │  StatusBadge "saved"               │                  │                │                       │                 │
-  │◄───────────────┤                  │                  │                │                       │                 │
-```
-
-## State machine detalhada (pseudocódigo)
-
-```ts
-// mcp/layout.tsx — root state machine
-import { signal, computed, batch } from "@opentui/solid"
-import { useTerminalDimensions } from "@opentui/solid"
-
-type McpSection = "catalogs" | "servers" | "profiles" | "legacy"
-type McpMode =
-  | "browse" | "filter" | "detail" | "prompt"
-  | "confirm-readonly" | "confirm-mutate" | "confirm-typed"
-  | "help" | "loading" | "error"
-
-export function McpLayout(props: { api: Api }) {
-  const dim = useTerminalDimensions()
-  const layout = computed(() => dim().width >= 80 ? "split" : "compact")
-
-  const [mode, setMode]         = signal<McpMode>("browse")
-  const [section, setSection]   = signal<McpSection>("catalogs")
-  const [pane, setPane]         = signal<"list" | "detail">("list")
-  const [selectedIdx, setIdx]   = signal(0)
-  const [filterText, setFilter] = signal("")
-  const [pendingArgs, setArgs]  = signal<string[]>([])
-  const [lastError, setError]   = signal<string | null>(null)
-
-  // Cross-pane bindings: r refresh, esc back, ? help
-  const crossBindings = [
-    { key: "r", action: () => refetchSection(section()) },
-    { key: "?", action: () => setMode("help") },
-    { key: "escape", action: () => back() },
-    { key: "q",     action: () => props.api.route.pop() },
-  ]
-
-  // Per-section browse bindings
-  function browseBindings(): readonly McpBinding[] {
-    return [
-      { key: "up",       action: () => setIdx(i => Math.max(0, i - 1)) },
-      { key: "down",     action: () => setIdx(i => i + 1) },
-      { key: "return",   action: () => openItem() },
-      { key: "tab",      action: () => setPane(p => p === "list" ? "detail" : "list") },
-      { key: "1",        action: () => setSection("catalogs") },
-      { key: "2",        action: () => setSection("servers") },
-      { key: "3",        action: () => setSection("profiles") },
-      { key: "4",        action: () => setSection("legacy") },
-      { key: "e",        action: () => setMode("prompt") },
-      { key: "/",        action: () => setMode("filter") },
-      ...crossBindings,
-    ]
-  }
-
-  function back() {
-    setMode(prev => {
-      if (prev === "detail")        return "browse"
-      if (prev.startsWith("confirm")) return "browse"
-      if (prev === "filter")         return "browse"
-      if (prev === "prompt")         return "browse"
-      if (prev === "help")           return "browse"
-      if (prev === "error")          return "browse"
-      if (prev === "browse")         return props.api.route.pop()
-      return prev
-    })
-  }
-
-  // ...
-  return (
-    <Frame title={`MCP Docker › ${sectionTitle(section())}`}>
-      {mode() === "help" ? <McpHelp /> : null}
-      <Switch>
-        <Match when={mode() === "browse" || mode() === "filter"}>
-          {layout() === "split" ? <McpSplitBrowse /> : <McpCompactBrowse />}
-        </Match>
-        <Match when={mode() === "detail"}><McpDetail /></Match>
-        <Match when={mode().startsWith("confirm-")}><McpConfirm mode={mode()} args={pendingArgs()} /></Match>
-        <Match when={mode() === "prompt"}><McpPrompt command={currentCommand()} onComplete={onPromptDone} /></Match>
-        <Match when={mode() === "loading"}><Loading label={loadingLabel()} /></Match>
-        <Match when={mode() === "error"}><ErrorView error={lastError()} onRetry={() => refetchSection(section())} /></Match>
-      </Switch>
-    </Frame>
-  )
-}
-```
-
-## Tipos centrais
-
-```ts
-// mcp/types.ts
-export type McpSection = "catalogs" | "servers" | "profiles" | "legacy"
-export type McpMode =
-  | "browse" | "filter" | "detail" | "prompt"
-  | "confirm-readonly" | "confirm-mutate" | "confirm-typed"
-  | "help" | "loading" | "error"
-
-export type McpConfirmKind = "readonly" | "mutate" | "typed"
-
-export interface McpBindingAction {
-  key: string
-  description: string
-  action: () => void
-  availableIn: readonly McpMode[]
-}
-
-export type McpBinding = {
-  readonly [K in keyof McpBindingAction as McpBindingAction[K] extends never ? never : K]: McpBindingAction[K]
-}
-
-// Argumentos por comando — usado por McpPrompt para empilhar prompts
-export interface ArgSpec {
-  name: string                  // "reference" | "digest" | "projectPath" | "containerID" | "tail" | "project" | "manifest"
-  placeholder: string
-  defaultValue?: string         // sugestão (ex: cwd se Positronic project)
-  validate?: (v: string) => true | string  // true ou mensagem de erro
-}
-
-export interface CommandSpec {
-  id: string                    // "catalog.show"
-  capability: string            // "experimental.positronic.mcp.catalog.show"
-  section: McpSection
-  label: string                 // "show <ref>"
-  mutative: boolean
-  confirmKind: McpConfirmKind
-  args: readonly ArgSpec[]
-  endpoint: { method: "GET" | "POST"; path: (args: string[]) => string; body?: (args: string[]) => Record<string, unknown> }
-  diffPreview?: (args: string[]) => readonly string[]  // linhas de diff para McpConfirm
-}
-
-// ARGS_SPEC table — completa, 18 comandos
-export const COMMANDS: readonly CommandSpec[] = [
-  // Catalogs
-  { id: "catalog.list", capability: "experimental.positronic.mcp.catalog.list", section: "catalogs", label: "list",
-    mutative: false, confirmKind: "readonly", args: [], endpoint: { method: "GET", path: () => "/experimental/positronic/mcp/catalogs" } },
-  { id: "catalog.show", capability: "experimental.positronic.mcp.catalog.show", section: "catalogs", label: "show <ref>",
-    mutative: false, confirmKind: "readonly", args: [{ name: "reference", placeholder: "ghcr.io/.../catalog:v1", validate: nonEmpty }], endpoint: { method: "POST", path: a => `/experimental/positronic/mcp/catalogs/${encodeURIComponent(a[0])}/show` } },
-  { id: "catalog.servers", capability: "experimental.positronic.mcp.catalog.servers", section: "servers", label: "servers <ref>",
-    mutative: false, confirmKind: "readonly", args: [{ name: "reference", placeholder: "ghcr.io/.../catalog:v1", validate: nonEmpty }], endpoint: { method: "POST", path: a => `/experimental/positronic/mcp/catalogs/${encodeURIComponent(a[0])}/servers` } },
-  { id: "catalog.verify", capability: "experimental.positronic.mcp.catalog.verify", section: "catalogs", label: "verify <ref> <sha256:...>",
-    mutative: false, confirmKind: "readonly", args: [
-      { name: "reference", placeholder: "ghcr.io/.../catalog:v1", validate: nonEmpty },
-      { name: "digest", placeholder: "sha256:abc...", validate: v => v.startsWith("sha256:") ? true : "must start with sha256:" }
-    ], endpoint: { method: "POST", path: a => `/experimental/positronic/mcp/catalogs/${encodeURIComponent(a[0])}/verify`, body: a => ({ digest: a[1] }) } },
-  { id: "server.inspect", capability: "experimental.positronic.mcp.server.inspect", section: "servers", label: "inspect <ref> <server>",
-    mutative: false, confirmKind: "readonly", args: [
-      { name: "reference", placeholder: "ghcr.io/.../catalog:v1", validate: nonEmpty },
-      { name: "server", placeholder: "filesystem", validate: nonEmpty }
-    ], endpoint: { method: "POST", path: a => `/experimental/positronic/mcp/catalogs/${encodeURIComponent(a[0])}/servers/${encodeURIComponent(a[1])}` } },
-
-  // Profiles
-  { id: "profile.list", capability: "experimental.positronic.mcp.profile.list", section: "profiles", label: "list",
-    mutative: false, confirmKind: "readonly", args: [], endpoint: { method: "GET", path: () => "/experimental/positronic/mcp/profiles" } },
-  { id: "profile.show", capability: "experimental.positronic.mcp.profile.show", section: "profiles", label: "show <id>",
-    mutative: false, confirmKind: "readonly", args: [{ name: "profileID", placeholder: "percival-deep-research-a1b2c3d4e5f6", validate: nonEmpty }], endpoint: { method: "POST", path: a => `/experimental/positronic/mcp/profiles/${encodeURIComponent(a[0])}/show` } },
-  { id: "profile.preview", capability: "experimental.positronic.mcp.profile.preview", section: "profiles", label: "preview <projectPath>",
-    mutative: false, confirmKind: "readonly", args: [{ name: "projectPath", placeholder: "/path/to/project", defaultValue: () => process.cwd(), validate: isDir }], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/profiles/preview", body: a => ({ projectPath: a[0] }) } },
-  { id: "profile.validate", capability: "experimental.positronic.mcp.profile.validate", section: "profiles", label: "validate <projectPath>",
-    mutative: false, confirmKind: "readonly", args: [{ name: "projectPath", placeholder: "/path/to/project", defaultValue: () => process.cwd(), validate: isDir }], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/profiles/validate", body: a => ({ projectPath: a[0] }) } },
-  { id: "profile.reconcile", capability: "experimental.positronic.mcp.profile.reconcile", section: "profiles", label: "reconcile <projectPath>",
-    mutative: true, confirmKind: "typed", args: [{ name: "projectPath", placeholder: "/path/to/project", defaultValue: () => process.cwd(), validate: isDir }],
-    endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/profiles/reconcile", body: a => ({ projectPath: a[0], confirm: true }) },
-    diffPreview: a => [`Will create Docker profile for ${a[0]}`, `Servers: 1 (deep-research)`, `Tools: 5`]
-  },
-
-  // Legacy F2.1
-  { id: "registry.search", capability: "experimental.positronic.mcp.searchCapabilities", section: "legacy", label: "registry [query]",
-    mutative: false, confirmKind: "readonly", args: [{ name: "query", placeholder: "research", validate: () => true }], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/registry/search", body: a => ({ query: a[0] ?? "" }) } },
-  { id: "activate", capability: "experimental.positronic.mcp.activate", section: "legacy", label: "activate <project> <manifest>",
-    mutative: true, confirmKind: "mutate", args: [
-      { name: "project", placeholder: "percival-deep-research", validate: nonEmpty },
-      { name: "manifest", placeholder: "deep-research@sha256:...", validate: v => v.includes("@") ? true : "must include @sha256:" }
-    ], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/activate", body: a => ({ project: a[0], manifest: a[1], confirm: true }) },
-    diffPreview: a => [`Will add ${a[1]} to ${a[0]}/.positronic/mcp.json`]
-  },
-  { id: "deactivate", capability: "experimental.positronic.mcp.deactivate", section: "legacy", label: "deactivate <project> <manifest>",
-    mutative: true, confirmKind: "mutate", args: [
-      { name: "project", placeholder: "percival-deep-research", validate: nonEmpty },
-      { name: "manifest", placeholder: "deep-research@sha256:...", validate: v => v.includes("@") ? true : "must include @sha256:" }
-    ], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/deactivate", body: a => ({ project: a[0], manifest: a[1], confirm: true }) },
-    diffPreview: a => [`Will remove ${a[1]} from ${a[0]}/.positronic/mcp.json`]
-  },
-  { id: "docker.pull", capability: "experimental.positronic.docker.pull", section: "legacy", label: "pull <manifest>",
-    mutative: true, confirmKind: "mutate", args: [{ name: "manifest", placeholder: "deep-research@sha256:...", validate: nonEmpty }], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/docker/pull", body: a => ({ manifest: a[0], confirm: true }) },
-    diffPreview: a => [`Will pull image for ${a[0]}`]
-  },
-  { id: "docker.up", capability: "experimental.positronic.docker.up", section: "legacy", label: "up <manifest>",
-    mutative: true, confirmKind: "mutate", args: [{ name: "manifest", placeholder: "deep-research@sha256:...", validate: nonEmpty }], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/docker/up", body: a => ({ manifest: a[0], confirm: true }) },
-    diffPreview: a => [`Will run container for ${a[0]}`, `Network: bridge`, `Mounts: /vault, /data (if configured)`]
-  },
-  { id: "docker.down", capability: "experimental.positronic.docker.down", section: "legacy", label: "down <containerID>",
-    mutative: true, confirmKind: "typed", args: [{ name: "containerID", placeholder: "positronic-mcp-deep-research-a1b2c3", validate: nonEmpty }], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/docker/down", body: a => ({ containerID: a[0], confirm: true }) },
-    diffPreview: a => [`Will rm -f container ${a[0]}`, `Status: running`]
-  },
-  { id: "docker.logs", capability: "experimental.positronic.docker.logs", section: "legacy", label: "logs <containerID> [--tail N]",
-    mutative: false, confirmKind: "readonly", args: [
-      { name: "containerID", placeholder: "positronic-mcp-deep-research-a1b2c3", validate: nonEmpty },
-      { name: "tail", placeholder: "200", validate: v => /^\d+$/.test(v) ? true : "must be integer" }
-    ], endpoint: { method: "POST", path: () => "/experimental/positronic/mcp/docker/logs", body: a => ({ containerID: a[0], tail: Number(a[1]) }) }
-  },
-  { id: "docker.containers", capability: "experimental.positronic.docker.list", section: "legacy", label: "containers",
-    mutative: false, confirmKind: "readonly", args: [], endpoint: { method: "GET", path: () => "/experimental/positronic/mcp/docker/containers" } },
-] as const
-```
-
-## DoD por fase (granular)
-
-### Fase A — Esqueleto ✅
-
-- [ ] 14 arquivos vazios em `packages/tui/src/feature-plugins/positronic/mcp/` criados (placeholders retornam `null`).
-- [ ] `routes.tsx` importa `McpLayout` de `./mcp/layout` e mantém `McpView` como alias de compatibilidade.
-- [ ] `bun run check` passa.
-- [ ] `/mcp` ainda abre (mostra placeholder "🚧 MCP plugin em construção") sem regressão na CLI.
-- [ ] Wireframe snapshot do placeholder commitado em `test/feature-plugins/positronic/mcp-wireframes.test.tsx`.
-
-### Fase B — Slashes paleta global ✅
-
-- [ ] 4 entradas adicionadas em `routes.tsx:commands` com `slashName`, `category: "Positronic"`, `title`.
-- [ ] `openMcpSection(api, section, params)` helper exportado de `mcp/layout.tsx`.
-- [ ] `keybinds.gather("positronic.mcp-slashes", [...])` registra os 4 atalhos em `tab agents` e `ctrl+p commands`.
-- [ ] `mcp-bindings.test.ts`: tabela cobre as 4 chaves + dispatch correto.
-- [ ] Wireframe snapshot do `/mcp` aberto a partir de `/mcp-profiles` mostra `Profiles` pré-selecionada.
-
-### Fase C — Endpoints HTTP ✅
-
-- [ ] 16 endpoints novos em `positronic.ts` (group + handlers) sob `/experimental/positronic/mcp/...`.
-- [ ] `mcpMutation` wrapper único aplicado a todos os 6 endpoints mutativos.
-- [ ] `auditMutation` chamado antes do dispatch (verificado em teste que lê `audit.jsonl`).
-- [ ] `positronic-mcp.test.ts` cobre: `confirm: true` ausente → 400; `not-found` → 404; `invalid-manifest` → 400; `docker` → 500; audit log escrito em ordem `started` → `committed`.
-- [ ] CLI `positronic mcp-docker ...` continua funcional (sem regressão).
-
-### Fase D — Layout + Browse + Tabs + Loading + Filter + Help ✅
-
-- [ ] `McpLayout` decide `split`/`compact` por `useTerminalDimensions` (igual `skills`).
-- [ ] `McpTabs` renderiza `1/2/3/4` com indicador `▸` na seção ativa.
-- [ ] `McpBrowse` lista itens com `SectionHeader` (▼) + items (`▸`).
-- [ ] `McpFilter` é `<input>` reativo (igual `SkillFilter`); `esc` volta para `browse`.
-- [ ] `McpHelp` overlay em `position="absolute"` com 3 grupos (`NAVIGATION`, `ACTIONS`, `VIEW`).
-- [ ] `Loading` re-exporta `projects/loading`; `r` em `loading` faz retry.
-- [ ] Wireframe snapshots: 4 sections × `{browse, filter, help}` em 80×24 e 120×40.
-
-### Fase E — Detail + Confirm + Prompt ✅
-
-- [ ] `McpDetail` mostra JSON do item selecionado OU `<KeyChip>e execute</KeyChip>` quando item é comando.
-- [ ] `<McpPrompt>` empilha `DialogPrompt.show` por argumento (cancel = back to browse).
-- [ ] `<McpConfirm>` cobre 3 tipos: `readonly` (JSON inline), `mutate` (Card warn + diff + `y/n`), `typed` (input rejects until phrase matches).
-- [ ] `diffPreview` por comando (não vazio em todos os 6 mutativos).
-- [ ] Após commit, `<StatusBadge kind="saved">` no rodapé + refetch da seção afetada.
-- [ ] `mcp-confirm.test.tsx`: 6 mutações testadas + typed rejeita input parcial.
-- [ ] `mcp-prompt.test.tsx`: 1, 2, 3 prompts sequenciais; cancel não chama HTTP.
-- [ ] Smoke E2E: CLI `positronic mcp-docker profile reconcile /path` e TUI `/mcp → Profiles → reconcile /path` produzem mesmo `profileID` em `docker profile ls`.
-
-### Fase F — Skill + AGENTS.md + commit + push ✅
-
-- [ ] `share/templates/global-skills/mcp-docker-workflow/SKILL.md` ganha seção "Slash surface" + sub-seção "Rota `/mcp` dedicada".
-- [ ] `positronic/AGENTS.md` linha 32 atualizada com F5.13.
-- [ ] Conventional commits criados (escopo por pacote, ordem abaixo).
-- [ ] Push conforme `AGENTS.md` §Receita canônica: submódulo primeiro → `fork-tracking-main`, depois superproject → `main` com bump do gitlink.
-- [ ] Hook pre-push do superproject passa (`turbo typecheck` 12/12).
-
-## Ordem de commits (escopo por pacote)
-
-1. `feat(positronic-mcp-docker): expose 16 mutation/inspection commands via HTTP API`
-   - Adiciona endpoints + handler wrapper `mcpMutation` em `opencode/packages/opencode/src/server/routes/...`.
-   - Testes em `opencode/packages/opencode/test/server/positronic-mcp.test.ts`.
-   - Push no submódulo `source/opencode` → `fork-tracking-main`.
-2. `feat(positronic-tui): mcp plugin layout split (frame + browse + tabs + filter + help)`
-   - Esqueleto + Fase A + Fase D.
-   - Snapshots dos wireframes.
-   - Push no submódulo `source/opencode` → `fork-tracking-main`.
-3. `feat(positronic-tui): mcp confirm gate + prompt queue + audit indicator`
-   - Fase E.
-   - Push no submódulo `source/opencode` → `fork-tracking-main`.
-4. `feat(positronic-tui): expose 4 mcp read-only slashes in global palette`
-   - Fase B.
-   - Push no submódulo `source/opencode` → `fork-tracking-main`.
-5. `docs(positronic): mcp-docker-workflow skill — slash surface + /mcp route`
-   - Atualiza skill + `AGENTS.md` (linha 32 → "Planejada: F5 + F5.13").
-   - Commit no superproject → `main`.
-6. `docs(positronic): plano MCP-TUI-SURFACE (F5.13)`
-   - Este plano (arquivo único).
-   - Commit no superproject → `main`.
-7. Bump do gitlink: `git add source/opencode && git commit -m "chore(superproject): bump source/opencode gitlink after F5.13"`.
-
-> A ordem é importante: cada commit do submódulo deve ser pushed **antes** do commit correspondente no superproject, para que o gitlink aponte para um SHA que existe no `fork-tracking-main`.
-
-## Plano de rollback
-
-Cada commit pode ser revertido individualmente sem efeito colateral:
-
-| Commit | Rollback | Risco |
-|---|---|---|
-| #1 endpoints | `git revert` no submódulo → gitlink aponta para versão pré-endpoints | baixo (CLI não muda) |
-| #2 esqueleto + Fase D | `git revert` remove feature-plugin `mcp/` | baixo (apenas UI) |
-| #3 confirm + prompt | `git revert` remove Fase E | baixo |
-| #4 slashes globais | `git revert` remove 4 entries de `routes.tsx` | baixo (paleta volta ao estado atual) |
-| #5/#6 docs | `git revert` simples | zero (docs) |
-| #7 gitlink bump | `git revert` mantém código, só reverte ponteiro | zero |
-
-> Importante: o **commit #5 (skill)** referencia comandos que só existem após o commit #1 (endpoints). Se o leitor do `SKILL.md` rodar os comandos antes do push do #1, recebe 404. Mitigação: a skill é versionada com o plano e só é ativada após todos os pushes.
-
-## Métricas de sucesso
-
-| Métrica | Target | Como medir |
-|---|---|---|
-| Slashes globais adicionados | exatamente 4 | `grep "slashName.*mcp-" routes.tsx \| wc -l` |
-| Comandos da rota `/mcp` | exatamente 18 | `grep -c '"id":' mcp/types.ts` |
-| Endpoints HTTP novos | 16 (além do `mcpStatus` existente) | `grep -c "Path.*experimental.positronic.mcp" positronic.ts` |
-| Wireframes snapshot | ≥ 24 (8 estados × 3 layouts) | `ls test/feature-plugins/positronic/__snapshots__/mcp-* \| wc -l` |
-| Cobertura de testes | ≥ 80% em `mcp/` | `bun test --coverage` |
-| Latência de transição entre modes | < 16ms (1 frame) | `performance.now()` em teste de smoke |
-| Audit log entries por mutação | exatamente 2 (`started` + `committed`/`failed`) | `tail -f $POSITRONIC_HOME/logs/audit.jsonl` durante teste E2E |
+- **2026-09-30 (rascunho inicial):** proposta de divisão fixa 4/18, quatro
+  sections sem Overview e 16 endpoints, incluindo mutações legadas.
+- **2026-09-30 (revisão técnica):** corrigida a contagem real, removida a
+  promoção do legado, alinhada a entrega com F5.4/ADR 0006, adotados modelos
+  HTTP tipados e separado reconcile pelo gate administrativo.
