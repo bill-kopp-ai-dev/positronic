@@ -15,8 +15,11 @@
   com testes por pacote. A reconciliação manual cria um profile Docker
   validado, mas a ativação v2 ainda não a aciona automaticamente.
 - F5.4: CLI de leitura `mcp catalog list/show`, `mcp profile list/show/preview`
-  adicionada. A ausência do plugin retorna erro tipado; TUI e HTTP F5 ainda
-  não foram publicados.
+  adicionada. A ausência do plugin retorna erro tipado. Em 2026-09-30, a
+  [superfície TUI MCP](./POSITRONIC_MCP_TUI_SURFACE.md) e os endpoints HTTP F5
+  read-only foram implementados; `/mcp` e três aliases abrem Overview,
+  Catalogs, Profiles e Legacy. O overview F2.1 mantém `manifests` e
+  `containers`. Reconcile na TUI/HTTP aguarda auth administrativa no servidor.
 - F5.3–F5.6: pendentes. A descoberta e a chamada agent-allowed pelo Gateway
   permanecem desabilitadas até provar ownership de tools e origem, integrar
   auditoria durável da invocação e completar a migração. O smoke real do

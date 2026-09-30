@@ -1,6 +1,6 @@
 # Plano MCP TUI Surface — atalhos globais e rota dedicada
 
-- **Status:** em aprovação; revisão técnica em 2026-09-30
+- **Status:** entrega read-only implementada em 2026-09-30; extensão reconcile condicionada à auth administrativa
 - **Fase:** F5.4 — Interfaces
 - **Plano pai:** [`POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
 - **Decisões vigentes:** [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md) e [ADR 0006 §5](../decisions/0006-permissive-default.md#5-capabilities-que-permanecem-operator-only)
@@ -25,6 +25,9 @@ particular:
   autenticação, autorização ou auditoria.
 
 ## Estado atual verificado
+
+> Este quadro registra o baseline anterior à implementação. O resultado da
+> entrega está no [registro de execução](#registro-de-execução--2026-09-30).
 
 Referências válidas no checkout atual:
 
@@ -411,19 +414,38 @@ Smoke mutativo, somente após Fase D:
 4. testar bearer remoto não administrativo e ausência de `confirm: true`;
 5. remover apenas os artefatos de smoke cuja ownership foi comprovada.
 
+## Registro de execução — 2026-09-30
+
+- Fases A–C entregues: schemas e leitura JSON no service, nove endpoints HTTP
+  read-only, overview F2.1 compatível e rota TUI com quatro seções, aliases,
+  filtro, detail contextual, action menu, help, retry e breakpoint 79/80.
+- A CLI mantém sua saída humana. A TUI não interpreta texto do Docker. O
+  servidor mapeia erros sem retornar stderr ou paths do host.
+- `profile.reconcile` permanece somente na CLI operator-only. O action menu
+  explica que a TUI exige autorização administrativa do servidor; nenhum
+  endpoint HTTP mutativo MCP foi registrado. F5.3, migração e invocação do
+  agente seguem pendentes.
+- Passaram os testes focados do pacote MCP, do contrato HTTP MCP e da TUI,
+  os testes de autenticação HTTP existentes e o typecheck Positronic de 12
+  pacotes. A geração do cliente foi executada e não produziu diff.
+- O host tinha zero catálogos e zero profiles Docker MCP instalados no momento
+  da verificação. Por isso, o smoke manual com catálogo/profile real da tabela
+  acima permanece pendente de um fixture isolado; nenhum estado Docker foi
+  criado para esta entrega de leitura.
+
 ## Definition of Done
 
 ### Entrega read-only
 
-- [ ] `/mcp` continua existente e três novos aliases apenas navegam.
-- [ ] Overview, Catalogs, Profiles e Legacy funcionam em 79 e 80 colunas.
-- [ ] Servidores são contextuais ao catálogo, sem tab ou slash global próprio.
-- [ ] TUI consome responses tipadas; nenhum output Docker é parseado no client.
-- [ ] `GET /experimental/positronic/mcp` permanece compatível.
-- [ ] Legacy é explicitamente F2.1 e não expõe mutações.
-- [ ] Plugin ausente degrada Catalogs/Profiles sem quebrar Legacy ou a rota.
-- [ ] Testes focados e typecheck Positronic passam.
-- [ ] Skill e status documental descrevem somente o que foi entregue.
+- [x] `/mcp` continua existente e três novos aliases apenas navegam.
+- [x] Overview, Catalogs, Profiles e Legacy usam layout compacto em 79 colunas e split em 80.
+- [x] Servidores são contextuais ao catálogo, sem tab ou slash global próprio.
+- [x] TUI consome responses tipadas; nenhum output Docker é parseado no client.
+- [x] `GET /experimental/positronic/mcp` mantém `manifests` e `containers`.
+- [x] Legacy é explicitamente F2.1 e não expõe mutações.
+- [x] Plugin ausente degrada Catalogs/Profiles sem quebrar Legacy ou a rota.
+- [x] Testes focados e typecheck Positronic passam.
+- [x] Skill e status documental descrevem somente o que foi entregue.
 
 ### Extensão reconcile
 

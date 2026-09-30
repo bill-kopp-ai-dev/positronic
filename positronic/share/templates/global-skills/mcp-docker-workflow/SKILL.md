@@ -16,6 +16,17 @@ inspection and report that reconciliation through the capability is unavailable.
 
 ## Commands available now
 
+The TUI offers `/mcp` (overview), `/mcp-catalogs`, `/mcp-profiles` and
+`/mcp-legacy`. These slash commands only navigate. In the MCP route, use
+`1`–`4` for sections, `↑`/`↓` and Enter for detail, `a` for contextual
+read-only actions, `/` to filter, `r` to retry and `?` for help. Catalog
+servers are inspected from their catalog detail. The Legacy section shows
+F2.1 broker state without mutation controls. Project preview and validate
+are available from the current-project action menu. A reconciled profile
+does not enable F5 agent tools: the agent gate is still pending. TUI
+reconcile is unavailable until the server can authorize an administrator;
+use the operator CLI for an explicit reconcile request.
+
 | Task | Positronic command | Effect |
 | --- | --- | --- |
 | List or inspect installed catalogs | `mcp catalog list`, `mcp catalog show <ref>`, `mcp catalog servers <ref>` | Read only; `show` returns installed catalog metadata |

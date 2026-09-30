@@ -30,6 +30,7 @@ A tese central:
 - **Entregue:** F1.1--F1.8, F2.1--F2.8 e F4 (skills refactor) — 12 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Skill Workshop + Management, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
 - **Em execução:** F5 — refatoração da capability MCP para Docker MCP Catalog & Toolkit + Desktop CLI opcional (contrato em `docs/plans/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`; o plugin MCP foi verificado no host e o E2E customizado depende do artefato OCI de F3). Não há contagem fixa de capabilities.
+- **F5.4 read-only (2026-09-30):** `/mcp` abre Overview, Catalogs, Profiles e Legacy, com aliases `/mcp-catalogs`, `/mcp-profiles` e `/mcp-legacy`. HTTP F5 publica apenas leitura tipada; `GET /experimental/positronic/mcp` mantém o legado F2.1. Reconcile pela TUI/HTTP depende de auth administrativa ainda não entregue. O gate F5.3 e a migração continuam pendentes.
 
 ## Workflow do agente
 
