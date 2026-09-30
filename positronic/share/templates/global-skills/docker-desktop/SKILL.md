@@ -1,15 +1,17 @@
 ---
 name: docker-desktop
-description: Inspect Docker Desktop status and guide explicitly requested Desktop CLI maintenance; use the MCP workflow skill for catalogs, servers and profiles.
+description: Inspect Docker Desktop status and guide explicitly requested Desktop CLI maintenance; use the MCP workflow skill for digest-pinned MCP images, catalogs, servers and profiles.
 ---
 
 # Docker Desktop CLI
 
 Use this skill for Docker Desktop itself: status, updates, logs, diagnostics and
 Kubernetes managed by Desktop. Use `mcp-docker-workflow` for Docker MCP
-catalogs and profiles. The standalone Docker MCP plugin can work with Docker
-Engine without a running Desktop. `docker desktop status`, the selected
-`docker context` and `docker mcp --version` answer different questions.
+catalogs, servers, profiles and the legacy Positronic MCP image pull. Docker
+Desktop maintenance is separate from Docker Engine image operations. The
+standalone Docker MCP plugin can work with Docker Engine without a running
+Desktop. `docker desktop status`, the selected `docker context` and
+`docker mcp --version` answer different questions.
 
 ## Check the installed CLI
 
@@ -35,6 +37,12 @@ invent `logs --tail`. Use `docker context ls` or `docker info` separately to
 check Engine connectivity; a stopped Desktop status alone does not establish
 whether `docker mcp` works. If the Desktop CLI is absent, report Desktop
 operations unavailable without treating the MCP capability as unavailable.
+
+The current Positronic capability has no general image list, build, remove or
+prune operation. Its `mcp pull <manifest>` command pulls only a registered
+F2.1 MCP image pinned by `@sha256:`. F5 profile validation checks the catalog
+content digest and the server's pinned image; it does not manage arbitrary
+Docker images. Use the MCP workflow skill for either path.
 
 ## Changes to Desktop
 

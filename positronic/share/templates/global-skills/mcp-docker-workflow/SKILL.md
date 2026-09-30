@@ -1,6 +1,6 @@
 ---
 name: mcp-docker-workflow
-description: Inspect installed Docker MCP catalogs and Positronic project profiles, then validate or reconcile a v2 profile using the commands currently implemented in the MCP capability.
+description: Inspect digest-pinned MCP images and Docker MCP catalogs, servers and profiles; validate or reconcile a Positronic v2 project profile with implemented capability commands.
 ---
 
 # Docker MCP workflow
@@ -18,7 +18,7 @@ inspection and report that reconciliation through the capability is unavailable.
 
 | Task | Positronic command | Effect |
 | --- | --- | --- |
-| List or inspect installed catalogs | `mcp catalog list`, `mcp catalog show <ref>`, `mcp catalog servers <ref>` | Read only |
+| List or inspect installed catalogs | `mcp catalog list`, `mcp catalog show <ref>`, `mcp catalog servers <ref>` | Read only; `show` returns installed catalog metadata |
 | Check exact catalog content | `mcp catalog verify <ref> sha256:<64-hex-digits>` | Read only; requires an installed catalog |
 | Inspect a catalog server | `mcp server inspect <ref> <server>` | Read only |
 | List or inspect Docker profiles | `mcp profile list`, `mcp profile show <id>` | Read only |
@@ -32,6 +32,24 @@ use the legacy `mcp activate`, `deactivate` or `pull` as F5 aliases: they act
 on F2.1 manifests. Legacy `up`, `down`, `logs` and `containers` concern only
 broker-owned F2.1 containers, never Gateway containers.
 
+## Legacy MCP images and containers
+
+| Task | Positronic command | Scope |
+| --- | --- | --- |
+| List registered F2.1 manifests | `mcp registry [query] [--format json]` | Reads `$POSITRONIC_HOME/mcp/registry.json`; `query` filters capability hints |
+| Pull a registered MCP image | `mcp pull <manifest>` | Pulls the manifest's `@sha256:` image and returns its local image ID |
+| Start or inspect broker-owned containers | `mcp up <manifest>`, `mcp containers`, `mcp logs <container> [--tail <n>]` | F2.1 broker only; logs accept 0–1000 lines |
+| Stop and remove a broker-owned container | `mcp down <container>` | F2.1 broker only; requires a listed owned container |
+
+Prefix these commands with `positronic` or this fork's `opencode` binary too.
+`mcp pull` pulls a container image, whereas `docker mcp catalog pull` pulls a
+catalog artifact; the Positronic CLI does not expose the latter yet. The
+capability has no general image list, build, remove or prune operation. F5
+validation compares the catalog's server image with the pinned image in the
+profile specification; it does not pull that image or prove it is present in
+the local Engine. Keep v1 registry and activation data while F5 migration and
+the agent gate remain pending.
+
 ## Validate, reconcile and inspect
 
 1. Identify the Positronic project root containing `.positronic/project.json`.
@@ -44,10 +62,10 @@ broker-owned F2.1 containers, never Gateway containers.
 2. Run `mcp profile preview <projectRoot>`, then
    `mcp profile validate <projectRoot>`. Validation compares each versioned OCI
    catalog reference with its recorded **catalog content digest**, and checks
-   the server's pinned local image and tool names. A catalog tag is not an
-   image digest. `:latest`, unpinned images, remote servers and ambiguous tool
-   ownership cannot pass this workflow. Preview and validation do not activate
-   a server for the agent.
+   the server's pinned image reference and tool names. A catalog content
+   digest and an image digest are separate identities. `:latest`, unpinned
+   images, remote servers and ambiguous tool ownership cannot pass this
+   workflow. Preview and validation do not activate a server for the agent.
 3. For an explicit operator request, run `mcp profile reconcile <projectRoot>`.
    It creates or verifies a content-addressed Docker profile, disables all
    server tools before enabling the specified allowlist, and writes
@@ -64,9 +82,10 @@ broker-owned F2.1 containers, never Gateway containers.
    mutation flag and is not an inspection command. Treat a mismatch as a
    failed reconciliation.
 
-`policy.mcp.trustedCatalogs` requires exact `{reference, digest}` project
-opt-in, with optional global and workspace restrictions. The lookup exists,
-but the F5 agent discovery and call gate, Gateway injection and invocation
+`policy.mcp.trustedCatalogs` provides exact `{reference, digest}` project
+opt-in, with optional global and workspace restrictions. The policy lookup
+exists, but `profile validate` and `profile reconcile` do not apply that
+policy. The F5 agent discovery and call gate, Gateway injection and invocation
 audit are still pending. A reconciled profile is **not** available to the
 agent through F5. Docker's `dynamic-tools` may add internal tools such as
 `mcp-add` even when the profile has a narrow allowlist; do not publish them
