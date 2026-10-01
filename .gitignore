@@ -12,6 +12,8 @@
 # Machine-local Positronic activation; project identity remains versioned.
 /.positronic/mcp.json
 /.positronic/mcp.json.lock/
+# Host-local managed-server mounts and tool allowlists (contain absolute paths).
+/.positronic/mcp/servers/
 
 # Editor
 .vscode/
