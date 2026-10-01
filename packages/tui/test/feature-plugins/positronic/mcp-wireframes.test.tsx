@@ -83,9 +83,13 @@ test("legacy detail stays explicitly read-only when Docker MCP is unavailable", 
   try {
     await app.renderOnce()
     const frame = app.captureCharFrame()
-    expect(frame).toContain("F2.1 compatibility state")
+    expect(frame).toContain("Legacy F2.1 state")
+    expect(frame).toContain("read-only")
+    expect(frame).toContain("positronic mcp-docker")
     expect(frame).toContain("repository.search")
-    expect(frame).not.toContain("activate")
+    // The CLI hint lists operator-only verbs but the TUI must remain read-only:
+    // confirm that no F5.5 mutation surface (button/key) is rendered.
+    expect(frame).not.toMatch(/\[activate\]|\[up\]|\[down\]|\[reject\]/)
   } finally {
     app.renderer.destroy()
   }
