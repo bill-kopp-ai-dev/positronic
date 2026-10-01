@@ -7,11 +7,11 @@ test("MCP management sends the operator credential only in the mutation header",
   const api = {
     request: async (path: string, init?: RequestInit) => {
       calls.push({ path, init })
-      return Response.json({ servers: [], legacy: false })
+      return Response.json({ servers: [], statuses: {} })
     },
   } as unknown as TuiPluginApi
   await ManagedMcpApi.installed(api)
-  await ManagedMcpApi.command(api, { action: "migrate", dryRun: true }, "private-operator-token")
+  await ManagedMcpApi.command(api, { action: "activate", id: "notes", activated: true, revision: 1 }, "private-operator-token")
   expect(calls[0]?.path).toBe("/experimental/positronic/mcp/installed")
   expect(calls[1]?.path).toBe("/experimental/positronic/mcp/managed/command")
   expect(calls[1]?.init?.headers).toEqual({ "content-type": "application/json", "x-positronic-operator": "private-operator-token" })

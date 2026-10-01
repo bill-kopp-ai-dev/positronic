@@ -51,36 +51,23 @@ describe("managed MCP servers", () => {
     expect(Object.keys(await managed.effective(second))).toEqual(["search"])
   })
 
-  test("migrates v1 with backup and keeps legacy execution until explicit promotion", async () => {
-    const { managed, home, first } = await setup()
+  test("rejects v1 inventory instead of executing old manifests", async () => {
+    const { managed, home } = await setup()
     await mkdir(join(home, "mcp"), { recursive: true })
     await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 1, manifests: [{
       id: "notes", version: "1", displayName: "Notes", description: "", runtime: { type: "container", image: `example/notes@${imageId}` }, transport: "stdio", scope: "project",
     }] }))
-    await writeFile(join(first, ".positronic", "mcp.json"), JSON.stringify({ schemaVersion: 1, active: ["notes"] }))
-    expect((await managed.migrate(true)).servers).toEqual(["notes"])
-    const migrated = await managed.migrate(false)
-    expect(migrated.backup).toContain("registry-v1")
-    expect(await Bun.file(join(migrated.backup!, "projects", Paths.projectKeyForPath(first), "mcp.json")).exists()).toBe(true)
-    expect((await managed.rollbackMigration(migrated.backup!)).restored).toEqual(["notes"])
-    expect((await Bun.file(join(home, "mcp", "registry.json")).json()).schemaVersion).toBe(1)
-    await managed.migrate(false)
-    expect((await managed.legacyActive(first)).map((item) => item.id)).toEqual(["notes"])
-    const old = await managed.inspect("notes")
-    const stopped = await managed.activate("notes", false, old.revision)
-    expect(await managed.legacyActive(first)).toEqual([])
-    const allowed = await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, stopped.revision)
-    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
-    const active = await managed.activate("notes", true, allowed.revision)
-    expect((await managed.legacyActive(first)).length).toBe(1)
-    const promoted = await managed.promote("notes", active.revision)
-    expect(promoted.legacy).toBe(false)
-    expect(await managed.legacyActive(first)).toEqual([])
-    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
-    const deleted = await managed.delete("notes", promoted.revision, "notes")
-    expect((await managed.registry()).legacyManifests).toEqual([])
-    await managed.restore(deleted.backup)
-    expect((await managed.registry()).legacyManifests?.map((item) => item.id)).toEqual(["notes"])
+    expect(managed.registry()).rejects.toThrow("invalid MCP server registry")
+    expect(managed.list()).rejects.toThrow("invalid MCP server registry")
+  })
+
+  test("rejects obsolete compatibility fields in a v2 inventory", async () => {
+    const { managed, home } = await setup()
+    await mkdir(join(home, "mcp"), { recursive: true })
+    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [], legacyManifests: [] }))
+    expect(managed.registry()).rejects.toThrow("obsolete MCP inventory fields")
+    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{ legacy: true }] }))
+    expect(managed.registry()).rejects.toThrow("obsolete MCP inventory fields")
   })
 
   test("deletion backs up configuration without touching the image", async () => {

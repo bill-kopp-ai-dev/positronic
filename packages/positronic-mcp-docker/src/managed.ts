@@ -1,20 +1,16 @@
-import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access, readdir } from "node:fs/promises"
+import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access } from "node:fs/promises"
 import { constants } from "node:fs"
 import { dirname, join, resolve } from "node:path"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
-import { activationPath, mcpAuditPath, registryPath } from "./paths"
+import { mcpAuditPath, registryPath } from "./paths"
 import {
-  Activation,
   InstalledServer,
-  Manifest,
   McpDockerError,
-  Registry,
   RegistryV2,
   ServerConfig,
   type ImageSource,
   type ManagedServerStatus,
-  validateManifest,
 } from "./schema"
 
 const idPattern = /^[a-z0-9][a-z0-9_-]{0,62}$/
@@ -36,13 +32,15 @@ export class ManagedServers {
     const file = registryPath(this.paths)
     const value = await readJson(file)
     if (value === undefined) return { schemaVersion: 2, servers: [] }
+    if (value && typeof value === "object" && (
+      "legacyManifests" in value ||
+      ("servers" in value && Array.isArray(value.servers) && value.servers.some((server: unknown) =>
+        server && typeof server === "object" && ("legacy" in server || "legacyEnabled" in server)))
+    )) throw error("invalid-manifest", "obsolete MCP inventory fields", file)
     const decoded = Schema.decodeUnknownOption(RegistryV2)(value)
     if (decoded._tag === "Some") {
       validateRegistry(decoded.value)
       return decoded.value
-    }
-    if (Schema.decodeUnknownOption(Registry)(value)._tag === "Some") {
-      throw error("invalid-manifest", "MCP registry v1 requires migration before managed-server mutations", file)
     }
     throw error("invalid-manifest", "invalid MCP server registry", file)
   }
@@ -69,7 +67,6 @@ export class ManagedServers {
 
   async status(id: string, projectRoot?: string): Promise<ManagedServerStatus> {
     const server = await this.inspect(id)
-    if (server.legacy && server.legacyEnabled !== false) return { status: "legacy-active" }
     if (!server.activated) return { status: "disabled" }
     if (server.scope === "local" && (!projectRoot || !(await Bun.file(join(resolve(projectRoot), ".positronic", "project.json")).exists()) ||
       !server.allowedProjects.some((project) => project.projectRoot === resolve(projectRoot) && project.projectKey === Paths.projectKeyForPath(projectRoot)))) return { status: "unassigned" }
@@ -94,7 +91,7 @@ export class ManagedServers {
     if (!idPattern.test(input.id)) throw error("invalid-manifest", "invalid server ID")
     await this.checkImage(input.source)
     return this.mutate("install", input.id, async (registry) => {
-      if (registry.servers.some((server) => server.id === input.id) || registry.legacyManifests?.some((item) => item.id === input.id)) {
+      if (registry.servers.some((server) => server.id === input.id)) {
         throw error("invalid-manifest", "server ID already exists")
       }
       const server: InstalledServer = {
@@ -106,7 +103,7 @@ export class ManagedServers {
   }
 
   async activate(id: string, activated: boolean, revision: number): Promise<InstalledServer> {
-    return this.update(id, revision, "activation", (server) => ({ ...server, activated, ...(server.legacy ? { legacyEnabled: activated } : {}) }))
+    return this.update(id, revision, "activation", (server) => ({ ...server, activated }))
   }
 
   async scope(id: string, scope: "global" | "local", revision: number): Promise<InstalledServer> {
@@ -122,21 +119,6 @@ export class ManagedServers {
 
   async metadata(id: string, input: Pick<InstalledServer, "displayName" | "description" | "version">, revision: number): Promise<InstalledServer> {
     return this.update(id, revision, "metadata", (server) => ({ ...server, ...input }))
-  }
-
-  async promote(id: string, revision: number): Promise<InstalledServer> {
-    const server = await this.inspect(id)
-    if (!server.legacy) return server
-    if (server.scope === "global") {
-      if (!(await this.config(id))) throw error("invalid-profile", "configure the global server before promotion")
-    } else {
-      if (!server.allowedProjects.length) throw error("invalid-profile", "assign a project before promotion")
-      for (const project of server.allowedProjects) {
-        if (!(await this.config(id, project.projectRoot))) throw error("invalid-profile", `configure project ${project.projectRoot} before promotion`)
-      }
-    }
-    await this.checkImage(server.source)
-    return this.update(id, revision, "promote", (previous) => ({ ...previous, legacy: false }))
   }
 
   async allowProject(id: string, project: { projectKey: string; projectRoot: string }, revision: number): Promise<InstalledServer> {
@@ -178,18 +160,12 @@ export class ManagedServers {
       const backup = join(this.paths.home, "mcp", "backups", `${new Date().toISOString().replaceAll(":", "-")}-${id}-${crypto.randomUUID().slice(0, 8)}`)
       await mkdir(backup, { recursive: true, mode: 0o700 })
       await writeJson(join(backup, "server.json"), server)
-      const legacy = registry.legacyManifests?.find((item) => item.id === id)
-      if (legacy) await writeJson(join(backup, "legacy.json"), legacy)
       const locations = [this.configPath({ ...server, scope: "global" }), ...server.allowedProjects.map((project) => this.configPath({ ...server, scope: "local" }, project.projectRoot))]
       for (const [index, file] of locations.entries()) {
         if (await Bun.file(file).exists()) await cp(file, join(backup, `config-${index}.json`))
       }
       await this.audit("delete", id, "started")
-      await writeJson(registryPath(this.paths), {
-        ...registry,
-        servers: registry.servers.filter((item) => item.id !== id),
-        legacyManifests: registry.legacyManifests?.filter((item) => item.id !== id),
-      })
+      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.filter((item) => item.id !== id) })
       for (const file of locations) if (await Bun.file(file).exists()) await rm(file)
       await this.audit("delete", id, "committed")
       return { backup }
@@ -201,18 +177,17 @@ export class ManagedServers {
     const location = await realpath(backup)
     if (!location.startsWith(base + "/")) throw error("invalid-profile", "MCP backup is outside the private backup directory")
     const value = await readJson(join(location, "server.json"))
+    if (value && typeof value === "object" && ("legacy" in value || "legacyEnabled" in value)) {
+      throw error("invalid-profile", "obsolete MCP server backup")
+    }
     const decoded = Schema.decodeUnknownOption(InstalledServer)(value)
     if (decoded._tag === "None") throw error("invalid-profile", "invalid MCP server backup")
     const server = decoded.value
     validateServer(server)
-    const legacyValue = await readJson(join(location, "legacy.json"))
-    const legacy = legacyValue === undefined ? undefined : Schema.decodeUnknownOption(Manifest)(legacyValue)
-    if (legacyValue !== undefined && (legacy?._tag !== "Some" || validateManifest(legacy.value))) throw error("invalid-manifest", "invalid legacy MCP manifest backup")
     await this.checkImage(server.source)
     return this.locked(async () => {
       const registry = await this.registry()
       if (registry.servers.some((item) => item.id === server.id)) throw error("invalid-profile", "MCP server ID already exists")
-      if (legacy?._tag === "Some" && registry.legacyManifests?.some((item) => item.id === server.id)) throw error("invalid-profile", "legacy MCP manifest ID already exists")
       const locations = [this.configPath({ ...server, scope: "global" }), ...server.allowedProjects.map((project) => this.configPath({ ...server, scope: "local" }, project.projectRoot))]
       await this.audit("restore", server.id, "started")
       for (const [index, file] of locations.entries()) {
@@ -223,11 +198,7 @@ export class ManagedServers {
         validateConfig(config.value)
         await writeJson(file, config.value)
       }
-      await writeJson(registryPath(this.paths), {
-        ...registry,
-        servers: [...registry.servers, server],
-        legacyManifests: legacy?._tag === "Some" ? [...(registry.legacyManifests ?? []), legacy.value] : registry.legacyManifests,
-      })
+      await writeJson(registryPath(this.paths), { ...registry, servers: [...registry.servers, server] })
       await this.audit("restore", server.id, "committed")
       return server
     })
@@ -239,7 +210,7 @@ export class ManagedServers {
     const projectKey = (await Bun.file(join(root, ".positronic", "project.json")).exists())
       ? Paths.projectKeyForPath(root)
       : undefined
-    const candidates = registry.servers.filter((server) => server.activated && !server.legacy &&
+    const candidates = registry.servers.filter((server) => server.activated &&
       (server.scope === "global" || !!projectKey && server.allowedProjects.some((project) => project.projectKey === projectKey && project.projectRoot === root)))
     const entries = await Promise.allSettled(candidates.map(async (server) => {
       const config = await this.config(server.id, server.scope === "local" ? root : undefined)
@@ -302,90 +273,6 @@ export class ManagedServers {
     if ((source.type === "local-image" && actual.Id !== source.imageId) ||
       (source.type === "pinned-image" && !actual.RepoDigests?.includes(source.reference))) throw error("docker", "MCP image identity differs from inventory")
     return actual.Id
-  }
-
-  async migrate(dryRun = true): Promise<{ servers: string[]; backup?: string }> {
-    return this.locked(async () => {
-      const file = registryPath(this.paths)
-      const value = await readJson(file)
-      if (value === undefined) return { servers: [] }
-      if (Schema.decodeUnknownOption(RegistryV2)(value)._tag === "Some") return { servers: [] }
-      const legacy = Schema.decodeUnknownOption(Registry)(value)
-      if (legacy._tag === "None") throw error("invalid-manifest", "invalid legacy MCP registry", file)
-      for (const manifest of legacy.value.manifests) {
-        const invalid = validateManifest(manifest)
-        if (invalid) throw invalid
-      }
-      const servers = legacy.value.manifests.map((manifest): InstalledServer => ({
-        id: manifest.id, displayName: manifest.displayName, description: manifest.description,
-        version: manifest.version, source: { type: "pinned-image", reference: manifest.runtime.image },
-        transport: "stdio", activated: false, scope: manifest.scope === "global" ? "global" : "local",
-        allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(), legacy: true, legacyEnabled: true, capabilities: manifest.capabilities,
-      }))
-      if (dryRun) return { servers: servers.map((server) => server.id) }
-      const backup = join(this.paths.home, "mcp", "backups", `registry-v1-${new Date().toISOString().replaceAll(":", "-")}-${crypto.randomUUID().slice(0, 8)}`)
-      await mkdir(backup, { recursive: true, mode: 0o700 })
-      await cp(file, join(backup, "registry.json"))
-      const projectRoot = Paths.projectsRoot(this.paths)
-      const projectEntries = await readdir(projectRoot, { withFileTypes: true }).catch(() => [])
-      const projects: { projectKey: string; projectRoot: string }[] = []
-      for (const entry of projectEntries) {
-        if (!entry.isDirectory()) continue
-        const root = join(projectRoot, entry.name)
-        if (!(await Bun.file(join(root, ".positronic", "project.json")).exists())) continue
-        const activation = activationPath(root)
-        if (!(await Bun.file(activation).exists())) continue
-        const projectKey = Paths.projectKeyForPath(root)
-        await mkdir(join(backup, "projects", projectKey), { recursive: true, mode: 0o700 })
-        await cp(activation, join(backup, "projects", projectKey, "mcp.json"))
-        projects.push({ projectKey, projectRoot: root })
-      }
-      await writeJson(join(backup, "projects.json"), projects)
-      await this.audit("migrate", "registry", "started")
-      await writeJson(file, { schemaVersion: 2, servers, legacyManifests: legacy.value.manifests } satisfies RegistryV2)
-      await this.audit("migrate", "registry", "committed")
-      return { servers: servers.map((server) => server.id), backup }
-    })
-  }
-
-  async rollbackMigration(backup: string): Promise<{ restored: string[] }> {
-    const base = await realpath(join(this.paths.home, "mcp", "backups"))
-    const location = await realpath(backup)
-    if (!location.startsWith(base + "/")) throw error("invalid-profile", "MCP backup is outside the private backup directory")
-    const old = Schema.decodeUnknownOption(Registry)(await readJson(join(location, "registry.json")))
-    if (old._tag === "None") throw error("invalid-manifest", "invalid MCP v1 registry backup")
-    const list = Schema.decodeUnknownOption(Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })))(await readJson(join(location, "projects.json")))
-    if (list._tag === "None") throw error("invalid-profile", "invalid MCP project activation backup")
-    return this.locked(async () => {
-      const current = await this.registry()
-      if (current.servers.some((server) => !server.legacy) ||
-        current.servers.map((server) => server.id).toSorted().join("\0") !== old.value.manifests.map((manifest) => manifest.id).toSorted().join("\0")) {
-        throw error("invalid-profile", "rollback refused after a server was promoted or added")
-      }
-      await this.audit("migration-rollback", "registry", "started")
-      for (const project of list.value) {
-        if (Paths.projectKeyForPath(project.projectRoot) !== project.projectKey ||
-          !(await Bun.file(join(project.projectRoot, ".positronic", "project.json")).exists())) throw error("invalid-profile", "project identity changed since MCP backup")
-        const saved = await readJson(join(location, "projects", project.projectKey, "mcp.json"))
-        const activation = Schema.decodeUnknownOption(Activation)(saved)
-        if (activation._tag === "None") throw error("invalid-activation", "invalid MCP activation backup")
-        await writeJson(activationPath(project.projectRoot), activation.value)
-      }
-      await writeJson(registryPath(this.paths), old.value)
-      await this.audit("migration-rollback", "registry", "committed")
-      return { restored: old.value.manifests.map((manifest) => manifest.id) }
-    })
-  }
-
-  async legacyActive(root: string): Promise<Manifest[]> {
-    const registry = await this.registry()
-    if (!registry.legacyManifests?.length) return []
-    const raw = await readJson(activationPath(root))
-    const activation = Schema.decodeUnknownOption(Activation)(raw ?? { schemaVersion: 1, active: [] })
-    if (activation._tag === "None") throw error("invalid-activation", "invalid legacy MCP activation")
-    if (activation.value.profiles && Object.keys(activation.value.profiles).length) throw error("invalid-activation", "legacy MCP secret profiles require a resolver")
-    return registry.legacyManifests.filter((manifest) => activation.value.active.includes(manifest.id) &&
-      registry.servers.some((server) => server.id === manifest.id && server.legacy && server.legacyEnabled !== false))
   }
 
   private configPath(server: InstalledServer, projectRoot?: string): string {
@@ -496,14 +383,6 @@ function validateServer(server: InstalledServer): void {
 function validateRegistry(registry: RegistryV2): void {
   if (new Set(registry.servers.map((server) => server.id)).size !== registry.servers.length) throw error("invalid-manifest", "duplicate MCP server ID")
   registry.servers.forEach(validateServer)
-  if (registry.legacyManifests) {
-    if (new Set(registry.legacyManifests.map((manifest) => manifest.id)).size !== registry.legacyManifests.length) throw error("invalid-manifest", "duplicate legacy MCP manifest ID")
-    for (const manifest of registry.legacyManifests) {
-      const invalid = validateManifest(manifest)
-      if (invalid) throw invalid
-    }
-    if (registry.servers.some((server) => server.legacy && !registry.legacyManifests?.some((manifest) => manifest.id === server.id))) throw error("invalid-manifest", "legacy MCP server has no v1 manifest")
-  }
 }
 
 function validateConfig(config: ServerConfig): void {

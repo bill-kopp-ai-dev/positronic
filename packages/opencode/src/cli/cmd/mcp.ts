@@ -21,17 +21,9 @@ import { modify, applyEdits } from "jsonc-parser"
 import { Filesystem } from "@/util/filesystem"
 import { Effect } from "effect"
 import {
-  PositronicMcpActivateCommand,
-  PositronicMcpContainersCommand,
   PositronicMcpCatalogCommand,
-  PositronicMcpDeactivateCommand,
-  PositronicMcpDownCommand,
-  PositronicMcpLogsCommand,
-  PositronicMcpPullCommand,
   PositronicMcpProfileCommand,
-  PositronicMcpRegistryCommand,
   PositronicMcpServerCommand,
-  PositronicMcpUpCommand,
 } from "./positronic-mcp-docker"
 
 function getAuthStatusIcon(status: MCP.AuthStatus): string {
@@ -115,17 +107,9 @@ export const McpCommand = cmd({
       .command(McpAuthCommand)
       .command(McpLogoutCommand)
       .command(McpDebugCommand)
-      .command(PositronicMcpRegistryCommand)
       .command(PositronicMcpCatalogCommand)
       .command(PositronicMcpProfileCommand)
       .command(PositronicMcpServerCommand)
-      .command(PositronicMcpActivateCommand)
-      .command(PositronicMcpDeactivateCommand)
-      .command(PositronicMcpPullCommand)
-      .command(PositronicMcpUpCommand)
-      .command(PositronicMcpDownCommand)
-      .command(PositronicMcpLogsCommand)
-      .command(PositronicMcpContainersCommand)
       .demandCommand(),
   async handler() {},
 })

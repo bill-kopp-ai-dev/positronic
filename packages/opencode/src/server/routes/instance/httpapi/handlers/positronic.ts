@@ -603,43 +603,18 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* dream.status().pipe(Effect.mapError(asInternal))
     })
 
-    const mcpStatus = Effect.fn("PositronicHttpApi.mcpStatus")(function* () {
-      const [manifests, containers] = yield* Effect.all([
-        mcpDocker.list().pipe(Effect.catch(() => Effect.tryPromise({
-          try: async () => (await mcpDocker.managedServers.registry()).legacyManifests ?? [],
-          catch: asInternal,
-        }))),
-        mcpDocker.containers().pipe(Effect.catch(() => Effect.succeed([]))),
-      ]).pipe(Effect.mapError(asInternal))
-      const pluginAvailable = false
-      yield* projects.restore().pipe(Effect.catch(() => Effect.void))
-      const opened = yield* projects.opened().pipe(Effect.catch(() => Effect.succeed([])))
-      const managedProfile = opened[0]
-        ? yield* mcpDocker.managed(opened[0].projectRoot).pipe(Effect.catch(() => Effect.succeed(undefined)))
-        : undefined
-      return { manifests, containers, pluginAvailable, ...(managedProfile ? { managedProfile } : {}) }
-    })
-
     const mcpInstalled = Effect.fn("PositronicHttpApi.mcpInstalled")(function* () {
       yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: asInternal })
-      const inventory = yield* Effect.tryPromise({
-        try: async () => mcpDocker.managedServers.registry().then(
-          (registry) => ({ registry, legacy: !!registry.legacyManifests?.length }),
-          (cause) => {
-            if (cause instanceof McpSchema.McpDockerError && cause.message.startsWith("MCP registry v1 requires migration")) {
-              return { registry: undefined, legacy: true }
-            }
-            throw cause
-          },
-        ),
+      const registry = yield* Effect.tryPromise({
+        try: () => mcpDocker.managedServers.registry(),
         catch: asMcpReadError,
       })
       const directory = yield* InstanceState.directory
-      const statuses = Object.fromEntries(yield* Effect.forEach(inventory.registry?.servers ?? [], (server) => Effect.tryPromise({
+      const statuses = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
         try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
         catch: () => new HttpApiError.InternalServerError({}),
       }), { concurrency: 4 }))
-      return { servers: inventory.registry?.servers ?? [], legacy: inventory.legacy, statuses }
+      return { servers: registry.servers, statuses }
     })
 
     const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
@@ -698,10 +673,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             }, input.revision)
             case "delete": return await mcpDocker.managedServers.delete(input.id, input.revision, input.confirmation)
             case "restore": return await mcpDocker.managedServers.restore(input.backup)
-            case "promote": {
-              if (input.confirmation !== input.id) throw new McpSchema.McpDockerError({ reason: "invalid-profile", message: "type the server ID to promote" })
-              return await mcpDocker.managedServers.promote(input.id, input.revision)
-            }
             case "discover": {
               const command = await mcpDocker.managedServers.discoveryCommand(input.id, input.projectRoot)
               const client = new Client({ name: "positronic-mcp-inspector", version: "0.1.0" })
@@ -711,8 +682,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
                 return { tools: (await client.listTools()).tools.map((tool) => tool.name) }
               } finally { await client.close() }
             }
-            case "migrate": return await mcpDocker.managedServers.migrate(input.dryRun)
-            case "rollback-migration": return await mcpDocker.managedServers.rollbackMigration(input.backup)
           }
         },
         catch: asMcpManagedError,
@@ -945,7 +914,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("listSchedules", listSchedules)
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
-      .handle("mcpStatus", mcpStatus)
       .handle("mcpInstalled", mcpInstalled)
       .handle("mcpImages", mcpImages)
       .handle("mcpManagedInspect", mcpManagedInspect)

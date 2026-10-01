@@ -1,6 +1,6 @@
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
-import { ContainerInfo, Manifest, McpSchema, Projection } from "@positronic/mcp-docker"
+import { McpSchema, Projection } from "@positronic/mcp-docker"
 import { Goal } from "@positronic/goal"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
@@ -28,7 +28,6 @@ export const PositronicPaths = {
   schedule: "/experimental/positronic/schedule",
   policy: "/experimental/positronic/policy/authorize",
   dreamStatus: "/experimental/positronic/dream/status",
-  mcp: "/experimental/positronic/mcp",
   mcpInstalled: "/experimental/positronic/mcp/installed",
   mcpImages: "/experimental/positronic/mcp/images",
   mcpManagedInspect: "/experimental/positronic/mcp/managed/inspect",
@@ -291,13 +290,6 @@ const DreamStatusResponse = Schema.Struct({
   globalSuggestions: Schema.Array(Schema.String),
 }).annotate({ identifier: "PositronicDreamStatus" })
 
-const McpStatusResponse = Schema.Struct({
-  manifests: Schema.Array(Manifest),
-  containers: Schema.Array(ContainerInfo),
-  pluginAvailable: Schema.Boolean,
-  managedProfile: Schema.optional(McpSchema.ManagedProfile),
-}).annotate({ identifier: "PositronicMcpStatus" })
-
 const McpReferenceRequest = Schema.Struct({ reference: Schema.String }).annotate({ identifier: "PositronicMcpReferenceRequest" })
 const McpVerifyRequest = Schema.Struct({ reference: Schema.String, digest: Schema.String }).annotate({ identifier: "PositronicMcpVerifyRequest" })
 const McpServerRequest = Schema.Struct({ reference: Schema.String, server: Schema.String }).annotate({ identifier: "PositronicMcpServerRequest" })
@@ -308,7 +300,7 @@ const McpServersResponse = Schema.Struct({ servers: Schema.Array(McpSchema.Docke
 const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.DockerProfileSummary) }).annotate({ identifier: "PositronicMcpProfiles" })
 const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
 
-const McpInstalledResponse = Schema.Struct({ servers: Schema.Array(McpSchema.InstalledServer), legacy: Schema.Boolean, statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus) })
+const McpInstalledResponse = Schema.Struct({ servers: Schema.Array(McpSchema.InstalledServer), statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus) })
 const McpImagesResponse = Schema.Struct({ images: Schema.Array(Schema.Struct({ id: Schema.String, repository: Schema.String, tag: Schema.String })) })
 const McpManagedInspectRequest = Schema.Struct({ id: Schema.String, projectRoot: Schema.optional(Schema.String) })
 const McpManagedInspectResponse = Schema.Struct({ server: McpSchema.InstalledServer, config: Schema.optional(McpSchema.ServerConfig) })
@@ -323,19 +315,14 @@ const McpManagedCommand = Schema.Union([
   Schema.Struct({ action: Schema.Literal("save-config"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.Literals(["none", "bridge", "host"]), mounts: Schema.Array(McpSchema.Mount), allowedTools: Schema.Array(Schema.String), revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("delete"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("restore"), backup: Schema.String }),
-  Schema.Struct({ action: Schema.Literal("promote"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("discover"), id: Schema.String, projectRoot: Schema.optional(Schema.String) }),
-  Schema.Struct({ action: Schema.Literal("migrate"), dryRun: Schema.Boolean }),
-  Schema.Struct({ action: Schema.Literal("rollback-migration"), backup: Schema.String, confirmation: Schema.Literal("ROLLBACK") }),
 ])
 export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
 const McpManagedResult = Schema.Union([
   McpSchema.InstalledServer,
   McpSchema.ServerConfig,
   Schema.Struct({ backup: Schema.String }),
-  Schema.Struct({ servers: Schema.Array(Schema.String), backup: Schema.optional(Schema.String) }),
   Schema.Struct({ tools: Schema.Array(Schema.String) }),
-  Schema.Struct({ restored: Schema.Array(Schema.String) }),
 ])
 const McpWriteErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.Unauthorized, HttpApiError.InternalServerError] as const
 
@@ -781,16 +768,6 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.dream.status",
             summary: "Get Dream System status",
             description: "Read the durable background consolidation status for the Dream TUI surface.",
-          }),
-        ),
-        HttpApiEndpoint.get("mcpStatus", PositronicPaths.mcp, {
-          success: described(McpStatusResponse, "Positronic MCP Docker registry and containers"),
-          error: HttpApiError.InternalServerError,
-        }).annotateMerge(
-          OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.status",
-            summary: "List Positronic MCP Docker state",
-            description: "Return registered digest-pinned MCP manifests and broker-owned containers.",
           }),
         ),
         HttpApiEndpoint.get("mcpInstalled", PositronicPaths.mcpInstalled, {

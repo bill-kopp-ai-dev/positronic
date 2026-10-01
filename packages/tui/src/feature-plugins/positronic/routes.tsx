@@ -7,8 +7,7 @@ import { Frame, useCloseRoute } from "./projects/frame"
 import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
-import { McpLayout } from "./mcp/layout"
-import type { McpSection } from "./mcp/types"
+import { McpLayout, type McpSection } from "./mcp/layout"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
 type ScheduleResponse = {
   schedules: {
@@ -176,7 +175,7 @@ const tui: TuiPlugin = async (api) => {
           api.ui.dialog.clear()
         },
       })),
-      ...(["catalogs", "profiles", "legacy"] as const).map((section) => ({
+      ...(["catalogs", "profiles"] as const).map((section) => ({
         name: `positronic.mcp-${section}.open`,
         title: `Open MCP ${titleCase(section)}`,
         slashName: `mcp-${section}`,
@@ -204,7 +203,6 @@ const tui: TuiPlugin = async (api) => {
       "positronic.mcp.open",
       "positronic.mcp-catalogs.open",
       "positronic.mcp-profiles.open",
-      "positronic.mcp-legacy.open",
       "positronic.skill-workshop.open",
       "positronic.memory.open",
       "positronic.agent.open",

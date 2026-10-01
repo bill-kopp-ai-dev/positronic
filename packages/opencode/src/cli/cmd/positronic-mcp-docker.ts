@@ -16,20 +16,12 @@ const managedCall = <A>(run: () => Promise<A>) => Effect.tryPromise({
 
 export const PositronicMcpDockerCommand = cmd({
   command: "mcp-docker",
-  describe: "manage digest-pinned Docker MCP manifests and project activation",
+  describe: "manage Docker MCP servers and inspect catalogs",
   builder: (yargs) =>
     yargs
       .command(PositronicMcpCatalogCommand)
       .command(PositronicMcpServerCommand)
       .command(PositronicMcpProfileCommand)
-      .command(PositronicMcpRegistryCommand)
-      .command(PositronicMcpActivateCommand)
-      .command(PositronicMcpDeactivateCommand)
-      .command(PositronicMcpPullCommand)
-      .command(PositronicMcpUpCommand)
-      .command(PositronicMcpDownCommand)
-      .command(PositronicMcpLogsCommand)
-      .command(PositronicMcpContainersCommand)
       .demandCommand(),
   async handler() {},
 })
@@ -87,7 +79,7 @@ export const PositronicMcpCatalogVerifyCommand = effectCmd({
 
 export const PositronicMcpServerCommand = cmd({
   command: "server",
-  describe: "manage Positronic MCP servers and inspect legacy Docker catalogs",
+  describe: "manage Positronic MCP servers and inspect Docker catalogs",
   builder: (yargs) => yargs
     .command(PositronicMcpServerInspectCommand)
     .command(PositronicMcpServerListCommand)
@@ -105,16 +97,13 @@ export const PositronicMcpServerCommand = cmd({
     .command(PositronicMcpServerDiscoverCommand)
     .command(PositronicMcpServerDeleteCommand)
     .command(PositronicMcpServerRestoreCommand)
-    .command(PositronicMcpServerPromoteCommand)
-    .command(PositronicMcpServerMigrateCommand)
-    .command(PositronicMcpServerRollbackCommand)
     .demandCommand(),
   async handler() {},
 })
 
 export const PositronicMcpServerInspectCommand = effectCmd({
   command: "inspect <reference> [server]",
-  describe: "inspect a managed server, or a legacy Docker catalog server when two arguments are given",
+  describe: "inspect a managed server, or a Docker catalog server when two arguments are given",
   instance: false,
   builder: (yargs) => yargs.positional("reference", { type: "string", demandOption: true }).positional("server", { type: "string" }).option("project", { type: "string" }),
   handler: Effect.fn("Cli.positronic.mcp.server.inspect")(function* (args) {
@@ -329,41 +318,6 @@ export const PositronicMcpServerRestoreCommand = effectCmd({
   }),
 })
 
-export const PositronicMcpServerPromoteCommand = effectCmd({
-  command: "promote <id> <revision>",
-  describe: "replace legacy v1 activation with validated v2 configuration",
-  instance: false,
-  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true }).option("confirm", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.server.promote")(function* (args) {
-    if (args.confirm !== args.id) return yield* new CliError({ message: "type --confirm <id> to promote" })
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.promote(args.id, args.revision)), null, 2))
-  }),
-})
-
-export const PositronicMcpServerMigrateCommand = effectCmd({
-  command: "migrate",
-  describe: "preview or apply v1 to v2 registry migration with backup",
-  instance: false,
-  builder: (yargs) => yargs.option("apply", { type: "boolean", default: false }),
-  handler: Effect.fn("Cli.positronic.mcp.server.migrate")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.migrate(!args.apply)), null, 2))
-  }),
-})
-
-export const PositronicMcpServerRollbackCommand = effectCmd({
-  command: "rollback-migration <backup>",
-  describe: "restore the v1 registry and activations before any server promotion",
-  instance: false,
-  builder: (yargs) => yargs.positional("backup", { type: "string", demandOption: true }).option("confirm", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.server.rollback")(function* (args) {
-    if (args.confirm !== "ROLLBACK") return yield* new CliError({ message: "type --confirm ROLLBACK" })
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.rollbackMigration(args.backup)), null, 2))
-  }),
-})
-
 export const PositronicMcpProfileCommand = cmd({
   command: "profile",
   describe: "inspect and reconcile Docker MCP profiles",
@@ -423,95 +377,5 @@ export const PositronicMcpProfileReconcileCommand = effectCmd({
   handler: Effect.fn("Cli.positronic.mcp.profile.reconcile")(function* (args) {
     const docker = yield* McpDocker.Service
     console.log(JSON.stringify(yield* withCliError(docker.profileReconcile(args.project)), null, 2))
-  }),
-})
-
-export const PositronicMcpRegistryCommand = effectCmd({
-  command: "registry [query]",
-  describe: "list registry manifests or filter by capability hint",
-  instance: false,
-  builder: (yargs) => yargs.positional("query", { type: "string" }).option("format", { type: "string", choices: ["json", "table"], default: "table" }),
-  handler: Effect.fn("Cli.positronic.mcp.registry")(function* (args) {
-    const docker = yield* McpDocker.Service
-    const manifests = yield* withCliError(args.query ? docker.searchCapabilities(args.query) : docker.list())
-    if (args.format === "json") return console.log(JSON.stringify(manifests, null, 2))
-    console.log(manifests.map((item) => `${item.id.padEnd(20)} ${item.displayName}\n  ${item.runtime.image}`).join("\n"))
-  }),
-})
-
-export const PositronicMcpActivateCommand = effectCmd({
-  command: "activate <project> <manifest>",
-  describe: "activate a registry MCP for one project",
-  instance: false,
-  builder: (yargs) => yargs.positional("project", { type: "string", demandOption: true }).positional("manifest", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.activate")(function* (args) {
-    const docker = yield* McpDocker.Service
-    const activation = yield* withCliError(docker.activate(args.project, args.manifest))
-    console.log(JSON.stringify(activation, null, 2))
-  }),
-})
-
-export const PositronicMcpDeactivateCommand = effectCmd({
-  command: "deactivate <project> <manifest>",
-  describe: "remove an MCP from one project context",
-  instance: false,
-  builder: (yargs) => yargs.positional("project", { type: "string", demandOption: true }).positional("manifest", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.deactivate")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.deactivate(args.project, args.manifest)), null, 2))
-  }),
-})
-
-export const PositronicMcpPullCommand = effectCmd({
-  command: "pull <manifest>",
-  describe: "pull a registered digest-pinned Docker MCP image",
-  instance: false,
-  builder: (yargs) => yargs.positional("manifest", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.pull")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.pull(args.manifest)), null, 2))
-  }),
-})
-
-export const PositronicMcpUpCommand = effectCmd({
-  command: "up <manifest>",
-  describe: "start a registered Docker MCP container",
-  instance: false,
-  builder: (yargs) => yargs.positional("manifest", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.up")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.up(args.manifest)), null, 2))
-  }),
-})
-
-export const PositronicMcpDownCommand = effectCmd({
-  command: "down <container>",
-  describe: "stop and remove a broker-owned MCP container",
-  instance: false,
-  builder: (yargs) => yargs.positional("container", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.down")(function* (args) {
-    const docker = yield* McpDocker.Service
-    yield* withCliError(docker.down(args.container))
-  }),
-})
-
-export const PositronicMcpLogsCommand = effectCmd({
-  command: "logs <container>",
-  describe: "show broker-owned MCP container logs",
-  instance: false,
-  builder: (yargs) => yargs.positional("container", { type: "string", demandOption: true }).option("tail", { type: "number", default: 200 }),
-  handler: Effect.fn("Cli.positronic.mcp.logs")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(yield* withCliError(docker.logs(args.container, args.tail)))
-  }),
-})
-
-export const PositronicMcpContainersCommand = effectCmd({
-  command: "containers",
-  describe: "list broker-owned MCP containers",
-  instance: false,
-  handler: Effect.fn("Cli.positronic.mcp.containers")(function* () {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.containers()), null, 2))
   }),
 })

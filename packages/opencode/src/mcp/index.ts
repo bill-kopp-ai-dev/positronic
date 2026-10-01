@@ -748,13 +748,10 @@ const layer = Layer.effect(
               catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
             }).pipe(Effect.catch(() => Effect.succeed(undefined)))
           : undefined
-        const legacyManifest = isManaged && !managed
-          ? yield* mcpDocker.inspect(clientName).pipe(Effect.catch(() => Effect.succeed(undefined)))
-          : undefined
         for (const def of listed) {
-          if (isManaged && !managed && !legacyManifest) continue
-          if (managed && !managed.legacy && !managed.activated) continue
-          if (managed && !managed.legacy) {
+          if (isManaged && !managed) continue
+          if (managed && !managed.activated) continue
+          if (managed) {
             const config = yield* Effect.tryPromise({
               try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
               catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
@@ -763,8 +760,8 @@ const layer = Layer.effect(
           }
           result[McpCatalog.toolName(clientName, def.name)] = {
             def, client, timeout,
-            authorize: managed && !managed.legacy ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
-            recordResult: managed && !managed.legacy ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result) : undefined,
+            authorize: managed ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
+            recordResult: managed ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result) : undefined,
           }
         }
       }

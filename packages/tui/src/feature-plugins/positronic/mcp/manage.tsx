@@ -6,16 +6,16 @@ import { useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig } from "./managed-api"
 
-const sections = ["overview", "installed", "global", "local", "discover", "legacy"] as const
+const sections = ["overview", "installed", "global", "local", "discover"] as const
 type Section = (typeof sections)[number]
 const imageLabel = (server?: InstalledServer) => server?.source.type === "local-image" ? server.source.imageId : server?.source.reference ?? ""
-const isActive = (server: InstalledServer) => server.legacy ? server.legacyEnabled !== false : server.activated
+const isActive = (server: InstalledServer) => server.activated
 
 export function McpManagedLayout(props: { api: TuiPluginApi }) {
   const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
   const initial = sections.find((item) => item === params?.section) ?? "overview"
   const [section, setSection] = createSignal<Section>(initial)
-  const [inventory, setInventory] = createSignal<{ servers: InstalledServer[]; legacy: boolean; statuses: Record<string, { status: string; reason?: string }> }>({ servers: [], legacy: false, statuses: {} })
+  const [inventory, setInventory] = createSignal<{ servers: InstalledServer[]; statuses: Record<string, { status: string; reason?: string }> }>({ servers: [], statuses: {} })
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [detail, setDetail] = createSignal<{ server: InstalledServer; config?: ServerConfig }>()
   const [notice, setNotice] = createSignal(params?.section === "catalogs" || params?.section === "profiles"
@@ -24,7 +24,6 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   const [pending, setPending] = createSignal(false)
   const [operatorToken, setOperatorToken] = createSignal<string>()
   const [localTokenRejected, setLocalTokenRejected] = createSignal(false)
-  const [legacy, setLegacy] = createSignal<{ manifests: { id: string; displayName: string }[] }>({ manifests: [] })
   const rows = createMemo(() => inventory().servers.filter((server) =>
     section() === "installed" || section() === "overview" ||
     (section() === "global" && server.scope === "global") ||
@@ -38,10 +37,6 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       const next = await ManagedMcpApi.installed(props.api)
       setInventory(next)
       if (selectedIndex() >= next.servers.length) setSelectedIndex(Math.max(0, next.servers.length - 1))
-      if (next.legacy) {
-        const response = await props.api.request("/experimental/positronic/mcp")
-        if (response.ok) setLegacy(await response.json() as { manifests: { id: string; displayName: string }[] })
-      }
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : String(cause))
     } finally { setPending(false) }
@@ -219,16 +214,6 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     })
   }
 
-  async function migrate() {
-    try {
-      const preview = await adminCommand({ action: "migrate", dryRun: true })
-      const servers = "servers" in preview ? preview.servers : []
-      if (!servers.length) { setNotice("No v1 registry to migrate"); return }
-      const confirmation = await ask(`Migrate ${servers.join(", ")}? Type MIGRATE`, "")
-      if (confirmation === "MIGRATE") await run({ action: "migrate", dryRun: false })
-    } catch (cause) { setNotice(cause instanceof Error ? cause.message : String(cause)) }
-  }
-
   async function actions() {
     const server = selected()
     const serverOptions = server ? [
@@ -243,13 +228,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         { title: "Revoke project", value: "revoke" },
       ] : []),
       { title: "Delete server", value: "delete" },
-      ...(server.legacy ? [{ title: "Promote from legacy v1", value: "promote" }] : []),
     ] : []
     const options = [
       { title: "Install local image", value: "install" },
       { title: "Restore deleted server from backup", value: "restore" },
-      ...(inventory().legacy ? [{ title: "Migrate v1 registry", value: "migrate" }] : []),
-      ...(inventory().legacy ? [{ title: "Rollback v1 migration", value: "rollback" }] : []),
       ...serverOptions,
     ]
     const action = await choose("MCP actions", options)
@@ -261,14 +243,6 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         if (backup) await run({ action: "restore", backup })
         return
       }
-      if (action === "migrate") return await migrate()
-      if (action === "rollback") {
-        const backup = await ask("V1 migration backup directory", "")
-        if (!backup) return
-        const confirmation = await ask("Type ROLLBACK to restore v1 registry and activations", "")
-        if (confirmation === "ROLLBACK") await run({ action: "rollback-migration", backup, confirmation })
-        return
-      }
       if (!server) return
       if (action === "activate") return await run({ action: "activate", id: server.id, activated: !isActive(server), revision: server.revision })
       if (action === "configure") return await configure(server)
@@ -277,10 +251,6 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       if (action === "image") return await changeImage(server)
       if (action === "metadata") return await changeMetadata(server)
       if (action === "delete") return await deleteServer(server)
-      if (action === "promote") {
-        const confirmation = await ask(`Promote ${server.id} and replace v1 execution? Type its ID`, "")
-        if (confirmation === server.id) await run({ action: "promote", id: server.id, revision: server.revision, confirmation })
-      }
       if (action === "allow") {
         const project = await ask("Registered project path or ID", "")
         if (project) await run({ action: "allow-project", id: server.id, project, revision: server.revision })
@@ -323,10 +293,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       <Show when={section() === "discover"}>
         <box flexDirection="column" padding={1}><text attributes={TextAttributes.BOLD}>Repository discovery</text><text>Available in a future release. Install local images from Installed.</text></box>
       </Show>
-      <Show when={section() === "legacy"}>
-        <box flexDirection="column" padding={1}><text attributes={TextAttributes.BOLD}>Legacy v1 servers</text><For each={legacy().manifests}>{(item) => <text>{item.id} · {item.displayName}</text>}</For><text>Press a in Overview to migrate with a backup.</text></box>
-      </Show>
-      <Show when={section() !== "discover" && section() !== "legacy"}>
+      <Show when={section() !== "discover"}>
         <box flexDirection="row" flexGrow={1} minHeight={0}>
           <box width="42%" border={["right"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} flexDirection="column">
             <Show when={section() === "overview"}><text>{inventory().servers.length} installed · {inventory().servers.filter(isActive).length} activated</text></Show>
@@ -338,7 +305,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
               <text attributes={TextAttributes.BOLD}>{detail()?.server.displayName}</text>
               <text>{detail()?.server.description}</text>
               <text>ID: {detail()?.server.id} · version {detail()?.server.version}</text>
-              <text>Scope: {detail()?.server.scope} · {detail()?.server.legacy && detail()?.server.legacyEnabled ? "legacy v1 still active" : detail()?.server.activated ? (detail()?.config ? "configured" : "configuration pending") : "disabled"}</text>
+              <text>Scope: {detail()?.server.scope} · {detail()?.server.activated ? (detail()?.config ? "configured" : "configuration pending") : "disabled"}</text>
               <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
               <text>Image: {imageLabel(detail()?.server)}</text>
               <text>Network: {detail()?.config?.network ?? "not configured"}</text>

@@ -14,8 +14,6 @@ export type InstalledServer = {
   scope: "global" | "local"
   allowedProjects: { projectKey: string; projectRoot: string }[]
   revision: number
-  legacy?: boolean
-  legacyEnabled?: boolean
 }
 export type ServerConfig = {
   schemaVersion: 2
@@ -25,7 +23,7 @@ export type ServerConfig = {
   mounts: { source: string; target: string; readonly?: boolean }[]
   allowedTools: string[]
 }
-export type ServerStatus = { status: "disabled" | "legacy-active" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
+export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
 export type Command =
   | { action: "install"; id: string; displayName: string; description: string; version: string; scope: "global" | "local"; source: ImageSource }
   | { action: "activate"; id: string; activated: boolean; revision: number }
@@ -37,10 +35,7 @@ export type Command =
   | { action: "save-config"; id: string; projectRoot?: string; network: ServerConfig["network"]; mounts: ServerConfig["mounts"]; allowedTools: string[]; revision: number }
   | { action: "delete"; id: string; revision: number; confirmation: string }
   | { action: "restore"; backup: string }
-  | { action: "promote"; id: string; revision: number; confirmation: string }
   | { action: "discover"; id: string; projectRoot?: string }
-  | { action: "migrate"; dryRun: boolean }
-  | { action: "rollback-migration"; backup: string; confirmation: "ROLLBACK" }
 
 const base = "/experimental/positronic/mcp"
 
@@ -55,10 +50,10 @@ async function request<T>(api: TuiPluginApi, path: string, body?: unknown, token
 }
 
 export const ManagedMcpApi = {
-  installed: (api: TuiPluginApi) => request<{ servers: InstalledServer[]; legacy: boolean; statuses: Record<string, ServerStatus> }>(api, "/installed"),
+  installed: (api: TuiPluginApi) => request<{ servers: InstalledServer[]; statuses: Record<string, ServerStatus> }>(api, "/installed"),
   images: (api: TuiPluginApi) => request<{ images: { id: string; repository: string; tag: string }[] }>(api, "/images"),
   inspect: (api: TuiPluginApi, id: string, projectRoot?: string) => request<{ server: InstalledServer; config?: ServerConfig }>(api, "/managed/inspect", { id, projectRoot }),
-  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { servers: string[]; backup?: string } | { tools: string[] } | { restored: string[] }>(api, "/managed/command", command, token),
+  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: string[] }>(api, "/managed/command", command, token),
   localToken: async () => {
     const file = join(process.env.POSITRONIC_HOME ?? join(homedir(), ".positronic"), "mcp", "operator.token")
     return (await Bun.file(file).exists()) ? (await Bun.file(file).text()).trim() : undefined

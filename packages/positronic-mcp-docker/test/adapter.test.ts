@@ -69,7 +69,7 @@ describe("F5 profile validation", () => {
     expect(validateProfile({ ...valid, servers: [{ ...valid.servers[0]!, tools: ["query", "query"] }] })?.reason).toBe("invalid-profile")
   })
 
-  test("keeps v1 activation intact while storing v2 profiles separately", async () => {
+  test("rejects v1 activation while storing v2 profiles separately", async () => {
     const root = await mkdtemp(join(tmpdir(), "positronic-mcp-v2-"))
     const legacy = join(root, "mcp.json")
     const profile = join(root, "profiles", "research.json")
@@ -77,7 +77,6 @@ describe("F5 profile validation", () => {
     const store = new McpStore()
     await Effect.runPromise(store.writeProfile(profile, valid))
     expect(await Effect.runPromise(store.readProfile(profile))).toEqual(valid)
-    expect(await Effect.runPromise(store.readActivation(legacy))).toMatchObject({ active: ["github"] })
     await expect(Effect.runPromise(store.readActivationV2(legacy))).rejects.toMatchObject({ reason: "invalid-activation" })
     expect(JSON.parse(await readFile(legacy, "utf8"))).toEqual({ schemaVersion: 1, active: ["github"] })
   })

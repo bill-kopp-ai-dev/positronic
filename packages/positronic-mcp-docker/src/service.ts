@@ -2,13 +2,11 @@ import { Context, Effect, Layer, Option, Schema } from "effect"
 import { createHash } from "node:crypto"
 import { dirname, resolve } from "node:path"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
-import { FSUtil } from "@opencode-ai/core/fs-util"
-import { Paths, Projects } from "@positronic/projects"
-import { ContainerBroker } from "./broker"
+import { Paths } from "@positronic/projects"
 import { DockerMcpAdapter } from "./adapter"
-import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath, profilePath, reconcileLockPath, registryPath } from "./paths"
+import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath, profilePath, reconcileLockPath } from "./paths"
 import { projectProfile, type Projection } from "./projection"
-import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerDetail, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type Activation, type ContainerInfo, type ManagedProfile, type Manifest } from "./schema"
+import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerDetail, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type ManagedProfile } from "./schema"
 import { McpStore } from "./store"
 import { ManagedServers } from "./managed"
 
@@ -21,7 +19,7 @@ export type LocalMcpConfig = {
 export interface Interface {
   /**
    * Owns installed MCP servers, Global/Local configuration, project assignments,
-   * tool gates and reversible migration from v1. New installs start disabled.
+   * tool gates and lifecycle management. New installs start disabled.
    * @capability experimental.positronic.mcp.server.manage
    * @invoker operator
    * @input InstallInput | server ID, revision, project and configuration commands
@@ -137,139 +135,14 @@ export interface Interface {
    * @adr 0004-bis
    */
   readonly profileReconcile: (projectPath: string) => Effect.Effect<ManagedProfile, McpDockerError>
-  /**
-   * Lists the global, digest-pinned MCP manifest registry.
-   *
-   * @capability experimental.positronic.mcp.list
-   * @invoker operator
-   * @input none
-   * @output readonly Manifest[]
-   * @example const manifests = yield* mcpDocker.list()
-   * @adr 0004
-   */
-  readonly list: () => Effect.Effect<readonly Manifest[], McpDockerError>
-  /**
-   * Finds one manifest and validates its pinned container runtime definition.
-   *
-   * @capability experimental.positronic.mcp.inspect
-   * @invoker operator
-   * @input { manifestID: string }
-   * @output Manifest
-   * @example const manifest = yield* mcpDocker.inspect("github")
-   * @adr 0004
-   */
-  readonly inspect: (manifestID: string) => Effect.Effect<Manifest, McpDockerError>
-  /**
-   * Searches manifest capability hints without starting a container.
-   *
-   * @capability experimental.positronic.mcp.search_capabilities
-   * @invoker operator
-   * @input { query: string }
-   * @output readonly Manifest[]
-   * @example const manifests = yield* mcpDocker.searchCapabilities("repository")
-   * @adr 0004
-   */
-  readonly searchCapabilities: (query: string) => Effect.Effect<readonly Manifest[], McpDockerError>
-  /**
-   * Activates a registered MCP for one Positronic project.
-   *
-   * @capability experimental.positronic.mcp.activate
-   * @invoker operator
-   * @input { projectKeyOrName: string, manifestID: string }
-   * @output Activation
-   * @example yield* mcpDocker.activate("demo", "github")
-   * @adr 0004
-   */
-  readonly activate: (projectKeyOrName: string, manifestID: string) => Effect.Effect<Activation, McpDockerError, FSUtil.Service | Projects.Service>
-  /**
-   * Removes an MCP from one project's active context without deleting its manifest.
-   *
-   * @capability experimental.positronic.mcp.deactivate
-   * @invoker operator
-   * @input { projectKeyOrName: string, manifestID: string }
-   * @output Activation
-   * @example yield* mcpDocker.deactivate("demo", "github")
-   * @adr 0004
-   */
-  readonly deactivate: (projectKeyOrName: string, manifestID: string) => Effect.Effect<Activation, McpDockerError, FSUtil.Service | Projects.Service>
-  /**
-   * Pulls a registered digest-pinned MCP image through the container broker.
-   *
-   * @capability experimental.positronic.docker.pull
-   * @invoker operator
-   * @input { manifestID: string }
-   * @output { imageID: string }
-   * @example yield* mcpDocker.pull("github")
-   * @adr 0004
-   */
-  readonly pull: (manifestID: string) => Effect.Effect<{ imageID: string }, McpDockerError>
-  /**
-   * Starts a registered MCP container through the sole Docker CLI broker.
-   *
-   * @capability experimental.positronic.docker.up
-   * @invoker operator
-   * @input { manifestID: string }
-   * @output ContainerInfo
-   * @example const container = yield* mcpDocker.up("github")
-   * @adr 0004
-   */
-  readonly up: (manifestID: string) => Effect.Effect<ContainerInfo, McpDockerError>
-  /**
-   * Stops and removes one broker-owned MCP container.
-   *
-   * @capability experimental.positronic.docker.down
-   * @invoker operator
-   * @input { containerID: string }
-   * @output void
-   * @example yield* mcpDocker.down("abc123")
-   * @adr 0004
-   */
-  readonly down: (containerID: string) => Effect.Effect<void, McpDockerError>
-  /**
-   * Returns bounded logs from a broker-owned MCP container.
-   *
-   * @capability experimental.positronic.docker.logs
-   * @invoker operator
-   * @input { containerID: string, tail?: number }
-   * @output string
-   * @example const logs = yield* mcpDocker.logs("abc123", 100)
-   * @adr 0004
-   */
-  readonly logs: (containerID: string, tail?: number) => Effect.Effect<string, McpDockerError>
-  /**
-   * Lists containers owned by the Positronic MCP broker.
-   *
-   * @capability experimental.positronic.docker.list
-   * @invoker operator
-   * @input none
-   * @output readonly ContainerInfo[]
-   * @example const containers = yield* mcpDocker.containers()
-   * @adr 0004
-   */
-  readonly containers: () => Effect.Effect<readonly ContainerInfo[], McpDockerError>
   readonly activeConfigs: (projectPath: string) => Effect.Effect<Record<string, LocalMcpConfig>, McpDockerError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/McpDocker") {}
 
-export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(), adapter = new DockerMcpAdapter()): Interface => {
+export const make = (paths: Paths.PositronicPaths, adapter = new DockerMcpAdapter()): Interface => {
   const store = new McpStore()
   const managedServers = new ManagedServers(paths)
-  const registry = () => Effect.gen(function* () {
-    const file = registryPath(paths)
-    const raw = yield* Effect.tryPromise({
-      try: async () => (await Bun.file(file).exists()) ? Bun.file(file).json() : undefined,
-      catch: (cause) => new McpDockerError({ reason: "io", message: message(cause), path: file }),
-    })
-    if (raw && typeof raw === "object" && "schemaVersion" in raw && raw.schemaVersion === 2) {
-      const value = yield* Effect.tryPromise({
-        try: () => managedServers.registry(),
-        catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause), path: file }),
-      })
-      return { schemaVersion: 1 as const, manifests: value.legacyManifests ?? [] }
-    }
-    return yield* store.readRegistry(file)
-  })
   const decodeDocker = <A>(output: string, decode: (value: unknown) => Option.Option<A>, label: string): Effect.Effect<A, McpDockerError> =>
     Effect.gen(function* () {
       const value = yield* Effect.try({
@@ -300,15 +173,6 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
         ? entry
         : { name: entry.snapshot.server.name, image: entry.image, type: entry.type })
   })
-  const manifest = (manifestID: string) => registry().pipe(Effect.flatMap((value) => store.find(value, manifestID)))
-  const projectPath = (projectKeyOrName: string) =>
-    Effect.gen(function* () {
-      const projects = yield* Projects.Service
-      const project = yield* projects.info(projectKeyOrName).pipe(
-        Effect.mapError((cause) => new McpDockerError({ reason: "not-found", message: message(cause) })),
-      )
-      return project.projectRoot
-    })
   const projectRoot = (directory: string) =>
     Effect.tryPromise({
       try: async () => {
@@ -528,60 +392,18 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
     profilePreview: preview,
     profileValidate: validate,
     profileReconcile: reconcile,
-    list: Effect.fn("McpDocker.list")(function* () {
-      return (yield* registry()).manifests
-    }),
-    inspect: manifest,
-    searchCapabilities: Effect.fn("McpDocker.searchCapabilities")(function* (query: string) {
-      const normalized = query.trim().toLowerCase()
-      if (!normalized) return (yield* registry()).manifests
-      return (yield* registry()).manifests.filter((item) => item.capabilities?.some((hint) => hint.toLowerCase().includes(normalized)))
-    }),
-    activate: Effect.fn("McpDocker.activate")(function* (projectKeyOrName: string, manifestID: string) {
-      yield* manifest(manifestID)
-      return yield* store.activate(activationPath(yield* projectPath(projectKeyOrName)), manifestID)
-    }),
-    deactivate: Effect.fn("McpDocker.deactivate")(function* (projectKeyOrName: string, manifestID: string) {
-      yield* manifest(manifestID)
-      return yield* store.deactivate(activationPath(yield* projectPath(projectKeyOrName)), manifestID)
-    }),
-    pull: Effect.fn("McpDocker.pull")(function* (manifestID: string) {
-      return yield* broker.pull(yield* manifest(manifestID))
-    }),
-    up: Effect.fn("McpDocker.up")(function* (manifestID: string) {
-      return yield* broker.up(yield* manifest(manifestID))
-    }),
-    down: broker.down.bind(broker),
-    logs: broker.logs.bind(broker),
-    containers: broker.list.bind(broker),
     activeConfigs: Effect.fn("McpDocker.activeConfigs")(function* (projectPath: string) {
       const root = yield* projectRoot(projectPath)
-      const raw = yield* Effect.tryPromise({
-        try: async () => (await Bun.file(registryPath(paths)).exists()) ? Bun.file(registryPath(paths)).json() : undefined,
-        catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
+      const effective = yield* Effect.tryPromise({
+        try: () => managedServers.effective(root),
+        catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
       })
-      if (raw && typeof raw === "object" && "schemaVersion" in raw && raw.schemaVersion === 2) {
-        const effective = yield* Effect.tryPromise({
-          try: () => managedServers.effective(root),
-          catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
-        })
-        const legacy = yield* Effect.tryPromise({
-          try: () => managedServers.legacyActive(root),
-          catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
-        })
-        return {
-          ...Object.fromEntries(legacy.map((item) => [item.id, { type: "local" as const, command: ["docker", ...broker.command(item)], enabled: true as const }])),
-          ...Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, { type: "local" as const, command: item.command, enabled: true as const }])),
-        }
-      }
-      const [available, activation] = yield* Effect.all([registry(), store.readActivation(activationPath(root))])
-      const active = yield* Effect.forEach(activation.active, (id) => store.find(available, id))
-      return Object.fromEntries(active.map((item) => [item.id, { type: "local" as const, command: ["docker", ...broker.command(item)], enabled: true as const }]))
+      return Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, { type: "local" as const, command: item.command, enabled: true as const }]))
     }),
   }
 }
 
-export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service, never, FSUtil.Service | Projects.Service> =>
+export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> =>
   Layer.succeed(Service, make(paths))
 
 export const layer = makeLayer(Paths.resolvePositronicPaths())
@@ -589,14 +411,13 @@ export const layer = makeLayer(Paths.resolvePositronicPaths())
 export const node = makeGlobalNode({
   service: Service,
   layer: layer as Layer.Layer<Service, never, never>,
-  deps: [FSUtil.node, Projects.node],
+  deps: [],
 })
 
 function message(cause: unknown): string {
   return cause instanceof Error ? cause.message : String(cause)
 }
 
-export * from "./broker"
 export * from "./paths"
 export * from "./schema"
 export * from "./store"

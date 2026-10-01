@@ -1,14 +1,17 @@
 # @positronic/mcp-docker
 
-Docker MCP integration for alternative-positronic. F2.1 broker compatibility
-remains active while F5 catalog and Gateway support is implemented.
+Docker MCP integration for alternative-positronic. Positronic manages local
+images through a v2 inventory, with explicit activation and Global/Local scope.
 
-- Registry: `$POSITRONIC_HOME/mcp/registry.json`
-- Per-project activation: `<project>/.positronic/mcp.json`
-- Container images require a `@sha256:` digest.
-- Legacy Docker CLI commands are invoked by `ContainerBroker`; the F5 adapter
-  invokes short `docker mcp` commands with bounded output, timeout and argv
-  arrays. Gateway stdio is not run through this adapter.
+- Inventory: `$POSITRONIC_HOME/mcp/registry.json` (`schemaVersion: 2`).
+- Global server configuration: `$POSITRONIC_HOME/mcp/servers/<id>.json`.
+- Local server configuration: `<project>/.positronic/mcp/servers/<id>.json`.
+- Local images are pinned by full `sha256:` image ID. Pinned repository images
+  use a `@sha256:` reference. New installations start disabled.
+- The managed runtime uses `docker run --pull=never` for configured servers.
+- The Docker MCP adapter invokes short `docker mcp` catalog and profile
+  commands with bounded output, timeout and argv arrays; these are separate
+  from the managed server execution path.
 - F5 profile specifications use schema v2 under global or project
   `mcp/profiles/<name>.json`. `profilePreview` composes them with local server
   precedence and a stable per-project Docker profile prefix. `profileValidate`
@@ -30,7 +33,6 @@ remains active while F5 catalog and Gateway support is implemented.
   management tools when Docker's `dynamic-tools` feature is enabled; these
   must be filtered before agent discovery and invocation.
 
-The upstream MCP service receives only containers activated for its current project.
-The F5 Gateway agent gate, invocation audit and migration are pending; a v2
-activation is not yet injected into upstream MCP. Reconciliation alone does
-not make a server available to the agent.
+The upstream MCP service receives only activated and configured servers available
+to the current project. Docker catalog/profile reconciliation does not make a
+server available to the agent.

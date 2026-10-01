@@ -21,8 +21,8 @@ describe("MCP read-only HTTP contract", () => {
     }
   })
 
-  test("keeps OCI references in payload-based paths and preserves the legacy overview", () => {
-    expect(PositronicPaths.mcp).toBe("/experimental/positronic/mcp")
+  test("keeps OCI references in payload-based paths and removes the v1 overview", () => {
+    expect("mcp" in PositronicPaths).toBe(false)
     expect(PositronicPaths.mcpCatalogShow).not.toContain(":reference")
     expect(PositronicPaths.mcpServerInspect).not.toContain(":reference")
     expect(PositronicPaths.mcpProfilePreview).toBe("/experimental/positronic/mcp/profile/preview")

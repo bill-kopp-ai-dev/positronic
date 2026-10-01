@@ -1,7 +1,6 @@
 import { expect, test } from "bun:test"
 import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
 import plugin from "../../../src/feature-plugins/positronic/routes"
-import { mcpSection } from "../../../src/feature-plugins/positronic/mcp/layout"
 
 test("MCP palette aliases navigate to the correct section and preserve return route", async () => {
   const commands: { slashName?: string; run: () => void; namespace?: string }[] = []
@@ -29,14 +28,12 @@ test("MCP palette aliases navigate to the correct section and preserve return ro
     ["mcp", "overview"],
     ["mcp-catalogs", "catalogs"],
     ["mcp-profiles", "profiles"],
-    ["mcp-legacy", "legacy"],
   ]) {
     const command = commands.find((item) => item.slashName === slashName)
     expect(command?.namespace).toBe("palette")
     command?.run()
     expect(navigations.at(-1)).toEqual({ name: "mcp", params: { section, sessionID: "ses_123", returnRoute: current } })
   }
-  expect(cleared).toBe(4)
-  expect(mcpSection(undefined)).toBe("overview")
-  expect(mcpSection("servers")).toBe("overview")
+  expect(cleared).toBe(3)
+  expect(commands.some((item) => item.slashName === "mcp-legacy")).toBe(false)
 })
