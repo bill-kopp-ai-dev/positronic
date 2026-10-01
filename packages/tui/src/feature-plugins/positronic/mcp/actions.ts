@@ -22,7 +22,7 @@ export function mcpActions(kind: McpItemKind, serverCount = 0): McpActionSpec[] 
       {
         title: "Reconcile unavailable",
         value: "reconcile",
-        description: "Requires administrative server authorization; use the operator CLI",
+        description: "Use CLI: positronic mcp-docker profile reconcile <project>",
         disabled: true,
       },
     ]

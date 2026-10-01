@@ -519,9 +519,16 @@ export function McpLayout(props: { api: TuiPluginApi }) {
       >
         <box flexDirection="column" padding={1}>
           <text attributes={TextAttributes.BOLD}>MCP HELP</text>
-          <text>NAVIGATION ↑↓ select · ↵ detail · tab / shift+tab panes · 1–4 sections</text>
-          <text>ACTIONS a actions · / filter · r refresh</text>
-          <text>VIEW ? help · h list · q / esc close</text>
+          <box flexDirection="column" marginTop={2}>
+            <For each={mcpHelpGroups}>
+              {(group) => (
+                <box flexDirection="column">
+                  <text attributes={TextAttributes.DIM}>{group.label}</text>
+                  <text>{group.items.join(" · ")}</text>
+                </box>
+              )}
+            </For>
+          </box>
         </box>
       </Show>
     </Frame>
@@ -566,7 +573,10 @@ export function McpDetail(props: {
         </text>
       </Show>
       <Show when={props.section === "legacy"}>
-        <text fg={props.api.theme.current.warning}>F2.1 compatibility state · read-only · migration pending</text>
+        <text fg={props.api.theme.current.warning}>Legacy F2.1 state · read-only · mutations live in CLI</text>
+        <text fg={props.api.theme.current.textMuted}>
+          positronic mcp-docker up | down | logs | containers | activate | deactivate
+        </text>
         <Show when={props.selected?.kind === "manifest"}>
           <text>Manifest: {props.selected?.key}</text>
           <text>
@@ -652,3 +662,31 @@ export function McpDetail(props: {
     </box>
   )
 }
+
+const mcpHelpGroups: readonly { label: string; items: readonly string[] }[] = [
+  {
+    label: "NAVIGATION",
+    items: [
+      "↑↓ select",
+      "↵ open detail",
+      "tab / shift+tab focus panes",
+      "1/2/3/4 sections",
+    ],
+  },
+  {
+    label: "ACTIONS",
+    items: [
+      "a actions menu",
+      "/ filter",
+      "r refresh section",
+    ],
+  },
+  {
+    label: "VIEW",
+    items: [
+      "? toggle help",
+      "h / esc back to list",
+      "q close MCP",
+    ],
+  },
+]
