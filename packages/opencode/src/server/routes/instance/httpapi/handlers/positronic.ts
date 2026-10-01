@@ -13,6 +13,10 @@ import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
 import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
+import { requireMcpOperator, ensureMcpOperatorToken } from "../middleware/authorization"
+import type { McpManagedCommand } from "../groups/positronic"
+import { Client } from "@modelcontextprotocol/sdk/client/index.js"
+import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   void cause
@@ -22,6 +26,15 @@ const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
 export const asMcpReadError = (cause: unknown): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.InternalServerError => {
   if (cause instanceof McpSchema.McpDockerError) {
     if (cause.reason === "not-found") return new HttpApiError.NotFound({})
+    if (cause.reason.startsWith("invalid-")) return new HttpApiError.BadRequest({})
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
+const asMcpManagedError = (cause: unknown): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
+  if (cause instanceof McpSchema.McpDockerError) {
+    if (cause.reason === "not-found") return new HttpApiError.NotFound({})
+    if (cause.message.includes("revision conflict")) return new HttpApiError.Conflict({})
     if (cause.reason.startsWith("invalid-")) return new HttpApiError.BadRequest({})
   }
   return new HttpApiError.InternalServerError({})
@@ -592,16 +605,108 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const mcpStatus = Effect.fn("PositronicHttpApi.mcpStatus")(function* () {
       const [manifests, containers] = yield* Effect.all([
-        mcpDocker.list(),
+        mcpDocker.list().pipe(Effect.catch(() => Effect.tryPromise({
+          try: async () => (await mcpDocker.managedServers.registry()).legacyManifests ?? [],
+          catch: asInternal,
+        }))),
         mcpDocker.containers().pipe(Effect.catch(() => Effect.succeed([]))),
       ]).pipe(Effect.mapError(asInternal))
-      const pluginAvailable = yield* mcpDocker.catalogs().pipe(Effect.map(() => true), Effect.catch(() => Effect.succeed(false)))
+      const pluginAvailable = false
       yield* projects.restore().pipe(Effect.catch(() => Effect.void))
       const opened = yield* projects.opened().pipe(Effect.catch(() => Effect.succeed([])))
       const managedProfile = opened[0]
         ? yield* mcpDocker.managed(opened[0].projectRoot).pipe(Effect.catch(() => Effect.succeed(undefined)))
         : undefined
       return { manifests, containers, pluginAvailable, ...(managedProfile ? { managedProfile } : {}) }
+    })
+
+    const mcpInstalled = Effect.fn("PositronicHttpApi.mcpInstalled")(function* () {
+      yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: asInternal })
+      const registry = yield* Effect.tryPromise({
+        try: () => mcpDocker.managedServers.registry(),
+        catch: asMcpReadError,
+      }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      const directory = yield* InstanceState.directory
+      const statuses = Object.fromEntries(yield* Effect.forEach(registry?.servers ?? [], (server) => Effect.tryPromise({
+        try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
+        catch: () => new HttpApiError.InternalServerError({}),
+      }), { concurrency: 4 }))
+      return { servers: registry?.servers ?? [], legacy: !registry || !!registry.legacyManifests?.length, statuses }
+    })
+
+    const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
+      return yield* Effect.tryPromise({
+        try: async () => {
+          const proc = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], { stdout: "pipe", stderr: "pipe" })
+          const [stdout, status] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+          if (status !== 0) throw new Error("Docker image list failed")
+          const images = stdout.split("\n").filter(Boolean).map((line) => {
+            const item = JSON.parse(line) as { ID: string; Repository: string; Tag: string }
+            return { id: item.ID, repository: item.Repository, tag: item.Tag }
+          })
+          return { images }
+        },
+        catch: asMcpReadError,
+      })
+    })
+
+    const mcpManagedInspect = Effect.fn("PositronicHttpApi.mcpManagedInspect")(function* (ctx: { payload: { id: string; projectRoot?: string } }) {
+      return yield* Effect.tryPromise({
+        try: async () => {
+          const server = await mcpDocker.managedServers.inspect(ctx.payload.id)
+          const config = await mcpDocker.managedServers.config(server.id, ctx.payload.projectRoot)
+          return { server, ...(config ? { config } : {}) }
+        },
+        catch: asMcpReadError,
+      })
+    })
+
+    const mcpManagedCommand = Effect.fn("PositronicHttpApi.mcpManagedCommand")(function* (ctx: { payload: McpManagedCommand }) {
+      yield* requireMcpOperator()
+      const input = ctx.payload
+      if (input.action === "allow-project") {
+        yield* projects.restore()
+        const project = yield* projects.info(input.project).pipe(Effect.mapError(asMcpManagedError))
+        return yield* Effect.tryPromise({
+          try: () => mcpDocker.managedServers.allowProject(input.id, { projectKey: project.projectKey, projectRoot: project.projectRoot }, input.revision),
+          catch: asMcpManagedError,
+        })
+      }
+      return yield* Effect.tryPromise({
+        try: async () => {
+          switch (input.action) {
+            case "install": return await mcpDocker.managedServers.install(input)
+            case "activate": return await mcpDocker.managedServers.activate(input.id, input.activated, input.revision)
+            case "scope": return input.scope === "global" && input.confirmation !== input.id
+              ? Promise.reject(new McpSchema.McpDockerError({ reason: "invalid-profile", message: "type the server ID to confirm global reach" }))
+              : await mcpDocker.managedServers.scope(input.id, input.scope, input.revision)
+            case "image": return await mcpDocker.managedServers.image(input.id, input.source, input.revision)
+            case "metadata": return await mcpDocker.managedServers.metadata(input.id, input, input.revision)
+            case "revoke-project": return await mcpDocker.managedServers.revokeProject(input.id, input.projectKey, input.revision)
+            case "save-config": return await mcpDocker.managedServers.saveConfig(input.id, input.projectRoot, {
+              network: input.network, mounts: input.mounts, allowedTools: input.allowedTools,
+            }, input.revision)
+            case "delete": return await mcpDocker.managedServers.delete(input.id, input.revision, input.confirmation)
+            case "restore": return await mcpDocker.managedServers.restore(input.backup)
+            case "promote": {
+              if (input.confirmation !== input.id) throw new McpSchema.McpDockerError({ reason: "invalid-profile", message: "type the server ID to promote" })
+              return await mcpDocker.managedServers.promote(input.id, input.revision)
+            }
+            case "discover": {
+              const command = await mcpDocker.managedServers.discoveryCommand(input.id, input.projectRoot)
+              const client = new Client({ name: "positronic-mcp-inspector", version: "0.1.0" })
+              const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
+              try {
+                await client.connect(transport)
+                return { tools: (await client.listTools()).tools.map((tool) => tool.name) }
+              } finally { await client.close() }
+            }
+            case "migrate": return await mcpDocker.managedServers.migrate(input.dryRun)
+            case "rollback-migration": return await mcpDocker.managedServers.rollbackMigration(input.backup)
+          }
+        },
+        catch: asMcpManagedError,
+      })
     })
 
     const mcpCatalogs = Effect.fn("PositronicHttpApi.mcpCatalogs")(function* () {
@@ -831,6 +936,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
       .handle("mcpStatus", mcpStatus)
+      .handle("mcpInstalled", mcpInstalled)
+      .handle("mcpImages", mcpImages)
+      .handle("mcpManagedInspect", mcpManagedInspect)
+      .handle("mcpManagedCommand", mcpManagedCommand)
       .handle("mcpCatalogs", mcpCatalogs)
       .handle("mcpCatalogShow", mcpCatalogShow)
       .handle("mcpCatalogServers", mcpCatalogServers)

@@ -41,6 +41,52 @@ export const Activation = Schema.Struct({
 })
 export type Activation = Schema.Schema.Type<typeof Activation>
 
+export const ImageSource = Schema.Union([
+  Schema.Struct({ type: Schema.Literal("local-image"), imageId: Schema.String }),
+  Schema.Struct({ type: Schema.Literal("pinned-image"), reference: Schema.String }),
+])
+export type ImageSource = Schema.Schema.Type<typeof ImageSource>
+
+export const InstalledServer = Schema.Struct({
+  id: Schema.String,
+  displayName: Schema.String,
+  description: Schema.String,
+  version: Schema.String,
+  source: ImageSource,
+  transport: Schema.Literal("stdio"),
+  activated: Schema.Boolean,
+  scope: Schema.Literals(["global", "local"]),
+  allowedProjects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })),
+  revision: Schema.Number,
+  legacy: Schema.optional(Schema.Boolean),
+  legacyEnabled: Schema.optional(Schema.Boolean),
+  capabilities: Schema.optional(Schema.Array(Schema.String)),
+})
+export type InstalledServer = Schema.Schema.Type<typeof InstalledServer>
+
+export const RegistryV2 = Schema.Struct({
+  schemaVersion: Schema.Literal(2),
+  servers: Schema.Array(InstalledServer),
+  legacyManifests: Schema.optional(Schema.Array(Manifest)),
+})
+export type RegistryV2 = Schema.Schema.Type<typeof RegistryV2>
+
+export const ServerConfig = Schema.Struct({
+  schemaVersion: Schema.Literal(2),
+  serverId: Schema.String,
+  revision: Schema.Number,
+  network: Schema.Literals(["none", "bridge", "host"]),
+  mounts: Schema.Array(Mount),
+  allowedTools: Schema.Array(Schema.String),
+})
+export type ServerConfig = Schema.Schema.Type<typeof ServerConfig>
+
+export const ManagedServerStatus = Schema.Struct({
+  status: Schema.Literals(["disabled", "legacy-active", "unassigned", "pending-configuration", "pending-tools", "ready", "image-missing", "error"]),
+  reason: Schema.optional(Schema.String),
+})
+export type ManagedServerStatus = Schema.Schema.Type<typeof ManagedServerStatus>
+
 // F5 specifications are Positronic state, not Docker profile files.
 export const CatalogServer = Schema.Struct({
   id: Schema.String,

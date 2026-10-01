@@ -1,5 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { McpManagedLayout } from "./manage"
 import { TextAttributes } from "@opentui/core"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
@@ -39,6 +40,10 @@ export function mcpDetailKey(row: { kind: McpItemKind; key: string }): string {
 }
 
 export function McpLayout(props: { api: TuiPluginApi }) {
+  return <McpManagedLayout api={props.api} />
+}
+
+export function LegacyMcpLayout(props: { api: TuiPluginApi }) {
   const dimensions = useTerminalDimensions()
   const compact = createMemo(() => mcpLayoutForWidth(dimensions().width) === "compact")
   const params: Record<string, unknown> | undefined =

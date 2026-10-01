@@ -268,6 +268,8 @@ export interface Interface {
    * @invoker operator, agent
    * @input { projectKeyOrName: string, options?: TreeOptions }
    * @output TreeResult
+   * @example const tree = yield* registry.tree("demo", { depth: 2 })
+   * @adr 0007
    */
   readonly tree: (
     projectKeyOrName: string,
@@ -278,6 +280,11 @@ export interface Interface {
    * files, refused paths (absolute, `..`, NUL), and 1 MiB-overflow.
    *
    * @capability experimental.positronic.project.file.read
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string, relpath: string }
+   * @output FileResponse
+   * @example const file = yield* registry.readFile("demo", "README.md")
+   * @adr 0007
    */
   readonly readFile: (
     projectKeyOrName: string,
@@ -289,6 +296,11 @@ export interface Interface {
    * conflict when the file changed in the meantime.
    *
    * @capability experimental.positronic.project.file.write
+   * @invoker operator, agent
+   * @input { projectKeyOrName: string, input: { relpath: string, content: string, expectedMtime: number } }
+   * @output FileResponse
+   * @example const file = yield* registry.writeFile("demo", { relpath: "README.md", content: "Hello", expectedMtime: 0 })
+   * @adr 0007
    */
   readonly writeFile: (
     projectKeyOrName: string,

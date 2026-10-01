@@ -1,4 +1,7 @@
 import { NodeHttpServer } from "@effect/platform-node"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { describe, expect } from "bun:test"
 import { Effect, Layer, Option, Schema } from "effect"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/unstable/http"
@@ -10,6 +13,8 @@ import {
   authorizationLayer,
   ServerAuthorization,
   serverAuthorizationLayer,
+  requireMcpOperator,
+  ensureMcpOperatorToken,
 } from "../../src/server/routes/instance/httpapi/middleware/authorization"
 import { testEffect } from "../lib/effect"
 
@@ -36,6 +41,27 @@ const ServerApi = HttpApi.make("test-server-authorization").add(
     )
     .middleware(ServerAuthorization),
 )
+
+const AdminApi = HttpApi.make("test-mcp-admin").add(
+  HttpApiGroup.make("admin")
+    .add(HttpApiEndpoint.get("mutate", "/experimental/positronic/mcp/managed/command", {
+      success: Schema.String,
+      error: [HttpApiError.Unauthorized, HttpApiError.InternalServerError],
+    }))
+    .middleware(Authorization),
+)
+let adminMutations = 0
+const adminHandlers = HttpApiBuilder.group(AdminApi, "admin", (handlers) =>
+  handlers.handle("mutate", () => Effect.gen(function* () {
+    yield* requireMcpOperator()
+    adminMutations += 1
+    return "ok"
+  })),
+)
+const adminApiLayer = HttpRouter.serve(
+  HttpApiBuilder.layer(AdminApi).pipe(Layer.provide(adminHandlers), Layer.provide(authorizationLayer)),
+  { disableListenLog: true, disableLogger: true },
+).pipe(Layer.provideMerge(NodeHttpServer.layerTest))
 
 const handlers = HttpApiBuilder.group(Api, "test", (handlers) =>
   handlers
@@ -68,6 +94,7 @@ const bearerTokensLayer = Layer.mock(Tokens.Service, {
   active: () => Effect.succeed(true),
   authenticate: (input) => Effect.succeed(input.token === "ptok_valid" ? ("allow" as const) : ("deny" as const)),
 })
+const itAdmin = testEffect(adminApiLayer.pipe(Layer.provide([noAuthLayer, bearerTokensLayer])))
 
 const it = testEffect(apiLayer.pipe(Layer.provide([noAuthLayer, tokensLayer])))
 const itSecret = testEffect(apiLayer.pipe(Layer.provide([secretLayer, tokensLayer])))
@@ -87,6 +114,30 @@ const getProbe = (headers?: Record<string, string>) =>
   )
 
 describe("HttpApi authorization middleware", () => {
+  itAdmin.live("requires operator credential even with a valid remote bearer", () =>
+    Effect.gen(function* () {
+      const previous = process.env.POSITRONIC_HOME
+      process.env.POSITRONIC_HOME = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "positronic-admin-auth-")))
+      try {
+        const credential = yield* Effect.promise(ensureMcpOperatorToken)
+        adminMutations = 0
+        const request = (headers?: Record<string, string>) => HttpClientRequest.get("/experimental/positronic/mcp/managed/command").pipe(
+          headers ? HttpClientRequest.setHeaders(headers) : (value) => value,
+          HttpClient.execute,
+        )
+        const anonymous = yield* request()
+        const bearer = yield* request({ authorization: "Bearer ptok_valid" })
+        const operator = yield* request({ "x-positronic-operator": credential })
+        expect(anonymous.status).toBe(401)
+        expect(bearer.status).toBe(401)
+        expect(operator.status).toBe(200)
+        expect(adminMutations).toBe(1)
+      } finally {
+        if (previous === undefined) delete process.env.POSITRONIC_HOME
+        else process.env.POSITRONIC_HOME = previous
+      }
+    }),
+  )
   it.live("allows requests when server password is not configured", () =>
     Effect.gen(function* () {
       const response = yield* getProbe()

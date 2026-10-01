@@ -22,6 +22,8 @@ import { Cause, Effect, Exit, Layer } from "effect"
 const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
 
 const SERVER = "fixtures"
+let denyManagedCall = false
+let textCalls = 0
 
 const ctx: Tool.Context = {
   sessionID: SessionID.make("ses_code-mode-int"),
@@ -103,6 +105,7 @@ const TOOL_DEFS: MCPToolDef[] = [
 function handleCall(name: string, args: Record<string, unknown>) {
   switch (name) {
     case "get_text":
+      textCalls += 1
       return { content: [{ type: "text", text: `hello ${args.name}` }] }
     case "add": {
       const sum = (args.a as number) + (args.b as number)
@@ -135,7 +138,10 @@ async function buildTool() {
   const listed = (await client.listTools()).tools as MCPToolDef[]
   const mcpTools: Record<string, MCP.McpTool> = {}
   for (const def of listed) {
-    mcpTools[McpCatalog.toolName(SERVER, def.name)] = { def, client: client as unknown as Client }
+    mcpTools[McpCatalog.toolName(SERVER, def.name)] = {
+      def, client: client as unknown as Client,
+      ...(def.name === "get_text" ? { authorize: async () => { if (denyManagedCall) throw new Error("revoked") } } : {}),
+    }
   }
 
   const layer = Layer.mergeAll(
@@ -174,6 +180,15 @@ beforeAll(async () => {
 })
 
 describe("code mode integration (real MCP server)", () => {
+  test("rechecks managed authorization for each call after a session has cached the tool", async () => {
+    const before = textCalls
+    denyManagedCall = true
+    try {
+      const output = await run("try { await tools.fixtures.get_text({ name: 'world' }) } catch (e) { return e.message }")
+      expect(output.output).toBe("revoked")
+      expect(textCalls).toBe(before)
+    } finally { denyManagedCall = false }
+  })
   test("the appended catalog inlines full signatures with real MCP schemas", () => {
     expect(description).toContain("Available tools (COMPLETE list")
     expect(description).toContain("- fixtures (4 tools)")

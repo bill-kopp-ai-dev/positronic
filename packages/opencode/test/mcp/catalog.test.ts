@@ -48,6 +48,14 @@ describe("McpCatalog.convertTool", () => {
       content: [{ type: "text", text: JSON.stringify(structuredContent) }],
     })
   })
+
+  test("rechecks managed authorization before calling a cached tool", async () => {
+    let invoked = false
+    const client = { callTool: async () => { invoked = true; return { content: [] } } } as unknown as Client
+    const converted = McpCatalog.convertTool(mcpTool(), client, undefined, async () => { throw new Error("revoked") })
+    await expect(converted.execute?.({}, options)).rejects.toThrow("revoked")
+    expect(invoked).toBe(false)
+  })
 })
 
 test("preserves output schema validation across paginated tool discovery", async () => {

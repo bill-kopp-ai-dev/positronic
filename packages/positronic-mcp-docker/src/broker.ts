@@ -21,6 +21,7 @@ export class ContainerBroker {
     const name = `positronic-mcp-${manifest.id}-${crypto.randomUUID().slice(0, 8)}`
     return this.run([
       "run",
+      "--pull=never",
       "--detach",
       "--rm",
       "--init",
@@ -67,7 +68,7 @@ export class ContainerBroker {
   }
 
   command(manifest: Manifest): readonly string[] {
-    return ["run", "--rm", "--init", "--interactive", ...dockerArguments(manifest), manifest.runtime.image]
+    return ["run", "--pull=never", "--rm", "--init", "--interactive", ...dockerArguments(manifest), manifest.runtime.image]
   }
 
   private run(args: readonly string[]): Effect.Effect<string, McpDockerError> {

@@ -251,7 +251,7 @@ describe("mcp docker", () => {
     )
     expect(activation.active).toEqual(["github"])
     const config = await Effect.runPromise(service.activeConfigs(join(paths.projects, "Projects", "demo")))
-    expect(config.github?.command).toEqual(["docker", "run", "--rm", "--init", "--interactive", "--network", "bridge", `example/github@${digest}`])
+    expect(config.github?.command).toEqual(["docker", "run", "--pull=never", "--rm", "--init", "--interactive", "--network", "bridge", `example/github@${digest}`])
     await mkdir(join(paths.projects, "Projects", "demo", "packages", "nested"), { recursive: true })
     expect(await Effect.runPromise(service.activeConfigs(join(paths.projects, "Projects", "demo", "packages", "nested")))).toHaveProperty("github")
   })

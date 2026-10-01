@@ -142,6 +142,7 @@ interface AuthResult {
 
 interface State {
   config: Record<string, ConfigMCPV1.Info>
+  managedCommands: Record<string, string>
   status: Record<string, Status>
   clients: Record<string, MCPClient>
   defs: Record<string, MCPToolDef[]>
@@ -160,6 +161,8 @@ export interface McpTool {
   readonly def: MCPToolDef
   readonly client: MCPClient
   readonly timeout?: number
+  readonly authorize?: () => Promise<void>
+  readonly recordResult?: (result: "succeeded" | "failed") => Promise<void>
 }
 
 export interface Interface {
@@ -505,6 +508,7 @@ const layer = Layer.effect(
         const config = { ...dockerConfig, ...(cfg.mcp ?? {}) }
         const s: State = {
           config: {},
+          managedCommands: {},
           status: {},
           clients: {},
           defs: {},
@@ -525,7 +529,10 @@ const layer = Layer.effect(
                 return
               }
 
-              if (dockerConfig[key]) s.config[key] = mcp
+              if (dockerConfig[key]) {
+                s.config[key] = mcp
+                if (!cfg.mcp?.[key]) s.managedCommands[key] = JSON.stringify(dockerConfig[key].command)
+              }
 
               const result = yield* create(key, mcp)
               s.status[key] = result.status
@@ -600,6 +607,7 @@ const layer = Layer.effect(
     })
 
     const status = Effect.fn("MCP.status")(function* () {
+      yield* refreshManaged()
       const s = yield* InstanceState.get(state)
 
       const cfg = yield* cfgSvc.get()
@@ -619,19 +627,22 @@ const layer = Layer.effect(
     })
 
     const clients = Effect.fn("MCP.clients")(function* () {
+      yield* refreshManaged()
       const s = yield* InstanceState.get(state)
       return s.clients
     })
 
     const instructions = Effect.fn("MCP.instructions")(function* () {
+      yield* refreshManaged()
       const s = yield* InstanceState.get(state)
+      const visible = new Set(Object.keys(yield* tools()))
       return Object.entries(s.instructions)
         .filter(([name]) => s.status[name]?.status === "connected")
         .sort(([a], [b]) => a.localeCompare(b))
         .map(([name, item]) => ({
           name,
           instructions: item,
-          tools: (s.defs[name] ?? []).map((tool) => McpCatalog.toolName(name, tool.name)),
+          tools: (s.defs[name] ?? []).map((tool) => McpCatalog.toolName(name, tool.name)).filter((tool) => visible.has(tool)),
         }))
     })
 
@@ -647,6 +658,35 @@ const layer = Layer.effect(
       }
 
       return yield* storeClient(s, name, result.mcpClient, result.defs!, result.instructions, mcp.timeout)
+    })
+
+    const refreshManaged = Effect.fn("MCP.refreshManaged")(function* () {
+      const s = yield* InstanceState.get(state)
+      const cfg = yield* cfgSvc.get()
+      const directory = yield* InstanceState.directory
+      const desired = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch((cause) =>
+        Effect.logWarning("failed to refresh managed MCP servers", { cause }).pipe(Effect.as(undefined)),
+      ))
+      if (!desired) return
+      const names = new Set([...Object.keys(s.managedCommands), ...Object.keys(desired)])
+      for (const name of names) {
+        if (cfg.mcp?.[name]) continue
+        const next = desired[name]
+        if (!next) {
+          if (!s.managedCommands[name]) continue
+          yield* closeClient(s, name)
+          delete s.config[name]
+          delete s.managedCommands[name]
+          s.status[name] = { status: "disabled" }
+          continue
+        }
+        const command = JSON.stringify(next.command)
+        if (s.managedCommands[name] === command) continue
+        const configured = { ...next, command: [...next.command] }
+        s.config[name] = configured
+        s.managedCommands[name] = command
+        yield* createAndStore(name, configured)
+      }
     })
 
     const add = Effect.fn("MCP.add")(function* (name: string, mcp: ConfigMCPV1.Info) {
@@ -675,12 +715,14 @@ const layer = Layer.effect(
     }
 
     const tools = Effect.fn("MCP.tools")(function* () {
+      yield* refreshManaged()
       const result: Record<string, McpTool> = {}
       const s = yield* InstanceState.get(state)
 
       const cfg = yield* cfgSvc.get()
       const config = cfg.mcp ?? {}
       const defaultTimeout = cfg.experimental?.mcp_timeout
+      const directory = yield* InstanceState.directory
 
       for (const [clientName, client] of Object.entries(s.clients)) {
         if (s.status[clientName]?.status !== "connected") continue
@@ -691,8 +733,31 @@ const layer = Layer.effect(
           continue
         }
         const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
+        const isManaged = !mcpConfig && !!s.managedCommands[clientName]
+        const managed = isManaged
+          ? yield* Effect.tryPromise({
+              try: () => mcpDocker.managedServers.inspect(clientName),
+              catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
+            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          : undefined
+        const legacyManifest = isManaged && !managed
+          ? yield* mcpDocker.inspect(clientName).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          : undefined
         for (const def of listed) {
-          result[McpCatalog.toolName(clientName, def.name)] = { def, client, timeout }
+          if (isManaged && !managed && !legacyManifest) continue
+          if (managed && !managed.legacy && !managed.activated) continue
+          if (managed && !managed.legacy) {
+            const config = yield* Effect.tryPromise({
+              try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
+              catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
+            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+            if (!config?.allowedTools.includes(def.name)) continue
+          }
+          result[McpCatalog.toolName(clientName, def.name)] = {
+            def, client, timeout,
+            authorize: managed && !managed.legacy ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
+            recordResult: managed && !managed.legacy ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result) : undefined,
+          }
         }
       }
       return result

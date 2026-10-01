@@ -10,6 +10,7 @@ import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath,
 import { projectProfile, type Projection } from "./projection"
 import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerDetail, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type Activation, type ContainerInfo, type ManagedProfile, type Manifest } from "./schema"
 import { McpStore } from "./store"
+import { ManagedServers } from "./managed"
 
 export type LocalMcpConfig = {
   readonly type: "local"
@@ -18,6 +19,17 @@ export type LocalMcpConfig = {
 }
 
 export interface Interface {
+  /**
+   * Owns installed MCP servers, Global/Local configuration, project assignments,
+   * tool gates and reversible migration from v1. New installs start disabled.
+   * @capability experimental.positronic.mcp.server.manage
+   * @invoker operator
+   * @input InstallInput | server ID, revision, project and configuration commands
+   * @output InstalledServer | ServerConfig | effective tool gate
+   * @example const servers = yield* Effect.promise(() => mcpDocker.managedServers.list())
+   * @adr 0004-ter
+   */
+  readonly managedServers: ManagedServers
   readonly managed: (projectPath: string) => Effect.Effect<ManagedProfile | undefined, McpDockerError>
   readonly catalogs: () => Effect.Effect<readonly DockerCatalogIdentity[], McpDockerError>
   readonly catalog: (reference: string) => Effect.Effect<DockerCatalogIdentity, McpDockerError>
@@ -242,7 +254,22 @@ export class Service extends Context.Service<Service, Interface>()("@positronic/
 
 export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(), adapter = new DockerMcpAdapter()): Interface => {
   const store = new McpStore()
-  const registry = () => store.readRegistry(registryPath(paths))
+  const managedServers = new ManagedServers(paths)
+  const registry = () => Effect.gen(function* () {
+    const file = registryPath(paths)
+    const raw = yield* Effect.tryPromise({
+      try: async () => (await Bun.file(file).exists()) ? Bun.file(file).json() : undefined,
+      catch: (cause) => new McpDockerError({ reason: "io", message: message(cause), path: file }),
+    })
+    if (raw && typeof raw === "object" && "schemaVersion" in raw && raw.schemaVersion === 2) {
+      const value = yield* Effect.tryPromise({
+        try: () => managedServers.registry(),
+        catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause), path: file }),
+      })
+      return { schemaVersion: 1 as const, manifests: value.legacyManifests ?? [] }
+    }
+    return yield* store.readRegistry(file)
+  })
   const decodeDocker = <A>(output: string, decode: (value: unknown) => Option.Option<A>, label: string): Effect.Effect<A, McpDockerError> =>
     Effect.gen(function* () {
       const value = yield* Effect.try({
@@ -457,6 +484,7 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
   })
 
   return {
+    managedServers,
     managed: (projectPath) => store.readManagedProfile(managedProfilePath(resolve(projectPath))),
     catalogs,
     catalog: Effect.fn("McpDocker.catalog")(function* (reference: string) {
@@ -528,6 +556,24 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
     containers: broker.list.bind(broker),
     activeConfigs: Effect.fn("McpDocker.activeConfigs")(function* (projectPath: string) {
       const root = yield* projectRoot(projectPath)
+      const raw = yield* Effect.tryPromise({
+        try: async () => (await Bun.file(registryPath(paths)).exists()) ? Bun.file(registryPath(paths)).json() : undefined,
+        catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
+      })
+      if (raw && typeof raw === "object" && "schemaVersion" in raw && raw.schemaVersion === 2) {
+        const effective = yield* Effect.tryPromise({
+          try: () => managedServers.effective(root),
+          catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
+        })
+        const legacy = yield* Effect.tryPromise({
+          try: () => managedServers.legacyActive(root),
+          catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
+        })
+        return {
+          ...Object.fromEntries(legacy.map((item) => [item.id, { type: "local" as const, command: ["docker", ...broker.command(item)], enabled: true as const }])),
+          ...Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, { type: "local" as const, command: item.command, enabled: true as const }])),
+        }
+      }
       const [available, activation] = yield* Effect.all([registry(), store.readActivation(activationPath(root))])
       const active = yield* Effect.forEach(activation.active, (id) => store.find(available, id))
       return Object.fromEntries(active.map((item) => [item.id, { type: "local" as const, command: ["docker", ...broker.command(item)], enabled: true as const }]))

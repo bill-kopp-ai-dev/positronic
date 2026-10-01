@@ -7,7 +7,42 @@ import { HttpEffect, HttpRouter, HttpServerRequest, HttpServerResponse } from "e
 import { HttpApiError, HttpApiMiddleware } from "effect/unstable/httpapi"
 import { hasPtyConnectTicketURL } from "@/server/shared/pty-ticket"
 import { isPublicUIPath } from "@/server/shared/public-ui"
+import { Paths } from "@positronic/projects"
+import { randomBytes, timingSafeEqual } from "node:crypto"
+import { mkdir, writeFile, stat } from "node:fs/promises"
+import { dirname, join } from "node:path"
 export { ServerAuthorization }
+
+export async function ensureMcpOperatorToken(): Promise<string> {
+  const file = join(Paths.resolvePositronicPaths().home, "mcp", "operator.token")
+  if (!(await Bun.file(file).exists())) {
+    await mkdir(dirname(file), { recursive: true, mode: 0o700 })
+    await writeFile(file, randomBytes(32).toString("hex") + "\n", { mode: 0o600, flag: "wx" }).catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code !== "EEXIST") throw cause
+    })
+  }
+  const metadata = await stat(file)
+  if (!metadata.isFile() || (metadata.mode & 0o077) !== 0 || metadata.uid !== process.getuid?.()) {
+    throw new Error("MCP operator credential must be a private file owned by this user")
+  }
+  const token = (await Bun.file(file).text()).trim()
+  if (!/^[a-f0-9]{64}$/.test(token)) throw new Error("MCP operator credential has invalid format")
+  return token
+}
+
+export function requireMcpOperator() {
+  return Effect.gen(function* () {
+    const request = yield* HttpServerRequest.HttpServerRequest
+    const supplied = request.headers["x-positronic-operator"]
+    const expected = yield* Effect.tryPromise({
+      try: ensureMcpOperatorToken,
+      catch: () => new HttpApiError.InternalServerError({}),
+    })
+    const left = Buffer.from(supplied ?? "")
+    const right = Buffer.from(expected)
+    if (left.length !== right.length || !timingSafeEqual(left, right)) return yield* new HttpApiError.Unauthorized({})
+  })
+}
 
 const AUTH_TOKEN_QUERY = "auth_token"
 const UNAUTHORIZED = 401
@@ -87,6 +122,15 @@ function authorize<A, E, R>(
   tokens: Tokens.Interface,
 ) {
   return Effect.gen(function* () {
+    if (new URL(request.url, "http://localhost").pathname === "/experimental/positronic/mcp/managed/command") {
+      const supplied = request.headers["x-positronic-operator"]
+      if (supplied) {
+        const expected = yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: () => new HttpApiError.Unauthorized({}) })
+        const left = Buffer.from(supplied)
+        const right = Buffer.from(expected)
+        if (left.length === right.length && timingSafeEqual(left, right)) return yield* effect
+      }
+    }
     const bearer = bearerFromRequest(request)
     if (bearer) {
       const status = yield* tokens.authenticate({ token: bearer }).pipe(Effect.catch(() => Effect.succeed("deny" as const)))
