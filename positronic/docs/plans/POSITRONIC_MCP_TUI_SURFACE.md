@@ -509,3 +509,22 @@ Smoke mutativo, somente após Fase D:
 - **2026-09-30 (revisão técnica):** corrigida a contagem real, removida a
   promoção do legado, alinhada a entrega com F5.4/ADR 0006, adotados modelos
   HTTP tipados e separado reconcile pelo gate administrativo.
+- **2026-09-30 (entrega read-only):** Fases A–C entregues via
+  [`4e1576663`](https://github.com/.../commit/4e1576663) e hardening em
+  [`ac2de4155`](https://github.com/.../commit/ac2de4155). Quatro aliases
+  globais (`/mcp`, `/mcp-catalogs`, `/mcp-profiles`, `/mcp-legacy`),
+  nove endpoints HTTP read-only, layout responsivo 79/80, action menu
+  contextual e ajuda plana. `profile.reconcile` permanece fora desta
+  entrega.
+- **2026-09-30 (ajustes cosméticos pós-entrega):** três melhorias
+  Tier 1 aplicadas, todas read-only e sem mutação:
+  - T1.1 — `actions.ts`: hint do reconcile agora aponta o comando CLI
+    concreto (`positronic mcp-docker profile reconcile <project>`).
+  - T1.2 — `layout.tsx`: banner permanente na seção Legacy listando os
+    verbos CLI que continuam disponíveis (`up | down | logs | containers |
+    activate | deactivate`).
+  - T1.3 — `layout.tsx`: help overlay passa a renderizar três grupos
+    (`NAVIGATION`, `ACTIONS`, `VIEW`) alinhados com o padrão Skills.
+  - T1.5 — testes `mcp-actions-legacy-hint.test.ts` e
+    `mcp-layout-legacy-banner.test.tsx` cobrindo T1.1 e T1.2.
+  O plano continua marcando Fase E como dependente do gate administrativo.
