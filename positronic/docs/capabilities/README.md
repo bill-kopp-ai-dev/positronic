@@ -58,16 +58,6 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.mcp.profile.preview` | operator | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.mcp.profile.validate` | operator | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.mcp.profile.reconcile` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.list` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.inspect` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.search_capabilities` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.activate` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.deactivate` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.docker.pull` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.docker.up` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.docker.down` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.docker.logs` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.docker.list` | operator | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.skill.workshop.propose` | agent-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.list` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |

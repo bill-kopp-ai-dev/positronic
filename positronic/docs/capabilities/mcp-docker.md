@@ -2,14 +2,14 @@
 # Positronic MCP capabilities
 
 Owner: `@positronic/mcp-docker`
-Registry namespace: `experimental.positronic.*`
-ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md), [0004](../decisions/0004-mcp-docker-direct.md)
+Registry namespace: `experimental.positronic.mcp.*`
+ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../source/opencode/packages/positronic-mcp-docker/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.mcp.server.manage`
 
-Owns installed MCP servers, Global/Local configuration, project assignments, tool gates and reversible migration from v1. New installs start disabled.
+Owns installed MCP servers, Global/Local configuration, project assignments, tool gates and lifecycle management. New installs start disabled.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `InstallInput | server ID, revision, project and configuration commands`
@@ -148,134 +148,4 @@ Creates and verifies an immutable Docker profile for a validated project specifi
 
 ```ts
 yield* mcpDocker.profileReconcile("/projects/demo")
-```
-
-## `experimental.positronic.mcp.list`
-
-Lists the global, digest-pinned MCP manifest registry.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `readonly Manifest[]`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-const manifests = yield* mcpDocker.list()
-```
-
-## `experimental.positronic.mcp.inspect`
-
-Finds one manifest and validates its pinned container runtime definition.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ manifestID: string }`
-- **Schema de output:** `Manifest`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-const manifest = yield* mcpDocker.inspect("github")
-```
-
-## `experimental.positronic.mcp.search_capabilities`
-
-Searches manifest capability hints without starting a container.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ query: string }`
-- **Schema de output:** `readonly Manifest[]`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-const manifests = yield* mcpDocker.searchCapabilities("repository")
-```
-
-## `experimental.positronic.mcp.activate`
-
-Activates a registered MCP for one Positronic project.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ projectKeyOrName: string, manifestID: string }`
-- **Schema de output:** `Activation`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-yield* mcpDocker.activate("demo", "github")
-```
-
-## `experimental.positronic.mcp.deactivate`
-
-Removes an MCP from one project's active context without deleting its manifest.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ projectKeyOrName: string, manifestID: string }`
-- **Schema de output:** `Activation`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-yield* mcpDocker.deactivate("demo", "github")
-```
-
-## `experimental.positronic.docker.pull`
-
-Pulls a registered digest-pinned MCP image through the container broker.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ manifestID: string }`
-- **Schema de output:** `{ imageID: string }`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-yield* mcpDocker.pull("github")
-```
-
-## `experimental.positronic.docker.up`
-
-Starts a registered MCP container through the sole Docker CLI broker.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ manifestID: string }`
-- **Schema de output:** `ContainerInfo`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-const container = yield* mcpDocker.up("github")
-```
-
-## `experimental.positronic.docker.down`
-
-Stops and removes one broker-owned MCP container.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ containerID: string }`
-- **Schema de output:** `void`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-yield* mcpDocker.down("abc123")
-```
-
-## `experimental.positronic.docker.logs`
-
-Returns bounded logs from a broker-owned MCP container.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ containerID: string, tail?: number }`
-- **Schema de output:** `string`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-const logs = yield* mcpDocker.logs("abc123", 100)
-```
-
-## `experimental.positronic.docker.list`
-
-Lists containers owned by the Positronic MCP broker.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `none`
-- **Schema de output:** `readonly ContainerInfo[]`
-- **ADR:** [0004](../decisions/0004-mcp-docker-direct.md)
-
-```ts
-const containers = yield* mcpDocker.containers()
 ```

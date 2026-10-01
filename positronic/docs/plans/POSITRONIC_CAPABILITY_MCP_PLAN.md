@@ -1,9 +1,9 @@
 # Plano da capability MCP — broker Positronic, imagens locais e gestão pela TUI
 
 - **Data:** 2026-10-01
-- **Status:** implementação concluída; aceite manual ponta a ponta da TUI pendente
+- **Status:** implementação v2 concluída; instalações v1 removidas para reinstalação limpa; aceite manual ponta a ponta da TUI pendente
 - **Escopo:** substituir a direção de runtime Docker MCP Gateway pela gestão Positronic, liberar o uso de imagens construídas no Docker Engine local e entregar instalação, ativação, configuração, atribuição a projetos e exclusão pela TUI.
-- **Decisão arquitetural a registrar:** ADR 0004-ter, substituindo a direção da [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md). Este plano não altera a ADR por si só.
+- **Decisão arquitetural:** [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md), substituindo a direção da [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md).
 - **Baseline:** [capability atual](../capabilities/mcp-docker.md), [ADR 0004](../decisions/0004-mcp-docker-direct.md), [plano F5](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md), [migração F5](./POSITRONIC_F5_MIGRATION.md), [TUI atual](./POSITRONIC_MCP_TUI_SURFACE.md), [Percival Bench](./POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) e [revisão estratégica](../reports/POSITRONIC_MCP_STRATEGY_REVIEW_2026-10-01.md).
 
 ## 1. Objetivo e decisão de escopo
@@ -28,12 +28,14 @@ Há duas classes de servidores, mutuamente exclusivas em cada instalação:
 
 O backend e a TUI reservarão uma fonte `repository` para extensão futura, mas nenhuma chamada de catálogo, pull ou instalação remota será simulada nesta entrega.
 
-## 2. Estado real que o plano deve preservar
+## 2. Estado anterior à implementação
 
-1. O `registry.json` atual é `schemaVersion: 1` e contém quatro manifests (`agentmail`, `khan-calendar`, `deep-research`, `notes`), todos com `scope: "project"`, mounts e redes diferentes. Os caminhos e dados privados permanecem fora do repositório. O leitor v1 em [`store.ts`](../../../source/opencode/packages/positronic-mcp-docker/src/store.ts) e [`activeConfigs`](../../../source/opencode/packages/positronic-mcp-docker/src/service.ts) estão no caminho do agente.
+Os itens abaixo documentam o ponto de partida. Em 2026-10-01, a decisão operacional mudou para reinstalação limpa: os registros e as quatro imagens v1 foram removidos, e o código de compatibilidade v1 foi eliminado. Dados montados e arquivos privados foram preservados para a reinstalação.
+
+1. O `registry.json` inicial era `schemaVersion: 1` e continha quatro manifests (`agentmail`, `khan-calendar`, `deep-research`, `notes`), todos com `scope: "project"`, mounts e redes diferentes. Os caminhos e dados privados permanecem fora do repositório. Naquele momento, o leitor v1 em [`store.ts`](../../../source/opencode/packages/positronic-mcp-docker/src/store.ts) e [`activeConfigs`](../../../source/opencode/packages/positronic-mcp-docker/src/service.ts) estavam no caminho do agente.
 2. O validador v1 exige `nome@sha256:<digest-de-manifesto>`; o bench publicou as quatro imagens num registry OCI **local** para obter essas referências. `docker image inspect --format '{{.Id}}'` devolve um **ID de imagem**, que não pode ser interpolado como `nome@sha256:<RepoDigest>`. O novo tipo local deve modelar essa diferença.
-3. A TUI `/mcp` atual é de leitura, organizada em Overview, Catalogs, Profiles e Legacy, e acessa o backend por `api.request`. A [TUI F5.4](./POSITRONIC_MCP_TUI_SURFACE.md) deixou mutações dependentes de autorização administrativa ainda não entregue. Esta dependência faz parte do plano, não fica como trabalho opcional.
-4. `policy.mcp.trustedCatalogs` já existe para o modelo F5. Ela não é um gate adequado para imagens sem catálogo. O novo gate será definido para instalações, projetos e tools Positronic; a migração não inventará um digest de catálogo.
+3. A TUI `/mcp` inicial era de leitura, organizada em Overview, Catalogs, Profiles e Legacy, e acessava o backend por `api.request`. A [TUI F5.4](./POSITRONIC_MCP_TUI_SURFACE.md) deixou mutações dependentes de autorização administrativa ainda não entregue. Esta dependência fez parte do plano.
+4. `policy.mcp.trustedCatalogs` já existia para o modelo F5. Ela não é um gate adequado para imagens sem catálogo. O novo gate foi definido para instalações, projetos e tools Positronic; nenhuma referência a digest de catálogo é inventada.
 5. O serviço MCP atual registra tools anunciadas pelo servidor, e há chamadas tanto em `src/mcp/catalog.ts` quanto em `src/tool/code-mode.ts`. A autorização deve abranger esses caminhos e qualquer outro consumidor das mesmas tools.
 
 ## 3. Contrato de estado
@@ -67,7 +69,7 @@ O backend e a TUI reservarão uma fonte `repository` para extensão futura, mas 
 - `source.type: "pinned-image"` preserva uma referência OCI `nome@sha256:<RepoDigest>` já obtida, como as quatro do bench. Ela exige a referência exata e `docker image inspect` antes da conexão; `pull` é uma ação explícita do operador quando a imagem não está no cache. Também usa `--pull=never` na invocação. Esse tipo **não** implementa descoberta ou instalação a partir de catálogo.
 - O discriminante `source.type: "repository"` fica **reservado no contrato de domínio**, com um provider não disponível nesta versão. O schema persistido v2 rejeita esse tipo enquanto não houver implementação e testes. A UI mostra “Descobrir/instalar de repositório — indisponível”, sem ação mutativa.
 - `allowedProjects` deve estar vazia para `scope: "global"`. Para `scope: "local"`, cada entrada armazena `projectKey` e `projectRoot` canônico. A TUI aceita path ou ID, resolve pelo serviço Projects, verifica o projeto registrado e deduplica pelo `projectKey`. Um projeto movido ganha outra chave e requer nova liberação; não se tenta casar por nome ambíguo.
-- `revision` é usada como precondição de escrita para detectar edições simultâneas da CLI/TUI. Nenhuma mutação grava um `registry.json` v1 por cima de v2, nem o inverso.
+- `revision` é usada como precondição de escrita para detectar edições simultâneas da CLI/TUI. O leitor rejeita `registry.json` v1 e campos legados em v2.
 
 ### 3.2 Configuração separada da instalação
 
@@ -76,9 +78,9 @@ O backend e a TUI reservarão uma fonte `repository` para extensão futura, mas 
 | Global | `$POSITRONIC_HOME/mcp/servers/<id>.json` | Configuração única aplicada em todos os contextos elegíveis |
 | Local | `<projectRoot>/.positronic/mcp/servers/<id>.json` | Configuração daquele servidor **naquele projeto** |
 
-Cada arquivo tem `schemaVersion: 2`, `serverId`, `revision`, `network`, `mounts`, `allowedTools` e opções de execução suportadas. A fonte da imagem pertence ao inventário, para que uma configuração local não consiga substituí-la. O schema cobre e a TUI edita todas as informações usadas hoje nos manifests: nome/descrição/versão e imagem no inventário; rede `none|bridge|host`; cada mount (`source`, `target`, `readonly`); transporte `stdio`; e as tools explicitamente liberadas. `capabilities` v1 continuam como metadados de busca, sem efeito de autorização. Campos novos de configuração específicos de servidor exigem descritores tipados e validadores no backend; a TUI constrói campos a partir desse schema, sem codificar formulários distintos para AgentMail, Khan, Deep Research e Notes. O schema de edição exposto pelo serviço informa tipo, rótulo, obrigatoriedade, restrições, valor atual e se o campo é sensível; a TUI não interpreta JSON arbitrário do servidor como formulário executável.
+Cada arquivo tem `schemaVersion: 2`, `serverId`, `revision`, `network`, `mounts`, `allowedTools` e opções de execução suportadas. A fonte da imagem pertence ao inventário, para que uma configuração local não consiga substituí-la. O schema cobre e a TUI edita as informações necessárias: nome/descrição/versão e imagem no inventário; rede `none|bridge|host`; cada mount (`source`, `target`, `readonly`); transporte `stdio`; e as tools explicitamente liberadas. Campos novos de configuração específicos de servidor exigem descritores tipados e validadores no backend; a TUI constrói campos a partir desse schema, sem codificar formulários distintos para AgentMail, Khan, Deep Research e Notes. O schema de edição exposto pelo serviço informa tipo, rótulo, obrigatoriedade, restrições, valor atual e se o campo é sensível; a TUI não interpreta JSON arbitrário do servidor como formulário executável.
 
-Para credenciais, suportar inicialmente **arquivos privados montados como somente leitura**, como no bench. A TUI mostra e valida path, modo, existência e legibilidade pelo UID/GID esperado quando configurado, mas nunca lê nem renderiza o conteúdo. Não apresentar o campo `secrets` v1 como funcional: [`validateManifest`](../../../source/opencode/packages/positronic-mcp-docker/src/schema.ts) o rejeita hoje. Um resolver de segredos por chave será uma extensão separada. Escritas e auditoria não incluem valores de credenciais ou payloads de tools.
+Para credenciais, suportar inicialmente **arquivos privados montados como somente leitura**, como no bench. A TUI mostra e valida path, modo, existência e legibilidade pelo UID/GID esperado quando configurado, mas nunca lê nem renderiza o conteúdo. Um resolver de segredos por chave será uma extensão separada. Escritas e auditoria não incluem valores de credenciais ou payloads de tools.
 
 ### 3.3 Regra única de disponibilidade
 
@@ -125,7 +127,7 @@ Arquivos são gravados atomicamente com modo `0600`; diretórios privados, `0700
 
 O pacote `@positronic/mcp-docker` expõe operações tipadas de inventário (`list/inspect/installLocal/updateImage/delete`), ativação (`activate/deactivate`), configuração (`global.show/save`, `local.show/save`), projetos (`allow/revoke`), descoberta de tools, prévia de acesso por projeto e estado efetivo. Mutação passa por **um serviço de domínio** compartilhado por CLI, HTTP e TUI; handlers não editam JSON diretamente. O broker conserva o fluxo `stdio` e o controle de mounts/rede. `pull` só se aplica a referência remota; imagens locais usam `inspect` e `--pull=never`.
 
-Criar comandos CLI equivalentes para operação, teste e recuperação (`mcp server list|inspect|install-local|activate|deactivate|configure|allow-project|revoke-project|update-image|delete|preview`). Manter comandos v1 em modo de compatibilidade durante a migração, com aviso. Não renomear uma mutação v1 para v2 sem equivalência demonstrada.
+Criar comandos CLI equivalentes para operação, teste e recuperação (`mcp server list|inspect|install-local|activate|deactivate|configure|allow-project|revoke-project|update-image|delete|preview`). Os comandos operacionais aceitam apenas o inventário v2.
 
 ### Autorização administrativa HTTP e TUI
 
@@ -135,7 +137,7 @@ Endpoints de leitura tipados expõem inventário, configuração **sem conteúdo
 
 ### TUI `/mcp`
 
-Reorganizar a rota em **Overview, Installed, Global, Local e Discover**. Durante a migração, preservar uma visão Legacy v1 somente leitura; depois removê-la quando não houver instalações v1. `Discover` exibe a futura fonte de repositório e o motivo de estar indisponível; `Install local image` fica em Installed. Os aliases antigos `/mcp-catalogs` e `/mcp-profiles` mostram aviso/redirecionamento, sem apresentar Docker profiles como estado ativo.
+Reorganizar a rota em **Overview, Installed, Global, Local e Discover**. A rota `/mcp-legacy` e a visão Legacy foram removidas. `Discover` exibe a futura fonte de repositório e o motivo de estar indisponível; `Install local image` fica em Installed. Os aliases antigos `/mcp-catalogs` e `/mcp-profiles` mostram aviso/redirecionamento, sem apresentar Docker profiles como estado ativo.
 
 Fluxos obrigatórios na TUI:
 
@@ -153,14 +155,14 @@ Preservar navegação por teclado, estados de loading/erro, foco e comportamento
 ### E0 — Decisão e contrato
 
 - [x] Escrever ADR 0004-ter: broker Positronic como executor, classes Global/Local, imagem local por ID, F3 fora do caminho de invocação; marcar 0004-bis como substituída e atualizar `positronic/AGENTS.md`.
-- [ ] Congelar uma cópia verificável do `registry.json` e das ativações v1 dos projetos; registrar apenas **schema e IDs** na documentação, nunca valores de segredos.
+- [x] Retirar o inventário v1 e as ativações antigas; preservar os dados montados e os arquivos privados para reinstalação.
 - [x] Definir schemas v2, matriz de estados acima, nomes de capabilities e contrato de autorização administrativa; ajustar o plano F5/TUI para não contradizer a decisão.
 
-**Gate:** decisão e casos de migração aprovados em docs antes de alterar o runtime.
+**Gate:** contrato v2 e decisão de reinstalação limpa registrados antes de alterar o runtime.
 
 ### E1 — Imagem local e caminho mínimo do agente
 
-- [x] Implementar `local-image` com ID `sha256` completo e `pinned-image` por RepoDigest, inspeção do Engine e `docker run --pull=never`; manter `nome@digest` v1 executável durante a transição. Testar identidade de imagem divergente e digest ausente.
+- [x] Implementar `local-image` com ID `sha256` completo e `pinned-image` por RepoDigest, inspeção do Engine e `docker run --pull=never`. Testar identidade de imagem divergente e digest ausente.
 - [x] Implementar leitura v2, instalação com `activated=false`, configuração Global/Local e composição efetiva por projeto no `activeConfigs`.
 - [x] Fazer smoke `initialize`, `tools/list` e uma chamada real com imagem construída localmente, **sem push**. Confirmar que instalação desativada e local não atribuído não iniciam container.
 
@@ -183,14 +185,14 @@ Preservar navegação por teclado, estados de loading/erro, foco e comportamento
 
 **Gate:** instalação, ativação, configuração Global/Local, liberação/revogação de projeto e exclusão são feitas de ponta a ponta **pela TUI**, sem edição manual de JSON e sem CLI obrigatória para essas ações.
 
-### E4 — Migração e encerramento do caminho F5
+### E4 — Encerramento dos caminhos v1 e F5
 
-- [x] Criar migrador v1→v2 com `--dry-run`, backup, relatório por servidor e rollback. A migração foi exercitada com os quatro manifests numa cópia temporária; a cópia pessoal permanece v1 até a revisão operacional do operador.
-- [x] Exigir inspeção de imagem, descoberta de tools e revisão explícita da allowlist antes da promoção v2. Servidores v1 ativos mantêm a janela de compatibilidade, sem criar ativações para novos projetos.
-- [x] Garantir um único caminho ativo por ID e projeto durante a compatibilidade; promoção é explícita e o rollback v1 é coberto por teste.
+- [x] Remover o inventário e as ativações v1 dos quatro servidores e excluir suas quatro imagens Docker para reinstalação limpa.
+- [x] Remover migrador, promoção, rollback v1, fallback de invocação e endpoint/rota Legacy do backend e da TUI.
+- [x] Exigir inspeção de imagem, descoberta de tools e revisão explícita da allowlist na instalação v2.
 - [x] Retirar Docker MCP do caminho de invocação do agente, manter as superfícies F5 como legado de leitura e atualizar a capability gerada e as skills/templates. Nenhum profile Docker de terceiros é apagado.
 
-**Gate:** quatro servidores Percival passam pelos fluxos Global/Local pertinentes, backups restauram o comportamento v1 e não há referência ao plugin `docker mcp` no caminho de invocação do agente.
+**Gate:** o inventário v1 não é aceito, não há rota Legacy nem referência ao plugin `docker mcp` no caminho de invocação do agente. Os quatro servidores serão reinstalados e validados pelos fluxos Global/Local pertinentes no aceite operacional.
 
 ## 6. Verificação e critérios de aceite
 
@@ -204,7 +206,7 @@ bun test packages/opencode/test/server/httpapi-authorization.test.ts
 bun test packages/tui/test/feature-plugins/positronic/mcp-*.test.ts packages/tui/test/feature-plugins/positronic/mcp-*.test.tsx
 ```
 
-Adicionar testes focados de CLI, TUI e invocação onde o contrato novo for implementado. Executar typecheck focado com `./positronic/scripts/positronic-typecheck.sh` a partir da raiz. Testes devem cobrir schema, migração, conflitos de revisão, lock órfão, permissões, Global/Local, exclusão, auth administrativa, descoberta/chamada/code mode e falhas de auditoria. O smoke Docker usa `POSITRONIC_HOME` e projetos temporários, sem tocar no registry pessoal do operador.
+Adicionar testes focados de CLI, TUI e invocação onde o contrato novo for implementado. Executar typecheck focado com `./positronic/scripts/positronic-typecheck.sh` a partir da raiz. Testes devem cobrir rejeição v1, conflitos de revisão, lock órfão, permissões, Global/Local, exclusão, auth administrativa, descoberta/chamada/code mode e falhas de auditoria. O smoke Docker usa `POSITRONIC_HOME` e projetos temporários, sem tocar no registry pessoal do operador.
 
 Aceite operacional, registrado com evidências sem segredos:
 
@@ -217,7 +219,7 @@ Aceite operacional, registrado com evidências sem segredos:
 
 ## 7. Rollback e limites
 
-Antes da migração, guardar cópia modo `0600` do registry v1 e de cada `.positronic/mcp.json` v1. O migrador produz relatório de arquivos alterados e não remove os originais na primeira janela de compatibilidade. Em erro de schema, imagem, mount, auditoria ou reconexão, manter a última configuração efetiva válida para chamadas **já permitidas**, mas aplicar imediatamente revogações explícitas; sinalizar qualquer discrepância de sessão na TUI. O rollback restaura os arquivos salvos e reconecta os clientes MCP, sem apagar imagens, volumes, arquivos montados ou profiles Docker alheios.
+Em erro de schema, imagem, mount, auditoria ou reconexão, manter a última configuração efetiva v2 válida para chamadas **já permitidas**, mas aplicar imediatamente revogações explícitas; sinalizar qualquer discrepância de sessão na TUI. Backups recuperáveis pertencem ao estado v2; restauração de registro v1 é rejeitada. Imagens, volumes, arquivos montados e profiles Docker alheios não são alterados pelo rollback v2.
 
 Este plano define “100% funcional” para **instalações locais no Engine atual e administração pela TUI**. Distribuição via repositório, catálogo OCI, OAuth do Toolkit e portabilidade entre hosts terão plano e aceite próprios quando forem priorizados.
 
@@ -226,4 +228,5 @@ Este plano define “100% funcional” para **instalações locais no Engine atu
 - **2026-10-01:** plano criado a partir da decisão de priorizar imagens locais e das classes Global/Local definidas pelo operador.
 - **2026-10-01:** implementados schema v2, broker local, autorização Global/Local, migração reversível, CLI, API autenticada por credencial de operador, TUI de gestão e fluxo Discover reservado. ADR 0004-ter e documentação relacionada atualizadas.
 - **Verificado:** `bun typecheck` no workspace `source/opencode`; 26 testes de managed MCP; 21 testes de catálogo/code mode; 14 testes HTTP/auth; 17 testes da TUI; gerador de documentação em `--check`; smoke de imagem local sem push; smoke temporário de migração/chamadas dos quatro servidores; API local retorna `200` em leitura e `401` em mutação sem token.
-- **Pendente para aceite operacional:** percorrer instalação, edição, atribuição Global/Local, promoção e exclusão pela TUI real; aplicar migração ao `~/.positronic` só depois de revisar allowlists descobertas. O registry e ativações pessoais não foram alterados nesta implementação.
+- **2026-10-01:** após o pedido de reinstalação limpa, removidos os quatro registros v1, suas ativações e imagens Docker. Removidos também o migrador, a promoção, o rollback v1 e a rota Legacy. Dados montados e arquivos privados foram preservados.
+- **Pendente para aceite operacional:** reconstruir/reinstalar os quatro servidores e percorrer instalação, edição, atribuição Global/Local e exclusão pela TUI real; revisar as allowlists descobertas antes da ativação.

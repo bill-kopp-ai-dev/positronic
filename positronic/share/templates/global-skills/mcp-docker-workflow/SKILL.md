@@ -1,12 +1,12 @@
 ---
 name: mcp-docker-workflow
-description: Install and manage Positronic MCP servers from local Docker images, assign Global or Local scope, configure tool access and migrate legacy manifests.
+description: Install and manage Positronic MCP servers from local Docker images, assign Global or Local scope, and configure tool access.
 ---
 
 # Positronic MCP workflow
 
-Use `/mcp` in the TUI. Sections `1`–`6` show Overview, Installed, Global,
-Local, Discover and Legacy. Use `a` for actions, `↑`/`↓` to select, `r` to
+Use `/mcp` in the TUI. Sections `1`–`5` show Overview, Installed, Global,
+Local and Discover. Use `a` for actions, `↑`/`↓` to select, `r` to
 refresh and `q` to close. Discover is a placeholder for future repository
 installation; local Docker images are installed from Installed.
 
@@ -51,12 +51,9 @@ the private operator credential in `$POSITRONIC_HOME/mcp/operator.token`;
 ordinary remote bearer tokens cannot mutate MCP state. Never put the token in
 a URL, command argument, log or repository file.
 
-For an existing v1 registry, use `mcp server migrate` to preview and
-`mcp server migrate --apply` after reviewing the backup path. Existing v1
-connections continue during the transition. Configure each migrated server,
-review its discovered tool allowlist, then explicitly promote it. Promoting
-replaces the v1 execution path for that ID. Keep the reported backup until
-all servers pass their smoke tests.
+Only v2 inventories are accepted. Reinstall an old server from a local image
+through Installed, configure its scope and tool allowlist, then activate it.
+The Legacy TUI route and v1 migration commands are no longer available.
 
 The older `mcp catalog`, `mcp profile` and two-argument
 `mcp server inspect <catalog> <server>` commands are historical F5 inspection
