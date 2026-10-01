@@ -75,6 +75,25 @@ describe("mcp docker", () => {
     expect(error.reason).toBe("docker")
     expect(error.message).not.toContain("unknown command")
   })
+  test("read-only inspection supports non-image catalog servers without relaxing validation", async () => {
+    const { paths } = await setup()
+    const reference = "ghcr.io/example/catalog:v1"
+    const adapter = new DockerMcpAdapter({ run: async (args) => {
+      if (args.includes("inspect")) return JSON.stringify({
+        type: "registry",
+        source: "https://registry.example.com/server",
+        snapshot: { server: { name: "remote" } },
+      })
+      if (args.includes("server")) return JSON.stringify([{ name: "remote", type: "registry" }])
+      return JSON.stringify([{ ref: reference, digest: "a".repeat(64) }])
+    } })
+    const service = make(paths, new ContainerBroker(), adapter)
+    expect(await Effect.runPromise(service.server(reference, "remote"))).toMatchObject({
+      type: "registry",
+      source: "https://registry.example.com/server",
+      snapshot: { server: { name: "remote" } },
+    })
+  })
   test("verifies the exact digest returned by Docker MCP before trusting a catalog", async () => {
     const { paths } = await setup()
     const calls: string[][] = []

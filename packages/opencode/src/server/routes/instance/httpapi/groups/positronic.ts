@@ -779,7 +779,7 @@ export const PositronicApi = HttpApi.make("positronic")
         }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.catalog.verify", summary: "Verify catalog digest", description: "Read-only comparison with an expected sha256 digest." })),
         HttpApiEndpoint.post("mcpServerInspect", PositronicPaths.mcpServerInspect, {
           payload: McpServerRequest,
-          success: described(McpSchema.DockerCatalogServer, "Docker MCP server detail"),
+          success: described(McpSchema.DockerCatalogServerDetail, "Docker MCP server detail"),
           error: McpReadErrors,
         }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.server.inspect", summary: "Inspect catalog server", description: "Read-only inspection of one server in an installed catalog." })),
         HttpApiEndpoint.get("mcpProfiles", PositronicPaths.mcpProfiles, {

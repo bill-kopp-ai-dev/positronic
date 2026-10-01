@@ -90,3 +90,61 @@ test("legacy detail stays explicitly read-only when Docker MCP is unavailable", 
     app.renderer.destroy()
   }
 })
+
+test("projection failures do not leak into catalog details", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={15}>
+        <McpDetail
+          api={api}
+          section="catalogs"
+          selected={{ key: "catalog", title: "Catalog", kind: "catalog" }}
+          status={{ pending: false }}
+          server={{ pending: false }}
+          projection={{ pending: false, error: new Error("private project failure") }}
+          onRetry={() => {}}
+        />
+      </box>
+    ),
+    { width: 80, height: 15 },
+  )
+  try {
+    await app.renderOnce()
+    expect(app.captureCharFrame()).not.toContain("private project failure")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("registry catalog server detail renders without an image or tool list", async () => {
+  const app = await testRender(
+    () => (
+      <box width={80} height={15}>
+        <McpDetail
+          api={api}
+          section="catalogs"
+          selected={{ key: "catalog", title: "Catalog", kind: "catalog" }}
+          status={{ pending: false }}
+          detail={{ pending: false, value: { catalog: { ref: "catalog", digest: "a".repeat(64) }, servers: [] } }}
+          server={{ pending: false, name: "remote", value: {
+            type: "registry",
+            source: "https://registry.example.com/server",
+            snapshot: { server: { name: "remote" } },
+          } }}
+          projection={{ pending: false }}
+          onRetry={() => {}}
+        />
+      </box>
+    ),
+    { width: 80, height: 15 },
+  )
+  try {
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("registry")
+    expect(frame).toContain("https://registry.example.com/server")
+    expect(frame).toContain("unknown")
+  } finally {
+    app.renderer.destroy()
+  }
+})

@@ -8,7 +8,7 @@ import { ContainerBroker } from "./broker"
 import { DockerMcpAdapter } from "./adapter"
 import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath, profilePath, reconcileLockPath, registryPath } from "./paths"
 import { projectProfile, type Projection } from "./projection"
-import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type Activation, type ContainerInfo, type ManagedProfile, type Manifest } from "./schema"
+import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerDetail, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type Activation, type ContainerInfo, type ManagedProfile, type Manifest } from "./schema"
 import { McpStore } from "./store"
 
 export type LocalMcpConfig = {
@@ -22,7 +22,7 @@ export interface Interface {
   readonly catalogs: () => Effect.Effect<readonly DockerCatalogIdentity[], McpDockerError>
   readonly catalog: (reference: string) => Effect.Effect<DockerCatalogIdentity, McpDockerError>
   readonly servers: (reference: string) => Effect.Effect<readonly DockerCatalogServerSummary[], McpDockerError>
-  readonly server: (reference: string, server: string) => Effect.Effect<DockerCatalogServer, McpDockerError>
+  readonly server: (reference: string, server: string) => Effect.Effect<DockerCatalogServerDetail, McpDockerError>
   readonly profiles: () => Effect.Effect<readonly DockerProfileSummary[], McpDockerError>
   readonly profile: (profile: string) => Effect.Effect<DockerProfileDetail, McpDockerError>
   /**
@@ -469,7 +469,7 @@ export const make = (paths: Paths.PositronicPaths, broker = new ContainerBroker(
       const entries = yield* servers(reference)
       if (!entries.some((item) => item.name === server)) return yield* new McpDockerError({ reason: "not-found", message: "MCP server not found" })
       const detail = yield* adapter.catalogInspect(reference, server).pipe(Effect.mapError(dockerError))
-      return yield* decodeDocker(detail, Schema.decodeUnknownOption(DockerCatalogServer), "server")
+      return yield* decodeDocker(detail, Schema.decodeUnknownOption(DockerCatalogServerDetail), "server")
     }),
     profiles,
     profile: Effect.fn("McpDocker.profile")(function* (profile: string) {

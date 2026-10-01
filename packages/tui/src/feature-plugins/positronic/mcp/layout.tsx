@@ -34,6 +34,10 @@ export function mcpSection(value: unknown): McpSection {
     : "overview"
 }
 
+export function mcpDetailKey(row: { kind: McpItemKind; key: string }): string {
+  return `${row.kind}:${row.key}`
+}
+
 export function McpLayout(props: { api: TuiPluginApi }) {
   const dimensions = useTerminalDimensions()
   const compact = createMemo(() => mcpLayoutForWidth(dimensions().width) === "compact")
@@ -59,6 +63,35 @@ export function McpLayout(props: { api: TuiPluginApi }) {
   const [server, setServer] = createSignal<AsyncState<ServerDetail> & { name?: string }>({ pending: false })
   const [projection, setProjection] = createSignal<AsyncState<Projection> & { validated?: boolean }>({ pending: false })
   const [notice, setNotice] = createSignal("")
+  const refreshRequests: Record<McpSection, number> = { overview: 0, catalogs: 0, profiles: 0, legacy: 0 }
+  const detailRequests = new Map<string, number>()
+  let projectRequest = 0
+  let serverRequest = 0
+  let projectionRequest = 0
+
+  async function refreshProject() {
+    const request = ++projectRequest
+    try {
+      const value = await McpApi.project(props.api)
+      if (request === projectRequest) {
+        setProject(value)
+        setProjectError(undefined)
+      }
+    } catch (error) {
+      if (request === projectRequest) {
+        setProject(undefined)
+        setProjectError(error)
+      }
+    }
+  }
+
+  function invalidateDetails(kind: "catalog" | "profile") {
+    const prefix = `${kind}:`
+    for (const key of detailRequests.keys()) {
+      if (key.startsWith(prefix)) detailRequests.set(key, detailRequests.get(key)! + 1)
+    }
+    setDetails((current) => Object.fromEntries(Object.entries(current).filter(([key]) => !key.startsWith(prefix))))
+  }
 
   function stateFor(value: McpSection): AsyncState<unknown> {
     if (value === "overview") return overview()
@@ -68,14 +101,15 @@ export function McpLayout(props: { api: TuiPluginApi }) {
   }
 
   async function refresh(value = section()) {
+    const request = ++refreshRequests[value]
     if (value === "overview") {
       setOverview((state) => ({ ...state, pending: true, error: undefined }))
-      const opened = McpApi.project(props.api).then(setProject, setProjectError)
+      const opened = refreshProject()
       try {
         const result = await McpApi.overview(props.api)
-        setOverview({ pending: false, value: result })
+        if (request === refreshRequests[value]) setOverview({ pending: false, value: result })
       } catch (error) {
-        setOverview((state) => ({ ...state, pending: false, error }))
+        if (request === refreshRequests[value]) setOverview((state) => ({ ...state, pending: false, error }))
       }
       await opened
       return
@@ -83,27 +117,38 @@ export function McpLayout(props: { api: TuiPluginApi }) {
     if (value === "legacy") {
       setLegacy((state) => ({ ...state, pending: true, error: undefined }))
       try {
-        setLegacy({ pending: false, value: await McpApi.overview(props.api) })
+        const result = await McpApi.overview(props.api)
+        if (request === refreshRequests[value]) setLegacy({ pending: false, value: result })
       } catch (error) {
-        setLegacy((state) => ({ ...state, pending: false, error }))
+        if (request === refreshRequests[value]) setLegacy((state) => ({ ...state, pending: false, error }))
       }
       return
     }
     if (value === "catalogs") {
       setCatalogs((state) => ({ ...state, pending: true, error: undefined }))
       try {
-        setCatalogs({ pending: false, value: await McpApi.catalogs(props.api) })
+        const result = await McpApi.catalogs(props.api)
+        if (request === refreshRequests[value]) {
+          invalidateDetails("catalog")
+          serverRequest++
+          setServer({ pending: false })
+          setCatalogs({ pending: false, value: result })
+        }
       } catch (error) {
-        setCatalogs((state) => ({ ...state, pending: false, error }))
+        if (request === refreshRequests[value]) setCatalogs((state) => ({ ...state, pending: false, error }))
       }
       return
     }
     setProfiles((state) => ({ ...state, pending: true, error: undefined }))
-    const opened = McpApi.project(props.api).then(setProject, setProjectError)
+    const opened = refreshProject()
     try {
-      setProfiles({ pending: false, value: await McpApi.profiles(props.api) })
+      const result = await McpApi.profiles(props.api)
+      if (request === refreshRequests[value]) {
+        invalidateDetails("profile")
+        setProfiles({ pending: false, value: result })
+      }
     } catch (error) {
-      setProfiles((state) => ({ ...state, pending: false, error }))
+      if (request === refreshRequests[value]) setProfiles((state) => ({ ...state, pending: false, error }))
     }
     await opened
   }
@@ -169,6 +214,8 @@ export function McpLayout(props: { api: TuiPluginApi }) {
     }))
   }
   function navigate(next: McpSection) {
+    projectionRequest++
+    setProjection({ pending: false })
     setSection(next)
     setPane("list")
     setQuery("")
@@ -177,16 +224,19 @@ export function McpLayout(props: { api: TuiPluginApi }) {
   }
   async function loadDetail(row = selected(), force = false) {
     if (!row || !["catalog", "profile"].includes(row.kind)) return
-    if (!force && details()[row.key]) return
-    setDetails((current) => ({ ...current, [row.key]: { pending: true } }))
+    const key = mcpDetailKey(row)
+    if (!force && details()[key]) return
+    const request = (detailRequests.get(key) ?? 0) + 1
+    detailRequests.set(key, request)
+    setDetails((current) => ({ ...current, [key]: { pending: true } }))
     try {
       const value =
         row.kind === "catalog"
           ? { catalog: await McpApi.catalog(props.api, row.key), servers: await McpApi.servers(props.api, row.key) }
           : await McpApi.profile(props.api, row.key)
-      setDetails((current) => ({ ...current, [row.key]: { pending: false, value } }))
+      if (request === detailRequests.get(key)) setDetails((current) => ({ ...current, [key]: { pending: false, value } }))
     } catch (error) {
-      setDetails((current) => ({ ...current, [row.key]: { pending: false, error } }))
+      if (request === detailRequests.get(key)) setDetails((current) => ({ ...current, [key]: { pending: false, error } }))
     }
   }
   function open() {
@@ -196,13 +246,14 @@ export function McpLayout(props: { api: TuiPluginApi }) {
     void loadDetail()
   }
   async function preview(validate: boolean, path: string) {
+    const request = ++projectionRequest
     setProjection({ pending: true, validated: validate })
+    setPane("detail")
     try {
       const value = validate ? await McpApi.validate(props.api, path) : await McpApi.preview(props.api, path)
-      setProjection({ pending: false, value, validated: validate })
-      setPane("detail")
+      if (request === projectionRequest) setProjection({ pending: false, value, validated: validate })
     } catch (error) {
-      setProjection({ pending: false, error, validated: validate })
+      if (request === projectionRequest) setProjection({ pending: false, error, validated: validate })
     }
   }
   function projectPrompt(validate: boolean) {
@@ -255,10 +306,11 @@ export function McpLayout(props: { api: TuiPluginApi }) {
         options={items.map((item) => ({ title: item.name, value: item.name, description: item.image }))}
         onSelect={(item) => {
           props.api.ui.dialog.clear()
+          const request = ++serverRequest
           setServer({ pending: true, name: item.value })
           void McpApi.server(props.api, reference, item.value).then(
-            (value) => setServer({ pending: false, value, name: item.value }),
-            (error) => setServer({ pending: false, error, name: item.value }),
+            (value) => { if (request === serverRequest) setServer({ pending: false, value, name: item.value }) },
+            (error) => { if (request === serverRequest) setServer({ pending: false, error, name: item.value }) },
           )
           setPane("detail")
         }}
@@ -268,7 +320,7 @@ export function McpLayout(props: { api: TuiPluginApi }) {
   function actions() {
     const row = selected()
     if (!row || section() === "legacy") return
-    const catalog = details()[row.key]?.value as { catalog: Catalog; servers: ServerSummary[] } | undefined
+    const catalog = details()[mcpDetailKey(row)]?.value as { catalog: Catalog; servers: ServerSummary[] } | undefined
     const options = mcpActions(row.kind, catalog?.servers.length)
     props.api.ui.dialog.replace(() => (
       <props.api.ui.DialogSelect
@@ -308,7 +360,6 @@ export function McpLayout(props: { api: TuiPluginApi }) {
     },
     refresh: () => {
       void refresh()
-      if (selected()?.kind === "catalog" || selected()?.kind === "profile") void loadDetail(selected(), true)
     },
     help: () => setMode("help"),
     exitFilter: () => {
@@ -334,8 +385,11 @@ export function McpLayout(props: { api: TuiPluginApi }) {
     if (section() === "catalogs" || section() === "profiles") void loadDetail(selected())
   })
   createEffect((previous: string | undefined) => {
-    const key = selected()?.key
-    if (key !== previous) setServer({ pending: false })
+    const key = selected() ? mcpDetailKey(selected()!) : undefined
+    if (key !== previous) {
+      serverRequest++
+      setServer({ pending: false })
+    }
     return key
   }, undefined)
 
@@ -451,7 +505,7 @@ export function McpLayout(props: { api: TuiPluginApi }) {
                   section={section()}
                   selected={selected()}
                   status={status()}
-                  detail={selected() ? details()[selected()!.key] : undefined}
+                  detail={selected() ? details()[mcpDetailKey(selected()!)] : undefined}
                   server={server()}
                   projection={projection()}
                   project={project()}
@@ -554,8 +608,9 @@ export function McpDetail(props: {
         </Show>
         <Show when={props.server.value}>
           <text attributes={TextAttributes.BOLD}>SERVER — {props.server.name}</text>
-          <text>image {props.server.value!.image}</text>
-          <text>tools {props.server.value!.snapshot.server.tools.map((item) => item.name).join(", ")}</text>
+          <text>type {props.server.value!.type}</text>
+          <text>source {props.server.value!.image ?? props.server.value!.source ?? "—"}</text>
+          <text>tools {props.server.value!.snapshot.server.tools?.map((item) => item.name).join(", ") ?? "unknown"}</text>
         </Show>
       </Show>
       <Show when={props.section === "profiles" && props.selected?.kind === "profile" && profile()}>
@@ -575,10 +630,10 @@ export function McpDetail(props: {
         <text>Project: {props.selected?.key}</text>
         <text fg={props.api.theme.current.textMuted}>Press a for preview or validate.</text>
       </Show>
-      <Show when={props.projection.pending}>
+      <Show when={(props.section === "overview" || props.selected?.kind === "project") && props.projection.pending}>
         <Loading api={props.api} label="projection" />
       </Show>
-      <Show when={props.projection.error}>
+      <Show when={(props.section === "overview" || props.selected?.kind === "project") && props.projection.error}>
         <ErrorView api={props.api} label="projection" error={props.projection.error} />
       </Show>
       <Show when={(props.section === "overview" || props.selected?.kind === "project") && props.projection.value}>

@@ -109,6 +109,21 @@ export const DockerCatalogServer = Schema.Struct({
 }).annotate({ identifier: "DockerMcpCatalogServer" })
 export type DockerCatalogServer = Schema.Schema.Type<typeof DockerCatalogServer>
 
+// Inspection is read-only and must also support catalog entries that cannot be reconciled.
+export const DockerCatalogServerDetail = Schema.Struct({
+  type: Schema.String,
+  image: Schema.optional(Schema.String),
+  source: Schema.optional(Schema.String),
+  snapshot: Schema.Struct({
+    server: Schema.Struct({
+      name: Schema.String,
+      image: Schema.optional(Schema.String),
+      tools: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String }))),
+    }),
+  }),
+}).annotate({ identifier: "DockerMcpCatalogServerDetail" })
+export type DockerCatalogServerDetail = Schema.Schema.Type<typeof DockerCatalogServerDetail>
+
 export const DockerProfileState = Schema.Struct({
   id: Schema.String,
   name: Schema.String,

@@ -8,8 +8,9 @@ export type Catalog = { ref: string; digest: string; title?: string }
 export type ServerSummary = { name: string; image?: string; type?: string }
 export type ServerDetail = {
   type: string
-  image: string
-  snapshot: { server: { name: string; image: string; tools: { name: string }[] } }
+  image?: string
+  source?: string
+  snapshot: { server: { name: string; image?: string; tools?: { name: string }[] } }
 }
 export type ProfileSummary = { id: string; name?: string }
 export type ProfileDetail = {
