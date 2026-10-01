@@ -23,6 +23,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     : "")
   const [pending, setPending] = createSignal(false)
   const [operatorToken, setOperatorToken] = createSignal<string>()
+  const [localTokenRejected, setLocalTokenRejected] = createSignal(false)
   const [legacy, setLegacy] = createSignal<{ manifests: { id: string; displayName: string }[] }>({ manifests: [] })
   const rows = createMemo(() => inventory().servers.filter((server) =>
     section() === "installed" || section() === "overview" ||
@@ -85,19 +86,32 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
 
   async function token(): Promise<string | undefined> {
     if (operatorToken()) return operatorToken()
-    const local = await ManagedMcpApi.localToken()
+    const local = localTokenRejected() ? undefined : await ManagedMcpApi.localToken()
     if (local) { setOperatorToken(local); return local }
     const entered = await ask("Operator token (stored only in this TUI session)", "", "Paste operator token")
     if (entered) setOperatorToken(entered)
     return entered
   }
 
-  async function run(input: Command) {
+  async function adminCommand(input: Command) {
     const credential = await token()
-    if (!credential) { setNotice("Operator credential required"); return }
+    if (!credential) throw new Error("Operator credential required")
+    try {
+      return await ManagedMcpApi.command(props.api, input, credential)
+    } catch (cause) {
+      if (!(cause instanceof Error) || !/\(401\)/.test(cause.message)) throw cause
+      setOperatorToken(undefined)
+      setLocalTokenRejected(true)
+      const replacement = await token()
+      if (!replacement) throw new Error("Operator credential required")
+      return await ManagedMcpApi.command(props.api, input, replacement)
+    }
+  }
+
+  async function run(input: Command) {
     setPending(true)
     try {
-      const result = await ManagedMcpApi.command(props.api, input, credential)
+      const result = await adminCommand(input)
       await refresh()
       if ("backup" in result && result.backup) setNotice(`Saved backup: ${result.backup}`)
       else setNotice(`${input.action} complete`)
@@ -187,15 +201,13 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   async function discoverTools(server: InstalledServer) {
-    const credential = await token()
-    if (!credential) return
     const projectRoot = server.scope === "local"
       ? await choose("Project for tool discovery", server.allowedProjects.map((project) => ({ title: project.projectRoot, value: project.projectRoot })))
       : undefined
     if (server.scope === "local" && !projectRoot) return
     const current = await ManagedMcpApi.inspect(props.api, server.id, projectRoot)
     if (!current.config) { setNotice("Save network and mounts before discovering tools"); return }
-    const result = await ManagedMcpApi.command(props.api, { action: "discover", id: server.id, projectRoot }, credential)
+    const result = await adminCommand({ action: "discover", id: server.id, projectRoot })
     if (!("tools" in result)) return
     const chosen = await ask("Allowed tools from discovery (comma-separated)", result.tools.join(", "))
     if (chosen === undefined) return
@@ -208,10 +220,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   async function migrate() {
-    const credential = await token()
-    if (!credential) return
     try {
-      const preview = await ManagedMcpApi.command(props.api, { action: "migrate", dryRun: true }, credential)
+      const preview = await adminCommand({ action: "migrate", dryRun: true })
       const servers = "servers" in preview ? preview.servers : []
       if (!servers.length) { setNotice("No v1 registry to migrate"); return }
       const confirmation = await ask(`Migrate ${servers.join(", ")}? Type MIGRATE`, "")

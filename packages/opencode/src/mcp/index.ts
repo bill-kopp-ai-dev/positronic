@@ -667,7 +667,15 @@ const layer = Layer.effect(
       const desired = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch((cause) =>
         Effect.logWarning("failed to refresh managed MCP servers", { cause }).pipe(Effect.as(undefined)),
       ))
-      if (!desired) return
+      if (!desired) {
+        for (const name of Object.keys(s.managedCommands)) {
+          yield* closeClient(s, name)
+          delete s.config[name]
+          delete s.managedCommands[name]
+          s.status[name] = { status: "failed", error: "Managed MCP inventory unavailable" }
+        }
+        return
+      }
       const names = new Set([...Object.keys(s.managedCommands), ...Object.keys(desired)])
       for (const name of names) {
         if (cfg.mcp?.[name]) continue
@@ -681,7 +689,7 @@ const layer = Layer.effect(
           continue
         }
         const command = JSON.stringify(next.command)
-        if (s.managedCommands[name] === command) continue
+        if (s.managedCommands[name] === command && s.status[name]?.status === "connected" && s.clients[name]) continue
         const configured = { ...next, command: [...next.command] }
         s.config[name] = configured
         s.managedCommands[name] = command
@@ -790,10 +798,12 @@ const layer = Layer.effect(
     }
 
     const prompts = Effect.fn("MCP.prompts")(function* () {
+      yield* refreshManaged()
       return yield* collectFromConnected(yield* InstanceState.get(state), McpCatalog.prompts, "prompts")
     })
 
     const resources = Effect.fn("MCP.resources")(function* (clientName?: string) {
+      yield* refreshManaged()
       return yield* collectFromConnected(
         yield* InstanceState.get(state),
         McpCatalog.resources,
@@ -804,6 +814,7 @@ const layer = Layer.effect(
     })
 
     const resourceTemplates = Effect.fn("MCP.resourceTemplates")(function* (clientName?: string) {
+      yield* refreshManaged()
       return yield* collectFromConnected(
         yield* InstanceState.get(state),
         McpCatalog.resourceTemplates,
@@ -819,6 +830,7 @@ const layer = Layer.effect(
       label: string,
       meta?: Record<string, unknown>,
     ) {
+      yield* refreshManaged()
       const s = yield* InstanceState.get(state)
       const client = s.clients[clientName]
       if (!client) {

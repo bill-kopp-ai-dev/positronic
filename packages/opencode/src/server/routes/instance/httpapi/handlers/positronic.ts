@@ -622,16 +622,24 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const mcpInstalled = Effect.fn("PositronicHttpApi.mcpInstalled")(function* () {
       yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: asInternal })
-      const registry = yield* Effect.tryPromise({
-        try: () => mcpDocker.managedServers.registry(),
+      const inventory = yield* Effect.tryPromise({
+        try: async () => mcpDocker.managedServers.registry().then(
+          (registry) => ({ registry, legacy: !!registry.legacyManifests?.length }),
+          (cause) => {
+            if (cause instanceof McpSchema.McpDockerError && cause.message.startsWith("MCP registry v1 requires migration")) {
+              return { registry: undefined, legacy: true }
+            }
+            throw cause
+          },
+        ),
         catch: asMcpReadError,
-      }).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      })
       const directory = yield* InstanceState.directory
-      const statuses = Object.fromEntries(yield* Effect.forEach(registry?.servers ?? [], (server) => Effect.tryPromise({
+      const statuses = Object.fromEntries(yield* Effect.forEach(inventory.registry?.servers ?? [], (server) => Effect.tryPromise({
         try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
         catch: () => new HttpApiError.InternalServerError({}),
       }), { concurrency: 4 }))
-      return { servers: registry?.servers ?? [], legacy: !registry || !!registry.legacyManifests?.length, statuses }
+      return { servers: inventory.registry?.servers ?? [], legacy: inventory.legacy, statuses }
     })
 
     const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
@@ -654,7 +662,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* Effect.tryPromise({
         try: async () => {
           const server = await mcpDocker.managedServers.inspect(ctx.payload.id)
-          const config = await mcpDocker.managedServers.config(server.id, ctx.payload.projectRoot)
+          const config = server.scope === "local" && !ctx.payload.projectRoot
+            ? undefined
+            : await mcpDocker.managedServers.config(server.id, ctx.payload.projectRoot)
           return { server, ...(config ? { config } : {}) }
         },
         catch: asMcpReadError,

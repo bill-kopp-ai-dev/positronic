@@ -1,9 +1,10 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Paths } from "@positronic/projects"
 import { ManagedServers } from "../src/managed"
+import { mcpAuditPath } from "../src/paths"
 
 const imageId = `sha256:${"a".repeat(64)}`
 
@@ -95,6 +96,53 @@ describe("managed MCP servers", () => {
     expect((await managed.config("notes"))?.allowedTools).toEqual([])
   })
 
+  test("requires a fresh configuration after scope, image, or installation changes", async () => {
+    const { managed, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const active = await managed.activate("notes", true, server.revision)
+    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
+
+    const local = await managed.scope("notes", "local", active.revision)
+    const assigned = await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, local.revision)
+    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
+
+    const global = await managed.scope("notes", "global", assigned.revision)
+    expect(await managed.config("notes")).toBeUndefined()
+    expect(await managed.effective(first)).toEqual({})
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const updated = await managed.image("notes", { type: "local-image", imageId }, global.revision)
+    expect(await managed.config("notes")).toBeUndefined()
+    expect(await managed.effective(first)).toEqual({})
+
+    await managed.delete("notes", updated.revision, "notes")
+    const reinstalled = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "2", scope: "global", source: { type: "local-image", imageId } })
+    await managed.activate("notes", true, reinstalled.revision)
+    expect(await managed.effective(first)).toEqual({})
+  })
+
+  test("loads healthy servers when another installed image is unavailable", async () => {
+    const { managed, home, first } = await setup()
+    for (const id of ["notes", "search"]) {
+      const server = await managed.install({ id, displayName: id, description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+      await managed.saveConfig(id, undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+      await managed.activate(id, true, server.revision)
+    }
+    const selective = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }), async () => ({ Id: imageId }))
+    const registry = await selective.registry()
+    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({
+      ...registry,
+      servers: registry.servers.map((server) => server.id === "notes" ? { ...server, source: { type: "local-image", imageId: `sha256:${"b".repeat(64)}` } } : server),
+    }))
+    expect(Object.keys(await selective.effective(first))).toEqual(["search"])
+    expect((await selective.status("notes", first)).status).toBe("image-missing")
+    expect(selective.authorize(first, "notes", "read")).rejects.toThrow("differs")
+    expect((await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home })), "utf8"))
+      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string })
+      .some((entry) => entry.id === "notes" && entry.result === "denied")).toBe(true)
+  })
+
   test("recovers an orphaned inventory lock and rejects a changed image identity", async () => {
     const { managed, home } = await setup()
     await mkdir(join(home, "mcp"), { recursive: true })
@@ -103,5 +151,12 @@ describe("managed MCP servers", () => {
     expect(installed.id).toBe("notes")
     const wrong = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }), async () => ({ Id: `sha256:${"b".repeat(64)}` }))
     expect(wrong.checkImage({ type: "local-image", imageId })).rejects.toThrow("differs")
+  })
+
+  test("reports malformed v2 inventory as corruption rather than a v1 migration", async () => {
+    const { managed, home } = await setup()
+    await mkdir(join(home, "mcp"), { recursive: true })
+    await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{ id: "broken" }] }))
+    expect(managed.registry()).rejects.toThrow("invalid MCP server registry")
   })
 })

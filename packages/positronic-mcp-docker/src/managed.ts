@@ -41,7 +41,10 @@ export class ManagedServers {
       validateRegistry(decoded.value)
       return decoded.value
     }
-    throw error("invalid-manifest", "MCP registry v1 requires migration before managed-server mutations", file)
+    if (Schema.decodeUnknownOption(Registry)(value)._tag === "Some") {
+      throw error("invalid-manifest", "MCP registry v1 requires migration before managed-server mutations", file)
+    }
+    throw error("invalid-manifest", "invalid MCP server registry", file)
   }
 
   async list(): Promise<InstalledServer[]> {
@@ -60,6 +63,7 @@ export class ManagedServers {
     const decoded = Schema.decodeUnknownOption(ServerConfig)(value)
     if (decoded._tag === "None" || decoded.value.serverId !== id) throw error("invalid-profile", "invalid MCP server configuration", file)
     validateConfig(decoded.value)
+    if (server.configurationId && decoded.value.configurationId !== server.configurationId) return undefined
     return decoded.value
   }
 
@@ -67,7 +71,8 @@ export class ManagedServers {
     const server = await this.inspect(id)
     if (server.legacy && server.legacyEnabled !== false) return { status: "legacy-active" }
     if (!server.activated) return { status: "disabled" }
-    if (server.scope === "local" && (!projectRoot || !server.allowedProjects.some((project) => project.projectRoot === resolve(projectRoot)))) return { status: "unassigned" }
+    if (server.scope === "local" && (!projectRoot || !(await Bun.file(join(resolve(projectRoot), ".positronic", "project.json")).exists()) ||
+      !server.allowedProjects.some((project) => project.projectRoot === resolve(projectRoot) && project.projectKey === Paths.projectKeyForPath(projectRoot)))) return { status: "unassigned" }
     const config = await this.config(id, server.scope === "local" ? projectRoot : undefined).catch((cause) => {
       if (cause instanceof Error) return cause
       return new Error(String(cause))
@@ -93,7 +98,7 @@ export class ManagedServers {
         throw error("invalid-manifest", "server ID already exists")
       }
       const server: InstalledServer = {
-        ...input, transport: "stdio", activated: false, allowedProjects: [], revision: 1,
+        ...input, transport: "stdio", activated: false, allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(),
       }
       validateServer(server)
       return { registry: { ...registry, servers: [...registry.servers, server] }, result: server }
@@ -105,12 +110,14 @@ export class ManagedServers {
   }
 
   async scope(id: string, scope: "global" | "local", revision: number): Promise<InstalledServer> {
-    return this.update(id, revision, "scope", (server) => ({ ...server, scope, allowedProjects: [] }))
+    return this.update(id, revision, "scope", (server) => server.scope === scope
+      ? server
+      : { ...server, scope, allowedProjects: [], configurationId: crypto.randomUUID() })
   }
 
   async image(id: string, source: ImageSource, revision: number): Promise<InstalledServer> {
     await this.checkImage(source)
-    return this.update(id, revision, "image", (server) => ({ ...server, source }))
+    return this.update(id, revision, "image", (server) => ({ ...server, source, configurationId: crypto.randomUUID() }))
   }
 
   async metadata(id: string, input: Pick<InstalledServer, "displayName" | "description" | "version">, revision: number): Promise<InstalledServer> {
@@ -152,7 +159,7 @@ export class ManagedServers {
       const file = this.configPath(server, projectRoot)
       const previous = await this.config(id, projectRoot)
       if ((previous?.revision ?? 0) !== revision) throw error("invalid-profile", "MCP configuration revision conflict", file)
-      const next: ServerConfig = { ...input, schemaVersion: 2, serverId: id, revision: revision + 1 }
+      const next: ServerConfig = { ...input, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
       validateConfig(next)
       await checkMounts(next)
       await this.audit("config", id, "started", projectRoot)
@@ -232,41 +239,38 @@ export class ManagedServers {
     const projectKey = (await Bun.file(join(root, ".positronic", "project.json")).exists())
       ? Paths.projectKeyForPath(root)
       : undefined
-    const result: Record<string, { command: readonly string[]; tools: readonly string[] }> = {}
-    for (const server of registry.servers) {
-      if (!server.activated || server.legacy) continue
-      if (server.scope === "local" && (!projectKey || !server.allowedProjects.some((project) => project.projectKey === projectKey && project.projectRoot === root))) continue
+    const candidates = registry.servers.filter((server) => server.activated && !server.legacy &&
+      (server.scope === "global" || !!projectKey && server.allowedProjects.some((project) => project.projectKey === projectKey && project.projectRoot === root)))
+    const entries = await Promise.allSettled(candidates.map(async (server) => {
       const config = await this.config(server.id, server.scope === "local" ? root : undefined)
-      if (!config || config.allowedTools.length === 0) continue
+      if (!config?.allowedTools.length) return undefined
       await checkMounts(config)
       await this.checkImage(server.source)
-      result[server.id] = { command: this.command(server, config), tools: config.allowedTools }
-    }
-    return result
+      return [server.id, { command: this.command(server, config), tools: config.allowedTools }] as const
+    }))
+    return Object.fromEntries(entries.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []))
   }
 
   async authorize(projectRoot: string, id: string, tool: string): Promise<void> {
-    const server = (await this.registry()).servers.find((item) => item.id === id)
-    if (!server || !server.activated) {
-      await this.audit("call", id, "denied", projectRoot, tool)
-      throw error("invalid-profile", "MCP server is not active")
-    }
     const root = resolve(projectRoot)
-    if (server.scope === "local") {
-      const key = Paths.projectKeyForPath(root)
-      if (!(await Bun.file(join(root, ".positronic", "project.json")).exists()) || !server.allowedProjects.some((project) => project.projectKey === key && project.projectRoot === root)) {
-        await this.audit("call", id, "denied", root, tool)
-        throw error("invalid-profile", "MCP server is not allowed in this project")
+    try {
+      const server = (await this.registry()).servers.find((item) => item.id === id)
+      if (!server || !server.activated) throw error("invalid-profile", "MCP server is not active")
+      if (server.scope === "local") {
+        const key = Paths.projectKeyForPath(root)
+        if (!(await Bun.file(join(root, ".positronic", "project.json")).exists()) || !server.allowedProjects.some((project) => project.projectKey === key && project.projectRoot === root)) {
+          throw error("invalid-profile", "MCP server is not allowed in this project")
+        }
       }
-    }
-    const config = await this.config(id, server.scope === "local" ? root : undefined)
-    if (!config?.allowedTools.includes(tool)) {
+      const config = await this.config(id, server.scope === "local" ? root : undefined)
+      if (!config?.allowedTools.includes(tool)) throw error("invalid-profile", "MCP tool is not allowed")
+      await checkMounts(config)
+      await this.checkImage(server.source)
+      await this.audit("call", id, "allowed", root, tool)
+    } catch (cause) {
       await this.audit("call", id, "denied", root, tool)
-      throw error("invalid-profile", "MCP tool is not allowed")
+      throw cause
     }
-    await checkMounts(config)
-    await this.checkImage(server.source)
-    await this.audit("call", id, "allowed", root, tool)
   }
 
   async recordCallResult(projectRoot: string, id: string, tool: string, result: "succeeded" | "failed"): Promise<void> {
@@ -316,7 +320,7 @@ export class ManagedServers {
         id: manifest.id, displayName: manifest.displayName, description: manifest.description,
         version: manifest.version, source: { type: "pinned-image", reference: manifest.runtime.image },
         transport: "stdio", activated: false, scope: manifest.scope === "global" ? "global" : "local",
-        allowedProjects: [], revision: 1, legacy: true, legacyEnabled: true, capabilities: manifest.capabilities,
+        allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(), legacy: true, legacyEnabled: true, capabilities: manifest.capabilities,
       }))
       if (dryRun) return { servers: servers.map((server) => server.id) }
       const backup = join(this.paths.home, "mcp", "backups", `registry-v1-${new Date().toISOString().replaceAll(":", "-")}-${crypto.randomUUID().slice(0, 8)}`)
@@ -481,7 +485,8 @@ function validateSource(source: ImageSource): void {
 }
 
 function validateServer(server: InstalledServer): void {
-  if (!idPattern.test(server.id) || !Number.isSafeInteger(server.revision) || server.revision < 1) throw error("invalid-manifest", "invalid MCP server identity or revision")
+  if (!idPattern.test(server.id) || !Number.isSafeInteger(server.revision) || server.revision < 1 ||
+    (server.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(server.configurationId))) throw error("invalid-manifest", "invalid MCP server identity or revision")
   validateSource(server.source)
   if (server.scope === "global" && server.allowedProjects.length) throw error("invalid-manifest", "global MCP server cannot have project assignments")
   if (new Set(server.allowedProjects.map((project) => project.projectKey)).size !== server.allowedProjects.length ||
@@ -503,6 +508,7 @@ function validateRegistry(registry: RegistryV2): void {
 
 function validateConfig(config: ServerConfig): void {
   if (!Number.isSafeInteger(config.revision) || config.revision < 1 ||
+    (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
     new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
     config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes(".."))) {
     throw error("invalid-profile", "invalid MCP server configuration")
