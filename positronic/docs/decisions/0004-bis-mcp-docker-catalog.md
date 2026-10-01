@@ -1,6 +1,6 @@
 # ADR 0004-bis — MCP Docker Catalog (Superseded ADR 0004)
 
-- **Status:** Accepted (F5, amended 2026-09-29) — Supersedes [ADR 0004](./0004-mcp-docker-direct.md)
+- **Status:** Superseded em 2026-10-01 pela [ADR 0004-ter](./0004-ter-mcp-local-broker.md)
 - **Date:** 2026-09-29
 - **Phase:** F5
 - **Deciders:** operador + agente

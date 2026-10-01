@@ -18,7 +18,7 @@ A tese central:
 | [ADR 0001](./docs/decisions/0001-fork-strategy.md) | Cherry-pick modular + rebase opcional | Não criar cadência fixa de sync; usar `positronic/scripts/positronic-sync-upstream.sh` sob demanda |
 | [ADR 0002](./docs/decisions/0002-graphify-from-start.md) | Graphify desde F0 | `@positronic/memory-graphify` referencia `Graphify-Labs/graphify`; SQLite + FTS5 só como fallback |
 | [ADR 0003](./docs/decisions/0003-server-mode.md) | `opencode serve` extendido, sem daemon próprio | Adicionar rotas em `packages/server/`; não criar `positronicd` |
-| [ADR 0004](./docs/decisions/0004-mcp-docker-direct.md) | ~~MCP Docker via broker próprio, sem Gateway~~ **Superseded por [0004-bis](./docs/decisions/0004-bis-mcp-docker-catalog.md) (F5)** | F5 introduz `docker mcp`; Desktop 4.63+ é baseline de profiles e o plugin standalone v0.43.3 foi verificado no host. Gate do agente ainda depende de implementação e teste. |
+| [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) | Broker MCP Positronic, imagens locais, classes Global/Local | Instalação desativada por padrão; Docker Engine/CLI sem `docker mcp`; gestão pela TUI. Substitui 0004-bis. |
 | [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite upstream; journal em `$POSITRONIC_HOME/journals/<key>/` |
 | [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
 | [ADR 0013](./docs/decisions/0013-skill-workshop.md) | Skill Workshop: staging area para skills autorais por agentes | `@positronic/skill-workshop`; `proposal.json` imutável; atomic approve/reject |
@@ -29,8 +29,8 @@ A tese central:
 - **Fase:** F4 concluída (com lacunas saneadas em 2026-09-22; ver `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13)
 - **Entregue:** F1.1--F1.8, F2.1--F2.8 e F4 (skills refactor) — 12 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Skill Workshop + Management, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
-- **Em execução:** F5 — refatoração da capability MCP para Docker MCP Catalog & Toolkit + Desktop CLI opcional (contrato em `docs/plans/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`; o plugin MCP foi verificado no host e o E2E customizado depende do artefato OCI de F3). Não há contagem fixa de capabilities.
-- **F5.4 read-only (2026-09-30):** `/mcp` abre Overview, Catalogs, Profiles e Legacy, com aliases `/mcp-catalogs`, `/mcp-profiles` e `/mcp-legacy`. HTTP F5 publica apenas leitura tipada; `GET /experimental/positronic/mcp` mantém o legado F2.1. Reconcile pela TUI/HTTP depende de auth administrativa ainda não entregue. O gate F5.3 e a migração continuam pendentes.
+- **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.
+- **TUI MCP:** `/mcp` organiza Overview, Installed, Global, Local, Discover e Legacy; `mcp server` oferece gestão CLI. Catalogs/Profiles F5 são superfícies legadas de leitura, fora do caminho de invocação.
 
 ## Workflow do agente
 

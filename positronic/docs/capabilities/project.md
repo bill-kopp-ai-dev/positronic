@@ -9,7 +9,7 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 
 ## `experimental.positronic.project.list`
 
-Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod), reportando capsulas ilegiveis em cada item sem interromper a listagem.
+Pre-computed project activity counters. The TUI renders these in the Identity / Files cards so the operator can tell at a glance whether a capsule is being used or has been abandoned. All counts are derived server-side from the on-disk tree so the layout never has to call `/tree` just to render a single number. - `lastActivityAt` is the most recent `mtime` of any node under the project root (excluding `.positronic/journal/**`). `undefined` means the operator never recorded activity; the TUI renders it as `no activity recorded`. - `entryCount` mirrors the journal payload length; computed eagerly so the TUI does not have to load the journal just to show `N entries` in the meta card. - `fileCount` counts non-directory nodes (recursively, depth-bounded). - `dirCount` counts directory nodes. - `sensitiveCount` counts nodes flagged as sensitive by the project's policy. - `treeTruncated` mirrors the bound `summarizeTree` walk: when true, the counts are lower bounds and the TUI should surface a `truncated, press R to refresh` hint. - `branch` is the current git branch when `git: true`. `undefined` means `.git/` exists but the branch could not be resolved (e.g. detached HEAD, corrupt repo). / export const ProjectStats = Schema.Struct({ lastActivityAt: Schema.optional(Schema.Number), entryCount: Schema.Number, fileCount: Schema.Number, dirCount: Schema.Number, sensitiveCount: Schema.Number, treeTruncated: Schema.Boolean, branch: Schema.optional(Schema.String), }) export interface ProjectStats extends Schema.Schema.Type<typeof ProjectStats> {} export const ProjectSummary = Schema.Struct({ name: Schema.String, displayName: Schema.String, projectKey: Schema.String, projectRoot: Schema.String, createdAt: Schema.Number, description: Schema.optional(Schema.String), trust: Schema.Literals(["full", "minimal", "default"]), open: Schema.Boolean, git: Schema.Boolean, stats: ProjectStats, }) export interface ProjectSummary extends Schema.Schema.Type<typeof ProjectSummary> {} export const ProjectListItem = Schema.Struct({ summary: Schema.optional(ProjectSummary), issue: Schema.optional(Schema.String), projectRoot: Schema.String, }) export interface ProjectListItem extends Schema.Schema.Type<typeof ProjectListItem> {} export const TreeNode = Tree.TreeNode export type TreeResult = Tree.TreeResponse export type TreeOptions = Tree.WalkOptions export type FileResponse = Tree.FileResponse export class RegistryError extends Schema.TaggedErrorClass<RegistryError>()("ProjectRegistryError", { reason: Schema.Literals(["outside-root", "already-exists", "not-found", "io"]), path: Schema.optional(Schema.String), message: Schema.optional(Schema.String), }) {} export interface CreateInput { readonly name: string readonly displayName?: string readonly instructions?: string readonly trust?: "full" | "minimal" | "default" readonly git?: Git.GitInitOptions } export type Requirements = FSUtil.Service export type RegistryErrorOrFs = RegistryError | Clone.CloneError | FSUtil.Error | string export interface Interface { /** Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod), reportando capsulas ilegiveis em cada item sem interromper a listagem.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `none`
@@ -33,10 +33,10 @@ const project = yield* registry.info("alternative-positronic")
 
 ## `experimental.positronic.project.create`
 
-Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em prod. POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>. Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente. Fase A da experiencia `/project-create`: cria a capsula e — desde F3.2 — tambem inicializa um repositorio git dentro dela (`Git.initGit`, fail-open). A customizacao interativa (display name, description, trust, stack, verify, MCPs do projeto, local skills, git state) acontece na Fase B conduzida pela skill global `project-bootstrap` no mesmo turno do agente. O slash command `/project-create $ARGUMENTS` delega a Fase B automaticamente; a CLI `projects create [<name>]` aceita `--skip-bootstrap` para pular a Fase B e `--bootstrap-only` para entrar na Fase B sem criar a capsula. Para o git init, a CLI expoe `--skip-git`, `--git-commit`, `--git-author-name`, `--git-author-email` e `--git-branch`. O yargs trata `--no-X` como negacao implicita, entao os flags publicos foram renomeados para `--skip-bootstrap` / `--skip-git` (caveat documentado em `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6 e `POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md`). O boundary `registry.create` valida o `CreateInput` via `Schema.Struct` (atualizado em 2026-09-23): `name` deve casar `^[a-z0-9][a-z0-9-]*$` (1..63 chars), `displayName` 1..256, `trust` ∈ `["full", "minimal", "default"]`, e `git` segue o mesmo `GitInitOptions` validado em `Git.initGit`. Inputs malformados sao rejeitados como `RegistryError(io)` no boundary em vez de criar a capsula com dados corrompidos.
+Cria uma capsula em $HOME/Projects/<name> por padrao, tanto em dev quanto em prod. POSITRONIC_PROJECTS explicito substitui o diretorio pai: $POSITRONIC_PROJECTS/Projects/<name>. Recusa diretorios existentes; nao importa, sobrescreve ou move repositorios automaticamente. Fase A da experiencia `/project-create`: cria a capsula e — desde F3.2 — tambem inicializa um repositorio git dentro dela (`Git.initGit`, fail-open). A customizacao interativa (display name, description, trust, stack, verify, MCPs do projeto, local skills, git state) acontece na Fase B conduzida pela skill global `project-bootstrap` no mesmo turno do agente. O slash command `/project-create $ARGUMENTS` delega a Fase B automaticamente; a CLI `projects create [<name>]` aceita `--skip-bootstrap` para pular a Fase B e `--bootstrap-only` para entrar na Fase B sem criar a capsula. Para o git init, a CLI expoe `--skip-git`, `--git-commit`, `--git-author-name`, `--git-author-email` e `--git-branch`. O yargs trata `--no-X` como negacao implicita, entao os flags publicos foram renomeados para `--skip-bootstrap` / `--skip-git` (caveat documentado em `POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md` item 6 e `POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md`). name, displayName?, instructions?, trust?, git?: { enabled?: boolean, commitInitial?: boolean, authorName?: string, authorEmail?: string, gitignore?: string, branch?: string, }, }
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `CreateInput { name: string, displayName?: string, instructions?: string, trust?: "full" | "minimal" | "default", git?: GitInitOptions }`
+- **Schema de input:** `CreateInput {`
 - **Schema de output:** `ProjectSummary (inclui `git: boolean`)`
 
 ```ts
@@ -45,10 +45,10 @@ const project = yield* registry.create({ name: "demo", trust: "full" })
 
 ## `experimental.positronic.project.clone`
 
-Clones a remote git repository into a fresh Positronic project capsule. The clone happens first; the capsule is scaffolded on top of the cloned tree. The optional bootstrap commit is added with the same fail-open contract as F3.2 (only `--no-verify` bypasses `pre-commit`). Phase A of the `/project-clone` experience: deterministic. Phase B (interactive) is driven by the `project-bootstrap` skill. Fail-closed by design: a non-zero `git clone` exit, an invalid URL, or a pre-existing non-empty target directory yields `RegistryError` / `CloneError` and **never** leaves a half-cloned directory under `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo` removes the partial directory on failure. `overwriteEmpty: true` explicitly permits an existing empty target and gives it the same cleanup contract. The capsule step (after a successful clone) does **not** undo the clone on failure: the operator is left with the cloned tree + a partially-scaffolded capsule so they can inspect the cause without re-running a long network operation.
+Clones a remote git repository into a fresh Positronic project capsule. The clone happens first; the capsule is scaffolded on top of the cloned tree. The optional bootstrap commit is added with the same fail-open contract as F3.2 (only `--no-verify` bypasses `pre-commit`). Phase A of the `/projects-clone` experience: deterministic. Phase B (interactive) is driven by the `project-bootstrap` skill. Fail-closed by design: a non-zero `git clone` exit, an invalid URL, or a pre-existing non-empty target directory yields `RegistryError` / `CloneError` and **never** leaves a half-cloned directory under `$POSITRONIC_PROJECTS/Projects/<name>/` — `cloneRepo` removes the partial directory on failure. `overwriteEmpty: true` explicitly permits an existing empty target and gives it the same cleanup contract. The capsule step (after a successful clone) does **not** undo the clone on failure: the operator is left with the cloned tree + a partially-scaffolded capsule so they can inspect the cause without re-running a long network operation.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `CloneInput { url, name?, displayName?, instructions?, trust?, git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? }, overwriteEmpty? }`
+- **Schema de input:** `CloneInput { url, name?, displayName?, instructions?, trust?, git?: { enabled?, commitInitial?, authorName?, authorEmail?, branch?, recurseSubmodules? }, analyze?, skipBootstrap?, overwriteEmpty? }`
 - **Schema de output:** `ProjectSummary (inclui `git: boolean`; the cloned repo always has `.git/`)`
 
 ```ts
@@ -57,7 +57,7 @@ const project = yield* registry.clone({ url: "https://github.com/anomalyco/openc
 
 ## `experimental.positronic.project.clone.analyze`
 
-Read-only introspection of a freshly-cloned (or any) Positronic project tree. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/project-clone`.
+Read-only introspection of a freshly-cloned (or any) Positronic project tree. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/projects-clone`.
 
 - **Quem invoca:** `agent`
 - **Schema de input:** `{ projectRoot: string }`
@@ -89,4 +89,52 @@ Removes a project from the process-local active registry.
 
 ```ts
 const wasOpen = yield* registry.close("demo")
+```
+
+## `experimental.positronic.project.delete`
+
+Recursively deletes the project directory under `$POSITRONIC_PROJECTS/Projects/<name>/`. Refuses with `RegistryError { reason: "io", message: "project is currently open" }` if the project is in the active registry; the caller must close the project first.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ projectKeyOrName: string }`
+- **Schema de output:** `{ deleted: true, path: string }`
+
+```ts
+const result = yield* registry.delete("demo")
+```
+
+## `experimental.positronic.project.tree`
+
+Returns a directory listing of `projectRoot` for the file tree UI. Hidden files are filtered out unless `includeHidden` is set; never returns nodes inside hard excludes (`.git`, `node_modules`, `.positronic/journal`). Sensitive files (matched by the project's `policy.sensitivePaths`) are flagged but still included.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ projectKeyOrName: string, options?: TreeOptions }`
+- **Schema de output:** `TreeResult`
+
+```ts
+const tree = yield* registry.tree("demo", { depth: 2 })
+```
+
+## `experimental.positronic.project.file.read`
+
+Reads a single file from the project root. Returns 409 for missing files, refused paths (absolute, `..`, NUL), and 1 MiB-overflow.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ projectKeyOrName: string, relpath: string }`
+- **Schema de output:** `FileResponse`
+
+```ts
+const file = yield* registry.readFile("demo", "README.md")
+```
+
+## `experimental.positronic.project.file.write`
+
+Writes a single file under the project root. Compares `expectedMtime` before the atomic rename and surfaces a 409 conflict when the file changed in the meantime.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ projectKeyOrName: string, input: { relpath: string, content: string, expectedMtime: number } }`
+- **Schema de output:** `FileResponse`
+
+```ts
+const file = yield* registry.writeFile("demo", { relpath: "README.md", content: "Hello", expectedMtime: 0 })
 ```

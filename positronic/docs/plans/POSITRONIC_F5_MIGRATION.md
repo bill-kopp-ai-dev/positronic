@@ -1,5 +1,7 @@
 # MCP Docker F2.1 → F5 migration guide (preflight)
 
+> Histórico: a direção F5 foi substituída pela [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md). Para a migração vigente, use o [plano MCP](./POSITRONIC_CAPABILITY_MCP_PLAN.md) e `positronic mcp server migrate`.
+
 The F5 migration is not yet executable end to end. Docker MCP v0.43.3 is now
 installed and its read-only CLI contract has been checked, but F3 has not
 supplied a published catalog OCI reference and content digest. The Gateway

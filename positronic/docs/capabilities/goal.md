@@ -33,10 +33,10 @@ const goal = yield* goals.read("ses_123")
 
 ## `experimental.positronic.goal.edit`
 
-Replaces the objective of a non-terminal session goal.
+Replaces the objective and optionally the budget of a non-terminal session goal.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ sessionID: string, objective: string }`
+- **Schema de input:** `{ sessionID: string, objective: string, budget?: GoalLimitsUpdate }`
 - **Schema de output:** `Goal`
 
 ```ts

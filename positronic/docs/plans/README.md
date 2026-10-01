@@ -6,7 +6,7 @@
 | [POSITRONIC_F1_EXECUTION_PLAN.md](./POSITRONIC_F1_EXECUTION_PLAN.md) | concluído (F1.1--F1.8) | F1 — Projects + Journal + Goals + Schedules + Permissive |
 | [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) | implementação concluída; aceite operacional pendente | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |
 | [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) | esboço — inclui seed idempotente da workflow skill `skill-creator` | F3 — Installer + Release + Marketplace + Remote Clients |
-| [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | substrato e reconciliação manual verificados; gate do agente e migração pendentes ([contrato](./POSITRONIC_F5_SUBSTRATE_CONTRACT.md), [migração](./POSITRONIC_F5_MIGRATION.md)) | F5 — Docker MCP Catalog e Gateway |
+| [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | histórico; substituído pela capability MCP com broker Positronic | arquivado |
 
 ## Plans por capability
 
@@ -24,7 +24,8 @@ rastreabilidade por feature sem poluir o plano de fase.
 | [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) | `experimental.positronic.skill.*` (F4): workflow skills; classes Global/Local; hierarquia `/skill-*`; proteção por confirmação explícita em Global Skills; TUI robusta estilo `/projects` anexada à rota `/skill-workshop` (abas `Staging` / `Global` / `Local`) | rascunho |
 | [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | Plano de execução da F4: 7 épicos (slash+CLI, services+flag, TUI, rotas HTTP, componentes, ADR+docs, README) | rascunho |
 | [POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md) | `/skill-workshop`: refinamento visual da Skills Navigator, alinhado ao chrome, densidade, rows, tabs e cards do `/projects-navigator` | concluído em 2026-09-24 |
-| [POSITRONIC_MCP_TUI_SURFACE.md](./POSITRONIC_MCP_TUI_SURFACE.md) | `experimental.positronic.mcp.*`: atalhos globais de navegação e rota `/mcp` dedicada, como plano filho da interface F5.4 | em aprovação |
+| [POSITRONIC_CAPABILITY_MCP_PLAN.md](./POSITRONIC_CAPABILITY_MCP_PLAN.md) | `experimental.positronic.mcp.*`: broker Positronic, imagens locais, servidores Globais/Locais e gestão completa pela TUI | implementação concluída; aceite manual ponta a ponta pendente |
+| [POSITRONIC_MCP_TUI_SURFACE.md](./POSITRONIC_MCP_TUI_SURFACE.md) | histórico da TUI read-only F5.4 | arquivado |
 
 Convenção para criar um plan individual:
 

@@ -1,6 +1,6 @@
 # Plano F5 — Refatoração do MCP Docker para Docker MCP Catalog e Gateway
 
-- **Status:** draft, revisado em 2026-09-29
+- **Status:** arquivado em 2026-10-01; substituído pelo [plano da capability MCP](./POSITRONIC_CAPABILITY_MCP_PLAN.md) e pela [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md)
 - **Fase:** F5, após F2.1 e F4; integração com o marketplace depende de entregas F3 ainda pendentes
 - **Decisão de arquitetura:** [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md), que substitui o [ADR 0004](../decisions/0004-mcp-docker-direct.md)
 - **Política e projetos:** [ADR 0006](../decisions/0006-permissive-default.md) e [ADR 0005](../decisions/0005-project-organization.md)
