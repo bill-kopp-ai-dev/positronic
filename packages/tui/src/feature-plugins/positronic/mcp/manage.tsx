@@ -3,7 +3,7 @@ import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
+import { useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { DialogSelect } from "../../../ui/dialog-select"
 import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
@@ -444,7 +444,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   useBindings(() => ({
-    mode: OPENCODE_BASE_MODE,
+    // The route's bindings must win over the global keymap (which keeps
+    // `up`/`down` bound to message navigation, history, and dialog movement)
+    // but must yield to focused widgets such as DialogSelect's filter input.
+    priority: 1,
     commands: [
       ...sections.map((item) => ({ name: `positronic.mcp.${item}`, title: item, category: "Positronic MCP", run: () => switchSection(item) })),
       { name: "positronic.mcp.previous", title: "Previous server", category: "Positronic MCP", run: () => setSelectedIndex(Math.max(0, selectedIndex() - 1)) },
@@ -462,7 +465,6 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       { key: "pageup", cmd: "positronic.mcp.detail.up", desc: "Scroll details up" },
       { key: "pagedown", cmd: "positronic.mcp.detail.down", desc: "Scroll details down" },
       { key: "a", cmd: "positronic.mcp.actions", desc: "Actions" },
-      { key: "return", cmd: "positronic.mcp.actions", desc: "Actions" },
       { key: "r", cmd: "positronic.mcp.refresh", desc: "Refresh" },
       { key: "q", cmd: "positronic.mcp.close", desc: "Close" },
     ],
