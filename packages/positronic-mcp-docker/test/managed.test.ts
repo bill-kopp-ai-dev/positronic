@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, writeFile, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Paths } from "@positronic/projects"
@@ -327,5 +327,30 @@ describe("managed MCP servers", () => {
     expect((await stat(join(journal.backup, "manifest.json"))).mode & 0o777).toBe(0o600)
     await managed.recoverTransition("notes", journal.backup, active.revision, "notes")
     expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
+  })
+
+  test("rejects transitions that already match the current scope or local project set", async () => {
+    const { managed, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const alreadyGlobal = (await managed.previewTransition({ id: "notes", targetScope: "global", expectedServerRevision: server.revision,
+      projects: [], activateWhenReady: true })).blockers
+    expect(alreadyGlobal).toContain("Server already has global scope")
+    const move = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: server.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
+    const sameSet = (await managed.previewTransition({ id: "notes", targetScope: "local", expectedServerRevision: move.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).blockers
+    expect(sameSet).toContain("Server already covers these local projects")
+  })
+
+  test("restoreFiles surfaces a clear error when the snapshot manifest is corrupted", async () => {
+    const { managed, home, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const active = await managed.activate("notes", true, server.revision)
+    const result = await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: active.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: true })
+    const journal = JSON.parse(await readFile(join(home, "mcp", "transitions", "notes.json"), "utf8")) as { backup: string }
+    await rm(join(journal.backup, "manifest.json"))
+    expect(managed.recoverTransition("notes", journal.backup, result.server.revision, "notes")).rejects.toThrow("transition snapshot is missing or corrupted")
   })
 })
