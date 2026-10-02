@@ -1,5 +1,5 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { homedir } from "node:os"
+import { Paths } from "@positronic/projects"
 import { join } from "node:path"
 
 export type ImageSource = { type: "local-image"; imageId: string } | { type: "pinned-image"; reference: string }
@@ -55,7 +55,8 @@ export const ManagedMcpApi = {
   inspect: (api: TuiPluginApi, id: string, projectRoot?: string) => request<{ server: InstalledServer; config?: ServerConfig }>(api, "/managed/inspect", { id, projectRoot }),
   command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: string[] }>(api, "/managed/command", command, token),
   localToken: async () => {
-    const file = join(process.env.POSITRONIC_HOME ?? join(homedir(), ".positronic"), "mcp", "operator.token")
+    const home = Paths.resolvePositronicPaths().home
+    const file = join(home, "mcp", "operator.token")
     return (await Bun.file(file).exists()) ? (await Bun.file(file).text()).trim() : undefined
   },
 }

@@ -13,7 +13,7 @@ import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
 import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
-import { requireMcpOperator, ensureMcpOperatorToken } from "../middleware/authorization"
+import { requireMcpOperator } from "../middleware/authorization"
 import type { McpManagedCommand } from "../groups/positronic"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
@@ -604,7 +604,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
 
     const mcpInstalled = Effect.fn("PositronicHttpApi.mcpInstalled")(function* () {
-      yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: asInternal })
       const registry = yield* Effect.tryPromise({
         try: () => mcpDocker.managedServers.registry(),
         catch: asMcpReadError,
