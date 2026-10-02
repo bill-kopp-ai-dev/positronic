@@ -329,7 +329,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         try {
           const proposal = preview.proposal
           const refreshed = await ManagedMcpApi.preview(props.api, kind, {
-            ...proposal, projectKeys: proposal.projects.map((project) => project.projectKey),
+            id: proposal.id, targetScope: proposal.targetScope, expectedServerRevision: proposal.expectedServerRevision,
+            sourceProjectKey: proposal.sourceProjectKey, mountDecisions: proposal.mountDecisions,
+            activateWhenReady: proposal.activateWhenReady, saveDisabledDraft: proposal.saveDisabledDraft,
+            projectKeys: proposal.projects.map((project) => project.projectKey),
           }, credential)
           if (refreshed.blockers.length) setNotice(`Preview changed: ${refreshed.blockers.join("; ")}`)
           else await reviewAndApply(kind, refreshed, credential, retries + 1)

@@ -226,6 +226,7 @@ export class ManagedServers {
     if (input.activateWhenReady && input.saveDisabledDraft) blockers.push("An activated transition cannot be saved as a disabled draft")
     if (!input.activateWhenReady && destinationProfiles.some((item) => item.availability !== "ready") && !input.saveDisabledDraft) blockers.push("Choose Save disabled draft for incomplete destinations")
     if (server.scope === input.targetScope && input.targetScope === "global") blockers.push("Server already has global scope")
+    if (server.scope === input.targetScope && input.targetScope === "local" && JSON.stringify(server.allowedProjects) === JSON.stringify(projects)) blockers.push("Server already covers these local projects")
     const proposal = { ...input, projects }
     const destinationFiles = targets.map((target) => target.projectKey === "global"
       ? join(this.paths.home, "mcp", "servers", `${input.id}.json`)
@@ -287,7 +288,6 @@ export class ManagedServers {
         return { file, saved, index }
       }))
       await writeJson(join(backup, "manifest.json"), { schemaVersion: 1, serverId: input.id, previousRevision: previous.revision, nextRevision: next.revision, files: manifest })
-      await readJson(join(backup, "manifest.json"))
       const journal = this.transitionJournal(input.id)
       await writeJson(journal, { schemaVersion: 1, state: "preparing", backup, idempotencyKey })
       await this.audit("transition", input.id, "started")
@@ -319,7 +319,8 @@ export class ManagedServers {
   }
 
   private async restoreFiles(backup: string): Promise<void> {
-    const manifest = await readJson(join(backup, "manifest.json")) as { files: { file: string; saved: boolean; index: number }[] }
+    const manifest = await readJson(join(backup, "manifest.json")) as { files?: { file: string; saved: boolean; index: number }[] } | undefined
+    if (!manifest?.files) throw error("invalid-profile", "transition snapshot is missing or corrupted", backup)
     for (const item of manifest.files) {
       if (item.saved) await cp(join(backup, `${item.index}.json`), item.file)
       else if (await Bun.file(item.file).exists()) await rm(item.file, { force: true })
@@ -332,7 +333,10 @@ export class ManagedServers {
       const base = await realpath(join(this.paths.home, "mcp", "backups"))
       const location = await realpath(backup)
       if (!location.startsWith(base + "/")) throw error("invalid-profile", "backup is outside the private backup directory")
-      const manifest = await readJson(join(location, "manifest.json")) as { serverId: string; previousRevision: number; nextRevision: number }
+      const manifest = await readJson(join(location, "manifest.json")) as { serverId?: string; previousRevision?: number; nextRevision?: number } | undefined
+      if (!manifest?.serverId || manifest.previousRevision === undefined || manifest.nextRevision === undefined) {
+        throw error("invalid-profile", "transition snapshot is missing or corrupted", location)
+      }
       const current = await this.inspect(id)
       if (manifest.serverId !== id || current.revision !== expectedRevision || ![manifest.previousRevision, manifest.nextRevision].includes(current.revision)) throw error("invalid-profile", "MCP server revision conflict")
       const saved = await readJson(join(location, "0.json")) as RegistryV2
