@@ -33,6 +33,23 @@ a projetos definidos; a ativação precisa ser uma decisão separada do alcance.
 5. A TUI é a interface primária de instalação, ativação, configuração e
    exclusão. Mutações HTTP exigem credencial administrativa distinta dos tokens
    remotos. O gate é conferido novamente em cada chamada de tool.
+6. Transições de escopo e mudanças no conjunto de projetos locais usam uma
+   prévia vinculada às revisões do inventário, perfis, imagem e paths canônicos.
+   O commit exige a mesma proposta, confirmação tipada do ID ao ampliar o
+   alcance e uma chave de idempotência. Perfis com mounts só são reaproveitados
+   após decisão explícita para cada destino. Sem perfil seguro, salva-se apenas
+   um rascunho desativado. Nenhuma credencial é incluída na prévia.
+7. O inventário e os perfis permanecem no schema v2. Cada aplicação cria um
+   snapshot privado em `mcp/backups/`, com `manifest.json` e cópias dos arquivos
+   afetados, e um journal v1 em `mcp/transitions/<id>.json` com estado
+   `preparing`, `committed` ou `failed`. Enquanto `preparing`, o broker nega
+   publicação e invocação do servidor. Os perfis de destino são publicados
+   antes do inventário; o inventário é o ponto de commit. Falhas preservam ou
+   restauram os arquivos anteriores. O comando administrativo de recuperação
+   restaura um snapshot somente após revalidar revisão, projetos e imagem.
+   Snapshots não são removidos automaticamente; a retenção será operacional até
+   existir uma política explícita de limpeza. Diretórios montados e imagens
+   nunca fazem parte do snapshot.
 
 ## Consequências
 

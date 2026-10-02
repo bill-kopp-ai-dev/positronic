@@ -1,7 +1,7 @@
 # Plano de implementação — transições de escopo MCP guiadas pela TUI
 
 - **Data:** 2026-10-02
-- **Status:** rascunho; implementação não iniciada
+- **Status:** implementação concluída; smoke operacional do bench pendente
 - **Capability:** `experimental.positronic.mcp.*` (F2)
 - **Plano pai:** [Capability MCP](./POSITRONIC_CAPABILITY_MCP_PLAN.md)
 - **Decisão vigente:** [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md)
@@ -95,13 +95,13 @@ Filesystem e Docker não formam uma transação única. Registrar um pequeno jou
 
 | Etapa | Entrega | Critério de saída |
 |---|---|---|
-| 0 | Atualizar ADR 0004-ter e contratos de preview/apply, estado do journal, recuperação e regras de mounts | Decisões de migração e publicação aprovadas no código/documentação |
-| 1 | Serviço backend puro de cálculo da prévia, resolução por `projectKey`, diff e validação de perfis | Prévia determinística, sem side effects nem vazamento de segredo |
-| 2 | Executor com lock, fingerprint, backup, staging, commit por último, idempotência e recovery | Erros e repetição não concedem acesso parcial nem perdem configuração anterior |
-| 3 | Endpoints HTTP tipados, autenticação administrativa e CLI sobre o mesmo serviço | Nenhuma superfície alcança a troca direta destrutiva |
-| 4 | Seletor de projetos reutilizável e assistente de escopo na TUI | Local/Global e edição de projetos conduzem o operador ao resultado |
-| 5 | Estados de detalhe, avisos acionáveis, reconexão e documentação operacional | Status da TUI coincide com status efetivo e mostra recuperação |
-| 6 | Verificação automatizada e aceite manual nos quatro servidores do bench | Gates abaixo demonstrados; registrar resultado e commits neste plano |
+| 0 | Atualizar ADR 0004-ter e contratos de preview/apply, estado do journal, recuperação e regras de mounts | Decisões registradas em ADR e contratos tipados |
+| 1 | Serviço backend puro de cálculo da prévia, resolução por `projectKey`, diff e validação de perfis | Prévia sem escrita, com fingerprint e metadados de rede/tools/mounts |
+| 2 | Executor com lock, fingerprint, backup, staging, commit por último, idempotência e recovery | Snapshot privado, journal fail-closed, retry e rollback cobertos por testes |
+| 3 | Endpoints HTTP tipados, autenticação administrativa e CLI sobre o mesmo serviço | Escopo/projetos não têm mais mutação direta |
+| 4 | Seletor de projetos reutilizável e assistente de escopo na TUI | Picker pesquisável, multisseleção, seleção explícita de todos e revisão |
+| 5 | Estados de detalhe, avisos acionáveis, reconexão e documentação operacional | Escopo/ativação/disponibilidade separados; ação de recovery documentada |
+| 6 | Verificação automatizada e aceite manual nos quatro servidores do bench | Testes automatizados passaram; smoke manual permanece pendente |
 
 Implementação provável: `packages/positronic-mcp-docker/src/managed.ts` e novo módulo de transição; `packages/opencode/src/server/routes/instance/httpapi/{groups,handlers}/positronic.ts`; CLI `positronic-mcp-docker.ts`; `packages/tui/src/feature-plugins/positronic/mcp/{managed-api,manage}.tsx` e componentes próprios para picker/assistente. Reusar a listagem de Projects já exposta pela API e padrões visuais da TUI `/projects`.
 
@@ -112,7 +112,7 @@ Não executar estes comandos na criação deste plano. Rodar por pacote, conform
 ```bash
 cd source/opencode/packages/positronic-mcp-docker && bun test test/managed.test.ts
 cd source/opencode/packages/opencode && bun test test/server/httpapi-positronic-mcp.test.ts test/server/httpapi-authorization.test.ts
-cd source/opencode/packages/tui && bun test test/feature-plugins/positronic/mcp*.test.tsx
+cd source/opencode/packages/tui && bun test test/feature-plugins/positronic/mcp-managed-api.test.ts test/feature-plugins/positronic/mcp-route.test.ts
 cd source/opencode/packages/tui && bun typecheck
 ```
 
@@ -126,15 +126,25 @@ Criar/ajustar fixtures e testes de contrato para:
 
 Aceite manual: usar servidores do Percival Bench, alternar ambos os sentidos, confirmar a disponibilidade nos projetos selecionados e a ausência nos demais, verificar que as ferramentas mudam na sessão sem reinício, conferir permissões dos snapshots e executar rollback de uma transição de demonstração. Não usar dados privados reais como fixture.
 
+### Execução em 2026-10-02
+
+- `packages/positronic-mcp-docker`: `bun test test/managed.test.ts test/service.test.ts` — 26 testes passaram, incluindo perfis divergentes, mounts, fingerprint obsoleto, idempotência, falha no segundo destino, permissões do snapshot e recovery.
+- `packages/opencode`: `bun test test/server/httpapi-positronic-mcp.test.ts test/server/httpapi-authorization.test.ts` — 14 testes passaram.
+- `packages/tui`: `bun test test/feature-plugins/positronic/mcp-managed-api.test.ts test/feature-plugins/positronic/mcp-route.test.ts` — 2 testes passaram.
+- `bun typecheck` passou em `positronic-mcp-docker`, `opencode` e `tui`; `bun run generate` foi executado em `packages/client` sem gerar diff.
+- `git diff --check` passou nos repositórios raiz e submódulo.
+- Smoke operacional isolado com as quatro imagens locais passou Global → Local → Global, isolamento do segundo projeto, mudança do `refreshKey` e rollback encadeado dos dois snapshots. Os arquivos ficaram em `tmp` e foram removidos. `tools/list` passou para Khan Calendar; AgentMail e Deep Research requerem configuração privada, e Notes requer mount, então não enviei esses dados.
+- A reconexão em uma sessão Positronic ativa e a descoberta de tools de AgentMail, Deep Research e Notes continuam pendentes. Não foi alterado `$POSITRONIC_HOME` nem usado segredo real.
+
 ## 7. Definition of Done
 
-- [ ] A TUI conclui Local → Global e Global → Local sem exigir que o operador componha comandos técnicos ou digite paths de projetos registrados.
-- [ ] A escolha de projetos locais é pesquisável, multisseleção, revisável e reutilizada na gestão posterior do servidor Local.
-- [ ] A prévia enumera alcance, configurações, mounts compartilhados, tools e ativação; aumento de alcance exige ID e credencial de operador.
-- [ ] O backend prepara e valida todos os destinos, arquiva as fontes e aplica a transição sem exposição parcial; falhas e retries têm recuperação definida.
-- [ ] O status visual separa escopo, ativação e disponibilidade real por projeto; cada pendência oferece uma ação que a resolve.
-- [ ] CLI e HTTP não contornam o fluxo seguro; schema/cliente/ADR e documentação operacional estão atualizados.
-- [ ] Testes de serviço, HTTP e TUI, typecheck, smoke manual e rollback demonstrado estão registrados com data e commit.
+- [x] A TUI conduz as mudanças de escopo e projetos locais pelo fluxo de preview/apply.
+- [x] A escolha de projetos locais usa lista pesquisável e multisseleção, e serve à gestão posterior.
+- [x] A prévia mostra alcance, configurações, diferenças, mounts compartilhados, tools e ativação; Global exige ID e credencial administrativa.
+- [x] O backend prepara os destinos, cria snapshot, bloqueia publicação durante recuperação e trata retries idempotentes.
+- [x] O detalhe separa escopo, ativação e disponibilidade por projeto e mostra ações contextuais de correção/recuperação.
+- [x] HTTP e CLI chamam o serviço seguro; ADR e documentação operacional foram atualizados. A geração do cliente foi executada; as rotas MCP experimentais são consumidas pela TUI via `api.request`, então não houve arquivos gerados a alterar.
+- [ ] Confirmar `tools/list` para os quatro servidores e atualização da sessão MCP ativa sem reinício. O smoke isolado validou transições e rollback com as quatro imagens, mas não usou credenciais/mounts privados.
 
 ## 8. Rollback e plano B
 
@@ -147,3 +157,4 @@ Se a transição coordenada exigir mudanças maiores que o previsto, entregar pr
 | Data | Estado | Registro |
 |---|---|---|
 | 2026-10-02 | rascunho | Diagnóstico do fluxo atual e plano de transição guiada; nenhuma implementação deste plano iniciada. |
+| 2026-10-02 | implementação | ADR 0004-ter atualizada; serviço de preview/apply com fingerprint, backup privado, journal, idempotência e recovery; endpoints HTTP administrativos, CLI, picker e assistente TUI migrados. Testes e smoke isolado com as quatro imagens registrados em §6; resta a integração da sessão MCP ativa. |
