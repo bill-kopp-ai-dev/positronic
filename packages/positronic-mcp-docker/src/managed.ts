@@ -87,6 +87,28 @@ export class ManagedServers {
     return { status: "ready" }
   }
 
+  private async removeOrphanedConfigs(previous: InstalledServer, next: InstalledServer): Promise<void> {
+    const previousFiles: string[] = []
+    if (previous.scope === "global") {
+      previousFiles.push(this.configPath({ ...previous, scope: "global" }))
+    } else {
+      for (const project of previous.allowedProjects) {
+        previousFiles.push(this.configPath({ ...previous, scope: "local" }, project.projectRoot))
+      }
+    }
+    const nextFiles = new Set<string>()
+    if (next.scope === "global") {
+      nextFiles.add(this.configPath({ ...next, scope: "global" }))
+    } else {
+      for (const project of next.allowedProjects) {
+        nextFiles.add(this.configPath({ ...next, scope: "local" }, project.projectRoot))
+      }
+    }
+    for (const file of previousFiles) {
+      if (!nextFiles.has(file) && await Bun.file(file).exists()) await rm(file)
+    }
+  }
+
   async install(input: InstallInput): Promise<InstalledServer> {
     if (!idPattern.test(input.id)) throw error("invalid-manifest", "invalid server ID")
     await this.checkImage(input.source)
@@ -107,9 +129,25 @@ export class ManagedServers {
   }
 
   async scope(id: string, scope: "global" | "local", revision: number): Promise<InstalledServer> {
-    return this.update(id, revision, "scope", (server) => server.scope === scope
-      ? server
-      : { ...server, scope, allowedProjects: [], configurationId: crypto.randomUUID() })
+    return this.locked(async () => {
+      const registry = await this.registry()
+      const previous = requireServer(registry, id)
+      if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
+      if (previous.scope === scope) return previous
+      const next: InstalledServer = {
+        ...previous,
+        scope,
+        allowedProjects: [],
+        revision: revision + 1,
+        configurationId: crypto.randomUUID(),
+      }
+      validateServer(next)
+      await this.audit("scope", id, "started")
+      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) })
+      await this.removeOrphanedConfigs(previous, next)
+      await this.audit("scope", id, "committed")
+      return next
+    })
   }
 
   async image(id: string, source: ImageSource, revision: number): Promise<InstalledServer> {
@@ -143,11 +181,14 @@ export class ManagedServers {
       if ((previous?.revision ?? 0) !== revision) throw error("invalid-profile", "MCP configuration revision conflict", file)
       const next: ServerConfig = { ...input, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
       validateConfig(next)
-      await checkMounts(next)
       await this.audit("config", id, "started", projectRoot)
+      await checkMounts(next)
       await writeJson(file, next)
       await this.audit("config", id, "committed", projectRoot)
       return next
+    }).catch(async (cause) => {
+      await this.audit("config", id, "failed", projectRoot)
+      throw cause
     })
   }
 
@@ -157,6 +198,7 @@ export class ManagedServers {
       const registry = await this.registry()
       const server = requireServer(registry, id)
       if (server.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
+      await this.audit("delete", id, "started")
       const backup = join(this.paths.home, "mcp", "backups", `${new Date().toISOString().replaceAll(":", "-")}-${id}-${crypto.randomUUID().slice(0, 8)}`)
       await mkdir(backup, { recursive: true, mode: 0o700 })
       await writeJson(join(backup, "server.json"), server)
@@ -164,11 +206,13 @@ export class ManagedServers {
       for (const [index, file] of locations.entries()) {
         if (await Bun.file(file).exists()) await cp(file, join(backup, `config-${index}.json`))
       }
-      await this.audit("delete", id, "started")
       await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.filter((item) => item.id !== id) })
       for (const file of locations) if (await Bun.file(file).exists()) await rm(file)
       await this.audit("delete", id, "committed")
       return { backup }
+    }).catch(async (cause) => {
+      await this.audit("delete", id, "failed")
+      throw cause
     })
   }
 
@@ -329,6 +373,7 @@ export class ManagedServers {
       if (handle) {
         try {
           await handle.writeFile(JSON.stringify({ pid: process.pid, at: Date.now() }))
+          await handle.sync()
           await handle.close()
           return await run()
         } finally {
