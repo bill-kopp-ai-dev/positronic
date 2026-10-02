@@ -697,10 +697,11 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       const server = yield* Effect.tryPromise({ try: () => mcpDocker.managedServers.inspect(input.id), catch: asMcpManagedError })
       if (kind === "scope" && server.scope === input.targetScope) return yield* new HttpApiError.BadRequest({})
       if (kind === "projects" && (server.scope !== "local" || input.targetScope !== "local")) return yield* new HttpApiError.BadRequest({})
-      const selected = yield* resolveTransitionProjects(input.projectKeys)
+      const { projectKeys, ...proposal } = input
+      const selected = yield* resolveTransitionProjects(projectKeys)
       return yield* Effect.tryPromise({
         try: () => mcpDocker.managedServers.previewTransition({
-          ...input, projects: [...selected], mountDecisions: input.mountDecisions ? { ...input.mountDecisions } : undefined,
+          ...proposal, projects: [...selected], mountDecisions: proposal.mountDecisions ? { ...proposal.mountDecisions } : undefined,
         }),
         catch: asMcpManagedError,
       })

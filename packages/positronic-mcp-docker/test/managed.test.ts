@@ -288,6 +288,24 @@ describe("managed MCP servers", () => {
     expect((await managed.inspect("notes")).revision).toBe(server.revision + 1)
   })
 
+  test("applies HTTP-shaped previews without hashing transport-only project keys", async () => {
+    const { managed, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "bridge", mounts: [{ source: first, target: "/secrets", readonly: true }], allowedTools: ["mail_read"] }, 0)
+    const project = { projectKey: Paths.projectKeyForPath(first), projectRoot: first }
+    const local = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: server.revision,
+      projects: [project], activateWhenReady: true, mountDecisions: { [project.projectKey]: "reuse" } })).server
+    const choices = {
+      id: "notes", targetScope: "global" as const, expectedServerRevision: local.revision,
+      projects: [], projectKeys: [], activateWhenReady: true, mountDecisions: { global: "reuse" as const },
+    } as TransitionInput
+    const preview = await managed.previewTransition(choices)
+    expect(preview.proposal).not.toHaveProperty("projectKeys")
+    const applied = await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID(), "notes")
+    expect(applied.server.scope).toBe("global")
+    expect((await managed.config("notes"))?.mounts[0]?.source).toBe(first)
+  })
+
   test("an unfinished journal denies tools and recovery restores the previous scope", async () => {
     const { managed, home, first } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })

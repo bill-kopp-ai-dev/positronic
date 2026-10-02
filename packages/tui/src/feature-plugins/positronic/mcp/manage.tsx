@@ -8,12 +8,22 @@ import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { DialogSelect } from "../../../ui/dialog-select"
 import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
 
-function ProjectPicker(props: { api: TuiPluginApi; items: ProjectItem[]; initial: string[]; onDone: (keys: string[]) => void }) {
+function ProjectPicker(props: {
+  api: TuiPluginApi
+  items: ProjectItem[]
+  initial: string[]
+  sourceConfig?: ServerConfig
+  activated?: boolean
+  applyOnDone?: boolean
+  onDone: (keys: string[]) => void
+}) {
   const [selected, setSelected] = createSignal(new Set(props.initial))
   const [focused, setFocused] = createSignal("__done")
   const [filter, setFilter] = createSignal("")
   const options = createMemo(() => [
-    { title: `Done · ${selected().size} selected`, value: "__done", description: "Review this project selection" },
+    { title: props.applyOnDone ? `Apply to ${selected().size} selected projects` : `Done · ${selected().size} selected`, value: "__done",
+      description: props.applyOnDone ? "Selecting this applies the Local scope" : "Review this project selection",
+      disabled: props.applyOnDone && selected().size === 0 },
     { title: "Select all registered projects", value: "__all", description: "Broad local access" },
     { title: "Clear selection", value: "__clear" },
     ...props.items.map((item) => ({
@@ -24,7 +34,10 @@ function ProjectPicker(props: { api: TuiPluginApi; items: ProjectItem[]; initial
     })),
   ])
   function select(value: string) {
-    if (value === "__done") { props.onDone([...selected()]); return }
+    if (value === "__done") {
+      if (props.applyOnDone && selected().size === 0) return
+      props.onDone([...selected()]); return
+    }
     if (value === "__all") { setSelected(new Set(props.items.flatMap((project) => project.summary ? [project.summary.projectKey] : []))); return }
     if (value === "__clear") { setSelected(new Set<string>()); return }
     if (value.startsWith("__invalid:")) return
@@ -40,9 +53,20 @@ function ProjectPicker(props: { api: TuiPluginApi; items: ProjectItem[]; initial
     select(focused())
   })
   return <DialogSelect
-    title={`Allowed projects · ${selected().size} selected`}
+    title={props.applyOnDone ? `Global → Local · ${selected().size} selected` : `Allowed projects · ${selected().size} selected`}
     options={options()}
     preserveSelection
+    footer={props.applyOnDone ? <box flexDirection="column">
+      <text>These projects will receive the global profile; activation stays {props.activated ? "on when checks pass" : "off"}.</text>
+      <text>Network: {props.sourceConfig?.network ?? "not configured"} · {props.sourceConfig?.allowedTools.length ?? 0} tools</text>
+      <For each={(props.sourceConfig?.mounts ?? []).slice(0, 2)}>{(mount) => <text>
+        Reuse mount in selected projects: {mount.source} → {mount.target} ({mount.readonly ? "read-only" : "read/write"})
+      </text>}</For>
+      <Show when={(props.sourceConfig?.mounts.length ?? 0) > 2}>
+        <text>And {props.sourceConfig!.mounts.length - 2} more mounts.</text>
+      </Show>
+      <text>Choose the projects, then select Apply to commit this scope change.</text>
+    </box> : undefined}
     onMove={(item) => setFocused(item.value)}
     onFilter={setFilter}
     onSelect={(item) => select(item.value)}
@@ -241,9 +265,9 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     await transition(server, "scope")
   }
 
-  function pickProjects(items: ProjectItem[], initial: string[]): Promise<string[] | undefined> {
+  function pickProjects(items: ProjectItem[], initial: string[], options: { sourceConfig?: ServerConfig; activated?: boolean; applyOnDone?: boolean } = {}): Promise<string[] | undefined> {
     return new Promise((done) => {
-      props.api.ui.dialog.replace(() => <ProjectPicker api={props.api} items={items} initial={initial} onDone={(keys) => {
+      props.api.ui.dialog.replace(() => <ProjectPicker api={props.api} items={items} initial={initial} {...options} onDone={(keys) => {
         done(keys); props.api.ui.dialog.clear()
       }} />, () => done(undefined))
     })
@@ -257,17 +281,16 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     if (targetScope === "local") {
       const projects = await ManagedMcpApi.projects(props.api)
       if (!projects.items.length) { setNotice("No registered projects. Open /projects to register one."); return }
-      const selected = await pickProjects(projects.items, kind === "projects" ? server.allowedProjects.map((item) => item.projectKey) : [])
+      const directGlobalToLocal = kind === "scope" && server.scope === "global"
+      const sourceConfig = directGlobalToLocal ? (await ManagedMcpApi.inspect(props.api, server.id)).config : undefined
+      const selected = await pickProjects(projects.items, kind === "projects" ? server.allowedProjects.map((item) => item.projectKey) : [], {
+        sourceConfig, activated: server.activated, applyOnDone: directGlobalToLocal,
+      })
       if (!selected) return
       projectKeys = selected
     }
-    const activation = await choose("Activation after transition", [
-      { title: server.activated ? "Keep activated" : "Activate when ready", value: "yes", description: "Publish tools only when every gate passes" },
-      { title: "Leave deactivated", value: "no", description: "Keep configuration without publishing tools" },
-    ])
-    if (!activation) return
     let choices: TransitionChoices = { id: server.id, targetScope, expectedServerRevision: server.revision,
-      projectKeys, activateWhenReady: activation === "yes" }
+      projectKeys, activateWhenReady: server.activated }
     let preview = await ManagedMcpApi.preview(props.api, kind, choices, credential)
     if (preview.sourceProfiles.filter((item) => item.config).length > 1 && targetScope === "global") {
       const source = await choose("Source profile for Global", preview.sourceProfiles.filter((item) => item.config).map((item) => ({
@@ -282,7 +305,11 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     const source = preview.sourceProfiles.find((item) => item.projectKey === (choices.sourceProjectKey ?? "global"))?.config
       ?? preview.sourceProfiles.find((item) => item.config)?.config
     const mountDecisions: Record<string, "reuse" | "omit"> = {}
-    for (const key of targets) {
+    if (targetScope === "global" && source?.mounts.length) mountDecisions.global = "reuse"
+    if (targetScope === "local" && server.scope === "global" && source?.mounts.length) {
+      for (const key of targets) mountDecisions[key] = "reuse"
+    }
+    for (const key of targetScope === "global" || (targetScope === "local" && server.scope === "global") ? [] : targets) {
       if (!source?.mounts.length) break
       const decision = await choose(`Mounts for ${key}`, [
         { title: "Reuse mounted paths", value: "reuse", description: source.mounts.map((mount) => `${mount.source} → ${mount.target} (${mount.readonly ? "ro" : "rw"})`).join("; ") },
@@ -306,17 +333,49 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     await reviewAndApply(kind, preview, credential)
   }
 
-  async function reviewAndApply(kind: "scope" | "projects", preview: TransitionPreview, credential: string, retries = 0) {
+  async function confirmGlobalTransition(preview: TransitionPreview): Promise<boolean> {
+    const id = preview.proposal.id
+    const from = preview.before.scope === "global" ? "all projects" : preview.before.projects.map((item) => item.projectRoot).join(", ") || "no projects"
+    return new Promise((done) => props.api.ui.dialog.replace(() => (
+      <props.api.ui.DialogPrompt
+        title={`Grant ${id} access to every project?`}
+        placeholder={`Type ${id} to confirm`}
+        description={() => <box flexDirection="column" gap={1}>
+          <text>Reach: {from} → all projects</text>
+          <text>Activation: {preview.after.activated ? "on when all checks pass" : "off"}</text>
+          <For each={preview.destinationProfiles}>{(item) => <text>
+            Global profile: network {item.config?.network ?? "not set"}; {item.config?.allowedTools.length ?? 0} tools ({item.config?.allowedTools.slice(0, 6).join(", ") ?? "none"}{(item.config?.allowedTools.length ?? 0) > 6 ? ", …" : ""})
+          </text>}</For>
+          <For each={preview.destinationProfiles.flatMap((item) => item.config?.mounts ?? [])}>{(mount) => <text>
+            Shared mount: {mount.source} → {mount.target} ({mount.readonly ? "read-only" : "read/write"})
+          </text>}</For>
+          <For each={preview.warnings}>{(warning) => <text fg={props.api.theme.current.warning}>{warning}</text>}</For>
+          <text>Typing the server ID confirms this server and its listed mounts can be used from every project.</text>
+        </box>}
+        onConfirm={(value) => { done(value.trim() === id); props.api.ui.dialog.clear() }}
+        onCancel={() => { done(false); props.api.ui.dialog.clear() }}
+      />
+    ), () => done(false)))
+  }
+
+  async function reviewAndApply(kind: "scope" | "projects", preview: TransitionPreview, credential: string) {
     const before = preview.before.scope === "global" ? "all projects" : preview.before.projects.map((item) => item.projectRoot).join(", ") || "none"
     const after = preview.after.scope === "global" ? "all projects" : preview.after.projects.map((item) => item.projectRoot).join(", ") || "none"
-    const review = await choose("Review MCP reach and configuration", [
-      { title: "Apply transition", value: "apply", description: `${before} → ${after} · activation ${preview.after.activated ? "on" : "off"} · ${preview.destinationProfiles.map((item) => `${item.projectKey}: ${item.config?.network ?? "no profile"}, ${item.config?.allowedTools.length ?? 0} tools, ${item.config?.mounts.length ?? 0} mounts, ${item.availability}`).join("; ")} · ${preview.warnings.join("; ")}` },
-      { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
-    ])
-    if (review !== "apply") return
-    const confirmationId = preview.before.scope === "local" && preview.after.scope === "global"
-      ? await ask(`Type ${preview.proposal.id} to grant access to all projects`) : undefined
-    if (preview.after.scope === "global" && preview.before.scope === "local" && confirmationId !== preview.proposal.id) return
+    const expandsToGlobal = preview.before.scope === "local" && preview.after.scope === "global"
+    let confirmationId: string | undefined
+    if (expandsToGlobal) {
+      if (!await confirmGlobalTransition(preview)) return
+      confirmationId = preview.proposal.id
+    } else if (kind === "scope" && preview.before.scope === "global" && preview.after.scope === "local") {
+      // The project picker already showed the resulting reach and configuration;
+      // applying its selection completes that explicit review.
+    } else {
+      const review = await choose("Review MCP reach and configuration", [
+        { title: "Apply transition", value: "apply", description: `${before} → ${after} · activation ${preview.after.activated ? "on" : "off"} · ${preview.destinationProfiles.map((item) => `${item.projectKey}: ${item.config?.network ?? "no profile"}, ${item.config?.allowedTools.length ?? 0} tools, ${item.config?.mounts.length ?? 0} mounts, ${item.availability}`).join("; ")} · ${preview.warnings.join("; ")}` },
+        { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
+      ])
+      if (review !== "apply") return
+    }
     setPending(true)
     try {
       const result = await ManagedMcpApi.apply(props.api, kind, { proposal: preview.proposal, previewToken: preview.previewToken,
@@ -325,19 +384,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       await loadDetail(result.server)
       setNotice(`Transition complete · recovery: ${result.backup}`)
     } catch (cause) {
-      if (cause instanceof Error && /409/.test(cause.message) && retries < 1) {
-        try {
-          const proposal = preview.proposal
-          const refreshed = await ManagedMcpApi.preview(props.api, kind, {
-            id: proposal.id, targetScope: proposal.targetScope, expectedServerRevision: proposal.expectedServerRevision,
-            sourceProjectKey: proposal.sourceProjectKey, mountDecisions: proposal.mountDecisions,
-            activateWhenReady: proposal.activateWhenReady, saveDisabledDraft: proposal.saveDisabledDraft,
-            projectKeys: proposal.projects.map((project) => project.projectKey),
-          }, credential)
-          if (refreshed.blockers.length) setNotice(`Preview changed: ${refreshed.blockers.join("; ")}`)
-          else await reviewAndApply(kind, refreshed, credential, retries + 1)
-        } catch (refreshError) { setNotice(refreshError instanceof Error ? refreshError.message : String(refreshError)) }
-      } else setNotice(cause instanceof Error ? cause.message : String(cause))
+      await refresh()
+      setNotice(cause instanceof Error && /\(409\)/.test(cause.message)
+        ? "MCP settings changed while you reviewed them. No transition was applied; refresh the server and try again."
+        : cause instanceof Error ? cause.message : String(cause))
     } finally { setPending(false) }
   }
 

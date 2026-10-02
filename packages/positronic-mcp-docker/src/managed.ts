@@ -227,7 +227,20 @@ export class ManagedServers {
     if (!input.activateWhenReady && destinationProfiles.some((item) => item.availability !== "ready") && !input.saveDisabledDraft) blockers.push("Choose Save disabled draft for incomplete destinations")
     if (server.scope === input.targetScope && input.targetScope === "global") blockers.push("Server already has global scope")
     if (server.scope === input.targetScope && input.targetScope === "local" && JSON.stringify(server.allowedProjects) === JSON.stringify(projects)) blockers.push("Server already covers these local projects")
-    const proposal = { ...input, projects }
+    // Keep the fingerprint tied to the public proposal. HTTP preview requests
+    // also carry `projectKeys`, which is resolved into `projects` and omitted
+    // from the response schema. Hashing that transport-only field makes every
+    // subsequent apply look stale.
+    const proposal: TransitionInput = {
+      id: input.id,
+      targetScope: input.targetScope,
+      expectedServerRevision: input.expectedServerRevision,
+      projects,
+      ...(input.sourceProjectKey ? { sourceProjectKey: input.sourceProjectKey } : {}),
+      ...(input.mountDecisions ? { mountDecisions: input.mountDecisions } : {}),
+      activateWhenReady: input.activateWhenReady,
+      ...(input.saveDisabledDraft !== undefined ? { saveDisabledDraft: input.saveDisabledDraft } : {}),
+    }
     const destinationFiles = targets.map((target) => target.projectKey === "global"
       ? join(this.paths.home, "mcp", "servers", `${input.id}.json`)
       : join(projects.find((project) => project.projectKey === target.projectKey)!.projectRoot, ".positronic", "mcp", "servers", `${input.id}.json`))
