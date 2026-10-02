@@ -69,7 +69,7 @@ export class ManagedServers {
     const server = await this.inspect(id)
     if (!server.activated) return { status: "disabled" }
     if (server.scope === "local" && (!projectRoot || !(await Bun.file(join(resolve(projectRoot), ".positronic", "project.json")).exists()) ||
-      !server.allowedProjects.some((project) => project.projectRoot === resolve(projectRoot) && project.projectKey === Paths.projectKeyForPath(projectRoot)))) return { status: "unassigned" }
+      !server.allowedProjects.some((project) => project.projectRoot === resolve(projectRoot)))) return { status: "unassigned" }
     const config = await this.config(id, server.scope === "local" ? projectRoot : undefined).catch((cause) => {
       if (cause instanceof Error) return cause
       return new Error(String(cause))
@@ -125,7 +125,21 @@ export class ManagedServers {
   }
 
   async activate(id: string, activated: boolean, revision: number): Promise<InstalledServer> {
-    return this.update(id, revision, "activation", (server) => ({ ...server, activated }))
+    return this.locked(async () => {
+      const registry = await this.registry()
+      const previous = requireServer(registry, id)
+      if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
+      if (previous.activated === activated) return previous
+      const next: InstalledServer = { ...previous, activated, revision: revision + 1 }
+      validateServer(next)
+      await this.audit("activation", id, "started")
+      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) })
+      await this.audit("activation", id, "committed")
+      return next
+    }).catch(async (cause) => {
+      await this.audit("activation", id, "failed")
+      throw cause
+    })
   }
 
   async scope(id: string, scope: "global" | "local", revision: number): Promise<InstalledServer> {
@@ -255,7 +269,7 @@ export class ManagedServers {
       ? Paths.projectKeyForPath(root)
       : undefined
     const candidates = registry.servers.filter((server) => server.activated &&
-      (server.scope === "global" || !!projectKey && server.allowedProjects.some((project) => project.projectKey === projectKey && project.projectRoot === root)))
+      (server.scope === "global" || !!projectKey && server.allowedProjects.some((project) => project.projectRoot === root)))
     const entries = await Promise.allSettled(candidates.map(async (server) => {
       const config = await this.config(server.id, server.scope === "local" ? root : undefined)
       if (!config?.allowedTools.length) return undefined
@@ -272,8 +286,7 @@ export class ManagedServers {
       const server = (await this.registry()).servers.find((item) => item.id === id)
       if (!server || !server.activated) throw error("invalid-profile", "MCP server is not active")
       if (server.scope === "local") {
-        const key = Paths.projectKeyForPath(root)
-        if (!(await Bun.file(join(root, ".positronic", "project.json")).exists()) || !server.allowedProjects.some((project) => project.projectKey === key && project.projectRoot === root)) {
+        if (!(await Bun.file(join(root, ".positronic", "project.json")).exists()) || !server.allowedProjects.some((project) => project.projectRoot === root)) {
           throw error("invalid-profile", "MCP server is not allowed in this project")
         }
       }
