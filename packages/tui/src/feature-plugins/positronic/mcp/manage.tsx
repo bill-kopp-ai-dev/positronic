@@ -2,7 +2,7 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { useBindings } from "../../../keymap"
+import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig } from "./managed-api"
 
@@ -72,10 +72,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
           title={title}
           value={value}
           placeholder={placeholder}
-          onConfirm={(text) => { props.api.ui.dialog.clear(); done(text.trim()) }}
-          onCancel={() => { props.api.ui.dialog.clear(); done(undefined) }}
+          onConfirm={(text) => { done(text.trim()); props.api.ui.dialog.clear() }}
+          onCancel={() => { done(undefined); props.api.ui.dialog.clear() }}
         />
-      ))
+      ), () => done(undefined))
     })
   }
 
@@ -85,9 +85,9 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         <props.api.ui.DialogSelect
           title={title}
           options={items}
-          onSelect={(item) => { props.api.ui.dialog.clear(); done(item.value) }}
+          onSelect={(item) => { done(item.value); props.api.ui.dialog.clear() }}
         />
-      ))
+      ), () => done(undefined))
     })
   }
 
@@ -277,6 +277,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   useBindings(() => ({
+    mode: OPENCODE_BASE_MODE,
     commands: [
       ...sections.map((item, index) => ({ name: `positronic.mcp.${item}`, title: item, category: "Positronic MCP", run: () => { setSection(item); setSelectedIndex(0) } })),
       { name: "positronic.mcp.previous", title: "Previous server", category: "Positronic MCP", run: () => setSelectedIndex(Math.max(0, selectedIndex() - 1)) },
