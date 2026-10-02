@@ -1,6 +1,6 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { TextAttributes } from "@opentui/core"
+import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
@@ -12,6 +12,8 @@ const imageLabel = (server?: InstalledServer) => server?.source.type === "local-
 const isActive = (server: InstalledServer) => server.activated
 
 export function McpManagedLayout(props: { api: TuiPluginApi }) {
+  let serverList: ScrollBoxRenderable | undefined
+  let detailScroll: ScrollBoxRenderable | undefined
   const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
   const initial = sections.find((item) => item === params?.section) ?? "overview"
   const [section, setSection] = createSignal<Section>(initial)
@@ -30,6 +32,16 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     (section() === "local" && server.scope === "local"),
   ))
   const selected = createMemo(() => rows()[Math.min(selectedIndex(), Math.max(0, rows().length - 1))])
+  const detailState = createMemo(() => {
+    const current = detail()
+    if (!current?.server.activated) return "disabled"
+    return current.config ? "configured" : "configuration pending"
+  })
+  const detailStateColor = createMemo(() =>
+    detailState() === "configured"
+      ? (props.api.theme.current.success ?? props.api.theme.current.primary)
+      : (props.api.theme.current.warning ?? props.api.theme.current.primary),
+  )
 
   async function refresh() {
     setPending(true)
@@ -109,9 +121,11 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       const result = await adminCommand(input)
       await refresh()
       if ("backup" in result && result.backup) setNotice(`Saved backup: ${result.backup}`)
+      else if (input.action === "activate" && "activated" in input) setNotice(`${input.activated ? "Activated" : "Deactivated"} ${input.id}`)
       else setNotice(`${input.action} complete`)
       await loadDetail(inventory().servers.find((item) => item.id === ("id" in input ? input.id : "")))
     } catch (cause) {
+      await refresh().catch(() => {})
       setNotice(cause instanceof Error ? cause.message : String(cause))
       if (cause instanceof Error && /401/.test(cause.message)) setOperatorToken(undefined)
     } finally { setPending(false) }
@@ -267,6 +281,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       ...sections.map((item, index) => ({ name: `positronic.mcp.${item}`, title: item, category: "Positronic MCP", run: () => { setSection(item); setSelectedIndex(0) } })),
       { name: "positronic.mcp.previous", title: "Previous server", category: "Positronic MCP", run: () => setSelectedIndex(Math.max(0, selectedIndex() - 1)) },
       { name: "positronic.mcp.next", title: "Next server", category: "Positronic MCP", run: () => setSelectedIndex(Math.min(rows().length - 1, selectedIndex() + 1)) },
+      { name: "positronic.mcp.detail.up", title: "Scroll details up", category: "Positronic MCP", run: () => detailScroll?.scrollBy(-Math.max(1, detailScroll.viewport.height - 2)) },
+      { name: "positronic.mcp.detail.down", title: "Scroll details down", category: "Positronic MCP", run: () => detailScroll?.scrollBy(Math.max(1, detailScroll.viewport.height - 2)) },
       { name: "positronic.mcp.actions", title: "MCP actions", category: "Positronic MCP", run: () => void actions() },
       { name: "positronic.mcp.refresh", title: "Refresh MCP", category: "Positronic MCP", run: () => void refresh() },
       { name: "positronic.mcp.close", title: "Close MCP", category: "Positronic MCP", run: () => navigateToReturnRoute(props.api) },
@@ -275,6 +291,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       ...sections.map((item, index) => ({ key: String(index + 1), cmd: `positronic.mcp.${item}`, desc: item })),
       { key: "up", cmd: "positronic.mcp.previous", desc: "Previous server" },
       { key: "down", cmd: "positronic.mcp.next", desc: "Next server" },
+      { key: "pageup", cmd: "positronic.mcp.detail.up", desc: "Scroll details up" },
+      { key: "pagedown", cmd: "positronic.mcp.detail.down", desc: "Scroll details down" },
       { key: "a", cmd: "positronic.mcp.actions", desc: "Actions" },
       { key: "return", cmd: "positronic.mcp.actions", desc: "Actions" },
       { key: "r", cmd: "positronic.mcp.refresh", desc: "Refresh" },
@@ -284,9 +302,18 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
 
   createEffect(() => { void refresh() })
   createEffect(() => { void loadDetail(selected()) })
+  createEffect(() => {
+    section()
+    const id = selected()?.id
+    if (id) requestAnimationFrame(() => serverList?.scrollChildIntoView(`mcp-server-${id}`))
+  })
+  createEffect(() => {
+    detail()
+    requestAnimationFrame(() => detailScroll?.scrollTo(0))
+  })
 
   return (
-    <Frame api={props.api} title={`MCP › ${section()}`} hint={notice() || `${rows().length} installed · ${pending() ? "loading" : "ready"}`} keymap="1-6 sections · ↑↓ select · a actions · r refresh · q close">
+    <Frame api={props.api} title={`MCP › ${section()}`} hint={notice() || `${rows().length} installed · ${pending() ? "loading" : "ready"}`} keymap="1-5 sections · ↑↓ select · PgUp/PgDn details · a actions · r refresh · q close">
       <box flexDirection="row" gap={1} border={["bottom"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}>
         <For each={sections}>{(item, index) => <box onMouseUp={() => { setSection(item); setSelectedIndex(0) }} paddingRight={1}><text fg={section() === item ? props.api.theme.current.primary : props.api.theme.current.textMuted}>{`${index() + 1} ${item.toUpperCase()}`}</text></box>}</For>
       </box>
@@ -295,27 +322,60 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       </Show>
       <Show when={section() !== "discover"}>
         <box flexDirection="row" flexGrow={1} minHeight={0}>
-          <box width="42%" border={["right"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} flexDirection="column">
+          <box width="30%" flexShrink={0} minWidth={0} border={["right"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} flexDirection="column">
             <Show when={section() === "overview"}><text>{inventory().servers.length} installed · {inventory().servers.filter(isActive).length} activated</text></Show>
             <Show when={rows().length === 0}><text fg={props.api.theme.current.textMuted}>No servers. Press a to install a local image.</text></Show>
-            <For each={rows()}>{(server, index) => <box onMouseUp={() => setSelectedIndex(index())} paddingLeft={1} backgroundColor={selected()?.id === server.id ? props.api.theme.current.backgroundElement : undefined} flexDirection="column"><text fg={selected()?.id === server.id ? props.api.theme.current.primary : props.api.theme.current.text}>{selected()?.id === server.id ? "▸ " : "  "}{server.displayName}</text><text fg={props.api.theme.current.textMuted}>{server.id} · {server.scope} · {inventory().statuses[server.id]?.status ?? (isActive(server) ? "activated" : "disabled")}</text></box>}</For>
+            <scrollbox ref={(element: ScrollBoxRenderable) => (serverList = element)} flexGrow={1} minHeight={0} verticalScrollbarOptions={{ visible: false }}>
+              <For each={rows()}>{(server, index) => <box id={`mcp-server-${server.id}`} onMouseUp={() => setSelectedIndex(index())} paddingLeft={1} paddingBottom={1} backgroundColor={selected()?.id === server.id ? props.api.theme.current.backgroundElement : undefined} flexDirection="column"><text fg={selected()?.id === server.id ? props.api.theme.current.primary : props.api.theme.current.text}>{selected()?.id === server.id ? "▸ " : "  "}{server.displayName}</text><text fg={props.api.theme.current.textMuted}>{server.id} · {server.scope} · {inventory().statuses[server.id]?.status ?? (isActive(server) ? "activated" : "disabled")}</text></box>}</For>
+            </scrollbox>
           </box>
-          <box flexGrow={1} minWidth={0} flexDirection="column" paddingLeft={2}>
+          <scrollbox ref={(element: ScrollBoxRenderable) => (detailScroll = element)} flexGrow={1} minWidth={0} minHeight={0} paddingLeft={2} paddingRight={1} paddingTop={1} verticalScrollbarOptions={{ visible: false }}>
             <Show when={detail()} fallback={<text>Select a server or press a to install.</text>}>
-              <text attributes={TextAttributes.BOLD}>{detail()?.server.displayName}</text>
-              <text>{detail()?.server.description}</text>
-              <text>ID: {detail()?.server.id} · version {detail()?.server.version}</text>
-              <text>Scope: {detail()?.server.scope} · {detail()?.server.activated ? (detail()?.config ? "configured" : "configuration pending") : "disabled"}</text>
-              <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
-              <text>Image: {imageLabel(detail()?.server)}</text>
-              <text>Network: {detail()?.config?.network ?? "not configured"}</text>
-              <text>Tools: {detail()?.config?.allowedTools.join(", ") || "none allowed"}</text>
-              <text>Mounts: {detail()?.config?.mounts.length ?? 0}</text>
-              <For each={detail()?.config?.mounts ?? []}>{(mount) => <text>{mount.source} → {mount.target} {mount.readonly ? "(read only)" : "(read/write)"}</text>}</For>
-              <Show when={detail()?.server.scope === "local"}><text>Projects: {detail()?.server.allowedProjects.length ?? 0}</text><For each={detail()?.server.allowedProjects ?? []}>{(project) => <text>{project.projectRoot}</text>}</For></Show>
+              <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={props.api.theme.current.primary} backgroundColor={props.api.theme.current.backgroundElement}>
+                <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>{detail()?.server.displayName}</text>
+                <text wrapMode="word">{detail()?.server.description}</text>
+                <text fg={props.api.theme.current.textMuted}>{detail()?.server.id}  ·  version {detail()?.server.version}</text>
+              </box>
+
+              <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={detailStateColor()} backgroundColor={props.api.theme.current.backgroundElement}>
+                <text fg={props.api.theme.current.textMuted}>SCOPE &amp; STATE</text>
+                <text attributes={TextAttributes.BOLD} fg={detailStateColor()}>Scope: {detail()?.server.scope} · {detailState()}</text>
+                <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
+              </box>
+
+              <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
+                <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>CONFIGURATION</text>
+                <text fg={props.api.theme.current.textMuted}>NETWORK</text>
+                <text>{detail()?.config?.network ?? "Not configured"}</text>
+                <text fg={props.api.theme.current.textMuted}>IMAGE</text>
+                <text wrapMode="char">{imageLabel(detail()?.server)}</text>
+              </box>
+
+              <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
+                <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>TOOLS  ·  {detail()?.config?.allowedTools.length ?? 0}</text>
+                <Show when={detail()?.config?.allowedTools.length} fallback={<text fg={props.api.theme.current.textMuted}>No tools allowed</text>}>
+                  <For each={detail()?.config?.allowedTools ?? []}>{(tool) => <text wrapMode="char">• {tool}</text>}</For>
+                </Show>
+              </box>
+
+              <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
+                <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>MOUNTS  ·  {detail()?.config?.mounts.length ?? 0}</text>
+                <Show when={detail()?.config?.mounts.length} fallback={<text fg={props.api.theme.current.textMuted}>No mounts</text>}>
+                  <For each={detail()?.config?.mounts ?? []}>{(mount) => <box flexDirection="column" paddingTop={1}><text wrapMode="char">{mount.source}</text><text wrapMode="char" fg={props.api.theme.current.textMuted}>→ {mount.target}  ·  {mount.readonly ? "read only" : "read/write"}</text></box>}</For>
+                </Show>
+              </box>
+
+              <Show when={detail()?.server.scope === "local"}>
+                <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
+                  <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>PROJECTS  ·  {detail()?.server.allowedProjects.length ?? 0}</text>
+                  <Show when={detail()?.server.allowedProjects.length} fallback={<text fg={props.api.theme.current.textMuted}>No projects assigned</text>}>
+                    <For each={detail()?.server.allowedProjects ?? []}>{(project) => <text wrapMode="char">• {project.projectRoot}</text>}</For>
+                  </Show>
+                </box>
+              </Show>
               <text fg={props.api.theme.current.textMuted}>Press a to configure, activate, assign projects or delete.</text>
             </Show>
-          </box>
+          </scrollbox>
         </box>
       </Show>
     </Frame>
