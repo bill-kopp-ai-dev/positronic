@@ -32,6 +32,10 @@ export const PositronicPaths = {
   mcpImages: "/experimental/positronic/mcp/images",
   mcpManagedInspect: "/experimental/positronic/mcp/managed/inspect",
   mcpManagedCommand: "/experimental/positronic/mcp/managed/command",
+  mcpPreviewScopeTransition: "/experimental/positronic/mcp/preview-scope-transition",
+  mcpApplyScopeTransition: "/experimental/positronic/mcp/apply-scope-transition",
+  mcpPreviewProjectSelection: "/experimental/positronic/mcp/preview-project-selection",
+  mcpApplyProjectSelection: "/experimental/positronic/mcp/apply-project-selection",
   mcpCatalogs: "/experimental/positronic/mcp/catalogs",
   mcpCatalogShow: "/experimental/positronic/mcp/catalog/show",
   mcpCatalogServers: "/experimental/positronic/mcp/catalog/servers",
@@ -300,21 +304,45 @@ const McpServersResponse = Schema.Struct({ servers: Schema.Array(McpSchema.Docke
 const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.DockerProfileSummary) }).annotate({ identifier: "PositronicMcpProfiles" })
 const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
 
-const McpInstalledResponse = Schema.Struct({ servers: Schema.Array(McpSchema.InstalledServer), statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus) })
+const McpInstalledResponse = Schema.Struct({ servers: Schema.Array(McpSchema.InstalledServer), statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus), projectStatuses: Schema.Record(Schema.String, Schema.Record(Schema.String, McpSchema.ManagedServerStatus)) })
 const McpImagesResponse = Schema.Struct({ images: Schema.Array(Schema.Struct({ id: Schema.String, repository: Schema.String, tag: Schema.String })) })
 const McpManagedInspectRequest = Schema.Struct({ id: Schema.String, projectRoot: Schema.optional(Schema.String) })
 const McpManagedInspectResponse = Schema.Struct({ server: McpSchema.InstalledServer, config: Schema.optional(McpSchema.ServerConfig) })
+const McpTransitionChoices = Schema.Struct({
+  id: Schema.String, targetScope: Schema.Literals(["global", "local"]), expectedServerRevision: Schema.Number,
+  projectKeys: Schema.Array(Schema.String), sourceProjectKey: Schema.optional(Schema.String),
+  mountDecisions: Schema.optional(Schema.Record(Schema.String, Schema.Literals(["reuse", "omit"]))),
+  activateWhenReady: Schema.Boolean, saveDisabledDraft: Schema.optional(Schema.Boolean),
+})
+const McpTransitionProposal = Schema.Struct({
+  id: Schema.String, targetScope: Schema.Literals(["global", "local"]), expectedServerRevision: Schema.Number,
+  projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })),
+  sourceProjectKey: Schema.optional(Schema.String),
+  mountDecisions: Schema.optional(Schema.Record(Schema.String, Schema.Literals(["reuse", "omit"]))),
+  activateWhenReady: Schema.Boolean, saveDisabledDraft: Schema.optional(Schema.Boolean),
+})
+const McpTransitionPreview = Schema.Struct({
+  proposal: McpTransitionProposal, previewToken: Schema.String,
+  before: Schema.Struct({ scope: Schema.Literals(["global", "local"]), projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })), activated: Schema.Boolean }),
+  after: Schema.Struct({ scope: Schema.Literals(["global", "local"]), projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })), activated: Schema.Boolean }),
+  sourceProfiles: Schema.Array(Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig) })),
+  destinationProfiles: Schema.Array(Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig), availability: McpSchema.ManagedServerStatus.fields.status })),
+  differences: Schema.Array(Schema.Struct({ projectKey: Schema.String, network: Schema.Boolean, tools: Schema.Boolean, mounts: Schema.Boolean })),
+  warnings: Schema.Array(Schema.String), blockers: Schema.Array(Schema.String), imageId: Schema.optional(Schema.String),
+})
+const McpTransitionApply = Schema.Struct({ proposal: McpTransitionProposal, previewToken: Schema.String, idempotencyKey: Schema.String, confirmationId: Schema.optional(Schema.String) })
+const McpTransitionResult = Schema.Struct({ server: McpSchema.InstalledServer, backup: Schema.String, idempotencyKey: Schema.String })
+export type McpTransitionChoices = Schema.Schema.Type<typeof McpTransitionChoices>
+export type McpTransitionApply = Schema.Schema.Type<typeof McpTransitionApply>
 const McpManagedCommand = Schema.Union([
   Schema.Struct({ action: Schema.Literal("install"), id: Schema.String, displayName: Schema.String, description: Schema.String, version: Schema.String, scope: Schema.Literals(["global", "local"]), source: McpSchema.ImageSource }),
   Schema.Struct({ action: Schema.Literal("activate"), id: Schema.String, activated: Schema.Boolean, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("scope"), id: Schema.String, scope: Schema.Literals(["global", "local"]), revision: Schema.Number, confirmation: Schema.optional(Schema.String) }),
   Schema.Struct({ action: Schema.Literal("image"), id: Schema.String, source: McpSchema.ImageSource, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("metadata"), id: Schema.String, displayName: Schema.String, description: Schema.String, version: Schema.String, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("allow-project"), id: Schema.String, project: Schema.String, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("revoke-project"), id: Schema.String, projectKey: Schema.String, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("save-config"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.Literals(["none", "bridge", "host"]), mounts: Schema.Array(McpSchema.Mount), allowedTools: Schema.Array(Schema.String), revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("delete"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("restore"), backup: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("recover-transition"), id: Schema.String, backup: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("discover"), id: Schema.String, projectRoot: Schema.optional(Schema.String) }),
 ])
 export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
@@ -788,6 +816,18 @@ export const PositronicApi = HttpApi.make("positronic")
           success: described(McpManagedResult, "Managed MCP mutation result"),
           error: McpWriteErrors,
         }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.managed.command", summary: "Manage MCP server as operator" })),
+        HttpApiEndpoint.post("mcpPreviewScopeTransition", PositronicPaths.mcpPreviewScopeTransition, {
+          payload: McpTransitionChoices, success: described(McpTransitionPreview, "MCP scope transition preview"), error: McpWriteErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.preview-scope-transition", summary: "Preview MCP scope transition as operator" })),
+        HttpApiEndpoint.post("mcpApplyScopeTransition", PositronicPaths.mcpApplyScopeTransition, {
+          payload: McpTransitionApply, success: described(McpTransitionResult, "MCP scope transition result"), error: McpWriteErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.apply-scope-transition", summary: "Apply MCP scope transition as operator" })),
+        HttpApiEndpoint.post("mcpPreviewProjectSelection", PositronicPaths.mcpPreviewProjectSelection, {
+          payload: McpTransitionChoices, success: described(McpTransitionPreview, "MCP project selection preview"), error: McpWriteErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.preview-project-selection", summary: "Preview MCP local project selection as operator" })),
+        HttpApiEndpoint.post("mcpApplyProjectSelection", PositronicPaths.mcpApplyProjectSelection, {
+          payload: McpTransitionApply, success: described(McpTransitionResult, "MCP project selection result"), error: McpWriteErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.apply-project-selection", summary: "Apply MCP local project selection as operator" })),
         HttpApiEndpoint.get("mcpCatalogs", PositronicPaths.mcpCatalogs, {
           success: described(McpCatalogsResponse, "Installed Docker MCP catalogs"),
           error: McpReadErrors,

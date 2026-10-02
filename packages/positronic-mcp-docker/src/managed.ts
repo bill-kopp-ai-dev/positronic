@@ -1,6 +1,7 @@
-import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access } from "node:fs/promises"
+import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access, chmod } from "node:fs/promises"
 import { constants } from "node:fs"
 import { dirname, join, resolve } from "node:path"
+import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { mcpAuditPath, registryPath } from "./paths"
@@ -21,6 +22,32 @@ const toolPattern = /^[a-zA-Z0-9_.-]+$/
 export type InstallInput = Pick<InstalledServer, "id" | "displayName" | "description" | "version" | "scope"> & {
   source: ImageSource
 }
+
+export type TransitionInput = {
+  id: string
+  targetScope: "global" | "local"
+  expectedServerRevision: number
+  projects: { projectKey: string; projectRoot: string }[]
+  sourceProjectKey?: string
+  mountDecisions?: Record<string, "reuse" | "omit">
+  activateWhenReady: boolean
+  saveDisabledDraft?: boolean
+}
+
+export type TransitionPreview = {
+  proposal: TransitionInput
+  previewToken: string
+  before: { scope: "global" | "local"; projects: readonly { projectKey: string; projectRoot: string }[]; activated: boolean }
+  after: { scope: "global" | "local"; projects: readonly { projectKey: string; projectRoot: string }[]; activated: boolean }
+  sourceProfiles: { projectKey: string; config?: ServerConfig }[]
+  destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ManagedServerStatus["status"] }[]
+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean }[]
+  warnings: string[]
+  blockers: string[]
+  imageId?: string
+}
+
+export type TransitionResult = { server: InstalledServer; backup: string; idempotencyKey: string }
 
 export class ManagedServers {
   constructor(
@@ -67,6 +94,7 @@ export class ManagedServers {
 
   async status(id: string, projectRoot?: string): Promise<ManagedServerStatus> {
     const server = await this.inspect(id)
+    if (await this.transitionPending(id)) return { status: "error", reason: "Scope transition needs recovery" }
     if (!server.activated) return { status: "disabled" }
     if (server.scope === "local" && (!projectRoot || !(await Bun.file(join(resolve(projectRoot), ".positronic", "project.json")).exists()) ||
       !server.allowedProjects.some((project) => project.projectRoot === resolve(projectRoot)))) return { status: "unassigned" }
@@ -87,28 +115,6 @@ export class ManagedServers {
     return { status: "ready" }
   }
 
-  private async removeOrphanedConfigs(previous: InstalledServer, next: InstalledServer): Promise<void> {
-    const previousFiles: string[] = []
-    if (previous.scope === "global") {
-      previousFiles.push(this.configPath({ ...previous, scope: "global" }))
-    } else {
-      for (const project of previous.allowedProjects) {
-        previousFiles.push(this.configPath({ ...previous, scope: "local" }, project.projectRoot))
-      }
-    }
-    const nextFiles = new Set<string>()
-    if (next.scope === "global") {
-      nextFiles.add(this.configPath({ ...next, scope: "global" }))
-    } else {
-      for (const project of next.allowedProjects) {
-        nextFiles.add(this.configPath({ ...next, scope: "local" }, project.projectRoot))
-      }
-    }
-    for (const file of previousFiles) {
-      if (!nextFiles.has(file) && await Bun.file(file).exists()) await rm(file)
-    }
-  }
-
   async install(input: InstallInput): Promise<InstalledServer> {
     if (!idPattern.test(input.id)) throw error("invalid-manifest", "invalid server ID")
     await this.checkImage(input.source)
@@ -126,6 +132,7 @@ export class ManagedServers {
 
   async activate(id: string, activated: boolean, revision: number): Promise<InstalledServer> {
     return this.locked(async () => {
+      if (await this.transitionPending(id)) throw error("invalid-profile", "MCP transition needs recovery")
       const registry = await this.registry()
       const previous = requireServer(registry, id)
       if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
@@ -142,25 +149,204 @@ export class ManagedServers {
     })
   }
 
-  async scope(id: string, scope: "global" | "local", revision: number): Promise<InstalledServer> {
+  private transitionJournal(id: string): string {
+    if (!idPattern.test(id)) throw error("invalid-profile", "invalid server ID")
+    return join(this.paths.home, "mcp", "transitions", `${id}.json`)
+  }
+
+  private async transitionPending(id: string): Promise<boolean> {
+    const journal = await readJson(this.transitionJournal(id)) as { state?: string } | undefined
+    return journal?.state === "preparing" || journal?.state === "failed"
+  }
+
+  async previewTransition(input: TransitionInput): Promise<TransitionPreview> {
+    const registry = await this.registry()
+    const server = requireServer(registry, input.id)
+    if (server.revision !== input.expectedServerRevision) throw error("invalid-profile", "MCP server revision conflict")
+    if (await this.transitionPending(input.id)) throw error("invalid-profile", "MCP transition needs recovery")
+    if (input.targetScope === "global" && input.projects.length) throw error("invalid-profile", "global scope cannot select projects")
+    if (new Set(input.projects.map((project) => project.projectKey)).size !== input.projects.length) throw error("invalid-profile", "duplicate project selection")
+    const projects = await Promise.all(input.projects.map(async (project) => {
+      const root = await realpath(project.projectRoot).catch(() => { throw error("invalid-profile", "project path is unavailable") })
+      const registryRoot = await realpath(Paths.projectsRoot(this.paths)).catch(() => { throw error("invalid-profile", "project registry is unavailable") })
+      if (dirname(root) !== registryRoot || root !== project.projectRoot || Paths.projectKeyForPath(root) !== project.projectKey ||
+        !(await Bun.file(join(root, ".positronic", "project.json")).exists())) throw error("invalid-profile", "project registration changed")
+      return { projectKey: project.projectKey, projectRoot: root }
+    }))
+    const sourceProfiles = await Promise.all((server.scope === "global" ? [{ projectKey: "global" }] : server.allowedProjects).map(async (item) => ({
+      projectKey: item.projectKey,
+      config: await this.config(server.id, server.scope === "global" ? undefined : (item as { projectRoot: string }).projectRoot),
+    })))
+    const warnings: string[] = []
+    const blockers: string[] = []
+    for (const project of server.allowedProjects) {
+      const root = await realpath(project.projectRoot).catch(() => undefined)
+      if (root !== project.projectRoot || root && Paths.projectKeyForPath(root) !== project.projectKey ||
+        !root || !(await Bun.file(join(root, ".positronic", "project.json")).exists())) {
+        warnings.push(`Previously allowed project is unavailable: ${project.projectKey}`)
+        if (input.sourceProjectKey === project.projectKey) blockers.push("Source project registration changed")
+      }
+    }
+    if (server.scope === "local" && input.targetScope === "global" && sourceProfiles.filter((item) => item.config).length > 1 && !input.sourceProjectKey) blockers.push("Select a source project profile")
+    const source = server.scope === "global"
+      ? sourceProfiles[0]?.config
+      : sourceProfiles.find((item) => item.projectKey === input.sourceProjectKey)?.config ??
+        (sourceProfiles.filter((item) => item.config).length === 1 ? sourceProfiles.find((item) => item.config)?.config : undefined)
+    if (input.sourceProjectKey && server.scope === "local" && !sourceProfiles.some((item) => item.projectKey === input.sourceProjectKey && item.config)) blockers.push("Source profile is unavailable")
+    const differences = sourceProfiles.filter((item) => item.config && source && item.config !== source).map((item) => ({
+      projectKey: item.projectKey,
+      network: item.config!.network !== source!.network,
+      tools: JSON.stringify(item.config!.allowedTools) !== JSON.stringify(source!.allowedTools),
+      mounts: JSON.stringify(item.config!.mounts) !== JSON.stringify(source!.mounts),
+    }))
+    const targets = input.targetScope === "global" ? [{ projectKey: "global" }] : projects
+    const destinationProfiles: TransitionPreview["destinationProfiles"] = await Promise.all(targets.map(async (target) => {
+      const existing = server.scope === "local" && input.targetScope === "local"
+        ? sourceProfiles.find((item) => item.projectKey === target.projectKey)?.config : undefined
+      const basis = existing ?? source
+      if (!basis) return { projectKey: target.projectKey, availability: "pending-configuration" as const }
+      const decision = input.mountDecisions?.[target.projectKey]
+      if (!existing && basis.mounts.length && !decision) blockers.push(`Choose mount handling for ${target.projectKey}`)
+      const config: ServerConfig = {
+        ...basis, mounts: existing || decision === "reuse" ? basis.mounts : [],
+        allowedTools: !existing && basis.mounts.length && decision === "omit" ? [] : [...basis.allowedTools],
+      }
+      if (!existing && basis.mounts.length && decision === "reuse") warnings.push(`Shared mount source for ${target.projectKey}: ${basis.mounts.map((mount) => `${mount.source} → ${mount.target} (${mount.readonly ? "ro" : "rw"})`).join(", ")}`)
+      let availability: ManagedServerStatus["status"] = config.allowedTools.length ? "ready" : "pending-tools"
+      try { await checkMounts(config) } catch { availability = "error" }
+      return { projectKey: target.projectKey, config, availability }
+    }))
+    let imageId: string | undefined
+    try { imageId = await this.checkImage(server.source) } catch { warnings.push("Image is unavailable or changed") }
+    if (!imageId) for (const profile of destinationProfiles) if (profile.config && profile.availability !== "error") profile.availability = "image-missing"
+    if (input.activateWhenReady && !imageId) blockers.push("Image is unavailable")
+    if (input.activateWhenReady && !destinationProfiles.length) blockers.push("Select at least one local project")
+    if (input.targetScope === "local" && !projects.length && !input.saveDisabledDraft) blockers.push("Explicitly choose Save disabled draft without projects")
+    if (input.activateWhenReady && destinationProfiles.some((item) => item.availability !== "ready" && item.availability !== "pending-tools")) blockers.push("Every destination needs a valid profile, image and mounts")
+    if (input.activateWhenReady && input.saveDisabledDraft) blockers.push("An activated transition cannot be saved as a disabled draft")
+    if (!input.activateWhenReady && destinationProfiles.some((item) => item.availability !== "ready") && !input.saveDisabledDraft) blockers.push("Choose Save disabled draft for incomplete destinations")
+    if (server.scope === input.targetScope && input.targetScope === "global") blockers.push("Server already has global scope")
+    const proposal = { ...input, projects }
+    const destinationFiles = targets.map((target) => target.projectKey === "global"
+      ? join(this.paths.home, "mcp", "servers", `${input.id}.json`)
+      : join(projects.find((project) => project.projectKey === target.projectKey)!.projectRoot, ".positronic", "mcp", "servers", `${input.id}.json`))
+    const destinationContents = await Promise.all(destinationFiles.map((file) => readJson(file)))
+    const destinationParents = await Promise.all(destinationFiles.map(async (file) => Promise.all([dirname(file), dirname(dirname(file))].map(async (path) => {
+      const info = await stat(path).catch(() => undefined)
+      return info ? { path, directory: info.isDirectory() } : { path, missing: true }
+    }))))
+    const fingerprint = JSON.stringify({ proposal, server, sourceProfiles, destinationContents, destinationParents, imageId, registry })
+    return {
+      proposal,
+      previewToken: createHash("sha256").update(fingerprint).digest("hex"),
+      before: { scope: server.scope, projects: server.allowedProjects, activated: server.activated },
+      after: { scope: input.targetScope, projects: input.targetScope === "local" ? projects : [], activated: input.activateWhenReady && blockers.length === 0 },
+      sourceProfiles, destinationProfiles, differences, warnings, blockers, imageId,
+    }
+  }
+
+  async applyTransition(input: TransitionInput, previewToken: string, idempotencyKey: string, confirmationId?: string): Promise<TransitionResult> {
+    if (!/^[a-zA-Z0-9_-]{8,128}$/.test(idempotencyKey)) throw error("invalid-profile", "invalid idempotency key")
     return this.locked(async () => {
+      const resultFile = join(this.paths.home, "mcp", "transitions", "results", `${idempotencyKey}.json`)
+      const prior = await readJson(resultFile) as { token: string; result: TransitionResult } | undefined
+      if (prior) {
+        if (prior.token !== previewToken || prior.result.server.id !== input.id) throw error("invalid-profile", "idempotency key already used")
+        return prior.result
+      }
+      const completed = await readJson(this.transitionJournal(input.id)) as { state?: string; token?: string; idempotencyKey?: string; result?: TransitionResult } | undefined
+      if (completed?.state === "committed" && completed.idempotencyKey === idempotencyKey && completed.token === previewToken && completed.result) return completed.result
+      const preview = await this.previewTransition(input)
+      if (preview.previewToken !== previewToken) throw error("invalid-profile", "MCP transition preview conflict")
+      if (preview.blockers.length) throw error("invalid-profile", preview.blockers.join("; "))
+      if (preview.before.scope === "local" && input.targetScope === "global" && confirmationId !== input.id) throw error("invalid-profile", "type the server ID to confirm global reach")
       const registry = await this.registry()
-      const previous = requireServer(registry, id)
-      if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
-      if (previous.scope === scope) return previous
+      const previous = requireServer(registry, input.id)
       const next: InstalledServer = {
-        ...previous,
-        scope,
-        allowedProjects: [],
-        revision: revision + 1,
-        configurationId: crypto.randomUUID(),
+        ...previous, scope: input.targetScope, allowedProjects: input.targetScope === "local" ? preview.proposal.projects : [],
+        activated: preview.after.activated, revision: previous.revision + 1,
+        configurationId: previous.scope === input.targetScope ? previous.configurationId : crypto.randomUUID(),
       }
       validateServer(next)
-      await this.audit("scope", id, "started")
-      await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) })
-      await this.removeOrphanedConfigs(previous, next)
-      await this.audit("scope", id, "committed")
-      return next
+      const destinationFiles = preview.destinationProfiles.map((item) => ({
+        path: item.projectKey === "global" ? join(this.paths.home, "mcp", "servers", `${input.id}.json`)
+          : join(preview.proposal.projects.find((project) => project.projectKey === item.projectKey)!.projectRoot, ".positronic", "mcp", "servers", `${input.id}.json`),
+        config: item.config,
+      }))
+      const sourceFiles = previous.scope === "global" ? [join(this.paths.home, "mcp", "servers", `${input.id}.json`)]
+        : previous.allowedProjects.map((project) => join(project.projectRoot, ".positronic", "mcp", "servers", `${input.id}.json`))
+      const files = [...new Set([registryPath(this.paths), ...sourceFiles, ...destinationFiles.map((item) => item.path)])]
+      const backup = join(this.paths.home, "mcp", "backups", `${new Date().toISOString().replaceAll(":", "-")}-${input.id}-${crypto.randomUUID().slice(0, 8)}`)
+      await mkdir(backup, { recursive: true, mode: 0o700 })
+      const manifest = await Promise.all(files.map(async (file, index) => {
+        const saved = await Bun.file(file).exists()
+        if (saved) {
+          await cp(file, join(backup, `${index}.json`))
+          await chmod(join(backup, `${index}.json`), 0o600)
+        }
+        return { file, saved, index }
+      }))
+      await writeJson(join(backup, "manifest.json"), { schemaVersion: 1, serverId: input.id, previousRevision: previous.revision, nextRevision: next.revision, files: manifest })
+      await readJson(join(backup, "manifest.json"))
+      const journal = this.transitionJournal(input.id)
+      await writeJson(journal, { schemaVersion: 1, state: "preparing", backup, idempotencyKey })
+      await this.audit("transition", input.id, "started")
+      let journalCommitted = false
+      try {
+        for (const item of destinationFiles) {
+          if (!item.config) continue
+          const config: ServerConfig = { ...item.config, schemaVersion: 2, serverId: input.id,
+            configurationId: next.configurationId, revision: 1 }
+          validateConfig(config)
+          await writeJson(item.path, config)
+        }
+        await writeJson(registryPath(this.paths), { ...registry, servers: registry.servers.map((item) => item.id === input.id ? next : item) })
+        for (const file of sourceFiles) if (!destinationFiles.some((item) => item.path === file)) await rm(file, { force: true })
+        const result = { server: next, backup, idempotencyKey }
+        await writeJson(journal, { schemaVersion: 1, state: "committed", backup, idempotencyKey, token: previewToken, result })
+        journalCommitted = true
+        await writeJson(resultFile, { token: previewToken, result })
+        await this.audit("transition", input.id, "committed")
+        return result
+      } catch (cause) {
+        if (journalCommitted) throw cause
+        await this.restoreFiles(backup)
+        await writeJson(journal, { schemaVersion: 1, state: "failed", backup, idempotencyKey })
+        await this.audit("transition", input.id, "failed")
+        throw cause
+      }
+    })
+  }
+
+  private async restoreFiles(backup: string): Promise<void> {
+    const manifest = await readJson(join(backup, "manifest.json")) as { files: { file: string; saved: boolean; index: number }[] }
+    for (const item of manifest.files) {
+      if (item.saved) await cp(join(backup, `${item.index}.json`), item.file)
+      else if (await Bun.file(item.file).exists()) await rm(item.file, { force: true })
+    }
+  }
+
+  async recoverTransition(id: string, backup: string, expectedRevision: number, confirmationId: string): Promise<InstalledServer> {
+    if (confirmationId !== id) throw error("invalid-profile", "type the server ID to confirm recovery")
+    return this.locked(async () => {
+      const base = await realpath(join(this.paths.home, "mcp", "backups"))
+      const location = await realpath(backup)
+      if (!location.startsWith(base + "/")) throw error("invalid-profile", "backup is outside the private backup directory")
+      const manifest = await readJson(join(location, "manifest.json")) as { serverId: string; previousRevision: number; nextRevision: number }
+      const current = await this.inspect(id)
+      if (manifest.serverId !== id || current.revision !== expectedRevision || ![manifest.previousRevision, manifest.nextRevision].includes(current.revision)) throw error("invalid-profile", "MCP server revision conflict")
+      const saved = await readJson(join(location, "0.json")) as RegistryV2
+      const previous = requireServer(saved, id)
+      await this.checkImage(previous.source)
+      for (const project of previous.allowedProjects) {
+        const root = await realpath(project.projectRoot)
+        const registryRoot = await realpath(Paths.projectsRoot(this.paths))
+        if (dirname(root) !== registryRoot || root !== project.projectRoot || Paths.projectKeyForPath(root) !== project.projectKey || !(await Bun.file(join(root, ".positronic", "project.json")).exists())) throw error("invalid-profile", "project registration changed")
+      }
+      await this.restoreFiles(location)
+      await writeJson(this.transitionJournal(id), { schemaVersion: 1, state: "committed", backup: location, recovered: true })
+      await this.audit("transition", id, "recovered")
+      return previous
     })
   }
 
@@ -173,22 +359,9 @@ export class ManagedServers {
     return this.update(id, revision, "metadata", (server) => ({ ...server, ...input }))
   }
 
-  async allowProject(id: string, project: { projectKey: string; projectRoot: string }, revision: number): Promise<InstalledServer> {
-    return this.update(id, revision, "allow-project", (server) => {
-      if (server.scope !== "local") throw error("invalid-profile", "only local servers accept project assignments")
-      const allowedProjects = server.allowedProjects.filter((item) => item.projectKey !== project.projectKey)
-      return { ...server, allowedProjects: [...allowedProjects, project] }
-    })
-  }
-
-  async revokeProject(id: string, projectKey: string, revision: number): Promise<InstalledServer> {
-    return this.update(id, revision, "revoke-project", (server) => ({
-      ...server, allowedProjects: server.allowedProjects.filter((item) => item.projectKey !== projectKey),
-    }))
-  }
-
   async saveConfig(id: string, projectRoot: string | undefined, input: Omit<ServerConfig, "schemaVersion" | "serverId" | "revision">, revision: number): Promise<ServerConfig> {
     return this.locked(async () => {
+      if (await this.transitionPending(id)) throw error("invalid-profile", "MCP transition needs recovery")
       const server = requireServer(await this.registry(), id)
       const file = this.configPath(server, projectRoot)
       const previous = await this.config(id, projectRoot)
@@ -209,6 +382,7 @@ export class ManagedServers {
   async delete(id: string, revision: number, confirmation: string): Promise<{ backup: string }> {
     if (confirmation !== id) throw error("invalid-profile", "type the server ID to confirm deletion")
     return this.locked(async () => {
+      if (await this.transitionPending(id)) throw error("invalid-profile", "MCP transition needs recovery")
       const registry = await this.registry()
       const server = requireServer(registry, id)
       if (server.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
@@ -244,6 +418,7 @@ export class ManagedServers {
     validateServer(server)
     await this.checkImage(server.source)
     return this.locked(async () => {
+      if (await this.transitionPending(server.id)) throw error("invalid-profile", "MCP transition needs recovery")
       const registry = await this.registry()
       if (registry.servers.some((item) => item.id === server.id)) throw error("invalid-profile", "MCP server ID already exists")
       const locations = [this.configPath({ ...server, scope: "global" }), ...server.allowedProjects.map((project) => this.configPath({ ...server, scope: "local" }, project.projectRoot))]
@@ -262,7 +437,7 @@ export class ManagedServers {
     })
   }
 
-  async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[] }>> {
+  async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[]; refreshKey: string }>> {
     const registry = await this.registry()
     const root = resolve(projectRoot)
     const projectKey = (await Bun.file(join(root, ".positronic", "project.json")).exists())
@@ -271,11 +446,15 @@ export class ManagedServers {
     const candidates = registry.servers.filter((server) => server.activated &&
       (server.scope === "global" || !!projectKey && server.allowedProjects.some((project) => project.projectRoot === root)))
     const entries = await Promise.allSettled(candidates.map(async (server) => {
+      if (await this.transitionPending(server.id)) return undefined
       const config = await this.config(server.id, server.scope === "local" ? root : undefined)
       if (!config?.allowedTools.length) return undefined
       await checkMounts(config)
       await this.checkImage(server.source)
-      return [server.id, { command: this.command(server, config), tools: config.allowedTools }] as const
+      return [server.id, {
+        command: this.command(server, config), tools: config.allowedTools,
+        refreshKey: `${server.revision}:${server.configurationId ?? ""}:${config.revision}`,
+      }] as const
     }))
     return Object.fromEntries(entries.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []))
   }
@@ -285,6 +464,7 @@ export class ManagedServers {
     try {
       const server = (await this.registry()).servers.find((item) => item.id === id)
       if (!server || !server.activated) throw error("invalid-profile", "MCP server is not active")
+      if (await this.transitionPending(id)) throw error("invalid-profile", "MCP transition needs recovery")
       if (server.scope === "local") {
         if (!(await Bun.file(join(root, ".positronic", "project.json")).exists()) || !server.allowedProjects.some((project) => project.projectRoot === root)) {
           throw error("invalid-profile", "MCP server is not allowed in this project")
@@ -356,6 +536,7 @@ export class ManagedServers {
 
   private async mutate<A>(action: string, id: string, change: (registry: RegistryV2) => Promise<{ registry: RegistryV2; result: A }>): Promise<A> {
     return this.locked(async () => {
+      if (await this.transitionPending(id)) throw error("invalid-profile", "MCP transition needs recovery")
       const output = await change(await this.registry())
       validateRegistry(output.registry)
       await this.audit(action, id, "started")

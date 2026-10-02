@@ -688,7 +688,7 @@ const layer = Layer.effect(
           s.status[name] = { status: "disabled" }
           continue
         }
-        const command = JSON.stringify(next.command)
+        const command = JSON.stringify({ command: next.command, refreshKey: next.refreshKey })
         if (s.managedCommands[name] === command && s.status[name]?.status === "connected" && s.clients[name]) continue
         const configured = { ...next, command: [...next.command] }
         s.config[name] = configured

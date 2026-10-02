@@ -14,6 +14,7 @@ export type LocalMcpConfig = {
   readonly type: "local"
   readonly command: readonly string[]
   readonly enabled: true
+  readonly refreshKey: string
 }
 
 export interface Interface {
@@ -398,7 +399,9 @@ export const make = (paths: Paths.PositronicPaths, adapter = new DockerMcpAdapte
         try: () => managedServers.effective(root),
         catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
       })
-      return Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, { type: "local" as const, command: item.command, enabled: true as const }]))
+      return Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, {
+        type: "local" as const, command: item.command, enabled: true as const, refreshKey: item.refreshKey,
+      }]))
     }),
   }
 }

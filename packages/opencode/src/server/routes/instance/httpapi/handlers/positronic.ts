@@ -14,7 +14,7 @@ import { Dream } from "@/dream"
 import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
 import { requireMcpOperator } from "../middleware/authorization"
-import type { McpManagedCommand } from "../groups/positronic"
+import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 
@@ -34,7 +34,8 @@ export const asMcpReadError = (cause: unknown): HttpApiError.BadRequest | HttpAp
 const asMcpManagedError = (cause: unknown): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
   if (cause instanceof McpSchema.McpDockerError) {
     if (cause.reason === "not-found") return new HttpApiError.NotFound({})
-    if (cause.message.includes("revision conflict")) return new HttpApiError.Conflict({})
+    if (cause.message.includes("revision conflict") || cause.message.includes("preview conflict") ||
+      cause.message.includes("registration changed") || cause.message.includes("project path is unavailable")) return new HttpApiError.Conflict({})
     if (cause.reason.startsWith("invalid-")) return new HttpApiError.BadRequest({})
   }
   return new HttpApiError.InternalServerError({})
@@ -613,7 +614,13 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
         catch: () => new HttpApiError.InternalServerError({}),
       }), { concurrency: 4 }))
-      return { servers: registry.servers, statuses }
+      const projectStatuses = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
+        try: async () => [server.id, Object.fromEntries(await Promise.all(server.allowedProjects.map(async (project) => [
+          project.projectKey, await mcpDocker.managedServers.status(server.id, project.projectRoot),
+        ] as const)))] as const,
+        catch: () => new HttpApiError.InternalServerError({}),
+      }), { concurrency: 4 }))
+      return { servers: registry.servers, statuses, projectStatuses }
     })
 
     const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
@@ -648,30 +655,19 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const mcpManagedCommand = Effect.fn("PositronicHttpApi.mcpManagedCommand")(function* (ctx: { payload: McpManagedCommand }) {
       yield* requireMcpOperator()
       const input = ctx.payload
-      if (input.action === "allow-project") {
-        yield* projects.restore()
-        const project = yield* projects.info(input.project).pipe(Effect.mapError(asMcpManagedError))
-        return yield* Effect.tryPromise({
-          try: () => mcpDocker.managedServers.allowProject(input.id, { projectKey: project.projectKey, projectRoot: project.projectRoot }, input.revision),
-          catch: asMcpManagedError,
-        })
-      }
       return yield* Effect.tryPromise({
         try: async () => {
           switch (input.action) {
             case "install": return await mcpDocker.managedServers.install(input)
             case "activate": return await mcpDocker.managedServers.activate(input.id, input.activated, input.revision)
-            case "scope": return input.scope === "global" && input.confirmation !== input.id
-              ? Promise.reject(new McpSchema.McpDockerError({ reason: "invalid-profile", message: "type the server ID to confirm global reach" }))
-              : await mcpDocker.managedServers.scope(input.id, input.scope, input.revision)
             case "image": return await mcpDocker.managedServers.image(input.id, input.source, input.revision)
             case "metadata": return await mcpDocker.managedServers.metadata(input.id, input, input.revision)
-            case "revoke-project": return await mcpDocker.managedServers.revokeProject(input.id, input.projectKey, input.revision)
             case "save-config": return await mcpDocker.managedServers.saveConfig(input.id, input.projectRoot, {
               network: input.network, mounts: input.mounts, allowedTools: input.allowedTools,
             }, input.revision)
             case "delete": return await mcpDocker.managedServers.delete(input.id, input.revision, input.confirmation)
             case "restore": return await mcpDocker.managedServers.restore(input.backup)
+            case "recover-transition": return await mcpDocker.managedServers.recoverTransition(input.id, input.backup, input.revision, input.confirmation)
             case "discover": {
               const command = await mcpDocker.managedServers.discoveryCommand(input.id, input.projectRoot)
               const client = new Client({ name: "positronic-mcp-inspector", version: "0.1.0" })
@@ -683,6 +679,44 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             }
           }
         },
+        catch: asMcpManagedError,
+      })
+    })
+
+    const resolveTransitionProjects = (keys: readonly string[]) => Effect.gen(function* () {
+      yield* projects.restore()
+      return yield* Effect.forEach(keys, (key) => projects.info(key).pipe(
+        Effect.map((project) => ({ projectKey: project.projectKey, projectRoot: project.projectRoot })),
+        Effect.mapError(asMcpManagedError),
+      ))
+    })
+
+    const previewMcpTransition = (kind: "scope" | "projects", ctx: { payload: McpTransitionChoices }) => Effect.gen(function* () {
+      yield* requireMcpOperator()
+      const input = ctx.payload
+      const server = yield* Effect.tryPromise({ try: () => mcpDocker.managedServers.inspect(input.id), catch: asMcpManagedError })
+      if (kind === "scope" && server.scope === input.targetScope) return yield* new HttpApiError.BadRequest({})
+      if (kind === "projects" && (server.scope !== "local" || input.targetScope !== "local")) return yield* new HttpApiError.BadRequest({})
+      const selected = yield* resolveTransitionProjects(input.projectKeys)
+      return yield* Effect.tryPromise({
+        try: () => mcpDocker.managedServers.previewTransition({
+          ...input, projects: [...selected], mountDecisions: input.mountDecisions ? { ...input.mountDecisions } : undefined,
+        }),
+        catch: asMcpManagedError,
+      })
+    })
+
+    const applyMcpTransition = (kind: "scope" | "projects", ctx: { payload: McpTransitionApply }) => Effect.gen(function* () {
+      yield* requireMcpOperator()
+      const input = ctx.payload
+      const server = yield* Effect.tryPromise({ try: () => mcpDocker.managedServers.inspect(input.proposal.id), catch: asMcpManagedError })
+      if (kind === "scope" && server.scope === input.proposal.targetScope) return yield* new HttpApiError.BadRequest({})
+      if (kind === "projects" && (server.scope !== "local" || input.proposal.targetScope !== "local")) return yield* new HttpApiError.BadRequest({})
+      const selected = yield* resolveTransitionProjects(input.proposal.projects.map((project) => project.projectKey))
+      return yield* Effect.tryPromise({
+        try: () => mcpDocker.managedServers.applyTransition({
+          ...input.proposal, projects: [...selected], mountDecisions: input.proposal.mountDecisions ? { ...input.proposal.mountDecisions } : undefined,
+        }, input.previewToken, input.idempotencyKey, input.confirmationId),
         catch: asMcpManagedError,
       })
     })
@@ -917,6 +951,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("mcpImages", mcpImages)
       .handle("mcpManagedInspect", mcpManagedInspect)
       .handle("mcpManagedCommand", mcpManagedCommand)
+      .handle("mcpPreviewScopeTransition", (ctx) => previewMcpTransition("scope", ctx))
+      .handle("mcpApplyScopeTransition", (ctx) => applyMcpTransition("scope", ctx))
+      .handle("mcpPreviewProjectSelection", (ctx) => previewMcpTransition("projects", ctx))
+      .handle("mcpApplyProjectSelection", (ctx) => applyMcpTransition("projects", ctx))
       .handle("mcpCatalogs", mcpCatalogs)
       .handle("mcpCatalogShow", mcpCatalogShow)
       .handle("mcpCatalogServers", mcpCatalogServers)

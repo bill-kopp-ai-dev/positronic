@@ -36,3 +36,28 @@ images through a v2 inventory, with explicit activation and Global/Local scope.
 The upstream MCP service receives only activated and configured servers available
 to the current project. Docker catalog/profile reconciliation does not make a
 server available to the agent.
+
+## Scope transitions and recovery
+
+Use `/mcp` → **Switch to Global/Local** or **Manage allowed projects**. Both
+actions preview the selected projects, source profile, network, tools, mounts,
+activation and expected availability. Sharing mounted paths requires an explicit
+choice for each destination. The Global transition also requires the server ID.
+The operator credential is required for preview and apply.
+
+The CLI exposes the same two-step service. For example, run
+`mcp server scope notes local 3 --project <project-key>` to print a preview.
+Review it, then repeat the command with `--preview-token <token>` and
+`--idempotency-key <unique-key>`. Use `--source-project <key>` when local
+profiles differ, `--reuse-mounts` only after reviewing their paths in the
+preview, and `--draft` to save an incomplete destination deactivated. The
+`mcp server projects` command uses the same flags for a server already Local.
+Its `--project` arguments describe the complete intended set.
+
+Each committed transition reports a private snapshot directory. The snapshot
+contains a `manifest.json` and the original inventory/profile files; it does
+not contain mounted data or images. A transition with journal state
+`preparing` or `failed` denies the server's tools until recovery. Inspect the
+snapshot, then run `mcp server recover-transition <id> <snapshot> <revision>
+--confirm <id>` to restore the previous scope. Snapshots are retained until
+an operator removes them under a future retention policy.

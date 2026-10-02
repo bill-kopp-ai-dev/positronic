@@ -1,9 +1,9 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile, stat } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Paths } from "@positronic/projects"
-import { ManagedServers } from "../src/managed"
+import { ManagedServers, type TransitionInput } from "../src/managed"
 import { mcpAuditPath } from "../src/paths"
 
 const imageId = `sha256:${"a".repeat(64)}`
@@ -23,6 +23,12 @@ async function setup() {
   return { managed, home, first, second }
 }
 
+async function transition(managed: ManagedServers, input: TransitionInput) {
+  const preview = await managed.previewTransition(input)
+  expect(preview.blockers).toEqual([])
+  return managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID(), input.targetScope === "global" ? input.id : undefined)
+}
+
 describe("managed MCP servers", () => {
   test("installs disabled, gates global and local tools, and revokes immediately", async () => {
     const { managed, first, second } = await setup()
@@ -30,7 +36,8 @@ describe("managed MCP servers", () => {
     expect(local.activated).toBe(false)
     expect((await managed.status(local.id, first)).status).toBe("disabled")
     expect(await managed.effective(first)).toEqual({})
-    const allowed = await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, local.revision)
+    const allowed = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: local.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
     const configured = await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
     expect(configured.revision).toBe(1)
     const active = await managed.activate("notes", true, allowed.revision)
@@ -41,8 +48,9 @@ describe("managed MCP servers", () => {
     await managed.authorize(first, "notes", "read")
     expect(managed.authorize(first, "notes", "write")).rejects.toThrow("not allowed")
     expect(managed.authorize(second, "notes", "read")).rejects.toThrow("not allowed")
-    await managed.revokeProject("notes", Paths.projectKeyForPath(first), active.revision)
-    expect(managed.authorize(first, "notes", "read")).rejects.toThrow("not allowed")
+    await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: active.revision,
+      projects: [], activateWhenReady: false, saveDisabledDraft: true })
+    expect(managed.authorize(first, "notes", "read")).rejects.toThrow("not active")
 
     const global = await managed.install({ id: "search", displayName: "Search", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
     await managed.saveConfig(global.id, undefined, { network: "bridge", mounts: [], allowedTools: ["query"] }, 0)
@@ -90,15 +98,13 @@ describe("managed MCP servers", () => {
     const active = await managed.activate("notes", true, server.revision)
     expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
 
-    const local = await managed.scope("notes", "local", active.revision)
-    const assigned = await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, local.revision)
-    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const local = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: active.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: true })).server
     expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
 
-    const global = await managed.scope("notes", "global", assigned.revision)
-    expect(await managed.config("notes")).toBeUndefined()
-    expect(await managed.effective(first)).toEqual({})
-    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const global = (await transition(managed, { id: "notes", targetScope: "global", expectedServerRevision: local.revision,
+      projects: [], activateWhenReady: true })).server
+    expect((await managed.config("notes"))?.allowedTools).toEqual(["read"])
     const updated = await managed.image("notes", { type: "local-image", imageId }, global.revision)
     expect(await managed.config("notes")).toBeUndefined()
     expect(await managed.effective(first)).toEqual({})
@@ -147,27 +153,32 @@ describe("managed MCP servers", () => {
     expect(managed.registry()).rejects.toThrow("invalid MCP server registry")
   })
 
-  test("scope change removes the obsolete configuration files", async () => {
+  test("scope change archives obsolete configuration files and supports recovery", async () => {
     const { managed, first, home } = await setup()
     const global = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
     await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
     const globalConfig = join(home, "mcp", "servers", "notes.json")
     expect(await Bun.file(globalConfig).exists()).toBe(true)
-    const local = await managed.scope("notes", "local", global.revision)
+    const localResult = await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: global.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false })
+    const local = localResult.server
     expect(await Bun.file(globalConfig).exists()).toBe(false)
-    await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, local.revision)
-    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
     const localConfig = join(first, ".positronic", "mcp", "servers", "notes.json")
     expect(await Bun.file(localConfig).exists()).toBe(true)
-    const globalAgain = await managed.scope("notes", "global", 3)
+    const globalAgain = await transition(managed, { id: "notes", targetScope: "global", expectedServerRevision: local.revision,
+      projects: [], activateWhenReady: false })
     expect(await Bun.file(localConfig).exists()).toBe(false)
-    expect(await Bun.file(globalConfig).exists()).toBe(false)
+    expect(await Bun.file(globalConfig).exists()).toBe(true)
+    const restored = await managed.recoverTransition("notes", globalAgain.backup, globalAgain.server.revision, "notes")
+    expect(restored.scope).toBe("local")
+    expect(await Bun.file(localConfig).exists()).toBe(true)
   })
 
   test("saveConfig logs an audit entry when a mount is missing", async () => {
     const { managed, home, first } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
-    await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, server.revision)
+    await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: server.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })
     const auditPath = mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }))
     const before = await readFile(auditPath, "utf8").then((value) => value.split("\n").filter(Boolean).length).catch(() => 0)
     expect(managed.saveConfig("notes", first, {
@@ -224,12 +235,97 @@ describe("managed MCP servers", () => {
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
     await mkdir(join(first, ".positronic"), { recursive: true })
     await writeFile(join(first, ".positronic", "project.json"), JSON.stringify({ key: Paths.projectKeyForPath(first) }))
-    const allowed = await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, server.revision)
+    const allowed = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: server.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
     await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
     const activated = await managed.activate("notes", true, allowed.revision)
     expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
     await writeFile(join(first, ".positronic", "project.json"), JSON.stringify({ key: Paths.projectKeyForPath(first) }))
     expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
     void activated
+  })
+
+  test("requires a source profile, mount decision, typed global confirmation, and records divergent profiles", async () => {
+    const { managed, first, second } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    const assigned = await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: server.revision,
+      projects: [first, second].map((root) => ({ projectKey: Paths.projectKeyForPath(root), projectRoot: root })),
+      activateWhenReady: false, saveDisabledDraft: true })
+    await managed.saveConfig("notes", first, { network: "none", mounts: [{ source: first, target: "/data", readonly: true }], allowedTools: ["read"] }, 0)
+    await managed.saveConfig("notes", second, { network: "bridge", mounts: [], allowedTools: ["write"] }, 0)
+    const base = { id: "notes", targetScope: "global" as const, expectedServerRevision: assigned.server.revision,
+      projects: [], activateWhenReady: true }
+    expect((await managed.previewTransition(base)).blockers).toContain("Select a source project profile")
+    const withSource = { ...base, sourceProjectKey: Paths.projectKeyForPath(first) }
+    expect((await managed.previewTransition(withSource)).blockers).toContain("Choose mount handling for global")
+    const preview = await managed.previewTransition({ ...withSource, mountDecisions: { global: "reuse" } })
+    expect(preview.differences.find((item) => item.projectKey === Paths.projectKeyForPath(second))).toEqual({
+      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true,
+    })
+    expect(preview.warnings.join(" ")).toContain(first)
+    expect(managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).rejects.toThrow("confirm")
+    const result = await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID(), "notes")
+    expect(result.server.scope).toBe("global")
+    expect(result.server.activated).toBe(true)
+    expect((await managed.config("notes"))?.mounts[0]?.source).toBe(first)
+    expect(Object.keys(await managed.effective(second))).toEqual(["notes"])
+  })
+
+  test("rejects stale previews and repeats one idempotent result", async () => {
+    const { managed, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const proposal = { id: "notes", targetScope: "local" as const, expectedServerRevision: server.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: true }
+    const old = await managed.previewTransition(proposal)
+    await managed.saveConfig("notes", undefined, { network: "bridge", mounts: [], allowedTools: ["read"] }, 1)
+    expect(managed.applyTransition(old.proposal, old.previewToken, crypto.randomUUID())).rejects.toThrow("preview conflict")
+    const fresh = await managed.previewTransition(proposal)
+    const key = crypto.randomUUID()
+    const firstResult = await managed.applyTransition(fresh.proposal, fresh.previewToken, key)
+    const repeated = await managed.applyTransition(fresh.proposal, fresh.previewToken, key)
+    expect(repeated).toEqual(firstResult)
+    expect((await managed.inspect("notes")).revision).toBe(server.revision + 1)
+  })
+
+  test("an unfinished journal denies tools and recovery restores the previous scope", async () => {
+    const { managed, home, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const active = await managed.activate("notes", true, server.revision)
+    const result = await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: active.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: true })
+    const journal = join(home, "mcp", "transitions", "notes.json")
+    await writeFile(journal, JSON.stringify({ schemaVersion: 1, state: "preparing", backup: result.backup }))
+    expect(await managed.effective(first)).toEqual({})
+    expect(managed.authorize(first, "notes", "read")).rejects.toThrow("recovery")
+    expect(managed.activate("notes", false, result.server.revision)).rejects.toThrow("recovery")
+    expect((await managed.status("notes", first)).status).toBe("error")
+    const recovered = await managed.recoverTransition("notes", result.backup, result.server.revision, "notes")
+    expect(recovered.scope).toBe("global")
+    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
+  })
+
+  test("failed second-project staging restores the old registry and never publishes partial access", async () => {
+    const { managed, home, first, second } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const active = await managed.activate("notes", true, server.revision)
+    const preview = await managed.previewTransition({ id: "notes", targetScope: "local", expectedServerRevision: active.revision,
+      projects: [first, second].map((projectRoot) => ({ projectKey: Paths.projectKeyForPath(projectRoot), projectRoot })), activateWhenReady: true })
+    await writeFile(join(second, ".positronic", "mcp"), "blocks destination directory")
+    expect(managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).rejects.toThrow("preview conflict")
+    // Refresh the preview after the filesystem change, then force staging to fail.
+    const fresh = await managed.previewTransition(preview.proposal)
+    expect(managed.applyTransition(fresh.proposal, fresh.previewToken, crypto.randomUUID())).rejects.toThrow()
+    expect((await managed.inspect("notes")).scope).toBe("global")
+    expect(await Bun.file(join(first, ".positronic", "mcp", "servers", "notes.json")).exists()).toBe(false)
+    expect(await managed.effective(first)).toEqual({})
+    const journal = JSON.parse(await readFile(join(home, "mcp", "transitions", "notes.json"), "utf8")) as { backup: string; state: string }
+    expect(journal.state).toBe("failed")
+    expect((await stat(journal.backup)).mode & 0o777).toBe(0o700)
+    expect((await stat(join(journal.backup, "manifest.json"))).mode & 0o777).toBe(0o600)
+    await managed.recoverTransition("notes", journal.backup, active.revision, "notes")
+    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
   })
 })

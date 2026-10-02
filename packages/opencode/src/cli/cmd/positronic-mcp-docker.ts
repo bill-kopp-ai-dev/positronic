@@ -88,9 +88,9 @@ export const PositronicMcpServerCommand = cmd({
     .command(PositronicMcpServerActivateCommand)
     .command(PositronicMcpServerDeactivateCommand)
     .command(PositronicMcpServerConfigureCommand)
-    .command(PositronicMcpServerAllowCommand)
-    .command(PositronicMcpServerRevokeCommand)
+    .command(PositronicMcpServerProjectsCommand)
     .command(PositronicMcpServerScopeCommand)
+    .command(PositronicMcpServerRecoverTransitionCommand)
     .command(PositronicMcpServerImageCommand)
     .command(PositronicMcpServerMetadataCommand)
     .command(PositronicMcpServerPreviewCommand)
@@ -196,41 +196,68 @@ export const PositronicMcpServerConfigureCommand = effectCmd({
   }),
 })
 
-export const PositronicMcpServerAllowCommand = effectCmd({
-  command: "allow-project <id> <project> <revision>",
-  describe: "allow a registered project to use a local server",
+export const PositronicMcpServerScopeCommand = effectCmd({
+  command: "scope <id> <scope> <revision>",
+  describe: "preview or apply a coordinated Global/Local transition",
   instance: false,
-  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("project", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.server.allow")(function* (args) {
+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("scope", { choices: ["global", "local"] as const, demandOption: true })
+    .positional("revision", { type: "number", demandOption: true }).option("project", { type: "array", string: true, default: [] })
+    .option("source-project", { type: "string" }).option("reuse-mounts", { type: "boolean", default: false })
+    .option("activate", { type: "boolean" }).option("draft", { type: "boolean", default: false })
+    .option("preview-token", { type: "string" }).option("idempotency-key", { type: "string" }).option("confirm", { type: "string" }),
+  handler: Effect.fn("Cli.positronic.mcp.server.scope")(function* (args) {
     const docker = yield* McpDocker.Service
     const projects = yield* Projects.Service
     yield* projects.restore()
-    const project = yield* withCliError(projects.info(args.project))
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.allowProject(args.id, { projectKey: project.projectKey, projectRoot: project.projectRoot }, args.revision)), null, 2))
+    const current = yield* managedCall(() => docker.managedServers.inspect(args.id))
+    const selected = yield* Effect.forEach(args.project as string[], (key) => withCliError(projects.info(key)))
+    const mountDecisions = args.reuseMounts ? Object.fromEntries((args.scope === "global" ? ["global"] : selected.map((item) => item.projectKey)).map((key) => [key, "reuse" as const])) : undefined
+    const proposal = { id: args.id, targetScope: args.scope, expectedServerRevision: args.revision,
+      projects: selected.map((item) => ({ projectKey: item.projectKey, projectRoot: item.projectRoot })),
+      sourceProjectKey: args.sourceProject, mountDecisions, activateWhenReady: args.activate ?? current.activated, saveDisabledDraft: args.draft }
+    const preview = yield* managedCall(() => docker.managedServers.previewTransition(proposal))
+    if (!args.previewToken) { console.log(JSON.stringify(preview, null, 2)); return }
+    if (!args.idempotencyKey) return yield* new CliError({ message: "--idempotency-key is required to apply a preview" })
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.applyTransition(preview.proposal, args.previewToken!, args.idempotencyKey!, args.confirm)), null, 2))
   }),
 })
 
-export const PositronicMcpServerRevokeCommand = effectCmd({
-  command: "revoke-project <id> <project-key> <revision>",
-  describe: "revoke one project's access",
+export const PositronicMcpServerProjectsCommand = effectCmd({
+  command: "projects <id> <revision>",
+  describe: "preview or apply the full set of allowed local projects",
   instance: false,
-  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("project-key", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.server.revoke")(function* (args) {
+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
+    .option("project", { type: "array", string: true, default: [] }).option("source-project", { type: "string" })
+    .option("reuse-mounts", { type: "boolean", default: false }).option("activate", { type: "boolean" })
+    .option("draft", { type: "boolean", default: false }).option("preview-token", { type: "string" }).option("idempotency-key", { type: "string" }),
+  handler: Effect.fn("Cli.positronic.mcp.server.projects")(function* (args) {
     const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.revokeProject(args.id, args.projectKey, args.revision)), null, 2))
+    const projects = yield* Projects.Service
+    yield* projects.restore()
+    const current = yield* managedCall(() => docker.managedServers.inspect(args.id))
+    if (current.scope !== "local") return yield* new CliError({ message: "Server must already be Local" })
+    const selected = yield* Effect.forEach(args.project as string[], (key) => withCliError(projects.info(key)))
+    const mountDecisions = args.reuseMounts ? Object.fromEntries(selected.map((item) => [item.projectKey, "reuse" as const])) : undefined
+    const proposal = { id: args.id, targetScope: "local" as const, expectedServerRevision: args.revision,
+      projects: selected.map((item) => ({ projectKey: item.projectKey, projectRoot: item.projectRoot })),
+      sourceProjectKey: args.sourceProject, mountDecisions, activateWhenReady: args.activate ?? current.activated, saveDisabledDraft: args.draft }
+    const preview = yield* managedCall(() => docker.managedServers.previewTransition(proposal))
+    if (!args.previewToken) { console.log(JSON.stringify(preview, null, 2)); return }
+    if (!args.idempotencyKey) return yield* new CliError({ message: "--idempotency-key is required to apply a preview" })
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.applyTransition(preview.proposal, args.previewToken!, args.idempotencyKey!)), null, 2))
   }),
 })
 
-export const PositronicMcpServerScopeCommand = effectCmd({
-  command: "scope <id> <scope> <revision>",
-  describe: "switch Global/Local scope; global requires --confirm ID",
+export const PositronicMcpServerRecoverTransitionCommand = effectCmd({
+  command: "recover-transition <id> <backup> <revision>",
+  describe: "restore a private transition snapshot after explicit review",
   instance: false,
-  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("scope", { choices: ["global", "local"] as const, demandOption: true })
-    .positional("revision", { type: "number", demandOption: true }).option("confirm", { type: "string" }),
-  handler: Effect.fn("Cli.positronic.mcp.server.scope")(function* (args) {
-    if (args.scope === "global" && args.confirm !== args.id) return yield* new CliError({ message: "type --confirm <id> to grant global reach" })
+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true })
+    .positional("backup", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
+    .option("confirm", { type: "string", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.mcp.server.recover-transition")(function* (args) {
     const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.scope(args.id, args.scope, args.revision)), null, 2))
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.recoverTransition(args.id, args.backup, args.revision, args.confirm)), null, 2))
   }),
 })
 

@@ -1,10 +1,53 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
+import { useKeyboard } from "@opentui/solid"
 import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
 import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
-import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig } from "./managed-api"
+import { DialogSelect } from "../../../ui/dialog-select"
+import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
+
+function ProjectPicker(props: { api: TuiPluginApi; items: ProjectItem[]; initial: string[]; onDone: (keys: string[]) => void }) {
+  const [selected, setSelected] = createSignal(new Set(props.initial))
+  const [focused, setFocused] = createSignal("__done")
+  const [filter, setFilter] = createSignal("")
+  const options = createMemo(() => [
+    { title: `Done · ${selected().size} selected`, value: "__done", description: "Review this project selection" },
+    { title: "Select all registered projects", value: "__all", description: "Broad local access" },
+    { title: "Clear selection", value: "__clear" },
+    ...props.items.map((item) => ({
+      title: `${item.summary ? selected().has(item.summary.projectKey) ? "☑" : "☐" : "×"} ${item.summary?.displayName ?? item.projectRoot}`,
+      value: item.summary?.projectKey ?? `__invalid:${item.projectRoot}`,
+      description: item.summary ? item.summary.projectRoot : item.issue ?? "Registration unavailable",
+      disabled: !item.summary,
+    })),
+  ])
+  function select(value: string) {
+    if (value === "__done") { props.onDone([...selected()]); return }
+    if (value === "__all") { setSelected(new Set(props.items.flatMap((project) => project.summary ? [project.summary.projectKey] : []))); return }
+    if (value === "__clear") { setSelected(new Set<string>()); return }
+    if (value.startsWith("__invalid:")) return
+    const next = new Set(selected())
+    if (next.has(value)) next.delete(value)
+    else next.add(value)
+    setSelected(next)
+  }
+  useKeyboard((event) => {
+    if (event.name !== "space" || filter()) return
+    event.preventDefault()
+    event.stopPropagation()
+    select(focused())
+  })
+  return <DialogSelect
+    title={`Allowed projects · ${selected().size} selected`}
+    options={options()}
+    preserveSelection
+    onMove={(item) => setFocused(item.value)}
+    onFilter={setFilter}
+    onSelect={(item) => select(item.value)}
+  />
+}
 
 const sections = ["overview", "installed", "global", "local", "discover"] as const
 type Section = (typeof sections)[number]
@@ -17,7 +60,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
   const initial = sections.find((item) => item === params?.section) ?? "overview"
   const [section, setSection] = createSignal<Section>(initial)
-  const [inventory, setInventory] = createSignal<{ servers: InstalledServer[]; statuses: Record<string, { status: string; reason?: string }> }>({ servers: [], statuses: {} })
+  const [inventory, setInventory] = createSignal<{ servers: InstalledServer[]; statuses: Record<string, { status: string; reason?: string }>; projectStatuses: Record<string, Record<string, { status: string; reason?: string }>> }>({ servers: [], statuses: {}, projectStatuses: {} })
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [detail, setDetail] = createSignal<{ server: InstalledServer; config?: ServerConfig }>()
   const [notice, setNotice] = createSignal(params?.section === "catalogs" || params?.section === "profiles"
@@ -32,23 +75,37 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     (section() === "local" && server.scope === "local"),
   ))
   const selected = createMemo(() => rows()[Math.min(selectedIndex(), Math.max(0, rows().length - 1))])
-  const detailState = createMemo(() => {
-    const current = detail()
-    if (!current?.server.activated) return "disabled"
-    return current.config ? "configured" : "configuration pending"
-  })
+  const detailState = createMemo(() => inventory().statuses[detail()?.server.id ?? ""]?.status ?? "pending-configuration")
   const detailStateColor = createMemo(() =>
-    detailState() === "configured"
+    detailState() === "ready"
       ? (props.api.theme.current.success ?? props.api.theme.current.primary)
       : (props.api.theme.current.warning ?? props.api.theme.current.primary),
   )
+  const nextAction = createMemo(() => {
+    const status = detailState()
+    if (status === "pending-configuration") return detail()?.server.scope === "global" ? "Complete global setup" : "Configure selected project"
+    if (status === "unassigned") return "Choose local projects"
+    if (status === "pending-tools") return "Review pending tools"
+    if (status === "error" && inventory().statuses[detail()?.server.id ?? ""]?.reason?.includes("recovery")) return "Restore previous scope"
+    if (status === "image-missing" || status === "error") return "Fix validation error"
+    return ""
+  })
+
+  function switchSection(next: Section) {
+    const id = selected()?.id
+    setSection(next)
+    const index = rows().findIndex((item) => item.id === id)
+    setSelectedIndex(index >= 0 ? index : 0)
+  }
 
   async function refresh() {
     setPending(true)
     try {
+      const selectedId = selected()?.id
       const next = await ManagedMcpApi.installed(props.api)
       setInventory(next)
-      if (selectedIndex() >= next.servers.length) setSelectedIndex(Math.max(0, next.servers.length - 1))
+      const index = rows().findIndex((item) => item.id === selectedId)
+      setSelectedIndex(index >= 0 ? index : Math.min(selectedIndex(), Math.max(0, rows().length - 1)))
     } catch (cause) {
       setNotice(cause instanceof Error ? cause.message : String(cause))
     } finally { setPending(false) }
@@ -181,10 +238,104 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   async function changeScope(server: InstalledServer) {
-    const scope = server.scope === "global" ? "local" : "global"
-    const confirmation = scope === "global" ? await ask(`Type ${server.id} to enable global reach`) : undefined
-    if (scope === "global" && confirmation !== server.id) return
-    await run({ action: "scope", id: server.id, scope, revision: server.revision, confirmation })
+    await transition(server, "scope")
+  }
+
+  function pickProjects(items: ProjectItem[], initial: string[]): Promise<string[] | undefined> {
+    return new Promise((done) => {
+      props.api.ui.dialog.replace(() => <ProjectPicker api={props.api} items={items} initial={initial} onDone={(keys) => {
+        done(keys); props.api.ui.dialog.clear()
+      }} />, () => done(undefined))
+    })
+  }
+
+  async function transition(server: InstalledServer, kind: "scope" | "projects") {
+    const credential = await token()
+    if (!credential) return
+    const targetScope = kind === "projects" ? "local" : server.scope === "local" ? "global" : "local"
+    let projectKeys: string[] = []
+    if (targetScope === "local") {
+      const projects = await ManagedMcpApi.projects(props.api)
+      if (!projects.items.length) { setNotice("No registered projects. Open /projects to register one."); return }
+      const selected = await pickProjects(projects.items, kind === "projects" ? server.allowedProjects.map((item) => item.projectKey) : [])
+      if (!selected) return
+      projectKeys = selected
+    }
+    const activation = await choose("Activation after transition", [
+      { title: server.activated ? "Keep activated" : "Activate when ready", value: "yes", description: "Publish tools only when every gate passes" },
+      { title: "Leave deactivated", value: "no", description: "Keep configuration without publishing tools" },
+    ])
+    if (!activation) return
+    let choices: TransitionChoices = { id: server.id, targetScope, expectedServerRevision: server.revision,
+      projectKeys, activateWhenReady: activation === "yes" }
+    let preview = await ManagedMcpApi.preview(props.api, kind, choices, credential)
+    if (preview.sourceProfiles.filter((item) => item.config).length > 1 && targetScope === "global") {
+      const source = await choose("Source profile for Global", preview.sourceProfiles.filter((item) => item.config).map((item) => ({
+        title: item.projectKey, value: item.projectKey, description: item.config ? `${item.config.network} · ${item.config.allowedTools.length} tools · ${item.config.mounts.length} mounts` : "",
+      })))
+      if (!source) return
+      choices = { ...choices, sourceProjectKey: source }
+      preview = await ManagedMcpApi.preview(props.api, kind, choices, credential)
+    }
+    const targets = targetScope === "global" ? ["global"] : projectKeys.filter((key) =>
+      !server.allowedProjects.some((project) => project.projectKey === key) || server.scope === "global")
+    const source = preview.sourceProfiles.find((item) => item.projectKey === (choices.sourceProjectKey ?? "global"))?.config
+      ?? preview.sourceProfiles.find((item) => item.config)?.config
+    const mountDecisions: Record<string, "reuse" | "omit"> = {}
+    for (const key of targets) {
+      if (!source?.mounts.length) break
+      const decision = await choose(`Mounts for ${key}`, [
+        { title: "Reuse mounted paths", value: "reuse", description: source.mounts.map((mount) => `${mount.source} → ${mount.target} (${mount.readonly ? "ro" : "rw"})`).join("; ") },
+        { title: "Omit mounts", value: "omit", description: "Destination may need later configuration" },
+      ])
+      if (!decision) return
+      mountDecisions[key] = decision
+    }
+    choices = { ...choices, mountDecisions }
+    preview = await ManagedMcpApi.preview(props.api, kind, choices, credential)
+    if (preview.blockers.length) {
+      const draft = await choose("Incomplete transition", [
+        { title: "Save deactivated draft", value: "draft", description: preview.blockers.join("; ") },
+        { title: "Cancel", value: "cancel" },
+      ])
+      if (draft !== "draft") return
+      choices = { ...choices, activateWhenReady: false, saveDisabledDraft: true }
+      preview = await ManagedMcpApi.preview(props.api, kind, choices, credential)
+    }
+    if (preview.blockers.length) { setNotice(preview.blockers.join("; ")); return }
+    await reviewAndApply(kind, preview, credential)
+  }
+
+  async function reviewAndApply(kind: "scope" | "projects", preview: TransitionPreview, credential: string, retries = 0) {
+    const before = preview.before.scope === "global" ? "all projects" : preview.before.projects.map((item) => item.projectRoot).join(", ") || "none"
+    const after = preview.after.scope === "global" ? "all projects" : preview.after.projects.map((item) => item.projectRoot).join(", ") || "none"
+    const review = await choose("Review MCP reach and configuration", [
+      { title: "Apply transition", value: "apply", description: `${before} → ${after} · activation ${preview.after.activated ? "on" : "off"} · ${preview.destinationProfiles.map((item) => `${item.projectKey}: ${item.config?.network ?? "no profile"}, ${item.config?.allowedTools.length ?? 0} tools, ${item.config?.mounts.length ?? 0} mounts, ${item.availability}`).join("; ")} · ${preview.warnings.join("; ")}` },
+      { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
+    ])
+    if (review !== "apply") return
+    const confirmationId = preview.before.scope === "local" && preview.after.scope === "global"
+      ? await ask(`Type ${preview.proposal.id} to grant access to all projects`) : undefined
+    if (preview.after.scope === "global" && preview.before.scope === "local" && confirmationId !== preview.proposal.id) return
+    setPending(true)
+    try {
+      const result = await ManagedMcpApi.apply(props.api, kind, { proposal: preview.proposal, previewToken: preview.previewToken,
+        idempotencyKey: crypto.randomUUID(), confirmationId }, credential)
+      await refresh()
+      await loadDetail(result.server)
+      setNotice(`Transition complete · recovery: ${result.backup}`)
+    } catch (cause) {
+      if (cause instanceof Error && /409/.test(cause.message) && retries < 1) {
+        try {
+          const proposal = preview.proposal
+          const refreshed = await ManagedMcpApi.preview(props.api, kind, {
+            ...proposal, projectKeys: proposal.projects.map((project) => project.projectKey),
+          }, credential)
+          if (refreshed.blockers.length) setNotice(`Preview changed: ${refreshed.blockers.join("; ")}`)
+          else await reviewAndApply(kind, refreshed, credential, retries + 1)
+        } catch (refreshError) { setNotice(refreshError instanceof Error ? refreshError.message : String(refreshError)) }
+      } else setNotice(cause instanceof Error ? cause.message : String(cause))
+    } finally { setPending(false) }
   }
 
   async function changeImage(server: InstalledServer) {
@@ -229,23 +380,23 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   async function actions() {
+    if (pending()) return
     const server = selected()
     const serverOptions = server ? [
+      ...(nextAction() ? [{ title: nextAction(), value: "resolve" }] : []),
       { title: isActive(server) ? "Deactivate" : "Activate", value: "activate" },
       { title: "Configure network, mounts and tools", value: "configure" },
       { title: "Discover and allow tools", value: "discover" },
-      { title: "Switch Global/Local", value: "scope" },
+      { title: server.scope === "global" ? "Switch to Local" : "Switch to Global", value: "scope" },
       { title: "Update image ID", value: "image" },
       { title: "Edit name, description and version", value: "metadata" },
-      ...(server.scope === "local" ? [
-        { title: "Allow project", value: "allow" },
-        { title: "Revoke project", value: "revoke" },
-      ] : []),
+      ...(server.scope === "local" ? [{ title: "Manage allowed projects", value: "projects" }] : []),
       { title: "Delete server", value: "delete" },
     ] : []
     const options = [
       { title: "Install local image", value: "install" },
       { title: "Restore deleted server from backup", value: "restore" },
+      { title: "Restore previous scope from snapshot", value: "recover" },
       ...serverOptions,
     ]
     const action = await choose("MCP actions", options)
@@ -257,7 +408,27 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         if (backup) await run({ action: "restore", backup })
         return
       }
+      if (action === "recover") {
+        if (!server) return
+        const backup = await ask("Scope transition snapshot directory", "")
+        if (!backup) return
+        const confirmation = await ask(`Type ${server.id} to restore its previous scope`)
+        if (confirmation === server.id) await run({ action: "recover-transition", id: server.id, backup, revision: server.revision, confirmation })
+        return
+      }
       if (!server) return
+      if (action === "resolve") {
+        if (detailState() === "unassigned") return await transition(server, "projects")
+        if (detailState() === "pending-tools") return await discoverTools(server)
+        if (detailState() === "error" && inventory().statuses[server.id]?.reason?.includes("recovery")) {
+          const backup = await ask("Scope transition snapshot directory", "")
+          if (!backup) return
+          const confirmation = await ask(`Type ${server.id} to restore its previous scope`)
+          if (confirmation === server.id) await run({ action: "recover-transition", id: server.id, backup, revision: server.revision, confirmation })
+          return
+        }
+        return await configure(server)
+      }
       if (action === "activate") return await run({ action: "activate", id: server.id, activated: !isActive(server), revision: server.revision })
       if (action === "configure") return await configure(server)
       if (action === "discover") return await discoverTools(server)
@@ -265,21 +436,14 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       if (action === "image") return await changeImage(server)
       if (action === "metadata") return await changeMetadata(server)
       if (action === "delete") return await deleteServer(server)
-      if (action === "allow") {
-        const project = await ask("Registered project path or ID", "")
-        if (project) await run({ action: "allow-project", id: server.id, project, revision: server.revision })
-      }
-      if (action === "revoke") {
-        const projectKey = await choose("Revoke project", server.allowedProjects.map((project) => ({ title: project.projectRoot, value: project.projectKey })))
-        if (projectKey) await run({ action: "revoke-project", id: server.id, projectKey, revision: server.revision })
-      }
+      if (action === "projects") return await transition(server, "projects")
     } catch (cause) { setNotice(cause instanceof Error ? cause.message : String(cause)) }
   }
 
   useBindings(() => ({
     mode: OPENCODE_BASE_MODE,
     commands: [
-      ...sections.map((item, index) => ({ name: `positronic.mcp.${item}`, title: item, category: "Positronic MCP", run: () => { setSection(item); setSelectedIndex(0) } })),
+      ...sections.map((item) => ({ name: `positronic.mcp.${item}`, title: item, category: "Positronic MCP", run: () => switchSection(item) })),
       { name: "positronic.mcp.previous", title: "Previous server", category: "Positronic MCP", run: () => setSelectedIndex(Math.max(0, selectedIndex() - 1)) },
       { name: "positronic.mcp.next", title: "Next server", category: "Positronic MCP", run: () => setSelectedIndex(Math.min(rows().length - 1, selectedIndex() + 1)) },
       { name: "positronic.mcp.detail.up", title: "Scroll details up", category: "Positronic MCP", run: () => detailScroll?.scrollBy(-Math.max(1, detailScroll.viewport.height - 2)) },
@@ -316,7 +480,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   return (
     <Frame api={props.api} title={`MCP › ${section()}`} hint={notice() || `${rows().length} installed · ${pending() ? "loading" : "ready"}`} keymap="1-5 sections · ↑↓ select · PgUp/PgDn details · a actions · r refresh · q close">
       <box flexDirection="row" gap={1} border={["bottom"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted}>
-        <For each={sections}>{(item, index) => <box onMouseUp={() => { setSection(item); setSelectedIndex(0) }} paddingRight={1}><text fg={section() === item ? props.api.theme.current.primary : props.api.theme.current.textMuted}>{`${index() + 1} ${item.toUpperCase()}`}</text></box>}</For>
+        <For each={sections}>{(item, index) => <box onMouseUp={() => switchSection(item)} paddingRight={1}><text fg={section() === item ? props.api.theme.current.primary : props.api.theme.current.textMuted}>{`${index() + 1} ${item.toUpperCase()}`}</text></box>}</For>
       </box>
       <Show when={section() === "discover"}>
         <box flexDirection="column" padding={1}><text attributes={TextAttributes.BOLD}>Repository discovery</text><text>Available in a future release. Install local images from Installed.</text></box>
@@ -340,7 +504,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
 
               <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={detailStateColor()} backgroundColor={props.api.theme.current.backgroundElement}>
                 <text fg={props.api.theme.current.textMuted}>SCOPE &amp; STATE</text>
-                <text attributes={TextAttributes.BOLD} fg={detailStateColor()}>Scope: {detail()?.server.scope} · {detailState()}</text>
+                <text attributes={TextAttributes.BOLD} fg={detailStateColor()}>Scope: {detail()?.server.scope}</text>
+                <text>Activation: {detail()?.server.activated ? "requested" : "off"}</text>
+                <text>Availability: {detailState()}</text>
+                <Show when={nextAction()}><text fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>Next: {nextAction()}</text></Show>
                 <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
               </box>
 
@@ -370,7 +537,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
                 <box flexDirection="column" padding={1} marginBottom={1} border={["left"]} borderColor={props.api.theme.current.borderSubtle ?? props.api.theme.current.textMuted} backgroundColor={props.api.theme.current.backgroundPanel}>
                   <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>PROJECTS  ·  {detail()?.server.allowedProjects.length ?? 0}</text>
                   <Show when={detail()?.server.allowedProjects.length} fallback={<text fg={props.api.theme.current.textMuted}>No projects assigned</text>}>
-                    <For each={detail()?.server.allowedProjects ?? []}>{(project) => <text wrapMode="char">• {project.projectRoot}</text>}</For>
+                    <For each={detail()?.server.allowedProjects ?? []}>{(project) => <text wrapMode="char">• {project.projectRoot} · {inventory().projectStatuses[detail()?.server.id ?? ""]?.[project.projectKey]?.status ?? "unknown"}</text>}</For>
                   </Show>
                 </box>
               </Show>
