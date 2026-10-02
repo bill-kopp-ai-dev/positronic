@@ -146,4 +146,51 @@ describe("managed MCP servers", () => {
     await writeFile(join(home, "mcp", "registry.json"), JSON.stringify({ schemaVersion: 2, servers: [{ id: "broken" }] }))
     expect(managed.registry()).rejects.toThrow("invalid MCP server registry")
   })
+
+  test("scope change removes the obsolete configuration files", async () => {
+    const { managed, first, home } = await setup()
+    const global = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig("notes", undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const globalConfig = join(home, "mcp", "servers", "notes.json")
+    expect(await Bun.file(globalConfig).exists()).toBe(true)
+    const local = await managed.scope("notes", "local", global.revision)
+    expect(await Bun.file(globalConfig).exists()).toBe(false)
+    await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, local.revision)
+    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const localConfig = join(first, ".positronic", "mcp", "servers", "notes.json")
+    expect(await Bun.file(localConfig).exists()).toBe(true)
+    const globalAgain = await managed.scope("notes", "global", 3)
+    expect(await Bun.file(localConfig).exists()).toBe(false)
+    expect(await Bun.file(globalConfig).exists()).toBe(false)
+  })
+
+  test("saveConfig logs an audit entry when a mount is missing", async () => {
+    const { managed, home, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, server.revision)
+    const auditPath = mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }))
+    const before = await readFile(auditPath, "utf8").then((value) => value.split("\n").filter(Boolean).length).catch(() => 0)
+    expect(managed.saveConfig("notes", first, {
+      network: "none",
+      mounts: [{ source: "/this/does/not/exist", target: "/data", readonly: true }],
+      allowedTools: ["read"],
+    }, 0)).rejects.toThrow("does not exist")
+    const audit = (await readFile(auditPath, "utf8"))
+      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string }).slice(before)
+    expect(audit.some((entry) => entry.id === "notes" && entry.result === "started")).toBe(true)
+    expect(audit.some((entry) => entry.id === "notes" && entry.result === "failed")).toBe(true)
+    expect(audit.some((entry) => entry.id === "notes" && entry.result === "committed")).toBe(false)
+  })
+
+  test("delete logs the audit 'started' entry even when the backup fails", async () => {
+    const { managed, home } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await mkdir(join(home, "mcp", "backups"), { recursive: true, mode: 0o500 })
+    expect(managed.delete("notes", server.revision, "notes")).rejects.toThrow()
+    const audit = (await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home })), "utf8"))
+      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string })
+    expect(audit.some((entry) => entry.id === "notes" && entry.result === "started")).toBe(true)
+    expect(audit.some((entry) => entry.id === "notes" && entry.result === "failed")).toBe(true)
+    await mkdir(join(home, "mcp", "backups"), { recursive: true, mode: 0o700 })
+  })
 })
