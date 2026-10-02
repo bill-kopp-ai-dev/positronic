@@ -58,6 +58,13 @@ Substituir `Allow project` e `Revoke project` com entrada livre por `Manage allo
 - Painel de detalhe: três linhas/cartões separados (`Scope`, `Activation`, `Availability`). Mostrar ação contextual `Complete global setup`, `Choose local projects`, `Review pending tools` ou `Fix validation error` conforme o status retornado pelo backend. `configured` não pode ser inferido só pela existência de um arquivo.
 - Em terminais estreitos, o seletor vira página própria; em largura maior, lista e resumo ficam lado a lado. Marcação, filtro, foco e rolagem não se perdem ao abrir detalhes de um projeto.
 
+### 3.5 Ajuste de usabilidade após os testes de campo (2026-10-02)
+
+- O resumo Local mostra a quantidade de projetos com configuração completa, o diretório da sessão e o acesso efetivo **nesta sessão**. Cada projeto mantém seu próprio estado. A ação `Next` prioriza o projeto que precisa de configuração, ferramentas ou correção de imagem.
+- A configuração de rede, mounts e ferramentas é editada numa única tela. Quando há vários projetos pendentes, o operador pode aplicar a mesma configuração a todos; compartilhar mounts graváveis nesse passo exige confirmação específica.
+- Retirar o acesso Local revoga imediatamente as chamadas, mas preserva a configuração do projeto como perfil inativo. Reatribuir o projeto reaproveita esse perfil se a identidade da configuração ainda corresponder ao servidor. `Delete a saved project setup` exclui explicitamente o perfil inativo. Excluir o servidor inclui esses perfis no backup e os remove.
+- `Activation: on` expressa a escolha do operador; os estados por projeto são calculados mesmo com o servidor desligado, de modo que `Project setups complete` não seja confundido com ativação.
+
 ## 4. Contrato de backend proposto
 
 Criar no pacote `@positronic/mcp-docker` um serviço de **preview + apply** para transições de escopo e reconciliação dos projetos locais. HTTP e CLI chamam esse serviço; a TUI não orquestra uma sequência de `scope`, `allow-project` e `save-config` independente.
