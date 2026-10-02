@@ -193,4 +193,43 @@ describe("managed MCP servers", () => {
     expect(audit.some((entry) => entry.id === "notes" && entry.result === "failed")).toBe(true)
     await mkdir(join(home, "mcp", "backups"), { recursive: true, mode: 0o700 })
   })
+
+  test("activate is a no-op when the desired state matches the registry", async () => {
+    const { managed } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    expect(server.activated).toBe(false)
+    const unchanged = await managed.activate("notes", false, server.revision)
+    expect(unchanged.revision).toBe(server.revision)
+    expect(unchanged.activated).toBe(false)
+    const activated = await managed.activate("notes", true, server.revision)
+    expect(activated.revision).toBe(server.revision + 1)
+    expect(activated.activated).toBe(true)
+    const stillActive = await managed.activate("notes", true, activated.revision)
+    expect(stillActive.revision).toBe(activated.revision)
+  })
+
+  test("activate logs a 'failed' audit entry when the revision is stale", async () => {
+    const { managed, home } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const auditPath = mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home }))
+    const before = await readFile(auditPath, "utf8").then((value) => value.split("\n").filter(Boolean).length).catch(() => 0)
+    expect(managed.activate("notes", true, server.revision + 99)).rejects.toThrow("revision conflict")
+    const audit = (await readFile(auditPath, "utf8"))
+      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string }).slice(before)
+    expect(audit.some((entry) => entry.id === "notes" && entry.result === "failed")).toBe(true)
+  })
+
+  test("effective resolves a server after the project file is rewritten (projectKey stable)", async () => {
+    const { managed, first } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    await mkdir(join(first, ".positronic"), { recursive: true })
+    await writeFile(join(first, ".positronic", "project.json"), JSON.stringify({ key: Paths.projectKeyForPath(first) }))
+    const allowed = await managed.allowProject("notes", { projectKey: Paths.projectKeyForPath(first), projectRoot: first }, server.revision)
+    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const activated = await managed.activate("notes", true, allowed.revision)
+    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
+    await writeFile(join(first, ".positronic", "project.json"), JSON.stringify({ key: Paths.projectKeyForPath(first) }))
+    expect(Object.keys(await managed.effective(first))).toEqual(["notes"])
+    void activated
+  })
 })
