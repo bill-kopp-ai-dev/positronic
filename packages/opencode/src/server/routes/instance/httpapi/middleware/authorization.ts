@@ -124,12 +124,12 @@ function authorize<A, E, R>(
   return Effect.gen(function* () {
     if (new URL(request.url, "http://localhost").pathname === "/experimental/positronic/mcp/managed/command") {
       const supplied = request.headers["x-positronic-operator"]
-      if (supplied) {
-        const expected = yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: () => new HttpApiError.Unauthorized({}) })
-        const left = Buffer.from(supplied)
-        const right = Buffer.from(expected)
-        if (left.length === right.length && timingSafeEqual(left, right)) return yield* effect
-      }
+      if (!supplied) return yield* unauthorized()
+      const expected = yield* Effect.tryPromise({ try: ensureMcpOperatorToken, catch: () => new HttpApiError.Unauthorized({}) })
+      const left = Buffer.from(supplied)
+      const right = Buffer.from(expected)
+      if (left.length === right.length && timingSafeEqual(left, right)) return yield* effect
+      return yield* unauthorized()
     }
     const bearer = bearerFromRequest(request)
     if (bearer) {

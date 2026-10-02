@@ -1,5 +1,5 @@
 import { dirname, join } from "node:path"
-import { mkdir, open, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { Effect, Schema } from "effect"
 import { ActivationV2, ManagedProfile, McpDockerError, ProfileSpec, validateProfile } from "./schema"
 
@@ -114,10 +114,15 @@ function withLock<A>(path: string, effect: () => Effect.Effect<A, McpDockerError
             return
           } catch (cause) {
             if (!isAlreadyExists(cause)) throw cause
+            const orphaned = await isOrphanedLock(path)
+            if (orphaned) {
+              await rm(path, { recursive: true, force: true })
+              continue
+            }
             await Bun.sleep(10)
           }
         }
-        throw new Error("MCP activation is busy")
+        throw new Error("MCP lock is busy")
       },
       catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
     }),
@@ -127,6 +132,17 @@ function withLock<A>(path: string, effect: () => Effect.Effect<A, McpDockerError
       catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
     }).pipe(Effect.catch(() => Effect.void)),
   )
+}
+
+async function isOrphanedLock(path: string): Promise<boolean> {
+  const age = await stat(path).then((value) => Date.now() - value.mtimeMs).catch(() => 0)
+  if (age <= 1_000) return false
+  const owner = await readJsonLock(path).catch(() => undefined) as { pid?: number } | undefined
+  return !owner?.pid
+}
+
+async function readJsonLock(path: string): Promise<unknown> {
+  return JSON.parse(await readFile(path, "utf8")) as unknown
 }
 
 function message(cause: unknown): string {
