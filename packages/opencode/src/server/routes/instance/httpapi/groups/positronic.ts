@@ -304,7 +304,14 @@ const McpServersResponse = Schema.Struct({ servers: Schema.Array(McpSchema.Docke
 const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.DockerProfileSummary) }).annotate({ identifier: "PositronicMcpProfiles" })
 const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
 
-const McpInstalledResponse = Schema.Struct({ servers: Schema.Array(McpSchema.InstalledServer), statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus), projectStatuses: Schema.Record(Schema.String, Schema.Record(Schema.String, McpSchema.ManagedServerStatus)) })
+const McpInstalledResponse = Schema.Struct({
+  servers: Schema.Array(McpSchema.InstalledServer),
+  statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus),
+  projectStatuses: Schema.Record(Schema.String, Schema.Record(Schema.String, McpSchema.ManagedServerStatus)),
+  retainedProjects: Schema.Record(Schema.String, Schema.Array(Schema.String)),
+  currentDirectory: Schema.String,
+  currentProjectRoot: Schema.optional(Schema.String),
+})
 const McpImagesResponse = Schema.Struct({ images: Schema.Array(Schema.Struct({ id: Schema.String, repository: Schema.String, tag: Schema.String })) })
 const McpManagedInspectRequest = Schema.Struct({ id: Schema.String, projectRoot: Schema.optional(Schema.String) })
 const McpManagedInspectResponse = Schema.Struct({ server: McpSchema.InstalledServer, config: Schema.optional(McpSchema.ServerConfig) })
@@ -340,6 +347,7 @@ const McpManagedCommand = Schema.Union([
   Schema.Struct({ action: Schema.Literal("image"), id: Schema.String, source: McpSchema.ImageSource, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("metadata"), id: Schema.String, displayName: Schema.String, description: Schema.String, version: Schema.String, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("save-config"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.Literals(["none", "bridge", "host"]), mounts: Schema.Array(McpSchema.Mount), allowedTools: Schema.Array(Schema.String), revision: Schema.Number }),
+  Schema.Struct({ action: Schema.Literal("forget-config"), id: Schema.String, projectRoot: Schema.String, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("delete"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("restore"), backup: Schema.String }),
   Schema.Struct({ action: Schema.Literal("recover-transition"), id: Schema.String, backup: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
@@ -349,6 +357,7 @@ export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
 const McpManagedResult = Schema.Union([
   McpSchema.InstalledServer,
   McpSchema.ServerConfig,
+  Schema.Struct({ forgotten: Schema.Literal(true) }),
   Schema.Struct({ backup: Schema.String }),
   Schema.Struct({ tools: Schema.Array(Schema.String) }),
 ])

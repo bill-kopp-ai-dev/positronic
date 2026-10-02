@@ -1,6 +1,6 @@
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { createHash } from "node:crypto"
-import { dirname, resolve } from "node:path"
+import { resolve } from "node:path"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { Paths } from "@positronic/projects"
 import { DockerMcpAdapter } from "./adapter"
@@ -8,7 +8,7 @@ import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath,
 import { projectProfile, type Projection } from "./projection"
 import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerDetail, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type ManagedProfile } from "./schema"
 import { McpStore } from "./store"
-import { ManagedServers } from "./managed"
+import { ManagedServers, projectRootForDirectory } from "./managed"
 
 export type LocalMcpConfig = {
   readonly type: "local"
@@ -176,15 +176,7 @@ export const make = (paths: Paths.PositronicPaths, adapter = new DockerMcpAdapte
   })
   const projectRoot = (directory: string) =>
     Effect.tryPromise({
-      try: async () => {
-        let current = resolve(directory)
-        while (true) {
-          if (await Bun.file(`${current}/.positronic/project.json`).exists()) return current
-          const parent = dirname(current)
-          if (parent === current) return resolve(directory)
-          current = parent
-        }
-      },
+      try: async () => (await projectRootForDirectory(directory)) ?? resolve(directory),
       catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
     })
 

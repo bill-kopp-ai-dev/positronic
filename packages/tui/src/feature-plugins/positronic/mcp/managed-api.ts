@@ -46,6 +46,7 @@ export type Command =
   | { action: "image"; id: string; source: ImageSource; revision: number }
   | { action: "metadata"; id: string; displayName: string; description: string; version: string; revision: number }
   | { action: "save-config"; id: string; projectRoot?: string; network: ServerConfig["network"]; mounts: ServerConfig["mounts"]; allowedTools: string[]; revision: number }
+  | { action: "forget-config"; id: string; projectRoot: string; revision: number }
   | { action: "delete"; id: string; revision: number; confirmation: string }
   | { action: "restore"; backup: string }
   | { action: "recover-transition"; id: string; backup: string; revision: number; confirmation: string }
@@ -64,7 +65,14 @@ async function request<T>(api: TuiPluginApi, path: string, body?: unknown, token
 }
 
 export const ManagedMcpApi = {
-  installed: (api: TuiPluginApi) => request<{ servers: InstalledServer[]; statuses: Record<string, ServerStatus>; projectStatuses: Record<string, Record<string, ServerStatus>> }>(api, "/installed"),
+  installed: (api: TuiPluginApi) => request<{
+    servers: InstalledServer[]
+    statuses: Record<string, ServerStatus>
+    projectStatuses: Record<string, Record<string, ServerStatus>>
+    retainedProjects: Record<string, string[]>
+    currentDirectory: string
+    currentProjectRoot?: string
+  }>(api, "/installed"),
   images: (api: TuiPluginApi) => request<{ images: { id: string; repository: string; tag: string }[] }>(api, "/images"),
   inspect: (api: TuiPluginApi, id: string, projectRoot?: string) => request<{ server: InstalledServer; config?: ServerConfig }>(api, "/managed/inspect", { id, projectRoot }),
   projects: async (api: TuiPluginApi) => {
@@ -74,7 +82,7 @@ export const ManagedMcpApi = {
   },
   preview: (api: TuiPluginApi, kind: "scope" | "projects", choices: TransitionChoices, token: string) => request<TransitionPreview>(api, kind === "scope" ? "/preview-scope-transition" : "/preview-project-selection", choices, token),
   apply: (api: TuiPluginApi, kind: "scope" | "projects", input: { proposal: TransitionProposal; previewToken: string; idempotencyKey: string; confirmationId?: string }, token: string) => request<{ server: InstalledServer; backup: string; idempotencyKey: string }>(api, kind === "scope" ? "/apply-scope-transition" : "/apply-project-selection", input, token),
-  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: string[] }>(api, "/managed/command", command, token),
+  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: string[] } | { forgotten: true }>(api, "/managed/command", command, token),
   localToken: async () => {
     const home = Paths.resolvePositronicPaths().home
     const file = join(home, "mcp", "operator.token")

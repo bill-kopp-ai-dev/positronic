@@ -610,17 +610,25 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         catch: asMcpReadError,
       })
       const directory = yield* InstanceState.directory
+      const currentProjectRoot = yield* Effect.tryPromise({
+        try: () => McpDocker.Managed.projectRootForDirectory(directory),
+        catch: asMcpReadError,
+      })
       const statuses = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
         try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
         catch: () => new HttpApiError.InternalServerError({}),
       }), { concurrency: 4 }))
       const projectStatuses = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
         try: async () => [server.id, Object.fromEntries(await Promise.all(server.allowedProjects.map(async (project) => [
-          project.projectKey, await mcpDocker.managedServers.status(server.id, project.projectRoot),
+          project.projectKey, await mcpDocker.managedServers.status(server.id, project.projectRoot, false),
         ] as const)))] as const,
         catch: () => new HttpApiError.InternalServerError({}),
       }), { concurrency: 4 }))
-      return { servers: registry.servers, statuses, projectStatuses }
+      const retainedProjects = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
+        try: async () => [server.id, await mcpDocker.managedServers.retainedProjects(server.id)] as const,
+        catch: asMcpReadError,
+      }), { concurrency: 4 }))
+      return { servers: registry.servers, statuses, projectStatuses, retainedProjects, currentDirectory: directory, ...(currentProjectRoot ? { currentProjectRoot } : {}) }
     })
 
     const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
@@ -665,6 +673,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             case "save-config": return await mcpDocker.managedServers.saveConfig(input.id, input.projectRoot, {
               network: input.network, mounts: input.mounts, allowedTools: input.allowedTools,
             }, input.revision)
+            case "forget-config": {
+              await mcpDocker.managedServers.forgetRetainedConfig(input.id, input.projectRoot, input.revision)
+              return { forgotten: true as const }
+            }
             case "delete": return await mcpDocker.managedServers.delete(input.id, input.revision, input.confirmation)
             case "restore": return await mcpDocker.managedServers.restore(input.backup)
             case "recover-transition": return await mcpDocker.managedServers.recoverTransition(input.id, input.backup, input.revision, input.confirmation)

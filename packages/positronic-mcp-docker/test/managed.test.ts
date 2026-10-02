@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, writeFile, rm, stat } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Paths } from "@positronic/projects"
@@ -57,6 +57,75 @@ describe("managed MCP servers", () => {
     await managed.activate(global.id, true, global.revision)
     expect(Object.keys(await managed.effective(first))).toEqual(["search"])
     expect(Object.keys(await managed.effective(second))).toEqual(["search"])
+  })
+
+  test("resolves local access from a registered project's nested directory", async () => {
+    const { managed, first, second } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    const assigned = (await transition(managed, { id: server.id, targetScope: "local", expectedServerRevision: server.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
+    await managed.saveConfig(server.id, first, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    await managed.activate(server.id, true, assigned.revision)
+    const nested = join(first, "source", "opencode")
+    await mkdir(nested, { recursive: true })
+    expect((await managed.status(server.id, nested)).status).toBe("ready")
+    expect((await managed.config(server.id, nested))?.allowedTools).toEqual(["read"])
+    expect(Object.keys(await managed.effective(nested))).toEqual(["notes"])
+    await managed.authorize(nested, server.id, "read")
+
+    const other = join(second, "source")
+    await mkdir(other, { recursive: true })
+    expect((await managed.status(server.id, other)).status).toBe("unassigned")
+    expect(await managed.effective(other)).toEqual({})
+    expect(managed.authorize(other, server.id, "read")).rejects.toThrow("not allowed")
+    const escape = join(first, "linked-out")
+    await symlink(second, escape, "dir")
+    expect((await managed.status(server.id, escape)).status).toBe("unassigned")
+    expect(managed.authorize(escape, server.id, "read")).rejects.toThrow("not allowed")
+  })
+
+  test("keeps a revoked project's setup for reassignment until explicitly forgotten", async () => {
+    const { managed, first } = await setup()
+    const installed = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    const project = { projectKey: Paths.projectKeyForPath(first), projectRoot: first }
+    const assigned = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: installed.revision,
+      projects: [project], activateWhenReady: false, saveDisabledDraft: true })).server
+    await managed.saveConfig("notes", first, { network: "none", mounts: [{ source: first, target: "/vault", readonly: false }], allowedTools: ["notes_read"] }, 0)
+    expect((await managed.status("notes", first)).status).toBe("disabled")
+    expect((await managed.status("notes", first, false)).status).toBe("ready")
+    const active = await managed.activate("notes", true, assigned.revision)
+    const revoked = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: active.revision,
+      projects: [], activateWhenReady: false, saveDisabledDraft: true })).server
+    expect((await managed.status("notes", first)).status).toBe("disabled")
+    expect(await managed.retainedConfig("notes", first)).toMatchObject({ allowedTools: ["notes_read"], mounts: [{ source: first, target: "/vault", readonly: false }] })
+    const restored = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: revoked.revision,
+      projects: [project], activateWhenReady: true })).server
+    expect((await managed.status("notes", first)).status).toBe("ready")
+    expect((await managed.config("notes", first))?.allowedTools).toEqual(["notes_read"])
+    const revokedAgain = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: restored.revision,
+      projects: [], activateWhenReady: false, saveDisabledDraft: true })).server
+    await managed.forgetRetainedConfig("notes", first, revokedAgain.revision)
+    expect(await managed.retainedConfig("notes", first)).toBeUndefined()
+    const assignedWithoutSetup = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: revokedAgain.revision,
+      projects: [project], activateWhenReady: false, saveDisabledDraft: true })).server
+    await managed.activate("notes", true, assignedWithoutSetup.revision)
+    expect((await managed.status("notes", first)).status).toBe("pending-configuration")
+  })
+
+  test("server deletion backs up dormant project setups and restore returns them", async () => {
+    const { managed, first } = await setup()
+    const installed = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    const project = { projectKey: Paths.projectKeyForPath(first), projectRoot: first }
+    const assigned = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: installed.revision,
+      projects: [project], activateWhenReady: false, saveDisabledDraft: true })).server
+    await managed.saveConfig("notes", first, { network: "none", mounts: [], allowedTools: ["notes_read"] }, 0)
+    const revoked = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: assigned.revision,
+      projects: [], activateWhenReady: false, saveDisabledDraft: true })).server
+    expect(await managed.retainedProjects("notes")).toEqual([first])
+    const deleted = await managed.delete("notes", revoked.revision, "notes")
+    expect(await Bun.file(join(first, ".positronic", "mcp", "servers", "notes.json")).exists()).toBe(false)
+    await managed.restore(deleted.backup)
+    expect((await managed.retainedConfig("notes", first))?.allowedTools).toEqual(["notes_read"])
   })
 
   test("rejects v1 inventory instead of executing old manifests", async () => {
@@ -348,15 +417,17 @@ describe("managed MCP servers", () => {
   })
 
   test("rejects transitions that already match the current scope or local project set", async () => {
-    const { managed, first } = await setup()
+    const { managed, first, second } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
     const alreadyGlobal = (await managed.previewTransition({ id: "notes", targetScope: "global", expectedServerRevision: server.revision,
       projects: [], activateWhenReady: true })).blockers
     expect(alreadyGlobal).toContain("Server already has global scope")
     const move = (await transition(managed, { id: "notes", targetScope: "local", expectedServerRevision: server.revision,
-      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
+      projects: [first, second].map((projectRoot) => ({ projectKey: Paths.projectKeyForPath(projectRoot), projectRoot })),
+      activateWhenReady: false, saveDisabledDraft: true })).server
     const sameSet = (await managed.previewTransition({ id: "notes", targetScope: "local", expectedServerRevision: move.revision,
-      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).blockers
+      projects: [second, first].map((projectRoot) => ({ projectKey: Paths.projectKeyForPath(projectRoot), projectRoot })),
+      activateWhenReady: false, saveDisabledDraft: true })).blockers
     expect(sameSet).toContain("Server already covers these local projects")
   })
 
