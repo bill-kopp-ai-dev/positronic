@@ -25,6 +25,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 | [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | Plano de execução da F4: 7 épicos (slash+CLI, services+flag, TUI, rotas HTTP, componentes, ADR+docs, README) | rascunho |
 | [POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md) | `/skill-workshop`: refinamento visual da Skills Navigator, alinhado ao chrome, densidade, rows, tabs e cards do `/projects-navigator` | concluído em 2026-09-24 |
 | [POSITRONIC_CAPABILITY_MCP_PLAN.md](./POSITRONIC_CAPABILITY_MCP_PLAN.md) | `experimental.positronic.mcp.*`: broker Positronic, imagens locais, servidores Globais/Locais e gestão completa pela TUI | implementação concluída; aceite manual ponta a ponta pendente |
+| [POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md](./POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) | `experimental.positronic.mcp.*`: transições Global/Local guiadas, seleção amigável de projetos e aplicação segura pelo backend | rascunho |
 | [POSITRONIC_MCP_TUI_SURFACE.md](./POSITRONIC_MCP_TUI_SURFACE.md) | histórico da TUI read-only F5.4 | arquivado |
 
 Convenção para criar um plan individual:
