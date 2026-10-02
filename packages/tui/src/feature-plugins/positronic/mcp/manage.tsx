@@ -2,8 +2,8 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { TextAttributes, type ScrollBoxRenderable } from "@opentui/core"
 import { useKeyboard } from "@opentui/solid"
-import { createEffect, createMemo, createSignal, For, Show } from "solid-js"
-import { useBindings } from "../../../keymap"
+import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js"
+import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { DialogSelect } from "../../../ui/dialog-select"
 import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
@@ -444,9 +444,13 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   }
 
   useBindings(() => ({
-    // The route's bindings must win over the global keymap (which keeps
-    // `up`/`down` bound to message navigation, history, and dialog movement)
-    // but must yield to focused widgets such as DialogSelect's filter input.
+    // The MCP view is mounted inside the base-mode route (no `useXxxModalStack`
+    // push), so anchoring the bindings to `OPENCODE_BASE_MODE` keeps them
+    // inactive whenever a modal dialog (e.g. the project picker or any
+    // DialogPrompt) takes over. The explicit `priority: 1` is still required
+    // to outrank the global `OPENCODE_BASE_MODE` bindings that share the same
+    // mode and would otherwise race for `up`/`down`.
+    mode: OPENCODE_BASE_MODE,
     priority: 1,
     commands: [
       ...sections.map((item) => ({ name: `positronic.mcp.${item}`, title: item, category: "Positronic MCP", run: () => switchSection(item) })),
@@ -470,7 +474,14 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     ],
   }))
 
-  createEffect(() => { void refresh() })
+  // The MCP layout fetches the server inventory on mount only. Using
+  // `createEffect` would track `selected()` (which `refresh()` reads
+  // synchronously before its first await), so every navigation would
+  // re-trigger a full `installed` round-trip. On a backend that returns a
+  // freshly allocated object on each call, that loop re-rendered the
+  // server list and made `up`/`down` look like it kept cycling between
+  // servers without any further input.
+  onMount(() => { void refresh() })
   createEffect(() => { void loadDetail(selected()) })
   createEffect(() => {
     section()
