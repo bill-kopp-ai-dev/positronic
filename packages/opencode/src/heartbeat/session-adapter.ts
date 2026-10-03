@@ -64,6 +64,12 @@ export const dispatch = Effect.fn("Heartbeat.dispatch")(function* (definition: D
       yield* heartbeat.completeRun(run.id, "succeeded")
       return
     }
+    // Only cancel if our heartbeat actually owns the running turn. If we got
+    // here via entered=true then `markEntered` flipped the session to
+    // "running" for this run; if a user turn slipped in between the
+    // promptIfIdle admit and `markEntered`, it would have raced and we would
+    // already have returned above with `entered=false`. So once entered is
+    // true, the turn in progress is the one we triggered.
     if (Exit.isSuccess(result) && Option.isNone(result.value)) yield* prompt.cancel(sessionID)
     yield* heartbeat.completeRun(run.id, "failed", Exit.isSuccess(result) ? "timeout" : "turn-failed")
   }))
@@ -72,6 +78,10 @@ export const dispatch = Effect.fn("Heartbeat.dispatch")(function* (definition: D
   if (Exit.isFailure(exit)) {
     yield* Effect.logError("heartbeat dispatch failed", { sessionID: definition.sessionID, cause: exit.cause })
     // A directory that cannot be loaded cannot be dispatched; pause it to prevent a hot loop.
-    yield* heartbeat.skipAndPauseDue(definition.sessionID, now, "invalid-directory", definition.revision).pipe(Effect.ignore)
+    // Pass `definition.revision` as `expectedRevision` so a concurrent `set`
+    // that already moved past this revision is not silently paused.
+    yield* heartbeat
+      .skipAndPauseDue(definition.sessionID, now, "invalid-directory", definition.revision)
+      .pipe(Effect.ignore)
   }
 })

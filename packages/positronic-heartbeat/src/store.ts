@@ -371,7 +371,7 @@ export class HeartbeatStore {
       mkdirSync(Paths.sessions(this.home), { recursive: true, mode: 0o700 })
       const files = readdirSync(Paths.sessions(this.home)).filter((name) => name.endsWith(".md"))
       const valid = new Set<string>()
-      this.withDb((db) => {
+      this.withDb((db) => db.transaction(() => {
         for (const name of files) {
           const sessionID = name.slice(0, -3)
           try {
@@ -391,11 +391,15 @@ export class HeartbeatStore {
         for (const row of db.query<{ session_id: string }, []>("SELECT session_id FROM heartbeat_sessions").all()) {
           if (!valid.has(row.session_id)) db.prepare("DELETE FROM heartbeat_sessions WHERE session_id=?").run(row.session_id)
         }
+        // First pass: rewind any in-flight run that reserved a window so we
+        // do not lose its scheduled slot. The materialize call above already
+        // overwrote `next_run_at`, so we use the run row's `scheduled_for` as
+        // the canonical reset value when the session is still enabled at the
+        // same revision.
         for (const run of db.query<RunRow, []>("SELECT * FROM heartbeat_runs WHERE status IN ('reserved','running')").all()) {
           if (run.status === "reserved") {
             const current = this.indexed(db, run.session_id)
-            if (current?.enabled && current.revision === run.revision &&
-                current.next_run_at === run.reserved_at + current.every_ms) {
+            if (current?.enabled && current.revision === run.revision) {
               db.prepare("UPDATE heartbeat_sessions SET next_run_at=? WHERE session_id=?").run(run.scheduled_for, run.session_id)
             }
           }
@@ -404,7 +408,7 @@ export class HeartbeatStore {
           )
           this.prune(db, run.session_id, now)
         }
-      })
+      }).immediate())
     })
   }
 }

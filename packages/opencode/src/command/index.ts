@@ -89,7 +89,7 @@ export const Positronic = {
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
   HEARTBEAT: "heartbeat",
-  HB: "hb",
+  HB: "heartbeat",
   AGENT: "agent",
   SKILL_LIST: "skill-list",
   SKILL_SHOW: "skill-show",
