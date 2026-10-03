@@ -12,7 +12,7 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 Persists a schedule definition and calculates its next eligible run.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt? }`
+- **Schema de input:** `CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt?, projectKey?, projectPath?, sessionID?, skill? }`
 - **Schema de output:** `ScheduleWithNextRun`
 
 ```ts
@@ -29,6 +29,18 @@ Reads one schedule definition by its slug name.
 
 ```ts
 const schedule = yield* schedules.get("deploy-poll")
+```
+
+## `experimental.positronic.schedule.update-prompt`
+
+Updates only the prompt when the canonical definition still matches the snapshot.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ name: string, prompt: string, expected: Schedule }`
+- **Schema de output:** `ScheduleWithNextRun`
+
+```ts
+const updated = yield* schedules.updatePrompt("deploy-poll", "Check again.", schedule.schedule)
 ```
 
 ## `experimental.positronic.schedule.list`
@@ -120,7 +132,7 @@ const run = yield* schedules.completeRun(runID, "succeeded")
 Lists historical runs for a schedule ID.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ scheduleID: string }`
+- **Schema de input:** `{ scheduleID: string, limit?: number }`
 - **Schema de output:** `readonly ScheduleRun[]`
 
 ```ts

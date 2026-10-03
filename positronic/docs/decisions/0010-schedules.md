@@ -81,9 +81,19 @@ há um segundo daemon em desacordo com ADR 0003.
 ### Interfaces
 
 - Service: `Schedule.Service` expõe `create`, `get`, `list`, `pause`,
-  `resume`, `delete`, `due`, `claimDue`, `completeRun` e `history`.
+  `resume`, `delete`, `due`, `claimDue`, `completeRun`, `history` e
+  `updatePrompt`. A edição do prompt compara a definição canônica completa
+  com o snapshot informado; conflito retorna `stale-definition`. O ID, o
+  histórico e o próximo horário já agendado permanecem estáveis. Mutações da
+  mesma definição são serializadas no processo do serviço.
 - CLI: `opencode schedule add`, `list`, `pause`, `resume`, `delete`, `history`.
-- Slash: `/schedule-add`, `/schedule-list`, `/schedule-pause`.
+- HTTP: listagem, criação, leitura, edição de prompt, pausa, retomada,
+  exclusão idempotente e histórico limitado a 200 entradas por consulta.
+- TUI: `/schedule-workshop`, com abas Schedules e Heartbeats; a rota dedicada
+  `/heartbeat-monitor` continua disponível.
+- Slash: `/schedule-add`, `/schedule-list`, `/schedule-pause` e
+  `/schedule-workshop` (orienta a abrir a TUI); `/schedule` permanece alias
+  de `/schedule-list`.
 - Capabilities: `experimental.positronic.schedule.*`; criação e mutação são
   operator-only. O enforcement centralizado será conectado em F1.5.
 

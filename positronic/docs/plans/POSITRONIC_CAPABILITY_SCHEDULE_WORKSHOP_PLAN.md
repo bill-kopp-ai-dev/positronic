@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_PLAN
 
-> **Status:** Proposto — aguarda aprovação.
+> **Status:** Implementado em 2026-10-03.
 > **Date:** 2026-10-03
 > **Owner:** `@positronic/schedule` + `@positronic/heartbeat` + `packages/opencode` + `@opencode-ai/tui`
 > **Capability namespaces:**
@@ -95,7 +95,7 @@ Esta revisão endereça as seguintes premissas incorretas do rascunho inicial:
 
 ---
 
-## §1. Baseline confirmado no checkout
+## §1. Baseline antes da implementação
 
 | Área | Estado real | Implicação |
 |---|---|---|
@@ -538,32 +538,43 @@ cd ../../..
 
 Os testes nunca são executados da raiz de `source/opencode`.
 
+**Resultado da execução:** os testes focados de `positronic-schedule`, HTTP
+de schedules, rota de heartbeat e TUI de schedules passaram nos respectivos
+pacotes. O teste existente de autorização passou com acesso à porta local
+exigida pelo harness. `bun typecheck` passou em `positronic-schedule`,
+`opencode` e `tui`; `docs:capabilities:check` passou. `packages/client`
+foi regenerado sem diff: seu `ClientApi` usa `makeDefaultApi` do protocolo e
+não inclui as rotas experimentais de `InstanceHttpApi`. Os contratos HTTP
+novos estão declarados em `groups/positronic.ts` e usados pela TUI via
+`TuiPluginApi.request`. O script `check:arch` citado em `positronic/AGENTS.md`
+não existe neste checkout.
+
 ---
 
 ## §7. Critérios de aceite
 
-- [ ] `Ctrl+Shift+S` realmente abre a TUI (binding corrigido em SW0).
-- [ ] `/schedule-workshop` é registrado como slash conversacional e
+- [x] `Ctrl+Shift+S` realmente abre a TUI (binding corrigido em SW0).
+- [x] `/schedule-workshop` é registrado como slash conversacional e
       apenas orienta o operador a abrir TUI via keybind/palette.
-- [ ] `/schedule` permanece como alias conversacional de `/schedule-list`.
-- [ ] Aba `Schedules` cria, lista, edita o prompt (via `$EDITOR`), pausa,
+- [x] `/schedule` permanece como alias conversacional de `/schedule-list`.
+- [x] Aba `Schedules` cria, lista, edita o prompt (via `$EDITOR`), pausa,
       retoma, deleta schedules e mostra runs por HTTP.
-- [ ] Edição usa `PUT` com snapshot e informa 409 sem descartar o rascunho;
+- [x] Edição usa `PUT` com snapshot e informa 409 sem descartar o rascunho;
       ID, estado de pausa e histórico são preservados.
-- [ ] Delete exige typed-phrase e respeita o shape do Goal Workshop.
-- [ ] Aba `Heartbeats` renderiza o corpo da UI atual do heartbeat para a
+- [x] Delete exige typed-phrase e respeita o shape do Goal Workshop.
+- [x] Aba `Heartbeats` renderiza o corpo da UI atual do heartbeat para a
       sessão ativa, sem frame/atalhos duplicados, e exibe fallback sem `sessionID`.
-- [ ] `/heartbeat-monitor` permanece inalterado, com seu próprio slash e
+- [x] `/heartbeat-monitor` permanece inalterado, com seu próprio slash e
       keybind.
-- [ ] Nenhum endpoint novo contorna o `authorizationLayer` aplicado ao
+- [x] Nenhum endpoint novo contorna o `authorizationLayer` aplicado ao
       `InstanceHttpApi`; o grupo permanece com os middlewares de instância
       e workspace.
-- [ ] `@positronic/schedule` inclui `updatePrompt` e histórico limitado;
+- [x] `@positronic/schedule` inclui `updatePrompt` e histórico limitado;
       `@positronic/heartbeat` permanece sem mudança.
-- [ ] Capability docs e clientes regenerados, com os diffs de contrato
+- [x] Capability docs e clientes regenerados, com os diffs de contrato
       revisados e incluídos na implementação.
-- [ ] Testes focados passam nos package cwd documentados.
-- [ ] Nenhuma tool nova é prometida; nenhuma feature de agent ou delivery
+- [x] Testes focados passam nos package cwd documentados.
+- [x] Nenhuma tool nova é prometida; nenhuma feature de agent ou delivery
       é anunciada como pronta.
 
 ---
