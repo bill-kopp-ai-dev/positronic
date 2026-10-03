@@ -20,7 +20,7 @@ positronic projects list
 positronic journal append demo -b "ship it"
 positronic goal create demo --session ses_001 --objective "..."
 positronic schedule add poll --cron "*/5 * * * *" --trigger notify_only --prompt "ping"
-# (sem subcomando = sobe a TUI com painéis /projects, /journal, /goal, /schedule-workshop, /mcp, /workshop, /memory, /agent)
+# (sem subcomando = sobe a TUI com painéis /projects, /journal, /goal, /schedule, /mcp, /workshop, /memory, /agent)
 positronic
 ```
 
@@ -138,13 +138,13 @@ Complementa o skeleton de F1.6 com:
 ### F2.7 — TUI routes consolidadas
 
 **Estado:** concluída. As superfícies operacionais foram consolidadas nas rotas
-`/projects`, `/journal`, `/goal`, `/schedule-workshop`, `/mcp`, `/workshop`, `/memory`
+`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`
 e `/agent`, com atalhos globais Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 - `/projects` (F1)
 - `/journal` (F1)
 - `/goal` (F1)
-- `/schedule-workshop` (F1)
+- `/schedule` (F1)
 - `/mcp` (F2.1)
 - `/workshop` (F2.2)
 - `/memory` (F2.5)

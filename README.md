@@ -64,7 +64,7 @@ bun packages/opencode/src/index.ts token list
 ```
 
 Sem subcomando, o lançador `positronic` abre a TUI. As rotas Positronic são
-`/projects`, `/journal`, `/goal`, `/schedule-workshop`, `/mcp`, `/skill-workshop`, `/memory`
+`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/skill-workshop`, `/memory`
 e `/agent`.
 
 Projetos novos sao criados em `$HOME/Projects/<nome>` por padrao, tanto no

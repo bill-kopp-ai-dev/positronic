@@ -307,7 +307,7 @@ Funcionou, mas custou ~6 tool calls e ~10 segundos a mais do que a versão adapt
 
 ## Follow-up provável (não escopado nesta issue)
 
-- O mesmo problema afeta `/project-create`, `/project-open`, `/project-close`, `/project-delete`, `/journal`, `/goal`, `/schedule-workshop`, `/memory`, `/skill-*`, `/workshop`. Tratar esta issue como raiz e replicar o workaround (ou centralizar via helper compartilhado `Projects.Service`) é desejável, mas é escopo separado.
+- O mesmo problema afeta `/project-create`, `/project-open`, `/project-close`, `/project-delete`, `/journal`, `/goal`, `/schedule`, `/memory`, `/skill-*`, `/workshop`. Tratar esta issue como raiz e replicar o workaround (ou centralizar via helper compartilhado `Projects.Service`) é desejável, mas é escopo separado.
 - Se Solução A for implementada, o TUI carrega HTTP como parte do seu lifecycle; convém revalidar que `Authorization` middleware (`packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts`) continua adequado em modo local.
 
 ## Referências

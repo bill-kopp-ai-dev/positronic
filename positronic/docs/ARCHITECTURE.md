@@ -35,7 +35,7 @@ Positronic HTTP      OpenCode V2 runtime
 - As rotas Positronic HTTP vivem em `/experimental/positronic/*` e seguem a
   política de autenticação do servidor: Basic quando configurado, ou bearer
   token quando há tokens ativos.
-- A TUI tem rotas `/projects`, `/journal`, `/goal`, `/schedule-workshop`, `/mcp`,
+- A TUI tem rotas `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`,
   `/skill-workshop`, `/memory` e `/agent`, com atalhos Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 ## Ownership
