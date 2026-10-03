@@ -42,11 +42,9 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
   const tick: Dispatcher["tick"] = Effect.fn("ScheduleDispatcher.tick")(function* (at) {
     const timestamp = at ?? now()
     const due = yield* store.due(timestamp).pipe(Effect.orElseSucceed(() => [] as Schedule[]))
-    const outcomes: DispatchOutcome[] = []
-    for (const schedule of due) {
-      outcomes.push(yield* dispatchSchedule(schedule, store, timestamp))
-    }
-    return outcomes
+    return yield* Effect.forEach(due, (schedule) => dispatchSchedule(schedule, store, timestamp), {
+      concurrency: "unbounded",
+    })
   })
 
   const runOne: Dispatcher["runOne"] = Effect.fn("ScheduleDispatcher.runOne")(function* (scheduleID, at) {
@@ -88,7 +86,7 @@ function dispatchSchedule(
       Effect.orElseSucceed(() => ({
         ...run,
         status: outcome.status,
-        finishedAt: Date.now(),
+        finishedAt: at,
         ...(outcome.detail ? { detail: outcome.detail } : {}),
       })),
     )

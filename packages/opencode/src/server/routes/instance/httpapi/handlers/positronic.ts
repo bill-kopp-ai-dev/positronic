@@ -198,6 +198,41 @@ const asSkillReadError = (cause: unknown): HttpApiError.NotFound | HttpApiError.
   return new HttpApiError.InternalServerError({})
 }
 
+const isScheduleError = (cause: unknown): cause is Schedule.Schema.ScheduleError => {
+  if (!cause || typeof cause !== "object") return false
+  if (!("_tag" in cause)) return false
+  return (cause as { _tag: unknown })._tag === "ScheduleError"
+}
+
+/**
+ * Canonical `ScheduleError.reason → HTTP status` mapping used by every
+ * schedule endpoint so the operator sees consistent error codes.
+ *
+ *   - `invalid-input`, `invalid-cron`, `corrupt-definition` → 400 Bad Request
+ *   - `missing`                                             → 404 Not Found
+ *   - `not-due`, `already-exists`                           → 409 Conflict
+ *   - `io`                                                  → 500 Internal Server Error
+ */
+const asScheduleError = (
+  cause: unknown,
+): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
+  if (isScheduleError(cause)) {
+    const reason = (cause as { reason?: string }).reason
+    switch (reason) {
+      case "invalid-input":
+      case "invalid-cron":
+      case "corrupt-definition":
+        return new HttpApiError.BadRequest({})
+      case "missing":
+        return new HttpApiError.NotFound({})
+      case "not-due":
+      case "already-exists":
+        return new HttpApiError.Conflict({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
 /**
  * Maps a `SkillWorkshop.Service.list()` result into the shape declared
  * by `WorkshopListResponse`. Required because the service layer's
@@ -542,7 +577,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
 
     const listSchedules = Effect.fn("PositronicHttpApi.listSchedules")(function* () {
-      const all = yield* schedule.list().pipe(Effect.mapError(asInternal))
+      const all = yield* schedule.list().pipe(Effect.mapError(asScheduleError))
       return {
         schedules: all.map((item) => ({
           schedule: {

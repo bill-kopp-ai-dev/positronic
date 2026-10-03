@@ -485,10 +485,10 @@ function validateSchedule(schedule: Schedule, path?: string): void {
     if (!schedule.cron) invalid(path, "cron schedules require cron")
     validateCron(schedule.cron)
   }
-  if (schedule.kind === "interval" && (!Number.isInteger(schedule.intervalMs) || (schedule.intervalMs ?? 0) < 60_000)) {
+  if (schedule.kind === "interval" && (schedule.intervalMs === undefined || schedule.intervalMs < 60_000)) {
     invalid(path, "interval schedules require interval_ms of at least 60000")
   }
-  if (schedule.kind === "once" && (!Number.isInteger(schedule.runAt) || (schedule.runAt ?? -1) < 0)) invalid(path, "once schedules require run_at")
+  if (schedule.kind === "once" && (schedule.runAt === undefined || schedule.runAt < 0)) invalid(path, "once schedules require run_at")
   if (schedule.trigger === "wake_session" && !schedule.sessionID) invalid(path, "wake_session requires session_id")
   if (schedule.trigger === "run_skill" && !schedule.skill) invalid(path, "run_skill requires skill")
 }

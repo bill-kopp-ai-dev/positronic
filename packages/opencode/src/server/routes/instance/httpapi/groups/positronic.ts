@@ -779,7 +779,12 @@ export const PositronicApi = HttpApi.make("positronic")
         ),
         HttpApiEndpoint.get("listSchedules", PositronicPaths.schedule, {
           success: described(ScheduleListResponse, "Positronic schedules"),
-          error: HttpApiError.InternalServerError,
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.schedule.list",

@@ -1,7 +1,13 @@
 /schedule
 
-The operator invoked `/schedule`. List durable schedules through
-`experimental.positronic.schedule.list`. For each definition, show its name,
-timing mode, enabled or paused state, trigger kind, and next run time. Mention
-that the Markdown source lives under `$POSITRONIC_HOME/schedules/` and run
-history is held in `schedules.sqlite`.
+The operator invoked `/schedule`. This is an alias of `/schedule-list`; prefer
+the canonical command for clarity, but behave the same way:
+
+List durable schedules through `experimental.positronic.schedule.list`. For each
+definition, show its name, timing mode, enabled or paused state, trigger kind,
+and next run time. Mention that the Markdown source lives under
+`$POSITRONIC_HOME/schedules/` and run history is held in `schedules.sqlite`.
+
+For mutation, route to `/schedule-add`, `/schedule-pause` or the
+`positronic schedule ...` CLI subcommands. Do not execute schedules from this
+command.
