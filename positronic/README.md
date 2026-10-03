@@ -55,6 +55,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Journal markdown por projeto       | `@positronic/journal`            | F1.2      | service, CLI, HTTP V2 e TUI                                                             |
 | `/goal` long-running objectives    | `@positronic/goal`               | F1.3      | store, CLI, HTTP V2 e integração V2                                                     |
 | Cron tasks / scheduler             | `@positronic/schedule`           | F1.4      | store, CLI, HTTP V2 e dispatcher                                                        |
+| Session heartbeat                  | `@positronic/heartbeat`          | HB0–HB4   | instrução recorrente opt-in por sessão, CLI, HTTP e TUI                                |
 | Permissive mode (trust-by-default) | `@positronic/policy-hierarchy`   | F1.5      | hierarquia, audit log e integração V2                                                   |
 | Global agent                       | `@positronic/global-agent`       | F1.6/F2.6 | context source, SOUL/USER, snapshots, tokens e auditoria                                |
 | Capability documentation           | `docs/capabilities/`             | F1.7      | gerada a partir de TSDoc                                                                |
@@ -63,7 +64,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Memory Graphify                    | `@positronic/memory-graphify`    | F2.3      | Graphify JSON por contexto e fallback SQLite FTS5                                       |
 | Dream System                       | `packages/opencode/src/dream.ts` | F2.4      | consolidação em background e sinais para o Workshop                                     |
 | Memory Explorer                    | `@positronic/memory-explorer`    | F2.5      | rota TUI `/memory` (grafo, lista, timeline, vizinhos)                                   |
-| Rotas TUI consolidadas             | `packages/tui`                   | F2.7      | `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/skill-workshop`, `/memory`, `/agent` |
+| Rotas TUI consolidadas             | `packages/tui`                   | F2.7/HB4  | `/projects`, `/journal`, `/goal`, `/schedule`, `/heartbeat-monitor`, `/mcp`, `/skill-workshop`, `/memory`, `/agent` |
 
 Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) para o survey completo de forks maduros.
 
@@ -150,6 +151,7 @@ opencode projects list
 opencode journal read <project>
 opencode goal status --session <session-id>
 opencode schedule list
+opencode heartbeat status --session <session-id>
 opencode mcp-docker registry
 opencode skill-workshop list
 opencode dream status

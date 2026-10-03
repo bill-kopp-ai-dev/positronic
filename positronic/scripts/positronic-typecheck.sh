@@ -46,6 +46,7 @@ default_packages=(
   packages/positronic-journal
   packages/positronic-goal
   packages/positronic-schedule
+  packages/positronic-heartbeat
   packages/positronic-policy-hierarchy
   packages/positronic-mcp-docker
   packages/positronic-skill-workshop

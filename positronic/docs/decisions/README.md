@@ -19,6 +19,8 @@
 | [0015](./0015-dream-system.md) | Dream System | Accepted | 2026-09-19 | F2 |
 | [0016](./0016-memory-explorer.md) | Memory Explorer (`@positronic/memory-explorer`) | Accepted | 2026-09-19 | F2 |
 | [0017](./0017-global-agent-runtime.md) | Global Agent runtime remoto (`@positronic/global-agent`) | Accepted | 2026-09-19 | F2 |
+| [0018](./0018-skill-management.md) | Skill management | Accepted | 2026-09-22 | F4 |
+| [0019](./0019-heartbeat.md) | Heartbeat de sessão | Accepted | 2026-10-03 | HB0–HB4 |
 
 ## Convenções
 
@@ -33,4 +35,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0018`.
+Próximo ADR livre: `0020`.

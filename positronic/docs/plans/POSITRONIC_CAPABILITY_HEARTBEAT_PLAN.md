@@ -1,11 +1,11 @@
 # POSITRONIC_CAPABILITY_HEARTBEAT_PLAN
 
-> **Status:** Revisado — proposta pronta para ADR e implementação incremental
+> **Status:** Implementado — HB0–HB4; verificações automatizadas concluídas; smoke remoto pendente
 > **Data:** 2026-10-03
 > **Owner:** `@positronic/heartbeat` (novo) + `packages/opencode` + `@opencode-ai/tui`
 > **Escopo v1:** heartbeat opt-in por sessão
 > **Capability namespace:** `experimental.positronic.heartbeat.session.*`
-> **ADR necessária:** `0019-heartbeat.md` (a criar e aceitar antes do runtime)
+> **ADR:** [0019-heartbeat.md](../decisions/0019-heartbeat.md) — Accepted
 > **ADRs relacionadas:**
 > [0003 — Server mode](../decisions/0003-server-mode.md),
 > [0006 — Permissive default](../decisions/0006-permissive-default.md),
@@ -483,8 +483,11 @@ sessão ou pelo parâmetro `workspace`; estado e runner permanecem juntos naquel
 host. Confiar apenas no middleware existente não funciona, porque seu matcher
 atual reconhece `/session/:sessionID`, mas não a nova rota Positronic.
 
-Depois de mudar o HttpApi, executar `bun run generate` em `packages/client` e
-commitar todos os artefatos gerados.
+Depois de mudar o HttpApi, executar `bun run generate` em `packages/client`.
+O `ClientApi` gerado neste checkout cobre apenas o protocolo V2; as rotas
+Positronic usam o `InstanceHttpApi` V1. A geração foi executada e não produziu
+diff em `src/generated` ou `src/generated-effect`. A TUI usa
+`TuiPluginApi.request` para essas rotas.
 
 `missing -> 404` aplica-se a `pause` e `resume`. `get`, `clear` e `history` são
 idempotentes: retornam, respectivamente, heartbeat ausente, `cleared: false` e
@@ -663,7 +666,8 @@ Arquivos auxiliares a atualizar:
 - `source/opencode/scripts/generate-capabilities-docs.ts` para gerar
   `positronic/docs/capabilities/heartbeat.md`;
 - `positronic/docs/decisions/README.md` e a nova ADR 0019;
-- artefatos de `packages/client` gerados após o HttpApi.
+- verificação de geração de `packages/client` após o HttpApi; sem alteração nos
+  artefatos porque o contrato gerado cobre apenas V2.
 
 `packages/positronic-schedule` permanece inalterado. Reusar suas ideias não
 significa criar dependência de runtime entre os packages.
@@ -744,7 +748,7 @@ comportamentos abaixo.
 | Routing | matcher extrai sessionID da rota heartbeat e encaminha workspace remoto |
 | Session | provenance está presente; contexto e policy normais são usados |
 | Permission | deny continua deny; timeout de ask não deixa request órfão |
-| HTTP | auth, status codes, payloads, workspace routing e schemas gerados |
+| HTTP | auth herdada do grupo, status codes, payloads, workspace routing |
 | CLI | todas as ações, duração humana, saída JSON e erro de sessão ausente |
 | TUI | loading/error/empty, set/pause/resume/clear, keybind e rota |
 | Lifecycle | fechar o server interrompe o fiber; CLI não inicia ticker |
@@ -756,11 +760,12 @@ cd source/opencode/packages/positronic-heartbeat
 bun test
 
 cd ../opencode
-bun test test/heartbeat-integration.test.ts
-bun test test/server/workspace-routing.test.ts
+bun test test/cli/positronic-heartbeat.test.ts
+bun test test/server/httpapi-positronic-heartbeat.test.ts test/server/workspace-routing.test.ts
+bun test test/effect/runner.test.ts test/session/prompt.test.ts
 
 cd ../tui
-bun test test/feature-plugins/positronic/heartbeat-*.test.tsx
+bun test test/feature-plugins/positronic/heartbeat-route.test.ts
 
 cd ../client
 bun run generate
@@ -811,26 +816,34 @@ referência externa, não um default automaticamente apropriado ao Positronic.
 
 ## 10. Critérios de aceite
 
-- [ ] ADR 0019 aceita antes de integrar o runner.
-- [ ] Uma sessão só passa a ter heartbeat após `set` explícito.
-- [ ] Nenhum daemon ou processo adicional é criado.
-- [ ] CLI curto não inicia polling.
-- [ ] O runner executa no host/diretório que possui a sessão.
-- [ ] Busy não consome a janela; restart não duplica run admitido.
-- [ ] Claim e avanço de `next_run_at` são uma única transação.
-- [ ] `resume` reancora; `completeRun` não reancora novamente.
-- [ ] Clear preserva history e bloqueia novos claims.
-- [ ] Clear, pause ou update entre claim e admissão impede a mensagem antiga.
-- [ ] Alvo ausente, arquivado ou com diretório inválido é pausado sem hot loop.
-- [ ] Retenção limita o crescimento do banco sem remover runs inflight.
-- [ ] Toda tool do turno passa pelo permission/policy path normal.
-- [ ] HTTP remoto permanece autenticado e respeita workspace routing.
-- [ ] `/heartbeat` e `/heartbeat-monitor` não colidem.
-- [ ] `Ctrl+Shift+A` e `Ctrl+Shift+D` permanecem com seus usos atuais.
-- [ ] Capability docs e clients são regenerados a partir das fontes.
-- [ ] Testes focados e typecheck passam nos package cwd documentados.
-- [ ] Nenhuma API `.agent.*`, delivery externo ou silêncio é anunciada como
+- [x] ADR 0019 aceita antes de integrar o runner.
+- [x] Uma sessão só passa a ter heartbeat após `set` explícito.
+- [x] Nenhum daemon ou processo adicional é criado.
+- [x] CLI curto não inicia polling.
+- [x] O runner executa no host/diretório que possui a sessão.
+- [x] Busy não consome a janela; restart não duplica run admitido.
+- [x] Claim e avanço de `next_run_at` são uma única transação.
+- [x] `resume` reancora; `completeRun` não reancora novamente.
+- [x] Clear preserva history e bloqueia novos claims.
+- [x] Clear, pause ou update entre claim e admissão impede a mensagem antiga.
+- [x] Alvo ausente, arquivado ou com diretório inválido é pausado sem hot loop.
+- [x] Retenção limita o crescimento do banco sem remover runs inflight.
+- [x] Toda tool do turno passa pelo permission/policy path normal.
+- [x] HTTP permanece no grupo autenticado e respeita workspace routing.
+- [x] `/heartbeat` e `/heartbeat-monitor` não colidem.
+- [x] `Ctrl+Shift+A` e `Ctrl+Shift+D` permanecem com seus usos atuais.
+- [x] Capability docs foram geradas e verificadas; os clients gerados permanecem
+      sem diff porque este checkout só gera o protocolo V2.
+- [x] Testes focados e typecheck passam nos package cwd documentados.
+- [x] Nenhuma API `.agent.*`, delivery externo ou silêncio é anunciada como
       pronta no v1.
+
+Verificações executadas: testes do store (8), CLI, HTTP/workspace routing,
+runner/prompt, TUI, suíte de listen do servidor (11), `check:generated`,
+`docs:capabilities:check` e `positronic-typecheck.sh` (13 packages), todos
+aprovados. O smoke manual local e por conexão remota autenticada permanece
+pendente; a autenticação HTTP segue o middleware existente e os testes cobrem
+handlers e seleção de workspace.
 
 ---
 
