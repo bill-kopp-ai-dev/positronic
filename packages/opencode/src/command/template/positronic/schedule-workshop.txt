@@ -1,6 +1,6 @@
-/schedule
+/schedule-workshop
 
-The operator invoked `/schedule`. This is an alias of `/schedule-list`; prefer
+The operator invoked `/schedule-workshop`. This is an alias of `/schedule-list`; prefer
 the canonical command for clarity, but behave the same way:
 
 List durable schedules through `experimental.positronic.schedule.list`. For each

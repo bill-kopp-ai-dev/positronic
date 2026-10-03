@@ -23,7 +23,7 @@ import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
 import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
 import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
 import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
-import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
+import PROMPT_POSITRONIC_SCHEDULE_WORKSHOP from "./template/positronic/schedule-workshop.txt"
 import PROMPT_POSITRONIC_HEARTBEAT from "./template/positronic/heartbeat.txt"
 import PROMPT_POSITRONIC_HB from "./template/positronic/hb.txt"
 import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
@@ -85,7 +85,7 @@ export const Positronic = {
   JOURNAL_ADD: "journal-add",
   GOAL: "goal",
   SCHEDULE_ADD: "schedule-add",
-  SCHEDULE: "schedule",
+  SCHEDULE_WORKSHOP: "schedule-workshop",
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
   HEARTBEAT: "heartbeat",
@@ -285,12 +285,12 @@ const layer = Layer.effect(
         template: PROMPT_POSITRONIC_SCHEDULE_ADD,
         hints: hints(PROMPT_POSITRONIC_SCHEDULE_ADD),
       }
-      commands[Positronic.SCHEDULE] = {
-        name: Positronic.SCHEDULE,
-        description: "list durable schedules and their next runs",
+      commands[Positronic.SCHEDULE_WORKSHOP] = {
+        name: Positronic.SCHEDULE_WORKSHOP,
+        description: "manage durable schedules (alias of /schedule-list)",
         source: "command",
-        template: PROMPT_POSITRONIC_SCHEDULE,
-        hints: hints(PROMPT_POSITRONIC_SCHEDULE),
+        template: PROMPT_POSITRONIC_SCHEDULE_WORKSHOP,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_WORKSHOP),
       }
       commands[Positronic.SCHEDULE_LIST] = {
         name: Positronic.SCHEDULE_LIST,

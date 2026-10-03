@@ -21,7 +21,7 @@ type AgentResponse = {
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
 }
 
-const ROUTES = ["projects", "journal", "goal-workshop", "schedule", "heartbeat-monitor", "mcp", "skill-workshop", "agent"] as const
+const ROUTES = ["projects", "journal", "goal-workshop", "schedule-workshop", "heartbeat-monitor", "mcp", "skill-workshop", "agent"] as const
 
 function titleCase(name: string): string {
   return name
@@ -143,7 +143,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       <Match when={props.route === "goal-workshop"}>
         <GoalWorkshopLayout api={props.api} />
       </Match>
-      <Match when={props.route === "schedule"}>
+      <Match when={props.route === "schedule-workshop"}>
         <ScheduleView api={props.api} />
       </Match>
       <Match when={props.route === "heartbeat-monitor"}>

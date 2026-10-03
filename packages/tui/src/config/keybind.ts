@@ -419,7 +419,7 @@ export const CommandMap = {
   positronic_projects: "positronic.projects-navigator.open",
   positronic_journal: "positronic.journal.open",
   positronic_goal: "positronic.goal-workshop.open",
-  positronic_schedule: "positronic.schedule.open",
+  positronic_schedule: "positronic.schedule-workshop.open",
   positronic_heartbeat: "positronic.heartbeat-monitor.open",
   positronic_mcp: "positronic.mcp.open",
   positronic_workshop: "positronic.skill-workshop.open",
