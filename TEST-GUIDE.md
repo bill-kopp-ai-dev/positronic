@@ -1088,7 +1088,7 @@ exclusao e historico estao implementados. A TUI lista o estado. O dispatcher
 ainda nao e inicializado pelo runtime, portanto esperar o horario nao executa
 sessao, skill ou notificacao automaticamente.
 
-**Como usar:** cadastre um agendamento e use `/schedule` ou `Ctrl+Shift+S`
+**Como usar:** cadastre um agendamento e use `/schedule-workshop` ou `Ctrl+Shift+S`
 para conferir sua definicao e a proxima ocorrencia. Trate o disparo real como
 uma limitacao conhecida nesta rodada.
 
@@ -1108,7 +1108,7 @@ positronic schedule history <schedule-id>
 
 1. `schedule add` aceita exatamente uma forma de agendamento e persiste a
    definicao.
-2. A CLI e `/schedule` exibem nome, habilitacao, tipo, trigger e proxima data.
+2. A CLI e `/schedule-workshop` exibem nome, habilitacao, tipo, trigger e proxima data.
 3. `pause` desabilita o agendamento sem apagar definicao ou historico.
 4. `resume` reabilita e recalcula a proxima ocorrencia.
 5. `delete` remove a definicao; a passagem do tempo, por enquanto, nao dispara

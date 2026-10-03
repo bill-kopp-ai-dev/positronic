@@ -34,7 +34,7 @@ Entregar o **fluxo vertical mínimo** do OS agent: o agente central conhece múl
 
 - **Persistência first-class** — todo estado que sobrevive entre sessões vai para SQLite (global + per-project), não em memória
 - **Permissive-by-default** — operator já decidiu confiar no agente (ADR 0006); friction mínima
-- **Slugs first** — slash commands (`/project`, `/goal`, `/schedule`, `/journal`) precedem UI panels
+- **Slugs first** — slash commands (`/project`, `/goal`, `/schedule-workshop`, `/journal`) precedem UI panels
 - **Auto-injection** — goal ativo vai no system context sem o agente precisar "lembrar"
 - **Reuso de forks maduros** — embed do trabalho existente em vez de reinventar
 
@@ -120,7 +120,7 @@ Entregar o **fluxo vertical mínimo** do OS agent: o agente central conhece múl
 - Agent central com metadata compacto de todos os projetos
 - SOUL.md + USER.md carregados em toda conversa
 - Ativação de projeto injeta contexto completo
-- Slash globais: `/projects`, `/journal`, `/goal`, `/schedule`, `/agent`
+- Slash globais: `/projects`, `/journal`, `/goal`, `/schedule-workshop`, `/agent`
 - V2 system prompt (`session/system.ts:153`, `session/prompt.ts:1261`) injeta `<positronic_global_agent>` em todo provider turn
 - HTTP V2: `GET /experimental/positronic/context`
 
@@ -146,12 +146,12 @@ Entregar o **fluxo vertical mínimo** do OS agent: o agente central conhece múl
 - ✅ Schedule dispatcher standalone em `@positronic/schedule/dispatcher.ts` com `tick()` e `runOne()`, integrado com `Policy.classifyTrigger` antes de finalizar cada run
 - ✅ Tests E2E em `opencode/test/f1-v2-integration.test.ts` (5 tests): deny + trust:full + audit, goal.context, global-agent.context, journal round-trip, schedule dispatcher tick → succeeded
 - ⚠️ Pendente: dispatcher tick loop no processo `opencode serve` (F2/F3 pode wire-up em `src/background/job`)
-- ⚠️ Pendente: TUI routes `/projects`, `/journal`, `/goal`, `/schedule`, `/agent` (estão em F2.7 do plano F2)
+- ⚠️ Pendente: TUI routes `/projects`, `/journal`, `/goal`, `/schedule-workshop`, `/agent` (estão em F2.7 do plano F2)
 
 ## Definition of Done (F1)
 
 - [x] 6 packages `@positronic/*` funcionando: projects, journal, goal, schedule, policy-hierarchy, global-agent (skeleton)
-- [ ] TUI routes operacionais: `/projects`, `/journal`, `/goal`, `/schedule`, `/agent` (pendente — F2.7)
+- [ ] TUI routes operacionais: `/projects`, `/journal`, `/goal`, `/schedule-workshop`, `/agent` (pendente — F2.7)
 - [x] `opencode serve` com rotas `/experimental/positronic/*` operacionais
 - [x] Policy hierarchy funciona no runtime V2 com pelo menos 1 project "trusted"
 - [x] Audit log registra todas as capabilities executadas no runtime V2 (policy authorize via HTTP route e PermissionV2)

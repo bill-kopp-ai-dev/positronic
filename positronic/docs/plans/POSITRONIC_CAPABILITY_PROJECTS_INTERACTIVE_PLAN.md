@@ -434,7 +434,7 @@ Cenário manual end-to-end:
   capabilities `updateInstructions`/`updatePolicy`".
 - **R-Int-02** — A skill pode iniciar goals / schedules sem o
   operador pedir. Mitigação: a skill declara explicitamente "não
-  invoque `/goal`, `/schedule` ou `/journal` — comandos separados".
+  invoque `/goal`, `/schedule-workshop` ou `/journal` — comandos separados".
 - **R-Int-03** — Em `/project-create` sem args, o operador pode
   achar que a Fase A já rolou e cancelar a sessão antes da Fase B.
   Mitigação: a skill **só** executa a Fase A após confirmar o nome

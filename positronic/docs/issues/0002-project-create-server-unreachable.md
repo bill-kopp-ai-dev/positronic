@@ -408,7 +408,7 @@ D é explicitamente **não recomendada** pela razão documentada acima.
 
 ## Follow-up provável (não escopado neste issue)
 
-- Mesmo problema afeta `/project-open`, `/project-close`, `/project-delete`, `/projects-list`, `/project-clone`, `/journal`, `/goal`, `/schedule`, `/memory`, `/skill-*`, `/workshop`. Cada um deles pode falhar com o mesmo erro de transporte. Tratar este issue como raiz e replicar o recovery block (ou centralizar via helper) é desejável, mas é um escopo separado que cabe em uma issue dedicada.
+- Mesmo problema afeta `/project-open`, `/project-close`, `/project-delete`, `/projects-list`, `/project-clone`, `/journal`, `/goal`, `/schedule-workshop`, `/memory`, `/skill-*`, `/workshop`. Cada um deles pode falhar com o mesmo erro de transporte. Tratar este issue como raiz e replicar o recovery block (ou centralizar via helper) é desejável, mas é um escopo separado que cabe em uma issue dedicada.
 - Comandos fora do bootstrap ainda devem escolher explicitamente entre adapter
   local e HTTP remoto; esta issue não alterou seus templates.
 
