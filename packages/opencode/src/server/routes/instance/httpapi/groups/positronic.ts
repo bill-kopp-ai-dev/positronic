@@ -351,7 +351,8 @@ const McpManagedCommand = Schema.Union([
   Schema.Struct({ action: Schema.Literal("delete"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("restore"), backup: Schema.String }),
   Schema.Struct({ action: Schema.Literal("recover-transition"), id: Schema.String, backup: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
-  Schema.Struct({ action: Schema.Literal("discover"), id: Schema.String, projectRoot: Schema.optional(Schema.String) }),
+  Schema.Struct({ action: Schema.Literal("discover"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.optional(Schema.Literals(["none", "bridge", "host"])), mounts: Schema.optional(Schema.Array(McpSchema.Mount)) }),
+  Schema.Struct({ action: Schema.Literal("browse-path"), directory: Schema.String }),
 ])
 export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
 const McpManagedResult = Schema.Union([
@@ -359,7 +360,8 @@ const McpManagedResult = Schema.Union([
   McpSchema.ServerConfig,
   Schema.Struct({ forgotten: Schema.Literal(true) }),
   Schema.Struct({ backup: Schema.String }),
-  Schema.Struct({ tools: Schema.Array(Schema.String) }),
+  Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) })), error: Schema.optional(Schema.String) }),
+  Schema.Struct({ directory: Schema.String, entries: Schema.Array(Schema.Struct({ path: Schema.String, kind: Schema.Literals(["directory", "file"]) })) }),
 ])
 const McpWriteErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.Unauthorized, HttpApiError.InternalServerError] as const
 

@@ -24,7 +24,7 @@ export type ServerConfig = {
   allowedTools: string[]
 }
 export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
-export type ProjectItem = { projectRoot: string; summary?: { projectKey: string; displayName: string; projectRoot: string }; issue?: string }
+export type ProjectItem = { projectRoot: string; summary?: { projectKey: string; displayName: string; projectRoot: string; open: boolean }; issue?: string }
 export type TransitionProposal = {
   id: string; targetScope: "global" | "local"; expectedServerRevision: number
   projects: { projectKey: string; projectRoot: string }[]; sourceProjectKey?: string
@@ -50,7 +50,8 @@ export type Command =
   | { action: "delete"; id: string; revision: number; confirmation: string }
   | { action: "restore"; backup: string }
   | { action: "recover-transition"; id: string; backup: string; revision: number; confirmation: string }
-  | { action: "discover"; id: string; projectRoot?: string }
+  | { action: "discover"; id: string; projectRoot?: string; network?: ServerConfig["network"]; mounts?: ServerConfig["mounts"] }
+  | { action: "browse-path"; directory: string }
 
 const base = "/experimental/positronic/mcp"
 
@@ -82,7 +83,7 @@ export const ManagedMcpApi = {
   },
   preview: (api: TuiPluginApi, kind: "scope" | "projects", choices: TransitionChoices, token: string) => request<TransitionPreview>(api, kind === "scope" ? "/preview-scope-transition" : "/preview-project-selection", choices, token),
   apply: (api: TuiPluginApi, kind: "scope" | "projects", input: { proposal: TransitionProposal; previewToken: string; idempotencyKey: string; confirmationId?: string }, token: string) => request<{ server: InstalledServer; backup: string; idempotencyKey: string }>(api, kind === "scope" ? "/apply-scope-transition" : "/apply-project-selection", input, token),
-  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: string[] } | { forgotten: true }>(api, "/managed/command", command, token),
+  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: { name: string; description?: string }[]; error?: string } | { directory: string; entries: { path: string; kind: "directory" | "file" }[] } | { forgotten: true }>(api, "/managed/command", command, token),
   localToken: async () => {
     const home = Paths.resolvePositronicPaths().home
     const file = join(home, "mcp", "operator.token")

@@ -30,6 +30,30 @@ async function transition(managed: ManagedServers, input: TransitionInput) {
 }
 
 describe("managed MCP servers", () => {
+  test("discovers from an unsaved draft without changing the saved profile", async () => {
+    const { managed, first, second } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    await transition(managed, { id: server.id, targetScope: "local", expectedServerRevision: server.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })
+    const command = await managed.discoveryCommand("notes", first, { network: "bridge", mounts: [{ source: first, target: "/vault", readonly: true }] })
+    expect(command).toContain("bridge")
+    expect(command).toContain(`type=bind,src=${first},dst=/vault,readonly`)
+    expect(await managed.config("notes", first)).toBeUndefined()
+    expect(managed.discoveryCommand("notes", second, { network: "none", mounts: [] })).rejects.toThrow("not assigned")
+    expect(managed.discoveryCommand("notes", first, { network: "none", mounts: [{ source: "/missing", target: "/vault", readonly: true }] })).rejects.toThrow("does not exist")
+  })
+
+  test("browses host paths without reading file contents", async () => {
+    const { managed, first } = await setup()
+    await writeFile(join(first, "note.txt"), "private data")
+    const result = await managed.browsePath(first)
+    expect(result.directory).toBe(first)
+    expect(result.entries).toContainEqual({ path: join(first, "note.txt"), kind: "file" })
+    expect((await managed.browsePath(join(first, "note.txt"))).directory).toBe(first)
+    expect(JSON.stringify(result)).not.toContain("private data")
+    expect(managed.browsePath("relative/path")).rejects.toThrow("absolute")
+  })
+
   test("installs disabled, gates global and local tools, and revokes immediately", async () => {
     const { managed, first, second } = await setup()
     const local = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })

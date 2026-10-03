@@ -1,8 +1,11 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { TextAttributes, type InputRenderable, type ScrollBoxRenderable } from "@opentui/core"
-import { useKeyboard } from "@opentui/solid"
-import { createEffect, createMemo, createSignal, For, onMount, Show } from "solid-js"
+import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
+import { Paths } from "@positronic/projects"
+import stripAnsi from "strip-ansi"
+import { TextAttributes, type InputRenderable, type Renderable, type ScrollBoxRenderable } from "@opentui/core"
+import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
+import { createEffect, createMemo, createSignal, For, Index, onMount, Show } from "solid-js"
 import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { DialogSelect } from "../../../ui/dialog-select"
@@ -81,55 +84,257 @@ type Section = (typeof sections)[number]
 const imageLabel = (server?: InstalledServer) => server?.source.type === "local-image" ? server.source.imageId : server?.source.reference ?? ""
 const isActive = (server: InstalledServer) => server.activated
 type SetupDraft = Pick<ServerConfig, "network" | "mounts" | "allowedTools">
+type ToolChoice = { name: string; description?: string }
+type BrowseResult = { directory: string; entries: { path: string; kind: "directory" | "file" }[] }
 
-export function SetupEditor(props: { api: TuiPluginApi; roots: (string | undefined)[]; initial?: ServerConfig; onDone: (value?: SetupDraft) => void }) {
+export function projectForDirectory<T extends { projectRoot: string }>(projects: T[], directory?: string): T | undefined {
+  if (!directory) return undefined
+  const active = resolve(directory)
+  return projects.find((project) => {
+    const fromRoot = relative(resolve(project.projectRoot), active)
+    return fromRoot === "" || (fromRoot !== ".." && !fromRoot.startsWith(`..${sep}`) && !isAbsolute(fromRoot))
+  })
+}
+
+export function resolveMcpSessionDirectory(sessionDirectory?: string, tuiDirectory?: string, serverDirectory?: string): string {
+  return sessionDirectory || tuiDirectory || serverDirectory || ""
+}
+
+export function allowedProjectForContext<T extends { projectRoot: string }>(
+  projects: T[],
+  directories: (string | undefined)[],
+  openedProjectRoot?: string,
+): T | undefined {
+  for (const directory of directories) {
+    const project = projectForDirectory(projects, directory)
+    if (project) return project
+  }
+  return projects.find((project) => project.projectRoot === openedProjectRoot)
+}
+
+export function toolDescriptionPreview(description?: string): string | undefined {
+  if (!description) return undefined
+  const first = stripAnsi(description).split(/\r?\n/).map((line) => line.trim()).find(Boolean)
+  if (!first) return undefined
+  return first.length > 68 || /\r?\n/.test(description) ? `${first.slice(0, 68).trimEnd()}…` : first
+}
+
+export function SetupEditor(props: {
+  api: TuiPluginApi
+  serverId: string
+  roots: (string | undefined)[]
+  initial?: ServerConfig
+  discover: (draft: Pick<SetupDraft, "network" | "mounts">) => Promise<ToolChoice[]>
+  browse: (directory: string) => Promise<BrowseResult>
+  onDone: (value?: SetupDraft) => void
+}) {
   const dialog = useDialog()
-  const [network, setNetwork] = createSignal(props.initial?.network ?? "none")
-  const [mounts, setMounts] = createSignal(props.initial?.mounts.map((mount) => `${mount.source}|${mount.target}|${mount.readonly ? "ro" : "rw"}`).join("; ") ?? "")
-  const [tools, setTools] = createSignal(props.initial?.allowedTools.join(", ") ?? "")
+  const dimensions = useTerminalDimensions()
+  const home = Paths.resolvePositronicPaths().home
+  const notesVault = join(home, "mcp", "data", "notes-vault")
+  const [network, setNetwork] = createSignal<ServerConfig["network"]>(props.initial?.network ?? "none")
+  const [mounts, setMounts] = createSignal<ServerConfig["mounts"]>(props.initial?.mounts ?? [])
+  const [tools, setTools] = createSignal<ToolChoice[]>(props.initial?.allowedTools.map((name) => ({ name })) ?? [])
+  const [allowed, setAllowed] = createSignal(new Set(props.initial?.allowedTools ?? []))
+  const [manual, setManual] = createSignal(false)
+  const [manualName, setManualName] = createSignal("")
+  const [browse, setBrowse] = createSignal<{ row: number; result: BrowseResult }>()
+  const [busy, setBusy] = createSignal(false)
+  const [focus, setFocus] = createSignal(0)
   const [error, setError] = createSignal("")
-  let networkInput: InputRenderable | undefined
-  let mountsInput: InputRenderable | undefined
-  let toolsInput: InputRenderable | undefined
-  const inputs = () => [networkInput, mountsInput, toolsInput]
+  const fields = new Map<string, InputRenderable>()
+  const items = new Map<string, Renderable>()
+  let setupScroll: ScrollBoxRenderable | undefined
+  const controls = () => [
+    ...(["none", "bridge", "host"] as const).map((mode) => ({ key: `network:${mode}`, action: () => setNetwork(mode) })),
+    ...mounts().flatMap((_, index) => [
+      { key: `source:${index}` }, { key: `target:${index}` },
+      { key: `readonly:${index}`, action: () => updateMount(index, { readonly: !mounts()[index]!.readonly }) },
+      { key: `browse:${index}`, action: () => void openBrowse(index) },
+      ...(props.roots.length === 1 && props.roots[0] ? [{ key: `project:${index}`, action: () => updateMount(index, { source: props.roots[0] }) }] : []),
+      { key: `remove:${index}`, action: () => setMounts(mounts().filter((_, current) => current !== index)) },
+    ]),
+    { key: "add", action: () => {
+      const index = mounts().length
+      setMounts([...mounts(), { source: "", target: props.serverId === "notes" ? "/vault" : "/data", readonly: true }])
+      setTimeout(() => { setFocus(controls().findIndex((control) => control.key === `source:${index}`)); fields.get(`source:${index}`)?.focus() }, 1)
+    } },
+    ...(props.serverId === "notes" && mounts().length === 0 ? [{ key: "suggest-notes", action: () => setMounts([{ source: notesVault, target: "/vault", readonly: false }]) }] : []),
+    { key: "discover", action: () => void discover() },
+    ...(tools().length ? [{ key: "tools:all", action: () => {
+      const allSelected = tools().every((tool) => allowed().has(tool.name))
+      setAllowed(allSelected ? new Set<string>() : new Set(tools().map((tool) => tool.name)))
+    } }] : []),
+    ...tools().map((tool) => ({ key: `tool:${tool.name}`, action: () => toggleTool(tool.name) })),
+    ...(error() || manual() ? [{ key: "manual-toggle", action: () => setManual(!manual()) }] : []),
+    ...(manual() ? [{ key: "manual-name", action: () => addManualTool() }, { key: "manual-add", action: () => addManualTool() }] : []),
+    { key: "save", action: () => submit() },
+  ]
+  const active = () => controls()[Math.min(focus(), controls().length - 1)]
+  const setupMaxHeight = () => {
+    const toolRows = tools().reduce((rows, tool) => rows + 1 + (toolDescriptionPreview(tool.description) ? 1 : 0), 0)
+    const contentRows = 13 + props.roots.length + mounts().length * 4 + toolRows + (props.serverId === "notes" && mounts().length === 0 ? 1 : 0) + (error() ? 1 : 0) + (manual() ? 4 : 0)
+    const availableRows = Math.max(6, dimensions().height - Math.floor(dimensions().height / 4) - 3)
+    return Math.min(contentRows, availableRows)
+  }
+
+  function updateMount(index: number, change: Partial<ServerConfig["mounts"][number]>) {
+    setMounts(mounts().map((mount, current) => current === index ? { ...mount, ...change } : mount))
+  }
+
+  function toggleTool(name: string) {
+    const next = new Set(allowed())
+    if (next.has(name)) next.delete(name)
+    else next.add(name)
+    setAllowed(next)
+  }
+
+  function addManualTool() {
+    const name = manualName().trim()
+    if (!/^[a-zA-Z0-9_.-]+$/.test(name)) { setError("Tool names may contain letters, numbers, dots, underscores and hyphens."); return }
+    if (!tools().some((tool) => tool.name === name)) setTools([...tools(), { name, description: "Added manually; verify the name with the server" }])
+    setAllowed(new Set([...allowed(), name]))
+    setManualName("")
+    setError("")
+  }
+
+  function validMounts() {
+    const invalid = mounts().find((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") ||
+      mount.source.split("/").includes("..") || mount.target.split("/").includes(".."))
+    if (invalid) { setError("Each mount needs absolute host and server paths without '..'."); return false }
+    if (new Set(mounts().map((mount) => mount.target)).size !== mounts().length) {
+      setError("Each mount needs a different server path."); return false
+    }
+    return true
+  }
+
+  async function discover() {
+    if (busy() || !validMounts()) return
+    setBusy(true)
+    setError("")
+    try {
+      const found = await props.discover({ network: network(), mounts: mounts() })
+      const missing = tools().filter((tool) => allowed().has(tool.name) && !found.some((item) => item.name === tool.name))
+      setTools([...found, ...missing.map((tool) => ({ ...tool, description: "Previously allowed; not reported by current discovery" }))])
+      if (!found.length) setError("The server reported no tools. You can save a draft and try again later.")
+    } catch (cause) { setError(cause instanceof Error ? cause.message : String(cause)) }
+    finally { setBusy(false) }
+  }
+
+  async function openBrowse(row: number, directory = mounts()[row]?.source || props.roots[row] || props.roots[0] || home) {
+    setBusy(true)
+    setError("")
+    try {
+      const result = await props.browse(directory.startsWith("/") ? directory : "/")
+      setBrowse({ row, result })
+    } catch (cause) { setError(`Cannot browse that host path. ${cause instanceof Error ? cause.message : String(cause)}`) }
+    finally { setBusy(false) }
+  }
 
   function submit() {
-    const mode = network().trim()
-    if (mode !== "none" && mode !== "bridge" && mode !== "host") { setError("Network must be none, bridge or host"); return }
-    const parsed = mounts().trim() ? mounts().split(";").map((line) => {
-      const [source, target, access] = line.trim().split("|").map((part) => part.trim())
-      if (!source?.startsWith("/") || !target?.startsWith("/") || (access !== "ro" && access !== "rw")) return undefined
-      return { source, target, readonly: access === "ro" }
-    }) : []
-    if (parsed.some((mount) => !mount)) { setError("Mount format: /source|/target|ro or rw; separate multiple mounts with ;"); return }
-    props.onDone({ network: mode, mounts: parsed as ServerConfig["mounts"], allowedTools: tools().split(",").map((tool) => tool.trim()).filter(Boolean) })
+    if (busy() || !validMounts()) return
+    props.onDone({ network: network(), mounts: mounts(), allowedTools: [...allowed()] })
   }
 
   useBindings(() => ({
-    priority: 1,
+    enabled: !browse(), priority: 1,
     bindings: [
-      { key: "tab", desc: "Next setup field", group: "Dialog", cmd: () => {
-        const current = inputs().findIndex((input) => input?.focused)
-        inputs()[(current + 1) % 3]?.focus()
-      } },
-      { key: "return", desc: "Save MCP setup", group: "Dialog", cmd: submit },
+      { key: "tab", desc: "Next setup choice", group: "Dialog", cmd: () => moveFocus(1) },
+      { key: "shift+tab", desc: "Previous setup choice", group: "Dialog", cmd: () => moveFocus(-1) },
+      { key: "return", desc: "Choose setup item", group: "Dialog", cmd: () => active()?.action?.() },
     ],
   }))
-  onMount(() => { dialog.setSize("large"); setTimeout(() => networkInput?.focus(), 1) })
 
-  return <box paddingLeft={2} paddingRight={2} paddingBottom={1} gap={1}>
-    <text attributes={TextAttributes.BOLD}>Complete MCP setup · {props.roots.length} project{props.roots.length === 1 ? "" : "s"}</text>
+  function moveFocus(step: number) {
+    const next = (focus() + step + controls().length) % controls().length
+    setFocus(next)
+    const key = controls()[next]!.key
+    fields.get(key)?.focus()
+    if (!fields.has(key)) for (const input of fields.values()) input.blur()
+    requestAnimationFrame(() => {
+      if (!setupScroll) return
+      if (next < 3) {
+        setupScroll.scrollTo(0)
+        return
+      }
+      const item = fields.get(key) ?? items.get(key)
+      if (!item) return
+      const y = item.y - setupScroll.y
+      if (y < 0) setupScroll.scrollBy(y)
+      if (y >= setupScroll.viewport.height) setupScroll.scrollBy(y - setupScroll.viewport.height + 1)
+    })
+  }
+
+  useKeyboard((event) => {
+    if (browse() || fields.get(active()?.key ?? "")?.focused) return
+    if (event.name === "space") { event.preventDefault(); event.stopPropagation(); active()?.action?.() }
+    if (event.name === "up" || event.name === "down") {
+      event.preventDefault(); event.stopPropagation(); moveFocus(event.name === "up" ? -1 : 1)
+    }
+  })
+  onMount(() => { dialog.setSize("large"); setTimeout(() => {
+    setupScroll?.scrollTo(0)
+    if (fields.get("source:0")) { setFocus(3); fields.get("source:0")?.focus() }
+  }, 1) })
+
+  const label = (key: string, title: string) => <text ref={(element: Renderable) => items.set(key, element)} fg={active()?.key === key ? props.api.theme.current.primary : props.api.theme.current.text} onMouseUp={() => {
+    setFocus(controls().findIndex((control) => control.key === key))
+    controls().find((control) => control.key === key)?.action?.()
+  }}>{title}</text>
+
+  return <Show when={browse()} fallback={<scrollbox ref={(element: ScrollBoxRenderable) => (setupScroll = element)} height={setupMaxHeight()} maxHeight={setupMaxHeight()} paddingLeft={2} paddingRight={2} paddingBottom={1} gap={0} flexDirection="column">
+    <text attributes={TextAttributes.BOLD}>MCP setup · {props.roots.length} project{props.roots.length === 1 ? "" : "s"}</text>
     <For each={props.roots}>{(root) => <text wrapMode="word" fg={props.api.theme.current.textMuted}>• {root ?? "All projects (Global)"}</text>}</For>
-    <text>Network · none, bridge or host</text>
-    <input ref={(input: InputRenderable) => (networkInput = input)} value={network()} onInput={setNetwork} placeholder="none" />
-    <text>Mounts · /source|/target|ro or rw; separate with ;</text>
-    <input ref={(input: InputRenderable) => (mountsInput = input)} value={mounts()} onInput={setMounts} placeholder="No mounts" />
-    <text>Allowed tools · comma-separated names</text>
-    <input ref={(input: InputRenderable) => (toolsInput = input)} value={tools()} onInput={setTools} placeholder="No tools yet" />
+    <text attributes={TextAttributes.BOLD}>Network</text>
+    {label("network:none", `${network() === "none" ? "◉" : "○"} No network · container stays offline`)}
+    {label("network:bridge", `${network() === "bridge" ? "◉" : "○"} Internet access · bridge network`)}
+    {label("network:host", `${network() === "host" ? "◉" : "○"} Host network · shares this computer's network (advanced)`)}
+    <text attributes={TextAttributes.BOLD}>Mounts · {mounts().length}</text>
+    <Index each={mounts()}>{(mount, index) => <box flexDirection="column">
+      <text>Host source → server destination</text>
+      <input ref={(input: InputRenderable) => fields.set(`source:${index}`, input)} onMouseDown={() => setFocus(controls().findIndex((control) => control.key === `source:${index}`))} value={mount().source} onInput={(value) => updateMount(index, { source: value })} placeholder="/absolute/path/on/host" />
+      <input ref={(input: InputRenderable) => fields.set(`target:${index}`, input)} onMouseDown={() => setFocus(controls().findIndex((control) => control.key === `target:${index}`))} value={mount().target} onInput={(value) => updateMount(index, { target: value })} placeholder="/path/in/container" />
+      <box flexDirection="row" gap={2}>{label(`readonly:${index}`, mount().readonly ? "☑ Read only · select for read/write" : "☐ Read/write · select for read only")}{label(`browse:${index}`, "[ Browse host ]")}{props.roots.length === 1 && props.roots[0] ? label(`project:${index}`, "[ Use project folder ]") : null}{label(`remove:${index}`, "[ Remove ]")}</box>
+    </box>}</Index>
+    {label("add", "[ Add mount ]")}
+    <Show when={props.serverId === "notes" && mounts().length === 0}>
+      {label("suggest-notes", `Suggested for Percival Notes: ${notesVault} → /vault · read/write`)}
+    </Show>
+    <text attributes={TextAttributes.BOLD}>Allowed tools · {allowed().size}</text>
+    {label("discover", busy() ? "[ Discovering tools… ]" : "[ Discover tools using these settings ]")}
+    <Show when={tools().length > 0}>
+      {label("tools:all", tools().every((tool) => allowed().has(tool.name)) ? "[ Clear selection ]" : "[ Select all tools ]")}
+    </Show>
+    <For each={tools()}>{(tool) => <box flexDirection="column">
+      {label(`tool:${tool.name}`, `${allowed().has(tool.name) ? "☑" : "☐"} ${tool.name}`)}
+      <Show when={toolDescriptionPreview(tool.description)}>{(description) => <text fg={props.api.theme.current.textMuted} wrapMode="word">  {description()}</text>}</Show>
+    </box>}</For>
+    <Show when={!tools().length}><text fg={props.api.theme.current.textMuted}>Discover tools to choose what the server may expose.</text></Show>
+    <Show when={error() || manual()}>{label("manual-toggle", manual() ? "[ Hide manual tool entry ]" : "[ Advanced: add a known tool name ]")}</Show>
+    <Show when={manual()}><box flexDirection="column">
+      <text fg={props.api.theme.current.textMuted}>Use a name from the server's documentation when discovery is unavailable.</text>
+      <input ref={(input: InputRenderable) => fields.set("manual-name", input)} onMouseDown={() => setFocus(controls().findIndex((control) => control.key === "manual-name"))} value={manualName()} onInput={setManualName} placeholder="tool_name" />
+      {label("manual-add", "[ Add name to allowed tools ]")}
+    </box></Show>
     <Show when={error()}><text fg={props.api.theme.current.error}>{error()}</text></Show>
-    <text fg={props.api.theme.current.textMuted}>Tab moves between fields · Enter saves · Esc cancels</text>
-    <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary} onMouseUp={submit}>[ Save setup ]</text>
-  </box>
+    <text>{props.roots.length} project{props.roots.length === 1 ? "" : "s"} · {network()} network · {mounts().length} mount{mounts().length === 1 ? "" : "s"}{props.roots.length > 1 && mounts().some((mount) => !mount.readonly) ? " (writable sources shared)" : ""} · {allowed().size} allowed tools</text>
+    <text fg={props.api.theme.current.textMuted}>Tab/↑↓ move · Enter/Space select · Esc cancel</text>
+    {label("save", allowed().size ? "[ Save setup ]" : "[ Save draft · tools still needed ]")}
+  </scrollbox>}>
+    {(result) => <DialogSelect title="Choose host path" options={[
+      { title: "Use this folder", value: "__choose", description: result().result.directory },
+      { title: "Parent folder", value: "__parent", description: dirname(result().result.directory) },
+      { title: "Back to setup", value: "__back" },
+      ...result().result.entries.map((entry) => ({ title: `${entry.kind === "directory" ? "▸" : "•"} ${entry.path.split("/").at(-1)}`, value: entry.path, description: entry.path })),
+    ]} onSelect={(item) => {
+      if (item.value === "__back") return setBrowse(undefined)
+      if (item.value === "__choose") { updateMount(result().row, { source: result().result.directory }); return setBrowse(undefined) }
+      if (item.value === "__parent") return void openBrowse(result().row, dirname(result().result.directory))
+      const entry = result().result.entries.find((candidate) => candidate.path === item.value)
+      if (entry?.kind === "directory") return void openBrowse(result().row, entry.path)
+      updateMount(result().row, { source: item.value }); setBrowse(undefined)
+    }} />}
+  </Show>
 }
 
 const statusLabel = (status?: string) => {
@@ -158,13 +363,38 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   const [pending, setPending] = createSignal(false)
   const [operatorToken, setOperatorToken] = createSignal<string>()
   const [localTokenRejected, setLocalTokenRejected] = createSignal(false)
+  const [openedProjectRoot, setOpenedProjectRoot] = createSignal<string>()
+  const currentDirectory = createMemo(() => {
+    const sessionID = typeof params?.sessionID === "string" ? params.sessionID : undefined
+    return resolveMcpSessionDirectory(
+      sessionID ? props.api.state.session.get(sessionID)?.directory : undefined,
+      props.api.state.path.directory,
+      inventory().currentDirectory,
+    )
+  })
+  const currentAllowedProject = createMemo(() => {
+    const server = detail()?.server
+    if (server?.scope !== "local") return undefined
+    return allowedProjectForContext(server.allowedProjects, [
+      typeof params?.sessionID === "string" ? props.api.state.session.get(params.sessionID)?.directory : undefined,
+      props.api.state.path.directory,
+      inventory().currentDirectory,
+    ], openedProjectRoot())
+  })
+  const currentProjectRoot = createMemo(() => currentAllowedProject()?.projectRoot ?? openedProjectRoot() ?? inventory().currentProjectRoot)
   const rows = createMemo(() => inventory().servers.filter((server) =>
     section() === "installed" || section() === "overview" ||
     (section() === "global" && server.scope === "global") ||
     (section() === "local" && server.scope === "local"),
   ))
   const selected = createMemo(() => rows()[Math.min(selectedIndex(), Math.max(0, rows().length - 1))])
-  const detailState = createMemo(() => inventory().statuses[detail()?.server.id ?? ""]?.status ?? "pending-configuration")
+  const detailState = createMemo(() => {
+    const server = detail()?.server
+    const project = currentAllowedProject()
+    return (server?.scope === "local" && project
+      ? inventory().projectStatuses[server.id]?.[project.projectKey]?.status
+      : undefined) ?? inventory().statuses[server?.id ?? ""]?.status ?? "pending-configuration"
+  })
   const selectedProjectStatuses = createMemo(() => detail()?.server.allowedProjects.map((project) => ({
     ...project, status: inventory().projectStatuses[detail()?.server.id ?? ""]?.[project.projectKey]?.status,
   })) ?? [])
@@ -185,7 +415,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       if (selectedProjectStatuses().some((project) => project.status === "error")) return "Review project setup"
       if (selectedProjectStatuses().some((project) => project.status === "pending-tools")) return "Choose allowed tools"
       if (!detail()?.server.activated) return "Turn on server"
-      if (status === "unassigned") return inventory().currentProjectRoot ? "Add current project" : "Open an allowed project"
+      if (status === "unassigned") return currentProjectRoot() ? "Add current project" : "Open an allowed project"
     }
     if (detail()?.server.scope === "global" && !detail()?.config) return "Complete global setup"
     if (!detail()?.server.activated) return "Turn on server"
@@ -207,7 +437,11 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     setPending(true)
     try {
       const selectedId = selected()?.id
-      const next = await ManagedMcpApi.installed(props.api)
+      const [next, projects] = await Promise.all([
+        ManagedMcpApi.installed(props.api),
+        ManagedMcpApi.projects(props.api).catch(() => undefined),
+      ])
+      setOpenedProjectRoot(projects?.items.find((item) => item.summary?.open)?.summary?.projectRoot)
       setInventory({ ...next, retainedProjects: next.retainedProjects ?? {}, currentDirectory: next.currentDirectory ?? "" })
       const index = rows().findIndex((item) => item.id === selectedId)
       setSelectedIndex(index >= 0 ? index : Math.min(selectedIndex(), Math.max(0, rows().length - 1)))
@@ -220,7 +454,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     if (!server) { setDetail(undefined); return }
     try {
       const root = projectRoot ?? (server.scope === "local"
-        ? server.allowedProjects.find((project) => project.projectRoot === inventory().currentProjectRoot)?.projectRoot ?? server.allowedProjects[0]?.projectRoot
+        ? allowedProjectForContext(server.allowedProjects, [currentDirectory()], openedProjectRoot())?.projectRoot ??
+          server.allowedProjects.find((project) => project.projectRoot === inventory().currentProjectRoot)?.projectRoot ?? server.allowedProjects[0]?.projectRoot
         : undefined)
       setDetail(await ManagedMcpApi.inspect(props.api, server.id, root))
     } catch (cause) {
@@ -255,8 +490,20 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     })
   }
 
-  function editSetup(roots: (string | undefined)[], initial?: ServerConfig): Promise<SetupDraft | undefined> {
-    return new Promise((done) => props.api.ui.dialog.replace(() => <SetupEditor api={props.api} roots={roots} initial={initial} onDone={(value) => {
+  function editSetup(serverId: string, roots: (string | undefined)[], credential: string, initial?: ServerConfig): Promise<SetupDraft | undefined> {
+    return new Promise((done) => props.api.ui.dialog.replace(() => <SetupEditor api={props.api} serverId={serverId} roots={roots} initial={initial}
+      discover={async (draft) => {
+        const result = await ManagedMcpApi.command(props.api, { action: "discover", id: serverId, projectRoot: roots[0], ...draft }, credential)
+        if (!("tools" in result)) throw new Error("Tool discovery returned no list")
+        if (result.error) throw new Error(result.error)
+        return result.tools
+      }}
+      browse={async (directory) => {
+        const result = await ManagedMcpApi.command(props.api, { action: "browse-path", directory }, credential)
+        if (!("entries" in result)) throw new Error("Path browser returned no entries")
+        return result
+      }}
+      onDone={(value) => {
       done(value); props.api.ui.dialog.clear()
     }} />, () => done(undefined)))
   }
@@ -345,7 +592,9 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       ? (await ManagedMcpApi.inspect(props.api, server.id, server.allowedProjects.find((project) =>
         inventory().projectStatuses[server.id]?.[project.projectKey]?.status === "ready")?.projectRoot ?? server.allowedProjects[0]!.projectRoot)).config
       : undefined)
-    const draft = await editSetup(roots, existing)
+    const credential = await token()
+    if (!credential) return
+    const draft = await editSetup(server.id, roots, credential, existing)
     if (!draft) return
     if (roots.length > 1 && draft.mounts.some((mount) => !mount.readonly)) {
       const confirmation = await choose(`Share writable mounts across ${roots.length} projects?`, [
@@ -364,7 +613,9 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       }
       await refresh()
       await loadDetail(inventory().servers.find((item) => item.id === server.id))
-      setNotice(`Setup saved for ${roots.length} project${roots.length === 1 ? "" : "s"}`)
+      setNotice(draft.allowedTools.length
+        ? `Setup saved for ${roots.length} project${roots.length === 1 ? "" : "s"}`
+        : `Draft saved for ${roots.length} project${roots.length === 1 ? "" : "s"} · choose allowed tools to finish setup`)
     } catch (cause) {
       await refresh()
       setNotice(`${completed}/${roots.length} project setups saved · ${cause instanceof Error ? cause.message : String(cause)}`)
@@ -554,27 +805,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     await run({ action: "forget-config", id: server.id, projectRoot, revision: server.revision })
   }
 
-  async function discoverTools(server: InstalledServer, pendingOnly = false) {
-    const candidates = pendingOnly ? server.allowedProjects.filter((project) =>
-      inventory().projectStatuses[server.id]?.[project.projectKey]?.status === "pending-tools") : server.allowedProjects
-    if (server.scope === "local" && !candidates.length) { setNotice("Assign a project before discovering tools"); return }
-    const projectRoot = server.scope === "local"
-      ? candidates.length === 1 ? candidates[0]!.projectRoot : await choose("Project for tool discovery", candidates.map((project) => ({ title: project.projectRoot, value: project.projectRoot })))
-      : undefined
-    if (server.scope === "local" && !projectRoot) return
-    const current = await ManagedMcpApi.inspect(props.api, server.id, projectRoot)
-    if (!current.config) { setNotice("Save network and mounts before discovering tools"); return }
-    const result = await adminCommand({ action: "discover", id: server.id, projectRoot })
-    if (!("tools" in result)) return
-    const chosen = await ask("Allowed tools from discovery (comma-separated)", result.tools.join(", "))
-    if (chosen === undefined) return
-    await run({
-      action: "save-config", id: server.id, projectRoot,
-      network: current.config.network, mounts: current.config.mounts,
-      allowedTools: chosen.split(",").map((tool) => tool.trim()).filter(Boolean),
-      revision: current.config.revision,
-    })
-  }
+  async function discoverTools(server: InstalledServer) { await configure(server) }
 
   async function actions() {
     if (pending()) return
@@ -627,7 +858,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         if (server.scope === "local" && !server.allowedProjects.length) return await transition(server, "projects")
         if (server.scope === "local" && selectedProjectStatuses().some((project) => project.status === "image-missing")) return await changeImage(server)
         if (server.scope === "local" && selectedProjectStatuses().some((project) => project.status === "error")) return await configure(server)
-        if (server.scope === "local" && selectedProjectStatuses().some((project) => project.status === "pending-tools")) return await discoverTools(server, true)
+        if (server.scope === "local" && selectedProjectStatuses().some((project) => project.status === "pending-tools")) return await discoverTools(server)
         if (server.scope === "global" && !detail()?.config) return await configure(server)
         if (!server.activated) return await run({ action: "activate", id: server.id, activated: true, revision: server.revision })
         if (detailState() === "unassigned" && !inventory().currentProjectRoot) return props.api.route.navigate("projects", { returnRoute: props.api.route.current })
@@ -728,8 +959,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
                 <text attributes={TextAttributes.BOLD} fg={detailStateColor()}>Scope: {detail()?.server.scope}</text>
                 <text>Activation: {detail()?.server.activated ? "on" : "off"}{detail()?.server.activated && detail()?.server.scope === "local" && readyProjects() < selectedProjectStatuses().length ? " · waiting for project setup" : ""}</text>
                 <Show when={detail()?.server.scope === "local"}><text>Project setups complete: {readyProjects()} of {selectedProjectStatuses().length}</text></Show>
-                <text wrapMode="word">Current session: {inventory().currentDirectory || "checking"}</text>
-                <text>Access here: {statusLabel(detailState())}{detailState() === "unassigned" && inventory().currentProjectRoot ? ` · ${inventory().currentProjectRoot} is not assigned` : ""}</text>
+                <text wrapMode="word">Project context: {currentProjectRoot() || currentDirectory() || "checking"}</text>
+                <text>Access here: {statusLabel(detailState())}{detailState() === "unassigned" && currentProjectRoot() ? ` · ${currentProjectRoot()} is not assigned` : ""}</text>
                 <Show when={nextAction()}><text fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>Next: {nextAction()}</text></Show>
                 <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
               </box>

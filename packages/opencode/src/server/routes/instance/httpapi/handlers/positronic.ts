@@ -15,8 +15,7 @@ import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
 import { requireMcpOperator } from "../middleware/authorization"
 import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
-import { Client } from "@modelcontextprotocol/sdk/client/index.js"
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
+import { discoverManagedTools } from "../mcp-discovery"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   void cause
@@ -681,14 +680,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             case "restore": return await mcpDocker.managedServers.restore(input.backup)
             case "recover-transition": return await mcpDocker.managedServers.recoverTransition(input.id, input.backup, input.revision, input.confirmation)
             case "discover": {
-              const command = await mcpDocker.managedServers.discoveryCommand(input.id, input.projectRoot)
-              const client = new Client({ name: "positronic-mcp-inspector", version: "0.1.0" })
-              const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
-              try {
-                await client.connect(transport)
-                return { tools: (await client.listTools()).tools.map((tool) => tool.name) }
-              } finally { await client.close() }
+              if ((input.network === undefined) !== (input.mounts === undefined)) throw new McpSchema.McpDockerError({ reason: "invalid-profile", message: "network and mounts must be provided together" })
+              const command = await mcpDocker.managedServers.discoveryCommand(input.id, input.projectRoot,
+                input.network === undefined ? undefined : { network: input.network, mounts: input.mounts! }).catch((cause) => {
+                if (cause instanceof McpSchema.McpDockerError) return cause
+                throw cause
+              })
+              if (command instanceof McpSchema.McpDockerError) return { tools: [], error: command.message }
+              return await discoverManagedTools(command)
             }
+            case "browse-path": return await mcpDocker.managedServers.browsePath(input.directory)
           }
         },
         catch: asMcpManagedError,

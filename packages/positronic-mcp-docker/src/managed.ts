@@ -1,6 +1,6 @@
 import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 import { constants } from "node:fs"
-import { dirname, join, resolve } from "node:path"
+import { dirname, isAbsolute, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
@@ -583,7 +583,7 @@ export class ManagedServers {
     await this.audit("call", id, result, resolve(projectRoot), tool)
   }
 
-  command(server: InstalledServer, config: ServerConfig): readonly string[] {
+  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts">): readonly string[] {
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
       "--network", config.network,
@@ -592,13 +592,36 @@ export class ManagedServers {
     ]
   }
 
-  async discoveryCommand(id: string, projectRoot?: string): Promise<readonly string[]> {
+  async discoveryCommand(id: string, projectRoot?: string, draft?: Pick<ServerConfig, "network" | "mounts">): Promise<readonly string[]> {
     const server = await this.inspect(id)
-    const config = await this.config(id, projectRoot)
+    if (draft) {
+      this.configPath(server, projectRoot)
+      validateConfig({ schemaVersion: 2, serverId: id, revision: 1, ...draft, allowedTools: [] })
+    }
+    const config = draft ? { ...draft, allowedTools: [] } : await this.config(id, projectRoot)
     if (!config) throw error("invalid-profile", "configure the server before discovering tools")
     await checkMounts(config)
     await this.checkImage(server.source)
     return this.command(server, config)
+  }
+
+  async browsePath(directory: string): Promise<{ directory: string; entries: { path: string; kind: "directory" | "file" }[] }> {
+    if (!isAbsolute(directory)) throw error("invalid-profile", "browse path must be absolute")
+    const requested = resolve(directory)
+    const root = (await stat(requested).catch(() => undefined))?.isFile() ? dirname(requested) : requested
+    const entries = await readdir(root, { withFileTypes: true }).catch(() => {
+      throw error("invalid-profile", `cannot browse path: ${root}`)
+    })
+    return {
+      directory: root,
+      entries: (await Promise.all(entries.map(async (entry) => {
+        const path = join(root, entry.name)
+        const info = await stat(path).catch(() => undefined)
+        return info?.isDirectory() ? { path, kind: "directory" as const } : info?.isFile() ? { path, kind: "file" as const } : undefined
+      }))).filter((entry): entry is { path: string; kind: "directory" | "file" } => !!entry)
+        .sort((a, b) => a.kind === b.kind ? a.path.localeCompare(b.path) : a.kind === "directory" ? -1 : 1)
+        .slice(0, 200),
+    }
   }
 
   async checkImage(source: ImageSource): Promise<string> {
@@ -731,7 +754,7 @@ function validateConfig(config: ServerConfig): void {
   }
 }
 
-async function checkMounts(config: ServerConfig): Promise<void> {
+async function checkMounts(config: Pick<ServerConfig, "mounts">): Promise<void> {
   for (const mount of config.mounts) {
     await stat(mount.source).catch(() => { throw error("invalid-profile", `mount source does not exist: ${mount.source}`) })
     await access(mount.source, mount.readonly ? constants.R_OK : constants.R_OK | constants.W_OK).catch(() => {
