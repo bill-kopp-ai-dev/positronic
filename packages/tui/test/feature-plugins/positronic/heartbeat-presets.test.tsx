@@ -16,10 +16,10 @@ test("heartbeat presets keep the reviewed IDs, keys, intervals, and instructions
     { id: "openclaw", shortcut: "o", everyMs: 1_800_000 },
     { id: "hermes-agent", shortcut: "e", everyMs: 900_000 },
   ])
-  expect(heartbeatPresets[0].prompt).toContain("If ~/.positronic/HEARTBEAT.md exists and is accessible")
-  expect(heartbeatPresets[0].prompt).toContain('reply "No action needed."')
-  expect(heartbeatPresets[1].prompt).toContain("If active subagent runs or scheduled tasks are visible")
-  expect(heartbeatPresets[1].prompt).toContain('reply "No updates."')
+  expect(heartbeatPresets[0].prompt).toContain("Read ~/.positronic/HEARTBEAT.md (if present) and MEMORY.md")
+  expect(heartbeatPresets[0].prompt).toContain("reply only with HEARTBEAT_OK")
+  expect(heartbeatPresets[1].prompt).toContain("Review pending subagent runs and queued cron schedules for this session")
+  expect(heartbeatPresets[1].prompt).toContain("reply with HEARTBEAT_OK")
   expect(heartbeatPresets.map((preset) => presetHumanInterval(preset.everyMs))).toEqual(["30m", "15m"])
   expect(presetHumanInterval(90_000)).toBe("90s")
   expect(presetHumanInterval(60_001)).toBe("60001ms")
@@ -161,6 +161,7 @@ test("HTTP errors never expose preset keys or the preset footer", async () => {
     await app.renderOnce()
     expect(app.captureCharFrame()).toContain("503")
     expect(app.captureCharFrame()).not.toContain("OpenClaw")
+    expect(app.captureCharFrame()).not.toContain("Press s to set one")
     app.mockInput.pressKey("o")
     await Bun.sleep(10)
     expect(prompts).toHaveLength(0)

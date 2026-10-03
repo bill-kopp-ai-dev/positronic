@@ -138,18 +138,24 @@ export function HeartbeatContent(props: {
     <Show when={id()} fallback={<text>No active session. Open a session first.</text>}>
       <Show when={!data.loading} fallback={<text>Loading heartbeat...</text>}>
         <Show when={!data.error} fallback={<text fg="red">{String(data.error)}</text>}>
-          <Show when={data()?.heartbeat} fallback={<Show when={presetAvailable()} fallback={<text>No heartbeat configured. Press s to set one.</text>}>
-            <box flexDirection="column">
-              <text wrapMode="word">No heartbeat configured. Press s to set one, or choose a preset:</text>
-              <For each={heartbeatPresets}>{(preset) => <box flexDirection="column" paddingTop={1}>
-                <box flexDirection="row" gap={1}>
-                  <KeyChip api={props.api} label={preset.shortcut} emphasis="primary" />
-                  <text fg={props.api.theme.current.primary}>{preset.title} (every {presetHumanInterval(preset.everyMs)})</text>
-                </box>
-                <text wrapMode="word" fg={props.api.theme.current.textMuted}>{preset.description}</text>
-              </box>}</For>
-            </box>
-          </Show>}>
+          <Show when={data()?.heartbeat} fallback={
+            <Show when={presetAvailable()} fallback={
+              <Show when={!data.error}>
+                <text>No heartbeat configured. Press s to set one.</text>
+              </Show>
+            }>
+              <box flexDirection="column">
+                <text wrapMode="word">No heartbeat configured. Press s to set one, or choose a preset:</text>
+                <For each={heartbeatPresets}>{(preset) => <box flexDirection="column" paddingTop={1}>
+                  <box flexDirection="row" gap={1}>
+                    <KeyChip api={props.api} label={preset.shortcut} emphasis="primary" />
+                    <text fg={props.api.theme.current.primary}>{preset.title} (every {presetHumanInterval(preset.everyMs)})</text>
+                  </box>
+                  <text wrapMode="word" fg={props.api.theme.current.textMuted}>{preset.description}</text>
+                </box>}</For>
+              </box>
+            </Show>
+          }>
             <text>{data()!.heartbeat!.heartbeat.enabled ? "Enabled" : "Paused"} · every {data()!.heartbeat!.heartbeat.everyMs / 60000}m</text>
             <text>Next: {data()!.heartbeat!.nextRunAt ? new Date(data()!.heartbeat!.nextRunAt!).toLocaleString() : "—"}</text>
             <text>{data()!.heartbeat!.heartbeat.prompt}</text>
