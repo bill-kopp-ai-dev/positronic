@@ -2,6 +2,7 @@ import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { McpSchema, Projection } from "@positronic/mcp-docker"
 import { Goal } from "@positronic/goal"
+import { Schedule } from "@positronic/schedule"
 import { Schema as HeartbeatSchema } from "@positronic/heartbeat"
 import { WorkspaceRoutingQueryFields } from "../middleware/workspace-routing"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
@@ -28,6 +29,10 @@ export const PositronicPaths = {
   goalComplete: "/experimental/positronic/goal/:sessionID/complete",
   goalBlock: "/experimental/positronic/goal/:sessionID/block",
   schedule: "/experimental/positronic/schedule",
+  scheduleItem: "/experimental/positronic/schedule/:name",
+  schedulePause: "/experimental/positronic/schedule/:name/pause",
+  scheduleResume: "/experimental/positronic/schedule/:name/resume",
+  scheduleRuns: "/experimental/positronic/schedule/:name/runs",
   heartbeat: "/experimental/positronic/heartbeat/session/:sessionID",
   heartbeatPause: "/experimental/positronic/heartbeat/session/:sessionID/pause",
   heartbeatResume: "/experimental/positronic/heartbeat/session/:sessionID/resume",
@@ -265,6 +270,41 @@ const ScheduleSummarySchema = Schema.Struct({
 const ScheduleListResponse = Schema.Struct({
   schedules: Schema.Array(ScheduleSummarySchema),
 }).annotate({ identifier: "PositronicScheduleList" })
+
+const ScheduleNamePath = Schema.Struct({ name: Schema.String })
+const ScheduleCreateRequest = Schema.Struct({
+  name: Schema.String,
+  kind: Schedule.Schema.ScheduleKind,
+  trigger: Schedule.Schema.TriggerKind,
+  prompt: Schema.String,
+  cron: Schema.optional(Schema.String),
+  intervalMs: Schema.optional(Schema.Number),
+  runAt: Schema.optional(Schema.Number),
+  projectKey: Schema.optional(Schema.String),
+  projectPath: Schema.optional(Schema.String),
+  sessionID: Schema.optional(Schema.String),
+  skill: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicScheduleCreateRequest" })
+const ScheduleReadResponse = Schema.Struct({
+  schedule: Schedule.Schema.Schedule,
+  nextRunAt: Schema.optional(Schema.Number),
+}).annotate({ identifier: "PositronicScheduleRead" })
+const ScheduleUpdateRequest = Schema.Struct({
+  prompt: Schema.String,
+  expected: Schedule.Schema.Schedule,
+}).annotate({ identifier: "PositronicScheduleUpdateRequest" })
+const ScheduleDeleteResponse = Schema.Struct({ name: Schema.String, deleted: Schema.Boolean })
+const ScheduleHistoryResponse = Schema.Struct({ runs: Schema.Array(Schedule.Schema.ScheduleRun) })
+const ScheduleHistoryQuery = Schema.Struct({
+  ...WorkspaceRoutingQueryFields,
+  limit: Schema.optional(Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 200 }))),
+})
+const ScheduleErrors = [
+  HttpApiError.BadRequest,
+  HttpApiError.NotFound,
+  HttpApiError.Conflict,
+  HttpApiError.InternalServerError,
+] as const
 
 const PolicyAuthorizeRequest = Schema.Struct({
   permission: Schema.String,
@@ -816,6 +856,63 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.schedule.list",
             summary: "List Positronic schedules",
             description: "Return every durable schedule definition with its next eligible run.",
+          }),
+        ),
+        HttpApiEndpoint.post("createSchedule", PositronicPaths.schedule, {
+          payload: ScheduleCreateRequest,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.create", summary: "Create schedule" }),
+        ),
+        HttpApiEndpoint.get("getSchedule", PositronicPaths.scheduleItem, {
+          params: ScheduleNamePath,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.get", summary: "Read schedule" }),
+        ),
+        HttpApiEndpoint.put("updateSchedulePrompt", PositronicPaths.scheduleItem, {
+          params: ScheduleNamePath,
+          payload: ScheduleUpdateRequest,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.schedule.update-prompt",
+            summary: "Update schedule prompt",
+          }),
+        ),
+        HttpApiEndpoint.post("pauseSchedule", PositronicPaths.schedulePause, {
+          params: ScheduleNamePath,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.pause", summary: "Pause schedule" }),
+        ),
+        HttpApiEndpoint.post("resumeSchedule", PositronicPaths.scheduleResume, {
+          params: ScheduleNamePath,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.resume", summary: "Resume schedule" }),
+        ),
+        HttpApiEndpoint.delete("deleteSchedule", PositronicPaths.scheduleItem, {
+          params: ScheduleNamePath,
+          success: ScheduleDeleteResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.delete", summary: "Delete schedule" }),
+        ),
+        HttpApiEndpoint.get("scheduleHistory", PositronicPaths.scheduleRuns, {
+          params: ScheduleNamePath,
+          query: ScheduleHistoryQuery,
+          success: ScheduleHistoryResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.schedule.history",
+            summary: "List schedule runs",
           }),
         ),
         HttpApiEndpoint.put("heartbeatSet", PositronicPaths.heartbeat, {

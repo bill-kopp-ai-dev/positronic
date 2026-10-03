@@ -24,6 +24,7 @@ import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.t
 import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
 import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
 import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
+import PROMPT_POSITRONIC_SCHEDULE_WORKSHOP from "./template/positronic/schedule-workshop.txt"
 import PROMPT_POSITRONIC_HEARTBEAT from "./template/positronic/heartbeat.txt"
 import PROMPT_POSITRONIC_HB from "./template/positronic/hb.txt"
 import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
@@ -88,6 +89,7 @@ export const Positronic = {
   SCHEDULE: "schedule",
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
+  SCHEDULE_WORKSHOP: "schedule-workshop",
   HEARTBEAT: "heartbeat",
   HB: "heartbeat",
   AGENT: "agent",
@@ -305,6 +307,13 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_SCHEDULE_PAUSE,
         hints: hints(PROMPT_POSITRONIC_SCHEDULE_PAUSE),
+      }
+      commands[Positronic.SCHEDULE_WORKSHOP] = {
+        name: Positronic.SCHEDULE_WORKSHOP,
+        description: "open schedule workshop TUI",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_WORKSHOP,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_WORKSHOP),
       }
       commands[Positronic.HEARTBEAT] = {
         name: Positronic.HEARTBEAT,

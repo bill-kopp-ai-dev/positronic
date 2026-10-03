@@ -9,13 +9,8 @@ import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
 import { McpLayout, type McpSection } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
+import { ScheduleWorkshopLayout } from "./schedules/layout"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
-type ScheduleResponse = {
-  schedules: {
-    schedule: { name: string; enabled: boolean; kind: string; trigger: string; prompt: string }
-    nextRunAt?: number
-  }[]
-}
 type AgentResponse = {
   identity: { soul?: string; user?: string }
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
@@ -83,25 +78,6 @@ function JournalView(props: { api: TuiPluginApi }) {
   )
 }
 
-function ScheduleView(props: { api: TuiPluginApi }) {
-  useCloseRoute(props.api)
-  const [data] = createResource(() => request<ScheduleResponse>(props.api, "/experimental/positronic/schedule"))
-  return (
-    <Frame api={props.api} title="Schedule">
-      <Show when={data()} fallback={<Loading error={data.error} />}>
-        <For each={data()!.schedules}>
-          {(item) => (
-            <text>
-              {item.schedule.enabled ? "on " : "off"} {item.schedule.name} [{item.schedule.kind}/{item.schedule.trigger}
-              ] {item.nextRunAt ? new Date(item.nextRunAt).toLocaleString() : "no next run"}
-            </text>
-          )}
-        </For>
-      </Show>
-    </Frame>
-  )
-}
-
 function AgentView(props: { api: TuiPluginApi }) {
   useCloseRoute(props.api)
   const [data] = createResource(async () => ({
@@ -144,7 +120,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
         <GoalWorkshopLayout api={props.api} />
       </Match>
       <Match when={props.route === "schedule-workshop"}>
-        <ScheduleView api={props.api} />
+        <ScheduleWorkshopLayout api={props.api} />
       </Match>
       <Match when={props.route === "heartbeat-monitor"}>
         <HeartbeatLayout api={props.api} />
@@ -203,7 +179,7 @@ const tui: TuiPlugin = async (api) => {
       "positronic.projects-navigator.open",
       "positronic.journal.open",
       "positronic.goal-workshop.open",
-      "positronic.schedule.open",
+      "positronic.schedule-workshop.open",
       "positronic.heartbeat-monitor.open",
       "positronic.mcp.open",
       "positronic.mcp-catalogs.open",

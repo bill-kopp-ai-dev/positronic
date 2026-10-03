@@ -18,6 +18,22 @@ export interface ScheduleStoreOptions {
   readonly now?: () => number
 }
 
+const definitionLocks = new Map<string, Promise<void>>()
+
+async function acquireDefinition(key: string): Promise<() => void> {
+  const previous = definitionLocks.get(key) ?? Promise.resolve()
+  let release = () => {}
+  const current = new Promise<void>((resolve) => {
+    release = resolve
+  })
+  definitionLocks.set(key, current)
+  await previous
+  return () => {
+    if (definitionLocks.get(key) === current) definitionLocks.delete(key)
+    release()
+  }
+}
+
 export class ScheduleStore {
   private readonly home: string
   private readonly now: () => number
@@ -29,12 +45,18 @@ export class ScheduleStore {
 
   create(input: CreateInput): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
-    return Effect.gen(function* () {
+    return self.withDefinition(input.name, Effect.gen(function* () {
       const path = yield* self.pathFor(input.name)
       const exists = yield* self.exists(path)
       if (exists) return yield* new ScheduleError({ reason: "already-exists", path, message: `schedule ${input.name} already exists` })
-      const schedule = buildSchedule(input, self.now())
-      const indexed = yield* self.upsert(schedule).pipe(
+      const schedule = yield* Effect.try({
+          try: () => buildSchedule(input, self.now()),
+          catch: (cause) =>
+            cause instanceof ScheduleError
+              ? cause
+              : new ScheduleError({ reason: "invalid-input", message: message(cause) }),
+        })
+        const indexed = yield* self.upsert(schedule).pipe(
         Effect.mapError((cause) =>
           cause.reason === "io" && cause.message?.includes("UNIQUE constraint failed: schedules.name")
             ? new ScheduleError({ reason: "already-exists", path, message: `schedule ${input.name} already exists` })
@@ -45,18 +67,43 @@ export class ScheduleStore {
         Effect.catch((cause) => self.removeIndex(schedule.id).pipe(Effect.andThen(Effect.fail(cause)))),
       )
       return indexed
-    })
+    }))
   }
 
   get(name: string): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
-    return Effect.gen(function* () {
+    return self.withDefinition(name, Effect.gen(function* () {
       const path = yield* self.pathFor(name)
       const exists = yield* self.exists(path)
       if (!exists) return yield* new ScheduleError({ reason: "missing", path, message: `schedule ${name} does not exist` })
       const schedule = yield* self.read(path)
       return yield* self.upsert(schedule)
-    })
+    }))
+  }
+
+  updatePrompt(name: string, prompt: string, expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return self.withDefinition(
+      name,
+      Effect.gen(function* () {
+        const path = yield* self.pathFor(name)
+        if (expected.name !== name || !prompt.trim()) {
+          return yield* new ScheduleError({
+            reason: "invalid-input",
+            path,
+            message: "name must match and prompt must not be empty",
+          })
+        }
+        if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
+        const current = yield* self.read(path)
+        if (fingerprint(current) !== fingerprint(expected)) {
+          return yield* new ScheduleError({ reason: "stale-definition", path, message: "schedule definition changed" })
+        }
+        const updated = { ...current, prompt: prompt.trim(), updatedAt: Math.max(self.now(), current.updatedAt + 1) }
+        yield* self.write(path, updated)
+        return yield* self.upsert(updated, true)
+      }),
+    )
   }
 
   list(): Effect.Effect<readonly ScheduleWithNextRun[], ScheduleError> {
@@ -75,10 +122,10 @@ export class ScheduleStore {
         .map((entry) => join(root, entry.name))
         .toSorted()
       return yield* Effect.forEach(paths, (path) =>
-        Effect.gen(function* () {
+        self.withDefinition(basename(path, ".md"), Effect.gen(function* () {
           const schedule = yield* self.read(path)
           return yield* self.upsert(schedule)
-        }),
+        })),
       )
     })
   }
@@ -93,7 +140,7 @@ export class ScheduleStore {
 
   delete(name: string): Effect.Effect<boolean, ScheduleError> {
     const self = this
-    return Effect.gen(function* () {
+    return self.withDefinition(name, Effect.gen(function* () {
       const path = yield* self.pathFor(name)
       const exists = yield* self.exists(path)
       if (!exists) return false
@@ -101,7 +148,7 @@ export class ScheduleStore {
       yield* Effect.tryPromise({ try: () => rm(path), catch: (cause) => io(path, cause) })
       yield* self.removeIndex(schedule.id)
       return true
-    })
+    }))
   }
 
   due(now = this.now()): Effect.Effect<readonly Schedule[], ScheduleError> {
@@ -163,25 +210,53 @@ export class ScheduleStore {
     })
   }
 
-  history(scheduleID: string): Effect.Effect<readonly ScheduleRun[], ScheduleError> {
+  history(scheduleID: string, limit?: number): Effect.Effect<readonly ScheduleRun[], ScheduleError> {
     const self = this
     return Effect.try({
       try: () => {
+        if (limit !== undefined && (!Number.isSafeInteger(limit) || limit < 1)) {
+          throw new ScheduleError({ reason: "invalid-input", message: "limit must be a positive integer" })
+        }
         const db = self.open()
         try {
-          return db
-            .query<{ id: string; schedule_id: string; started_at: number; finished_at: number | null; status: RunStatus; detail: string | null }, [string]>(
-              "SELECT id, schedule_id, started_at, finished_at, status, detail FROM schedule_runs WHERE schedule_id = ? ORDER BY started_at DESC",
-            )
-            .all(scheduleID)
-            .map((row) => ({
-              id: row.id,
-              scheduleID: row.schedule_id,
-              startedAt: row.started_at,
-              ...(row.finished_at === null ? {} : { finishedAt: row.finished_at }),
-              status: row.status,
-              ...(row.detail === null ? {} : { detail: row.detail }),
-            }))
+          const sql =
+            "SELECT id, schedule_id, started_at, finished_at, status, detail FROM schedule_runs WHERE schedule_id = ? ORDER BY started_at DESC"
+          const rows =
+            limit === undefined
+              ? db
+                  .query<
+                    {
+                      id: string
+                      schedule_id: string
+                      started_at: number
+                      finished_at: number | null
+                      status: RunStatus
+                      detail: string | null
+                    },
+                    [string]
+                  >(sql)
+                  .all(scheduleID)
+              : db
+                  .query<
+                    {
+                      id: string
+                      schedule_id: string
+                      started_at: number
+                      finished_at: number | null
+                      status: RunStatus
+                      detail: string | null
+                    },
+                    [string, number]
+                  >(`${sql} LIMIT ?`)
+                  .all(scheduleID, limit)
+          return rows.map((row) => ({
+            id: row.id,
+            scheduleID: row.schedule_id,
+            startedAt: row.started_at,
+            ...(row.finished_at === null ? {} : { finishedAt: row.finished_at }),
+            status: row.status,
+            ...(row.detail === null ? {} : { detail: row.detail }),
+          }))
         } finally {
           db.close()
         }
@@ -192,16 +267,17 @@ export class ScheduleStore {
 
   private setEnabled(name: string, enabled: boolean): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
-    return Effect.gen(function* () {
+    return self.withDefinition(name, Effect.gen(function* () {
       const path = yield* self.pathFor(name)
+      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
       const current = yield* self.read(path)
       const schedule = { ...current, enabled, updatedAt: self.now() }
       yield* self.write(path, schedule)
       return yield* self.upsert(schedule)
-    })
+    }))
   }
 
-  private upsert(schedule: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+  private upsert(schedule: Schedule, preserveNextRun = false): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
     return Effect.try({
       try: () => {
@@ -213,8 +289,8 @@ export class ScheduleStore {
           ).get(schedule.id)
           const nextRunAt = !schedule.enabled
             ? undefined
-            : existing?.definition_hash === hash
-              ? (existing.next_run_at ?? undefined)
+            : preserveNextRun || existing?.definition_hash === hash
+              ? (existing?.next_run_at ?? undefined)
               : nextRun(schedule, self.now())
           db.prepare(
             `INSERT INTO schedules (id, name, definition_hash, enabled, next_run_at, updated_at)
@@ -233,6 +309,14 @@ export class ScheduleStore {
       },
       catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
     })
+  }
+
+  private withDefinition<A>(name: string, effect: Effect.Effect<A, ScheduleError>): Effect.Effect<A, ScheduleError> {
+    return Effect.acquireUseRelease(
+      Effect.promise(() => acquireDefinition(`${this.home}/${name}`)),
+      () => effect,
+      (release) => Effect.sync(release),
+    )
   }
 
   private claim(schedule: Schedule, now: number): Effect.Effect<ScheduleRun | undefined, ScheduleError> {
@@ -485,6 +569,18 @@ function validateSchedule(schedule: Schedule, path?: string): void {
     if (!schedule.cron) invalid(path, "cron schedules require cron")
     validateCron(schedule.cron)
   }
+  if (
+    Number(schedule.cron !== undefined) +
+      Number(schedule.intervalMs !== undefined) +
+      Number(schedule.runAt !== undefined) !==
+    1
+  ) {
+    invalid(path, "exactly one timing field is required")
+  }
+  if (schedule.kind !== "cron" && schedule.cron !== undefined) invalid(path, "cron is only valid for cron schedules")
+  if (schedule.kind !== "interval" && schedule.intervalMs !== undefined)
+    invalid(path, "interval_ms is only valid for interval schedules")
+  if (schedule.kind !== "once" && schedule.runAt !== undefined) invalid(path, "run_at is only valid for once schedules")
   if (schedule.kind === "interval" && (schedule.intervalMs === undefined || schedule.intervalMs < 60_000)) {
     invalid(path, "interval schedules require interval_ms of at least 60000")
   }
@@ -507,7 +603,7 @@ function fingerprint(schedule: Schedule): string {
 }
 
 function invalid(path: string | undefined, message: string): never {
-  throw new ScheduleError({ reason: "corrupt-definition", ...(path ? { path } : {}), message })
+  throw new ScheduleError({ reason: path ? "corrupt-definition" : "invalid-input", ...(path ? { path } : {}), message })
 }
 
 function io(path: string, cause: unknown): ScheduleError {

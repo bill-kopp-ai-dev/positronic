@@ -64,6 +64,7 @@ export class ScheduleError extends Schema.TaggedErrorClass<ScheduleError>()("Sch
     "io",
     "missing",
     "not-due",
+    "stale-definition",
   ]),
   path: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),

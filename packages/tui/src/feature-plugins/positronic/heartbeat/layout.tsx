@@ -36,6 +36,12 @@ function interval(value: string): number | undefined {
 
 export function HeartbeatLayout(props: { api: TuiPluginApi }) {
   useCloseRoute(props.api)
+  return <Frame api={props.api} title="Heartbeat" keymap="s set · p pause · r resume · c clear · F5 refresh">
+    <HeartbeatContent api={props.api} />
+  </Frame>
+}
+
+export function HeartbeatContent(props: { api: TuiPluginApi; active?: boolean; onDialogChange?: (open: boolean) => void }) {
   const id = () => sessionID(props.api)
   const [notice, setNotice] = createSignal("")
   const [pending, setPending] = createSignal(false)
@@ -65,17 +71,19 @@ export function HeartbeatLayout(props: { api: TuiPluginApi }) {
 
   const set = async () => {
     const current = data()?.heartbeat?.heartbeat
+    props.onDialogChange?.(true)
     const every = await ask(props.api, "Heartbeat interval (90s, 10m, 2h, 1d)", current ? `${current.everyMs / 60000}m` : "15m")
-    if (every === undefined) return
+    if (every === undefined) { props.onDialogChange?.(false); return }
     const everyMs = interval(every)
-    if (everyMs === undefined) return setNotice("Interval must be at least 60 seconds (for example 15m).")
+    if (everyMs === undefined) { props.onDialogChange?.(false); return setNotice("Interval must be at least 60 seconds (for example 15m).") }
     const prompt = await ask(props.api, "Recurring instruction", current?.prompt ?? "")
+    props.onDialogChange?.(false)
     if (prompt === undefined) return
     if (!prompt || prompt.length > 8000) return setNotice("Prompt must contain 1–8000 characters.")
     await mutate("PUT", "", { everyMs, prompt })
   }
 
-  useBindings(() => ({
+  useBindings(() => props.active === false ? { commands: [], bindings: [] } : ({
     commands: [
       { name: "positronic.heartbeat.set", title: "Set heartbeat", category: "Positronic", run: set },
       { name: "positronic.heartbeat.pause", title: "Pause heartbeat", category: "Positronic", run: () => mutate("POST", "/pause") },
@@ -92,7 +100,7 @@ export function HeartbeatLayout(props: { api: TuiPluginApi }) {
     ],
   }))
 
-  return <Frame api={props.api} title="Heartbeat" keymap="s set · p pause · r resume · c clear · F5 refresh">
+  return <box flexDirection="column" flexGrow={1}>
     <Show when={id()} fallback={<text>No active session. Open a session first.</text>}>
       <Show when={!data.loading} fallback={<text>Loading heartbeat...</text>}>
         <Show when={!data.error} fallback={<text fg="red">{String(data.error)}</text>}>
@@ -110,5 +118,5 @@ export function HeartbeatLayout(props: { api: TuiPluginApi }) {
       <Show when={pending()}><text>Saving...</text></Show>
       <Show when={notice()}><text fg="red">{notice()}</text></Show>
     </Show>
-  </Frame>
+  </box>
 }

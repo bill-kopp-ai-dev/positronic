@@ -11,7 +11,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.schedule.create
    * @invoker operator
-   * @input CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt? }
+   * @input CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt?, projectKey?, projectPath?, sessionID?, skill? }
    * @output ScheduleWithNextRun
    * @example const schedule = yield* schedules.create({ name: "deploy-poll", kind: "cron", cron: everyFiveMinutes, trigger: "wake_session", sessionID: "ses_123", prompt: "Check deployment status." })
    * @adr 0010
@@ -28,6 +28,20 @@ export interface Interface {
    * @adr 0010
    */
   readonly get: (name: string) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Updates only the prompt when the canonical definition still matches the snapshot.
+   * @capability experimental.positronic.schedule.update-prompt
+   * @invoker operator
+   * @input { name: string, prompt: string, expected: Schedule }
+   * @output ScheduleWithNextRun
+   * @example const updated = yield* schedules.updatePrompt("deploy-poll", "Check again.", schedule.schedule)
+   * @adr 0010
+   */
+  readonly updatePrompt: (
+    name: string,
+    prompt: string,
+    expected: Schedule,
+  ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
   /**
    * Lists durable schedule definitions with their next eligible runs.
    *
@@ -114,12 +128,12 @@ export interface Interface {
    *
    * @capability experimental.positronic.schedule.history
    * @invoker operator
-   * @input { scheduleID: string }
+   * @input { scheduleID: string, limit?: number }
    * @output readonly ScheduleRun[]
    * @example const runs = yield* schedules.history(schedule.id)
    * @adr 0010
    */
-  readonly history: (scheduleID: string) => Effect.Effect<readonly ScheduleRun[], ScheduleError>
+  readonly history: (scheduleID: string, limit?: number) => Effect.Effect<readonly ScheduleRun[], ScheduleError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Schedule") {}
@@ -129,6 +143,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
   return {
     create: store.create.bind(store),
     get: store.get.bind(store),
+    updatePrompt: store.updatePrompt.bind(store),
     list: store.list.bind(store),
     pause: store.pause.bind(store),
     resume: store.resume.bind(store),

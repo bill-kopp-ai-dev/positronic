@@ -1,0 +1,91 @@
+/** @jsxImportSource @opentui/solid */
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { TextAttributes } from "@opentui/core"
+import { For, Show } from "solid-js"
+import { Card, StatusBadge } from "../projects/chrome"
+import { date, errorMessage } from "./presentation"
+import type { ScheduleRead, ScheduleRun, ScheduleSummary } from "./types"
+
+export type DetailTab = "definition" | "prompt" | "runs"
+
+export function ScheduleDetail(props: {
+  api: TuiPluginApi
+  selected?: ScheduleSummary
+  read?: ScheduleRead
+  tab: DetailTab
+  onTab: (tab: DetailTab) => void
+  runs?: { runs: ScheduleRun[] }
+  runsLoading: boolean
+  runsError?: unknown
+  draft?: { name: string; prompt: string }
+}) {
+  return (
+    <box flexDirection="column" flexGrow={1} paddingLeft={2}>
+      <scrollbox flexGrow={1} minHeight={0} verticalScrollbarOptions={{ visible: false }}>
+        <Show when={props.selected} fallback={<text>Select a schedule to inspect it.</text>}>
+          {(item) => (
+            <>
+              <text attributes={TextAttributes.BOLD} fg={props.api.theme.current.primary}>
+                {item().schedule.name}
+              </text>
+              <StatusBadge
+                api={props.api}
+                kind={item().schedule.enabled ? "saved" : "warn"}
+                label={item().schedule.enabled ? "enabled" : "paused"}
+              />
+              <text fg={props.api.theme.current.textMuted}>Next: {date(item().nextRunAt)}</text>
+              <box flexDirection="row" gap={2} paddingTop={1} paddingBottom={1}>
+                <For each={["definition", "prompt", "runs"] as const}>
+                  {(value) => (
+                    <text
+                      onMouseUp={() => props.onTab(value)}
+                      fg={props.tab === value ? props.api.theme.current.primary : props.api.theme.current.textMuted}
+                    >
+                      {value.toUpperCase()}
+                    </text>
+                  )}
+                </For>
+              </box>
+              <Show when={props.tab === "definition"}>
+                <text>Kind: {item().schedule.kind}</text>
+                <text>Trigger: {item().schedule.trigger}</text>
+                <text>Timing: {item().schedule.cron ?? item().schedule.intervalMs ?? date(item().schedule.runAt)}</text>
+                <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
+                <text>Destination: {item().schedule.sessionID ?? item().schedule.skill ?? "notification"}</text>
+                <text>ID: {item().schedule.id}</text>
+                <Show when={props.read?.schedule}>
+                  <text>Updated: {date(props.read!.schedule.updatedAt)}</text>
+                </Show>
+              </Show>
+              <Show when={props.tab === "prompt"}>
+                <text>{props.read?.schedule.prompt ?? item().schedule.prompt}</text>
+                <Show when={props.draft?.name === item().schedule.name}>
+                  <Card api={props.api} tone="warn" title="Unsaved draft">
+                    <text>{props.draft!.prompt}</text>
+                    <text>Press L to reload the snapshot, then e to review and save.</text>
+                  </Card>
+                </Show>
+              </Show>
+              <Show when={props.tab === "runs"}>
+                <Show when={!props.runsLoading} fallback={<text>Loading runs...</text>}>
+                  <Show when={!props.runsError} fallback={<text fg="red">{errorMessage(props.runsError)}</text>}>
+                    <For each={props.runs?.runs ?? []} fallback={<text>No runs recorded.</text>}>
+                      {(run) => (
+                        <text>
+                          {date(run.startedAt)} · {run.status} {run.detail ?? ""}
+                        </text>
+                      )}
+                    </For>
+                  </Show>
+                </Show>
+                <text fg={props.api.theme.current.textMuted}>
+                  Latest 50 runs. Runs remain stored after deletion, but are no longer available by name.
+                </text>
+              </Show>
+            </>
+          )}
+        </Show>
+      </scrollbox>
+    </box>
+  )
+}

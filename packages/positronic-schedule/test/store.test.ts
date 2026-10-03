@@ -28,7 +28,7 @@ describe("ScheduleStore", () => {
 
     expect(created.schedule.name).toBe("deploy-poll")
     expect(created.nextRunAt).toBe(now + 300_000)
-    expect(await readFile(join(home, "schedules", "deploy-poll.md"), "utf8")).toContain("kind: \"interval\"")
+    expect(await readFile(join(home, "schedules", "deploy-poll.md"), "utf8")).toContain('kind: "interval"')
   })
 
   test("lists Markdown definitions and preserves a paused state", async () => {
@@ -90,7 +90,7 @@ describe("ScheduleStore", () => {
           prompt: "Wake up.",
         }),
       ),
-    ).rejects.toMatchObject({ reason: "corrupt-definition" })
+    ).rejects.toMatchObject({ reason: "invalid-input" })
   })
 
   test("rejects malformed frontmatter scalars instead of treating them as truthy", async () => {
@@ -112,20 +112,118 @@ describe("ScheduleStore", () => {
   test("does not permit a completed run to be finalized twice", async () => {
     const { schedules } = await store()
     const created = await Effect.runPromise(
-      schedules.create({ name: "finalize-once", kind: "once", runAt: now + 1, trigger: "notify_only", prompt: "Notify." }),
+      schedules.create({
+        name: "finalize-once",
+        kind: "once",
+        runAt: now + 1,
+        trigger: "notify_only",
+        prompt: "Notify.",
+      }),
     )
     const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 1))
     await Effect.runPromise(schedules.completeRun(run!.id, "succeeded"))
-    await expect(Effect.runPromise(schedules.completeRun(run!.id, "failed"))).rejects.toMatchObject({ reason: "invalid-input" })
+    await expect(Effect.runPromise(schedules.completeRun(run!.id, "failed"))).rejects.toMatchObject({
+      reason: "invalid-input",
+    })
   })
 
   test("does not overwrite a definition when independent stores create the same name", async () => {
     const home = await mkdtemp(join(tmpdir(), "positronic-schedule-store-"))
     const first = new ScheduleStore({ home, now: () => now })
     const second = new ScheduleStore({ home, now: () => now })
-    const input = { name: "one-definition", kind: "once" as const, runAt: now + 1, trigger: "notify_only" as const, prompt: "Notify." }
-    const result = await Promise.allSettled([Effect.runPromise(first.create(input)), Effect.runPromise(second.create(input))])
+    const input = {
+      name: "one-definition",
+      kind: "once" as const,
+      runAt: now + 1,
+      trigger: "notify_only" as const,
+      prompt: "Notify.",
+    }
+    const result = await Promise.allSettled([
+      Effect.runPromise(first.create(input)),
+      Effect.runPromise(second.create(input)),
+    ])
     expect(result.filter((item) => item.status === "fulfilled")).toHaveLength(1)
     expect(await Effect.runPromise(first.list())).toHaveLength(1)
+  })
+
+  test("updates a prompt while preserving identity, history, and the next run", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(
+      schedules.create({
+        name: "preserve-run",
+        kind: "interval",
+        intervalMs: 60_000,
+        trigger: "notify_only",
+        prompt: "Before.",
+      }),
+    )
+    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 60_000))
+    await Effect.runPromise(schedules.completeRun(run!.id, "succeeded"))
+    const before = await Effect.runPromise(schedules.get("preserve-run"))
+    const edited = await Effect.runPromise(schedules.updatePrompt("preserve-run", "After.", before.schedule))
+    expect(edited.schedule.id).toBe(before.schedule.id)
+    expect(edited.schedule.createdAt).toBe(before.schedule.createdAt)
+    expect(edited.schedule.updatedAt).toBeGreaterThan(before.schedule.updatedAt)
+    expect(edited.nextRunAt).toBe(before.nextRunAt)
+    expect((await Effect.runPromise(schedules.history(created.schedule.id))).map((item) => item.id)).toEqual([run!.id])
+    expect((await Effect.runPromise(schedules.get("preserve-run"))).nextRunAt).toBe(before.nextRunAt)
+  })
+
+  test("rejects stale snapshots and serializes edits with pause", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(
+      schedules.create({
+        name: "conflict",
+        kind: "interval",
+        intervalMs: 60_000,
+        trigger: "notify_only",
+        prompt: "Before.",
+      }),
+    )
+    const [edited, paused] = await Promise.allSettled([
+      Effect.runPromise(schedules.updatePrompt("conflict", "After.", created.schedule)),
+      Effect.runPromise(schedules.pause("conflict")),
+    ])
+    expect(paused.status).toBe("fulfilled")
+    const current = await Effect.runPromise(schedules.get("conflict"))
+    expect(current.schedule.prompt).toBe(edited.status === "fulfilled" ? "After." : "Before.")
+    expect(current.schedule.enabled).toBeFalse()
+    await expect(
+      Effect.runPromise(schedules.updatePrompt("conflict", "Stale.", created.schedule)),
+    ).rejects.toMatchObject({ reason: "stale-definition" })
+  })
+
+  test("rejects extra timing fields and applies history limits in SQL", async () => {
+    const { schedules } = await store()
+    await expect(
+      Effect.runPromise(
+        schedules.create({
+          name: "mixed",
+          kind: "interval",
+          intervalMs: 60_000,
+          cron: "* * * * *",
+          trigger: "notify_only",
+          prompt: "No.",
+        }),
+      ),
+    ).rejects.toMatchObject({ reason: "invalid-input" })
+    const created = await Effect.runPromise(
+      schedules.create({
+        name: "limited",
+        kind: "interval",
+        intervalMs: 60_000,
+        trigger: "notify_only",
+        prompt: "Yes.",
+      }),
+    )
+    for (const at of [now + 60_000, now + 120_000]) {
+      const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, at))
+      await Effect.runPromise(schedules.completeRun(run!.id, "succeeded"))
+    }
+    expect(await Effect.runPromise(schedules.history(created.schedule.id, 1))).toHaveLength(1)
+    expect(await Effect.runPromise(schedules.history(created.schedule.id))).toHaveLength(2)
+    await expect(Effect.runPromise(schedules.history(created.schedule.id, 0))).rejects.toMatchObject({
+      reason: "invalid-input",
+    })
   })
 })

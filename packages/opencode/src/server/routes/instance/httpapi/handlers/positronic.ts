@@ -222,7 +222,7 @@ const isScheduleError = (cause: unknown): cause is Schedule.Schema.ScheduleError
  *
  *   - `invalid-input`, `invalid-cron`, `corrupt-definition` → 400 Bad Request
  *   - `missing`                                             → 404 Not Found
- *   - `not-due`, `already-exists`                           → 409 Conflict
+ *   - `not-due`, `already-exists`, `stale-definition`       → 409 Conflict
  *   - `io`                                                  → 500 Internal Server Error
  */
 const asScheduleError = (
@@ -239,6 +239,7 @@ const asScheduleError = (
         return new HttpApiError.NotFound({})
       case "not-due":
       case "already-exists":
+      case "stale-definition":
         return new HttpApiError.Conflict({})
     }
   }
@@ -611,6 +612,70 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           },
           ...(item.nextRunAt !== undefined ? { nextRunAt: item.nextRunAt } : {}),
         })),
+      }
+    })
+
+    const createSchedule = Effect.fn("PositronicHttpApi.createSchedule")(function* (ctx: {
+      payload: Schedule.Schema.CreateInput
+    }) {
+      const input = ctx.payload
+      if (input.sessionID) {
+        const sessionID = yield* Effect.try({
+          try: () => SessionID.make(input.sessionID!),
+          catch: () => new HttpApiError.BadRequest({}),
+        })
+        const session = yield* sessions.get(sessionID).pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
+        const instance = yield* InstanceState.context
+        if (resolve(session.directory) !== resolve(instance.directory)) return yield* new HttpApiError.BadRequest({})
+      }
+      const projectKey = input.projectKey
+        ? yield* projects.info(input.projectKey).pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
+        : undefined
+      const projectPath = input.projectPath
+        ? yield* projects.info(input.projectPath).pipe(Effect.mapError(() => new HttpApiError.BadRequest({})))
+        : undefined
+      if (projectKey && projectPath && projectKey.projectKey !== projectPath.projectKey) {
+        return yield* new HttpApiError.BadRequest({})
+      }
+      const project = projectKey ?? projectPath
+      return yield* schedule
+        .create({
+          ...input,
+          ...(project ? { projectKey: project.projectKey, projectPath: project.projectRoot } : {}),
+        })
+        .pipe(Effect.mapError(asScheduleError))
+    })
+    const getSchedule = Effect.fn("PositronicHttpApi.getSchedule")(function* (ctx: { params: { name: string } }) {
+      return yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+    })
+    const updateSchedulePrompt = Effect.fn("PositronicHttpApi.updateSchedulePrompt")(function* (ctx: {
+      params: { name: string }
+      payload: { prompt: string; expected: Schedule.Schema.Schedule }
+    }) {
+      if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
+      return yield* schedule
+        .updatePrompt(ctx.params.name, ctx.payload.prompt, ctx.payload.expected)
+        .pipe(Effect.mapError(asScheduleError))
+    })
+    const pauseSchedule = Effect.fn("PositronicHttpApi.pauseSchedule")(function* (ctx: { params: { name: string } }) {
+      return yield* schedule.pause(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+    })
+    const resumeSchedule = Effect.fn("PositronicHttpApi.resumeSchedule")(function* (ctx: { params: { name: string } }) {
+      return yield* schedule.resume(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+    })
+    const deleteSchedule = Effect.fn("PositronicHttpApi.deleteSchedule")(function* (ctx: { params: { name: string } }) {
+      return {
+        name: ctx.params.name,
+        deleted: yield* schedule.delete(ctx.params.name).pipe(Effect.mapError(asScheduleError)),
+      }
+    })
+    const scheduleHistory = Effect.fn("PositronicHttpApi.scheduleHistory")(function* (ctx: {
+      params: { name: string }
+      query: { limit?: number }
+    }) {
+      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+      return {
+        runs: yield* schedule.history(item.schedule.id, ctx.query.limit ?? 50).pipe(Effect.mapError(asScheduleError)),
       }
     })
 
@@ -1048,6 +1113,13 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("goalBlock", goalBlock)
       .handle("clearGoal", clearGoal)
       .handle("listSchedules", listSchedules)
+      .handle("createSchedule", createSchedule)
+      .handle("getSchedule", getSchedule)
+      .handle("updateSchedulePrompt", updateSchedulePrompt)
+      .handle("pauseSchedule", pauseSchedule)
+      .handle("resumeSchedule", resumeSchedule)
+      .handle("deleteSchedule", deleteSchedule)
+      .handle("scheduleHistory", scheduleHistory)
       .handle("heartbeatSet", heartbeatSet)
       .handle("heartbeatGet", heartbeatGet)
       .handle("heartbeatPause", heartbeatPause)
