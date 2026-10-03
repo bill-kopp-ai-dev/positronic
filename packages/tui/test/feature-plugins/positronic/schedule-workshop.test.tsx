@@ -3,6 +3,7 @@ import { expect, test } from "bun:test"
 import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { testRender, useRenderer } from "@opentui/solid"
+import { createSignal, Show, type JSX } from "solid-js"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { ScheduleWorkshopLayout } from "../../../src/feature-plugins/positronic/schedules/layout"
 import { schedulesApi } from "../../../src/feature-plugins/positronic/schedules/api"
@@ -95,9 +96,80 @@ test("selection follows a schedule name when its ID changes externally", () => {
 
 test("schedule keys are inactive in heartbeat and dialog modes", () => {
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.cmd.endsWith(".pause"))).toBeTrue()
+  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "o" && entry.cmd.endsWith(".prompt"))).toBeTrue()
+  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "e" && entry.cmd.endsWith(".edit"))).toBeTrue()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
   expect(scheduleBindings("dialog", "schedules")).toEqual([])
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.key.includes("escape"))).toBeTrue()
+})
+
+test("workshop presets stay inside the Heartbeats browse tab and outside help", async () => {
+  const prompts: { value: string; onCancel: () => void }[] = []
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const [dialog, setDialog] = createSignal<(() => JSX.Element)>()
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "schedule-workshop", params: { sessionID: "ses_abc" } }, navigate() {} },
+      request: async (path: string) => new Response(JSON.stringify(
+        path.includes("/heartbeat/session/")
+          ? path.endsWith("/history") ? { runs: [] } : { heartbeat: null }
+          : { schedules: [] },
+      ), { status: 200 }),
+      ui: { dialog: {
+        replace(render: () => JSX.Element) { setDialog(() => render) },
+        clear() { setDialog(undefined) },
+      }, DialogPrompt: (props: { value: string; onCancel: () => void }) => {
+        prompts.push(props)
+        return <text>Prompt</text>
+      } },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}>
+      <ScheduleWorkshopLayout api={api} />
+      <Show when={dialog()}>{(render) => render()()}</Show>
+    </OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 110, height: 32 })
+  try {
+    await Bun.sleep(30)
+    app.mockInput.pressKey("2")
+    await Bun.sleep(30)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("OpenClaw (every 30m)")
+    expect(app.captureCharFrame()).toContain("o OpenClaw")
+    app.mockInput.pressKey("o")
+    await Bun.sleep(10)
+    expect(prompts[0]?.value).toBe("30m")
+    app.mockInput.pressKey("1")
+    await Bun.sleep(10)
+    expect(app.captureCharFrame()).toContain("Heartbeats")
+    prompts[0].onCancel()
+    await Bun.sleep(10)
+    app.mockInput.pressKey("1")
+    await Bun.sleep(10)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("SCHEDULES")
+    app.mockInput.pressKey("o")
+    await Bun.sleep(10)
+    expect(prompts).toHaveLength(1)
+    app.mockInput.pressKey("2")
+    await Bun.sleep(10)
+    app.mockInput.pressKey("?")
+    await Bun.sleep(10)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("KEYBOARD SHORTCUTS")
+    app.mockInput.pressKey("o")
+    await Bun.sleep(10)
+    expect(prompts).toHaveLength(1)
+    app.mockInput.pressKey("1")
+    await Bun.sleep(10)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("Schedule Workshop › Heartbeats")
+  } finally {
+    app.renderer.destroy()
+  }
 })
 
 test("guided timing accepts cron, intervals, and one-time dates", () => {

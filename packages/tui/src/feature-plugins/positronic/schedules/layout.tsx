@@ -29,6 +29,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const [pane, setPane] = createSignal<"list" | "detail">("list")
   const [detailTab, setDetailTab] = createSignal<DetailTab>("definition")
   const [mode, setMode] = createSignal<Mode>("browse")
+  const [heartbeatEmpty, setHeartbeatEmpty] = createSignal(false)
   const [filter, setFilter] = createSignal("")
   const [items, setItems] = createSignal<ScheduleSummary[]>([])
   const [loading, setLoading] = createSignal(true)
@@ -304,9 +305,15 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       hint={notice() || (filter() ? `Filter: ${filter()}` : "")}
       status={pending() ? "Saving..." : tab() === "schedules" ? `${visible().length} schedules` : "heartbeat"}
       keymap={
-        tab() === "schedules"
-          ? "n create · e edit · p pause · r resume · x delete"
-          : "s set · p pause · r resume · c clear"
+        mode() === "help"
+          ? "Esc close help"
+          : mode() === "dialog" || mode() === "edit"
+            ? "Complete or cancel dialog"
+            : tab() === "schedules"
+              ? "n create · e edit · p pause · r resume · x delete"
+              : heartbeatEmpty()
+                ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
+                : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
       }
     >
       <ScheduleTabs api={props.api} active={tab()} onSelect={setTab} />
@@ -322,8 +329,9 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
         fallback={
           <HeartbeatContent
             api={props.api}
-            active={tab() === "heartbeats"}
+            active={tab() === "heartbeats" && mode() === "browse"}
             onDialogChange={(open) => setMode(open ? "dialog" : "browse")}
+            onEmptyChange={setHeartbeatEmpty}
           />
         }
       >
