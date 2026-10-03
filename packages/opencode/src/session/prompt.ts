@@ -102,6 +102,7 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
 export interface Interface {
   readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
   readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
+  readonly promptIfIdle: (input: PromptInput, onAdmitted: Effect.Effect<void>) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
   readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
   readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
   readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
@@ -1070,6 +1071,25 @@ const layer = Layer.effect(
       return yield* loop({ sessionID: input.sessionID })
     })
 
+    const promptIfIdle = Effect.fn("SessionPrompt.promptIfIdle")(function* (
+      input: PromptInput,
+      onAdmitted: Effect.Effect<void>,
+    ) {
+      return yield* state.runIfIdle(
+        input.sessionID,
+        lastAssistant(input.sessionID),
+        Effect.gen(function* () {
+          // This callback is inside the acquired runner and precedes the user message.
+          yield* onAdmitted
+          const session = yield* sessions.get(input.sessionID).pipe(Effect.orDie)
+          yield* revert.cleanup(session)
+          yield* createUserMessage(input).pipe(Effect.orDie)
+          yield* sessions.touch(input.sessionID)
+          return yield* runLoop(input.sessionID)
+        }),
+      )
+    })
+
     const lastAssistant = Effect.fnUntraced(function* (sessionID: SessionID) {
       const match = yield* sessions.findMessage(sessionID, (m) => m.info.role !== "user").pipe(Effect.orDie)
       if (Option.isSome(match)) return match.value
@@ -1487,6 +1507,7 @@ const layer = Layer.effect(
     return Service.of({
       cancel,
       prompt,
+      promptIfIdle,
       loop,
       shell,
       command,

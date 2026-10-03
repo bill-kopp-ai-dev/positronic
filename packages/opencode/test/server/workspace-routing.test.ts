@@ -46,6 +46,13 @@ describe("getWorkspaceRouteSessionID", () => {
     expect(getWorkspaceRouteSessionID(url)).toBe(SessionID.make("ses_bg"))
   })
 
+  test("extracts session ID from every heartbeat action path", () => {
+    for (const suffix of ["", "/pause", "/resume", "/history"]) {
+      const url = new URL(`http://localhost/experimental/positronic/heartbeat/session/ses_hb${suffix}?workspace=ws_123`)
+      expect(getWorkspaceRouteSessionID(url)).toBe(SessionID.make("ses_hb"))
+    }
+  })
+
   test("returns null for /session/status", () => {
     const url = new URL("http://localhost/session/status")
     expect(getWorkspaceRouteSessionID(url)).toBeNull()

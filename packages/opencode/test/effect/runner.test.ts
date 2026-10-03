@@ -9,6 +9,32 @@ const waitForState = <A, E>(runner: Runner.Runner<A, E>, tag: Runner.State<A, E>
   }).pipe(Effect.timeout("1 second"))
 
 describe("Runner", () => {
+  it.live(
+    "runIfIdle rejects a busy runner without starting or sharing work",
+    Effect.gen(function* () {
+      const scope = yield* Scope.Scope
+      const runner = Runner.make<string>(scope)
+      const started = yield* Deferred.make<void>()
+      const first = yield* runner.ensureRunning(Effect.gen(function* () {
+        yield* Deferred.succeed(started, undefined)
+        return yield* Effect.never.pipe(Effect.as("first"))
+      })).pipe(Effect.forkChild)
+      yield* Deferred.await(started)
+      const calls = yield* Ref.make(0)
+      const candidate = Effect.gen(function* () {
+        yield* Ref.update(calls, (value) => value + 1)
+        return "heartbeat"
+      })
+      const busy = yield* runner.runIfIdle(candidate).pipe(Effect.exit)
+      expect(Exit.isFailure(busy)).toBeTrue()
+      expect(yield* Ref.get(calls)).toBe(0)
+      yield* runner.cancel
+      yield* Fiber.await(first)
+      expect(yield* runner.runIfIdle(candidate)).toBe("heartbeat")
+      expect(yield* Ref.get(calls)).toBe(1)
+    }),
+  )
+
   // --- ensureRunning semantics ---
 
   it.live(

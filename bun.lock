@@ -620,6 +620,7 @@
         "@pierre/diffs": "catalog:",
         "@positronic/global-agent": "workspace:*",
         "@positronic/goal": "workspace:*",
+        "@positronic/heartbeat": "workspace:*",
         "@positronic/journal": "workspace:*",
         "@positronic/mcp-docker": "workspace:*",
         "@positronic/memory-graphify": "workspace:*",
@@ -744,6 +745,20 @@
     },
     "packages/positronic-goal": {
       "name": "@positronic/goal",
+      "version": "0.1.0",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "effect": "catalog:",
+      },
+      "devDependencies": {
+        "@tsconfig/bun": "catalog:",
+        "@types/bun": "catalog:",
+        "@typescript/native-preview": "catalog:",
+      },
+    },
+    "packages/positronic-heartbeat": {
+      "name": "@positronic/heartbeat",
       "version": "0.1.0",
       "dependencies": {
         "@opencode-ai/core": "workspace:*",
@@ -2489,6 +2504,8 @@
     "@positronic/global-agent": ["@positronic/global-agent@workspace:packages/positronic-global-agent"],
 
     "@positronic/goal": ["@positronic/goal@workspace:packages/positronic-goal"],
+
+    "@positronic/heartbeat": ["@positronic/heartbeat@workspace:packages/positronic-heartbeat"],
 
     "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
 

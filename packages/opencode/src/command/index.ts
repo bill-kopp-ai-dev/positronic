@@ -24,6 +24,8 @@ import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.t
 import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
 import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
 import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
+import PROMPT_POSITRONIC_HEARTBEAT from "./template/positronic/heartbeat.txt"
+import PROMPT_POSITRONIC_HB from "./template/positronic/hb.txt"
 import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
 import PROMPT_POSITRONIC_SKILL_LIST from "./template/positronic/skill-list.txt"
 import PROMPT_POSITRONIC_SKILL_SHOW from "./template/positronic/skill-show.txt"
@@ -86,6 +88,8 @@ export const Positronic = {
   SCHEDULE: "schedule",
   SCHEDULE_LIST: "schedule-list",
   SCHEDULE_PAUSE: "schedule-pause",
+  HEARTBEAT: "heartbeat",
+  HB: "hb",
   AGENT: "agent",
   SKILL_LIST: "skill-list",
   SKILL_SHOW: "skill-show",
@@ -301,6 +305,20 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_SCHEDULE_PAUSE,
         hints: hints(PROMPT_POSITRONIC_SCHEDULE_PAUSE),
+      }
+      commands[Positronic.HEARTBEAT] = {
+        name: Positronic.HEARTBEAT,
+        description: "manage the current session heartbeat",
+        source: "command",
+        template: PROMPT_POSITRONIC_HEARTBEAT,
+        hints: hints(PROMPT_POSITRONIC_HEARTBEAT),
+      }
+      commands[Positronic.HB] = {
+        name: Positronic.HB,
+        description: "manage the current session heartbeat",
+        source: "command",
+        template: PROMPT_POSITRONIC_HB,
+        hints: hints(PROMPT_POSITRONIC_HB),
       }
       commands[Positronic.AGENT] = {
         name: Positronic.AGENT,

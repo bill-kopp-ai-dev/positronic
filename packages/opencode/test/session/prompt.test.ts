@@ -554,6 +554,37 @@ it.instance("loop calls LLM and returns assistant message", () =>
   }),
 )
 
+it.instance("promptIfIdle admits before persisting a provenance-tagged user turn", () =>
+  Effect.gen(function* () {
+    const { llm } = yield* useServerConfig(providerCfg)
+    const prompt = yield* SessionPrompt.Service
+    const sessions = yield* Session.Service
+    const chat = yield* sessions.create({
+      title: "Pinned",
+      permission: [{ permission: "*", pattern: "*", action: "allow" }],
+    })
+    let admitted = false
+    yield* llm.text("heartbeat response")
+    const result = yield* prompt.promptIfIdle({
+      sessionID: chat.id,
+      agent: "build",
+      parts: [{ type: "text", text: "Check CI", synthetic: true, metadata: {
+        positronicSource: "heartbeat", heartbeatRunID: "run_123",
+      } }],
+    }, Effect.sync(() => { admitted = true }))
+    expect(admitted).toBeTrue()
+    expect(result.info.role).toBe("assistant")
+    const history = yield* sessions.messages({ sessionID: chat.id, limit: 10 })
+    const user = history.find((entry) => entry.info.role === "user")
+    const text = user?.parts.find((part) => part.type === "text")
+    expect(text).toMatchObject({
+      text: "Check CI", synthetic: true,
+      metadata: { positronicSource: "heartbeat", heartbeatRunID: "run_123" },
+    })
+    expect(yield* llm.hits).toHaveLength(1)
+  }),
+)
+
 withMcpInstructions.instance(
   "loop includes MCP instructions in model system context",
   () =>

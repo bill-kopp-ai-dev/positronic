@@ -45,6 +45,8 @@ import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
+import { Heartbeat } from "@positronic/heartbeat"
+import { layer as heartbeatRuntimeLayer } from "@/heartbeat/runtime"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
@@ -284,6 +286,7 @@ const app = LayerNode.group([
   Journal.node,
   Goal.node,
   Schedule.node,
+  Heartbeat.node,
   Policy.node,
   GlobalAgent.node,
   Tokens.node,
@@ -306,6 +309,7 @@ export function createRoutes(
     serverRoutes,
     docRoute,
     uiRoute,
+    heartbeatRuntimeLayer,
   ).pipe(
     Layer.provide([
       errorLayer,

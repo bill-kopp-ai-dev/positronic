@@ -40,6 +40,12 @@ const sources = [
     title: "Durable schedule capabilities",
   },
   {
+    file: "packages/positronic-heartbeat/src/service.ts",
+    slug: "heartbeat",
+    owner: "@positronic/heartbeat",
+    title: "Session heartbeat capabilities",
+  },
+  {
     file: "packages/positronic-policy-hierarchy/src/service.ts",
     slug: "policy",
     owner: "@positronic/policy-hierarchy",
@@ -276,6 +282,7 @@ function adrSlug(adr: string): string {
       "0014": "memory-graphify",
       "0015": "dream-system",
       "0017": "global-agent-runtime",
+      "0019": "heartbeat",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

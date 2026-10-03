@@ -4,6 +4,10 @@ import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
+import { Heartbeat } from "@positronic/heartbeat"
+import { Session } from "@/session/session"
+import { SessionID } from "@/session/schema"
+import { resolve } from "node:path"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Tokens } from "@positronic/global-agent/tokens"
@@ -19,6 +23,14 @@ import { discoverManagedTools } from "../mcp-discovery"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   void cause
+  return new HttpApiError.InternalServerError({})
+}
+
+const asHeartbeatError = (cause: Heartbeat.Schema.HeartbeatError):
+  HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
+  if (cause.reason === "invalid-input") return new HttpApiError.BadRequest({})
+  if (cause.reason === "missing") return new HttpApiError.NotFound({})
+  if (cause.reason === "busy") return new HttpApiError.Conflict({})
   return new HttpApiError.InternalServerError({})
 }
 
@@ -299,6 +311,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const journal = yield* Journal.Service
     const goal = yield* Goal.Service
     const schedule = yield* Schedule.Service
+    const heartbeat = yield* Heartbeat.Service
+    const sessions = yield* Session.Service
     const policy = yield* Policy.Service
     const globalAgent = yield* GlobalAgent.Service
     const tokens = yield* Tokens.Service
@@ -598,6 +612,46 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           ...(item.nextRunAt !== undefined ? { nextRunAt: item.nextRunAt } : {}),
         })),
       }
+    })
+
+    const heartbeatSessionID = (value: string) => Effect.try({
+      try: () => SessionID.make(value),
+      catch: () => new HttpApiError.BadRequest({}),
+    })
+    const heartbeatSet = Effect.fn("PositronicHttpApi.heartbeatSet")(function* (ctx: {
+      params: { sessionID: string }
+      payload: { everyMs: number; prompt: string }
+    }) {
+      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
+      const session = yield* sessions.get(sessionID).pipe(Effect.mapError(() => new HttpApiError.NotFound({})))
+      const instance = yield* InstanceState.context
+      if (resolve(session.directory) !== resolve(instance.directory)) return yield* new HttpApiError.BadRequest({})
+      return yield* heartbeat.set({
+        sessionID, directory: resolve(instance.directory), everyMs: ctx.payload.everyMs, prompt: ctx.payload.prompt,
+      }).pipe(Effect.mapError(asHeartbeatError))
+    })
+    const heartbeatGet = Effect.fn("PositronicHttpApi.heartbeatGet")(function* (ctx: { params: { sessionID: string } }) {
+      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
+      return { heartbeat: (yield* heartbeat.get(sessionID).pipe(Effect.mapError(asHeartbeatError))) ?? null }
+    })
+    const heartbeatPause = Effect.fn("PositronicHttpApi.heartbeatPause")(function* (ctx: { params: { sessionID: string } }) {
+      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
+      return yield* heartbeat.pause(sessionID).pipe(Effect.mapError(asHeartbeatError))
+    })
+    const heartbeatResume = Effect.fn("PositronicHttpApi.heartbeatResume")(function* (ctx: { params: { sessionID: string } }) {
+      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
+      return yield* heartbeat.resume(sessionID).pipe(Effect.mapError(asHeartbeatError))
+    })
+    const heartbeatClear = Effect.fn("PositronicHttpApi.heartbeatClear")(function* (ctx: { params: { sessionID: string } }) {
+      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
+      return { cleared: yield* heartbeat.clear(sessionID).pipe(Effect.mapError(asHeartbeatError)) }
+    })
+    const heartbeatHistory = Effect.fn("PositronicHttpApi.heartbeatHistory")(function* (ctx: {
+      params: { sessionID: string }
+      query: { limit?: number }
+    }) {
+      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
+      return { runs: yield* heartbeat.history({ sessionID, limit: ctx.query.limit }).pipe(Effect.mapError(asHeartbeatError)) }
     })
 
     const authorize = Effect.fn("PositronicHttpApi.authorize")(function* (ctx: {
@@ -994,6 +1048,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("goalBlock", goalBlock)
       .handle("clearGoal", clearGoal)
       .handle("listSchedules", listSchedules)
+      .handle("heartbeatSet", heartbeatSet)
+      .handle("heartbeatGet", heartbeatGet)
+      .handle("heartbeatPause", heartbeatPause)
+      .handle("heartbeatResume", heartbeatResume)
+      .handle("heartbeatClear", heartbeatClear)
+      .handle("heartbeatHistory", heartbeatHistory)
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
       .handle("mcpInstalled", mcpInstalled)

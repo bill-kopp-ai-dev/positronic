@@ -8,6 +8,7 @@ import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
 import { McpLayout, type McpSection } from "./mcp/layout"
+import { HeartbeatLayout } from "./heartbeat/layout"
 import type { JournalResponse, ProjectsResponse } from "./projects/types"
 type ScheduleResponse = {
   schedules: {
@@ -20,7 +21,7 @@ type AgentResponse = {
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
 }
 
-const ROUTES = ["projects", "journal", "goal-workshop", "schedule", "mcp", "skill-workshop", "agent"] as const
+const ROUTES = ["projects", "journal", "goal-workshop", "schedule", "heartbeat-monitor", "mcp", "skill-workshop", "agent"] as const
 
 function titleCase(name: string): string {
   return name
@@ -145,6 +146,9 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       <Match when={props.route === "schedule"}>
         <ScheduleView api={props.api} />
       </Match>
+      <Match when={props.route === "heartbeat-monitor"}>
+        <HeartbeatLayout api={props.api} />
+      </Match>
       <Match when={props.route === "mcp"}>
         <McpLayout api={props.api} />
       </Match>
@@ -163,7 +167,7 @@ const tui: TuiPlugin = async (api) => {
   api.keymap.registerLayer({
     commands: [
       ...ROUTES.map((route) => ({
-        name: route === "projects" ? "positronic.projects-navigator.open" : `positronic.${route}.open`,
+        name: route === "projects" ? "positronic.projects-navigator.open" : route === "heartbeat-monitor" ? "positronic.heartbeat-monitor.open" : `positronic.${route}.open`,
         title: route === "projects" ? "Open Projects Navigator" : `Open ${titleCase(route)}`,
         slashName: route === "projects" ? "projects-navigator" : route,
         category: "Positronic",
@@ -200,6 +204,7 @@ const tui: TuiPlugin = async (api) => {
       "positronic.journal.open",
       "positronic.goal-workshop.open",
       "positronic.schedule.open",
+      "positronic.heartbeat-monitor.open",
       "positronic.mcp.open",
       "positronic.mcp-catalogs.open",
       "positronic.mcp-profiles.open",

@@ -1,0 +1,7 @@
+/hb $ARGUMENTS
+
+This is the short form of `/heartbeat`. Follow the same contract: use the
+Active session ID and Positronic CLI executable from `<env>`, then run
+`heartbeat status`, `pause`, `resume`, `clear`, or `set --every --prompt`
+according to `$ARGUMENTS`. Quote prompt text safely and report the command
+result. Empty arguments mean `status`.

@@ -2,6 +2,8 @@ import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { McpSchema, Projection } from "@positronic/mcp-docker"
 import { Goal } from "@positronic/goal"
+import { Schema as HeartbeatSchema } from "@positronic/heartbeat"
+import { WorkspaceRoutingQueryFields } from "../middleware/workspace-routing"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
@@ -26,6 +28,10 @@ export const PositronicPaths = {
   goalComplete: "/experimental/positronic/goal/:sessionID/complete",
   goalBlock: "/experimental/positronic/goal/:sessionID/block",
   schedule: "/experimental/positronic/schedule",
+  heartbeat: "/experimental/positronic/heartbeat/session/:sessionID",
+  heartbeatPause: "/experimental/positronic/heartbeat/session/:sessionID/pause",
+  heartbeatResume: "/experimental/positronic/heartbeat/session/:sessionID/resume",
+  heartbeatHistory: "/experimental/positronic/heartbeat/session/:sessionID/history",
   policy: "/experimental/positronic/policy/authorize",
   dreamStatus: "/experimental/positronic/dream/status",
   mcpInstalled: "/experimental/positronic/mcp/installed",
@@ -494,6 +500,26 @@ const SessionIDPath = Schema.Struct({
   sessionID: Schema.String,
 })
 
+const HeartbeatRoutingQuery = Schema.Struct(WorkspaceRoutingQueryFields)
+const HeartbeatHistoryQuery = Schema.Struct({
+  ...WorkspaceRoutingQueryFields,
+  limit: Schema.optional(Schema.NumberFromString),
+})
+const HeartbeatSetRequest = Schema.Struct({
+  everyMs: Schema.Number,
+  prompt: Schema.String,
+}).annotate({ identifier: "PositronicHeartbeatSetRequest" })
+const HeartbeatReadResponse = Schema.Struct({
+  heartbeat: Schema.NullOr(HeartbeatSchema.WithNextRun),
+}).annotate({ identifier: "PositronicHeartbeatReadResponse" })
+const HeartbeatHistoryResponse = Schema.Struct({
+  runs: Schema.Array(HeartbeatSchema.Run),
+}).annotate({ identifier: "PositronicHeartbeatHistoryResponse" })
+const HeartbeatClearResponse = Schema.Struct({
+  cleared: Schema.Boolean,
+}).annotate({ identifier: "PositronicHeartbeatClearResponse" })
+const HeartbeatErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.InternalServerError] as const
+
 export const PositronicApi = HttpApi.make("positronic")
   .add(
     HttpApiGroup.make("positronic")
@@ -792,6 +818,30 @@ export const PositronicApi = HttpApi.make("positronic")
             description: "Return every durable schedule definition with its next eligible run.",
           }),
         ),
+        HttpApiEndpoint.put("heartbeatSet", PositronicPaths.heartbeat, {
+          params: SessionIDPath, query: HeartbeatRoutingQuery, payload: HeartbeatSetRequest,
+          success: described(HeartbeatSchema.WithNextRun, "Session heartbeat"), error: HeartbeatErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.session.set", summary: "Set session heartbeat" })),
+        HttpApiEndpoint.get("heartbeatGet", PositronicPaths.heartbeat, {
+          params: SessionIDPath, query: HeartbeatRoutingQuery,
+          success: described(HeartbeatReadResponse, "Session heartbeat or null"), error: HeartbeatErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.session.get", summary: "Get session heartbeat" })),
+        HttpApiEndpoint.post("heartbeatPause", PositronicPaths.heartbeatPause, {
+          params: SessionIDPath, query: HeartbeatRoutingQuery,
+          success: described(HeartbeatSchema.WithNextRun, "Paused session heartbeat"), error: HeartbeatErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.session.pause", summary: "Pause session heartbeat" })),
+        HttpApiEndpoint.post("heartbeatResume", PositronicPaths.heartbeatResume, {
+          params: SessionIDPath, query: HeartbeatRoutingQuery,
+          success: described(HeartbeatSchema.WithNextRun, "Resumed session heartbeat"), error: HeartbeatErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.session.resume", summary: "Resume session heartbeat" })),
+        HttpApiEndpoint.delete("heartbeatClear", PositronicPaths.heartbeat, {
+          params: SessionIDPath, query: HeartbeatRoutingQuery,
+          success: described(HeartbeatClearResponse, "Heartbeat removal result"), error: HeartbeatErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.session.clear", summary: "Clear session heartbeat" })),
+        HttpApiEndpoint.get("heartbeatHistory", PositronicPaths.heartbeatHistory, {
+          params: SessionIDPath, query: HeartbeatHistoryQuery,
+          success: described(HeartbeatHistoryResponse, "Session heartbeat runs"), error: HeartbeatErrors,
+        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.session.history", summary: "List session heartbeat runs" })),
         HttpApiEndpoint.post("authorize", PositronicPaths.policy, {
           payload: PolicyAuthorizeRequest,
           success: described(PolicyAuthorizeResponse, "Positronic policy decision"),

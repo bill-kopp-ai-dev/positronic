@@ -90,6 +90,7 @@
     "@positronic/journal": "workspace:*",
     "@positronic/goal": "workspace:*",
     "@positronic/schedule": "workspace:*",
+    "@positronic/heartbeat": "workspace:*",
     "@positronic/policy-hierarchy": "workspace:*",
     "@positronic/global-agent": "workspace:*",
     "@positronic/mcp-docker": "workspace:*",

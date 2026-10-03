@@ -1,0 +1,14 @@
+/heartbeat $ARGUMENTS
+
+Manage the heartbeat of the Active session ID shown in `<env>`. Read the exact
+`Positronic CLI:` executable in `<env>`. The heartbeat CLI operates this host.
+Run one matching command with the bash tool, then report its result:
+
+- Empty arguments or `status`: `<CLI> heartbeat status --session <Active session ID>`.
+- `pause`, `resume`, `clear`: `<CLI> heartbeat <action> --session <Active session ID>`.
+- `every <interval> <prompt>`: `<CLI> heartbeat set --session <Active session ID> --every <interval> --prompt <prompt>`.
+
+For `every`, preserve the full prompt after the interval, including spaces.
+Shell-quote it safely. Supported intervals are `90s`, `10m`, `2h`, `1d` and
+similar values of at least 60 seconds. Ask for a prompt if absent. Do not
+invent a session ID, change directory, or claim the response is hidden.
