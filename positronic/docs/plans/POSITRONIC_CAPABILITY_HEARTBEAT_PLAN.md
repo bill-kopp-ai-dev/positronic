@@ -1,715 +1,614 @@
 # POSITRONIC_CAPABILITY_HEARTBEAT_PLAN
 
-> **Status:** 🟡 Proposto (F2.7 → F2.11)
-> **Date:** 2026-10-03 (atualizadamente detalhado em 2026-10-03)
+> **Status:** Revisado — proposta pronta para ADR e implementação incremental
+> **Data:** 2026-10-03
 > **Owner:** `@positronic/heartbeat` (novo) + `packages/opencode` + `@opencode-ai/tui`
-> **Capability namespace:** `experimental.positronic.heartbeat.{session,agent}.*` (novo)
-> **ADRs vigentes:**
-> [0003 — Server mode over separate daemon](../decisions/0003-server-mode.md),
-> [0005 — Project organization](../decisions/0005-project-organization.md),
-> [0006 — Permissive default mode](../decisions/0006-permissive-default.md),
-> [0010 — Schedules](../decisions/0010-schedules.md) (paradigma de armazenamento reusado),
+> **Escopo v1:** heartbeat opt-in por sessão
+> **Capability namespace:** `experimental.positronic.heartbeat.session.*`
+> **ADR necessária:** `0019-heartbeat.md` (a criar e aceitar antes do runtime)
+> **ADRs relacionadas:**
+> [0003 — Server mode](../decisions/0003-server-mode.md),
+> [0006 — Permissive default](../decisions/0006-permissive-default.md),
+> [0010 — Schedules](../decisions/0010-schedules.md),
 > [0011 — Policy hierarchy](../decisions/0011-policy-hierarchy.md),
-> [0012 — Global Agent skeleton](../decisions/0012-global-agent.md),
-> [0017 — Global Agent runtime remoto](../decisions/0017-global-agent-runtime.md).
-> **Capability document (a criar):** [`heartbeat.md`](../capabilities/heartbeat.md) — gerado por `bun scripts/generate-capabilities-docs.ts`.
-> **Planos irmãos:**
-> - [`POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) (referência de processo para criação de package).
-> **Entry points finais:**
-> - `/heartbeat [every <interval> <prompt>]` — slash conversacional; set, status, pause, resume, clear.
-> - `/heartbeat-agent` — slash TUI para inspeção e edição do heartbeat do agente ativo.
-> - `/heartbeat-doctor` — slash TUI que materializa divergências monitor ↔ desired-state.
+> [0017 — Global Agent runtime](../decisions/0017-global-agent-runtime.md).
 
 ---
 
-## §0. Resumo executivo
+## 0. Decisão executiva
 
-| Aspecto | Valor |
+A primeira entrega implementa somente o heartbeat ligado a uma sessão, com o
+núcleo da semântica do Hermes que cabe no runtime atual:
+
+- uma definição por `sessionID`;
+- intervalo mínimo de 60 segundos;
+- execução apenas quando a sessão estiver ociosa;
+- ticks perdidos coalescem em uma execução;
+- `set`, `status`, `pause`, `resume`, `clear` e `history`;
+- estado durável no host que executa a sessão;
+- loop de polling dentro de `opencode serve`, sem daemon paralelo;
+- turno injetado como mensagem normal de usuário, na mesma sessão e sob as
+  permissões normais da sessão.
+
+O heartbeat por agente inspirado no OpenClaw fica como extensão futura. O fork
+atual não possui roster/configuração `agents.entries`, sessão principal por
+agente, roteador de canais, `commands.ownerAllowFrom`, registro de última
+conversa externa, contexto leve ou criação de sessão efêmera. Esses elementos
+não pertencem à ADR 0017 existente, que trata identidade global e autenticação
+HTTP remota. Definir agora `.agent.*`, `target`, `to`, `lightContext`,
+`isolatedSession`, `activeHours`, scratch ou doctor criaria contratos sem
+substrato de execução.
+
+O v1 é desativado por padrão: nenhuma sessão recebe heartbeat até o operador
+executar `set`. Pausa é explícita; `every = 0` é inválido no contrato de sessão.
+
+### 0.1 Superfícies finais do v1
+
+| Superfície | Entrada |
 |---|---|
-| **Objetivo** | Trazer ao Positronic o equivalente ao `</heartbeat>` do Hermes e ao *Heartbeat Engine* do OpenClaw, sem introduzir daemon paralelo e sem fundir com `@positronic/schedule`. |
-| **Escopo v1** | Dois escopos independentes: **session-heartbeat** (Hermes-style) e **agent-heartbeat** (OpenClaw-style). Mesma infraestrutura de armazenamento (Markdown + SQLite) e mesmo padrão de `claim` transacional do ADR 0010. |
-| **Storage** | `$POSITRONIC_HOME/heartbeats/{session/<sessionID>.md,session.sqlite,agent.sqlite}` |
-| **Cadência** | Default agent: `30m`. Sessão: opt-in (comando explícito). Mínimo: `60s`. `every: "0m"` desliga só a cadência recorrente. |
-| **Transporte TUI** | `TuiPluginApi.request` para mutações (mesmo padrão de Projects/Goals/Skills). |
-| **Capabilities HTTP** | `experimental.positronic.heartbeat.session.{set,get,clear}` e `.agent.{upsert,get,enable,disable}` + `.scratch.{get,set}` + `.history`. Erros mapeados segundo o padrão `asScheduleError` corrigido neste ciclo. |
-| **Capabilities CLI** | `opencode heartbeat session {set,get,clear}` e `.agent {upsert,get,enable,disable}`, `.scratch {get,set}`, `.history`, `.doctor --fix`. |
-| **Pacotes tocados** | Novo `packages/positronic-heartbeat`; alterações em `packages/opencode` (server, CLI, slash commands), `packages/tui` (rotas `/heartbeat*`), artefatos gerados de `packages/client` e docs. **Nada** em `packages/positronic-schedule`. |
-| **Riscos principais** | Injeção duplicada após restart; backlog após offline longo; bypass de policy; custo (heartbeat 24/7); timezone bug em `activeHours`; colisão entre slash session e slash agent. |
-| **ADR** | Necessária uma nova ADR 0018 — Heartbeat (proposta aceita antes da F2.8). |
+| Slash conversacional | `/heartbeat [every <interval> <prompt> | status | pause | resume | clear]` e alias `/hb` |
+| CLI local | `opencode heartbeat {set,status,pause,resume,clear,history}` |
+| HTTP | `/experimental/positronic/heartbeat/session/:sessionID...` |
+| TUI | rota `/heartbeat-monitor`, palette e keybind configurável `Ctrl+Shift+H` |
 
-### §0.1 Relação com ADR 0010 (Schedules)
+`/heartbeat-monitor` é deliberadamente diferente de `/heartbeat`: o primeiro
+abre a interface de gestão; o segundo preserva a sintaxe conversacional com
+argumentos. Não registrar duas ações com o mesmo `slashName`.
 
-**Decisão de não fusão.** Schedules disparam triggers (`wake_session` / `run_skill` / `notify_only`) e são ilimitados por projeto. Heartbeat injeta um turno no escopo (sessão ou agente) e é limitado (1 por sessão, 1 por agente). Mesma regra do Hermes:
+### 0.2 Correções aplicadas nesta revisão
 
-| Use heartbeat quando | Use schedule quando |
+Esta versão substitui as seguintes premissas incorretas do rascunho inicial:
+
+1. **Numeração da ADR.** A ADR 0018 já é
+   [`0018-skill-management.md`](../decisions/0018-skill-management.md). Heartbeat
+   usa a próxima posição, 0019. O índice de decisões também precisa receber a
+   ADR 0018 existente e passar a indicar 0020 como próximo número livre.
+2. **Faseamento.** F2.7 já corresponde à rota `/agent` na ADR 0017 e F4 já foi
+   entregue. Este plano usa incrementos `HB0` a `HB4`, sem reaproveitar números
+   históricos de fase.
+3. **Runtime atual.** Não existe `MessageSession`, `MessageSession.isBusy`,
+   `injectUserRoleMessage`, `AgentConfig.list`, `commands.ownerAllowFrom` nem
+   `MessageSession.fork({ ephemeral: true })`. A integração real usa
+   `SessionStatus.Service`, `SessionRunState.Service`, `SessionPrompt.Service` e
+   `InstanceStore.Service` em `packages/opencode`.
+4. **Schedules como referência, não como runtime pronto.**
+   `@positronic/schedule` fornece um bom padrão de Markdown, SQLite e claim,
+   mas seu dispatcher atual é um stub de trigger e não há ticker de schedules
+   ligado ao servidor. Heartbeat não deve afirmar que esse loop já existe nem
+   depender dele.
+5. **Storage único.** Runs de sessão e índice vivem no mesmo
+   `heartbeats.sqlite`. A proposta anterior mostrava duas bases e um único DDL
+   compartilhado, sem definir em qual base cada tabela seria criada.
+6. **CLI.** O CLI deste checkout usa `yargs`, `cmd` e `effectCmd`, não
+   `@effect/cli`. Por padrão ele chama o service local por `AppRuntime`; suporte
+   a servidor remoto não deve ser prometido.
+7. **Capabilities e tools.** Tags `@capability` geram documentação; elas não
+   registram automaticamente HTTP endpoints, tools ou permissões. Cada
+   superfície é implementada e testada separadamente.
+8. **Policy.** Um turno normal já passa por `Permission.Service`, que consulta
+   `@positronic/policy-hierarchy`. Não criar um segundo gate
+   `policyAwareHeartbeat` antes do turno.
+9. **Quiet/delivery.** Classificar `NO_REPLY` depois de `SessionPrompt.prompt`
+   não impede que partes já tenham sido persistidas e transmitidas. O v1 não
+   promete supressão, `HB_ALERT`, `heartbeat_respond` nem entrega externa.
+10. **TUI e keybinds.** `Ctrl+Shift+A` já abre `/agent`, e `Ctrl+Shift+D` já é
+    usado pelo editor de entrada. O heartbeat recebe somente
+    `Ctrl+Shift+H`.
+11. **Observabilidade.** Usar os logs estruturados do Effect e o histórico
+    SQLite. Não criar um segundo `heartbeat.jsonl` nem um endpoint de métricas
+    sem infraestrutura de métricas no servidor.
+
+---
+
+## 1. Baseline confirmado no checkout
+
+| Área | Estado real | Implicação |
+|---|---|---|
+| Sessão ociosa | `SessionStatus.Service.get(sessionID)` retorna `idle`, `busy` ou `retry` | Serve para descoberta rápida, mas não elimina corrida de admissão |
+| Exclusão de execução | `SessionRunState.Service` mantém um runner por sessão e já possui `assertNotBusy` | O adapter de heartbeat precisa de uma operação atômica que adquira o runner ou retorne busy antes de criar a mensagem |
+| Injeção de turno | `SessionPrompt.Service.prompt(PromptInput)` cria a mensagem e roda o loop | O heartbeat deve chamar esse service, não inventar outro runtime de sessão |
+| Contexto por diretório | Serviços de sessão usam `InstanceState`; `InstanceStore.Service.provide` carrega o contexto correto | A definição durável precisa guardar o `directory` da sessão |
+| Política | `Permission.Service.ask` consulta `Policy.Service.authorize` | Tools usadas no heartbeat herdam allow/deny/ask da sessão |
+| Global Agent | Relê `AGENTS.md`, `SOUL.md`, `USER.md` e journal a cada turno | Heartbeat de sessão herda o mesmo contexto sem código especial |
+| HTTP | `groups/positronic.ts` + `handlers/positronic.ts`, protegidos pela autenticação do servidor | Schemas e handlers devem seguir esse padrão; não existe `Authn.requireOperator` |
+| CLI | `yargs` + `cmd`/`effectCmd` + services do `AppRuntime` | A implementação deve espelhar `positronic-schedule.ts` |
+| TUI | `TuiPluginApi.request`, rotas e keymaps declarativos | Mutações da TUI passam pelo servidor conectado |
+| Docs | `generate-capabilities-docs.ts` possui uma lista estática de fontes | O novo package precisa ser adicionado ao gerador |
+
+Antes de implementar, ler também:
+
+- [`positronic-schedule/src/store.ts`](../../../source/opencode/packages/positronic-schedule/src/store.ts)
+  e [`service.ts`](../../../source/opencode/packages/positronic-schedule/src/service.ts);
+- [`session/status.ts`](../../../source/opencode/packages/opencode/src/session/status.ts),
+  [`session/run-state.ts`](../../../source/opencode/packages/opencode/src/session/run-state.ts)
+  e [`session/prompt.ts`](../../../source/opencode/packages/opencode/src/session/prompt.ts);
+- [`project/instance-store.ts`](../../../source/opencode/packages/opencode/src/project/instance-store.ts);
+- [`groups/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts)
+  e [`handlers/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts);
+- [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
+  e [`keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts).
+
+---
+
+## 2. Arquitetura do v1
+
+### 2.1 Limites entre packages
+
+```text
+@positronic/heartbeat
+  schema, paths, Markdown, SQLite, lifecycle, claim/refund/history
+  não importa módulos internos de packages/opencode
+
+packages/opencode/src/heartbeat/
+  adapter entre Heartbeat.Service e InstanceStore/SessionStatus/
+  SessionRunState/SessionPrompt
+  runner scoped iniciado somente pelo servidor
+
+packages/opencode HTTP + CLI + command templates
+  contratos e entradas do operador
+
+packages/tui
+  rota /heartbeat-monitor e chamadas autenticadas por TuiPluginApi.request
+```
+
+O service durável pode ser carregado pelo CLI sem iniciar polling. A fibra do
+runner deve ser construída somente na layer do servidor. Incluir um node com
+loop no `AppLayer` genérico faria comandos curtos de CLI iniciarem o scheduler,
+o que é comportamento incorreto.
+
+### 2.2 Fluxo de execução
+
+```text
+set(sessionID, directory, everyMs, prompt)
+  ├─ valida entrada e existência da sessão no boundary opencode
+  ├─ grava Markdown por temp + rename
+  └─ materializa/atualiza índice SQLite; next_run_at = now + everyMs
+
+runner do opencode serve (poll curto e scoped)
+  ├─ recupera índice e runs órfãos no startup
+  ├─ lista sessões vencidas
+  └─ para cada item, com concorrência limitada:
+       ├─ tenta InstanceStore.provide({ directory }, ...)
+       │    └─ diretório inválido: skipAndPauseDue idempotente
+       ├─ valida Session.Service.get, archive e igualdade de directory
+       │    └─ alvo inválido: skipAndPauseDue idempotente
+       ├─ verifica SessionStatus === idle; busy/retry permanece due
+       ├─ claimDue transacional reserva o slot e avança next_run_at
+       ├─ adapter tenta adquirir o runner da sessão atomicamente
+       │    ├─ busy: refundClaim condicional; permanece due
+       │    └─ admitido: markEntered valida revision antes da mensagem
+       │         ├─ stale/paused/cleared: finaliza skipped e aborta
+       │         └─ válido: marca running
+       ├─ SessionPrompt executa turno normal com provenance heartbeat
+       └─ completeRun(succeeded | failed | skipped)
+```
+
+O polling pode usar cinco segundos como valor inicial. O intervalo do
+heartbeat continua sendo no mínimo 60 segundos; o poll curto limita apenas a
+latência entre a sessão ficar idle e a tentativa seguinte. Falha ao consultar
+o store deve ser logada e não convertida silenciosamente em lista vazia.
+
+### 2.3 Semântica de cadência
+
+- `set` cria ou substitui a definição e ancora `nextRunAt` em
+  `now + everyMs`.
+- `pause` preserva a definição e grava `nextRunAt = NULL`.
+- `resume` ancora uma nova janela em `now + everyMs`; não dispara um tick
+  antigo imediatamente.
+- Ao ficar due enquanto a sessão está busy, o item permanece due. Ele não é
+  movido para `now + everyMs`, pois isso perderia a execução que deveria ocorrer
+  no próximo poll idle.
+- O claim bem-sucedido avança `nextRunAt` para `now + everyMs` na mesma
+  transação em que cria o run. Cinco janelas perdidas produzem um único run.
+- `claimDue` usa compare-and-swap sobre `enabled`, `revision` e
+  `next_run_at <= now`; guarda o valor antigo em `scheduled_for`. Isso impede
+  que dois processos consumam a mesma janela.
+- `refundClaim` finaliza o run como `skipped` e só restaura
+  `next_run_at = scheduled_for` quando a definição ainda está habilitada, na
+  mesma revision e com o valor avançado pelo claim. Update, pause e clear
+  jamais são desfeitos por um refund atrasado.
+- `markEntered` só muda `reserved -> running` se a definição ainda existir,
+  estiver habilitada e conservar a revision do claim. Caso contrário, finaliza
+  `skipped/stale-definition` e o callback aborta antes de criar a mensagem.
+- `lastRunAt` significa última execução admitida e é preenchido por
+  `markEntered` com `enteredAt`; prechecks e runs devolvidos antes da mensagem
+  não alteram esse campo.
+- `completeRun` não avança o timer novamente.
+- `clear` remove definição e índice, mas preserva histórico.
+- Um run já admitido não é cancelado por `clear`; clear impede claims futuros.
+
+O servidor atual não possui uma fila compartilhada de mensagens humanas. A TUI
+mantém prompts enfileirados no cliente. Portanto o v1 garante que nunca inicia
+sobre um runner já ocupado e que não perde prompts do usuário, mas uma corrida
+exata entre um novo prompt e a admissão do heartbeat é decidida por quem
+adquirir primeiro o runner. Uma garantia forte de “mensagem humana sempre
+vence” exige mover a fila para o servidor e pertence a um plano próprio.
+
+### 2.4 Admissão e janela de crash
+
+Checar `idle` e depois chamar `prompt` não é suficiente: outro request pode
+entrar entre as duas operações. Adicionar ao boundary de sessão uma operação
+interna semelhante a `startShell`, por exemplo `SessionPrompt.promptIfIdle`,
+que:
+
+1. tenta adquirir o runner sem esperar;
+2. retorna `Session.BusyError` sem criar mensagem quando ocupado;
+3. executa um callback `onAdmitted` ainda sob a admissão, antes de persistir a
+   mensagem de usuário;
+4. então cria a mensagem e executa o loop normal.
+
+O callback muda o run de `reserved` para `running`. Isso define recuperação
+determinística:
+
+| Estado após crash | Recuperação |
 |---|---|
-| A diretriz precisa do **contexto** da conversa ou do agente global | A tarefa é auto-contida |
-| "Keep an eye on X *while we work*" | "Relatório diário de X" |
-| Cardinalidade 1 por sessão/agente | Cardinalidade ilimitada |
+| `reserved`, sem entrada no runner | marcar `skipped` e devolver o slot somente se a revisão da definição ainda for a mesma |
+| `running` | marcar `failed` com `detail = "interrupted"`; não reinjetar, pois a mensagem pode já ter sido persistida |
+| final | nenhuma alteração |
 
-**Reuso de infraestrutura.** Adotamos o mesmo padrão de armazenamento e claim do ADR 0010:
+Essa escolha oferece admissão **at most once** por janela. Um crash no limite
+pode perder uma execução, mas não duplica uma instrução na conversa.
 
-- Definição como Markdown com frontmatter determinístico (JSON válido).
-- SQLite como índice + `runs` + `scratch` (apenas para sessão; agent herda config).
-- `claim` transacional para evitar injeção duplicada após restart.
-- `validateSchedule` evoluído para `validateHeartbeat` (mesmo parser de frontmatter, sem reescrita).
+### 2.5 Provenance do turno
 
-### §0.2 Baseline confirmado
+A mensagem injetada continua sendo user-role e usa o mesmo histórico, agent,
+modelo, system context e permission path da sessão. O primeiro `TextPartInput`
+deve carregar:
 
-- `@positronic/schedule` expõe `create`, `get`, `list`, `pause`, `resume`, `delete`, `due`, `claimDue`, `completeRun` e `history` ([`schedule.ts`](../../../source/opencode/packages/positronic-schedule/src/service.ts)).
-- `MessageSession` no `opencode serve` já emite eventos `idle`/`busy` ao encerrar turno.
-- `PolicyDecision` (ADR 0011) é o gate único; turno de heartbeat não faz bypass.
-- `SOUL.md`/`USER.md` são relidos a cada provider turn (ADR 0017 §"Persistência unificada"); o heartbeat herda esse comportamento.
-- TUI hoje registra `/schedule-add`, `/schedule-list`, `/schedule-pause` em [`command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts). `/heartbeat` ainda não existe.
-- `commands.ownerAllowFrom` é o mesmo registro usado por ADR 0017 para tokens; pode ser reusado para resolver `target: "owner"` em agent-heartbeat.
+```ts
+{
+  type: "text",
+  synthetic: true,
+  text: `[Heartbeat — recurring instruction, every ${interval}]\n${prompt}`,
+  metadata: {
+    positronicSource: "heartbeat",
+    heartbeatRunID: runID,
+  },
+}
+```
+
+Não mutar o system prompt e não trocar o toolset. A provenance permite que UI,
+auditoria e uma futura camada de delivery distingam o turno sem depender de
+regex no texto.
 
 ---
 
-## §1. Pré-requisitos
+## 3. Persistência
 
-Antes da implementação:
-
-- [ ] `bun --version` atende à versão exigida pelo checkout.
-- [ ] Ler `positronic/AGENTS.md` e `source/opencode/AGENTS.md`.
-- [ ] Registrar separadamente qualquer alteração preexistente no superprojeto ou no submódulo; não absorvê-la nos commits deste plano.
-- [ ] Executar `git status --short` no superprojeto e em `source/opencode`.
-- [ ] Ler integralmente:
-  - [ADR 0003](../decisions/0003-server-mode.md), [ADR 0006](../decisions/0006-permissive-default.md), [ADR 0010](../decisions/0010-schedules.md), [ADR 0011](../decisions/0011-policy-hierarchy.md), [ADR 0012](../decisions/0012-global-agent.md), [ADR 0017](../decisions/0017-global-agent-runtime.md).
-  - [`schedule.ts`](../../../source/opencode/packages/positronic-schedule/src/service.ts), [`store.ts`](../../../source/opencode/packages/positronic-schedule/src/store.ts), [`schema.ts`](../../../source/opencode/packages/positronic-schedule/src/schema.ts), [`paths.ts`](../../../source/opencode/packages/positronic-schedule/src/paths.ts), [`dispatcher.ts`](../../../source/opencode/packages/positronic-schedule/src/dispatcher.ts).
-  - [`groups/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts), [`handlers/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts).
-  - [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx), [`keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts).
-  - `command/template/positronic/schedule{,-add,-pause,-list}.txt`.
-  - [`positronic-schedule.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-schedule.ts).
-  - `positronic/scripts/positronic-typecheck.sh`.
-- [ ] Capturar o baseline das suítes focadas antes de editar.
-  - `cd source/opencode/packages/positronic-schedule && bun test` (24 testes)
-  - `cd source/opencode/packages/opencode && bun test test/f1-v2-integration.test.ts`
-  - `./positronic/scripts/positronic-typecheck.sh`
-
-Os testes nunca devem ser executados da raiz de `source/opencode`; cada comando abaixo informa o package cwd correto.
-
----
-
-## §2. Arquitetura proposta
-
-### §2.1 Boundary de execução
-
-```text
-/heartbeat [every <interval> <prompt>]    (packages/tui → slash conversacional)
-            │ TuiPluginApi.request
-            ▼
-Instance HTTP API (packages/opencode)
-            │ Heartbeat.Service
-            ▼
-$POSITRONIC_HOME/heartbeats/session/<sessionID>.md
-$POSITRONIC_HOME/heartbeats/session.sqlite
-$POSITRONIC_HOME/heartbeats/agent.sqlite   (host do servidor)
-            │
-            │ tick (opencode serve fiber)
-            ▼
-MessageSession (idle inject)  ou  Agent runtime (target: owner | last | none)
-```
-
-Nada de daemon `positronic-heartbeatd`: a fibra do tick vive no `opencode serve`, em conformidade com ADR 0003.
-
-### §2.2 Diagrama de sequência — `set` + `tick` + `record`
-
-```text
-Operador ──► /heartbeat every 10m Check CI
-                │
-                ▼
-         TuiPluginApi.request(POST /heartbeat/session/set)
-                │
-                ▼
-       handlers/positronic.ts::sessionSet
-                │ (valida, mapeia ScheduleError → HTTP)
-                ▼
-       Heartbeat.Service.setSession
-                │
-                ├─► validateHeartbeat (everyMs ≥ 60_000, prompt.trim())
-                ├─► write($POSITRONIC_HOME/heartbeats/session/<sessionID>.md)
-                ├─► upsert(session.sqlite, row)
-                └─► return SessionHeartbeat
-                │
-                ▼
-         200 OK { sessionID, state: "active", everyMs, nextRunAt }
-
-
-═══════════════════════════════════════════════════════════════════
-
-opencode serve (fibra tick, every 60s)
-                │
-                ▼
-       Heartbeat.Runner.tick(now)
-                │
-                ├─► discover_due(now)  ─── SELECT WHERE next_run_at <= now AND state='active'
-                │
-                ├─► For each (session_heartbeat, next_run_at):
-                │      if MessageSession.isBusy(sessionID):  defer; continue
-                │      if activeHours violated (agent-only): reschedule(next_within_window); continue
-                │      tx { INSERT INTO heartbeat_runs (run_id, status='running', started_at=now) }
-                │      MessageSession.injectUserRoleMessage(hb.prompt)
-                │      await run.result  (turn completes, idle fires)
-                │      parse outcome (NO_REPLY|HB_QUIET|HB_ALERT|heartbeat_respond)
-                │      route(delivery.target)
-                │      tx { UPDATE heartbeat_runs SET status=..., finished_at=now, delivery=... }
-                │      UPDATE heartbeat_session SET next_run_at = now + everyMs
-                │
-                └─► return tick summary (count + outcomes)
-```
-
-### §2.3 Diagrama de estado — `SessionHeartbeat`
-
-```text
-                    ┌──────────────┐
-                    │   (cleared)  │ ◄────────────────────────────┐
-                    └──────────────┘                              │
-                                                                clear
-                    ┌──────────────┐                              │
-   set ───────────► │   active     │ ───────pause─────────────┐   │
-                    └──────────────┘                          │   │
-                          ▲    │                             ▼   │
-                          │    └──tick(now)─┐    ┌────────────────┐
-                          │                │    │   paused       │
-                          │                ▼    └────────────────┘
-                          │  ┌──────────────────┐  resume  ▲
-                          └──┤   claiming       ├──────────┘
-                             │   (transient)    │
-                             └──────────────────┘
-                                    │
-                                    ▼
-                            MessageSession injected
-                                    │
-                                    ▼
-                            outcome recorded
-                                    │
-                                    ▼
-                            ┌──────────────────┐
-                            │   succeeded      │
-                            │   failed          │
-                            │   skipped         │
-                            │   silent          │
-                            └──────────────────┘
-```
-
-### §2.4 Storage — Markdown + SQLite (mesmo padrão ADR 0010)
+### 3.1 Layout
 
 ```text
 $POSITRONIC_HOME/heartbeats/
-├── session/
-│   └── <sessionID>.md       # definição canonical do heartbeat da sessão
-├── session.sqlite            # índice + runs + scratch da sessão
-├── agent.sqlite              # monitor row por agente (desired-state materializado)
-└── doctor.json               # último snapshot de `opencode heartbeat doctor --fix`
+├── sessions/
+│   └── <sessionID>.md
+└── heartbeats.sqlite
 ```
 
-#### §2.4.1 Frontmatter determinístico para `session/<sessionID>.md`
+O diretório e os arquivos devem ser privados (`0700` e `0600`). Validar
+`sessionID` no boundary com o schema oficial e, no package de storage, aceitar
+somente letras, números, `_` e `-` antes de formar o caminho. Nunca interpolar
+um identificador arbitrário em path.
+
+### 3.2 Markdown canônico
+
+O prompt fica somente no corpo. Duplicá-lo no frontmatter e no corpo criaria
+duas fontes de verdade, sobretudo para prompts multilinha.
 
 ```markdown
 ---
 schema_version: 1
-id: "<uuid>"
-scope: "session"
-id_ref: "<sessionID>"
-every_ms: 600000
-prompt: "Check CI run for PR #1234 and report when it finishes"
-state: "active"
-created_at: 1760000000000
-updated_at: 1760000000000
-scratch_ref: null            # path lógico para SQLite scratch.body
+id: "9fd6a18d-..."
+session_id: "ses_..."
+directory: "/absolute/project/path"
+every_ms: 900000
+enabled: true
+revision: 3
+created_at: 1791014400000
+updated_at: 1791018000000
 ---
-[opcional: corpo do prompt multiline]
+Check CI for PR #1234 and report only meaningful changes.
 ```
 
-#### §2.4.2 DDL SQLite
+`id` é estável entre updates; `revision` cresce a cada mutação. O formatter de
+frontmatter segue o padrão de `@positronic/schedule`: uma chave por linha com
+valor serializado por `JSON.stringify`, seguida do corpo.
+
+### 3.3 SQLite
 
 ```sql
--- heartbeat_runs: histórico de turns disparados
-CREATE TABLE IF NOT EXISTS heartbeat_runs (
-  run_id          TEXT PRIMARY KEY,
-  scope           TEXT NOT NULL,         -- 'session' | 'agent'
-  ref_id          TEXT NOT NULL,         -- sessionID | agentID
-  scheduled_for   INTEGER NOT NULL,      -- ms epoch
-  started_at      INTEGER,
-  finished_at     INTEGER,
-  status          TEXT NOT NULL,         -- 'running' | 'succeeded' | 'failed' | 'skipped' | 'silent'
-  delivery        TEXT,                  -- 'idle' | 'owner' | 'last' | 'none' | '<channel:id>'
-  detail          TEXT
-);
-CREATE INDEX IF NOT EXISTS idx_heartbeat_runs_ref ON heartbeat_runs(ref_id, scheduled_for);
-CREATE INDEX IF NOT EXISTS idx_heartbeat_runs_status ON heartbeat_runs(status, finished_at);
-
--- heartbeat_sessions: índice SQLite espelhado do heartbeat de sessão
--- (a definição canonical vive no .md; SQLite é materialização para query rápida)
 CREATE TABLE IF NOT EXISTS heartbeat_sessions (
   session_id      TEXT PRIMARY KEY,
-  fingerprint     TEXT NOT NULL,         -- hash do frontmatter, detecta drift
+  heartbeat_id    TEXT NOT NULL UNIQUE,
+  directory       TEXT NOT NULL,
+  definition_hash TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  enabled         INTEGER NOT NULL,
   every_ms        INTEGER NOT NULL,
-  state           TEXT NOT NULL,         -- 'active' | 'paused' | 'cleared'
-  next_run_at     INTEGER NOT NULL,      -- ms epoch (next eligible)
+  next_run_at     INTEGER,
   last_run_at     INTEGER,
   created_at      INTEGER NOT NULL,
   updated_at      INTEGER NOT NULL
 );
-CREATE INDEX IF NOT EXISTS idx_heartbeat_sessions_due ON heartbeat_sessions(state, next_run_at);
 
--- heartbeat_agents: monitor row materializado por agente
--- (a definição canonical vive em agents.entries.<id>.heartbeat config)
-CREATE TABLE IF NOT EXISTS heartbeat_agents (
-  agent_id             TEXT PRIMARY KEY,
-  fingerprint          TEXT NOT NULL,
-  every_ms             INTEGER NOT NULL,
-  state                TEXT NOT NULL,    -- 'active' | 'disabled'
-  light_context        INTEGER NOT NULL, -- boolean
-  isolated_session     INTEGER NOT NULL, -- boolean
-  target               TEXT NOT NULL,    -- 'owner' | 'last' | 'none' | '<channel>'
-  to_recipient         TEXT,
-  active_hours_start   TEXT,             -- 'HH:MM' ou NULL
-  active_hours_end     TEXT,             -- 'HH:MM' ou NULL
-  active_hours_tz      TEXT,             -- IANA timezone
-  next_run_at          INTEGER NOT NULL,
-  last_run_at           INTEGER,
-  created_at           INTEGER NOT NULL,
-  updated_at           INTEGER NOT NULL
-);
-CREATE INDEX IF NOT EXISTS idx_heartbeat_agents_due ON heartbeat_agents(state, next_run_at);
+CREATE INDEX IF NOT EXISTS idx_heartbeat_sessions_due
+  ON heartbeat_sessions(enabled, next_run_at);
 
--- heartbeat_scratch: scratch body editável por agente/sessão
-CREATE TABLE IF NOT EXISTS heartbeat_scratch (
-  scope          TEXT NOT NULL,
-  ref_id         TEXT NOT NULL,
-  body           TEXT NOT NULL,
-  updated_at     INTEGER NOT NULL,
-  PRIMARY KEY (scope, ref_id)
+CREATE TABLE IF NOT EXISTS heartbeat_runs (
+  id              TEXT PRIMARY KEY,
+  heartbeat_id    TEXT NOT NULL,
+  session_id      TEXT NOT NULL,
+  revision        INTEGER NOT NULL,
+  scheduled_for   INTEGER NOT NULL,
+  reserved_at     INTEGER NOT NULL,
+  entered_at      INTEGER,
+  finished_at     INTEGER,
+  status          TEXT NOT NULL,
+  detail          TEXT
 );
 
--- heartbeat_doctor_snapshot: snapshot da última reconciliação
-CREATE TABLE IF NOT EXISTS heartbeat_doctor_snapshot (
-  snapshot_id    INTEGER PRIMARY KEY AUTOINCREMENT,
-  taken_at       INTEGER NOT NULL,
-  report         TEXT NOT NULL  -- JSON serializado
-);
+CREATE INDEX IF NOT EXISTS idx_heartbeat_runs_session
+  ON heartbeat_runs(session_id, reserved_at DESC);
+
+CREATE UNIQUE INDEX IF NOT EXISTS idx_heartbeat_runs_inflight
+  ON heartbeat_runs(session_id)
+  WHERE status IN ('reserved', 'running');
 ```
 
-Agent-heartbeats não têm arquivo Markdown dedicado; a definição canônica vive em `agents.entries.<id>.heartbeat` (config Positronic), e o `agent.sqlite` materializa o monitor row.
+Estados de run válidos: `reserved`, `running`, `succeeded`, `failed` e
+`skipped`. “Alert” é uma decisão futura de delivery, não um status de execução.
 
-### §2.5 Modelo conceitual (Effect Schema)
+### 3.4 Consistência e recovery
 
-```ts
-// Schema de erro (paralelo a ScheduleError)
-export class HeartbeatError extends Schema.TaggedError<HeartbeatError>()(
-  "HeartbeatError",
-  {
-    reason: Schema.Literal(
-      "invalid-input",       // 400
-      "invalid-marker",      // 400 (parsing NO_REPLY/HB_QUIET/HB_ALERT)
-      "corrupt-definition",   // 400 (frontmatter inválido)
-      "invalid-cron",        // 400 (herdado)
-      "missing",             // 404
-      "not-due",             // 409
-      "busy",                // 409 (target session busy)
-      "outside-active-hours",// 409 (agent-level)
-      "already-exists",      // 409
-      "io",                  // 500
-    ),
-    path: Schema.optional(Schema.String),
-    detail: Schema.optional(Schema.String),
-  }
-) {}
-
-// Marcadores de quiet/contract
-export const QuietMarker = Schema.Literal("NO_REPLY", "HB_QUIET", "HB_ALERT")
-export type QuietMarker = Schema.Schema.Type<typeof QuietMarker>
-
-export const HeartbeatRespondInput = Schema.Struct({
-  notify: Schema.Boolean,
-  text: Schema.optional(Schema.String),
-})
-
-// Session heartbeat
-export const SessionHeartbeatShape = Schema.Struct({
-  scope: Schema.Literal("session"),
-  sessionID: Schema.String.pipe(Schema.pattern(/^ses_[A-Za-z0-9]+$/)),
-  everyMs: Schema.Number.pipe(Schema.greaterThanOrEqualTo(60_000)),
-  prompt: Schema.String.pipe(Schema.minLength(1), Schema.maxLength(8_000)),
-  state: Schema.Literal("active", "paused"),
-  createdAt: Schema.Number,
-  updatedAt: Schema.Number,
-})
-
-// Agent heartbeat
-export const AgentHeartbeatShape = Schema.Struct({
-  scope: Schema.Literal("agent"),
-  agentID: Schema.String.pipe(Schema.pattern(/^[a-z][a-z0-9-]{0,62}$/)),
-  everyMs: Schema.Number.pipe(Schema.greaterThanOrEqualTo(0)), // 0 desliga cadência
-  prompt: Schema.String.pipe(Schema.minLength(0), Schema.maxLength(8_000)),
-  state: Schema.Literal("active", "disabled"),
-  lightContext: Schema.Boolean,
-  isolatedSession: Schema.Boolean,
-  target: Schema.Union(
-    Schema.Literal("owner"),
-    Schema.Literal("last"),
-    Schema.Literal("none"),
-    Schema.String, // canal: <channel-id>
-  ),
-  to: Schema.optional(Schema.String),
-  activeHours: Schema.optional(Schema.Struct({
-    start: Schema.String.pipe(Schema.pattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
-    end: Schema.String.pipe(Schema.pattern(/^([01]\d|2[0-3]):[0-5]\d$/)),
-    timezone: Schema.String, // IANA
-  })),
-  createdAt: Schema.Number,
-  updatedAt: Schema.Number,
-})
-
-// Heartbeat run
-export const HeartbeatRunShape = Schema.Struct({
-  runID: Schema.String,
-  scope: Schema.Literal("session", "agent"),
-  refID: Schema.String,
-  scheduledFor: Schema.Number,
-  startedAt: Schema.optional(Schema.Number),
-  finishedAt: Schema.optional(Schema.Number),
-  status: Schema.Literal("running", "succeeded", "failed", "skipped", "silent"),
-  delivery: Schema.optional(Schema.String),
-  detail: Schema.optional(Schema.String),
-})
-```
-
-### §2.6 Service contract (`Heartbeat.Service`)
-
-```ts
-export class Service extends Effect.Service<Service>()("@positronic/heartbeat/Service", {
-  effect: Effect.gen(function* () {
-    const store = yield* Store.Store
-    const paths = yield* Paths.Paths
-    const now = yield* Clock.Clock
-    return {
-      // session-heartbeat
-      sessionSet:    (input) => /* set or update heartbeat for sessionID */,
-      sessionGet:    (input) => /* read current heartbeat for sessionID */,
-      sessionClear:  (input) => /* remove heartbeat for sessionID */,
-      sessionPause:  (input) => /* set state='paused' without removing */,
-      sessionResume: (input) => /* set state='active', recalc next_run_at */,
-      // agent-heartbeat
-      agentUpsert:   (input) => /* upsert monitor row from agents.entries.<id>.heartbeat */,
-      agentGet:      (input) => /* read current monitor row */,
-      agentEnable:   (input) => /* set state='active' */,
-      agentDisable:  (input) => /* set state='disabled' */,
-      // shared
-      scratchGet:    (input) => /* read scratch body */,
-      scratchSet:    (input) => /* write scratch body (policy gated) */,
-      // observability
-      history:       (input) => /* list last N heartbeat_runs for refID */,
-      doctor:        (input) => /* reconcile desired-state ↔ monitor row */,
-      // scheduler entry (called by opencode serve fiber)
-      due:           (now)   => /* return [SessionHeartbeat, ...] eligible for tick */,
-      claim:         (input) => /* atomic claim of one tick */,
-      completeRun:   (input) => /* record outcome */,
-    }
-  }),
-  accessors: true,
-}) {}
-```
-
-### §2.7 Fluxo do tick (`tick(now)`)
-
-```text
-tick(now):
-  for each session_heartbeat where state="active" AND next_run_at <= now:
-    if MessageSession[sessionID] is busy OR target session queue > 0:
-      defer(session_heartbeat, next_tick_window); continue
-    if activeHours (apenas agent) violated:
-      reschedule(next_within_window); continue
-    claim(run_id, now)   # transacional
-    run = inject(user-role: hb.prompt)  # idle-only inject
-    outcome = await run.result
-    if outcome contains NO_REPLY | HB_QUIET:
-      record(run_id, "silent"); no delivery
-    else if outcome contains HB_ALERT or heartbeat_respond(notify:true):
-      route(delivery.target)
-      record(run_id, "succeeded", delivery)
-    else:
-      normal delivery (mesma thread/sessão)
-      record(run_id, "succeeded")
-    reschedule(hb, now + everyMs)  # re-anchor
-```
-
-Pseudocódigo detalhado do `tick` em TypeScript:
-
-```ts
-const tick: HeartbeatRunner["tick"] = Effect.fn("Heartbeat.tick")(function* (at) {
-  const now = at ?? yield* Clock.currentTimeMillis
-  const due = yield* store.due(now).pipe(Effect.orElseSucceed(() => [] as HeartbeatDue[]))
-  return yield* Effect.forEach(due, (entry) => dispatchOne(entry, now), {
-    concurrency: "unbounded",
-    discard: false,
-  })
-})
-
-const dispatchOne = Effect.fn("Heartbeat.dispatchOne")(function* (entry, now) {
-  // 1. Idle check
-  const session = yield* MessageSession.get(entry.refID).pipe(
-    Effect.orElseFail(new HeartbeatError({ reason: "missing" })),
-  )
-  if (session.state !== "idle" || session.queueDepth > 0) {
-    yield* store.reschedule(entry.refID, now + entry.everyMs).pipe(Effect.orElseSucceed(() => {}))
-    return { kind: "deferred" as const, refID: entry.refID, reason: "busy" }
-  }
-
-  // 2. Active hours (apenas agent)
-  if (entry.scope === "agent" && !isWithinActiveHours(entry.activeHours, now)) {
-    const next = nextWithinWindow(entry.activeHours, now)
-    yield* store.reschedule(entry.refID, next).pipe(Effect.orElseSucceed(() => {}))
-    return { kind: "deferred" as const, refID: entry.refID, reason: "outside-active-hours" }
-  }
-
-  // 3. Claim transacional
-  const runID = yield* Random.nextUUID
-  const claimed = yield* store.claim({ runID, scope: entry.scope, refID: entry.refID, now }).pipe(
-    Effect.tapError((e) => Effect.logWarning(`heartbeat.claim failed ${entry.refID}`, e)),
-    Effect.orElseSucceed(() => null),
-  )
-  if (!claimed) {
-    return { kind: "skipped" as const, refID: entry.refID, reason: "already-claimed" }
-  }
-
-  // 4. Inject (idle-only inject)
-  const result = yield* MessageSession.injectUserRoleMessage(entry.refID, {
-    body: entry.prompt,
-    source: `heartbeat:${entry.scope}`,
-    runID,
-  }).pipe(Effect.orElseSucceed(() => null))
-
-  // 5. Resolve outcome
-  const outcome = result ? classifyOutcome(result) : { status: "failed" as const, detail: "inject returned null" }
-
-  // 6. Route delivery
-  if (outcome.status === "alert") {
-    yield* Delivery.route(entry.target, entry.to, result.text ?? "").pipe(
-      Effect.tapError((e) => Effect.logWarning(`heartbeat.delivery failed ${entry.refID}`, e)),
-      Effect.orElseSucceed(() => {}),
-    )
-  }
-
-  // 7. Record outcome
-  yield* store.completeRun({ runID, status: outcome.status, detail: outcome.detail, finishedAt: now })
-
-  // 8. Re-anchor timer
-  yield* store.reschedule(entry.refID, now + entry.everyMs)
-
-  return { kind: "fired" as const, refID: entry.refID, runID, status: outcome.status }
-})
-```
-
-### §2.8 `recoverHeartbeats()` — restart resilience
-
-```ts
-const recoverHeartbeats: HeartbeatRunner["recover"] = Effect.fn("Heartbeat.recover")(function* () {
-  const now = yield* Clock.currentTimeMillis
-  // 1. Session heartbeats: reler cada .md e ressincronizar para SQLite
-  const sessionFiles = yield* fs.readdir(paths.heartbeatsSessionDir)
-  for (const file of sessionFiles) {
-    const raw = yield* fs.readFile(path.join(paths.heartbeatsSessionDir, file))
-    const hb = parseHeartbeatFrontmatter(raw)
-    yield* store.upsertSession({
-      sessionID: hb.id_ref,
-      everyMs: hb.every_ms,
-      state: hb.state,
-      nextRunAt: Math.max(hb.created_at + hb.every_ms, now),
-      fingerprint: hashFrontmatter(raw),
-      createdAt: hb.created_at,
-      updatedAt: hb.updated_at,
-    })
-  }
-  // 2. Agent heartbeats: ler agents.entries.<id>.heartbeat config Positronic
-  const agents = yield* AgentConfig.list()
-  for (const agent of agents) {
-    if (!agent.heartbeat) continue
-    yield* store.upsertAgent({
-      agentID: agent.id,
-      fingerprint: hashAgentHeartbeat(agent.heartbeat),
-      everyMs: parseInterval(agent.heartbeat.every),
-      state: agent.heartbeat.every === "0m" ? "disabled" : "active",
-      lightContext: agent.heartbeat.lightContext ?? false,
-      isolatedSession: agent.heartbeat.isolatedSession ?? false,
-      target: agent.heartbeat.target ?? "owner",
-      to: agent.heartbeat.to,
-      activeHours: agent.heartbeat.activeHours,
-      nextRunAt: now + parseInterval(agent.heartbeat.every),
-      createdAt: agent.createdAt,
-      updatedAt: agent.updatedAt,
-    })
-  }
-  // 3. Runs em status='running' sem finishedAt → marcar como 'failed' (interrupted)
-  yield* store.markOrphanedRunsFailed(now)
-})
-```
-
-### §2.9 Idle-only e coalescência
-
-- Sessão-busy → `defer` (sem injetar turno); mensagem do usuário na fila **ganha prioridade** sobre o heartbeat.
-- Tick perdido (perdeu N janelas por offline longo) **coalesce** em 1 turno, não N. O timer re-anchora no fire.
-- Agent target-session-busy → `defer` (mesma regra do OpenClaw).
-- Agent sibling-agents **não** se bloqueiam entre si.
-
-**Implementação do defer/re-anchor.** Cada `tick(now)` faz:
-
-```ts
-// pseudo-código: coalescência via re-anchor
-if (due.length === 0) return
-for (const hb of due) {
-  if (busy(hb.refID)) {
-    // re-anchora para a próxima janela inteira (não acumula backlog)
-    reschedule(hb.refID, now + hb.everyMs)
-    continue
-  }
-  // ...claim + inject...
-}
-```
-
-### §2.10 Quiet contract
-
-| Marker | Significado |
-|---|---|
-| `NO_REPLY` (string puro no início/fim) | Silêncio; nada é roteado |
-| `HB_QUIET` | Alias interno Positronic; mesmo efeito |
-| `HB_ALERT` (string puro) | Alert; rota para `target` |
-| `heartbeat_respond({notify:false})` | Silêncio estruturado |
-| `heartbeat_respond({notify:true, text})` | Alert estruturado; `text` é a mensagem |
-| Texto puro sem marker | Normal delivery (padrão Hermes) |
-
-`HEARTBEAT_OK` (legacy OpenClaw) é aceito no início/fim e suprimido se o reply ≤ 300 chars, mesmo comportamento que o OpenClaw documenta.
-
-Pseudocódigo do parsing (`quiet.ts`):
-
-```ts
-const classifyOutcome = (reply: Reply): Outcome => {
-  const trimmed = reply.text.trim()
-  // Legacy HEARTBEAT_OK suppression
-  if (/^(HEARTBEAT_OK)?\s*(no[-_ ]?reply|hb[-_ ]?quiet)\s*$/i.test(trimmed) && trimmed.length <= 300) {
-    return { status: "silent", detail: "NO_REPLY" }
-  }
-  if (/^hb[-_ ]?alert\b/i.test(trimmed)) {
-    return { status: "alert", text: trimmed.replace(/^hb[-_ ]?alert[:\s]*/i, "") }
-  }
-  // Structured tool response (precedência sobre texto puro)
-  if (reply.toolCall?.name === "heartbeat_respond") {
-    const input = reply.toolCall.input as HeartbeatRespondInput
-    if (input.notify === false) return { status: "silent", detail: "heartbeat_respond(notify:false)" }
-    return { status: "alert", text: input.text ?? "" }
-  }
-  return { status: "succeeded", text: trimmed }
-}
-```
-
-### §2.11 Rate limit
-
-- Mínimo entre event turns do mesmo agente: `30s` (default; configurável via `agentHeartbeat.minIntervalMs`).
-- Flood guard: 5 starts em 60s dispara skip.
-- Sessão heartbeats não compartilham rate-limit global — limite é por sessão.
-
-```ts
-const checkRateLimit = (agentID: string, now: number, state: RateLimitState): Result => {
-  const recent = state.lastFiveStarts.filter((t) => t > now - 60_000)
-  if (recent.length >= 5) {
-    return { ok: false, reason: "flood-guard" }
-  }
-  const last = state.lastEventTurnAt
-  if (last !== undefined && now - last < 30_000) {
-    return { ok: false, reason: "min-interval-30s" }
-  }
-  return { ok: true }
-}
-```
-
-### §2.12 Delivery resolution
-
-Pseudocódigo para resolver `target` em agent-heartbeat:
-
-```ts
-const resolveDeliveryTarget = (
-  target: AgentHeartbeat["target"],
-  to: string | undefined,
-  context: { agents: AgentConfig[], ownerAllowFrom: string[], lastConversation?: ConversationRef },
-): DeliveryRoute => {
-  switch (target) {
-    case "owner":
-      const owner = context.ownerAllowFrom[0]
-      if (!owner) return { kind: "none", reason: "no-owner-allow-from" }
-      return { kind: "channel", channel: parseChannel(owner), recipient: parseRecipient(owner) }
-    case "last":
-      if (!context.lastConversation) return { kind: "none", reason: "no-last-conversation" }
-      return { kind: "channel", channel: context.lastConversation.channel, recipient: context.lastConversation.recipient }
-    case "none":
-      return { kind: "none", reason: "target-none" }
-    default:
-      // target é um channel-id explícito (ex: "telegram")
-      return { kind: "channel", channel: target, recipient: to ?? "" }
-  }
-}
-```
-
-### §2.13 Relação com ADR 0011 (Policy)
-
-- Turno de heartbeat passa pelo mesmo `PolicyDecision` que turno normal.
-- `Policy.heartbeat-only` (opcional, fora do v1): permite isolar permissões para `notify_*` tools durante heartbeat.
-
-```ts
-// Integração com policy decision (paralelo a @positronic/schedule/src/policy-decision.ts)
-const policyAwareHeartbeat = (hb: Heartbeat, decision: PolicyDecision | undefined) => {
-  if (!decision) return { allowed: true }  // permissive default (ADR 0006)
-  if (decision.kind === "allow") return { allowed: true }
-  if (decision.kind === "deny") return { allowed: false, reason: decision.reason }
-  // ask: enfileira prompt ao operador; se não responder dentro de N segundos, defer
-  return { allowed: false, reason: "needs-operator-approval", defer: true }
-}
-```
-
-### §2.14 Relação com ADR 0017 (Global Agent runtime)
-
-- `SOUL.md`, `USER.md`, `journals/<active>/JOURNAL.md` são lidos normalmente a cada provider turn.
-- Quando `lightContext: true`, esses arquivos são pulados para economizar tokens.
-- Quando `isolatedSession: true`, `MessageSession.fork({ephemeral: true})` produz uma `sessionID` efêmera sem histórico.
-- `target: "owner"` resolve via `commands.ownerAllowFrom` (já existe).
-
-```ts
-// Resolvedor de contexto (paralelo a @positronic/global-agent)
-const resolveProviderContext = (hb: AgentHeartbeat): ProviderContext => {
-  if (hb.lightContext) {
-    return { mode: "minimal", bootstrap: false, journals: false }
-  }
-  return { mode: "full", bootstrap: false, journals: true }
-}
-```
-
-### §2.15 Edge cases e tratamento explícito
-
-| Edge case | Comportamento esperado | Cobertura de teste |
-|---|---|---|
-| Restart mid-tick (já claim mas não completou) | `recoverHeartbeats()` marca como `failed` com `detail="interrupted"` | `dispatcher.test.ts::recover-marks-orphans-as-failed` |
-| Session que foi `cleared` enquanto tick estava em vôo | Skip na próxima iteração; `run.status='skipped'` | `dispatcher.test.ts::cleared-session-skips` |
-| Heartbeat prompt vazio após trim | `HeartbeatError.invalid-input` retornado por `sessionSet` | `schema.test.ts::empty-prompt-rejected` |
-| Frontmatter sem `schema_version: 1` | `HeartbeatError.corrupt-definition` | `store.test.ts::legacy-frontmatter-rejected` |
-| Agent sem `commands.ownerAllowFrom` configurado e `target: "owner"` | Silencioso: `record(status='silent', detail='no-owner-allow-from')` | `dispatcher.test.ts::owner-without-allowlist-skips` |
-| Heartbeat que tenta enviar `email` tool sem policy | `PolicyDecision.deny` → turno não roda; `record(status='skipped', detail='policy-denied')` | `policy-decision.test.ts::denied-heartbeat-skips` |
-| Scratch > 64KB | `HeartbeatError.invalid-input` com `detail="scratch too large"` | `service.test.ts::scratch-max-size` |
-| Clock skew entre servidor e `Date.now()` em outro lugar | Injetado `Clock` (não `Date.now()` direto); nenhum bug | `dispatcher.test.ts::clock-injection-respected` |
-| Heartbeat cria heartbeat filho (skill card) | Loop detection: `parent_run_id` no `run`; max depth = 1; profundidade > 1 → `HeartbeatError.busy` | `dispatcher.test.ts::nested-heartbeat-rejected` |
-| `everyMs === 0` (desliga cadência) | State permanece `active` mas `due()` não retorna; run.history continua gravando | `store.test.ts::zero-every-skips-due` |
-| `everyMs < 60_000` | `HeartbeatError.invalid-input` retornado por `sessionSet`/`agentUpsert` | `schema.test.ts::min-interval-enforced` |
-| Provider offline durante tick | `MessageSession.inject` retorna `null`; `outcome.status='failed'` | `dispatcher.test.ts::provider-offline-fails-gracefully` |
-| Concurrent `sessionSet` na mesma sessão | Segundo call substitui (last-write-wins); fingerprint detecta drift | `store.test.ts::concurrent-set-last-write-wins` |
-| Heartbeat em sessão de gateway (remote) | Mesmo tick age na sessão do servidor; TUI apenas exibe via `api.request` | `f2-heartbeat-integration.test.ts::remote-heartbeat-mutates-server` |
-| Timezone inválido em `activeHours` | `HeartbeatError.invalid-input` (validation upfront) | `schema.test.ts::invalid-timezone-rejected` |
-| 24h window `start: "00:00", end: "24:00"` | Aceito como 24/7 (mesma regra do OpenClaw) | `schema.test.ts::24h-window-accepted` |
-| Zero-width window `start: "08:00", end: "08:00"` | `HeartbeatError.invalid-input` (mesma regra do OpenClaw) | `schema.test.ts::zero-width-rejected` |
+- Serializar mutações da mesma sessão com semaphore por chave.
+- Abrir SQLite em WAL, configurar `busy_timeout` e manter as transações curtas;
+  nenhum provider turn ocorre com transação aberta.
+- Claims usam transação imediata. Conflito no índice parcial ou CAS sem mudança
+  retorna “não reclamado”, em vez de virar erro 500.
+- Escrever Markdown em arquivo temporário no mesmo diretório e fazer rename.
+- Como o Markdown é canônico, gravá-lo antes do índice. Se o upsert do índice
+  falhar, o recovery reconstrói a materialização.
+- No startup, reler todos os `.md`, validar schema e fingerprint e sincronizar
+  o índice.
+- Para definição sem mudança de fingerprint, preservar `next_run_at`; não
+  recalcular a partir de `created_at`.
+- Para definição nova ou alterada fora do processo, ancorar em
+  `recoveryNow + everyMs` e emitir warning de drift.
+- Remover do índice definições cujo Markdown não existe, mantendo runs.
+- Recuperar `reserved` e `running` conforme a tabela da seção 2.4.
+- Após completar um run, remover somente runs finais com mais de 30 dias e
+  manter no máximo os 50.000 finais mais recentes por sessão. Nunca remover um
+  run `reserved` ou `running`; `clear` continua preservando o histórico dentro
+  dessa política explícita de retenção.
+- Um arquivo corrompido não derruba o runner inteiro: registrar erro com path,
+  excluir o item da lista due e expor o erro em `status`/logs até correção.
 
 ---
 
-## §3. Estrutura de arquivos
+## 4. Contratos
 
-### §3.1 Novo package: `packages/positronic-heartbeat`
+### 4.1 Schema e erros
+
+Usar as APIs Effect presentes no checkout (`Schema.TaggedErrorClass`,
+`Schema.Literals`, `Schema.String.check(...)`). Não copiar o pseudocódigo do
+rascunho anterior, escrito contra outra versão da biblioteca.
+
+```text
+SessionHeartbeat
+  schemaVersion: 1
+  id: string
+  sessionID: string
+  directory: absolute path
+  everyMs: integer >= 60_000
+  prompt: trimmed string, 1..8_000 chars
+  enabled: boolean
+  revision: positive integer
+  createdAt/updatedAt: non-negative integer epoch ms
+
+HeartbeatError.reason
+  invalid-input       -> HTTP 400
+  corrupt-definition  -> HTTP 500
+  missing             -> HTTP 404
+  busy                -> HTTP 409
+  io                  -> HTTP 500
+```
+
+Não incluir `invalid-cron`, `outside-active-hours` ou `already-exists`: sessão
+usa intervalo, não possui active hours no v1 e `set` é upsert.
+
+### 4.2 Service
+
+```text
+experimental.positronic.heartbeat.session.set
+  set({ sessionID, directory, everyMs, prompt }) -> HeartbeatWithNextRun
+
+experimental.positronic.heartbeat.session.get
+  get(sessionID) -> HeartbeatWithNextRun | undefined
+
+experimental.positronic.heartbeat.session.pause
+  pause(sessionID) -> HeartbeatWithNextRun
+
+experimental.positronic.heartbeat.session.resume
+  resume(sessionID) -> HeartbeatWithNextRun
+
+experimental.positronic.heartbeat.session.clear
+  clear(sessionID) -> boolean
+
+experimental.positronic.heartbeat.session.history
+  history({ sessionID, limit? }) -> readonly HeartbeatRun[]
+
+runtime-only
+  due(now), claimDue(sessionID, now), markEntered(runID) -> boolean,
+  refundClaim(runID), skipAndPauseDue(sessionID, now, detail),
+  completeRun(runID, status, detail?), recover(now)
+```
+
+`history.limit` tem default 50 e máximo 100. A retenção descrita na seção 3.4
+é aplicada após a finalização de runs, inclusive quando a definição já foi
+removida por `clear`.
+
+Cada método público recebe TSDoc completo com `@capability`, `@invoker`,
+`@input`, `@output`, `@example` e `@adr 0019`. Métodos do scheduler só recebem
+tag de capability se devem aparecer como contrato documentado; helpers privados
+não recebem tags.
+
+### 4.3 HTTP
+
+| Método e path | Identifier | Resultado |
+|---|---|---|
+| `PUT /experimental/positronic/heartbeat/session/:sessionID` | `.session.set` | cria/substitui; payload `{ everyMs, prompt }` |
+| `GET /experimental/positronic/heartbeat/session/:sessionID` | `.session.get` | `{ heartbeat: HeartbeatWithNextRun | null }`; ausência é 200 |
+| `POST .../:sessionID/pause` | `.session.pause` | definição pausada |
+| `POST .../:sessionID/resume` | `.session.resume` | definição reancorada |
+| `DELETE .../:sessionID` | `.session.clear` | `{ cleared: boolean }` |
+| `GET .../:sessionID/history?limit=N` | `.session.history` | `{ runs: HeartbeatRun[] }`, inclusive depois de clear |
+
+Os endpoints entram em `PositronicPaths`, no `HttpApiGroup` e nos handlers
+existentes. O handler de `set`:
+
+1. recebe `sessionID` do path;
+2. confirma a sessão no `Session.Service` do contexto roteado e exige que o
+   `session.directory` normalizado seja o diretório da instância;
+3. deriva `directory` de `InstanceState.context` em vez de aceitar path do
+   cliente;
+4. chama `Heartbeat.Service`;
+5. mapeia `HeartbeatError` sem `any`.
+
+O grupo continua sob autenticação e workspace routing já usados pelo HttpApi.
+Cada endpoint heartbeat inclui `WorkspaceRoutingQueryFields` em seu query
+schema; `history` combina esses campos com `limit`. Também é necessário ensinar
+`getWorkspaceRouteSessionID` a extrair o ID de
+`/experimental/positronic/heartbeat/session/:sessionID` e cobrir o matcher com
+teste. Assim, o middleware consegue encaminhar a chamada ao servidor dono por
+sessão ou pelo parâmetro `workspace`; estado e runner permanecem juntos naquele
+host. Confiar apenas no middleware existente não funciona, porque seu matcher
+atual reconhece `/session/:sessionID`, mas não a nova rota Positronic.
+
+Depois de mudar o HttpApi, executar `bun run generate` em `packages/client` e
+commitar todos os artefatos gerados.
+
+`missing -> 404` aplica-se a `pause` e `resume`. `get`, `clear` e `history` são
+idempotentes: retornam, respectivamente, heartbeat ausente, `cleared: false` e
+lista vazia quando nunca houve definição ou run.
+
+### 4.4 CLI
+
+```text
+opencode heartbeat set     --session <id> --every <90s|10m|2h|1d> --prompt <text>
+opencode heartbeat status  --session <id> [--format table|json]
+opencode heartbeat pause   --session <id>
+opencode heartbeat resume  --session <id>
+opencode heartbeat clear   --session <id>
+opencode heartbeat history --session <id> [--limit <N>] [--format table|json]
+```
+
+Implementar em `packages/opencode/src/cli/cmd/positronic-heartbeat.ts` com
+`yargs`, `cmd` e `effectCmd`. Esses comandos operam o host local, como o CLI de
+schedules. O comando `set` usa o contexto do diretório atual, valida que a
+sessão existe nesse contexto e passa o path absoluto resolvido ao service.
+`status` sem definição imprime `no heartbeat` em table e
+`{ "heartbeat": null }` em JSON; isso não é erro de processo.
+
+Não descrever o CLI local como cliente HTTP remoto. Gestão remota pertence ao
+HTTP autenticado e à TUI conectada.
+
+### 4.5 Slash conversacional
+
+Registrar somente dois command templates equivalentes:
+
+- `heartbeat.txt` para `/heartbeat`;
+- `hb.txt` para `/hb`, já que `Command.Info` não possui campo de aliases.
+
+Formas aceitas:
+
+```text
+/heartbeat every 15m Check CI for PR #1234
+/heartbeat
+/heartbeat status
+/heartbeat pause
+/heartbeat resume
+/heartbeat clear
+```
+
+O template resolve a sessão atual e chama o subcomando CLI correspondente. Ele
+não deve alegar que tags `@capability` são tools invocáveis. Não criar os
+comandos redundantes `/heartbeat-add` e `/heartbeat-pause`.
+
+### 4.6 TUI
+
+Adicionar uma única rota `heartbeat-monitor` à feature plugin Positronic:
+
+- lê a sessão atual dos params da rota;
+- carrega status e history por `api.request`;
+- oferece set/edit, pause, resume e clear por HTTP;
+- atualiza o estado local somente depois de resposta 2xx;
+- mostra loading, erro, vazio e estado sem sessão;
+- usa os componentes e padrões de `goals/` e `skills/` existentes.
+
+Registrar:
+
+- palette command `positronic.heartbeat-monitor.open`;
+- `slashName: "heartbeat-monitor"`;
+- config key `positronic_heartbeat` com default `ctrl+shift+h`;
+- binding na layer `positronic.routes`.
+
+---
+
+## 5. Runner e comportamento operacional
+
+### 5.1 Inicialização e ownership
+
+Criar `packages/opencode/src/heartbeat/runtime.ts` como layer scoped do servidor.
+Ela deve:
+
+1. rodar `recover(now)` uma vez;
+2. iniciar um único fiber supervisionado;
+3. executar tick imediatamente após recovery e depois em schedule espaçado;
+4. interromper o fiber no fechamento do scope;
+5. impedir duas fibras no mesmo processo;
+6. depender de `InstanceStore.Service` para entrar no diretório gravado.
+
+O claim SQLite protege contra dois processos apontados ao mesmo
+`POSITRONIC_HOME`. Cada tick usa concorrência limitada (inicialmente 2), nunca
+`"unbounded"`, porque cada item pode abrir um provider turn caro.
+
+### 5.2 Falhas
+
+| Caso | Resultado |
+|---|---|
+| Sessão busy/retry no precheck | não cria nem reserva run; definição permanece due |
+| Corrida busy depois do claim | refund condicional; finaliza `skipped`; tenta no próximo poll |
+| Sessão ausente ou arquivada | `skipAndPauseDue`; pausa definição e registra run `skipped` com motivo |
+| Diretório não pode ser carregado | `skipAndPauseDue`; pausa definição e registra run `skipped` com motivo |
+| Provider/tool falha | `failed`; a próxima janela permanece ancorada pelo claim |
+| Policy `deny` | falha normal do turno; nunca converte em allow |
+| Policy `ask` | approval continua visível; aplicar timeout e cancelar o turno sem responder pelo operador |
+| Clear durante run | run admitido termina; nenhum claim futuro |
+| Update durante run | run termina com sua revision; refund antigo nunca altera a definição nova |
+| Clear/pause/update durante `reserved` | `markEntered` detecta revision inválida e aborta antes da mensagem |
+| Dois ticks concorrentes | partial unique index permite um único run inflight por sessão |
+| Restart com run reservado | refund seguro conforme revision |
+| Restart com run iniciado | marca `failed/interrupted`, sem reinjeção imediata |
+
+O timeout do turno deve ser explícito e menor que ou igual a dez minutos no v1.
+Ao implementar cancelamento de um `ask`, corrigir/confirmar que
+`Permission.Service` remove requests pendentes quando a espera é interrompida;
+um heartbeat não pode deixar approvals órfãos.
+
+### 5.3 Quiet contract e delivery
+
+O v1 grava a resposta normalmente na conversa. Pode registrar no histórico que
+o texto final foi `NO_REPLY`, mas não deve prometer que a resposta foi ocultada.
+Partes são emitidas durante o turno e uma classificação posterior não desfaz o
+stream.
+
+Supressão real requer uma decisão de runtime anterior à geração, por exemplo um
+modo bufferizado source-aware que só publique o resultado final. Entrega para
+Telegram/Slack/etc. requer ainda um roteador durável de canais. Ambos ficam nos
+critérios de entrada do heartbeat por agente, na seção 9.
+
+---
+
+## 6. Estrutura de arquivos
 
 ```text
 source/opencode/packages/positronic-heartbeat/
@@ -717,781 +616,248 @@ source/opencode/packages/positronic-heartbeat/
 ├── tsconfig.json
 ├── README.md
 ├── src/
-│   ├── index.ts                  # barrel
-│   ├── schema.ts                  # Effect Schema + HeartbeatError
-│   ├── store.ts                  # SQLite + Markdown I/O
-│   ├── paths.ts                  # resolveHeartbeatPaths
-│   ├── dispatcher.ts             # tick(now) — idle-only, defer, coalesce
-│   ├── runner.ts                 # recoverHeartbeats() + tick() fiber
-│   ├── quiet.ts                  # NO_REPLY/HB_QUIET/HB_ALERT/heartbeat_respond parsing
-│   ├── delivery.ts               # target resolution + routing
-│   ├── rate-limit.ts             # flood guard + min interval
-│   ├── policy-decision.ts        # gate de policy (paralelo a @positronic/schedule)
-│   └── service.ts                # Heartbeat.Service = set/get/clear/upsert/enable/disable/scratch/history/doctor
+│   ├── index.ts
+│   ├── schema.ts
+│   ├── paths.ts
+│   ├── store.ts
+│   └── service.ts
 └── test/
     ├── schema.test.ts
     ├── store.test.ts
-    ├── dispatcher.test.ts
-    ├── runner.test.ts
-    ├── quiet.test.ts
-    ├── delivery.test.ts
-    ├── rate-limit.test.ts
-    ├── policy-decision.test.ts
     └── service.test.ts
-```
 
-### §3.2 Mudanças em packages existentes
-
-```text
 source/opencode/packages/opencode/
-├── src/
-│   ├── cli/cmd/positronic-heartbeat.ts        # nova
-│   ├── command/
-│   │   ├── index.ts                            # +HEARTBEAT, HEARTBEAT_ADD, HEARTBEAT_PAUSE, HEARTBEAT_AGENT, HEARTBEAT_DOCTOR
-│   │   └── template/positronic/
-│   │       ├── heartbeat.txt                   # novo
-│   │       ├── heartbeat-add.txt               # novo
-│   │       ├── heartbeat-pause.txt             # novo
-│   │       ├── heartbeat-agent.txt             # novo
-│   │       └── heartbeat-doctor.txt            # novo
-│   ├── server/routes/instance/httpapi/
-│   │   ├── groups/positronic.ts                # +endpoints heartbeat
-│   │   └── handlers/positronic.ts              # +handlers heartbeat (reusa asScheduleError)
-│   └── server/runtime/heartbeat-runner.ts      # nova fibra tick(now)
-└── test/f2-heartbeat-integration.test.ts        # novo
+├── src/heartbeat/
+│   ├── session-adapter.ts
+│   └── runtime.ts
+├── src/cli/cmd/positronic-heartbeat.ts
+├── src/command/index.ts
+├── src/command/template/positronic/heartbeat.txt
+├── src/command/template/positronic/hb.txt
+├── src/server/routes/instance/httpapi/groups/positronic.ts
+├── src/server/routes/instance/httpapi/handlers/positronic.ts
+├── src/server/shared/workspace-routing.ts
+├── test/heartbeat-integration.test.ts
+└── test/server/workspace-routing.test.ts
 
 source/opencode/packages/tui/
-└── src/feature-plugins/positronic/
-    ├── routes.tsx                              # +routes /heartbeat, /heartbeat-agent, /heartbeat-doctor
-    ├── keybind.ts                              # +Ctrl+Shift+H para /heartbeat
-    └── heartbeat/
-        ├── README.md
-        ├── layout.tsx                          # split-pane responsivo
-        ├── tabs.tsx                            # STATUS, LIFECYCLE, META
-        ├── scratch.tsx                         # editor de scratch (agent pode chamar)
-        └── bindings.tsx                        # keymap local
+├── src/config/keybind.ts
+├── src/feature-plugins/positronic/routes.tsx
+├── src/feature-plugins/positronic/heartbeat/
+│   ├── layout.tsx
+│   ├── api.ts
+│   ├── types.ts
+│   └── bindings.tsx
+└── test/feature-plugins/positronic/heartbeat-*.test.tsx
 ```
 
-### §3.3 Documentação
+Arquivos auxiliares a atualizar:
 
-- `positronic/docs/capabilities/heartbeat.md` (gerado por `bun scripts/generate-capabilities-docs.ts`).
-- `positronic/docs/decisions/0018-heartbeat.md` (proposta aceita antes da F2.8).
-- `positronic/docs/plans/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md` (este documento).
-- `packages/positronic-heartbeat/README.md` (uso e exemplos).
-- `packages/tui/src/feature-plugins/positronic/heartbeat/README.md` (chave/UX).
+- `source/opencode/package.json`/workspace lockfile conforme o padrão dos
+  packages locais;
+- `packages/opencode/package.json` para a dependência workspace;
+- `packages/opencode/src/effect/app-runtime.ts` para o service sem ticker;
+- graph/layer do servidor para o runtime scoped;
+- `positronic/scripts/positronic-typecheck.sh` para incluir o novo package
+  também no fallback direto;
+- `source/opencode/scripts/generate-capabilities-docs.ts` para gerar
+  `positronic/docs/capabilities/heartbeat.md`;
+- `positronic/docs/decisions/README.md` e a nova ADR 0019;
+- artefatos de `packages/client` gerados após o HttpApi.
+
+`packages/positronic-schedule` permanece inalterado. Reusar suas ideias não
+significa criar dependência de runtime entre os packages.
 
 ---
 
-## §4. Contrato de capabilities (estável)
+## 7. Plano incremental
 
-```text
-experimental.positronic.heartbeat.session.set     { sessionID, everyMs, prompt }
-experimental.positronic.heartbeat.session.get     { sessionID }
-experimental.positronic.heartbeat.session.clear   { sessionID }
-experimental.positronic.heartbeat.session.pause   { sessionID }
-experimental.positronic.heartbeat.session.resume  { sessionID }
-experimental.positronic.heartbeat.agent.upsert    { agentID, everyMs, prompt?, lightContext?, isolatedSession?, activeHours?, target?, to? }
-experimental.positronic.heartbeat.agent.get       { agentID }
-experimental.positronic.heartbeat.agent.enable    { agentID }
-experimental.positronic.heartbeat.agent.disable   { agentID }
-experimental.positronic.heartbeat.scratch.set     { scope: "session"|"agent", refID, body }
-experimental.positronic.heartbeat.scratch.get     { scope, refID }
-experimental.positronic.heartbeat.history         { scope, refID, limit? }
-experimental.positronic.heartbeat.doctor          { fix?: boolean }   # report ou apply
-```
+### HB0 — Decisão e baseline
 
-Mapeamento de `HeartbeatError.reason` para HTTP status — reusando `asScheduleError` (após o fix do ciclo anterior):
+- Criar e aceitar ADR 0019 com o escopo session-only, opt-in e at-most-once.
+- Corrigir o índice de ADRs para incluir a ADR 0018 existente.
+- Capturar status do superprojeto e do submódulo sem absorver mudanças alheias.
+- Registrar baseline das suítes que serão tocadas, executadas nos respectivos
+  package cwd.
 
-| `HeartbeatError.reason`   | HTTP status                                  |
+**Saída:** decisão arquitetural aceita e nenhuma ambiguidade de numeração.
+
+### HB1 — Package durável
+
+- Criar schema, paths, parser/formatter, store e service.
+- Implementar set/get/pause/resume/clear/history.
+- Implementar due/claim/mark-entered/refund/complete/recover.
+- Cobrir concorrência, drift, crash states, coalescência, retenção e path
+  traversal.
+- Adicionar o package ao typecheck e ao gerador de capability docs.
+
+**Saída:** lifecycle completamente testável com clock injetado, sem provider.
+
+### HB2 — Admissão e runner do servidor
+
+- Adicionar `promptIfIdle` ou primitive equivalente ao boundary de sessão.
+- Implementar provenance no `TextPartInput`.
+- Implementar adapter com `InstanceStore.provide`.
+- Montar fiber scoped somente no servidor, com recovery e concorrência 2.
+- Confirmar cleanup de permission requests quando um turno é interrompido.
+
+**Saída:** um heartbeat due produz exatamente um turno na sessão correta e não
+inicia sobre sessão ocupada.
+
+### HB3 — HTTP, CLI e slash
+
+- Adicionar schemas, paths, handlers e error mapping HTTP.
+- Regenerar os dois clientes de `packages/client`.
+- Adicionar CLI yargs local e registrá-lo em `src/index.ts`.
+- Adicionar `/heartbeat` e `/hb` apontando para o CLI real.
+- Cobrir autenticação, workspace routing e sessão inexistente.
+
+**Saída:** todas as operações funcionam por CLI local e HTTP autenticado.
+
+### HB4 — TUI e documentação
+
+- Implementar `/heartbeat-monitor`, estados de UI e mutações via
+  `TuiPluginApi.request`.
+- Adicionar `positronic_heartbeat`/`Ctrl+Shift+H` sem alterar keybinds atuais.
+- Gerar capability docs e atualizar READMEs.
+- Fazer smoke manual local e por conexão remota autenticada.
+
+**Saída:** gestão completa da sessão atual na TUI, sem colisão de slash.
+
+---
+
+## 8. Matriz mínima de verificação
+
+Não fixar uma quantidade arbitrária de testes. A entrega precisa provar os
+comportamentos abaixo.
+
+| Camada | Evidência |
 |---|---|
-| `invalid-input`               | 400 Bad Request                       |
-| `invalid-cron`                | 400 Bad Request                       |
-| `corrupt-definition`          | 400 Bad Request                       |
-| `invalid-marker`              | 400 Bad Request (parsing de `NO_REPLY`/`HB_QUIET`/`HB_ALERT`) |
-| `missing`                     | 404 Not Found                         |
-| `not-due`                     | 409 Conflict                          |
-| `busy`                        | 409 Conflict (target session busy)    |
-| `outside-active-hours`        | 409 Conflict (agent-level)            |
-| `already-exists`              | 409 Conflict                          |
-| `io`                          | 500 Internal Server Error             |
-
-### §4.1 Mock dos handlers HTTP
-
-```ts
-// groups/positronic.ts (mock)
-const sessionSet = HttpApiEndpoint.post("heartbeatSessionSet", "/experimental/positronic/heartbeat/session/set", {
-  body: SessionSetRequest,
-  success: SessionHeartbeatResponse,
-  error: [
-    HttpApiError.BadRequest,
-    HttpApiError.NotFound,
-    HttpApiError.Conflict,
-    HttpApiError.InternalServerError,
-  ],
-}).annotateMerge(
-  OpenApi.annotations({
-    identifier: "experimental.positronic.heartbeat.session.set",
-    summary: "Set or update a session heartbeat",
-    description: "Create or replace the heartbeat bound to a sessionID.",
-  }),
-)
-
-const sessionGet = HttpApiEndpoint.get("heartbeatSessionGet", "/experimental/positronic/heartbeat/session/:sessionID", {
-  success: SessionHeartbeatResponse,
-  error: [HttpApiError.NotFound, HttpApiError.BadRequest, HttpApiError.InternalServerError],
-}).annotateMerge(
-  OpenApi.annotations({
-    identifier: "experimental.positronic.heartbeat.session.get",
-    summary: "Read a session heartbeat",
-  }),
-)
-
-// …sessionClear, sessionPause, sessionResume, agentUpsert, agentGet, agentEnable, agentDisable,
-// scratchGet, scratchSet, history, doctor…
-
-// handlers/positronic.ts (mock)
-const sessionSet = Effect.fn("PositronicHttpApi.heartbeatSessionSet")(function* (req) {
-  yield* Authn.requireOperator  // operator-only
-  const result = yield* heartbeat.sessionSet(req.body).pipe(Effect.mapError(asHeartbeatError))
-  return result
-})
-
-const asHeartbeatError = (cause: unknown) => {
-  if (cause && typeof cause === "object" && "_tag" in cause && (cause as any)._tag === "HeartbeatError") {
-    const reason = (cause as { reason?: string }).reason
-    switch (reason) {
-      case "invalid-input":
-      case "invalid-cron":
-      case "corrupt-definition":
-      case "invalid-marker":
-        return new HttpApiError.BadRequest({})
-      case "missing":
-        return new HttpApiError.NotFound({})
-      case "busy":
-      case "outside-active-hours":
-      case "already-exists":
-      case "not-due":
-        return new HttpApiError.Conflict({})
-    }
-  }
-  return new HttpApiError.InternalServerError({})
-}
-```
-
----
-
-## §5. Slashes, CLI, TUI e Keybinds
-
-### §5.1 Slash commands
-
-| Slash | Template | Comportamento |
-|---|---|---|
-| `/heartbeat` | [`heartbeat.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/heartbeat.txt) | Status por padrão; com argumentos, parse `set\|status\|pause\|resume\|clear` |
-| `/heartbeat-add every <interval> <prompt>` | [`heartbeat-add.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/heartbeat-add.txt) | Cria/atualiza heartbeat da sessão |
-| `/heartbeat-pause` | [`heartbeat-pause.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/heartbeat-pause.txt) | Pausa sem remover definição |
-| `/heartbeat-agent [show\|edit\|enable\|disable]` | [`heartbeat-agent.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/heartbeat-agent.txt) | Inspector + mutate |
-| `/heartbeat-doctor [--fix]` | [`heartbeat-doctor.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/heartbeat-doctor.txt) | Reconcilia monitor ↔ desired-state |
-
-Aliases: `/hb` ↔ `/heartbeat`. Mensagens em gateway usam `/positronic heartbeat …` (mesma regra do Hermes).
-
-### §5.2 Mock de template `heartbeat-add.txt`
-
-```text
-/heartbeat-add
-
-The operator invoked `/heartbeat-add [every <interval> <prompt>]`. Parse the
-arguments:
-
-1. Required form: `/heartbeat every <interval> <prompt>`.
-2. Interval format: `90s` / `10m` / `2h` / `1d`. Minimum 60 seconds.
-3. Prompt: the recurring user-role message that will be injected into this
-   session on each fire. Keep it short (< 8 KB) and concrete. Do not include
-   inline `$ARGUMENTS`; quote verbatim what the operator typed.
-
-Workflow:
-
-1. Resolve the current `sessionID` (this slash always targets the active
-   session). If no session is active, ask the operator for one before
-   proceeding.
-2. Call `experimental.positronic.heartbeat.session.set` with
-   `{ sessionID, everyMs: parseInterval(interval), prompt }`.
-3. Confirm by reading back via `session.get` and showing `state`, `everyMs`
-   and the projected `nextRunAt`.
-4. Remind the operator that:
-   - The heartbeat fires only while idle and the queue is empty; user messages
-     in flight win priority.
-   - Missed ticks coalesce: a busy gap produces a single heartbeat, not a
-     backlog.
-   - The same effect for an entire agent (24/7, etc.) lives under
-     `/heartbeat-agent`, not here.
-   - Long-running prompts are better expressed as `/schedule-add` (different
-     trigger model); this slash is for in-thread watchfulness.
-
-If the operator typed `/heartbeat-add` without `every`, ask for the cadence
-before proceeding. Do not guess defaults.
-```
-
-### §5.3 CLI
-
-```text
-opencode heartbeat session set    <sessionID> every <interval> "<prompt>"
-opencode heartbeat session get    <sessionID>
-opencode heartbeat session pause  <sessionID>
-opencode heartbeat session resume <sessionID>
-opencode heartbeat session clear  <sessionID>
-
-opencode heartbeat agent upsert   <agentID> [--every <interval>] [--prompt <p>]
-                                  [--light-context] [--isolated-session]
-                                  [--active-hours <start>..<end>] [--tz <iana>]
-                                  [--target <owner|last|none|<channel>>]
-                                  [--to <recipient>]
-opencode heartbeat agent get      <agentID>
-opencode heartbeat agent enable   <agentID>
-opencode heartbeat agent disable  <agentID>
-
-opencode heartbeat scratch get    <scope> <refID>
-opencode heartbeat scratch set    <scope> <refID> --body <text>
-
-opencode heartbeat history        <scope> <refID> [--limit <N>]
-opencode heartbeat doctor         [--fix]
-```
-
-Implementação em [`positronic-heartbeat.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-heartbeat.ts) usando o mesmo estilo do `positronic-schedule.ts` (sem I/O fora do host do servidor — apenas chamando o serviço via boundary HTTP quando em modo remoto).
-
-### §5.4 Mock do CLI
-
-```ts
-// positronic-heartbeat.ts (mock)
-import { Args, Command } from "@effect/cli"
-
-const sessionSet = Command.make("session-set", {
-  sessionID: Args.text({ name: "sessionID" }),
-  everyMs: Args.integer({ name: "every-ms" }),
-  prompt: Args.text({ name: "prompt" }),
-}, (config) =>
-  Effect.gen(function* () {
-    const client = yield* HttpClient.HttpClient
-    const response = yield* HttpClientRequest.post("/experimental/positronic/heartbeat/session/set").pipe(
-      HttpClientRequest.jsonBody({ sessionID: config.sessionID, everyMs: config.everyMs, prompt: config.prompt }),
-      Effect.flatMap(client),
-    )
-    // …
-  }),
-)
-
-// …sessionGet, sessionPause, sessionResume, sessionClear, agentUpsert, agentGet,
-// agentEnable, agentDisable, scratchGet, scratchSet, history, doctor…
-
-export const heartbeat = Command.make("heartbeat", {
-  // subcommand dispatch via Command.withSubcommands ou similar
-}).pipe(Command.withSubcommands([sessionSet, sessionGet, /* … */]))
-```
-
-### §5.5 TUI
-
-Rotas TUI em [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx):
-
-- `/heartbeat` — split-pane responsivo; tabs `STATUS`, `LIFECYCLE`, `META`.
-- `/heartbeat-agent` — inspector do agente ativo + edição de prompt/flags.
-- `/heartbeat-doctor` — diff desired-state ↔ monitor row + ação `--fix`.
-
-Keybinds em [`keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts):
-
-- `Ctrl+Shift+H` → `/heartbeat` (paralelo ao `Ctrl+Shift+G` para `/goal-workshop`).
-- `Ctrl+Shift+A` → `/heartbeat-agent`.
-- `Ctrl+Shift+D` → `/heartbeat-doctor`.
-
-### §5.6 Mock da rota TUI `/heartbeat`
-
-```tsx
-// heartbeat/layout.tsx (mock)
-import { Card, StatusBadge, SectionHeader } from "../chrome"
-
-export const HeartbeatRoute = ({ sessionID }: { sessionID: string }) => {
-  const state = useHeartbeatState(sessionID)
-  const tabs = useTabs(["STATUS", "LIFECYCLE", "META"])
-  return (
-    <SplitPane fallback={<CompactSummary {...state} />}>
-      <Header>
-        <SectionHeader title="Heartbeat" subtitle={state.summary} />
-        <StatusBadge kind={state.state} />
-      </Header>
-      <Tabs value={tabs.value}>
-        <TabPanel value="STATUS">
-          <KeyValue rows={[
-            ["Every", formatInterval(state.everyMs)],
-            ["Next run", formatRelative(state.nextRunAt)],
-            ["Last run", formatRelative(state.lastRunAt)],
-            ["Last outcome", state.lastOutcome ?? "—"],
-          ]} />
-        </TabPanel>
-        <TabPanel value="LIFECYCLE">
-          <ActionList actions={[
-            { key: "P", label: "Pause", disabled: state.state === "paused", run: () => heartbeat.sessionPause(sessionID) },
-            { key: "R", label: "Resume", disabled: state.state === "active", run: () => heartbeat.sessionResume(sessionID) },
-            { key: "C", label: "Clear", destructive: true, run: () => heartbeat.sessionClear(sessionID) },
-          ]} />
-        </TabPanel>
-        <TabPanel value="META">
-          <KeyValue rows={[
-            ["Session", sessionID],
-            ["Created", formatTimestamp(state.createdAt)],
-            ["Updated", formatTimestamp(state.updatedAt)],
-            ["Prompt", state.prompt],
-          ]} />
-        </TabPanel>
-      </Tabs>
-    </SplitPane>
-  )
-}
-```
-
----
-
-## §6. Plano faseado
-
-### §6.1 F2.7 — `@positronic/heartbeat` skeleton
-
-- Criar `packages/positronic-heartbeat/` com `schema.ts`, `paths.ts`, `store.ts`, `service.ts`.
-- Capabilities `experimental.positronic.heartbeat.session.{set,get,clear,pause,resume}` e `.agent.{upsert,get,enable,disable}`.
-- Slash `/heartbeat`, `/heartbeat-add`, `/heartbeat-pause` (apenas set / status / pause / resume / clear).
-- CLI `opencode heartbeat {session,agent} {set,get,clear,pause,resume,upsert,enable,disable}`.
-- Tabela SQLite `heartbeat_runs` com `status` (`succeeded`/`failed`/`skipped`/`silent`).
-- ADR 0018 — Heartbeat aceita.
-- Capability document gerado pelo `bun scripts/generate-capabilities-docs.ts`.
-
-**Definition of Done:**
-- 24+ testes unitários (mesmo padrão de `@positronic/schedule`).
-- 1 integration test com `tick` determinístico.
-- `positronic-typecheck.sh` 13/13 successful.
-- Slash commands registrados em [`command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts).
-- HTTP endpoints expostos em [`groups/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts).
-- Handler HTTP com mapeamento `asHeartbeatError` para `HeartbeatError`.
-
-### §6.2 F2.8 — Tick + idle detection + quiet contract
-
-- Fibra `tick(now)` no `opencode serve` (em `runtime/heartbeat-runner.ts`).
-- Sessão-busy check (Hermes pattern) e target-session-busy check (OpenClaw pattern).
-- `NO_REPLY`/`HB_QUIET`/`HB_ALERT` parsing em [`quiet.ts`](../../../source/opencode/packages/positronic-heartbeat/src/quiet.ts).
-- Config reload hot path (`recoverHeartbeats()`).
-- `recoverHeartbeats()` reidrata monitores no startup.
-
-**Definition of Done:**
-- 2 integration tests: busy-defer, restart-resume (coalescência).
-- `HEARTBEAT_OK` legacy aceito no início/fim (suprimido se reply ≤ 300 chars).
-- Tick idempotente sob restart: simulação de kill mid-tick sem re-inject.
-
-### §6.3 F2.9 — Agent-level polish
-
-- `activeHours` com timezone (default = `America/Sao_Paulo`).
-- `lightContext` / `isolatedSession` flags (lê ADR 0017).
-- `target`/`to` resolution (usa `commands.ownerAllowFrom` do ADR 0017).
-- Rate limit `30s` entre event turns + flood guard `5/60s`.
-
-**Definition of Done:**
-- 1 integration test por flag (`activeHours`, `lightContext`, `isolatedSession`, `target=owner`/`last`/`none`).
-- Teste timezone explícito (resolver 09:00 America/Sao_Paulo).
-
-### §6.4 F2.10 — Doctor + History + Scratch
-
-- `opencode heartbeat doctor --fix` reconcilia desired-state ↔ monitor row.
-- `opencode heartbeat history <scope> <refID> [--limit N]`.
-- `opencode heartbeat scratch {get,set}` — scratch editável pelo agente via tool `heartbeat_scratch_set`.
-
-**Definition of Done:**
-- 1 integration test de doctor `--fix`.
-- 1 integration test de scratch edit-then-read.
-- Tool `heartbeat_scratch_set` disponível para o agente quando há heartbeat ativo no escopo.
-
-### §6.5 F2.11 — TUI surface
-
-- Rotas `/heartbeat`, `/heartbeat-agent`, `/heartbeat-doctor`.
-- Visualização, edição, status e history.
-- Wizard de criação (passo a passo para `every`, `prompt`, `target`, `activeHours`).
-- Keybinds `Ctrl+Shift+H`/`Ctrl+Shift+A`/`Ctrl+Shift+D`.
-
-**Definition of Done:**
-- Smoke test TUI manual via `positronic/scripts/positronic-tui-smoke.sh` (a criar).
-- Smoke test com sessão remota via `opencode token` (reuso do token flow ADR 0017).
-
----
-
-## §7. Critérios de aceite transversais
-
-| Critério | Como medir |
-|---|---|
-| Cobertura de testes | 24+ testes no package, todos passando |
-| Typecheck | `bun typecheck` clean em todos os 13 pacotes Positronic + opencode + tui |
-| Documentação regenerada | `bun scripts/generate-capabilities-docs.ts` sem diffs manuais |
-| ADR aceita | ADR 0018 — Heartbeat publicada antes da F2.8 |
-| Plano canônico | `POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md` versionado e linkado em ADR 0018 |
-| Sem daemon paralelo | Nenhum processo novo além de `opencode serve` (ADR 0003) |
-| Policy honored | `PolicyDecision` aplicado em todo turno de heartbeat (ADR 0011) |
-| Sem fusão com `@positronic/schedule` | Storage e capabilities distintos; reuso só de padrão de I/O |
-
-### §7.1 Matriz de cobertura de testes
-
-| Componente | Teste | Cenário |
-|---|---|---|
-| `schema.test.ts` | `validateSessionHeartbeat` | happy path, prompt vazio, everyMs < 60_000, sessionID inválido |
-| `schema.test.ts` | `validateAgentHeartbeat` | happy path, zero-window rejected, 24h accepted, timezone IANA |
-| `store.test.ts` | `sessionSet + get` | round-trip, drift detection, concurrent set last-write-wins |
-| `store.test.ts` | `agentUpsert + enable` | materialização a partir da config |
-| `store.test.ts` | `history` | ordenação por `finished_at desc`, limite respeitado |
-| `store.test.ts` | `markOrphanedRunsFailed` | restart mid-tick vira `failed` |
-| `dispatcher.test.ts` | `tick - due` | empty due list, due sort |
-| `dispatcher.test.ts` | `tick - busy-defer` | sessão busy → tick skipped + reschedule |
-| `dispatcher.test.ts` | `tick - claim` | atomic, segundo caller recebe `null` |
-| `dispatcher.test.ts` | `tick - inject` | injeta user-role com source marker |
-| `dispatcher.test.ts` | `tick - record` | outcome → row em heartbeat_runs |
-| `dispatcher.test.ts` | `tick - coalescência` | 5 janelas perdidas → 1 turno, não 5 |
-| `dispatcher.test.ts` | `tick - nested-heartbeat-rejected` | depth > 1 → skip |
-| `dispatcher.test.ts` | `tick - clock-injection-respected` | `Clock` injetado, não `Date.now()` |
-| `dispatcher.test.ts` | `tick - provider-offline` | inject null → `failed` gracioso |
-| `runner.test.ts` | `recoverHeartbeats` | ressincroniza sessões + agente, marca órfãos |
-| `quiet.test.ts` | `classifyOutcome` | NO_REPLY, HB_QUIET, HB_ALERT, heartbeat_respond tool, texto puro, HEARTBEAT_OK legacy |
-| `delivery.test.ts` | `resolveDeliveryTarget` | owner/last/none/<channel>; sem allow-from vira silent |
-| `rate-limit.test.ts` | `checkRateLimit` | min-interval 30s, flood guard 5/60s |
-| `policy-decision.test.ts` | `policyAwareHeartbeat` | allow/deny/ask-needs-approval |
-| `service.test.ts` | `scratchSet` | size limit, scope validate, refID exists |
-| `service.test.ts` | `doctor` | desired vs actual diff, fix aplica mudanças |
-| `f2-heartbeat-integration.test.ts` | `e2e set-tick-record` | opencode serve real, run row finalizada |
-| `f2-heartbeat-integration.test.ts` | `e2e restart-resume` | kill mid-tick → recover → continua |
-
-**Total:** ≥ 24 testes unitários + 4 integration tests.
-
-### §7.2 Plano de observabilidade
-
-Logs estruturados em JSON (`$POSITRONIC_HOME/logs/heartbeat.jsonl`):
-
-```jsonl
-{"ts":1760000000000,"level":"info","event":"heartbeat.set","scope":"session","refID":"ses_123","everyMs":600000}
-{"ts":1760000001000,"level":"info","event":"heartbeat.tick","scope":"session","refID":"ses_123","runID":"hb-uuid"}
-{"ts":1760000002000,"level":"info","event":"heartbeat.outcome","runID":"hb-uuid","status":"silent","detail":"NO_REPLY"}
-{"ts":1760000003000,"level":"info","event":"heartbeat.defer","scope":"session","refID":"ses_123","reason":"busy"}
-{"ts":1760000004000,"level":"warn","event":"heartbeat.policy.deny","refID":"ses_123","reason":"forbidden"}
-{"ts":1760000005000,"level":"warn","event":"heartbeat.rate-limit","scope":"agent","refID":"ops","reason":"flood-guard"}
-{"ts":1760000006000,"level":"info","event":"heartbeat.doctor.applied","fixes":3}
-```
-
-Métricas in-memory (expostas via `experimental.positronic.heartbeat.metrics`):
-
-- `ticks_total{scope,outcome}` (counter)
-- `due_deferred_total{scope,reason}` (counter)
-- `last_run_at_ms{scope,refID}` (gauge)
-- `next_run_at_ms{scope,refID}` (gauge)
-
----
-
-## §8. Riscos e alternativas rejeitadas
-
-### §8.1 Riscos reais e mitigação
-
-| Risco | Mitigação |
-|---|---|
-| Injeção duplicada após restart | `claim` transacional (mesma técnica de `claimDue`) |
-| Backlog após offline longo | Coalescência: 1 turno por oco, sem backlog (já documentado em ADR 0010 §"Running") |
-| Bypass de policy | Turno passa por `PolicyDecision` normal; ADR 0011 aplica |
-| Custo (heartbeat 24/7 com LLM caro) | `lightContext` / `isolatedSession` / `prompt cache`; `every: "0m"` desliga cadência |
-| Timezone bug em `activeHours` | Timezone explícito (default `America/Sao_Paulo`); resolvedor testado |
-| Colisão entre slash session e slash agent | Namespace dedicado `/heartbeat-agent` evita ambiguidade |
-| Scratch vira backdoor de prompt injection | `scratch` é read-only para o agente; escrita via `heartbeat_scratch_set` tool com policy gate |
-| Heartbeat dispara skill `wake_session` que por sua vez cria outro heartbeat | Loop detection: `run.parent_run_id` referencia o originador; max depth = 1 |
-| Doctor pode sobrescrever desired state legítimo | `doctor --fix` requer confirmação TUI; modo `report` é default |
-| Tool `heartbeat_scratch_set` vira exfiltração | Tamanho máximo 64 KB; rate limit por agente; policy gate obrigatório |
-
-### §8.2 Modelo de ameaça (threat model)
-
-| Ameaça | Vetor | Mitigação |
-|---|---|---|
-| Heartbeat prompt injection (operador malicioso) | Slash prompt malicioso vira diretriz recorrente | Slash `session-set` é operator-only (gate `Authn.requireOperator`); auditoria em `audit.jsonl` |
-| Heartbeat scratch injection (agente) | Agente escreve scratch que vira instrução em próximo tick | Tool `heartbeat_scratch_set` passa por `PolicyDecision`; tamanho max 64 KB; auditoria |
-| Rate-limit bypass | Heartbeat spawna múltiplos turnos via skill | Loop detection (`parent_run_id`); max depth 1; rate limit global por agente |
-| Restart exhaustion | Restart mid-tick repetido causa infinite re-injects | `markOrphanedRunsFailed(now)` após 30 min sem `finished_at`; cooldown |
-| Config drift | `agents.entries.<id>.heartbeat` editado sem reload | `doctor` detecta drift; auto-reload no startup |
-| Clock injection | Skill avança clock fake para "pular" cooldown | `Clock` é injetado via `Clock.Clock`; testes verificam injection |
-
-### §8.3 Alternativas rejeitadas
-
-- **Daemon próprio `positronic-heartbeatd`** — rejeitado por ADR 0003. Toda a fibra vive no `opencode serve`.
-- **Reusar `@positronic/schedule` para heartbeat** — rejeitado. Semântica diverge (turno injetado vs trigger externo); armazenamento e `claim` são reusados, mas o service é distinto.
-- **Sistema global de `cron` no `opencode serve`** — rejeitado. Schedules já modelam essa intenção com triggers; heartbeat é complemento, não substituto.
-- **Watcher baseado em `fs.watch`** — rejeitado. Releitura a cada turno (já padrão ADR 0017) é hot-reload determinístico sem loop.
-- **Hermes-only ou OpenClaw-only** — rejeitado. Perderíamos um dos dois casos. Vamos ter ambos os escopos (session + agent).
-- **Heartbeat como capability do `@positronic/schedule`** — rejeitado. Namespace separado `experimental.positronic.heartbeat.*` isola responsabilidade e evita acoplamento conceitual entre "prompt recorrente" e "trigger externo".
-- **Heartbeat como daemon externo (cron do sistema)** — rejeitado. ADR 0003 veda daemon paralelo; crontab do sistema operacional contorna o controle Positronic.
-
----
-
-## §9. Consequências
-
-### §9.1 Positivas
-
-- Operador consegue manter vigilância proativa em sessões de longa duração sem polling humano constante.
-- Status importa progresso de CI/PRs/deploys/etc sem criar threads adicionais.
-- `@positronic/heartbeat` reusa infraestrutura de `@positronic/schedule` (claim, store, schema) sem fundir semânticas.
-- Hot-reload determinístico compatível com ADR 0017 (sem watcher paralelo).
-- Surface TUI integra com chrome compartilhado (mesmo padrão de Goals/Skills).
-
-### §9.2 Trade-offs aceitos
-
-- Default agent-heartbeat é `30m`; operador que prefira silêncio deve setar `every: "0m"` (mesmo padrão OpenClaw).
-- Sessão-heartbeat é opt-in (comando explícito); default silencioso para não poluir conversas.
-- Doctor só reconcilia monitor row ↔ desired-state; não toca na config Positronic.
-- `scratch` é editável pelo agente via tool; policy gate aplica, mas operador deve revisar periodicamente.
-
-### §9.3 Abertos para ADR 0018
-
-- `HeartbeatError.reason` deve incluir `outside-active-hours`? **Resposta aceita** antes da F2.7 — **sim** (já incluído).
-- `target: "last"` segue a última conversa (incluindo grupos)? **Resposta aceita** antes da F2.9 — segue a última conversa incluindo grupos, com mesmo gate de policy.
-- `scratch` tem rate limit? **Resposta aceita** antes da F2.10 — **sim**, 1 write por minuto por `(scope, refID)`; escritura adicional vira `HeartbeatError.busy`.
-
----
-
-## §10. Critérios de revisão
-
-| Verificação | Comando |
-|---|---|
-| Typecheck full | `./positronic/scripts/positronic-typecheck.sh` |
-| Tests do package | `cd source/opencode/packages/positronic-heartbeat && bun test` |
-| Integration tests | `cd source/opencode/packages/opencode && bun test test/f2-heartbeat-integration.test.ts` |
-| Capability doc regenerado | `cd source/opencode && bun scripts/generate-capabilities-docs.ts` |
-| ADR linkada | `positronic/docs/decisions/README.md` atualizado com linha de ADR 0018 |
-| Push submódulo + superproject | seguir AGENTS.md (push em submódulo `main:fork-tracking-main`, depois bump gitlink no superproject `main`) |
-
-### §10.1 Checklist de revisão pré-merge
-
-- [ ] `bun --version` no checkout alvo é compatível com a versão exigida pelo projeto.
-- [ ] `./positronic/scripts/positronic-typecheck.sh` retorna `13/13 successful`.
-- [ ] `bun test` em `packages/positronic-heartbeat` retorna **≥ 24 testes passing** e 0 failing.
-- [ ] `bun test` em `packages/positronic-schedule` (smoke test de regressão) continua passando — **sem mudanças** neste pacote.
-- [ ] `bun test test/f2-heartbeat-integration.test.ts` retorna 4/4 passing.
-- [ ] ADR 0018 — Heartbeat publicada em `positronic/docs/decisions/` e linkada em `README.md`.
-- [ ] Capability document `heartbeat.md` regenerado sem diffs manuais.
-- [ ] Nenhum import cruzado entre `packages/positronic-heartbeat` e `packages/positronic-schedule` (verificado com `Grep "positronic-schedule" source/opencode/packages/positronic-heartbeat/`).
-- [ ] Slash commands `/heartbeat*` aparecem no completer `/` da TUI (smoke test manual).
-- [ ] Doctor detecta drift quando `agents.entries.<id>.heartbeat` é editado à mão sem reload.
-- [ ] Restart mid-tick vira row com `status='failed'` e `detail='interrupted'` (verificado em integration test).
-- [ ] `audit.jsonl` registra toda mutação operator-only (verificado com `tail` da fixture).
-- [ ] Nenhum daemon novo em `ps aux | grep positronic` (verificado via smoke test).
-
----
-
-## §11. Próximos passos
-
-1. **Aprovar** esta proposta como **ADR 0018 — Heartbeat** (`positronic/docs/decisions/0018-heartbeat.md`).
-2. **Criar** o skeleton `@positronic/heartbeat` (F2.7).
-3. **Atualizar** [`schedule.txt`](../../../source/opencode/packages/opencode/src/command/template/positronic/schedule.txt) e variantes para mencionar `/heartbeat` como caminho "keep an eye on X while we work" (companion, não substituto).
-4. **Implementar** F2.7 → F2.11 incrementalmente, com smoke test TUI em cada fase.
-5. **Abrir** o PR para `main` apenas após F2.11 green (mesma convenção do `POSITRONIC_F0_EXECUTION_PLAN`).
-
-### §11.1 Estratégia de rollout
-
-**Fase 0 — validação interna (F2.7 → F2.8).**
-- Implementação isolada; não ativa cadence para usuários finais.
-- Default agent-heartbeat desabilitado (`every: "0m"`) até F2.9.
-- Operador que quiser experimentar usa `/heartbeat-add` em sessão específica.
-
-**Fase 1 — opt-in controlado (F2.9 → F2.10).**
-- Ativação por flag de feature: `experimental.positronic.heartbeat.enabled`.
-- Doctor expõe divergências como warnings, não como erro bloqueante.
-- Logs detalhados em `$POSITRONIC_HOME/logs/heartbeat.jsonl` para auditoria.
-
-**Fase 2 — TUI + defaults (F2.11).**
-- Wizard TUI facilita criação; keybinds adicionados.
-- Default agent-heartbeat **permanece desabilitado** até decisão explícita em ADR 0019 (que pode ou não ativar `every: "30m"` global).
-
-**Fase 3 — default opcional.**
-- ADR 0019 (a criar pós-F2.11) decide se ativa default `30m` ou exige opt-in permanente.
-- Default OpenClaw é `30m` (mas só com autenticação não-Anthropic); replicamos essa escolha por default só se ADR 0019 aceitar.
-
-### §11.2 Dependências externas
-
-- **Nenhuma.** Heartbeat não depende de nenhum package Positronic externo além de `@effect/*` e `@opencode-ai/*` (já no monorepo).
-- **Integração opcional** com `@positronic/dream` (ADR 0015) pode ser adicionada em ADR futuro para que o agente use o scratch de heartbeat para sugerir skill candidates ao Workshop — fora do escopo desta entrega.
-
----
-
-## §12. Referências
-
-- [Hermes `/heartbeat` (Session Heartbeats)](https://hermes-agent.nousresearch.com/docs/user-guide/features/heartbeat)
-- [OpenClaw Heartbeat (Automation)](https://docs.openclaw.ai/gateway/heartbeat)
-- [OpenClaw Personal Assistant setup (cadence default, scratch, isolatedSession)](https://docs.openclaw.ai/start/openclaw.md)
-- [OpenClaw `HEARTBEAT.md` guide](https://launchmyopenclaw.com/openclaw-heartbeat-guide/)
-- ADR 0003, 0005, 0006, 0010, 0011, 0012, 0017 (listados no §0)
-- `packages/positronic-schedule/src/{store,dispatcher,service}.ts` (paradigma de claim/storage reusado)
-- `packages/tui/src/feature-plugins/positronic/goals/` (paralelo de UI)
-- `positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md` (referência de formato)
-
----
-
-## §13. Apêndice: exemplos completos
-
-### §13.1 Sessão típica — operador cria heartbeat
+| Schema | intervalo mínimo, prompt vazio/maior que 8 KiB, sessionID/path inválido |
+| Store | round trip Markdown, multiline, atomic write, pause/resume, retenção e clear preserva history dentro da política definida |
+| Claim | dois claimers concorrentes geram um run; timer avança uma vez |
+| Busy | definição permanece due e nenhum user message é criado |
+| Coalescência | várias janelas perdidas produzem um run |
+| Revision | refund de run antigo não altera definição atualizada |
+| Recovery | reserved é devolvido com segurança; running vira failed/interrupted |
+| Instance | runner usa o directory persistido e encontra a sessão correta |
+| Routing | matcher extrai sessionID da rota heartbeat e encaminha workspace remoto |
+| Session | provenance está presente; contexto e policy normais são usados |
+| Permission | deny continua deny; timeout de ask não deixa request órfão |
+| HTTP | auth, status codes, payloads, workspace routing e schemas gerados |
+| CLI | todas as ações, duração humana, saída JSON e erro de sessão ausente |
+| TUI | loading/error/empty, set/pause/resume/clear, keybind e rota |
+| Lifecycle | fechar o server interrompe o fiber; CLI não inicia ticker |
+
+Comandos de revisão previstos:
 
 ```bash
-# Operador em conversa TUI, slash /heartbeat-add every 15m "Check CI for PR #1234"
-# Slash parsed → TuiPluginApi.request → POST /experimental/positronic/heartbeat/session/set
+cd source/opencode/packages/positronic-heartbeat
+bun test
 
-$ opencode heartbeat session set ses_abc123 every 15m "Check CI for PR #1234"
-{
-  "scope": "session",
-  "sessionID": "ses_abc123",
-  "everyMs": 900000,
-  "prompt": "Check CI for PR #1234",
-  "state": "active",
-  "createdAt": 1760000000000,
-  "updatedAt": 1760000000000,
-  "nextRunAt": 1760000900000
-}
+cd ../opencode
+bun test test/heartbeat-integration.test.ts
+bun test test/server/workspace-routing.test.ts
+
+cd ../tui
+bun test test/feature-plugins/positronic/heartbeat-*.test.tsx
+
+cd ../client
+bun run generate
+bun run check:generated
+
+cd ../..
+bun run docs:capabilities
+bun run docs:capabilities:check
+
+cd ../../..
+./positronic/scripts/positronic-typecheck.sh
 ```
 
-### §13.2 Sessão típica — operator pausa heartbeat
-
-```bash
-$ opencode heartbeat session pause ses_abc123
-{
-  "scope": "session",
-  "sessionID": "ses_abc123",
-  "everyMs": 900000,
-  "state": "paused",
-  "nextRunAt": 1760000900000   # preservado; tick não vai rodar enquanto paused
-}
-```
-
-### §13.3 Sessão típica — agent com activeHours e target=owner
-
-```bash
-$ opencode heartbeat agent upsert ops \
-    --every 30m \
-    --prompt "Review overnight alerts" \
-    --target owner \
-    --active-hours "08:00".."22:00" \
-    --tz "America/Sao_Paulo"
-{
-  "scope": "agent",
-  "agentID": "ops",
-  "everyMs": 1800000,
-  "prompt": "Review overnight alerts",
-  "state": "active",
-  "lightContext": false,
-  "isolatedSession": false,
-  "target": "owner",
-  "to": null,
-  "activeHours": {
-    "start": "08:00",
-    "end": "22:00",
-    "timezone": "America/Sao_Paulo"
-  },
-  "nextRunAt": 1760001800000
-}
-```
-
-### §13.4 Sessão típica — heartbeat dispara e agente responde NO_REPLY
-
-```text
-[Heartbeat — recurring instruction, fires every 15m]
-Heartbeat: Check CI for PR #1234
-
-[model output]
-NO_REPLY
-
-[record]
-{
-  "runID": "hb-7f3a",
-  "scope": "session",
-  "refID": "ses_abc123",
-  "status": "silent",
-  "delivery": "idle",
-  "detail": "NO_REPLY"
-}
-```
-
-### §13.5 Sessão típica — heartbeat dispara e agente envia alerta
-
-```text
-[Heartbeat — recurring instruction, fires every 30m]
-Heartbeat: Review overnight alerts
-
-[model output]
-[tool_call] heartbeat_respond({ notify: true, text: "Alert: 3 critical deploys failed overnight" })
-
-[record + delivery]
-{
-  "runID": "hb-8b1c",
-  "scope": "agent",
-  "refID": "ops",
-  "status": "alert",
-  "delivery": "telegram:123456789",
-  "detail": "heartbeat_respond(notify:true)"
-}
-```
-
-### §13.6 Sessão típica — agent faz doctor
-
-```bash
-$ opencode heartbeat doctor
-{
-  "divergences": [
-    {
-      "refID": "ops",
-      "field": "everyMs",
-      "desired": 1800000,
-      "actual": 3600000,
-      "severity": "warn"
-    }
-  ],
-  "fixesAvailable": 1
-}
-
-$ opencode heartbeat doctor --fix
-{
-  "applied": 1,
-  "details": [
-    { "refID": "ops", "field": "everyMs", "oldValue": 3600000, "newValue": 1800000 }
-  ]
-}
-```
-
-### §13.7 Sessão típica — restart mid-tick
-
-```text
-[tick at t=1000]
-  due = [{ refID: "ses_abc123", everyMs: 900000, prompt: "..." }]
-  dispatchOne:
-    idle check → OK
-    claim (tx) → INSERT heartbeat_runs (run_id='hb-9c2d', status='running', started_at=1000)
-    inject user-role prompt
-    ⏰ PROCESS KILLED at t=1001 (before run completes)
-
-[restart at t=2000]
-  recoverHeartbeats:
-      SELECT WHERE status='running' AND finished_at IS NULL
-      UPDATE heartbeat_runs SET status='failed', finished_at=2000, detail='interrupted'
-      Heartbeat-sessions.last_run_at = 1000 (preserved)
-
-[tick at t=2100]
-  due = [{ refID: "ses_abc123", everyMs: 900000, prompt: "..." }]
-  → fire normally
-```
+Os testes nunca são executados da raiz de `source/opencode`.
 
 ---
 
-## §14. Glossário
+## 9. Extensão futura: heartbeat por agente
 
-| Termo | Definição |
+Abrir um plano e ADR próprios somente quando todos os itens abaixo existirem no
+fork:
+
+1. schema canônico de agentes com defaults e overrides por agent ID;
+2. ownership estável entre agente e sessão principal;
+3. fila server-side para trabalho humano, automations e events;
+4. roteador de delivery com canal, conta, recipient e última conversa;
+5. conceito Positronic de owner, separado dos bearer tokens da ADR 0017;
+6. entrypoints reais para contexto leve e sessão isolada;
+7. modo de execução bufferizado/source-aware para silêncio antes da publicação;
+8. decisão sobre integração ou extração do scheduler de
+   `@positronic/schedule`.
+
+Somente então definir:
+
+- `experimental.positronic.heartbeat.agent.*`;
+- `target: owner | last | none | <channel>` e `to`;
+- `activeHours` e timezone;
+- `lightContext`, `isolatedSession` e model override;
+- monitor scratch, `heartbeat_respond` e quiet contract;
+- rate limit por agente e event wakes;
+- doctor de desired state versus monitor materializado.
+
+O default deve continuar desabilitado até uma decisão explícita baseada em
+custo, delivery e operação 24/7. O default de 30 minutos do OpenClaw é uma
+referência externa, não um default automaticamente apropriado ao Positronic.
+
+---
+
+## 10. Critérios de aceite
+
+- [ ] ADR 0019 aceita antes de integrar o runner.
+- [ ] Uma sessão só passa a ter heartbeat após `set` explícito.
+- [ ] Nenhum daemon ou processo adicional é criado.
+- [ ] CLI curto não inicia polling.
+- [ ] O runner executa no host/diretório que possui a sessão.
+- [ ] Busy não consome a janela; restart não duplica run admitido.
+- [ ] Claim e avanço de `next_run_at` são uma única transação.
+- [ ] `resume` reancora; `completeRun` não reancora novamente.
+- [ ] Clear preserva history e bloqueia novos claims.
+- [ ] Clear, pause ou update entre claim e admissão impede a mensagem antiga.
+- [ ] Alvo ausente, arquivado ou com diretório inválido é pausado sem hot loop.
+- [ ] Retenção limita o crescimento do banco sem remover runs inflight.
+- [ ] Toda tool do turno passa pelo permission/policy path normal.
+- [ ] HTTP remoto permanece autenticado e respeita workspace routing.
+- [ ] `/heartbeat` e `/heartbeat-monitor` não colidem.
+- [ ] `Ctrl+Shift+A` e `Ctrl+Shift+D` permanecem com seus usos atuais.
+- [ ] Capability docs e clients são regenerados a partir das fontes.
+- [ ] Testes focados e typecheck passam nos package cwd documentados.
+- [ ] Nenhuma API `.agent.*`, delivery externo ou silêncio é anunciada como
+      pronta no v1.
+
+---
+
+## 11. Riscos restantes
+
+| Risco | Mitigação no v1 |
 |---|---|
-| **Heartbeat** | Diretriz recorrente de prompt ligada a um escopo (sessão ou agente) |
-| **Session heartbeat** | Heartbeat ligado a uma `sessionID` específica (Hermes-style) |
-| **Agent heartbeat** | Heartbeat ligado a uma instância de agente (OpenClaw-style) |
-| **Tick** | Uma iteração da fibra `Heartbeat.tick(now)` que descobre e processa heartbeats vencidos |
-| **Coalescência** | Comportamento em que múltiplos ticks perdidos viram **um** único turno |
-| **Idle-only inject** | Injeta turno user-role **apenas** se a sessão está idle e fila vazia |
-| **Quiet marker** | Token (`NO_REPLY`/`HB_QUIET`/`HB_ALERT`) que controla delivery |
-| **Scratch** | Bloco editável pelo agente que serve de contexto leve para o heartbeat |
-| **Doctor** | Reconciliador desired-state ↔ monitor row |
-| **Monitor row** | Linha materializada em `heartbeat_agents` que persiste desired-state |
-| **Desired state** | Configuração do agente em `agents.entries.<id>.heartbeat` |
-| **Loop detection** | Mecanismo que impede heartbeat criar heartbeat filho via skill |
-| **`parent_run_id`** | Referência ao run originador, habilita loop detection |
-| **Restart resilience** | Capacidade de sobreviver a kill mid-tick sem re-inject duplicado |
+| Corrida entre usuário e heartbeat no instante idle | admissão atômica no runner; documentar que não há prioridade forte sem fila server-side |
+| Crash entre claim e prompt | estados reserved/running + callback onAdmitted + recovery por revision |
+| Provider turn caro ou preso em approval | concorrência 2, timeout e cancelamento sem autoaprovar |
+| Estado de outra instância/diretório | persistir directory e executar por `InstanceStore.provide` |
+| Dois servidores no mesmo home | claim SQLite e índice parcial de run inflight |
+| Arquivo canônico e índice divergirem | Markdown canônico + fingerprint + recovery no startup |
+| Prompt malicioso | mutação autenticada; tools continuam sob policy normal |
+| Crescimento de history | retenção de 30 dias, teto de 50.000 runs finais por sessão e limit de leitura |
+
+---
+
+## 12. Referências
+
+- [Hermes Session Heartbeats](https://hermes-agent.nousresearch.com/docs/user-guide/features/heartbeat)
+- [OpenClaw Heartbeat](https://docs.openclaw.ai/gateway/heartbeat)
+- [ADR 0003](../decisions/0003-server-mode.md)
+- [ADR 0010](../decisions/0010-schedules.md)
+- [ADR 0011](../decisions/0011-policy-hierarchy.md)
+- [ADR 0017](../decisions/0017-global-agent-runtime.md)
+- [`@positronic/schedule`](../../../source/opencode/packages/positronic-schedule/src/service.ts)
+- [`SessionRunState`](../../../source/opencode/packages/opencode/src/session/run-state.ts)
+- [`SessionPrompt`](../../../source/opencode/packages/opencode/src/session/prompt.ts)
+- [`InstanceStore`](../../../source/opencode/packages/opencode/src/project/instance-store.ts)
