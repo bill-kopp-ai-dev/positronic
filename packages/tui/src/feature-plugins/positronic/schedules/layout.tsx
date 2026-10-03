@@ -302,7 +302,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       api={props.api}
       title={`Schedule Workshop › ${tab() === "schedules" ? "Schedules" : "Heartbeats"}`}
       hint={notice() || (filter() ? `Filter: ${filter()}` : "")}
-      status={pending() ? "Saving..." : `${visible().length} schedules`}
+      status={pending() ? "Saving..." : tab() === "schedules" ? `${visible().length} schedules` : "heartbeat"}
       keymap={
         tab() === "schedules"
           ? "n create · e edit · p pause · r resume · x delete"

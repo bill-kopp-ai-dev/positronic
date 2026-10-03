@@ -49,7 +49,7 @@ export function ScheduleDetail(props: {
               <Show when={props.tab === "definition"}>
                 <text>Kind: {item().schedule.kind}</text>
                 <text>Trigger: {item().schedule.trigger}</text>
-                <text>Timing: {item().schedule.cron ?? item().schedule.intervalMs ?? date(item().schedule.runAt)}</text>
+                <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
                 <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
                 <text>Destination: {item().schedule.sessionID ?? item().schedule.skill ?? "notification"}</text>
                 <text>ID: {item().schedule.id}</text>

@@ -16,6 +16,7 @@ test("projects bindings match each navigator mode", () => {
     { key: "shift+r", action: "refresh" },
     { key: "shift+h", action: "toggleHidden" },
     { key: "shift+i", action: "toggleIgnored" },
+    { key: "shift+d", action: "delete" },
     { key: "tab", action: "focusPane" },
     { key: "q", action: "closeRoute" },
     { key: "?", action: "help" },

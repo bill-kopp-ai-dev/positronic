@@ -26,6 +26,14 @@ function titleCase(name: string): string {
     .join(" ")
 }
 
+const TITLE_OVERRIDES: Record<string, string> = {
+  mcp: "MCP",
+}
+
+function routeTitle(route: string): string {
+  return TITLE_OVERRIDES[route] ?? titleCase(route)
+}
+
 async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
   const response = await api.request(path)
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
@@ -144,7 +152,7 @@ const tui: TuiPlugin = async (api) => {
     commands: [
       ...ROUTES.map((route) => ({
         name: route === "projects" ? "positronic.projects-navigator.open" : route === "heartbeat-monitor" ? "positronic.heartbeat-monitor.open" : `positronic.${route}.open`,
-        title: route === "projects" ? "Open Projects Navigator" : `Open ${titleCase(route)}`,
+        title: route === "projects" ? "Open Projects Navigator" : `Open ${routeTitle(route)}`,
         slashName: route === "projects" ? "projects-navigator" : route,
         category: "Positronic",
         namespace: "palette" as const,
