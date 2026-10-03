@@ -104,7 +104,7 @@ following overrides:
 
 Never write directly to `<projectRoot>/.positronic/*` (except the
 narrow project-metadata exception documented in the skill) and never
-invoke `/goal`, `/schedule-workshop`, `/journal`, or `/memory` from this
+invoke `/goal`, `/schedule`, `/journal`, or `/memory` from this
 flow.
 
 After Phase B completes, suggest the operator run

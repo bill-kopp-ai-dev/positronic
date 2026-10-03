@@ -16,4 +16,4 @@ After a successful open, summarise:
 - whether the journal file exists at `$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`
 
 Do not start a goal or journal automatically — the operator may invoke
-`/journal`, `/goal`, or `/schedule-workshop` separately.
+`/journal`, `/goal`, or `/schedule` separately.
