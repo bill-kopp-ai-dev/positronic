@@ -22,9 +22,3 @@ export function ask(api: TuiPluginApi, title: string, value = ""): Promise<strin
     ),
   )
 }
-
-export async function confirmDelete(api: TuiPluginApi, name: string): Promise<"confirmed" | "cancelled" | "mismatch"> {
-  const phrase = await ask(api, `Type delete ${name} to confirm`)
-  if (phrase === undefined) return "cancelled"
-  return phrase === `delete ${name}` ? "confirmed" : "mismatch"
-}

@@ -1,7 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
-import { createEffect, createMemo, createResource, createSignal, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createResource, createSignal, Match, onMount, Show, Switch } from "solid-js"
 import { HeartbeatContent } from "../heartbeat/layout"
 import { Card } from "../projects/chrome"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
@@ -9,7 +9,8 @@ import { schedulesApi, ScheduleRequestError } from "./api"
 import { timingFor } from "./actions"
 import { useScheduleBindings } from "./bindings"
 import { ScheduleBrowse } from "./browse"
-import { ask, confirmDelete } from "./confirm"
+import { ask } from "./confirm"
+import { ConfirmDeleteSchedule } from "./confirm-delete"
 import { ScheduleDetail, type DetailTab } from "./detail"
 import { editSchedulePrompt } from "./edit"
 import { errorMessage } from "./presentation"
@@ -38,6 +39,9 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const [selection, setSelection] = createSignal<Selection>()
   const [conflict, setConflict] = createSignal<{ name: string; prompt: string; expected: ScheduleRead["schedule"] }>()
   const [createDraft, setCreateDraft] = createSignal<CreateInput>()
+  const [confirmDeleteInput, setConfirmDeleteInput] = createSignal("")
+  const [confirmDeleteError, setConfirmDeleteError] = createSignal<string>()
+  const [confirmDeletePending, setConfirmDeletePending] = createSignal(false)
 
   const visible = createMemo(() =>
     items().filter((item) => {
@@ -54,6 +58,9 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const [runs, { refetch: refetchRuns }] = createResource(
     () => (detailTab() === "runs" ? selectedName() : undefined),
     (name) => schedulesApi.history(props.api, name),
+  )
+  const confirmDeleteMatched = createMemo(
+    () => selectedName() !== undefined && confirmDeleteInput() === `delete ${selectedName()}`,
   )
 
   createEffect(() => {
@@ -247,22 +254,33 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   async function remove() {
     const name = selectedName()
     if (!name || pending()) return
-    setMode("dialog")
-    const confirmation = await confirmDelete(props.api, name)
-    setMode("browse")
-    if (confirmation === "cancelled") return
-    if (confirmation === "mismatch") return setNotice("Confirmation phrase did not match.")
-    setPending(true)
+    setConfirmDeleteInput("")
+    setConfirmDeleteError(undefined)
+    setMode("confirm-delete")
+  }
+
+  async function commitDelete() {
+    const name = selectedName()
+    if (!name || pending()) return
+    setConfirmDeletePending(true)
+    setConfirmDeleteError(undefined)
     try {
       const result = await schedulesApi.delete(props.api, name)
       setSelection(undefined)
       await refresh()
       setNotice(result.deleted ? `Deleted ${name}. Historical runs remain in storage.` : `${name} was already absent.`)
+      setMode("browse")
     } catch (cause) {
-      setNotice(errorMessage(cause))
+      setConfirmDeleteError(errorMessage(cause))
     } finally {
-      setPending(false)
+      setConfirmDeletePending(false)
     }
+  }
+
+  function cancelDelete() {
+    setConfirmDeleteInput("")
+    setConfirmDeleteError(undefined)
+    setMode("browse")
   }
 
   async function filterList() {
@@ -290,6 +308,11 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
     pause: () => void mutate("pause"),
     resume: () => void mutate("resume"),
     delete: () => void remove(),
+    confirmDelete: () => {
+      if (!confirmDeleteMatched() || confirmDeletePending()) return
+      void commitDelete()
+    },
+    cancelDelete: () => cancelDelete(),
     filter: () => void filterList(),
     refresh: () => void refresh(),
     reload: () => void reloadConflict(),
@@ -303,13 +326,25 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       api={props.api}
       title={`Schedule Workshop › ${tab() === "schedules" ? "Schedules" : "Heartbeats"}`}
       hint={notice() || (filter() ? `Filter: ${filter()}` : "")}
-      status={pending() ? "Saving..." : tab() === "schedules" ? `${visible().length} schedules` : "heartbeat"}
+      status={
+        mode() === "confirm-delete"
+          ? "Type 'delete <name>' to confirm"
+          : pending()
+            ? "Saving..."
+            : tab() === "schedules"
+              ? `${visible().length} schedules`
+              : "heartbeat"
+      }
       keymap={
-        tab() === "schedules"
-          ? "1/2 tabs · n create · e edit · p pause · r resume · x delete"
-          : heartbeatEmpty()
-            ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
-            : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
+        mode() === "confirm-delete"
+          ? confirmDeleteMatched()
+            ? "↵ delete schedule · esc cancel"
+            : "↵ disabled · esc cancel"
+          : tab() === "schedules"
+            ? "1/2 tabs · n create · e edit · p pause · r resume · x delete"
+            : heartbeatEmpty()
+              ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
+              : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
       }
     >
       <ScheduleTabs api={props.api} active={tab()} onSelect={setTab} />
@@ -345,19 +380,35 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
               }}
             />
           </Show>
-          <Show when={!compact() || pane() === "detail"}>
-            <ScheduleDetail
-              api={props.api}
-              selected={selected()}
-              read={read()}
-              tab={detailTab()}
-              onTab={setDetailTab}
-              runs={runs()}
-              runsLoading={runs.loading}
-              runsError={runs.error}
-              draft={conflict()}
-            />
-          </Show>
+          <Switch>
+            <Match when={mode() === "confirm-delete" && selected()}>
+              {(item) => (
+                <ConfirmDeleteSchedule
+                  api={props.api}
+                  name={item().schedule.name}
+                  input={confirmDeleteInput()}
+                  onInputChange={setConfirmDeleteInput}
+                  status={
+                    confirmDeletePending() ? "loading" : confirmDeleteError() ? "error" : "idle"
+                  }
+                  errorMessage={confirmDeleteError()}
+                />
+              )}
+            </Match>
+            <Match when={!compact() || pane() === "detail"}>
+              <ScheduleDetail
+                api={props.api}
+                selected={selected()}
+                read={read()}
+                tab={detailTab()}
+                onTab={setDetailTab}
+                runs={runs()}
+                runsLoading={runs.loading}
+                runsError={runs.error}
+                draft={conflict()}
+              />
+            </Match>
+          </Switch>
         </box>
       </Show>
     </Frame>

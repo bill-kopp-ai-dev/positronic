@@ -100,6 +100,10 @@ test("schedule keys are inactive in heartbeat and dialog modes", () => {
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "e" && entry.cmd.endsWith(".edit"))).toBeTrue()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
   expect(scheduleBindings("dialog", "schedules")).toEqual([])
+  expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".confirmDelete"))).toBeTrue()
+  expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".cancelDelete"))).toBeTrue()
+  expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
+  expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".edit"))).toBeFalse()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.key.includes("escape"))).toBeTrue()
 })
 
@@ -241,6 +245,68 @@ test("workshop renders schedules and heartbeat fallback in one frame", async () 
     expect(app.captureCharFrame()).toContain("No heartbeat configured")
     expect(calls.some((path) => path.includes("/heartbeat"))).toBeTrue()
     expect(app.captureCharFrame().split("❮ Schedule Workshop").length - 1).toBe(1)
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("confirm-delete renders the typed-phrase dialog and keeps the destructive key disabled until the phrase matches", async () => {
+  const calls: string[] = []
+  let keymap: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined
+  function Harness() {
+    const renderer = useRenderer()
+    keymap = createDefaultOpenTuiKeymap(renderer)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "schedule-workshop", params: {} }, navigate() {} },
+      request: async (path: string) => {
+        calls.push(path)
+        if (path.startsWith("/experimental/positronic/heartbeat")) {
+          return new Response(JSON.stringify(path.endsWith("/history") ? { runs: [] } : { heartbeat: null }), { status: 200 })
+        }
+        const schedule = {
+          schemaVersion: 1,
+          id: "sched-1",
+          name: "email-willkopp",
+          enabled: true,
+          kind: "once",
+          trigger: "wake_session",
+          prompt: "Send email.",
+          runAt: 1,
+          createdAt: 1,
+          updatedAt: 1,
+        }
+        return new Response(JSON.stringify({ schedules: [{ schedule }] }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <ScheduleWorkshopLayout api={api} />
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 110, height: 32 })
+  try {
+    await Bun.sleep(30)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("email-willkopp")
+
+    // press 'x' → switches into confirm-delete mode and shows the phrase
+    app.mockInput.pressKey("x")
+    await Bun.sleep(20)
+    await app.renderOnce()
+    const frame = app.captureCharFrame()
+    expect(frame).toContain("Delete schedule?")
+    expect(frame).toContain("email-willkopp")
+    expect(frame).toContain("Type exactly: delete email-willkopp")
+    expect(frame).toContain("↵ disabled")
+    expect(frame).toContain("Type 'delete <name>' to confirm")
+
+    // only the LIST call was made — no DELETE was sent yet because the
+// confirmation input has not matched the typed phrase
+    expect(calls).toContain("/experimental/positronic/schedule")
+    expect(calls.filter((c) => c === "/experimental/positronic/schedule/email-willkopp").length).toBe(1) // the GET for the detail view
   } finally {
     app.renderer.destroy()
   }

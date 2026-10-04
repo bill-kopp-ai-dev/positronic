@@ -31,6 +31,6 @@ export type ScheduleRun = {
   status: string
   detail?: string
 }
-export type Mode = "browse" | "dialog" | "edit" | "help"
+export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete"
 export type CreateInput = Pick<Schedule, "name" | "kind" | "trigger" | "prompt"> &
   Partial<Pick<Schedule, "cron" | "intervalMs" | "runAt" | "projectKey" | "projectPath" | "sessionID" | "skill">>

@@ -7,6 +7,11 @@ const command = (name: string) => `positronic.schedule-workshop.${name}`
 
 export function scheduleBindings(mode: Mode, tab: ScheduleTab) {
   if (mode === "dialog" || mode === "edit") return []
+  if (mode === "confirm-delete")
+    return [
+      { key: "return", cmd: command("confirmDelete"), desc: "Delete schedule" },
+      { key: "escape,q", cmd: command("cancelDelete"), desc: "Cancel" },
+    ]
   if (mode === "help") return [{ key: "escape,?", cmd: command("back"), desc: "Close help" }]
   return [
     { key: "1", cmd: command("tabSchedules"), desc: "Schedules" },
