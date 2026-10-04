@@ -1,0 +1,57 @@
+# Issue 0008 — agendas que acordam sessões globais
+
+- **Status:** implementação concluída; validação operacional pendente
+- **Data:** 2026-10-04
+- **Issue:** [0008 — global session project check](../issues/0008-schedule-global-session-project-check.md)
+- **Decisões:** [ADR 0010](../decisions/0010-schedules.md), [ADR 0011](../decisions/0011-policy-hierarchy.md), [ADR 0020](../decisions/0020-schedule-run-authorization.md)
+
+## Objetivo e contrato
+
+Uma agenda com `projectPath` pode acordar a sessão alvo se ela pertence ao projeto
+`global` do OpenCode. Para sessões vinculadas a projeto, continua valendo a
+restrição de diretório existente. O diretório de trabalho da sessão global não
+muda. `projectPath`, quando declarado, identifica também a policy de projeto
+consultada no trigger e nas permissões das ferramentas desse run. Grants seguem
+limitados à revisão aprovada da agenda e ao run; `deny` explícito prevalece.
+
+O dispatcher registra rejeições de escopo com ID do projeto da sessão e relação
+entre diretórios, sem prompt, payload de ferramenta ou segredo. O resultado
+`succeeded` continua significando apenas que o turno terminou sem erro.
+
+## Implementação
+
+1. No adaptador de `wake_session`, comparar `target.projectID` com
+   `ProjectV2.ID.global`. Aplicar a checagem atual de diretório apenas às outras
+   sessões. Registrar em log estruturado o motivo de qualquer rejeição.
+2. Acrescentar `projectPath` opcional ao contexto transitório de autorização do
+   run. A permissão de ferramenta consulta esse caminho, quando presente, e
+   usa o diretório da instância nos outros casos. Preservar o mesmo caminho no
+   gate do trigger, para que `deny` no projeto afete ambos.
+3. Cobrir o fluxo real de `wake_session` para sessão global com `projectPath`,
+   mantendo caso de rejeição para sessão de outro projeto. Cobrir o uso da
+   policy de projeto por uma ferramenta com grant e `deny` explícito.
+4. Atualizar ADR 0010, descrição do flag `--project-path` e esta issue.
+
+## Verificação e aceite
+
+- Run único para sessão global conclui e o prompt aparece na sessão alvo.
+- Sessão vinculada a outro projeto continua com `skipped`, sem prompt entregue.
+- Um `deny` explícito na policy do projeto bloqueia a ferramenta mesmo com
+  grant aprovado; o audit aponta o projeto e o run.
+- Agenda sem `projectPath` preserva o comportamento atual.
+- Testes focados do pacote `packages/opencode`, typecheck focado e
+  `git diff --check` concluem sem erro.
+
+## Operação e histórico
+
+Runs `skipped` já registrados são terminais no contrato atual. Depois da
+correção, repetir uma agenda `once` requer criar uma nova ocorrência; o
+histórico antigo permanece para auditoria. Não haverá reexecução automática
+de pedidos com possíveis efeitos externos.
+
+## Resultado da verificação
+
+- `bun test test/server/httpapi-positronic-schedule.test.ts` em
+  `packages/opencode`: 7 testes passaram, incluindo os três cenários novos.
+- `bun typecheck` em `packages/opencode`: passou.
+- Um disparo operacional com ferramenta externa ainda não foi realizado.

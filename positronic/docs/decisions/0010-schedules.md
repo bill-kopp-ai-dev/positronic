@@ -82,6 +82,14 @@ aplicar a policy normal antes de acordar sessão, rodar skill ou notificar.
 Assim não existe um caminho de execução que contorne F1.5 policy/audit, e não
 há um segundo daemon em desacordo com ADR 0003.
 
+Para `wake_session`, uma sessão cujo `projectID` é `global` pode ser acordada
+mesmo que seu diretório esteja fora do `projectPath` da agenda. Sessões de
+projeto continuam sujeitas à checagem de diretório. Quando a agenda declara
+`projectPath`, a policy desse projeto é consultada tanto no gate do trigger
+quanto nas permissões das ferramentas do run; o diretório de trabalho da
+sessão não é alterado. Um `deny` explícito nessa policy prevalece sobre grants
+pré-aprovados, conforme ADR 0011 e ADR 0020.
+
 ### Interfaces
 
 - Service: `Schedule.Service` expõe `create`, `get`, `list`, `pause`,
