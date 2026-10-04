@@ -100,9 +100,13 @@ há um segundo daemon em desacordo com ADR 0003.
 ## Consequences
 
 - O operador consegue inspecionar e editar automações sem depender de uma UI.
-- O histórico e o claim atômico permitem que um dispatcher futuro seja idempotente.
-- Schedules não executam até o dispatcher policy-aware ser integrado; isso é
-  intencional e evita executar permissões fora da cadeia normal.
+- O histórico e o claim atômico permitem que o dispatcher recupere runs pendentes.
+- O dispatcher de `opencode serve` verifica agendas a cada cinco segundos e
+  recupera runs interrompidos. `wake_session` consulta a policy e entrega o
+  prompt à sessão alvo; o histórico marca sucesso quando o turno da sessão
+  termina, sem afirmar que uma ação externa solicitada pelo prompt ocorreu.
+- A execução depende de um servidor ativo. `run_skill` e `notify_only` ainda
+  não têm adaptador de runtime e seus runs são registrados como `skipped`.
 
 ## Alternatives Considered
 
