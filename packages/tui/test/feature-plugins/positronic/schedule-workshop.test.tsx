@@ -101,7 +101,11 @@ test("schedule keys are inactive in heartbeat and dialog modes", () => {
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
   expect(scheduleBindings("dialog", "schedules")).toEqual([])
   expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".confirmDelete"))).toBeTrue()
-  expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".cancelDelete"))).toBeTrue()
+  expect(scheduleBindings("confirm-delete", "schedules").find((entry) => entry.cmd.endsWith(".cancelDelete"))?.key.split(",").map((k) => k.trim())).toEqual([
+    "escape",
+    "ctrl+c",
+    "q",
+  ])
   expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
   expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".edit"))).toBeFalse()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.key.includes("escape"))).toBeTrue()

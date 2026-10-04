@@ -1,5 +1,5 @@
 /** @jsxImportSource @opentui/solid */
-import { TextAttributes } from "@opentui/core"
+import { TextAttributes, type RGBA } from "@opentui/core"
 import type { JSX } from "solid-js"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { KeyChip } from "../projects/chrome"
@@ -33,9 +33,11 @@ export type ConfirmDeleteScheduleProps = {
 export function ConfirmDeleteSchedule(props: ConfirmDeleteScheduleProps): JSX.Element {
   const phrase = (): string => `delete ${props.name}`
   const matched = (): boolean => props.input === phrase()
-  const errorColor = props.api.theme.current.error ?? "red"
-  const mutedColor = props.api.theme.current.textMuted ?? "gray"
-  const borderColor = () => (matched() ? errorColor : props.api.theme.current.borderSubtle ?? mutedColor)
+  const errorColor = (): string | RGBA =>
+    props.api.theme.current.error ?? props.api.theme.current.text
+  const mutedColor = (): string | RGBA => props.api.theme.current.textMuted
+  const borderColor = (): string | RGBA =>
+    matched() ? errorColor() : (props.api.theme.current.borderSubtle ?? mutedColor())
   return (
     <box
       data-testid="schedules-confirm-delete"
@@ -55,9 +57,9 @@ export function ConfirmDeleteSchedule(props: ConfirmDeleteScheduleProps): JSX.El
         flexDirection="column"
         border
         borderStyle="rounded"
-        borderColor={errorColor}
+        borderColor={errorColor()}
         title=" Delete schedule? "
-        titleColor={errorColor}
+        titleColor={errorColor()}
         paddingTop={1}
         paddingBottom={1}
         paddingLeft={3}
@@ -65,18 +67,18 @@ export function ConfirmDeleteSchedule(props: ConfirmDeleteScheduleProps): JSX.El
         backgroundColor={props.api.theme.current.backgroundPanel}
       >
         <box flexDirection="column" gap={1}>
-          <text attributes={TextAttributes.BOLD} fg={errorColor}>
+          <text attributes={TextAttributes.BOLD} fg={errorColor()}>
             {props.name}
           </text>
           <text fg={props.api.theme.current.text}>
             Deleting removes this schedule. Historical runs remain in storage but
             are no longer available by name.
           </text>
-          <text attributes={TextAttributes.BOLD} fg={errorColor}>
+          <text attributes={TextAttributes.BOLD} fg={errorColor()}>
             {"⚠ This action cannot be undone."}
           </text>
           <text fg={props.api.theme.current.text}>To confirm, type the exact phrase:</text>
-          <text fg={mutedColor}>{`Type exactly: ${phrase()}`}</text>
+          <text fg={mutedColor()}>{`Type exactly: ${phrase()}`}</text>
           <box
             flexDirection="row"
             gap={1}
@@ -87,7 +89,7 @@ export function ConfirmDeleteSchedule(props: ConfirmDeleteScheduleProps): JSX.El
             border={["bottom"]}
             borderColor={borderColor()}
           >
-            <text attributes={TextAttributes.BOLD} fg={mutedColor}>{">"}</text>
+            <text attributes={TextAttributes.BOLD} fg={mutedColor()}>{">"}</text>
             <input
               data-testid="schedules-confirm-delete-input"
               value={props.input}
@@ -95,18 +97,18 @@ export function ConfirmDeleteSchedule(props: ConfirmDeleteScheduleProps): JSX.El
               placeholder={phrase()}
               focused
               focusedBackgroundColor={props.api.theme.current.backgroundElement}
-              cursorColor={errorColor}
+              cursorColor={errorColor()}
             />
           </box>
           {props.status === "loading" ? (
-            <text fg={mutedColor}>deleting...</text>
+            <text fg={mutedColor()}>deleting...</text>
           ) : props.status === "error" ? (
-            <text fg={errorColor}>
+            <text fg={errorColor()}>
               {`unable to delete: ${props.errorMessage ?? "unknown error"}`}
             </text>
           ) : null}
           <box flexDirection="row" gap={2} paddingTop={1}>
-            <KeyChip api={props.api} label="Esc / Ctrl+C Cancel" />
+            <KeyChip api={props.api} label="Esc / Ctrl+C cancel" />
             <KeyChip
               api={props.api}
               label={matched() ? "\u21B5 Delete schedule" : "\u21B5 Type the phrase to enable"}

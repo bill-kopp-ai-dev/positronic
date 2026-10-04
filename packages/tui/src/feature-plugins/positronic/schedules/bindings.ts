@@ -10,7 +10,7 @@ export function scheduleBindings(mode: Mode, tab: ScheduleTab) {
   if (mode === "confirm-delete")
     return [
       { key: "return", cmd: command("confirmDelete"), desc: "Delete schedule" },
-      { key: "escape,q", cmd: command("cancelDelete"), desc: "Cancel" },
+      { key: "escape,ctrl+c,q", cmd: command("cancelDelete"), desc: "Cancel" },
     ]
   if (mode === "help") return [{ key: "escape,?", cmd: command("back"), desc: "Close help" }]
   return [

@@ -277,7 +277,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  function cancelDelete() {
+  function resetConfirmDelete() {
     setConfirmDeleteInput("")
     setConfirmDeleteError(undefined)
     setMode("browse")
@@ -312,7 +312,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       if (!confirmDeleteMatched() || confirmDeletePending()) return
       void commitDelete()
     },
-    cancelDelete: () => cancelDelete(),
+    cancelDelete: () => resetConfirmDelete(),
     filter: () => void filterList(),
     refresh: () => void refresh(),
     reload: () => void reloadConflict(),
@@ -338,8 +338,8 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       keymap={
         mode() === "confirm-delete"
           ? confirmDeleteMatched()
-            ? "↵ delete schedule · esc cancel"
-            : "↵ disabled · esc cancel"
+            ? "↵ delete schedule · esc/ctrl+c cancel"
+            : "↵ disabled · esc/ctrl+c cancel"
           : tab() === "schedules"
             ? "1/2 tabs · n create · e edit · p pause · r resume · x delete"
             : heartbeatEmpty()
