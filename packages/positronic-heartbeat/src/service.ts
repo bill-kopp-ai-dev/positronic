@@ -6,70 +6,72 @@ import type { Definition, HeartbeatError, Run, SetInput, WithNextRun } from "./s
 
 export interface Interface {
   /**
-   * Creates or replaces the heartbeat for a session.
-   * @capability experimental.positronic.heartbeat.session.set
+   * Creates or replaces the host-global heartbeat.
+   * @capability experimental.positronic.heartbeat.set
    * @invoker operator
-   * @input SetInput { sessionID, directory, everyMs, prompt }
+   * @input SetInput { everyMs, prompt }
    * @output WithNextRun
-   * @example yield* heartbeat.set({ sessionID, directory, everyMs: 900000, prompt: "Check CI" })
+   * @example yield* heartbeat.set({ everyMs: 900000, prompt: "Check pending work" })
    * @adr 0019
    */
   readonly set: (input: SetInput) => Effect.Effect<WithNextRun, HeartbeatError>
   /**
-   * Gets a session heartbeat, or undefined when absent.
-   * @capability experimental.positronic.heartbeat.session.get
+   * Gets the global heartbeat, or undefined when absent.
+   * @capability experimental.positronic.heartbeat.get
    * @invoker operator
-   * @input sessionID
+   * @input none
    * @output WithNextRun | undefined
-   * @example yield* heartbeat.get(sessionID)
+   * @example yield* heartbeat.get()
    * @adr 0019
    */
-  readonly get: (sessionID: string) => Effect.Effect<WithNextRun | undefined, HeartbeatError>
+  readonly get: () => Effect.Effect<WithNextRun | undefined, HeartbeatError>
   /**
-   * Pauses a heartbeat while preserving its definition.
-   * @capability experimental.positronic.heartbeat.session.pause
+   * Pauses the heartbeat while preserving its definition.
+   * @capability experimental.positronic.heartbeat.pause
    * @invoker operator
-   * @input sessionID
+   * @input none
    * @output WithNextRun
-   * @example yield* heartbeat.pause(sessionID)
+   * @example yield* heartbeat.pause()
    * @adr 0019
    */
-  readonly pause: (sessionID: string) => Effect.Effect<WithNextRun, HeartbeatError>
+  readonly pause: () => Effect.Effect<WithNextRun, HeartbeatError>
   /**
-   * Resumes a heartbeat with a new interval window.
-   * @capability experimental.positronic.heartbeat.session.resume
+   * Resumes the heartbeat with a new interval window.
+   * @capability experimental.positronic.heartbeat.resume
    * @invoker operator
-   * @input sessionID
+   * @input none
    * @output WithNextRun
-   * @example yield* heartbeat.resume(sessionID)
+   * @example yield* heartbeat.resume()
    * @adr 0019
    */
-  readonly resume: (sessionID: string) => Effect.Effect<WithNextRun, HeartbeatError>
+  readonly resume: () => Effect.Effect<WithNextRun, HeartbeatError>
   /**
-   * Removes a definition while preserving run history.
-   * @capability experimental.positronic.heartbeat.session.clear
+   * Removes the global definition while preserving run history.
+   * @capability experimental.positronic.heartbeat.clear
    * @invoker operator
-   * @input sessionID
+   * @input none
    * @output boolean
-   * @example yield* heartbeat.clear(sessionID)
+   * @example yield* heartbeat.clear()
    * @adr 0019
    */
-  readonly clear: (sessionID: string) => Effect.Effect<boolean, HeartbeatError>
+  readonly clear: () => Effect.Effect<boolean, HeartbeatError>
   /**
-   * Lists recent runs, including after a definition is cleared.
-   * @capability experimental.positronic.heartbeat.session.history
+   * Lists recent global runs, including after the definition is cleared.
+   * @capability experimental.positronic.heartbeat.history
    * @invoker operator
-   * @input { sessionID, limit? }
+   * @input { limit?: number }
    * @output readonly Run[]
-   * @example yield* heartbeat.history({ sessionID, limit: 20 })
+   * @example yield* heartbeat.history({ limit: 20 })
    * @adr 0019
    */
-  readonly history: (input: { sessionID: string; limit?: number }) => Effect.Effect<readonly Run[], HeartbeatError>
+  readonly history: (input?: { limit?: number }) => Effect.Effect<readonly Run[], HeartbeatError>
+  readonly executionSession: () => Effect.Effect<string | undefined, HeartbeatError>
+  readonly setExecutionSession: (sessionID: string) => Effect.Effect<void, HeartbeatError>
   readonly due: (now?: number) => Effect.Effect<readonly Definition[], HeartbeatError>
-  readonly claimDue: (sessionID: string, now?: number) => Effect.Effect<Run | undefined, HeartbeatError>
+  readonly claimDue: (now?: number) => Effect.Effect<Run | undefined, HeartbeatError>
   readonly markEntered: (runID: string) => Effect.Effect<boolean, HeartbeatError>
   readonly refundClaim: (runID: string) => Effect.Effect<void, HeartbeatError>
-  readonly skipAndPauseDue: (sessionID: string, now: number, detail: string, expectedRevision?: number) => Effect.Effect<void, HeartbeatError>
+  readonly skipAndPauseDue: (now: number, detail: string, expectedRevision?: number) => Effect.Effect<void, HeartbeatError>
   readonly completeRun: (runID: string, status: "succeeded" | "failed" | "skipped", detail?: string) => Effect.Effect<Run, HeartbeatError>
   readonly recover: (now?: number) => Effect.Effect<void, HeartbeatError>
 }
@@ -81,6 +83,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
   return {
     set: store.set.bind(store), get: store.get.bind(store), pause: store.pause.bind(store),
     resume: store.resume.bind(store), clear: store.clear.bind(store), history: store.history.bind(store),
+    executionSession: store.executionSession.bind(store), setExecutionSession: store.setExecutionSession.bind(store),
     due: store.due.bind(store), claimDue: store.claimDue.bind(store), markEntered: store.markEntered.bind(store),
     refundClaim: store.refundClaim.bind(store), skipAndPauseDue: store.skipAndPauseDue.bind(store),
     completeRun: store.completeRun.bind(store), recover: store.recover.bind(store),

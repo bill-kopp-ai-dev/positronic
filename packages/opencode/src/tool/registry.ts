@@ -57,6 +57,8 @@ import { MCP } from "@/mcp"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { McpCatalog } from "@/mcp/catalog"
 import { Goal } from "@positronic/goal"
+import { Schedule } from "@positronic/schedule"
+import { HeartbeatInspectTool } from "./heartbeat_inspect"
 
 export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
   return (
@@ -119,6 +121,7 @@ const layer = Layer.effect(
     const skilltool = yield* SkillTool
     const goalCompleteTool = yield* GoalCompleteTool
     const goalBlockTool = yield* GoalBlockTool
+    const heartbeatInspectTool = yield* HeartbeatInspectTool
     const agent = yield* Agent.Service
     const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
     const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
@@ -226,6 +229,7 @@ const layer = Layer.effect(
           skill: Tool.init(skilltool),
           goal_complete: Tool.init(goalCompleteTool),
           goal_block: Tool.init(goalBlockTool),
+          heartbeat_inspect: Tool.init(heartbeatInspectTool),
           patch: Tool.init(patchtool),
           question: Tool.init(question),
           lsp: Tool.init(lsptool),
@@ -251,6 +255,7 @@ const layer = Layer.effect(
             tool.skill,
             tool.goal_complete,
             tool.goal_block,
+            tool.heartbeat_inspect,
             tool.patch,
             ...(tool.execute ? [tool.execute] : []),
             ...(flags.experimentalLspTool ? [tool.lsp] : []),
@@ -444,6 +449,7 @@ export const node = LayerNode.make({
     Agent.node,
     Skill.node,
     Goal.node,
+    Schedule.node,
     Session.node,
     BackgroundJob.node,
     Provider.node,

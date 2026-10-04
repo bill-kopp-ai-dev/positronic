@@ -16,16 +16,16 @@ test("heartbeat presets keep the reviewed IDs, keys, intervals, and instructions
     { id: "openclaw", shortcut: "o", everyMs: 1_800_000 },
     { id: "hermes-agent", shortcut: "e", everyMs: 900_000 },
   ])
-  expect(heartbeatPresets[0].prompt).toContain("Read ~/.positronic/HEARTBEAT.md (if present) and MEMORY.md")
-  expect(heartbeatPresets[0].prompt).toContain("reply only with HEARTBEAT_OK")
-  expect(heartbeatPresets[1].prompt).toContain("Review pending subagent runs and queued cron schedules for this session")
-  expect(heartbeatPresets[1].prompt).toContain("reply with HEARTBEAT_OK")
+  expect(heartbeatPresets[0].prompt).toContain("Read HEARTBEAT.md in POSITRONIC_HOME if present")
+  expect(heartbeatPresets[0].prompt).toContain("reply HEARTBEAT_OK")
+  expect(heartbeatPresets[1].prompt).toContain("Use heartbeat_inspect to review host sessions and schedules")
+  expect(heartbeatPresets[1].prompt).toContain("reply HEARTBEAT_OK")
   expect(heartbeatPresets.map((preset) => presetHumanInterval(preset.everyMs))).toEqual(["30m", "15m"])
   expect(presetHumanInterval(90_000)).toBe("90s")
   expect(presetHumanInterval(60_001)).toBe("60001ms")
 })
 
-test("dedicated heartbeat route offers editable presets only for a confirmed empty session", async () => {
+test("dedicated heartbeat route offers editable presets for a confirmed empty global definition", async () => {
   const prompts: Prompt[] = []
   const writes: { everyMs: number; prompt: string }[] = []
   let heartbeat: object | null = null
@@ -36,7 +36,7 @@ test("dedicated heartbeat route offers editable presets only for a confirmed emp
     const api = {
       ...themeApi,
       renderer,
-      route: { current: { name: "heartbeat-monitor", params: { sessionID: "ses_abc" } }, navigate() {} },
+      route: { current: { name: "heartbeat-monitor", params: {} }, navigate() {} },
       request: async (path: string, init?: RequestInit) => {
         if (init?.method === "PUT") {
           const body = JSON.parse(String(init.body)) as { everyMs: number; prompt: string }
@@ -101,7 +101,7 @@ test("manual editing keeps a ninety-second interval valid", async () => {
     const api = {
       ...themeApi,
       renderer,
-      route: { current: { name: "heartbeat-monitor", params: { sessionID: "ses_abc" } }, navigate() {} },
+      route: { current: { name: "heartbeat-monitor", params: {} }, navigate() {} },
       request: async (path: string, init?: RequestInit) => {
         if (init?.method === "PUT") writes.push(JSON.parse(String(init.body)))
         return new Response(JSON.stringify(path.endsWith("/history") ? { runs: [] } : {
@@ -147,7 +147,7 @@ test("HTTP errors never expose preset keys or the preset footer", async () => {
     const api = {
       ...themeApi,
       renderer,
-      route: { current: { name: "heartbeat-monitor", params: { sessionID: "ses_abc" } }, navigate() {} },
+      route: { current: { name: "heartbeat-monitor", params: {} }, navigate() {} },
       request: async (path: string) => path.endsWith("/history")
         ? new Response(JSON.stringify({ runs: [] }), { status: 200 })
         : new Response("Unavailable", { status: 503 }),
@@ -180,7 +180,7 @@ test("preset cancellation and invalid input do not write; the Hermes defaults re
     const api = {
       ...themeApi,
       renderer,
-      route: { current: { name: "heartbeat-monitor", params: { sessionID: "ses_abc" } }, navigate() {} },
+      route: { current: { name: "heartbeat-monitor", params: {} }, navigate() {} },
       request: async (path: string, init?: RequestInit) => {
         if (init?.method === "PUT") writes.push(init)
         return new Response(JSON.stringify(path.endsWith("/history") ? { runs: [] } : { heartbeat: null }), { status: 200 })

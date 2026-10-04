@@ -1,13 +1,12 @@
 import { Schema } from "effect"
 
-export const VERSION = 1
+export const VERSION = 2
+export const GLOBAL_ID = "hb_global" as const
 const Timestamp = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))
 
 export const Definition = Schema.Struct({
   schemaVersion: Schema.Literal(VERSION),
-  id: Schema.String.check(Schema.isMinLength(1)),
-  sessionID: Schema.String.check(Schema.isMinLength(1)),
-  directory: Schema.String.check(Schema.isMinLength(1)),
+  id: Schema.Literal(GLOBAL_ID),
   everyMs: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(60_000)),
   prompt: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(8_000)),
   enabled: Schema.Boolean,
@@ -30,7 +29,7 @@ export type RunStatus = Schema.Schema.Type<typeof RunStatus>
 export const Run = Schema.Struct({
   id: Schema.String,
   heartbeatID: Schema.String,
-  sessionID: Schema.String,
+  executionSessionID: Schema.NullOr(Schema.String),
   revision: Schema.Number,
   scheduledFor: Timestamp,
   reservedAt: Timestamp,
@@ -48,8 +47,6 @@ export class HeartbeatError extends Schema.TaggedErrorClass<HeartbeatError>()("H
 }) {}
 
 export interface SetInput {
-  readonly sessionID: string
-  readonly directory: string
   readonly everyMs: number
   readonly prompt: string
 }

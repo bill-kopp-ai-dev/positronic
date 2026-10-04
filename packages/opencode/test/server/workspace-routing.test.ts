@@ -24,6 +24,11 @@ describe("isLocalWorkspaceRoute", () => {
     expect(isLocalWorkspaceRoute("POST", "/session/status")).toBe(false)
   })
 
+  test("global heartbeat stays local for every method", () => {
+    for (const method of ["GET", "PUT", "POST", "DELETE"])
+      expect(isLocalWorkspaceRoute(method, "/experimental/positronic/heartbeat")).toBe(true)
+  })
+
   test("unrecognized paths are not local", () => {
     expect(isLocalWorkspaceRoute("GET", "/config")).toBe(false)
     expect(isLocalWorkspaceRoute("POST", "/session/ses_abc/message")).toBe(false)
@@ -46,10 +51,10 @@ describe("getWorkspaceRouteSessionID", () => {
     expect(getWorkspaceRouteSessionID(url)).toBe(SessionID.make("ses_bg"))
   })
 
-  test("extracts session ID from every heartbeat action path", () => {
+  test("global heartbeat paths have no session ID", () => {
     for (const suffix of ["", "/pause", "/resume", "/history"]) {
-      const url = new URL(`http://localhost/experimental/positronic/heartbeat/session/ses_hb${suffix}?workspace=ws_123`)
-      expect(getWorkspaceRouteSessionID(url)).toBe(SessionID.make("ses_hb"))
+      const url = new URL(`http://localhost/experimental/positronic/heartbeat${suffix}?workspace=ws_123`)
+      expect(getWorkspaceRouteSessionID(url)).toBeNull()
     }
   })
 

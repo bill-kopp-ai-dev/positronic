@@ -3,19 +3,13 @@ import { Effect } from "effect"
 import { cliIt } from "../lib/cli-process"
 import { join } from "node:path"
 
-cliIt.live("heartbeat CLI manages the current directory's session", (fixture) =>
+cliIt.live("heartbeat CLI manages the host-global definition", (fixture) =>
   Effect.gen(function* () {
     // The test preload sets OPENCODE_DB=:memory:; these subprocesses must share a file.
     const env = { OPENCODE_DB: join(fixture.home, "opencode.db") }
-    const server = yield* fixture.opencode.serve({ env })
-    const created = yield* Effect.promise(() => fetch(`${server.url}/session`, {
-      method: "POST", headers: { "x-opencode-directory": fixture.home },
-    }))
-    expect(created.status).toBe(200)
-    const session = (yield* Effect.promise(() => created.json())) as { id: string; directory: string }
-    expect(session.directory).toBe(fixture.home)
+    yield* fixture.opencode.serve({ env })
     const invoke = (action: string, ...rest: string[]) => fixture.opencode.spawn([
-      "heartbeat", action, "--session", session.id, ...rest,
+      "heartbeat", action, ...rest,
     ], { env })
 
     const absent = yield* invoke("status", "--format", "json")

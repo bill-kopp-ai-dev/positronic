@@ -114,7 +114,7 @@ test("workshop presets stay inside the Heartbeats browse tab and outside help", 
       renderer,
       route: { current: { name: "schedule-workshop", params: { sessionID: "ses_abc" } }, navigate() {} },
       request: async (path: string) => new Response(JSON.stringify(
-        path.includes("/heartbeat/session/")
+        path.includes("/heartbeat")
           ? path.endsWith("/history") ? { runs: [] } : { heartbeat: null }
           : { schedules: [] },
       ), { status: 200 }),
@@ -192,6 +192,8 @@ test("workshop renders schedules and heartbeat fallback in one frame", async () 
       route: { current: { name: "schedule-workshop", params: {} }, navigate() {} },
       request: async (path: string) => {
         calls.push(path)
+        if (path.startsWith("/experimental/positronic/heartbeat"))
+          return new Response(JSON.stringify(path.endsWith("/history") ? { runs: [] } : { heartbeat: null }), { status: 200 })
         const schedule = {
           schemaVersion: 1,
           id: "schedule-1",
@@ -234,9 +236,10 @@ test("workshop renders schedules and heartbeat fallback in one frame", async () 
     await Bun.sleep(20)
     expect(calls).toContain("/experimental/positronic/schedule/review/runs?limit=50")
     app.mockInput.pressKey("2")
+    await Bun.sleep(20)
     await app.renderOnce()
-    expect(app.captureCharFrame()).toContain("No active session. Open a session first.")
-    expect(calls.some((path) => path.includes("/heartbeat/session/"))).toBeFalse()
+    expect(app.captureCharFrame()).toContain("No heartbeat configured")
+    expect(calls.some((path) => path.includes("/heartbeat"))).toBeTrue()
     expect(app.captureCharFrame().split("❮ Schedule Workshop").length - 1).toBe(1)
   } finally {
     app.renderer.destroy()

@@ -159,7 +159,8 @@ const tui: TuiPlugin = async (api) => {
         run() {
           if (route === "mcp") return openMcp(api, "overview")
           const current = api.route.current
-          api.route.navigate(route, { sessionID: sessionID(api), returnRoute: current })
+          api.route.navigate(route, route === "heartbeat-monitor"
+            ? { returnRoute: current } : { sessionID: sessionID(api), returnRoute: current })
           api.ui.dialog.clear()
         },
       })),

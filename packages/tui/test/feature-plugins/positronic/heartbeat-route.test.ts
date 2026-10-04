@@ -33,7 +33,7 @@ test("registers the heartbeat monitor route without claiming the conversational 
   command.run()
   expect(navigations).toEqual([{
     name: "heartbeat-monitor",
-    params: { sessionID: "ses_abc", returnRoute: { name: "session", params: { sessionID: "ses_abc" } } },
+    params: { returnRoute: { name: "session", params: { sessionID: "ses_abc" } } },
   }])
   expect(defaultValue("positronic_heartbeat")).toBe("ctrl+shift+h")
 })

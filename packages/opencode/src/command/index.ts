@@ -317,14 +317,14 @@ const layer = Layer.effect(
       }
       commands[Positronic.HEARTBEAT] = {
         name: Positronic.HEARTBEAT,
-        description: "manage the current session heartbeat",
+        description: "manage the host's global agent heartbeat",
         source: "command",
         template: PROMPT_POSITRONIC_HEARTBEAT,
         hints: hints(PROMPT_POSITRONIC_HEARTBEAT),
       }
       commands[Positronic.HB] = {
         name: Positronic.HB,
-        description: "manage the current session heartbeat",
+        description: "manage the host's global agent heartbeat",
         source: "command",
         template: PROMPT_POSITRONIC_HB,
         hints: hints(PROMPT_POSITRONIC_HB),

@@ -10,11 +10,6 @@ type Definition = { id: string; everyMs: number; prompt: string; enabled: boolea
 type Heartbeat = { heartbeat: Definition; nextRunAt: number | null; lastRunAt: number | null }
 type Run = { id: string; status: string; reservedAt: number; detail: string | null }
 
-function sessionID(api: TuiPluginApi): string | undefined {
-  const value: Record<string, unknown> | undefined = "params" in api.route.current ? api.route.current.params : undefined
-  return typeof value?.sessionID === "string" ? value.sessionID : undefined
-}
-
 async function request<T>(api: TuiPluginApi, path: string, init?: RequestInit): Promise<T> {
   const response = await api.request(path, init)
   if (!response.ok) throw new Error(`${response.status} ${response.statusText}: ${await response.text()}`)
@@ -52,19 +47,18 @@ export function HeartbeatContent(props: {
   onDialogChange?: (open: boolean) => void
   onEmptyChange?: (empty: boolean) => void
 }) {
-  const id = () => sessionID(props.api)
   const [notice, setNotice] = createSignal("")
   const [pending, setPending] = createSignal(false)
   const [dialogOpen, setDialogOpen] = createSignal(false)
-  const [data, { refetch }] = createResource(id, async (session) => {
-    const path = `/experimental/positronic/heartbeat/session/${encodeURIComponent(session)}`
+  const [data, { refetch }] = createResource(async () => {
+    const path = "/experimental/positronic/heartbeat"
     const [status, history] = await Promise.all([
       request<{ heartbeat: Heartbeat | null }>(props.api, path),
       request<{ runs: Run[] }>(props.api, `${path}/history`),
     ])
     return { heartbeat: status.heartbeat, runs: history.runs }
   })
-  const presetAvailable = () => Boolean(id() && !data.loading && !data.error && data()?.heartbeat === null)
+  const presetAvailable = () => Boolean(!data.loading && !data.error && data()?.heartbeat === null)
   const available = () => props.active !== false && !dialogOpen() && !pending()
 
   createEffect(() => props.onEmptyChange?.(presetAvailable()))
@@ -76,12 +70,11 @@ export function HeartbeatContent(props: {
   }
 
   const mutate = async (method: string, suffix = "", body?: object) => {
-    const session = id()
-    if (!session || pending()) return
+    if (pending()) return
     setPending(true)
     setNotice("")
     try {
-      await request(props.api, `/experimental/positronic/heartbeat/session/${encodeURIComponent(session)}${suffix}`, {
+      await request(props.api, `/experimental/positronic/heartbeat${suffix}`, {
         method, ...(body ? { body: JSON.stringify(body), headers: { "content-type": "application/json" } } : {}),
       })
       await refetch()
@@ -135,7 +128,6 @@ export function HeartbeatContent(props: {
   }))
 
   return <box flexDirection="column" flexGrow={1}>
-    <Show when={id()} fallback={<text>No active session. Open a session first.</text>}>
       <Show when={!data.loading} fallback={<text>Loading heartbeat...</text>}>
         <Show when={!data.error} fallback={<text fg="red">{String(data.error)}</text>}>
           <Show when={data()?.heartbeat} fallback={
@@ -168,6 +160,5 @@ export function HeartbeatContent(props: {
       </Show>
       <Show when={pending()}><text>Saving...</text></Show>
       <Show when={notice()}><text fg="red">{notice()}</text></Show>
-    </Show>
   </box>
 }

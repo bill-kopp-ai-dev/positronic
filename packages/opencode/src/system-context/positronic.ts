@@ -6,7 +6,8 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { SystemContext } from "@opencode-ai/core/system-context"
 import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { GlobalAgent } from "@positronic/global-agent"
-import { Projects } from "@positronic/projects"
+import { Paths, Projects } from "@positronic/projects"
+import { InstanceState } from "@/effect/instance-state"
 
 const layer = Layer.effect(
   SystemContextExtension.Service,
@@ -18,7 +19,9 @@ const layer = Layer.effect(
       install: (registry) =>
         registry.register({
           key: SystemContext.Key.make("positronic/global-agent"),
-          load: globalAgent.context().pipe(
+          load: InstanceState.context.pipe(Effect.flatMap((instance) =>
+            globalAgent.context(instance.directory === Paths.resolvePositronicPaths().home
+              ? { scope: "global" } : undefined)),
             Effect.provideService(FSUtil.Service, fs),
             Effect.provideService(Projects.Service, projects),
             Effect.map((payload) =>

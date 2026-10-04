@@ -13,6 +13,10 @@ export function database(home: string): string {
   return resolve(root(home), "heartbeats.sqlite")
 }
 
+export function definitionGlobal(home: string): string {
+  return resolve(root(home), "heartbeat.md")
+}
+
 export function sessions(home: string): string {
   return resolve(root(home), "sessions")
 }

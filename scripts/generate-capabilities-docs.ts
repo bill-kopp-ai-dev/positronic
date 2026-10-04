@@ -43,7 +43,7 @@ const sources = [
     file: "packages/positronic-heartbeat/src/service.ts",
     slug: "heartbeat",
     owner: "@positronic/heartbeat",
-    title: "Session heartbeat capabilities",
+    title: "Global heartbeat capabilities",
   },
   {
     file: "packages/positronic-policy-hierarchy/src/service.ts",

@@ -679,44 +679,27 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       }
     })
 
-    const heartbeatSessionID = (value: string) => Effect.try({
-      try: () => SessionID.make(value),
-      catch: () => new HttpApiError.BadRequest({}),
-    })
     const heartbeatSet = Effect.fn("PositronicHttpApi.heartbeatSet")(function* (ctx: {
-      params: { sessionID: string }
       payload: { everyMs: number; prompt: string }
     }) {
-      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
-      const session = yield* sessions.get(sessionID).pipe(Effect.mapError(() => new HttpApiError.NotFound({})))
-      const instance = yield* InstanceState.context
-      if (resolve(session.directory) !== resolve(instance.directory)) return yield* new HttpApiError.BadRequest({})
-      return yield* heartbeat.set({
-        sessionID, directory: resolve(instance.directory), everyMs: ctx.payload.everyMs, prompt: ctx.payload.prompt,
-      }).pipe(Effect.mapError(asHeartbeatError))
+      return yield* heartbeat.set(ctx.payload).pipe(Effect.mapError(asHeartbeatError))
     })
-    const heartbeatGet = Effect.fn("PositronicHttpApi.heartbeatGet")(function* (ctx: { params: { sessionID: string } }) {
-      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
-      return { heartbeat: (yield* heartbeat.get(sessionID).pipe(Effect.mapError(asHeartbeatError))) ?? null }
+    const heartbeatGet = Effect.fn("PositronicHttpApi.heartbeatGet")(function* () {
+      return { heartbeat: (yield* heartbeat.get().pipe(Effect.mapError(asHeartbeatError))) ?? null }
     })
-    const heartbeatPause = Effect.fn("PositronicHttpApi.heartbeatPause")(function* (ctx: { params: { sessionID: string } }) {
-      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
-      return yield* heartbeat.pause(sessionID).pipe(Effect.mapError(asHeartbeatError))
+    const heartbeatPause = Effect.fn("PositronicHttpApi.heartbeatPause")(function* () {
+      return yield* heartbeat.pause().pipe(Effect.mapError(asHeartbeatError))
     })
-    const heartbeatResume = Effect.fn("PositronicHttpApi.heartbeatResume")(function* (ctx: { params: { sessionID: string } }) {
-      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
-      return yield* heartbeat.resume(sessionID).pipe(Effect.mapError(asHeartbeatError))
+    const heartbeatResume = Effect.fn("PositronicHttpApi.heartbeatResume")(function* () {
+      return yield* heartbeat.resume().pipe(Effect.mapError(asHeartbeatError))
     })
-    const heartbeatClear = Effect.fn("PositronicHttpApi.heartbeatClear")(function* (ctx: { params: { sessionID: string } }) {
-      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
-      return { cleared: yield* heartbeat.clear(sessionID).pipe(Effect.mapError(asHeartbeatError)) }
+    const heartbeatClear = Effect.fn("PositronicHttpApi.heartbeatClear")(function* () {
+      return { cleared: yield* heartbeat.clear().pipe(Effect.mapError(asHeartbeatError)) }
     })
     const heartbeatHistory = Effect.fn("PositronicHttpApi.heartbeatHistory")(function* (ctx: {
-      params: { sessionID: string }
       query: { limit?: number }
     }) {
-      const sessionID = yield* heartbeatSessionID(ctx.params.sessionID)
-      return { runs: yield* heartbeat.history({ sessionID, limit: ctx.query.limit }).pipe(Effect.mapError(asHeartbeatError)) }
+      return { runs: yield* heartbeat.history({ limit: ctx.query.limit }).pipe(Effect.mapError(asHeartbeatError)) }
     })
 
     const authorize = Effect.fn("PositronicHttpApi.authorize")(function* (ctx: {

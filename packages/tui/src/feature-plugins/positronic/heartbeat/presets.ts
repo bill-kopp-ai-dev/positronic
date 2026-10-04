@@ -5,11 +5,11 @@ export const heartbeatPresets = [
     shortcut: "o",
     everyMs: 1_800_000,
     prompt:
-      "Read ~/.positronic/HEARTBEAT.md (if present) and MEMORY.md. " +
-      "If there is pending work, address the most urgent item. " +
-      "If everything is on track, reply only with HEARTBEAT_OK.",
+      "Read HEARTBEAT.md in POSITRONIC_HOME if present. " +
+      "Use heartbeat_inspect to review host sessions and schedules, then address only explicitly pending global work. " +
+      "If there is no action, reply HEARTBEAT_OK in this internal session.",
     description:
-      "Periodic wake driven by HEARTBEAT.md; replies HEARTBEAT_OK when idle.",
+      "Periodic global review driven by HEARTBEAT.md; reports in the internal session.",
   },
   {
     id: "hermes-agent",
@@ -17,10 +17,10 @@ export const heartbeatPresets = [
     shortcut: "e",
     everyMs: 900_000,
     prompt:
-      "Review pending subagent runs and queued cron schedules for this session. " +
-      "Surface any stalled tasks, rate-limit sleeps, or subagents without output in the last 30 minutes. " +
-      "If everything is healthy, reply with HEARTBEAT_OK.",
-    description: "Triage of pending subagents and queued schedules; surfaces stalled work.",
+      "Use heartbeat_inspect to review host sessions and schedules. " +
+      "Surface confirmed stalled work or meaningful changes. Do not assume an unseen queue exists. " +
+      "If there is no update, reply HEARTBEAT_OK in this internal session.",
+    description: "Global triage of visible sessions and schedules.",
   },
 ] as const
 

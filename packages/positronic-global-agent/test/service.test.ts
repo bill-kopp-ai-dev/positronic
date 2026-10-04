@@ -208,6 +208,25 @@ describe("global agent", () => {
     }
   })
 
+  test("global heartbeat context keeps the global journal when one project is open", async () => {
+    const { home, paths, root } = await setup()
+    try {
+      const projects = Projects.make(paths)
+      await run(projects.create({ name: "alpha", instructions: "Project capsule only." }), projects)
+      await run(projects.open("alpha"), projects)
+      await mkdir(join(home, "journals", "global"), { recursive: true })
+      await writeFile(join(home, "journals", "global", "JOURNAL.md"), "Global journal only.")
+
+      const context = await run(make(paths).context({ scope: "global" }), projects)
+      expect(context).toContain("Global journal only.")
+      expect(context).toContain('<positronic_journal scope="global"')
+      expect(context).toContain("<positronic_active_project>none</positronic_active_project>")
+      expect(context).not.toContain("Project capsule only.")
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("restores the persisted active project before building context", async () => {
     const { paths, root } = await setup()
     try {

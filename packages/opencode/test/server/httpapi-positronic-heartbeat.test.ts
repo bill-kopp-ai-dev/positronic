@@ -17,16 +17,17 @@ afterEach(async () => {
   await resetDatabase()
 })
 
-test("heartbeat HTTP lifecycle is scoped to an existing session", async () => {
+test("heartbeat HTTP lifecycle is global to the host", async () => {
   await using project = await tmpdir({ git: true })
-  const created = await request("/session", project.path, { method: "POST" })
-  expect(created.status).toBe(200)
-  const session = (await created.json()) as { id: string }
-  const path = `/experimental/positronic/heartbeat/session/${session.id}`
+  const path = "/experimental/positronic/heartbeat"
 
   const missing = await request(path, project.path)
   expect(missing.status).toBe(200)
   expect((await missing.json()) as unknown).toEqual({ heartbeat: null })
+  const localWithWorkspaceHint = await request(`${path}?workspace=ws_missing&directory=/does/not/exist`, project.path)
+  expect(localWithWorkspaceHint.status).toBe(200)
+  expect((await localWithWorkspaceHint.json()) as unknown).toEqual({ heartbeat: null })
+  expect((await request(`${path}/session/ses_legacy`, project.path)).status).not.toBe(200)
 
   const invalid = await request(path, project.path, {
     method: "PUT", headers: { "content-type": "application/json" },
@@ -39,8 +40,8 @@ test("heartbeat HTTP lifecycle is scoped to an existing session", async () => {
     body: JSON.stringify({ everyMs: 60_000, prompt: "Check CI" }),
   })
   expect(set.status).toBe(200)
-  const body = (await set.json()) as { heartbeat: { sessionID: string; enabled: boolean } }
-  expect(body.heartbeat.sessionID).toBe(session.id)
+  const body = (await set.json()) as { heartbeat: { id: string; enabled: boolean } }
+  expect(body.heartbeat.id).toBe("hb_global")
   expect(body.heartbeat.enabled).toBeTrue()
 
   const pause = await request(`${path}/pause`, project.path, { method: "POST" })
