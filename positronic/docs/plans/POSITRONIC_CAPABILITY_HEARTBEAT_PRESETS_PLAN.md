@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_HEARTBEAT_PRESETS_PLAN
 
-> **Status:** HP0–HP2 implementados; testes focados e typechecks de HP3 concluídos. Smoke em sessão real pendente.
+> **Status:** Histórico da entrega de presets por sessão; presets mantidos e adaptados ao heartbeat global. Ver [plano global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 > **Data:** 2026-10-03
 > **Owner:** `@opencode-ai/tui` (feature plugin `positronic/heartbeat`)
 > **Escopo:** presets inspirados em OpenClaw e Hermes Agent na aba Heartbeats do

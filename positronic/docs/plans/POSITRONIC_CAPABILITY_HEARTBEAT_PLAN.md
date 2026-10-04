@@ -1,11 +1,11 @@
 # POSITRONIC_CAPABILITY_HEARTBEAT_PLAN
 
-> **Status:** Implementado — HB0–HB4; verificações automatizadas concluídas; smoke remoto pendente
+> **Status:** Histórico da v1 por sessão; substituído pelo [plano global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md). Dados v1 preservados, runtime v1 desativado.
 > **Data:** 2026-10-03
 > **Owner:** `@positronic/heartbeat` (novo) + `packages/opencode` + `@opencode-ai/tui`
 > **Escopo v1:** heartbeat opt-in por sessão
 > **Capability namespace:** `experimental.positronic.heartbeat.session.*`
-> **ADR:** [0019-heartbeat.md](../decisions/0019-heartbeat.md) — Accepted
+> **ADR:** [0019-heartbeat.md](../decisions/0019-heartbeat.md) — decisão v1 substituída pela v2 global
 > **ADRs relacionadas:**
 > [0003 — Server mode](../decisions/0003-server-mode.md),
 > [0006 — Permissive default](../decisions/0006-permissive-default.md),

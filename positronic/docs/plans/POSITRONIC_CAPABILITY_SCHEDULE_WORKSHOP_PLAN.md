@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_PLAN
 
-> **Status:** Implementado em 2026-10-03.
+> **Status:** Implementado em 2026-10-03; aba Heartbeats posteriormente adaptada ao heartbeat global. Ver [plano global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 > **Date:** 2026-10-03
 > **Owner:** `@positronic/schedule` + `@positronic/heartbeat` + `packages/opencode` + `@opencode-ai/tui`
 > **Capability namespaces:**

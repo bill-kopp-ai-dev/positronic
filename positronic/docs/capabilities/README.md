@@ -44,12 +44,12 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.schedule.claim-due` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.complete-run` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.history` | operator | [schedule.md](./schedule.md) |
-| `experimental.positronic.heartbeat.session.set` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.session.get` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.session.pause` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.session.resume` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.session.clear` | operator | [heartbeat.md](./heartbeat.md) |
-| `experimental.positronic.heartbeat.session.history` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.set` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.get` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.pause` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.resume` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.clear` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.history` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.policy.authorize` | permission dispatcher | [policy.md](./policy.md) |
 | `experimental.positronic.policy.session.set-rules` | operator, runtime | [policy.md](./policy.md) |
 | `experimental.positronic.policy.session.clear-rules` | runtime | [policy.md](./policy.md) |

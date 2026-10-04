@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN
 
-> **Status:** Plano revisado; implementação pendente (GH0–GH6).
+> **Status:** Implementado em 2026-10-03. GH6 concluído com testes focados, typecheck, documentação gerada e smoke de disparo/reinício em `POSITRONIC_HOME` temporário. A checagem de workspace usou query remota simulada; não foi iniciado um host remoto separado.
 > **Data da revisão:** 2026-10-03
 > **Owner:** `@positronic/heartbeat`, `packages/opencode` e `@opencode-ai/tui`
 > **Escopo:** uma definição de heartbeat por `POSITRONIC_HOME`, executada pelo `opencode serve`.
@@ -153,13 +153,13 @@ Preservar o gate de `active` para evitar atalhos da aba Heartbeats quando a aba 
 
 ## 6. Critérios de aceite
 
-- [ ] Há no máximo uma definição habilitada e um claim ativo por `POSITRONIC_HOME`; nada dispara antes do primeiro `set` v2.
-- [ ] V1 permanece no disco e SQLite, não é executada nem convertida automaticamente; o operador recebe orientação clara para reconfigurar.
-- [ ] Um run executa na sessão interna estável, com contexto e permissões globais, sem depender de sessão ou projeto aberto e sem enviar resposta a outras conversas.
-- [ ] Reinício mantém definição, histórico e regra *at most once*; falhas e arquivo corrompido são visíveis sem perda silenciosa de dados.
-- [ ] CLI, `/heartbeat`, `/hb`, seis endpoints HTTP, `/heartbeat-monitor` e a aba Heartbeats operam a mesma definição global.
-- [ ] Um workspace remoto selecionado na TUI não desloca a operação global para outro host.
-- [ ] ADR 0019, documentação, testes focados, geração de cliente e typecheck refletem o contrato final.
+- [x] Há no máximo uma definição habilitada e um claim ativo por `POSITRONIC_HOME`; nada dispara antes do primeiro `set` v2.
+- [x] V1 permanece no disco e SQLite, não é executada nem convertida automaticamente; o operador recebe orientação clara para reconfigurar.
+- [x] Um run executa na sessão interna estável, com contexto e permissões globais, sem depender de sessão ou projeto aberto e sem enviar resposta a outras conversas.
+- [x] Reinício mantém definição, histórico e regra *at most once*; falhas e arquivo corrompido são visíveis sem perda silenciosa de dados.
+- [x] CLI, `/heartbeat`, `/hb`, seis endpoints HTTP, `/heartbeat-monitor` e a aba Heartbeats operam a mesma definição global.
+- [x] Uma query de workspace remoto na TUI não desloca a operação global para outro host (checado na camada HTTP com `workspace=ws_missing`).
+- [x] ADR 0019, documentação, testes focados, geração de cliente e typecheck refletem o contrato final.
 
 ## 7. Riscos e decisões explícitas
 

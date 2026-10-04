@@ -156,7 +156,7 @@ opencode projects list
 opencode journal read <project>
 opencode goal status --session <session-id>
 opencode schedule list
-opencode heartbeat status --session <session-id>
+opencode heartbeat status
 opencode mcp-docker registry
 opencode skill-workshop list
 opencode dream status
