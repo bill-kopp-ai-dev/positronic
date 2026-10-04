@@ -52,7 +52,7 @@ export function ScheduleDetail(props: {
                 <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
                 <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
                 <text>Destination: {item().schedule.sessionID ?? item().schedule.skill ?? "notification"}</text>
-                <text>Preapproved actions: {item().schedule.grants?.length ?? 0}</text>
+                <text>Stored grants: {item().schedule.grants?.length ?? 0}</text>
                 <For each={item().schedule.grants ?? []}>
                   {(grant) => <text>  {grant.permission} → {grant.pattern}</text>}
                 </For>
@@ -79,8 +79,8 @@ export function ScheduleDetail(props: {
                     <For each={props.runs?.runs ?? []} fallback={<text>No runs recorded.</text>}>
                       {(run) => (
                         <text>
-                          {date(run.startedAt)} · {run.status} · attempt {run.attempts} {run.detail ?? ""}
-                          {run.events?.map((event) => `\n  ${date(event.at)} · ${event.status} · attempt ${event.attempt}${event.detail ? ` · ${event.detail}` : ""}`).join("") ?? ""}
+                          {date(run.startedAt)} · {run.status} · attempt {run.attempts}{run.reasonCode ? ` · reason ${run.reasonCode}` : ""} {run.detail ?? ""}
+                          {run.events?.map((event) => `\n  ${date(event.at)} · ${event.status} · attempt ${event.attempt}${event.reasonCode ? ` · reason ${event.reasonCode}` : ""}${event.detail ? ` · ${event.detail}` : ""}`).join("") ?? ""}
                         </text>
                       )}
                     </For>

@@ -4,10 +4,13 @@ The operator invoked /schedule-workshop. This command takes no arguments. If
 $ARGUMENTS is non-empty, explain that no flags or arguments are accepted.
 
 The Schedule Workshop is a terminal UI with Schedules and Heartbeats tabs.
+The TUI no longer creates schedules or edits grants. In a terminal, create one
+with `positronic schedule add <name> ...` and manage stored grants with
+`positronic schedule authorize <name> ...`.
 Slash commands cannot directly navigate to TUI routes. Confirm in one line
 and direct the operator to the "Open Schedule Workshop" command palette entry
 or the keybind for positronic.schedule-workshop.open (Ctrl+Shift+S by default;
 the active TUI configuration may override it).
 
-For an in-agent list, use /schedule-list. For agent-led mutations, use
-/schedule-add or /schedule-pause.
+For an in-agent list, use /schedule-list. For agent-led creation, use
+/schedule-add. For other agent-led mutations, use /schedule-pause.

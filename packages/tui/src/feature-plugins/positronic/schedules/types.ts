@@ -32,9 +32,8 @@ export type ScheduleRun = {
   finishedAt?: number
   status: string
   detail?: string
+  reasonCode?: "grants-absent" | "approval-stale" | "policy-ask" | "policy-deny"
   attempts: number
-  events?: { at: number; status: string; attempt: number; detail?: string }[]
+  events?: { at: number; status: string; attempt: number; detail?: string; reasonCode?: string }[]
 }
-export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete"
-export type CreateInput = Pick<Schedule, "name" | "kind" | "trigger" | "prompt"> &
-  Partial<Pick<Schedule, "cron" | "intervalMs" | "runAt" | "projectKey" | "projectPath" | "sessionID" | "skill" | "grants">>
+export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete" | "grants-view"

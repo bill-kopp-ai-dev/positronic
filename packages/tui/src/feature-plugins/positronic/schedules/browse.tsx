@@ -9,6 +9,7 @@ export function ScheduleBrowse(props: {
   items: readonly ScheduleSummary[]
   selected?: ScheduleSummary
   loading: boolean
+  filtered: boolean
   compact: boolean
   onSelect: (item: ScheduleSummary, index: number) => void
 }) {
@@ -50,7 +51,7 @@ export function ScheduleBrowse(props: {
             )}
           </For>
           <Show when={!props.items.length}>
-            <text>No schedules match this filter. Press n to create one.</text>
+            <text>{props.filtered ? "No schedules match this filter." : "No schedules yet."} Create one with positronic schedule add &lt;name&gt; ...</text>
           </Show>
         </Show>
       </scrollbox>

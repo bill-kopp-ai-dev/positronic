@@ -12,6 +12,12 @@ export function scheduleBindings(mode: Mode, tab: ScheduleTab) {
       { key: "return", cmd: command("confirmDelete"), desc: "Delete schedule" },
       { key: "escape,ctrl+c,q", cmd: command("cancelDelete"), desc: "Cancel" },
     ]
+  if (mode === "grants-view")
+    return ["escape", "ctrl+c", "q"].map((key) => ({
+      key,
+      cmd: command("cancelGrantsView"),
+      desc: "Close stored grants",
+    }))
   if (mode === "help") return [{ key: "escape,?", cmd: command("back"), desc: "Close help" }]
   return [
     { key: "1", cmd: command("tabSchedules"), desc: "Schedules" },
@@ -22,9 +28,8 @@ export function scheduleBindings(mode: Mode, tab: ScheduleTab) {
           { key: "up,k", cmd: command("previous"), desc: "Previous" },
           { key: "down,j", cmd: command("next"), desc: "Next" },
           { key: "tab", cmd: command("pane"), desc: "List/detail" },
-          { key: "n", cmd: command("create"), desc: "Create" },
           { key: "e", cmd: command("edit"), desc: "Edit prompt" },
-          { key: "a", cmd: command("authorize"), desc: "Review preapproved actions" },
+          { key: "a", cmd: command("grants"), desc: "View stored grants" },
           { key: "p", cmd: command("pause"), desc: "Pause" },
           { key: "r", cmd: command("resume"), desc: "Resume" },
           { key: "shift+r", cmd: command("retryBlocked"), desc: "Retry blocked run" },

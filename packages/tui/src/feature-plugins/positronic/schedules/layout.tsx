@@ -6,42 +6,17 @@ import { HeartbeatContent } from "../heartbeat/layout"
 import { Card } from "../projects/chrome"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { schedulesApi, ScheduleRequestError } from "./api"
-import { timingFor } from "./actions"
 import { useScheduleBindings } from "./bindings"
 import { ScheduleBrowse } from "./browse"
 import { ask } from "./confirm"
 import { ConfirmDeleteSchedule } from "./confirm-delete"
 import { ScheduleDetail, type DetailTab } from "./detail"
 import { editSchedulePrompt } from "./edit"
+import { ScheduleGrantsView } from "./grants-view"
 import { errorMessage } from "./presentation"
 import { reconcileSelection, type Selection } from "./reconcile"
 import { ScheduleTabs, type ScheduleTab } from "./tabs"
-import type { CreateInput, Mode, ScheduleRead, ScheduleSummary } from "./types"
-
-async function collectGrants(
-  api: TuiPluginApi,
-  initial: readonly { permission: string; pattern: string }[],
-): Promise<{ permission: string; pattern: string }[] | undefined> {
-  const grants: { permission: string; pattern: string }[] = []
-  for (let index = 0; index < 20; index++) {
-    const permission = await ask(api, `Tool permission ${index + 1} (blank to finish)`, initial[index]?.permission ?? "")
-    if (permission === undefined) return undefined
-    if (!permission) break
-    const pattern = await ask(api, `Pattern for ${permission} (* means all inputs for this tool)`, initial[index]?.pattern ?? "")
-    if (pattern === undefined) return undefined
-    if (!pattern) return undefined
-    grants.push({ permission, pattern })
-  }
-  if (grants.length === 0) return []
-  const summary = grants.map((grant) => `${grant.permission} → ${grant.pattern}`).join("; ")
-  const confirmation = await ask(api, `Review grants: ${summary}. Type approve to enable`, "")
-  return confirmation === "approve" ? grants : undefined
-}
-function sessionID(api: TuiPluginApi): string | undefined {
-  const params: Record<string, unknown> | undefined =
-    "params" in api.route.current ? api.route.current.params : undefined
-  return typeof params?.sessionID === "string" ? params.sessionID : undefined
-}
+import type { Mode, ScheduleRead, ScheduleSummary } from "./types"
 
 export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const dimensions = useTerminalDimensions()
@@ -58,7 +33,8 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const [notice, setNotice] = createSignal("")
   const [selection, setSelection] = createSignal<Selection>()
   const [conflict, setConflict] = createSignal<{ name: string; prompt: string; expected: ScheduleRead["schedule"] }>()
-  const [createDraft, setCreateDraft] = createSignal<CreateInput>()
+  const [grantsName, setGrantsName] = createSignal<string>()
+  const [grantsLoading, setGrantsLoading] = createSignal(false)
   const [confirmDeleteInput, setConfirmDeleteInput] = createSignal("")
   const [confirmDeleteError, setConfirmDeleteError] = createSignal<string>()
   const [confirmDeletePending, setConfirmDeletePending] = createSignal(false)
@@ -126,137 +102,21 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
     }
   }
 
-  async function create() {
-    if (pending()) return
-    setMode("dialog")
-    const previous = createDraft()
-    const name = await ask(props.api, "Schedule name (lowercase slug)", previous?.name ?? "")
-    if (name === undefined) return setMode("browse")
-    const kind = await ask(props.api, "Timing: cron, interval, or once", previous?.kind ?? "interval")
-    if (kind === undefined) return setMode("browse")
-    if (kind !== "cron" && kind !== "interval" && kind !== "once") {
-      setNotice("Timing must be cron, interval, or once.")
-      return setMode("browse")
-    }
-    const timing = await ask(
-      props.api,
-      kind === "cron"
-        ? "Cron expression (five fields)"
-        : kind === "interval"
-          ? "Interval in milliseconds (minimum 60000)"
-          : "Run at (ISO date or Unix milliseconds)",
-      kind === "cron"
-        ? (previous?.cron ?? "")
-        : kind === "interval"
-          ? String(previous?.intervalMs ?? 900000)
-          : String(previous?.runAt ?? ""),
+  async function openGrantsView() {
+    const name = selectedName()
+    if (!name || pending() || grantsLoading()) return
+    setGrantsName(name)
+    setGrantsLoading(true)
+    setMode("grants-view")
+    void Promise.resolve(refetchRead()).then(
+      () => setGrantsLoading(false),
+      () => setGrantsLoading(false),
     )
-    if (timing === undefined) return setMode("browse")
-    const trigger = await ask(
-      props.api,
-      "Trigger: wake_session, run_skill, or notify_only",
-      previous?.trigger ?? "notify_only",
-    )
-    if (trigger === undefined) return setMode("browse")
-    if (trigger !== "wake_session" && trigger !== "run_skill" && trigger !== "notify_only") {
-      setNotice("Choose wake_session, run_skill, or notify_only.")
-      return setMode("browse")
-    }
-    const destination =
-      trigger === "wake_session"
-        ? await ask(props.api, "Session ID", previous?.sessionID ?? sessionID(props.api) ?? "")
-        : trigger === "run_skill"
-          ? await ask(props.api, "Skill name", previous?.skill ?? "")
-          : ""
-    if (destination === undefined) return setMode("browse")
-    const project = await ask(
-      props.api,
-      "Project key or path (optional)",
-      previous?.projectKey ?? previous?.projectPath ?? "",
-    )
-    if (project === undefined) return setMode("browse")
-    const timingField = timingFor(kind, timing)
-    if (!timingField) {
-      setNotice("Timing value is invalid.")
-      return setMode("browse")
-    }
-    const input: CreateInput = {
-      name,
-      kind,
-      trigger,
-      prompt: previous?.prompt ?? "",
-      ...timingField,
-      ...(trigger === "wake_session"
-        ? { sessionID: destination }
-        : trigger === "run_skill"
-          ? { skill: destination }
-          : {}),
-      ...(project ? (project.startsWith("/") ? { projectPath: project } : { projectKey: project }) : {}),
-    }
-    setCreateDraft(input)
-    setMode("edit")
-    const editor = await editSchedulePrompt(props.api, name, input.prompt)
-    setMode("browse")
-    if (editor._tag !== "ok")
-      return setNotice(
-        editor._tag === "no-editor"
-          ? editor.message
-          : editor._tag === "exit"
-            ? "Editor cancelled."
-            : errorMessage(editor.cause),
-      )
-    setMode("dialog")
-    const grants = await collectGrants(props.api, [])
-    if (grants === undefined) return setMode("browse")
-    const promptPreview = editor.value.length > 180 ? `${editor.value.slice(0, 177)}…` : editor.value
-    const actionsPreview = grants.length ? grants.map((grant) => `${grant.permission} → ${grant.pattern}`).join("; ") : "none (normal policy will apply)"
-    const review = await ask(
-      props.api,
-      `Review ${name}: ${kind} ${timing}; ${trigger}; target ${destination || "notification"}; actions ${actionsPreview}; prompt ${promptPreview}. Type create-schedule`,
-      "",
-    )
-    if (review !== "create-schedule") return setMode("browse")
-    const draft = { ...input, prompt: editor.value, ...(grants.length ? { grants } : {}) }
-    setCreateDraft(draft)
-    setPending(true)
-    try {
-      const result = await schedulesApi.create(props.api, draft)
-      setCreateDraft(undefined)
-      await refresh()
-      setSelection({ id: result.schedule.id, name: result.schedule.name })
-      setPane("detail")
-      setNotice(`Created ${result.schedule.name}.`)
-    } catch (cause) {
-      setNotice(errorMessage(cause))
-    } finally {
-      setPending(false)
-    }
   }
 
-  async function authorize() {
-    const name = selectedName()
-    if (!name || pending()) return
-    setMode("dialog")
-    try {
-      const current = await schedulesApi.get(props.api, name)
-      const grants = await collectGrants(props.api, current.schedule.grants ?? [])
-      if (grants === undefined) return
-      if (!grants.length && current.schedule.grants?.length) {
-        const confirmation = await ask(props.api, `Type revoke to remove all grants from ${name}`, "")
-        if (confirmation !== "revoke") return
-      }
-      setPending(true)
-      const updated = await schedulesApi.authorize(props.api, name, grants, current.schedule)
-      await refresh()
-      await refetchRead()
-      setNotice(grants.length ? `Approved ${grants.length} grants for ${name}.` : `Revoked grants for ${name}.`)
-      if (updated.schedule.grants?.length) setDetailTab("definition")
-    } catch (cause) {
-      setNotice(errorMessage(cause))
-    } finally {
-      setPending(false)
-      setMode("browse")
-    }
+  function cancelGrantsView() {
+    setMode("browse")
+    setGrantsName(undefined)
   }
 
   async function retryBlocked() {
@@ -382,15 +242,19 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
   const actions = {
     previous: () => select(-1),
     next: () => select(1),
-    tabSchedules: () => setTab("schedules"),
-    tabHeartbeats: () => setTab("heartbeats"),
+    tabSchedules: () => {
+      if (mode() === "browse") setTab("schedules")
+    },
+    tabHeartbeats: () => {
+      if (mode() === "browse") setTab("heartbeats")
+    },
     pane: () => setPane(pane() === "list" ? "detail" : "list"),
     definition: () => setDetailTab("definition"),
     prompt: () => setDetailTab("prompt"),
     runs: () => setDetailTab("runs"),
-    create: () => void create(),
     edit: () => void edit(),
-    authorize: () => void authorize(),
+    grants: () => void openGrantsView(),
+    cancelGrantsView,
     retryBlocked: () => void retryBlocked(),
     pause: () => void mutate("pause"),
     resume: () => void mutate("resume"),
@@ -416,6 +280,14 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       status={
         mode() === "confirm-delete"
           ? "Type 'delete <name>' to confirm"
+          : mode() === "grants-view"
+            ? grantsLoading() || read.loading
+              ? `Loading grants for ${grantsName()}...`
+              : read.error
+                ? `Unable to load grants for ${grantsName()}`
+                : `Viewing grants for ${grantsName()}`
+            : mode() === "help"
+              ? "Keyboard shortcuts"
           : pending()
             ? "Saving..."
             : tab() === "schedules"
@@ -427,18 +299,25 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
           ? confirmDeleteMatched()
             ? "↵ delete schedule · esc/ctrl+c cancel"
             : "↵ disabled · esc/ctrl+c cancel"
+          : mode() === "grants-view"
+            ? "esc/ctrl+c/q close"
+            : mode() === "help"
+              ? "esc/? close help"
           : tab() === "schedules"
-            ? "1/2 tabs · n create · e edit · a grants · p pause · r resume · R retry blocked · x delete"
+            ? "1/2 tabs · e edit · a stored grants · p pause · r resume · R retry blocked · x delete"
             : heartbeatEmpty()
               ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
               : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
       }
     >
-      <ScheduleTabs api={props.api} active={tab()} onSelect={setTab} />
+      <ScheduleTabs api={props.api} active={tab()} onSelect={(next) => {
+        if (mode() === "browse") setTab(next)
+      }} />
       <Show when={mode() === "help"}>
         <Card api={props.api} title="Keyboard shortcuts">
           <text>1/2 tabs · Tab list/detail · ↑/↓ select · / filter · F5 refresh · ? help · Esc close</text>
-          <text>Schedules: n create · e edit prompt · a review grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
+          <text>Schedules: e edit prompt · a view stored grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
+          <text>Create: positronic schedule add &lt;name&gt; ... · Change grants: positronic schedule authorize &lt;name&gt; ...</text>
           <text>After edit conflict: L reloads the snapshot; e reopens the saved draft.</text>
         </Card>
       </Show>
@@ -454,14 +333,16 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
         }
       >
         <box flexDirection="row" flexGrow={1} minHeight={0}>
-          <Show when={!compact() || pane() === "list"}>
+          <Show when={!compact() || (pane() === "list" && mode() !== "grants-view")}>
             <ScheduleBrowse
               api={props.api}
               items={visible()}
               selected={selected()}
               loading={loading()}
+              filtered={Boolean(filter())}
               compact={compact()}
               onSelect={(item, next) => {
+                if (mode() === "grants-view") return
                 setSelection({ id: item.schedule.id, name: item.schedule.name })
                 setIndex(next)
               }}
@@ -482,11 +363,23 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
                 />
               )}
             </Match>
+            <Match when={mode() === "grants-view" && grantsName()}>
+              {(name) => (
+                <ScheduleGrantsView
+                  api={props.api}
+                  name={name()}
+                  compact={compact()}
+                  loading={grantsLoading() || read.loading}
+                  error={read.error ? errorMessage(read.error) : undefined}
+                  schedule={read.error ? undefined : read()?.schedule.name === name() ? read()?.schedule : undefined}
+                />
+              )}
+            </Match>
             <Match when={!compact() || pane() === "detail"}>
               <ScheduleDetail
                 api={props.api}
                 selected={selected()}
-                read={read()}
+                read={read.error ? undefined : read()}
                 tab={detailTab()}
                 onTab={setDetailTab}
                 runs={runs()}

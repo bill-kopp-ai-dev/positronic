@@ -7,8 +7,8 @@ import { createSignal, Show, type JSX } from "solid-js"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { ScheduleWorkshopLayout } from "../../../src/feature-plugins/positronic/schedules/layout"
 import { schedulesApi } from "../../../src/feature-plugins/positronic/schedules/api"
-import { timingFor } from "../../../src/feature-plugins/positronic/schedules/actions"
 import { scheduleBindings } from "../../../src/feature-plugins/positronic/schedules/bindings"
+import { ScheduleGrantsView } from "../../../src/feature-plugins/positronic/schedules/grants-view"
 import { reconcileSelection } from "../../../src/feature-plugins/positronic/schedules/reconcile"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { defaultValue } from "../../../src/config/keybind"
@@ -68,7 +68,7 @@ test("schedule API sends snapshot updates and fetches bounded history over TuiPl
   expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
 })
 
-test("schedule API requires an explicit grant update and sends duplicate acknowledgement on retry", async () => {
+test("schedule API sends duplicate acknowledgement on retry", async () => {
   const calls: { path: string; init?: RequestInit }[] = []
   const api = {
     request: async (path: string, init?: RequestInit) => {
@@ -76,25 +76,9 @@ test("schedule API requires an explicit grant update and sends duplicate acknowl
       return new Response(JSON.stringify({ schedule: { name: "mail" }, run: { id: "run-1" } }), { status: 200 })
     },
   } as unknown as TuiPluginApi
-  const expected = {
-    schemaVersion: 1 as const,
-    id: "id",
-    name: "mail",
-    enabled: true,
-    kind: "once" as const,
-    trigger: "wake_session" as const,
-    prompt: "Send report.",
-    runAt: 1,
-    sessionID: "ses_1",
-    createdAt: 1,
-    updatedAt: 1,
-  }
-  await schedulesApi.authorize(api, "mail", [{ permission: "agentmail_send_email", pattern: "*" }], expected)
   await schedulesApi.retry(api, "mail", "run-1", true)
-  expect(calls[0]?.path).toBe("/experimental/positronic/schedule/mail/authorization")
-  expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({ grants: [{ permission: "agentmail_send_email", pattern: "*" }], expected })
-  expect(calls[1]?.path).toBe("/experimental/positronic/schedule/mail/runs/run-1/retry")
-  expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ confirmPossibleDuplicate: true })
+  expect(calls[0]?.path).toBe("/experimental/positronic/schedule/mail/runs/run-1/retry")
+  expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ confirmPossibleDuplicate: true })
 })
 
 test("selection follows a schedule name when its ID changes externally", () => {
@@ -123,14 +107,18 @@ test("selection follows a schedule name when its ID changes externally", () => {
   expect(reconcileSelection(items, { id: "old", name: "review" }, 1)?.schedule.id).toBe("new")
 })
 
-test("schedule keys are inactive in heartbeat and dialog modes", () => {
+test("schedule keys are inactive in heartbeat and modal modes", () => {
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.cmd.endsWith(".pause"))).toBeTrue()
-  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "a" && entry.cmd.endsWith(".authorize"))).toBeTrue()
+  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "a" && entry.cmd.endsWith(".grants"))).toBeTrue()
+  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "n" || entry.cmd.endsWith(".create"))).toBeFalse()
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "shift+r" && entry.cmd.endsWith(".retryBlocked"))).toBeTrue()
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "o" && entry.cmd.endsWith(".prompt"))).toBeTrue()
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "e" && entry.cmd.endsWith(".edit"))).toBeTrue()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
   expect(scheduleBindings("dialog", "schedules")).toEqual([])
+  expect(scheduleBindings("edit", "schedules")).toEqual([])
+  expect(scheduleBindings("grants-view", "schedules").map((entry) => entry.key)).toEqual(["escape", "ctrl+c", "q"])
+  expect(scheduleBindings("grants-view", "schedules").every((entry) => entry.cmd.endsWith(".cancelGrantsView"))).toBeTrue()
   expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".confirmDelete"))).toBeTrue()
   expect(scheduleBindings("confirm-delete", "schedules").find((entry) => entry.cmd.endsWith(".cancelDelete"))?.key.split(",").map((k) => k.trim())).toEqual([
     "escape",
@@ -140,6 +128,207 @@ test("schedule keys are inactive in heartbeat and dialog modes", () => {
   expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()
   expect(scheduleBindings("confirm-delete", "schedules").some((entry) => entry.cmd.endsWith(".edit"))).toBeFalse()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.key.includes("escape"))).toBeTrue()
+})
+
+test("stored grants panel distinguishes grants, empty state, loading, and read errors", async () => {
+  const schedule = {
+    schemaVersion: 1 as const,
+    id: "id",
+    name: "first",
+    enabled: true,
+    kind: "interval" as const,
+    trigger: "wake_session" as const,
+    prompt: "Review.",
+    intervalMs: 60_000,
+    grants: [{ permission: "agentmail_send_email", pattern: "*@example.com" }],
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  const loaded = await testRender(() => <ScheduleGrantsView api={themeApi} name="first" compact={false} loading={false} schedule={schedule} />, { width: 110, height: 32 })
+  try {
+    await loaded.renderOnce()
+    expect(loaded.captureCharFrame()).toContain("agentmail_send_email → *@example.com")
+    expect(loaded.captureCharFrame()).toContain("positronic schedule authorize first")
+    expect(loaded.captureCharFrame()).toContain("--revoke")
+  } finally {
+    loaded.renderer.destroy()
+  }
+  const empty = await testRender(() => <ScheduleGrantsView api={themeApi} name="first" compact={true} loading={false} schedule={{ ...schedule, grants: [] }} />, { width: 70, height: 32 })
+  try {
+    await empty.renderOnce()
+    expect(empty.captureCharFrame()).toContain("No grants stored.")
+  } finally {
+    empty.renderer.destroy()
+  }
+  const loading = await testRender(() => <ScheduleGrantsView api={themeApi} name="first" compact={false} loading={true} schedule={schedule} />, { width: 110, height: 32 })
+  try {
+    await loading.renderOnce()
+    expect(loading.captureCharFrame()).toContain("Loading stored grants...")
+    expect(loading.captureCharFrame()).not.toContain("agentmail_send_email →")
+  } finally {
+    loading.renderer.destroy()
+  }
+  const failed = await testRender(() => <ScheduleGrantsView api={themeApi} name="first" compact={false} loading={false} error="read failed" />, { width: 110, height: 32 })
+  try {
+    await failed.renderOnce()
+    expect(failed.captureCharFrame()).toContain("Unable to load grants: read failed")
+    expect(failed.captureCharFrame()).not.toContain("No grants stored.")
+  } finally {
+    failed.renderer.destroy()
+  }
+})
+
+test("grants view refetches the selected schedule, ignores selection clicks, and closes without mutations", async () => {
+  const calls: { path: string; method?: string }[] = []
+  let keymap: ReturnType<typeof createDefaultOpenTuiKeymap> | undefined
+  const schedules = ["first", "second"].map((name, index) => ({
+    schemaVersion: 1 as const,
+    id: `id-${index}`,
+    name,
+    enabled: true,
+    kind: "interval" as const,
+    trigger: "wake_session" as const,
+    prompt: "Review.",
+    intervalMs: 60_000,
+    grants: index === 0 ? [{ permission: "agentmail_send_email", pattern: "*@example.com" }] : [],
+    createdAt: 1,
+    updatedAt: 1,
+  }))
+  function Harness() {
+    const renderer = useRenderer()
+    keymap = createDefaultOpenTuiKeymap(renderer)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "schedule-workshop", params: {} }, navigate() {} },
+      request: async (path: string, init?: RequestInit) => {
+        calls.push({ path, method: init?.method })
+        const schedule = schedules.find((item) => path.endsWith(`/${item.name}`))
+        return new Response(JSON.stringify(schedule ? { schedule } : { schedules: schedules.map((item) => ({ schedule: item })) }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ScheduleWorkshopLayout api={api} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 110, height: 32 })
+  try {
+    await Bun.sleep(30)
+    await app.renderOnce()
+    app.mockInput.pressKey("n")
+    app.mockInput.pressKey("a")
+    await Bun.sleep(30)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("agentmail_send_email → *@example.com")
+    expect(calls.filter((call) => call.path.endsWith("/first"))).toHaveLength(2)
+    expect(keymap?.getActiveKeys({ includeMetadata: true }).map((entry) => entry.display)).toContain("q")
+    expect(keymap?.hasPendingSequence()).toBeFalse()
+    app.mockInput.pressEscape()
+    await Bun.sleep(100)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).not.toContain("╭─ Stored grants")
+    app.mockInput.pressKey("a")
+    await Bun.sleep(30)
+    await app.renderOnce()
+    const frame = app.captureCharFrame().split("\n")
+    const row = frame.findIndex((line) => line.includes("● second"))
+    expect(row).toBeGreaterThan(-1)
+    await app.mockMouse.click(frame[row].indexOf("● second") + 2, row)
+    app.mockInput.pressArrow("down")
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("agentmail_send_email → *@example.com")
+    app.mockInput.pressCtrlC()
+    await Bun.sleep(15)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).not.toContain("╭─ Stored grants")
+    await app.mockMouse.click(frame[row].indexOf("● second") + 2, row)
+    await Bun.sleep(15)
+    await app.renderOnce()
+    expect(calls.some((call) => call.path.endsWith("/second"))).toBeTrue()
+    app.mockInput.pressKey("a")
+    await Bun.sleep(30)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("No grants stored.")
+    app.mockInput.pressKey("q")
+    await Bun.sleep(15)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).not.toContain("╭─ Stored grants")
+    expect(calls.some((call) => call.method === "PUT" || call.method === "POST")).toBeFalse()
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("grants key has no effect without a selected schedule", async () => {
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "schedule-workshop", params: {} }, navigate() {} },
+      request: async () => new Response(JSON.stringify({ schedules: [] }), { status: 200 }),
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ScheduleWorkshopLayout api={api} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 110, height: 32 })
+  try {
+    await Bun.sleep(30)
+    app.mockInput.pressKey("a")
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("No schedules yet.")
+    expect(app.captureCharFrame()).not.toContain("Stored grants")
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("grants view shows a failed refetch instead of stale grants and remains closable", async () => {
+  const calls: { path: string; method?: string }[] = []
+  function Harness() {
+    const renderer = useRenderer()
+    const keymap = createDefaultOpenTuiKeymap(renderer)
+    const schedule = {
+      schemaVersion: 1,
+      id: "id",
+      name: "first",
+      enabled: true,
+      kind: "interval",
+      trigger: "wake_session",
+      prompt: "Review.",
+      intervalMs: 60_000,
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+      createdAt: 1,
+      updatedAt: 1,
+    }
+    const api = {
+      ...themeApi,
+      renderer,
+      route: { current: { name: "schedule-workshop", params: {} }, navigate() {} },
+      request: async (path: string, init?: RequestInit) => {
+        calls.push({ path, method: init?.method })
+        if (path.endsWith("/first") && calls.filter((call) => call.path.endsWith("/first")).length > 1)
+          return new Response("read failed", { status: 500 })
+        return new Response(JSON.stringify(path.endsWith("/first") ? { schedule } : { schedules: [{ schedule }] }), { status: 200 })
+      },
+    } as unknown as TuiPluginApi
+    return <OpencodeKeymapProvider keymap={keymap}><ScheduleWorkshopLayout api={api} /></OpencodeKeymapProvider>
+  }
+  const app = await testRender(() => <Harness />, { width: 110, height: 32 })
+  try {
+    await Bun.sleep(30)
+    app.mockInput.pressKey("a")
+    await Bun.sleep(30)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("Unable to load grants")
+    expect(app.captureCharFrame()).not.toContain("agentmail_send_email → *")
+    expect(app.captureCharFrame()).not.toContain("No grants stored.")
+    app.mockInput.pressKey("q")
+    await Bun.sleep(15)
+    await app.renderOnce()
+    expect(app.captureCharFrame()).not.toContain("╭─ Stored grants")
+    expect(calls.some((call) => call.method === "PUT")).toBeFalse()
+  } finally {
+    app.renderer.destroy()
+  }
 })
 
 test("workshop presets stay inside the Heartbeats browse tab and outside help", async () => {
@@ -209,13 +398,6 @@ test("workshop presets stay inside the Heartbeats browse tab and outside help", 
   } finally {
     app.renderer.destroy()
   }
-})
-
-test("guided timing accepts cron, intervals, and one-time dates", () => {
-  expect(timingFor("cron", "*/5 * * * *")).toEqual({ cron: "*/5 * * * *" })
-  expect(timingFor("interval", "60000")).toEqual({ intervalMs: 60_000 })
-  expect(timingFor("interval", "59000")).toBeUndefined()
-  expect(timingFor("once", "2026-10-04T12:00:00Z")).toEqual({ runAt: Date.parse("2026-10-04T12:00:00Z") })
 })
 
 test("workshop renders schedules and heartbeat fallback in one frame", async () => {
