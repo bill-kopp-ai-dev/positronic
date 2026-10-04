@@ -4,8 +4,9 @@ import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
 import { nextCronAt, validateCron } from "./cron"
+import { authorizationFingerprint } from "./authorization"
 import * as Paths from "./paths"
-import { Schedule, ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
+import { AuthorizationGrant, Schedule, ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
 import type { CreateInput, RunStatus, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
 
 export interface ScheduleWithNextRun {
@@ -100,10 +101,39 @@ export class ScheduleStore {
           return yield* new ScheduleError({ reason: "stale-definition", path, message: "schedule definition changed" })
         }
         const updated = { ...current, prompt: prompt.trim(), updatedAt: Math.max(self.now(), current.updatedAt + 1) }
+        delete updated.grants
+        delete updated.approvalFingerprint
         yield* self.write(path, updated)
         return yield* self.upsert(updated, true)
       }),
     )
+  }
+
+  setGrants(name: string, grants: readonly { permission: string; pattern: string }[], expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+    const self = this
+    return self.withDefinition(name, Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      if (expected.name !== name) return yield* new ScheduleError({ reason: "invalid-input", path, message: "name must match" })
+      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path })
+      const current = yield* self.read(path)
+      if (fingerprint(current) !== fingerprint(expected)) {
+        return yield* new ScheduleError({ reason: "stale-definition", path, message: "definition changed; reload before approving grants" })
+      }
+      const validated = yield* Effect.try({
+        try: () => validateGrants(Schema.decodeUnknownSync(Schema.Array(AuthorizationGrant))(grants)),
+        catch: (cause) => new ScheduleError({ reason: "invalid-input", path, message: message(cause) }),
+      })
+      const updated = { ...current, updatedAt: Math.max(self.now(), current.updatedAt + 1) }
+      if (validated.length) {
+        updated.grants = validated
+        updated.approvalFingerprint = authorizationFingerprint(updated)
+      } else {
+        delete updated.grants
+        delete updated.approvalFingerprint
+      }
+      yield* self.write(path, updated)
+      return yield* self.upsert(updated, true)
+    }))
   }
 
   list(): Effect.Effect<readonly ScheduleWithNextRun[], ScheduleError> {
@@ -180,8 +210,8 @@ export class ScheduleStore {
         try: () => {
           const db = self.open()
           try {
-            return db.query<{ id: string; schedule_id: string; started_at: number }, []>(
-              "SELECT id, schedule_id, started_at FROM schedule_runs WHERE status = 'running' ORDER BY started_at",
+            return db.query<{ id: string; schedule_id: string; started_at: number; attempts: number }, []>(
+              "SELECT id, schedule_id, started_at, attempts FROM schedule_runs WHERE status = 'running' ORDER BY started_at",
             ).all()
           } finally {
             db.close()
@@ -191,7 +221,7 @@ export class ScheduleStore {
       })
       return runs.flatMap((row) => {
         const schedule = byID.get(row.schedule_id)
-        return schedule ? [{ schedule, run: { id: row.id, scheduleID: row.schedule_id, startedAt: row.started_at, status: "running" as const } }] : []
+        return schedule ? [{ schedule, run: { id: row.id, scheduleID: row.schedule_id, startedAt: row.started_at, status: "running" as const, attempts: row.attempts } }] : []
       })
     })
   }
@@ -221,31 +251,113 @@ export class ScheduleStore {
       try: () => {
         const db = self.open()
         try {
-          const existing = db
-            .query<{ schedule_id: string; started_at: number; status: RunStatus }, [string]>(
-              "SELECT schedule_id, started_at, status FROM schedule_runs WHERE id = ?",
+          return db.transaction(() => {
+            const existing = db
+              .query<{ schedule_id: string; started_at: number; status: RunStatus; attempts: number }, [string]>(
+                "SELECT schedule_id, started_at, status, attempts FROM schedule_runs WHERE id = ?",
+              )
+              .get(runID)
+            if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
+            if (existing.status !== "running") {
+              throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
+            }
+            const latestEventAt = db.query<{ at: number }, [string]>(
+              "SELECT MAX(at) AS at FROM schedule_run_events WHERE run_id = ?",
+            ).get(runID)?.at ?? existing.started_at
+            const finishedAt = Math.max(self.now(), latestEventAt + 1)
+            const update = db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ? WHERE id = ? AND status = 'running'").run(
+              finishedAt,
+              status,
+              detail ?? null,
+              runID,
             )
-            .get(runID)
-          if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
-          if (existing.status !== "running") {
-            throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
-          }
-          const finishedAt = self.now()
-          const update = db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ? WHERE id = ? AND status = 'running'").run(
-            finishedAt,
-            status,
-            detail ?? null,
-            runID,
-          )
-          if (update.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
-          return {
-            id: runID,
-            scheduleID: existing.schedule_id,
-            startedAt: existing.started_at,
-            finishedAt,
-            status,
-            ...(detail ? { detail } : {}),
-          }
+            if (update.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
+            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
+              .run(crypto.randomUUID(), runID, finishedAt, status, existing.attempts, detail ?? null)
+            return {
+              id: runID,
+              scheduleID: existing.schedule_id,
+              startedAt: existing.started_at,
+              finishedAt,
+              status,
+              attempts: existing.attempts,
+              ...(detail ? { detail } : {}),
+            }
+          })()
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  retryRun(runID: string): Effect.Effect<ScheduleRun, ScheduleError> {
+    return this.retryRunWithAcknowledgement(runID, false)
+  }
+
+  retryRunWithAcknowledgement(runID: string, confirmPossibleDuplicate = false, expectedScheduleID?: string): Effect.Effect<ScheduleRun, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          return db.transaction(() => {
+            const existing = db.query<{ schedule_id: string; started_at: number; status: RunStatus; attempts: number }, [string]>(
+              "SELECT schedule_id, started_at, status, attempts FROM schedule_runs WHERE id = ?",
+            ).get(runID)
+            if (!existing) throw new ScheduleError({ reason: "missing", message: `run ${runID} does not exist` })
+            if (expectedScheduleID && existing.schedule_id !== expectedScheduleID) {
+              throw new ScheduleError({ reason: "missing", message: `run ${runID} does not belong to this schedule` })
+            }
+            if (existing.status !== "blocked" && !(existing.status === "uncertain" && confirmPossibleDuplicate)) {
+              throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is not retryable without duplicate acknowledgement` })
+            }
+            const latestEventAt = db.query<{ at: number }, [string]>(
+              "SELECT MAX(at) AS at FROM schedule_run_events WHERE run_id = ?",
+            ).get(runID)?.at ?? existing.started_at
+            const now = Math.max(self.now(), latestEventAt + 1)
+            const attempts = existing.attempts + 1
+            const result = db.prepare(
+              "UPDATE schedule_runs SET status = 'running', finished_at = NULL, detail = NULL, attempts = ? WHERE id = ? AND status = ?",
+            ).run(attempts, runID, existing.status)
+            if (result.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is no longer retryable` })
+            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
+              .run(crypto.randomUUID(), runID, now, "running", attempts, existing.status === "uncertain" ? "operator retry acknowledged possible duplicate" : "operator retry")
+            return { id: runID, scheduleID: existing.schedule_id, startedAt: existing.started_at, status: "running" as const, attempts }
+          })()
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
+    })
+  }
+
+  markRunningUncertain(): Effect.Effect<number, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          return db.transaction(() => {
+            const rows = db.query<{ id: string; attempts: number }, []>(
+              "SELECT id, attempts FROM schedule_runs WHERE status = 'running'",
+            ).all()
+            const now = self.now()
+            const update = db.prepare(
+              "UPDATE schedule_runs SET status = 'uncertain', finished_at = ?, detail = ? WHERE id = ? AND status = 'running'",
+            )
+            const event = db.prepare(
+              "INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)",
+            )
+            for (const row of rows) {
+              const detail = "dispatcher restarted during execution; external outcome requires operator review"
+              update.run(now, detail, row.id)
+              event.run(crypto.randomUUID(), row.id, now, "uncertain", row.attempts, detail)
+            }
+            return rows.length
+          })()
         } finally {
           db.close()
         }
@@ -264,7 +376,7 @@ export class ScheduleStore {
         const db = self.open()
         try {
           const sql =
-            "SELECT id, schedule_id, started_at, finished_at, status, detail FROM schedule_runs WHERE schedule_id = ? ORDER BY started_at DESC"
+            "SELECT id, schedule_id, started_at, finished_at, status, detail, attempts FROM schedule_runs WHERE schedule_id = ? ORDER BY COALESCE((SELECT MAX(at) FROM schedule_run_events WHERE run_id = schedule_runs.id), started_at) DESC"
           const rows =
             limit === undefined
               ? db
@@ -276,6 +388,7 @@ export class ScheduleStore {
                       finished_at: number | null
                       status: RunStatus
                       detail: string | null
+                      attempts: number
                     },
                     [string]
                   >(sql)
@@ -289,18 +402,31 @@ export class ScheduleStore {
                       finished_at: number | null
                       status: RunStatus
                       detail: string | null
+                      attempts: number
                     },
                     [string, number]
                   >(`${sql} LIMIT ?`)
                   .all(scheduleID, limit)
-          return rows.map((row) => ({
-            id: row.id,
-            scheduleID: row.schedule_id,
-            startedAt: row.started_at,
-            ...(row.finished_at === null ? {} : { finishedAt: row.finished_at }),
-            status: row.status,
-            ...(row.detail === null ? {} : { detail: row.detail }),
-          }))
+          return rows.map((row) => {
+            const events = db.query<{ at: number; status: RunStatus; attempt: number; detail: string | null }, [string]>(
+              "SELECT at, status, attempt, detail FROM schedule_run_events WHERE run_id = ? ORDER BY at, id",
+            ).all(row.id)
+            return {
+              id: row.id,
+              scheduleID: row.schedule_id,
+              startedAt: row.started_at,
+              ...(row.finished_at === null ? {} : { finishedAt: row.finished_at }),
+              status: row.status,
+              attempts: row.attempts,
+              ...(row.detail === null ? {} : { detail: row.detail }),
+              events: events.map((event) => ({
+                at: event.at,
+                status: event.status,
+                attempt: event.attempt,
+                ...(event.detail === null ? {} : { detail: event.detail }),
+              })),
+            }
+          })
         } finally {
           db.close()
         }
@@ -379,13 +505,17 @@ export class ScheduleStore {
               scheduleID: schedule.id,
               startedAt: now,
               status: "running",
+              attempts: 1,
             }
-            db.prepare("INSERT INTO schedule_runs (id, schedule_id, started_at, status) VALUES (?, ?, ?, ?)").run(
+            db.prepare("INSERT INTO schedule_runs (id, schedule_id, started_at, status, attempts) VALUES (?, ?, ?, ?, ?)").run(
               result.id,
               result.scheduleID,
               result.startedAt,
               result.status,
+              result.attempts,
             )
+            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt) VALUES (?, ?, ?, ?, ?)")
+              .run(crypto.randomUUID(), result.id, now, "running", result.attempts)
             db.prepare("UPDATE schedules SET last_run_at = ?, next_run_at = ? WHERE id = ?").run(
               now,
               nextRun(schedule, now) ?? null,
@@ -485,6 +615,19 @@ export class ScheduleStore {
       started_at INTEGER NOT NULL,
       finished_at INTEGER,
       status TEXT NOT NULL,
+      detail TEXT,
+      attempts INTEGER NOT NULL DEFAULT 1
+    )`)
+    const columns = db.query<{ name: string }, []>("PRAGMA table_info(schedule_runs)").all()
+    if (!columns.some((column) => column.name === "attempts")) {
+      db.exec("ALTER TABLE schedule_runs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1")
+    }
+    db.exec(`CREATE TABLE IF NOT EXISTS schedule_run_events (
+      id TEXT PRIMARY KEY,
+      run_id TEXT NOT NULL,
+      at INTEGER NOT NULL,
+      status TEXT NOT NULL,
+      attempt INTEGER NOT NULL,
       detail TEXT
     )`)
     db.exec(`CREATE TABLE IF NOT EXISTS schedule_dispatcher_lease (
@@ -502,7 +645,7 @@ function buildSchedule(input: CreateInput, now: number): Schedule {
   if (!prompt) throw new ScheduleError({ reason: "invalid-input", message: "prompt must not be empty" })
   Paths.scheduleFilePathFor("/tmp", input.name)
   validateInput(input)
-  return {
+  const schedule: Schedule = {
     schemaVersion: SCHEDULE_SCHEMA_VERSION,
     id: crypto.randomUUID(),
     name: input.name,
@@ -517,9 +660,12 @@ function buildSchedule(input: CreateInput, now: number): Schedule {
     ...(input.projectPath ? { projectPath: input.projectPath } : {}),
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     ...(input.skill ? { skill: input.skill } : {}),
+    ...(input.grants?.length ? { grants: [...input.grants] } : {}),
     createdAt: now,
     updatedAt: now,
   }
+  if (schedule.grants?.length) return { ...schedule, approvalFingerprint: authorizationFingerprint(schedule) }
+  return schedule
 }
 
 function parseSchedule(markdown: string, path: string): Schedule {
@@ -558,6 +704,8 @@ function parseSchedule(markdown: string, path: string): Schedule {
     ...(values["project_path"] === undefined ? {} : { projectPath: values["project_path"] as string }),
     ...(values["session_id"] === undefined ? {} : { sessionID: values["session_id"] as string }),
     ...(values["skill"] === undefined ? {} : { skill: values["skill"] as string }),
+    ...(values["grants"] === undefined ? {} : { grants: values["grants"] as Schedule["grants"] }),
+    ...(values["approval_fingerprint"] === undefined ? {} : { approvalFingerprint: values["approval_fingerprint"] as string }),
     createdAt: values["created_at"] as number,
     updatedAt: values["updated_at"] as number,
     })
@@ -583,6 +731,8 @@ function formatSchedule(schedule: Schedule): string {
     ...(schedule.projectPath === undefined ? [] : [["project_path", schedule.projectPath]]),
     ...(schedule.sessionID === undefined ? [] : [["session_id", schedule.sessionID]]),
     ...(schedule.skill === undefined ? [] : [["skill", schedule.skill]]),
+    ...(schedule.grants === undefined ? [] : [["grants", schedule.grants]]),
+    ...(schedule.approvalFingerprint === undefined ? [] : [["approval_fingerprint", schedule.approvalFingerprint]]),
     ["created_at", schedule.createdAt],
     ["updated_at", schedule.updatedAt],
   ] as const
@@ -605,6 +755,7 @@ function validateInput(input: CreateInput): void {
     ...(input.projectPath === undefined ? {} : { projectPath: input.projectPath }),
     ...(input.sessionID === undefined ? {} : { sessionID: input.sessionID }),
     ...(input.skill === undefined ? {} : { skill: input.skill }),
+    ...(input.grants === undefined ? {} : { grants: input.grants }),
     createdAt: 0,
     updatedAt: 0,
   })
@@ -638,6 +789,31 @@ function validateSchedule(schedule: Schedule, path?: string): void {
   if (schedule.kind === "once" && (schedule.runAt === undefined || schedule.runAt < 0)) invalid(path, "once schedules require run_at")
   if (schedule.trigger === "wake_session" && !schedule.sessionID) invalid(path, "wake_session requires session_id")
   if (schedule.trigger === "run_skill" && !schedule.skill) invalid(path, "run_skill requires skill")
+  if (schedule.grants) validateGrants(schedule.grants, path)
+}
+
+function validateGrants(grants: readonly { permission: string; pattern: string }[], path?: string) {
+  if (grants.length > 20) invalid(path, "at most 20 schedule grants are allowed")
+  if (grants.some((grant) => /[*?]/.test(grant.permission))) {
+    invalid(path, "schedule grants require an exact permission name; permission wildcards are not allowed")
+  }
+  if (grants.some((grant) =>
+    grant.permission === "docker.run" ||
+    grant.permission === "system.shutdown" ||
+    grant.permission === "goal.edit" ||
+    grant.permission.startsWith("service.") ||
+    grant.permission.startsWith("experimental.positronic.mcp.") ||
+    grant.permission.startsWith("experimental.positronic.skill."),
+  )) {
+    invalid(path, "operator-only capabilities cannot be preapproved by a schedule")
+  }
+  const keys = new Set<string>()
+  for (const grant of grants) {
+    const key = `${grant.permission}\0${grant.pattern}`
+    if (keys.has(key)) invalid(path, "duplicate schedule grant")
+    keys.add(key)
+  }
+  return grants
 }
 
 function nextRun(schedule: Schedule, after: number): number | undefined {
@@ -649,8 +825,16 @@ function nextRun(schedule: Schedule, after: number): number | undefined {
 
 function fingerprint(schedule: Schedule): string {
   const hash = new Bun.CryptoHasher("sha256")
-  hash.update(JSON.stringify(schedule))
+  hash.update(canonicalJSON(schedule))
   return hash.digest("hex")
+}
+
+function canonicalJSON(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonicalJSON).join(",")}]`
+  if (value && typeof value === "object") {
+    return `{${Object.entries(value).sort(([a], [b]) => a.localeCompare(b)).map(([key, item]) => `${JSON.stringify(key)}:${canonicalJSON(item)}`).join(",")}}`
+  }
+  return JSON.stringify(value) ?? "undefined"
 }
 
 function invalid(path: string | undefined, message: string): never {

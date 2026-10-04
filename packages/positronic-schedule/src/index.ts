@@ -1,4 +1,5 @@
 export * as Cron from "./cron"
+export * as Authorization from "./authorization"
 export * as Dispatcher from "./dispatcher"
 export * as Paths from "./paths"
 export * as Policy from "./policy-decision"

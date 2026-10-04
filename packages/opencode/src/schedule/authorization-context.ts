@@ -1,0 +1,16 @@
+import { Context } from "effect"
+import type { Schedule } from "@positronic/schedule"
+
+export interface ScheduleAuthorizationContext {
+  readonly scheduleID: string
+  readonly runID: string
+  readonly grants: readonly Schedule.Schema.AuthorizationGrant[]
+  readonly state: {
+    hadAuthorizedTool: boolean
+    blocked?: { action: "ask" | "deny"; permission: string }
+  }
+}
+
+export class ScheduleAuthorization extends Context.Service<ScheduleAuthorization, ScheduleAuthorizationContext>()(
+  "@opencode/ScheduleAuthorization",
+) {}

@@ -33,6 +33,8 @@ export const PositronicPaths = {
   schedulePause: "/experimental/positronic/schedule/:name/pause",
   scheduleResume: "/experimental/positronic/schedule/:name/resume",
   scheduleRuns: "/experimental/positronic/schedule/:name/runs",
+  scheduleRetryRun: "/experimental/positronic/schedule/:name/runs/:runID/retry",
+  scheduleAuthorization: "/experimental/positronic/schedule/:name/authorization",
   heartbeat: "/experimental/positronic/heartbeat",
   heartbeatPause: "/experimental/positronic/heartbeat/pause",
   heartbeatResume: "/experimental/positronic/heartbeat/resume",
@@ -263,6 +265,7 @@ const ScheduleSummarySchema = Schema.Struct({
     projectPath: Schema.optional(Schema.String),
     sessionID: Schema.optional(Schema.String),
     skill: Schema.optional(Schema.String),
+    grants: Schema.optional(Schema.Array(Schedule.Schema.AuthorizationGrant)),
   }),
   nextRunAt: Schema.optional(Schema.Number),
 }).annotate({ identifier: "PositronicScheduleSummary" })
@@ -284,6 +287,7 @@ const ScheduleCreateRequest = Schema.Struct({
   projectPath: Schema.optional(Schema.String),
   sessionID: Schema.optional(Schema.String),
   skill: Schema.optional(Schema.String),
+  grants: Schema.optional(Schema.Array(Schedule.Schema.AuthorizationGrant)),
 }).annotate({ identifier: "PositronicScheduleCreateRequest" })
 const ScheduleReadResponse = Schema.Struct({
   schedule: Schedule.Schema.Schedule,
@@ -293,6 +297,12 @@ const ScheduleUpdateRequest = Schema.Struct({
   prompt: Schema.String,
   expected: Schedule.Schema.Schedule,
 }).annotate({ identifier: "PositronicScheduleUpdateRequest" })
+const ScheduleAuthorizationRequest = Schema.Struct({
+  grants: Schema.Array(Schedule.Schema.AuthorizationGrant),
+  expected: Schedule.Schema.Schedule,
+}).annotate({ identifier: "PositronicScheduleAuthorizationRequest" })
+const ScheduleRunPath = Schema.Struct({ name: Schema.String, runID: Schema.String })
+const ScheduleRetryRequest = Schema.Struct({ confirmPossibleDuplicate: Schema.optional(Schema.Boolean) })
 const ScheduleDeleteResponse = Schema.Struct({ name: Schema.String, deleted: Schema.Boolean })
 const ScheduleHistoryResponse = Schema.Struct({ runs: Schema.Array(Schedule.Schema.ScheduleRun) })
 const ScheduleHistoryQuery = Schema.Struct({
@@ -317,7 +327,7 @@ const PolicyAuthorizeRequest = Schema.Struct({
 
 const PolicyAuthorizeResponse = Schema.Struct({
   action: Schema.Literals(["allow", "deny", "ask"]),
-  scope: Schema.Literals(["global", "project", "workspace", "session", "inherited"]),
+  scope: Schema.Literals(["global", "project", "workspace", "session", "schedule", "inherited"]),
   trust: Schema.Literals(["full", "minimal", "default"]),
   matched: Schema.optional(
     Schema.Struct({
@@ -883,6 +893,14 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Update schedule prompt",
           }),
         ),
+        HttpApiEndpoint.put("updateScheduleAuthorization", PositronicPaths.scheduleAuthorization, {
+          params: ScheduleNamePath,
+          payload: ScheduleAuthorizationRequest,
+          success: ScheduleReadResponse,
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.authorization", summary: "Approve or revoke schedule grants" }),
+        ),
         HttpApiEndpoint.post("pauseSchedule", PositronicPaths.schedulePause, {
           params: ScheduleNamePath,
           success: ScheduleReadResponse,
@@ -914,6 +932,14 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.schedule.history",
             summary: "List schedule runs",
           }),
+        ),
+        HttpApiEndpoint.post("retryScheduleRun", PositronicPaths.scheduleRetryRun, {
+          params: ScheduleRunPath,
+          payload: ScheduleRetryRequest,
+          success: Schema.Struct({ run: Schedule.Schema.ScheduleRun }),
+          error: ScheduleErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.schedule.retry-run", summary: "Retry a policy-blocked schedule run" }),
         ),
         HttpApiEndpoint.put("heartbeatSet", PositronicPaths.heartbeat, {
           query: HeartbeatRoutingQuery, payload: HeartbeatSetRequest,

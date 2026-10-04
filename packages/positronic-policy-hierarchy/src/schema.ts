@@ -30,7 +30,7 @@ export const Document = Schema.Struct({
 })
 export interface Document extends Schema.Schema.Type<typeof Document> {}
 
-export const Scope = Schema.Literals(["global", "project", "workspace", "session", "inherited"])
+export const Scope = Schema.Literals(["global", "project", "workspace", "session", "schedule", "inherited"])
 export type Scope = Schema.Schema.Type<typeof Scope>
 
 export const Decision = Schema.Struct({
@@ -50,6 +50,8 @@ export const AuditEvent = Schema.Struct({
   scope: Scope,
   projectKey: Schema.optional(Schema.String),
   sessionID: Schema.optional(Schema.String),
+  scheduleID: Schema.optional(Schema.String),
+  scheduleRunID: Schema.optional(Schema.String),
   callID: Schema.optional(Schema.String),
 })
 export interface AuditEvent extends Schema.Schema.Type<typeof AuditEvent> {}
@@ -60,8 +62,11 @@ export interface AuthorizeInput {
   readonly projectPath?: string
   readonly workspaceID?: string
   readonly sessionID?: string
+  readonly scheduleID?: string
+  readonly scheduleRunID?: string
   readonly callID?: string
   readonly inheritedRules?: readonly Rule[]
+  readonly scheduleRules?: readonly Rule[]
 }
 
 export class PolicyError extends Schema.TaggedErrorClass<PolicyError>()("PolicyError", {

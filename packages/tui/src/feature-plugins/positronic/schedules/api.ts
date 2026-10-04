@@ -40,4 +40,8 @@ export const schedulesApi = {
   delete: (api: TuiPluginApi, name: string) =>
     request<{ name: string; deleted: boolean }>(api, item(name), { method: "DELETE" }),
   history: (api: TuiPluginApi, name: string) => request<{ runs: ScheduleRun[] }>(api, `${item(name)}/runs?limit=50`),
+  authorize: (api: TuiPluginApi, name: string, grants: NonNullable<ScheduleRead["schedule"]["grants"]>, expected: ScheduleRead["schedule"]) =>
+    request<ScheduleRead>(api, `${item(name)}/authorization`, json("PUT", { grants, expected })),
+  retry: (api: TuiPluginApi, name: string, runID: string, confirmPossibleDuplicate = false) =>
+    request<{ run: ScheduleRun }>(api, `${item(name)}/runs/${encodeURIComponent(runID)}/retry`, json("POST", { confirmPossibleDuplicate })),
 }

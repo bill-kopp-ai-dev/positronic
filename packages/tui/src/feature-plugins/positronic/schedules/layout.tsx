@@ -17,6 +17,26 @@ import { errorMessage } from "./presentation"
 import { reconcileSelection, type Selection } from "./reconcile"
 import { ScheduleTabs, type ScheduleTab } from "./tabs"
 import type { CreateInput, Mode, ScheduleRead, ScheduleSummary } from "./types"
+
+async function collectGrants(
+  api: TuiPluginApi,
+  initial: readonly { permission: string; pattern: string }[],
+): Promise<{ permission: string; pattern: string }[] | undefined> {
+  const grants: { permission: string; pattern: string }[] = []
+  for (let index = 0; index < 20; index++) {
+    const permission = await ask(api, `Tool permission ${index + 1} (blank to finish)`, initial[index]?.permission ?? "")
+    if (permission === undefined) return undefined
+    if (!permission) break
+    const pattern = await ask(api, `Pattern for ${permission} (* means all inputs for this tool)`, initial[index]?.pattern ?? "")
+    if (pattern === undefined) return undefined
+    if (!pattern) return undefined
+    grants.push({ permission, pattern })
+  }
+  if (grants.length === 0) return []
+  const summary = grants.map((grant) => `${grant.permission} → ${grant.pattern}`).join("; ")
+  const confirmation = await ask(api, `Review grants: ${summary}. Type approve to enable`, "")
+  return confirmation === "approve" ? grants : undefined
+}
 function sessionID(api: TuiPluginApi): string | undefined {
   const params: Record<string, unknown> | undefined =
     "params" in api.route.current ? api.route.current.params : undefined
@@ -185,7 +205,18 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
             ? "Editor cancelled."
             : errorMessage(editor.cause),
       )
-    const draft = { ...input, prompt: editor.value }
+    setMode("dialog")
+    const grants = await collectGrants(props.api, [])
+    if (grants === undefined) return setMode("browse")
+    const promptPreview = editor.value.length > 180 ? `${editor.value.slice(0, 177)}…` : editor.value
+    const actionsPreview = grants.length ? grants.map((grant) => `${grant.permission} → ${grant.pattern}`).join("; ") : "none (normal policy will apply)"
+    const review = await ask(
+      props.api,
+      `Review ${name}: ${kind} ${timing}; ${trigger}; target ${destination || "notification"}; actions ${actionsPreview}; prompt ${promptPreview}. Type create-schedule`,
+      "",
+    )
+    if (review !== "create-schedule") return setMode("browse")
+    const draft = { ...input, prompt: editor.value, ...(grants.length ? { grants } : {}) }
     setCreateDraft(draft)
     setPending(true)
     try {
@@ -195,6 +226,60 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       setSelection({ id: result.schedule.id, name: result.schedule.name })
       setPane("detail")
       setNotice(`Created ${result.schedule.name}.`)
+    } catch (cause) {
+      setNotice(errorMessage(cause))
+    } finally {
+      setPending(false)
+    }
+  }
+
+  async function authorize() {
+    const name = selectedName()
+    if (!name || pending()) return
+    setMode("dialog")
+    try {
+      const current = await schedulesApi.get(props.api, name)
+      const grants = await collectGrants(props.api, current.schedule.grants ?? [])
+      if (grants === undefined) return
+      if (!grants.length && current.schedule.grants?.length) {
+        const confirmation = await ask(props.api, `Type revoke to remove all grants from ${name}`, "")
+        if (confirmation !== "revoke") return
+      }
+      setPending(true)
+      const updated = await schedulesApi.authorize(props.api, name, grants, current.schedule)
+      await refresh()
+      await refetchRead()
+      setNotice(grants.length ? `Approved ${grants.length} grants for ${name}.` : `Revoked grants for ${name}.`)
+      if (updated.schedule.grants?.length) setDetailTab("definition")
+    } catch (cause) {
+      setNotice(errorMessage(cause))
+    } finally {
+      setPending(false)
+      setMode("browse")
+    }
+  }
+
+  async function retryBlocked() {
+    const name = selectedName()
+    if (!name || pending()) return
+    setPending(true)
+    try {
+      const history = await schedulesApi.history(props.api, name)
+      const run = history.runs.find((item) => item.status === "blocked" || item.status === "uncertain")
+      if (!run) {
+        setNotice(`No blocked or uncertain run for ${name}.`)
+        return
+      }
+      let acknowledge = false
+      if (run.status === "uncertain") {
+        setMode("dialog")
+        acknowledge = await ask(props.api, "Outcome uncertain; retry may duplicate an external action. Type retry-possible-duplicate", "") === "retry-possible-duplicate"
+        setMode("browse")
+        if (!acknowledge) return
+      }
+      const result = await schedulesApi.retry(props.api, name, run.id, acknowledge)
+      await refetchRuns()
+      setNotice(`Retry queued for run ${result.run.id} (attempt ${result.run.attempts}).`)
     } catch (cause) {
       setNotice(errorMessage(cause))
     } finally {
@@ -305,6 +390,8 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
     runs: () => setDetailTab("runs"),
     create: () => void create(),
     edit: () => void edit(),
+    authorize: () => void authorize(),
+    retryBlocked: () => void retryBlocked(),
     pause: () => void mutate("pause"),
     resume: () => void mutate("resume"),
     delete: () => void remove(),
@@ -341,7 +428,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
             ? "↵ delete schedule · esc/ctrl+c cancel"
             : "↵ disabled · esc/ctrl+c cancel"
           : tab() === "schedules"
-            ? "1/2 tabs · n create · e edit · p pause · r resume · x delete"
+            ? "1/2 tabs · n create · e edit · a grants · p pause · r resume · R retry blocked · x delete"
             : heartbeatEmpty()
               ? "1/2 tabs · s set · o OpenClaw · e Hermes · p pause · r resume · c clear · F5 refresh"
               : "1/2 tabs · s set · p pause · r resume · c clear · F5 refresh"
@@ -351,7 +438,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       <Show when={mode() === "help"}>
         <Card api={props.api} title="Keyboard shortcuts">
           <text>1/2 tabs · Tab list/detail · ↑/↓ select · / filter · F5 refresh · ? help · Esc close</text>
-          <text>Schedules: n create · e edit prompt · p pause · r resume · x delete · d/o/h detail tabs</text>
+          <text>Schedules: n create · e edit prompt · a review grants · p pause · r resume · R retry blocked · x delete · d/o/h detail tabs</text>
           <text>After edit conflict: L reloads the snapshot; e reopens the saved draft.</text>
         </Card>
       </Show>

@@ -609,6 +609,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             ...(item.schedule.projectPath !== undefined ? { projectPath: item.schedule.projectPath } : {}),
             ...(item.schedule.sessionID !== undefined ? { sessionID: item.schedule.sessionID } : {}),
             ...(item.schedule.skill !== undefined ? { skill: item.schedule.skill } : {}),
+            ...(item.schedule.grants !== undefined ? { grants: item.schedule.grants } : {}),
           },
           ...(item.nextRunAt !== undefined ? { nextRunAt: item.nextRunAt } : {}),
         })),
@@ -657,6 +658,13 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         .updatePrompt(ctx.params.name, ctx.payload.prompt, ctx.payload.expected)
         .pipe(Effect.mapError(asScheduleError))
     })
+    const updateScheduleAuthorization = Effect.fn("PositronicHttpApi.updateScheduleAuthorization")(function* (ctx: {
+      params: { name: string }
+      payload: { grants: readonly { permission: string; pattern: string }[]; expected: Schedule.Schema.Schedule }
+    }) {
+      if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
+      return yield* schedule.setGrants(ctx.params.name, ctx.payload.grants, ctx.payload.expected).pipe(Effect.mapError(asScheduleError))
+    })
     const pauseSchedule = Effect.fn("PositronicHttpApi.pauseSchedule")(function* (ctx: { params: { name: string } }) {
       return yield* schedule.pause(ctx.params.name).pipe(Effect.mapError(asScheduleError))
     })
@@ -677,6 +685,21 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return {
         runs: yield* schedule.history(item.schedule.id, ctx.query.limit ?? 50).pipe(Effect.mapError(asScheduleError)),
       }
+    })
+    const retryScheduleRun = Effect.fn("PositronicHttpApi.retryScheduleRun")(function* (ctx: {
+      params: { name: string; runID: string }
+      payload: { confirmPossibleDuplicate?: boolean }
+    }) {
+      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+      const run = yield* schedule.retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id)
+        .pipe(Effect.mapError(asScheduleError))
+      yield* Effect.logInfo("schedule blocked run retry requested", {
+        scheduleID: item.schedule.id,
+        scheduleName: item.schedule.name,
+        runID: run.id,
+        attempt: run.attempts,
+      })
+      return { run }
     })
 
     const heartbeatSet = Effect.fn("PositronicHttpApi.heartbeatSet")(function* (ctx: {
@@ -724,7 +747,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         .pipe(Effect.mapError(asInternal))
       const response: {
         action: "allow" | "deny" | "ask"
-        scope: "global" | "project" | "workspace" | "session" | "inherited"
+        scope: "global" | "project" | "workspace" | "session" | "schedule" | "inherited"
         trust: "full" | "minimal" | "default"
         matched?: { permission: string; pattern: string; action: "allow" | "deny" | "ask" | "inherit" }
       } = {
@@ -1099,10 +1122,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("createSchedule", createSchedule)
       .handle("getSchedule", getSchedule)
       .handle("updateSchedulePrompt", updateSchedulePrompt)
+      .handle("updateScheduleAuthorization", updateScheduleAuthorization)
       .handle("pauseSchedule", pauseSchedule)
       .handle("resumeSchedule", resumeSchedule)
       .handle("deleteSchedule", deleteSchedule)
       .handle("scheduleHistory", scheduleHistory)
+      .handle("retryScheduleRun", retryScheduleRun)
       .handle("heartbeatSet", heartbeatSet)
       .handle("heartbeatGet", heartbeatGet)
       .handle("heartbeatPause", heartbeatPause)

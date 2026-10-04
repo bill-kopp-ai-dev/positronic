@@ -7,6 +7,8 @@ import { InstanceStore } from "@/project/instance-store"
 import { Session } from "@/session/session"
 import { SessionPrompt } from "@/session/prompt"
 import { MessageID, PartID, SessionID } from "@/session/schema"
+import { ScheduleAuthorization } from "./authorization-context"
+import type { ScheduleAuthorizationContext } from "./authorization-context"
 
 const home = Paths.resolvePositronicPaths().home
 
@@ -43,6 +45,8 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         }
       }
       const instance = yield* instances.load({ directory })
+      const approved = Schedule.Authorization.hasCurrentAuthorization(schedule)
+      const grants = approved ? schedule.grants ?? [] : []
       const decision = yield* Schedule.Policy.gateTrigger(
         policy,
         schedule.name,
@@ -50,11 +54,20 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         sessionID.value,
         schedule.projectPath ?? (instance.worktree === "/" ? directory : instance.worktree),
         run.id,
+        [
+          ...grants.map((grant) => ({ ...grant, action: "allow" as const })),
+          ...(approved ? [{ permission: `schedule.trigger.${schedule.trigger}`, pattern: schedule.name, action: "allow" as const }] : []),
+        ],
+        schedule.id,
       )
-      if (!decision.allowed) return { status: "skipped" as const, detail: decision.reason ?? "policy did not allow trigger" }
+      if (!decision.allowed) return {
+        status: decision.status ?? "skipped",
+        detail: decision.reason ?? "policy did not allow trigger",
+      }
 
       const timestamp = ((BigInt(run.startedAt) * 4096n) & 0xffffffffffffn).toString(16).padStart(12, "0")
       const deliveryID = `${timestamp}${run.id.replaceAll("-", "")}`
+      const authorizationState: ScheduleAuthorizationContext["state"] = { hadAuthorizedTool: false }
 
       const result = yield* instances.provide({ directory }, Effect.gen(function* () {
         const existing = yield* sessions.findMessage(sessionID.value, (message) =>
@@ -76,14 +89,31 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
             metadata: { positronicSource: "schedule", positronicScheduleID: schedule.id, positronicScheduleRunID: run.id },
           }],
         }, Effect.void)
+      })).pipe(Effect.provideService(ScheduleAuthorization, {
+        scheduleID: schedule.id,
+        runID: run.id,
+        grants,
+        state: authorizationState,
       }))
+      if (authorizationState.blocked) {
+        const detail = `tool permission ${authorizationState.blocked.permission} was ${authorizationState.blocked.action === "ask" ? "not preapproved" : "denied"}`
+        if (authorizationState.hadAuthorizedTool) {
+          return { status: "uncertain" as const, detail: `${detail}; an earlier tool may already have had an effect` }
+        }
+        return authorizationState.blocked.action === "ask"
+          ? { status: "blocked" as const, detail }
+          : { status: "skipped" as const, detail }
+      }
       if (result.info.role === "assistant" && result.info.error) {
-        return { status: "failed" as const, detail: "session turn ended with an assistant error" }
+        return authorizationState.hadAuthorizedTool
+          ? { status: "uncertain" as const, detail: "session turn failed after tool permissions were allowed; operator review required" }
+          : { status: "failed" as const, detail: "session turn ended with an assistant error" }
       }
       return { status: "succeeded" as const, detail: `session turn completed for ${schedule.sessionID}` }
     }),
   })
 
+  let recoveryChecked = false
   yield* Effect.gen(function* () {
     while (true) {
       const now = Date.now()
@@ -91,10 +121,21 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         Effect.catchCause((cause) => Effect.logError("schedule lease failed", { cause }).pipe(Effect.as(false))),
       )
       if (acquired) {
-        yield* Effect.tryPromise({ try: () => Schedule.RuntimeStatus.mark(home, now), catch: (cause) => cause }).pipe(
-          Effect.catchCause((cause) => Effect.logError("schedule status update failed", { cause })),
-        )
-        yield* dispatcher.tick(now).pipe(Effect.forkIn(scope, { startImmediately: true }))
+        let canDispatch = recoveryChecked
+        if (!recoveryChecked) {
+          canDispatch = yield* schedules.markRunningUncertain().pipe(
+            Effect.tap((count) => Effect.logWarning("interrupted schedule runs marked uncertain; automatic replay disabled", { count })),
+            Effect.as(true),
+            Effect.catchCause((cause) => Effect.logError("schedule recovery review marking failed; dispatch paused", { cause }).pipe(Effect.as(false))),
+          )
+          recoveryChecked = canDispatch
+        }
+        if (canDispatch) {
+          yield* Effect.tryPromise({ try: () => Schedule.RuntimeStatus.mark(home, now), catch: (cause) => cause }).pipe(
+            Effect.catchCause((cause) => Effect.logError("schedule status update failed", { cause })),
+          )
+          yield* dispatcher.tick(now).pipe(Effect.forkIn(scope, { startImmediately: true }))
+        }
       }
       yield* Effect.sleep("5 seconds")
     }

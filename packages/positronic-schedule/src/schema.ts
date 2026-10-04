@@ -8,7 +8,13 @@ export type ScheduleKind = Schema.Schema.Type<typeof ScheduleKind>
 export const TriggerKind = Schema.Literals(["wake_session", "run_skill", "notify_only"])
 export type TriggerKind = Schema.Schema.Type<typeof TriggerKind>
 
-export const RunStatus = Schema.Literals(["running", "succeeded", "failed", "skipped"])
+export const AuthorizationGrant = Schema.Struct({
+  permission: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  pattern: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+})
+export type AuthorizationGrant = Schema.Schema.Type<typeof AuthorizationGrant>
+
+export const RunStatus = Schema.Literals(["running", "succeeded", "failed", "skipped", "blocked", "uncertain"])
 export type RunStatus = Schema.Schema.Type<typeof RunStatus>
 
 export const Schedule = Schema.Struct({
@@ -26,6 +32,8 @@ export const Schedule = Schema.Struct({
   projectPath: Schema.optional(Schema.String),
   sessionID: Schema.optional(Schema.String),
   skill: Schema.optional(Schema.String),
+  grants: Schema.optional(Schema.Array(AuthorizationGrant)),
+  approvalFingerprint: Schema.optional(Schema.String),
   createdAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   updatedAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
 })
@@ -38,6 +46,13 @@ export const ScheduleRun = Schema.Struct({
   finishedAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
   status: RunStatus,
   detail: Schema.optional(Schema.String),
+  attempts: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  events: Schema.optional(Schema.Array(Schema.Struct({
+    at: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+    status: RunStatus,
+    attempt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+    detail: Schema.optional(Schema.String),
+  }))),
 })
 export interface ScheduleRun extends Schema.Schema.Type<typeof ScheduleRun> {}
 
@@ -53,6 +68,7 @@ export interface CreateInput {
   readonly projectPath?: string
   readonly sessionID?: string
   readonly skill?: string
+  readonly grants?: readonly AuthorizationGrant[]
 }
 
 export class ScheduleError extends Schema.TaggedErrorClass<ScheduleError>()("ScheduleError", {

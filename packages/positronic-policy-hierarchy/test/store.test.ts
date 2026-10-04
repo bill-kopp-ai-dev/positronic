@@ -55,6 +55,39 @@ describe("PolicyStore", () => {
     expect(remove).toMatchObject({ action: "deny", scope: "project", trust: "full" })
   })
 
+  test("schedule-run grants are ephemeral and never override an explicit project deny", async () => {
+    const { home, project, store } = await fixture()
+    await writePolicy(join(project, ".positronic", "policy.json"), {
+      schemaVersion: 1,
+      trust: "minimal",
+      rules: [{ permission: "agentmail_send_email", pattern: "*", action: "deny" }],
+    })
+    const input = {
+      permission: "agentmail_send_email",
+      pattern: "*",
+      projectPath: project,
+      sessionID: "ses_1",
+      scheduleID: "schedule_1",
+      scheduleRunID: "run_1",
+      scheduleRules: [{ permission: "agentmail_send_email", pattern: "*", action: "allow" as const }],
+    }
+
+    const denied = await Effect.runPromise(store.authorize(input))
+    expect(denied).toMatchObject({ action: "deny", scope: "project" })
+    await writePolicy(join(project, ".positronic", "policy.json"), { schemaVersion: 1, trust: "minimal" })
+    const allowed = await Effect.runPromise(store.authorize(input))
+    expect(allowed).toMatchObject({ action: "allow", scope: "schedule" })
+
+    const events = (await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line))
+    expect(events.at(-1)).toMatchObject({
+      permission: "agentmail_send_email",
+      action: "allow",
+      scope: "schedule",
+      scheduleID: "schedule_1",
+      scheduleRunID: "run_1",
+    })
+  })
+
   test("uses workspace policy before project policy when actions have equal precedence", async () => {
     const { project, store } = await fixture()
     await writePolicy(join(project, ".positronic", "policy.json"), {

@@ -283,6 +283,7 @@ function adrSlug(adr: string): string {
       "0015": "dream-system",
       "0017": "global-agent-runtime",
       "0019": "heartbeat",
+      "0020": "schedule-run-authorization",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

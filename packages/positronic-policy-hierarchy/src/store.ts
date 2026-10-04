@@ -60,6 +60,8 @@ export class PolicyStore {
         scope: decision.scope,
         ...(input.projectPath ? { projectKey: ProjectPaths.projectKeyForPath(input.projectPath) } : {}),
         ...(input.sessionID ? { sessionID: input.sessionID } : {}),
+        ...(input.scheduleID ? { scheduleID: input.scheduleID } : {}),
+        ...(input.scheduleRunID ? { scheduleRunID: input.scheduleRunID } : {}),
         ...(input.callID ? { callID: input.callID } : {}),
       }
       yield* self.appendAudit(event)
@@ -191,6 +193,7 @@ function resolve(
     candidateForDocument(workspace, "workspace", input),
     candidateForRules(input.inheritedRules ?? [], "inherited", input),
     candidateForRules(session, "session", input),
+    candidateForRules(input.scheduleRules ?? [], "schedule", input),
   ].filter((candidate): candidate is Candidate => candidate !== undefined)
   const selected = candidates.toSorted(compareCandidates)[0]
   if (selected?.action === "deny") return { action: "deny", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
@@ -232,10 +235,11 @@ function actionPriority(action: EffectiveAction): number {
 }
 
 function scopePriority(scope: Scope): number {
-  if (scope === "session") return 5
-  if (scope === "workspace") return 4
-  if (scope === "project") return 3
-  if (scope === "global") return 2
+  if (scope === "session") return 6
+  if (scope === "workspace") return 5
+  if (scope === "project") return 4
+  if (scope === "global") return 3
+  if (scope === "schedule") return 2
   return 1
 }
 

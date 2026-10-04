@@ -11,6 +11,7 @@ describe("policy-decision.classifyTrigger", () => {
   test("rejects when the policy decision is deny", () => {
     expect(classifyTrigger("wake_session", { action: "deny", scope: "project", trust: "full" })).toEqual({
       allowed: false,
+      status: "skipped",
       reason: "policy denied: project/full",
     })
   })
@@ -25,7 +26,8 @@ describe("policy-decision.classifyTrigger", () => {
   test("wake_session requires allow", () => {
     expect(classifyTrigger("wake_session", { action: "ask", scope: "inherited", trust: "default" })).toEqual({
       allowed: false,
-      reason: undefined,
+      status: "blocked",
+      reason: "policy requires operator approval: inherited/default",
     })
     expect(classifyTrigger("wake_session", { action: "allow", scope: "session", trust: "full" })).toEqual({
       allowed: true,

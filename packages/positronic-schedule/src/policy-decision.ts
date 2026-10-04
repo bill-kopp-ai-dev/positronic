@@ -18,17 +18,19 @@ import type { TriggerKind } from "./schema"
 export function classifyTrigger(
   trigger: TriggerKind,
   decision?: Decision | undefined,
-): { allowed: boolean; reason?: string } {
+): { allowed: boolean; status?: "blocked" | "skipped"; reason?: string } {
   if (!decision) {
     return { allowed: true, reason: undefined }
   }
   if (decision.action === "deny") {
-    return { allowed: false, reason: `policy denied: ${decision.scope}/${decision.trust}` }
+    return { allowed: false, status: "skipped", reason: `policy denied: ${decision.scope}/${decision.trust}` }
   }
   if (trigger === "notify_only") {
     return { allowed: true, reason: undefined }
   }
-  return { allowed: decision.action === "allow", reason: undefined }
+  return decision.action === "allow"
+    ? { allowed: true, reason: undefined }
+    : { allowed: false, status: "blocked", reason: `policy requires operator approval: ${decision.scope}/${decision.trust}` }
 }
 
 export interface PolicyAuthorizer {
@@ -42,7 +44,9 @@ export function gateTrigger(
   sessionID?: string,
   projectPath?: string,
   callID?: string,
-): Effect.Effect<{ allowed: boolean; reason?: string }, PolicyError> {
+  scheduleRules: AuthorizeInput["scheduleRules"] = [],
+  scheduleID?: string,
+): Effect.Effect<{ allowed: boolean; status?: "blocked" | "skipped"; reason?: string }, PolicyError> {
   return Effect.gen(function* () {
     const decision = yield* policy.authorize({
       permission: `schedule.trigger.${trigger}`,
@@ -50,6 +54,8 @@ export function gateTrigger(
       ...(sessionID ? { sessionID } : {}),
       ...(projectPath ? { projectPath } : {}),
       ...(callID ? { callID } : {}),
+      ...(scheduleID ? { scheduleID, scheduleRunID: callID } : {}),
+      ...(scheduleRules.length ? { scheduleRules } : {}),
     })
     return classifyTrigger(trigger, decision)
   })

@@ -3,6 +3,7 @@ import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
 import { Effect } from "effect"
+import { Authorization } from "../src/authorization"
 import { ScheduleStore } from "../src/store"
 
 const now = 1_700_000_000_000
@@ -74,7 +75,40 @@ describe("ScheduleStore", () => {
 
     expect(duplicate).toBeUndefined()
     expect(complete.status).toBe("succeeded")
-    expect(history).toEqual([complete])
+    expect(history[0]).toMatchObject({ ...complete, attempts: 1, events: [{ status: "running" }, { status: "succeeded" }] })
+  })
+
+  test("schedule grants are revision-bound, explicitly revocable, and reject wildcard permissions", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "approved-mail",
+      kind: "interval",
+      intervalMs: 60_000,
+      trigger: "wake_session",
+      sessionID: "ses_123",
+      prompt: "Send the approved report.",
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    expect(Authorization.hasCurrentAuthorization(created.schedule)).toBe(true)
+
+    const changed = await Effect.runPromise(schedules.updatePrompt("approved-mail", "Send an updated report.", created.schedule))
+    expect(changed.schedule.grants).toBeUndefined()
+    expect(Authorization.hasCurrentAuthorization(changed.schedule)).toBe(false)
+
+    const reapproved = await Effect.runPromise(schedules.setGrants(
+      "approved-mail",
+      [{ permission: "agentmail_send_email", pattern: "*" }],
+      changed.schedule,
+    ))
+    expect(Authorization.hasCurrentAuthorization(reapproved.schedule)).toBe(true)
+    const revoked = await Effect.runPromise(schedules.setGrants("approved-mail", [], reapproved.schedule))
+    expect(revoked.schedule.grants).toBeUndefined()
+
+    await expect(Effect.runPromise(schedules.setGrants(
+      "approved-mail",
+      [{ permission: "*", pattern: "*" }],
+      revoked.schedule,
+    ))).rejects.toMatchObject({ reason: "invalid-input" })
   })
 
   test("rejects trigger definitions without their required target", async () => {

@@ -1,4 +1,4 @@
-import { Cause, Effect, Exit } from "effect"
+import { Effect, Exit } from "effect"
 import { ScheduleStore } from "./store"
 import type { Schedule, ScheduleRun } from "./schema"
 import type { ScheduleWithNextRun } from "./store"
@@ -10,14 +10,14 @@ export interface DispatcherOptions {
 }
 
 export interface TriggerOutcome {
-  readonly status: "succeeded" | "failed" | "skipped"
+  readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain"
   readonly detail?: string
 }
 
 export interface DispatchOutcome {
   readonly scheduleID: string
   readonly scheduleName: string
-  readonly status: "succeeded" | "failed" | "skipped" | "not-due"
+  readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain" | "not-due"
   readonly runID?: string
   readonly detail?: string
 }
@@ -41,7 +41,7 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
   const store = new ScheduleStore({ home: options.home, ...(options.now ? { now: options.now } : {}) })
   const now = options.now ?? (() => Date.now())
   const inFlight = new Set<string>()
-  const retryAfter = new Map<string, number>()
+  const notReplayable = new Set<string>()
 
   const tick: Dispatcher["tick"] = Effect.fn("ScheduleDispatcher.tick")(function* (at) {
     const timestamp = at ?? now()
@@ -93,31 +93,44 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
 
   function dispatchSchedule(schedule: Schedule, run: ScheduleRun, store: ScheduleStore): Effect.Effect<DispatchOutcome> {
     return Effect.suspend<DispatchOutcome, never, never>(() => {
-      if (inFlight.has(run.id) || (retryAfter.get(run.id) ?? 0) > now()) {
+      if (inFlight.has(run.id) || notReplayable.has(run.id)) {
         return Effect.succeed({ scheduleID: schedule.id, scheduleName: schedule.name, status: "not-due" as const })
       }
       inFlight.add(run.id)
       return Effect.gen(function* () {
         const attempt = yield* Effect.exit(options.trigger(schedule, run))
         if (Exit.isFailure(attempt)) {
-          const detail = Cause.pretty(attempt.cause)
-          retryAfter.set(run.id, now() + 30_000)
-          yield* Effect.logError("schedule trigger failed; run remains recoverable", { scheduleID: schedule.id, runID: run.id, detail })
-          return { scheduleID: schedule.id, scheduleName: schedule.name, status: "failed" as const, runID: run.id, detail }
+          const detail = "trigger failed; external outcome may be ambiguous; operator review required before retry"
+          yield* Effect.logError("schedule trigger outcome is uncertain; automatic replay disabled", {
+            scheduleID: schedule.id,
+            runID: run.id,
+          })
+          const finished = yield* store.completeRun(run.id, "uncertain", detail).pipe(
+            Effect.tapError((error) => Effect.logError("schedule uncertainty could not be persisted", { runID: run.id, error })),
+            Effect.orElseSucceed(() => undefined),
+          )
+          if (!finished) notReplayable.add(run.id)
+          return {
+            scheduleID: schedule.id,
+            scheduleName: schedule.name,
+            status: finished && finished.status !== "running" ? finished.status : "uncertain",
+            runID: run.id,
+            detail,
+          }
         }
         const outcome = attempt.value
         const finished = yield* store.completeRun(run.id, outcome.status, outcome.detail).pipe(
           Effect.tapError((error) => Effect.logError("schedule completion failed; run remains recoverable", { runID: run.id, error })),
           Effect.orElseSucceed(() => undefined),
         )
-        if (!finished) retryAfter.set(run.id, now() + 30_000)
-        else retryAfter.delete(run.id)
+        if (!finished) notReplayable.add(run.id)
+        const status: DispatchOutcome["status"] = finished && finished.status !== "running" ? finished.status : "uncertain"
         return {
           scheduleID: schedule.id,
           scheduleName: schedule.name,
-          status: finished?.status === "running" ? "failed" as const : finished?.status ?? "failed" as const,
+          status,
           runID: run.id,
-          ...(finished ? (finished.detail ? { detail: finished.detail } : {}) : { detail: "completion failed; run remains recoverable" }),
+          ...(finished ? (finished.detail ? { detail: finished.detail } : {}) : { detail: "completion failed; run is held for operator review" }),
         }
       }).pipe(Effect.ensuring(Effect.sync(() => { inFlight.delete(run.id) })))
     })

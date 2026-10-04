@@ -191,3 +191,59 @@ test("once wake_session reaches the session and completes its run", async () => 
     ))).toBe(true)
   }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 }, 30_000)
+
+test("policy-blocked once run is visible, can be approved, and retries with the same run ID", async () => {
+  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))
+  await Effect.runPromise(Effect.gen(function* () {
+    const llm = yield* TestLLMServer
+    const project = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ git: true, config: testProviderConfig(llm.url) })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const sessionResponse = yield* Effect.promise(() => request("/session", project.path, json("POST", {
+      title: "Blocked scheduled wake",
+      model: { providerID: "test", id: "test-model" },
+    })))
+    const session = (yield* Effect.promise(() => sessionResponse.json())) as { id: string }
+    const base = "/experimental/positronic/schedule"
+    const createdResponse = yield* Effect.promise(() => request(base, project.path, json("POST", {
+      name: "blocked-wake",
+      kind: "once",
+      runAt: Date.now() + 1_000,
+      trigger: "wake_session",
+      sessionID: session.id,
+      prompt: "Say the scheduled greeting.",
+    })))
+    expect(createdResponse.status).toBe(200)
+    const created = (yield* Effect.promise(() => createdResponse.json())) as { schedule: { id: string; name: string } }
+    let run: { id: string; status: string } | undefined
+    for (let attempt = 0; attempt < 35; attempt++) {
+      yield* Effect.sleep("500 millis")
+      const response = yield* Effect.promise(() => request(`${base}/blocked-wake/runs`, project.path))
+      const history = (yield* Effect.promise(() => response.json())) as { runs: { id: string; status: string }[] }
+      run = history.runs[0]
+      if (run?.status === "blocked") break
+    }
+    expect(run?.status).toBe("blocked")
+    if (!run) throw new Error("blocked run was not recorded")
+    const blockedRun = run
+
+    const authorization = yield* Effect.promise(() => request(`${base}/blocked-wake/authorization`, project.path, json("PUT", {
+      grants: [{ permission: "schedule.trigger.wake_session", pattern: "blocked-wake" }],
+      expected: created.schedule,
+    })))
+    expect(authorization.status).toBe(200)
+    const retry = yield* Effect.promise(() => request(`${base}/blocked-wake/runs/${blockedRun.id}/retry`, project.path, json("POST", {})))
+    expect(retry.status).toBe(200)
+
+    let retried: { id: string; status: string; attempts: number } | undefined
+    for (let attempt = 0; attempt < 35; attempt++) {
+      yield* Effect.sleep("500 millis")
+      const response = yield* Effect.promise(() => request(`${base}/blocked-wake/runs`, project.path))
+      const history = (yield* Effect.promise(() => response.json())) as { runs: { id: string; status: string; attempts: number }[] }
+      retried = history.runs[0]
+      if (retried?.status === "succeeded") break
+    }
+    expect(retried).toMatchObject({ id: blockedRun.id, status: "succeeded", attempts: 2 })
+  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
+}, 45_000)

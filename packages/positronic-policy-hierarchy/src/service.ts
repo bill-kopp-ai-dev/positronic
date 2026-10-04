@@ -6,11 +6,11 @@ import type { AuthorizeInput, Decision, Document, PolicyError, Rule } from "./sc
 
 export interface Interface {
   /**
-   * Resolves a permission request across inherited, global, project, workspace, and session policy.
+   * Resolves a permission request across inherited, persisted, session, and schedule-run policy.
    *
    * @capability experimental.positronic.policy.authorize
    * @invoker permission dispatcher
-   * @input AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules? }
+   * @input AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules?, scheduleRules? }
    * @output Decision
    * @example const decision = yield* policy.authorize({ permission: "bash", pattern: "git push origin main" })
    * @adr 0011

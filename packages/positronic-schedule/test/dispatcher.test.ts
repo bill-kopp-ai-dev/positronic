@@ -98,7 +98,7 @@ describe("ScheduleDispatcher", () => {
     expect(outcomes.every((o) => o.status === "succeeded")).toBe(true)
   })
 
-  test("recovers a failed once delivery with the same run ID", async () => {
+  test("does not automatically replay an uncertain once delivery; explicit retry keeps its run ID", async () => {
     const { home, store } = await setup()
     const created = await Effect.runPromise(store.create({
       name: "recover-once",
@@ -120,16 +120,51 @@ describe("ScheduleDispatcher", () => {
       }),
     })
     const first = await Effect.runPromise(dispatcher.tick())
-    expect(first[0]?.status).toBe("failed")
-    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.status).toBe("running")
-    expect((await Effect.runPromise(dispatcher.tick()))[0]?.status).toBe("not-due")
-    current += 30_000
-    const second = await Effect.runPromise(dispatcher.tick())
-    expect(second[0]?.status).toBe("succeeded")
+    expect(first[0]?.status).toBe("uncertain")
+    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.status).toBe("uncertain")
+    expect(await Effect.runPromise(dispatcher.tick())).toEqual([])
     const runID = first[0]?.runID
     if (!runID) throw new Error("claimed run ID missing")
+    await expect(Effect.runPromise(store.retryRun(runID))).rejects.toMatchObject({ reason: "invalid-input" })
+    await Effect.runPromise(store.retryRunWithAcknowledgement(runID, true))
+    const second = await Effect.runPromise(dispatcher.tick())
+    expect(second[0]?.status).toBe("succeeded")
     expect(attempted).toEqual([runID, runID])
-    expect(await Effect.runPromise(store.history(created.schedule.id))).toHaveLength(1)
+    expect(await Effect.runPromise(store.history(created.schedule.id))).toMatchObject([{ status: "succeeded", attempts: 2 }])
+  })
+
+  test("keeps policy-blocked once runs retryable without consuming a new run ID", async () => {
+    const { home, store } = await setup()
+    const created = await Effect.runPromise(store.create({
+      name: "blocked-once",
+      kind: "once",
+      runAt: 1_700_000_001_000,
+      trigger: "wake_session",
+      sessionID: "ses_123",
+      prompt: "Send the report.",
+    }))
+    let current = 1_700_000_001_000
+    const ids: string[] = []
+    const dispatcher = makeDispatcher({
+      home,
+      now: () => current,
+      trigger: (_schedule, run) => Effect.sync(() => {
+        ids.push(run.id)
+        return ids.length === 1
+          ? { status: "blocked" as const, detail: "policy requires approval" }
+          : { status: "succeeded" as const }
+      }),
+    })
+    const first = await Effect.runPromise(dispatcher.tick(current))
+    const runID = first[0]?.runID
+    expect(first[0]?.status).toBe("blocked")
+    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.attempts).toBe(1)
+    if (!runID) throw new Error("blocked run ID missing")
+    await Effect.runPromise(store.retryRun(runID))
+    current += 1_000
+    expect((await Effect.runPromise(dispatcher.tick(current)))[0]?.status).toBe("succeeded")
+    expect(ids).toEqual([runID, runID])
+    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]).toMatchObject({ status: "succeeded", attempts: 2 })
   })
 
   test("only one dispatcher owner can hold the lease", async () => {

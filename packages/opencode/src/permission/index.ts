@@ -2,11 +2,12 @@ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { ConfigPermissionV1 } from "@opencode-ai/core/v1/config/permission"
 import { InstanceState } from "@/effect/instance-state"
 import { Wildcard } from "@opencode-ai/core/util/wildcard"
-import { Deferred, Effect, Layer, Context } from "effect"
+import { Deferred, Effect, Layer, Context, Option } from "effect"
 import os from "os"
 import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { Policy } from "@positronic/policy-hierarchy"
+import { ScheduleAuthorization } from "@/schedule/authorization-context"
 
 export const Event = PermissionV1.Event
 
@@ -70,6 +71,7 @@ const layer = Layer.effect(
       const { approved, pending } = yield* InstanceState.get(state)
       const { ruleset, ...request } = input
       const context = yield* InstanceState.context
+      const scheduleAuthorization = Option.getOrUndefined(yield* Effect.serviceOption(ScheduleAuthorization))
       let needsAsk = false
 
       for (const pattern of request.patterns) {
@@ -81,15 +83,36 @@ const layer = Layer.effect(
             sessionID: request.sessionID,
             ...(request.tool?.callID ? { callID: request.tool.callID } : {}),
             inheritedRules: [...ruleset, ...approved],
+            ...(scheduleAuthorization ? {
+              scheduleID: scheduleAuthorization.scheduleID,
+              scheduleRunID: scheduleAuthorization.runID,
+              scheduleRules: scheduleAuthorization.grants.map((grant) => ({
+                permission: grant.permission,
+                pattern: grant.pattern,
+                action: "allow" as const,
+              })),
+            } : {}),
           })
           .pipe(Effect.catch(() => Effect.succeed({ action: "deny" as const, scope: "global" as const, trust: "default" as const })))
         yield* Effect.logInfo("evaluated", { permission: request.permission, pattern, action: decision.action })
         if (decision.action === "deny") {
+          if (scheduleAuthorization) {
+            scheduleAuthorization.state.blocked = { action: "deny", permission: request.permission }
+          }
           return yield* new PermissionV1.DeniedError({
             ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
           })
         }
-        if (decision.action === "allow") continue
+        if (decision.action === "allow") {
+          if (scheduleAuthorization) scheduleAuthorization.state.hadAuthorizedTool = true
+          continue
+        }
+        if (scheduleAuthorization) {
+          scheduleAuthorization.state.blocked = { action: "ask", permission: request.permission }
+          return yield* new PermissionV1.DeniedError({
+            ruleset: ruleset.filter((rule) => Wildcard.match(request.permission, rule.permission)),
+          })
+        }
         needsAsk = true
       }
 

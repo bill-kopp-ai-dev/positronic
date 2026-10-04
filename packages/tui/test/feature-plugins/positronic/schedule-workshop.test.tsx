@@ -68,6 +68,35 @@ test("schedule API sends snapshot updates and fetches bounded history over TuiPl
   expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
 })
 
+test("schedule API requires an explicit grant update and sends duplicate acknowledgement on retry", async () => {
+  const calls: { path: string; init?: RequestInit }[] = []
+  const api = {
+    request: async (path: string, init?: RequestInit) => {
+      calls.push({ path, init })
+      return new Response(JSON.stringify({ schedule: { name: "mail" }, run: { id: "run-1" } }), { status: 200 })
+    },
+  } as unknown as TuiPluginApi
+  const expected = {
+    schemaVersion: 1 as const,
+    id: "id",
+    name: "mail",
+    enabled: true,
+    kind: "once" as const,
+    trigger: "wake_session" as const,
+    prompt: "Send report.",
+    runAt: 1,
+    sessionID: "ses_1",
+    createdAt: 1,
+    updatedAt: 1,
+  }
+  await schedulesApi.authorize(api, "mail", [{ permission: "agentmail_send_email", pattern: "*" }], expected)
+  await schedulesApi.retry(api, "mail", "run-1", true)
+  expect(calls[0]?.path).toBe("/experimental/positronic/schedule/mail/authorization")
+  expect(JSON.parse(String(calls[0]?.init?.body))).toMatchObject({ grants: [{ permission: "agentmail_send_email", pattern: "*" }], expected })
+  expect(calls[1]?.path).toBe("/experimental/positronic/schedule/mail/runs/run-1/retry")
+  expect(JSON.parse(String(calls[1]?.init?.body))).toEqual({ confirmPossibleDuplicate: true })
+})
+
 test("selection follows a schedule name when its ID changes externally", () => {
   const items = [
     {
@@ -96,6 +125,8 @@ test("selection follows a schedule name when its ID changes externally", () => {
 
 test("schedule keys are inactive in heartbeat and dialog modes", () => {
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.cmd.endsWith(".pause"))).toBeTrue()
+  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "a" && entry.cmd.endsWith(".authorize"))).toBeTrue()
+  expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "shift+r" && entry.cmd.endsWith(".retryBlocked"))).toBeTrue()
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "o" && entry.cmd.endsWith(".prompt"))).toBeTrue()
   expect(scheduleBindings("browse", "schedules").some((entry) => entry.key === "e" && entry.cmd.endsWith(".edit"))).toBeTrue()
   expect(scheduleBindings("browse", "heartbeats").some((entry) => entry.cmd.endsWith(".pause"))).toBeFalse()

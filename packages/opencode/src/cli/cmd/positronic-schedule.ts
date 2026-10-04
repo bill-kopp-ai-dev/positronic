@@ -17,6 +17,8 @@ export const PositronicScheduleCommand = cmd({
       .command(PositronicScheduleResumeCommand)
       .command(PositronicScheduleDeleteCommand)
       .command(PositronicScheduleHistoryCommand)
+      .command(PositronicScheduleAuthorizeCommand)
+      .command(PositronicScheduleRetryCommand)
       .demandCommand(),
   async handler() {},
 })
@@ -36,6 +38,7 @@ const formatSchedule = (item: Schedule.Store.ScheduleWithNextRun): string =>
     `Enabled:  ${item.schedule.enabled}`,
     `Schedule: ${item.schedule.kind === "cron" ? item.schedule.cron : item.schedule.kind === "interval" ? `${item.schedule.intervalMs}ms` : new Date(item.schedule.runAt!).toISOString()}`,
     `Trigger:  ${item.schedule.trigger}`,
+    `Approved: ${Schedule.Authorization.hasCurrentAuthorization(item.schedule) ? item.schedule.grants!.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : item.schedule.grants?.length ? "stale; will not auto-authorize" : "none"}`,
     `Next run: ${formatNextRun(item.nextRunAt)}`,
   ].join("\n")
 
@@ -54,13 +57,20 @@ export const PositronicScheduleAddCommand = effectCmd({
       .option("session", { type: "string", describe: "target session for wake_session" })
       .option("skill", { type: "string", describe: "target skill for run_skill" })
       .option("project-key", { type: "string" })
-      .option("project-path", { type: "string" }),
+      .option("project-path", { type: "string" })
+      .option("grant", { type: "string", array: true, describe: "preapprove one exact tool permission=pattern pair (requires --approve-automation)" })
+      .option("approve-automation", { type: "boolean", default: false, describe: "confirm that the listed grants may run automatically" }),
   handler: Effect.fn("Cli.positronic.schedule.add")(function* (args) {
     const modes = [args.cron !== undefined, args.interval !== undefined, args.once !== undefined].filter(Boolean).length
     if (modes !== 1) return yield* new CliError({ message: "specify exactly one of --cron, --interval, or --once" })
     const runAt = args.once === undefined ? undefined : Date.parse(args.once as string)
     if (runAt !== undefined && Number.isNaN(runAt)) return yield* new CliError({ message: `invalid --once timestamp: ${args.once}` })
     const kind = args.cron !== undefined ? "cron" : args.interval !== undefined ? "interval" : "once"
+    const grants = parseGrants(args.grant)
+    if (grants === undefined) return yield* new CliError({ message: "each --grant must be permission=pattern" })
+    if (grants.length && !args.approveAutomation) {
+      return yield* new CliError({ message: "--grant requires explicit --approve-automation" })
+    }
     const created = yield* withCliError(
       Effect.gen(function* () {
         const schedules = yield* Schedule.Service
@@ -76,6 +86,7 @@ export const PositronicScheduleAddCommand = effectCmd({
           ...(args.skill === undefined ? {} : { skill: args.skill as string }),
           ...(args.projectKey === undefined ? {} : { projectKey: args.projectKey as string }),
           ...(args.projectPath === undefined ? {} : { projectPath: args.projectPath as string }),
+          ...(grants.length ? { grants } : {}),
         })
       }),
     )
@@ -183,5 +194,61 @@ export const PositronicScheduleHistoryCommand = effectCmd({
       return
     }
     console.log(JSON.stringify(history, null, 2))
+  }),
+})
+
+function parseGrants(value: unknown): { permission: string; pattern: string }[] | undefined {
+  if (value === undefined) return []
+  const values = Array.isArray(value) ? value : [value]
+  const grants: { permission: string; pattern: string }[] = []
+  for (const item of values) {
+    if (typeof item !== "string") return undefined
+    const separator = item.indexOf("=")
+    if (separator < 1 || separator === item.length - 1) return undefined
+    grants.push({ permission: item.slice(0, separator), pattern: item.slice(separator + 1) })
+  }
+  return grants
+}
+
+export const PositronicScheduleAuthorizeCommand = effectCmd({
+  command: "authorize <name>",
+  describe: "approve or revoke exact tool grants for a schedule",
+  instance: false,
+  builder: (yargs) => yargs
+    .positional("name", { type: "string", demandOption: true })
+    .option("grant", { type: "string", array: true, describe: "exact tool permission=pattern pair" })
+    .option("approve-automation", { type: "boolean", default: false, describe: "explicitly approve the listed grants" })
+    .option("revoke", { type: "boolean", default: false, describe: "revoke all grants" }),
+  handler: Effect.fn("Cli.positronic.schedule.authorize")(function* (args) {
+    const grants = parseGrants(args.grant)
+    if (grants === undefined) return yield* new CliError({ message: "each --grant must be permission=pattern" })
+    if (args.revoke && (grants.length || args.approveAutomation)) return yield* new CliError({ message: "--revoke cannot be combined with grants" })
+    if (!args.revoke && !grants.length) return yield* new CliError({ message: "pass --grant permission=pattern or explicitly request --revoke" })
+    if (!args.revoke && grants.length && !args.approveAutomation) {
+      return yield* new CliError({ message: "granting automation requires --approve-automation" })
+    }
+    const updated = yield* withCliError(Effect.gen(function* () {
+      const schedules = yield* Schedule.Service
+      const current = yield* schedules.get(args.name as string)
+      return yield* schedules.setGrants(args.name as string, args.revoke ? [] : grants, current.schedule)
+    }))
+    UI.println(args.revoke || !grants.length ? `revoked schedule grants for ${args.name}` : `approved ${grants.length} grants for ${args.name}`)
+    console.log(formatSchedule(updated))
+  }),
+})
+
+export const PositronicScheduleRetryCommand = effectCmd({
+  command: "retry <runID>",
+  describe: "retry a policy-blocked run using its existing run ID",
+  instance: false,
+  builder: (yargs) => yargs
+    .positional("runID", { type: "string", demandOption: true })
+    .option("i-understand-possible-duplicate", { type: "boolean", default: false, describe: "explicitly accept possible duplicate external effects for uncertain runs" }),
+  handler: Effect.fn("Cli.positronic.schedule.retry")(function* (args) {
+    const run = yield* withCliError(Effect.gen(function* () {
+      const schedules = yield* Schedule.Service
+      return yield* schedules.retryRun(args.runID as string, Boolean(args.iUnderstandPossibleDuplicate))
+    }))
+    UI.println(`retry queued for ${run.id} (attempt ${run.attempts})`)
   }),
 })

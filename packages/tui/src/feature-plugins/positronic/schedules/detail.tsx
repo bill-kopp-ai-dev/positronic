@@ -52,6 +52,13 @@ export function ScheduleDetail(props: {
                 <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>
                 <text>Project: {item().schedule.projectKey ?? item().schedule.projectPath ?? "global"}</text>
                 <text>Destination: {item().schedule.sessionID ?? item().schedule.skill ?? "notification"}</text>
+                <text>Preapproved actions: {item().schedule.grants?.length ?? 0}</text>
+                <For each={item().schedule.grants ?? []}>
+                  {(grant) => <text>  {grant.permission} → {grant.pattern}</text>}
+                </For>
+                <Show when={item().schedule.grants?.length}>
+                  <text fg={props.api.theme.current.textMuted}>Grants are checked against the saved schedule revision at each run.</text>
+                </Show>
                 <text>ID: {item().schedule.id}</text>
                 <Show when={props.read?.schedule}>
                   <text>Updated: {date(props.read!.schedule.updatedAt)}</text>
@@ -72,7 +79,8 @@ export function ScheduleDetail(props: {
                     <For each={props.runs?.runs ?? []} fallback={<text>No runs recorded.</text>}>
                       {(run) => (
                         <text>
-                          {date(run.startedAt)} · {run.status} {run.detail ?? ""}
+                          {date(run.startedAt)} · {run.status} · attempt {run.attempts} {run.detail ?? ""}
+                          {run.events?.map((event) => `\n  ${date(event.at)} · ${event.status} · attempt ${event.attempt}${event.detail ? ` · ${event.detail}` : ""}`).join("") ?? ""}
                         </text>
                       )}
                     </For>

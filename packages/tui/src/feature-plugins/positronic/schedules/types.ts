@@ -13,6 +13,8 @@ export type Schedule = {
   projectPath?: string
   sessionID?: string
   skill?: string
+  grants?: { permission: string; pattern: string }[]
+  approvalFingerprint?: string
   createdAt: number
   updatedAt: number
 }
@@ -30,7 +32,9 @@ export type ScheduleRun = {
   finishedAt?: number
   status: string
   detail?: string
+  attempts: number
+  events?: { at: number; status: string; attempt: number; detail?: string }[]
 }
 export type Mode = "browse" | "dialog" | "edit" | "help" | "confirm-delete"
 export type CreateInput = Pick<Schedule, "name" | "kind" | "trigger" | "prompt"> &
-  Partial<Pick<Schedule, "cron" | "intervalMs" | "runAt" | "projectKey" | "projectPath" | "sessionID" | "skill">>
+  Partial<Pick<Schedule, "cron" | "intervalMs" | "runAt" | "projectKey" | "projectPath" | "sessionID" | "skill" | "grants">>

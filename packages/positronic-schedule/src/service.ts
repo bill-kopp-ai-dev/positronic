@@ -11,7 +11,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.schedule.create
    * @invoker operator
-   * @input CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt?, projectKey?, projectPath?, sessionID?, skill? }
+   * @input CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt?, projectKey?, projectPath?, sessionID?, skill?, grants? }
    * @output ScheduleWithNextRun
    * @example const schedule = yield* schedules.create({ name: "deploy-poll", kind: "cron", cron: everyFiveMinutes, trigger: "wake_session", sessionID: "ses_123", prompt: "Check deployment status." })
    * @adr 0010
@@ -40,6 +40,20 @@ export interface Interface {
   readonly updatePrompt: (
     name: string,
     prompt: string,
+    expected: Schedule,
+  ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Approves exact tool permission/pattern grants for this schedule revision; an empty list revokes them.
+   * @capability experimental.positronic.schedule.authorization
+   * @invoker operator
+   * @input { name, grants, expected }
+   * @output ScheduleWithNextRun
+   * @example yield* schedules.setGrants("daily-report", [{ permission: "agentmail_send_email", pattern: "*" }], current)
+   * @adr 0020
+   */
+  readonly setGrants: (
+    name: string,
+    grants: readonly { permission: string; pattern: string }[],
     expected: Schedule,
   ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
   /**
@@ -109,12 +123,13 @@ export interface Interface {
    */
   readonly claimDue: (scheduleID: string, now?: number) => Effect.Effect<ScheduleRun | undefined, ScheduleError>
   readonly acquireDispatcherLease: (owner: string, now?: number, durationMs?: number) => Effect.Effect<boolean, ScheduleError>
+  readonly markRunningUncertain: () => Effect.Effect<number, ScheduleError>
   /**
    * Finalizes a claimed schedule run after policy-aware dispatch.
    *
    * @capability experimental.positronic.schedule.complete-run
    * @invoker scheduler
-   * @input { runID: string, status: "succeeded" | "failed" | "skipped", detail?: string }
+   * @input { runID: string, status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain", detail?: string }
    * @output ScheduleRun
    * @example const run = yield* schedules.completeRun(runID, "succeeded")
    * @adr 0010
@@ -124,6 +139,16 @@ export interface Interface {
     status: Exclude<RunStatus, "running">,
     detail?: string,
   ) => Effect.Effect<ScheduleRun, ScheduleError>
+  /**
+   * Explicitly requeues a blocked run; uncertain runs require duplicate-effect acknowledgement.
+   * @capability experimental.positronic.schedule.retry-run
+   * @invoker operator
+   * @input { runID, confirmPossibleDuplicate?, expectedScheduleID? }
+   * @output ScheduleRun
+   * @example yield* schedules.retryRun(runID)
+   * @adr 0020
+   */
+  readonly retryRun: (runID: string, confirmPossibleDuplicate?: boolean, expectedScheduleID?: string) => Effect.Effect<ScheduleRun, ScheduleError>
   /**
    * Lists historical runs for a schedule ID.
    *
@@ -145,6 +170,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     create: store.create.bind(store),
     get: store.get.bind(store),
     updatePrompt: store.updatePrompt.bind(store),
+    setGrants: store.setGrants.bind(store),
     list: store.list.bind(store),
     pause: store.pause.bind(store),
     resume: store.resume.bind(store),
@@ -152,7 +178,9 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     due: store.due.bind(store),
     claimDue: store.claimDue.bind(store),
     acquireDispatcherLease: store.acquireDispatcherLease.bind(store),
+    markRunningUncertain: store.markRunningUncertain.bind(store),
     completeRun: store.completeRun.bind(store),
+    retryRun: store.retryRunWithAcknowledgement.bind(store),
     history: store.history.bind(store),
   }
 }
