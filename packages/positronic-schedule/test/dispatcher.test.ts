@@ -8,7 +8,7 @@ import { ScheduleStore } from "../src/store"
 
 async function setup(now = 1_700_000_000_000) {
   const home = await mkdtemp(join(tmpdir(), "positronic-schedule-dispatcher-"))
-  return { home, dispatcher: makeDispatcher({ home, now: () => now }), store: new ScheduleStore({ home, now: () => now }) }
+  return { home, dispatcher: makeDispatcher({ home, now: () => now, trigger: () => Effect.succeed({ status: "succeeded" }) }), store: new ScheduleStore({ home, now: () => now }) }
 }
 
 describe("ScheduleDispatcher", () => {
@@ -96,5 +96,46 @@ describe("ScheduleDispatcher", () => {
     expect(outcomes).toHaveLength(2)
     expect(outcomes.map((o) => o.scheduleName).toSorted()).toEqual(["first", "second"])
     expect(outcomes.every((o) => o.status === "succeeded")).toBe(true)
+  })
+
+  test("recovers a failed once delivery with the same run ID", async () => {
+    const { home, store } = await setup()
+    const created = await Effect.runPromise(store.create({
+      name: "recover-once",
+      kind: "once",
+      runAt: 1_700_000_001_000,
+      trigger: "wake_session",
+      sessionID: "ses_123",
+      prompt: "Send the report.",
+    }))
+    const attempted: string[] = []
+    let current = 1_700_000_001_000
+    const dispatcher = makeDispatcher({
+      home,
+      now: () => current,
+      trigger: (_schedule, run) => Effect.sync(() => {
+        attempted.push(run.id)
+        if (attempted.length === 1) throw new Error("provider unavailable")
+        return { status: "succeeded" as const }
+      }),
+    })
+    const first = await Effect.runPromise(dispatcher.tick())
+    expect(first[0]?.status).toBe("failed")
+    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.status).toBe("running")
+    expect((await Effect.runPromise(dispatcher.tick()))[0]?.status).toBe("not-due")
+    current += 30_000
+    const second = await Effect.runPromise(dispatcher.tick())
+    expect(second[0]?.status).toBe("succeeded")
+    const runID = first[0]?.runID
+    if (!runID) throw new Error("claimed run ID missing")
+    expect(attempted).toEqual([runID, runID])
+    expect(await Effect.runPromise(store.history(created.schedule.id))).toHaveLength(1)
+  })
+
+  test("only one dispatcher owner can hold the lease", async () => {
+    const { store } = await setup()
+    expect(await Effect.runPromise(store.acquireDispatcherLease("first", 1_700_000_000_000))).toBe(true)
+    expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_001_000))).toBe(false)
+    expect(await Effect.runPromise(store.acquireDispatcherLease("second", 1_700_000_015_000))).toBe(true)
   })
 })

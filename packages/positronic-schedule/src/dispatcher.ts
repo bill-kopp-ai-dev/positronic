@@ -1,5 +1,4 @@
-import { Effect } from "effect"
-import { Policy } from "./policy-decision"
+import { Cause, Effect, Exit } from "effect"
 import { ScheduleStore } from "./store"
 import type { Schedule, ScheduleRun } from "./schema"
 import type { ScheduleWithNextRun } from "./store"
@@ -7,6 +6,12 @@ import type { ScheduleWithNextRun } from "./store"
 export interface DispatcherOptions {
   readonly home: string
   readonly now?: () => number
+  readonly trigger: (schedule: Schedule, run: ScheduleRun) => Effect.Effect<TriggerOutcome, unknown>
+}
+
+export interface TriggerOutcome {
+  readonly status: "succeeded" | "failed" | "skipped"
+  readonly detail?: string
 }
 
 export interface DispatchOutcome {
@@ -23,11 +28,8 @@ export interface Dispatcher {
 }
 
 /**
- * Deterministic schedule dispatcher. Wakes every due schedule, claims one run,
- * finalizes it via the policy-aware trigger stub, and returns the outcome. The
- * V2 server wires the trigger callback to actual session wakeups/skills/
- * notifications; the dispatcher itself stays free of side-effects so it can
- * be exercised in isolation.
+ * Claims due schedules and resumes unfinished runs. Trigger delivery is
+ * supplied by the server so a run is never recorded as successful by a stub.
  *
  * @capability experimental.positronic.schedule.dispatcher
  * @invoker opencode serve
@@ -38,13 +40,24 @@ export interface Dispatcher {
 export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
   const store = new ScheduleStore({ home: options.home, ...(options.now ? { now: options.now } : {}) })
   const now = options.now ?? (() => Date.now())
+  const inFlight = new Set<string>()
+  const retryAfter = new Map<string, number>()
 
   const tick: Dispatcher["tick"] = Effect.fn("ScheduleDispatcher.tick")(function* (at) {
     const timestamp = at ?? now()
-    const due = yield* store.due(timestamp).pipe(Effect.orElseSucceed(() => [] as Schedule[]))
-    return yield* Effect.forEach(due, (schedule) => dispatchSchedule(schedule, store, timestamp), {
+    const pending = yield* store.running().pipe(
+      Effect.tapError((error) => Effect.logError("schedule recovery failed", { error })),
+      Effect.orElseSucceed(() => []),
+    )
+    const due = yield* store.due(timestamp).pipe(
+      Effect.tapError((error) => Effect.logError("schedule discovery failed", { error })),
+      Effect.orElseSucceed(() => [] as Schedule[]),
+    )
+    const recovered = yield* Effect.forEach(pending, ({ schedule, run }) => dispatchSchedule(schedule, run, store), {
       concurrency: "unbounded",
     })
+    const claimed = yield* Effect.forEach(due, (schedule) => claimAndDispatch(schedule, timestamp), { concurrency: "unbounded" })
+    return [...recovered, ...claimed]
   })
 
   const runOne: Dispatcher["runOne"] = Effect.fn("ScheduleDispatcher.runOne")(function* (scheduleID, at) {
@@ -56,75 +69,58 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
     if (!target) {
       return { scheduleID, scheduleName: scheduleID, status: "skipped" as const, detail: "schedule not found" }
     }
-    return yield* dispatchSchedule(target.schedule, store, timestamp)
+    return yield* claimAndDispatch(target.schedule, timestamp)
   })
 
   return { tick, runOne }
-}
 
-function dispatchSchedule(
-  schedule: Schedule,
-  store: ScheduleStore,
-  at: number,
-): Effect.Effect<DispatchOutcome, never, never> {
-  return Effect.gen(function* () {
-    const run: ScheduleRun | undefined = yield* store.claimDue(schedule.id, at).pipe(
-      Effect.orElseSucceed(() => undefined),
-    )
-    if (!run) {
-      return {
-        scheduleID: schedule.id,
-        scheduleName: schedule.name,
-        status: "not-due" as const,
+  function claimAndDispatch(schedule: Schedule, at: number): Effect.Effect<DispatchOutcome> {
+    return Effect.gen(function* () {
+      const run = yield* store.claimDue(schedule.id, at).pipe(
+        Effect.tapError((error) => Effect.logError("schedule claim failed", { scheduleID: schedule.id, error })),
+        Effect.orElseSucceed(() => undefined),
+      )
+      if (!run) {
+        return {
+          scheduleID: schedule.id,
+          scheduleName: schedule.name,
+          status: "not-due" as const,
+        }
       }
-    }
-    const trigger = policyAwareTrigger(schedule)
-    const outcome = yield* trigger
-      .run()
-      .pipe(Effect.orElseSucceed(() => ({ status: "failed" as const, detail: trigger.failureDetail() })))
-    const finished = yield* store.completeRun(run.id, outcome.status, outcome.detail).pipe(
-      Effect.orElseSucceed(() => ({
-        ...run,
-        status: outcome.status,
-        finishedAt: at,
-        ...(outcome.detail ? { detail: outcome.detail } : {}),
-      })),
-    )
-    const finalStatus = finished.status === "running" ? "skipped" : finished.status
-    return {
-      scheduleID: schedule.id,
-      scheduleName: schedule.name,
-      status: finalStatus as DispatchOutcome["status"],
-      runID: finished.id,
-      ...(finished.detail ? { detail: finished.detail } : {}),
-    }
-  })
-}
-
-interface Trigger {
-  readonly run: () => Effect.Effect<{ status: "succeeded" | "failed" | "skipped"; detail?: string }, never, never>
-  readonly failureDetail: () => string
-}
-
-function policyAwareTrigger(schedule: Schedule): Trigger {
-  const decision = Policy.classifyTrigger(schedule.trigger)
-  if (decision.allowed) {
-    return {
-      run: () =>
-        Effect.succeed({
-          status: "succeeded" as const,
-          detail: `${schedule.trigger} dispatched for ${schedule.name}`,
-        }),
-      failureDetail: () => `trigger ${schedule.trigger} refused at runtime`,
-    }
+      return yield* dispatchSchedule(schedule, run, store)
+    })
   }
-  return {
-    run: () =>
-      Effect.succeed({
-        status: "skipped" as const,
-        detail: decision.reason ?? `trigger ${schedule.trigger} blocked by policy`,
-      }),
-    failureDetail: () => decision.reason ?? "policy refused trigger",
+
+  function dispatchSchedule(schedule: Schedule, run: ScheduleRun, store: ScheduleStore): Effect.Effect<DispatchOutcome> {
+    return Effect.suspend<DispatchOutcome, never, never>(() => {
+      if (inFlight.has(run.id) || (retryAfter.get(run.id) ?? 0) > now()) {
+        return Effect.succeed({ scheduleID: schedule.id, scheduleName: schedule.name, status: "not-due" as const })
+      }
+      inFlight.add(run.id)
+      return Effect.gen(function* () {
+        const attempt = yield* Effect.exit(options.trigger(schedule, run))
+        if (Exit.isFailure(attempt)) {
+          const detail = Cause.pretty(attempt.cause)
+          retryAfter.set(run.id, now() + 30_000)
+          yield* Effect.logError("schedule trigger failed; run remains recoverable", { scheduleID: schedule.id, runID: run.id, detail })
+          return { scheduleID: schedule.id, scheduleName: schedule.name, status: "failed" as const, runID: run.id, detail }
+        }
+        const outcome = attempt.value
+        const finished = yield* store.completeRun(run.id, outcome.status, outcome.detail).pipe(
+          Effect.tapError((error) => Effect.logError("schedule completion failed; run remains recoverable", { runID: run.id, error })),
+          Effect.orElseSucceed(() => undefined),
+        )
+        if (!finished) retryAfter.set(run.id, now() + 30_000)
+        else retryAfter.delete(run.id)
+        return {
+          scheduleID: schedule.id,
+          scheduleName: schedule.name,
+          status: finished?.status === "running" ? "failed" as const : finished?.status ?? "failed" as const,
+          runID: run.id,
+          ...(finished ? (finished.detail ? { detail: finished.detail } : {}) : { detail: "completion failed; run remains recoverable" }),
+        }
+      }).pipe(Effect.ensuring(Effect.sync(() => { inFlight.delete(run.id) })))
+    })
   }
 }
 

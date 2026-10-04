@@ -108,6 +108,7 @@ export interface Interface {
    * @adr 0010
    */
   readonly claimDue: (scheduleID: string, now?: number) => Effect.Effect<ScheduleRun | undefined, ScheduleError>
+  readonly acquireDispatcherLease: (owner: string, now?: number, durationMs?: number) => Effect.Effect<boolean, ScheduleError>
   /**
    * Finalizes a claimed schedule run after policy-aware dispatch.
    *
@@ -150,6 +151,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
     delete: store.delete.bind(store),
     due: store.due.bind(store),
     claimDue: store.claimDue.bind(store),
+    acquireDispatcherLease: store.acquireDispatcherLease.bind(store),
     completeRun: store.completeRun.bind(store),
     history: store.history.bind(store),
   }

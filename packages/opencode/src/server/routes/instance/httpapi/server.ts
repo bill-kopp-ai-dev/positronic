@@ -47,6 +47,7 @@ import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
 import { layer as heartbeatRuntimeLayer } from "@/heartbeat/runtime"
+import { layer as scheduleRuntimeLayer } from "@/schedule/runtime"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
@@ -310,6 +311,7 @@ export function createRoutes(
     docRoute,
     uiRoute,
     heartbeatRuntimeLayer,
+    scheduleRuntimeLayer,
   ).pipe(
     Layer.provide([
       errorLayer,

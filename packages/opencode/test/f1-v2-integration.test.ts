@@ -209,7 +209,7 @@ describe("F1 V2 integration", () => {
           })
           yield* Effect.logInfo("schedule created", { id: created.schedule.id, nextRunAt: created.nextRunAt })
 
-          const dispatcher = Schedule.Dispatcher.makeDispatcher({ home: fixture.home, now: () => tick + 1_000 })
+          const dispatcher = Schedule.Dispatcher.makeDispatcher({ home: fixture.home, now: () => tick + 1_000, trigger: () => Effect.succeed({ status: "succeeded" }) })
           return yield* dispatcher.tick(tick + 1_000)
         }).pipe(Effect.provide(fixture.layers)),
       )

@@ -171,6 +171,50 @@ export class ScheduleStore {
     })
   }
 
+  running(): Effect.Effect<readonly { schedule: Schedule; run: ScheduleRun }[], ScheduleError> {
+    const self = this
+    return Effect.gen(function* () {
+      const schedules = yield* self.list()
+      const byID = new Map(schedules.map(({ schedule }) => [schedule.id, schedule]))
+      const runs = yield* Effect.try({
+        try: () => {
+          const db = self.open()
+          try {
+            return db.query<{ id: string; schedule_id: string; started_at: number }, []>(
+              "SELECT id, schedule_id, started_at FROM schedule_runs WHERE status = 'running' ORDER BY started_at",
+            ).all()
+          } finally {
+            db.close()
+          }
+        },
+        catch: (cause) => io(Paths.scheduleDbPathForHome(self.home), cause),
+      })
+      return runs.flatMap((row) => {
+        const schedule = byID.get(row.schedule_id)
+        return schedule ? [{ schedule, run: { id: row.id, scheduleID: row.schedule_id, startedAt: row.started_at, status: "running" as const } }] : []
+      })
+    })
+  }
+
+  acquireDispatcherLease(owner: string, now = this.now(), durationMs = 15_000): Effect.Effect<boolean, ScheduleError> {
+    const self = this
+    return Effect.try({
+      try: () => {
+        const db = self.open()
+        try {
+          return db.prepare(
+            `INSERT INTO schedule_dispatcher_lease (id, owner, expires_at) VALUES (1, ?, ?)
+             ON CONFLICT(id) DO UPDATE SET owner = excluded.owner, expires_at = excluded.expires_at
+             WHERE schedule_dispatcher_lease.expires_at <= ? OR schedule_dispatcher_lease.owner = ?`,
+          ).run(owner, now + durationMs, now, owner).changes === 1
+        } finally {
+          db.close()
+        }
+      },
+      catch: (cause) => io(Paths.scheduleDbPathForHome(self.home), cause),
+    })
+  }
+
   completeRun(runID: string, status: Exclude<RunStatus, "running">, detail?: string): Effect.Effect<ScheduleRun, ScheduleError> {
     const self = this
     return Effect.try({
@@ -326,8 +370,10 @@ export class ScheduleStore {
         const db = self.open()
         try {
           const run = db.transaction(() => {
-            const current = db.query<{ next_run_at: number | null }, [string]>("SELECT next_run_at FROM schedules WHERE id = ?").get(schedule.id)
-            if (!current?.next_run_at || current.next_run_at > now) return undefined
+            const current = db.query<{ enabled: number; next_run_at: number | null }, [string]>(
+              "SELECT enabled, next_run_at FROM schedules WHERE id = ?",
+            ).get(schedule.id)
+            if (!current?.enabled || !current.next_run_at || current.next_run_at > now) return undefined
             const result: ScheduleRun = {
               id: crypto.randomUUID(),
               scheduleID: schedule.id,
@@ -440,6 +486,11 @@ export class ScheduleStore {
       finished_at INTEGER,
       status TEXT NOT NULL,
       detail TEXT
+    )`)
+    db.exec(`CREATE TABLE IF NOT EXISTS schedule_dispatcher_lease (
+      id INTEGER PRIMARY KEY CHECK (id = 1),
+      owner TEXT NOT NULL,
+      expires_at INTEGER NOT NULL
     )`)
     db.exec("CREATE INDEX IF NOT EXISTS schedule_runs_schedule_started ON schedule_runs (schedule_id, started_at DESC)")
     return db

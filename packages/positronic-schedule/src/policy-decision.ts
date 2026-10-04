@@ -40,12 +40,16 @@ export function gateTrigger(
   scheduleName: string,
   trigger: TriggerKind,
   sessionID?: string,
+  projectPath?: string,
+  callID?: string,
 ): Effect.Effect<{ allowed: boolean; reason?: string }, PolicyError> {
   return Effect.gen(function* () {
     const decision = yield* policy.authorize({
       permission: `schedule.trigger.${trigger}`,
       pattern: scheduleName,
       ...(sessionID ? { sessionID } : {}),
+      ...(projectPath ? { projectPath } : {}),
+      ...(callID ? { callID } : {}),
     })
     return classifyTrigger(trigger, decision)
   })

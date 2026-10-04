@@ -1,6 +1,7 @@
 import type { Argv } from "yargs"
 import { Effect } from "effect"
 import { Schedule } from "@positronic/schedule"
+import { Paths } from "@positronic/projects"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
 import { UI } from "../ui"
@@ -80,6 +81,8 @@ export const PositronicScheduleAddCommand = effectCmd({
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created schedule ${created.schedule.name}` + UI.Style.TEXT_NORMAL)
     console.log(formatSchedule(created))
+    const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
+    console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
   }),
 })
 
@@ -103,6 +106,8 @@ export const PositronicScheduleListCommand = effectCmd({
       UI.println("no schedules")
       return
     }
+    const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
+    console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
     console.log("NAME  ENABLED  KIND      TRIGGER        NEXT RUN")
     console.log("─".repeat(80))
     schedules.forEach((item) => {

@@ -2,7 +2,9 @@ import { afterAll, afterEach, expect, test } from "bun:test"
 import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Context } from "effect"
+import { Context, Effect } from "effect"
+import { TestLLMServer } from "../lib/llm-server"
+import { testProviderConfig } from "../lib/test-provider"
 
 const previousHome = process.env.POSITRONIC_HOME
 const home = await mkdtemp(join(tmpdir(), "positronic-schedule-http-"))
@@ -145,3 +147,47 @@ test("schedule create validates timing and destination", async () => {
   expect((await request(`${base}/absent/pause`, project.path, { method: "POST" })).status).toBe(404)
   expect((await request(`${base}/absent/resume`, project.path, { method: "POST" })).status).toBe(404)
 })
+
+test("once wake_session reaches the session and completes its run", async () => {
+  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
+  await Effect.runPromise(Effect.gen(function* () {
+    const llm = yield* TestLLMServer
+    const project = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ git: true, config: testProviderConfig(llm.url) })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const sessionResponse = yield* Effect.promise(() => request("/session", project.path, json("POST", {
+      title: "Scheduled wake",
+      model: { providerID: "test", id: "test-model" },
+    })))
+    expect(sessionResponse.status).toBe(200)
+    const session = (yield* Effect.promise(() => sessionResponse.json())) as { id: string }
+    const createdResponse = yield* Effect.promise(() => request("/experimental/positronic/schedule", project.path, json("POST", {
+      name: "wake-e2e",
+      kind: "once",
+      runAt: Date.now() + 1_000,
+      trigger: "wake_session",
+      sessionID: session.id,
+      prompt: "Say the scheduled greeting.",
+    })))
+    expect(createdResponse.status).toBe(200)
+    const created = (yield* Effect.promise(() => createdResponse.json())) as { schedule: { id: string } }
+    let run: { id: string; status: string } | undefined
+    for (let attempt = 0; attempt < 35; attempt++) {
+      yield* Effect.sleep("500 millis")
+      const historyResponse = yield* Effect.promise(() => request(`/experimental/positronic/schedule/wake-e2e/runs`, project.path))
+      const history = (yield* Effect.promise(() => historyResponse.json())) as { runs: { id: string; status: string }[] }
+      run = history.runs[0]
+      if (run?.status === "succeeded") break
+    }
+    expect(run?.status).toBe("succeeded")
+    const messagesResponse = yield* Effect.promise(() => request(`/session/${session.id}/message`, project.path))
+    const messages = (yield* Effect.promise(() => messagesResponse.json())) as {
+      info: { role: string }
+      parts: { type: string; text?: string; metadata?: { positronicScheduleRunID?: string } }[]
+    }[]
+    expect(messages.some((message) => message.info.role === "user" && message.parts.some((part) =>
+      part.text === "Say the scheduled greeting." && part.metadata?.positronicScheduleRunID === run?.id,
+    ))).toBe(true)
+  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
+}, 30_000)
