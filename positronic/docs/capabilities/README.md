@@ -35,6 +35,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.goal.block` | agent | [goal.md](./goal.md) |
 | `experimental.positronic.schedule.create` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.get` | operator | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.audit` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.update-prompt` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.authorization` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.list` | operator | [schedule.md](./schedule.md) |

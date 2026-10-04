@@ -28,6 +28,11 @@ could authorize unrelated manual work in the same session.
   definition: prompt, trigger, session/skill destination, project, timing and
   grants. Any change invalidates the approval and requires explicit approval
   again. Legacy definitions without grants remain unapproved.
+- A CLI authorization state describes the Markdown definition read at that
+  moment. The dispatcher reads the definition again at execution time; a
+  `current` state reported earlier does not guarantee a future run. The CLI
+  distinguishes `current`, `approval-stale` (grants with a missing or mismatched
+  fingerprint) and `grants-absent`.
 - At dispatch, a validated approval provides temporary inherited `allow`
   rules for that run only. It may authorize the matching schedule trigger and
   matching tool checks. It is carried in Effect execution context and is not
@@ -49,6 +54,10 @@ could authorize unrelated manual work in the same session.
 - Schedule history records state transitions and the retry attempt count.
   Policy audit continues to record permission decisions; audit metadata must
   not include prompt bodies, tool payloads, email content or secrets.
+- Trigger rejections retain their existing detail and record a reason code:
+  `grants-absent`, `approval-stale`, `policy-ask`, or `policy-deny`. Explicit
+  policy denial is terminal `skipped`; an `ask` is `blocked`. Older history
+  entries may have no reason code.
 
 ## Consequences
 
@@ -61,6 +70,12 @@ could authorize unrelated manual work in the same session.
   external action.
 - Run history and operator interfaces must expose `blocked`, denial detail,
   retry count and explicit retry.
+- For a blocked run with absent or stale approval, the operator can inspect
+  `positronic schedule audit <name>`, reauthorize the current definition with
+  `positronic schedule authorize <name> --grant permission=pattern
+  --approve-automation`, then use `positronic schedule retry <run-id>`. The
+  audit compares the current Markdown definition with the SQLite index without
+  reindexing the schedule; it does not predict policy decisions or future file edits.
 - The first implementation targets the existing `wake_session` runtime;
   future trigger adapters must preserve the same run authorization boundary.
 

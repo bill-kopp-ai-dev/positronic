@@ -33,6 +33,19 @@ Reads one schedule definition by its slug name.
 const schedule = yield* schedules.get("deploy-poll")
 ```
 
+## `experimental.positronic.schedule.audit`
+
+Reads the authoritative Markdown definition and compares it with the SQLite index without reindexing the schedule.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ name: string }`
+- **Schema de output:** `ScheduleAudit`
+- **ADR:** [0020](../decisions/0020-schedule-run-authorization.md)
+
+```ts
+const audit = yield* schedules.audit("daily-report")
+```
+
 ## `experimental.positronic.schedule.update-prompt`
 
 Updates only the prompt when the canonical definition still matches the snapshot.
@@ -142,7 +155,7 @@ const run = yield* schedules.claimDue(schedule.id)
 Finalizes a claimed schedule run after policy-aware dispatch.
 
 - **Quem invoca:** `scheduler`
-- **Schema de input:** `{ runID: string, status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain", detail?: string }`
+- **Schema de input:** `{ runID: string, status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain", detail?: string, reasonCode?: RunReasonCode }`
 - **Schema de output:** `ScheduleRun`
 - **ADR:** [0010](../decisions/0010-schedules.md)
 
