@@ -4,14 +4,28 @@ import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
 import { nextCronAt, validateCron } from "./cron"
-import { authorizationFingerprint } from "./authorization"
+import { authorizationFingerprint, authorizationState } from "./authorization"
+import type { AuthorizationState } from "./authorization"
 import * as Paths from "./paths"
 import { AuthorizationGrant, Schedule, ScheduleError, SCHEDULE_SCHEMA_VERSION } from "./schema"
-import type { CreateInput, RunStatus, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
+import type { CreateInput, RunReasonCode, RunStatus, ScheduleKind, ScheduleRun, TriggerKind } from "./schema"
 
 export interface ScheduleWithNextRun {
   readonly schedule: Schedule
   readonly nextRunAt?: number
+}
+
+export interface ScheduleAudit {
+  readonly scheduleID: string
+  readonly name: string
+  readonly authorization: AuthorizationState
+  readonly grants: readonly { permission: string; pattern: string }[]
+  readonly fingerprintPresent: boolean
+  readonly fingerprintMatch: boolean
+  readonly definitionHashIndexed?: string
+  readonly definitionHashCurrent: string
+  readonly indexMatches: boolean
+  readonly scheduleRulesThatWouldBePassed: readonly { permission: string; pattern: string; action: "allow" }[]
 }
 
 export interface ScheduleStoreOptions {
@@ -79,6 +93,47 @@ export class ScheduleStore {
       if (!exists) return yield* new ScheduleError({ reason: "missing", path, message: `schedule ${name} does not exist` })
       const schedule = yield* self.read(path)
       return yield* self.upsert(schedule)
+    }))
+  }
+
+  audit(name: string): Effect.Effect<ScheduleAudit, ScheduleError> {
+    const self = this
+    return self.withDefinition(name, Effect.gen(function* () {
+      const path = yield* self.pathFor(name)
+      if (!(yield* self.exists(path))) return yield* new ScheduleError({ reason: "missing", path, message: `schedule ${name} does not exist` })
+      const schedule = yield* self.read(path)
+      const indexedHash = yield* Effect.try({
+        try: () => {
+          const db = self.open()
+          try {
+            return db.query<{ definition_hash: string }, [string]>(
+              "SELECT definition_hash FROM schedules WHERE id = ?",
+            ).get(schedule.id)?.definition_hash
+          } finally {
+            db.close()
+          }
+        },
+        catch: (cause) => io(Paths.scheduleDbPathForHome(self.home), cause),
+      })
+      const authorization = authorizationState(schedule)
+      const currentHash = fingerprint(schedule)
+      return {
+        scheduleID: schedule.id,
+        name: schedule.name,
+        authorization,
+        grants: schedule.grants ?? [],
+        fingerprintPresent: Boolean(schedule.approvalFingerprint),
+        fingerprintMatch: Boolean(schedule.approvalFingerprint && schedule.approvalFingerprint === authorizationFingerprint(schedule)),
+        ...(indexedHash ? { definitionHashIndexed: indexedHash } : {}),
+        definitionHashCurrent: currentHash,
+        indexMatches: indexedHash === currentHash,
+        scheduleRulesThatWouldBePassed: authorization === "current"
+          ? [
+              ...(schedule.grants ?? []).map((grant) => ({ ...grant, action: "allow" as const })),
+              { permission: `schedule.trigger.${schedule.trigger}`, pattern: schedule.name, action: "allow" as const },
+            ]
+          : [],
+      }
     }))
   }
 
@@ -191,13 +246,18 @@ export class ScheduleStore {
   }
 
   claimDue(scheduleID: string, now = this.now()): Effect.Effect<ScheduleRun | undefined, ScheduleError> {
+    return this.claimDueWithSchedule(scheduleID, now).pipe(Effect.map((claimed) => claimed?.run))
+  }
+
+  claimDueWithSchedule(scheduleID: string, now = this.now()): Effect.Effect<{ schedule: Schedule; run: ScheduleRun } | undefined, ScheduleError> {
     const self = this
     return Effect.gen(function* () {
       const schedules = yield* self.list()
       const item = schedules.find((entry) => entry.schedule.id === scheduleID)
       if (!item) return yield* new ScheduleError({ reason: "missing", message: `schedule ${scheduleID} does not exist` })
       if (!item.nextRunAt || item.nextRunAt > now) return undefined
-      return yield* self.claim(item.schedule, now)
+      const run = yield* self.claim(item.schedule, now)
+      return run ? { schedule: item.schedule, run } : undefined
     })
   }
 
@@ -245,7 +305,7 @@ export class ScheduleStore {
     })
   }
 
-  completeRun(runID: string, status: Exclude<RunStatus, "running">, detail?: string): Effect.Effect<ScheduleRun, ScheduleError> {
+  completeRun(runID: string, status: Exclude<RunStatus, "running">, detail?: string, reasonCode?: RunReasonCode): Effect.Effect<ScheduleRun, ScheduleError> {
     const self = this
     return Effect.try({
       try: () => {
@@ -265,15 +325,16 @@ export class ScheduleStore {
               "SELECT MAX(at) AS at FROM schedule_run_events WHERE run_id = ?",
             ).get(runID)?.at ?? existing.started_at
             const finishedAt = Math.max(self.now(), latestEventAt + 1)
-            const update = db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ? WHERE id = ? AND status = 'running'").run(
+            const update = db.prepare("UPDATE schedule_runs SET finished_at = ?, status = ?, detail = ?, reason_code = ? WHERE id = ? AND status = 'running'").run(
               finishedAt,
               status,
               detail ?? null,
+              reasonCode ?? null,
               runID,
             )
             if (update.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is already finalized` })
-            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
-              .run(crypto.randomUUID(), runID, finishedAt, status, existing.attempts, detail ?? null)
+            db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail, reason_code) VALUES (?, ?, ?, ?, ?, ?, ?)")
+              .run(crypto.randomUUID(), runID, finishedAt, status, existing.attempts, detail ?? null, reasonCode ?? null)
             return {
               id: runID,
               scheduleID: existing.schedule_id,
@@ -282,6 +343,7 @@ export class ScheduleStore {
               status,
               attempts: existing.attempts,
               ...(detail ? { detail } : {}),
+              ...(reasonCode ? { reasonCode } : {}),
             }
           })()
         } finally {
@@ -319,7 +381,7 @@ export class ScheduleStore {
             const now = Math.max(self.now(), latestEventAt + 1)
             const attempts = existing.attempts + 1
             const result = db.prepare(
-              "UPDATE schedule_runs SET status = 'running', finished_at = NULL, detail = NULL, attempts = ? WHERE id = ? AND status = ?",
+              "UPDATE schedule_runs SET status = 'running', finished_at = NULL, detail = NULL, reason_code = NULL, attempts = ? WHERE id = ? AND status = ?",
             ).run(attempts, runID, existing.status)
             if (result.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is no longer retryable` })
             db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
@@ -376,7 +438,7 @@ export class ScheduleStore {
         const db = self.open()
         try {
           const sql =
-            "SELECT id, schedule_id, started_at, finished_at, status, detail, attempts FROM schedule_runs WHERE schedule_id = ? ORDER BY COALESCE((SELECT MAX(at) FROM schedule_run_events WHERE run_id = schedule_runs.id), started_at) DESC"
+            "SELECT id, schedule_id, started_at, finished_at, status, detail, reason_code, attempts FROM schedule_runs WHERE schedule_id = ? ORDER BY COALESCE((SELECT MAX(at) FROM schedule_run_events WHERE run_id = schedule_runs.id), started_at) DESC"
           const rows =
             limit === undefined
               ? db
@@ -388,6 +450,7 @@ export class ScheduleStore {
                       finished_at: number | null
                       status: RunStatus
                       detail: string | null
+                      reason_code: RunReasonCode | null
                       attempts: number
                     },
                     [string]
@@ -402,14 +465,15 @@ export class ScheduleStore {
                       finished_at: number | null
                       status: RunStatus
                       detail: string | null
+                      reason_code: RunReasonCode | null
                       attempts: number
                     },
                     [string, number]
                   >(`${sql} LIMIT ?`)
                   .all(scheduleID, limit)
           return rows.map((row) => {
-            const events = db.query<{ at: number; status: RunStatus; attempt: number; detail: string | null }, [string]>(
-              "SELECT at, status, attempt, detail FROM schedule_run_events WHERE run_id = ? ORDER BY at, id",
+            const events = db.query<{ at: number; status: RunStatus; attempt: number; detail: string | null; reason_code: RunReasonCode | null }, [string]>(
+              "SELECT at, status, attempt, detail, reason_code FROM schedule_run_events WHERE run_id = ? ORDER BY at, id",
             ).all(row.id)
             return {
               id: row.id,
@@ -419,11 +483,13 @@ export class ScheduleStore {
               status: row.status,
               attempts: row.attempts,
               ...(row.detail === null ? {} : { detail: row.detail }),
+              ...(row.reason_code === null ? {} : { reasonCode: row.reason_code }),
               events: events.map((event) => ({
                 at: event.at,
                 status: event.status,
                 attempt: event.attempt,
                 ...(event.detail === null ? {} : { detail: event.detail }),
+                ...(event.reason_code === null ? {} : { reasonCode: event.reason_code }),
               })),
             }
           })
@@ -616,11 +682,15 @@ export class ScheduleStore {
       finished_at INTEGER,
       status TEXT NOT NULL,
       detail TEXT,
+      reason_code TEXT,
       attempts INTEGER NOT NULL DEFAULT 1
     )`)
     const columns = db.query<{ name: string }, []>("PRAGMA table_info(schedule_runs)").all()
     if (!columns.some((column) => column.name === "attempts")) {
       db.exec("ALTER TABLE schedule_runs ADD COLUMN attempts INTEGER NOT NULL DEFAULT 1")
+    }
+    if (!columns.some((column) => column.name === "reason_code")) {
+      db.exec("ALTER TABLE schedule_runs ADD COLUMN reason_code TEXT")
     }
     db.exec(`CREATE TABLE IF NOT EXISTS schedule_run_events (
       id TEXT PRIMARY KEY,
@@ -628,8 +698,13 @@ export class ScheduleStore {
       at INTEGER NOT NULL,
       status TEXT NOT NULL,
       attempt INTEGER NOT NULL,
-      detail TEXT
+      detail TEXT,
+      reason_code TEXT
     )`)
+    const eventColumns = db.query<{ name: string }, []>("PRAGMA table_info(schedule_run_events)").all()
+    if (!eventColumns.some((column) => column.name === "reason_code")) {
+      db.exec("ALTER TABLE schedule_run_events ADD COLUMN reason_code TEXT")
+    }
     db.exec(`CREATE TABLE IF NOT EXISTS schedule_dispatcher_lease (
       id INTEGER PRIMARY KEY CHECK (id = 1),
       owner TEXT NOT NULL,

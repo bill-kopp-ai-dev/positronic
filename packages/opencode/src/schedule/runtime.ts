@@ -53,7 +53,8 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         }
       }
       const instance = yield* instances.load({ directory })
-      const approved = Schedule.Authorization.hasCurrentAuthorization(schedule)
+      const authorization = Schedule.Authorization.authorizationState(schedule)
+      const approved = authorization === "current"
       const grants = approved ? schedule.grants ?? [] : []
       const decision = yield* Schedule.Policy.gateTrigger(
         policy,
@@ -68,9 +69,25 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         ],
         schedule.id,
       )
-      if (!decision.allowed) return {
-        status: decision.status ?? "skipped",
-        detail: decision.reason ?? "policy did not allow trigger",
+      if (!decision.allowed) {
+        const reasonCode = decision.status === "skipped"
+          ? "policy-deny" as const
+          : authorization === "current" ? "policy-ask" as const : authorization
+        yield* Effect.logWarning("schedule trigger rejected", {
+          scheduleID: schedule.id,
+          runID: run.id,
+          authorization,
+          grantsCount: schedule.grants?.length ?? 0,
+          fingerprintPresent: Boolean(schedule.approvalFingerprint),
+          fingerprintMatch: Boolean(schedule.approvalFingerprint && schedule.approvalFingerprint === Schedule.Authorization.authorizationFingerprint(schedule)),
+          reasonCode,
+          status: decision.status ?? "skipped",
+        })
+        return {
+          status: decision.status ?? "skipped",
+          detail: decision.reason ?? "policy did not allow trigger",
+          reasonCode,
+        }
       }
 
       const timestamp = ((BigInt(run.startedAt) * 4096n) & 0xffffffffffffn).toString(16).padStart(12, "0")

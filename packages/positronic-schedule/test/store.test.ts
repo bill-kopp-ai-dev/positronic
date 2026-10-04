@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { tmpdir } from "node:os"
+import { Database } from "bun:sqlite"
 import { Effect } from "effect"
 import { Authorization } from "../src/authorization"
 import { ScheduleStore } from "../src/store"
@@ -109,6 +110,81 @@ describe("ScheduleStore", () => {
       [{ permission: "*", pattern: "*" }],
       revoked.schedule,
     ))).rejects.toMatchObject({ reason: "invalid-input" })
+  })
+
+  test("audit reports the Markdown authorization and index drift without reconciling it", async () => {
+    const { home, schedules } = await store()
+    await Effect.runPromise(schedules.create({
+      name: "audited-mail",
+      kind: "interval",
+      intervalMs: 60_000,
+      trigger: "wake_session",
+      sessionID: "ses_123",
+      prompt: "Send the report.",
+      grants: [{ permission: "agentmail_send_email", pattern: "*" }],
+    }))
+    const path = join(home, "schedules", "audited-mail.md")
+    const original = await readFile(path, "utf8")
+    const current = await Effect.runPromise(schedules.audit("audited-mail"))
+    expect(current).toMatchObject({ authorization: "current", fingerprintMatch: true, indexMatches: true })
+    expect(current.scheduleRulesThatWouldBePassed.map((rule) => rule.permission)).toEqual([
+      "agentmail_send_email", "schedule.trigger.wake_session",
+    ])
+
+    await writeFile(path, original.replace("Send the report.", "Send a different report."))
+    const stale = await Effect.runPromise(schedules.audit("audited-mail"))
+    expect(stale).toMatchObject({ authorization: "approval-stale", fingerprintMatch: false, indexMatches: false })
+    expect(stale.scheduleRulesThatWouldBePassed).toEqual([])
+
+    await writeFile(path, original.split("\n").filter((line) => !line.startsWith("grants: ") && !line.startsWith("approval_fingerprint: ")).join("\n"))
+    const absent = await Effect.runPromise(schedules.audit("audited-mail"))
+    expect(absent).toMatchObject({ authorization: "grants-absent", fingerprintPresent: false, indexMatches: false })
+    expect(absent.grants).toEqual([])
+    const listed = await Effect.runPromise(schedules.list())
+    expect(listed[0]?.schedule.grants).toBeUndefined()
+    expect((await Effect.runPromise(schedules.audit("audited-mail"))).indexMatches).toBeTrue()
+  })
+
+  test("run reason codes survive history and events while retry clears the current code", async () => {
+    const { schedules } = await store()
+    const created = await Effect.runPromise(schedules.create({
+      name: "blocked-reason",
+      kind: "once",
+      runAt: now + 1,
+      trigger: "wake_session",
+      sessionID: "ses_123",
+      prompt: "Send the report.",
+    }))
+    const run = await Effect.runPromise(schedules.claimDue(created.schedule.id, now + 1))
+    if (!run) throw new Error("expected a due run")
+    await Effect.runPromise(schedules.completeRun(run.id, "blocked", "policy requires operator approval: project/minimal", "grants-absent"))
+    expect((await Effect.runPromise(schedules.history(created.schedule.id)))[0]).toMatchObject({
+      status: "blocked", reasonCode: "grants-absent",
+      events: [{ status: "running" }, { status: "blocked", reasonCode: "grants-absent" }],
+    })
+    await Effect.runPromise(schedules.retryRun(run.id))
+    const retrying = (await Effect.runPromise(schedules.history(created.schedule.id)))[0]
+    expect(retrying?.status).toBe("running")
+    expect(retrying?.reasonCode).toBeUndefined()
+    expect(retrying?.events?.some((event) => event.reasonCode === "grants-absent")).toBeTrue()
+  })
+
+  test("adds reason code columns to an existing schedule database", async () => {
+    const { home, schedules } = await store()
+    await mkdir(join(home, "schedules"), { recursive: true })
+    const database = new Database(join(home, "schedules", "schedules.sqlite"), { create: true })
+    database.exec("CREATE TABLE schedule_runs (id TEXT PRIMARY KEY, schedule_id TEXT NOT NULL, started_at INTEGER NOT NULL, finished_at INTEGER, status TEXT NOT NULL, detail TEXT, attempts INTEGER NOT NULL DEFAULT 1)")
+    database.exec("CREATE TABLE schedule_run_events (id TEXT PRIMARY KEY, run_id TEXT NOT NULL, at INTEGER NOT NULL, status TEXT NOT NULL, attempt INTEGER NOT NULL, detail TEXT)")
+    database.close()
+
+    expect(await Effect.runPromise(schedules.history("missing"))).toEqual([])
+    const migrated = new Database(join(home, "schedules", "schedules.sqlite"))
+    try {
+      expect(migrated.query<{ name: string }, []>("PRAGMA table_info(schedule_runs)").all().map((column) => column.name)).toContain("reason_code")
+      expect(migrated.query<{ name: string }, []>("PRAGMA table_info(schedule_run_events)").all().map((column) => column.name)).toContain("reason_code")
+    } finally {
+      migrated.close()
+    }
   })
 
   test("rejects trigger definitions without their required target", async () => {

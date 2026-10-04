@@ -13,6 +13,7 @@ export const PositronicScheduleCommand = cmd({
     yargs
       .command(PositronicScheduleAddCommand)
       .command(PositronicScheduleListCommand)
+      .command(PositronicScheduleAuditCommand)
       .command(PositronicSchedulePauseCommand)
       .command(PositronicScheduleResumeCommand)
       .command(PositronicScheduleDeleteCommand)
@@ -38,7 +39,8 @@ const formatSchedule = (item: Schedule.Store.ScheduleWithNextRun): string =>
     `Enabled:  ${item.schedule.enabled}`,
     `Schedule: ${item.schedule.kind === "cron" ? item.schedule.cron : item.schedule.kind === "interval" ? `${item.schedule.intervalMs}ms` : new Date(item.schedule.runAt!).toISOString()}`,
     `Trigger:  ${item.schedule.trigger}`,
-    `Approved: ${Schedule.Authorization.hasCurrentAuthorization(item.schedule) ? item.schedule.grants!.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : item.schedule.grants?.length ? "stale; will not auto-authorize" : "none"}`,
+    `Authorization: ${Schedule.Authorization.authorizationState(item.schedule)} at last read (rechecked at run)`,
+    `Grants:   ${item.schedule.grants?.length ? item.schedule.grants.map((grant) => `${grant.permission}=${grant.pattern}`).join(", ") : "none"}`,
     `Next run: ${formatNextRun(item.nextRunAt)}`,
   ].join("\n")
 
@@ -74,7 +76,7 @@ export const PositronicScheduleAddCommand = effectCmd({
     const created = yield* withCliError(
       Effect.gen(function* () {
         const schedules = yield* Schedule.Service
-        return yield* schedules.create({
+        const created = yield* schedules.create({
           name: args.name as string,
           kind,
           trigger: args.trigger as Schedule.Schema.TriggerKind,
@@ -88,6 +90,7 @@ export const PositronicScheduleAddCommand = effectCmd({
           ...(args.projectPath === undefined ? {} : { projectPath: args.projectPath as string }),
           ...(grants.length ? { grants } : {}),
         })
+        return yield* schedules.get(created.schedule.name)
       }),
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `created schedule ${created.schedule.name}` + UI.Style.TEXT_NORMAL)
@@ -110,7 +113,10 @@ export const PositronicScheduleListCommand = effectCmd({
       }),
     )
     if (args.format === "json") {
-      console.log(JSON.stringify(schedules, null, 2))
+      console.log(JSON.stringify(schedules.map((item) => ({
+        ...item,
+        authorization: Schedule.Authorization.authorizationState(item.schedule),
+      })), null, 2))
       return
     }
     if (schedules.length === 0) {
@@ -119,13 +125,47 @@ export const PositronicScheduleListCommand = effectCmd({
     }
     const dispatcher = yield* Effect.promise(() => Schedule.RuntimeStatus.read(Paths.resolvePositronicPaths().home))
     console.log(`Dispatcher: ${dispatcher.active ? "active" : "inactive — start Positronic or run positronic serve"}`)
-    console.log("NAME  ENABLED  KIND      TRIGGER        NEXT RUN")
-    console.log("─".repeat(80))
+    console.log("NAME  ENABLED  KIND      TRIGGER        AUTHORIZATION   NEXT RUN")
+    console.log("─".repeat(105))
     schedules.forEach((item) => {
       console.log(
-        `${item.schedule.name.padEnd(20)} ${String(item.schedule.enabled).padEnd(8)} ${item.schedule.kind.padEnd(9)} ${item.schedule.trigger.padEnd(14)} ${formatNextRun(item.nextRunAt)}`,
+        `${item.schedule.name.padEnd(20)} ${String(item.schedule.enabled).padEnd(8)} ${item.schedule.kind.padEnd(9)} ${item.schedule.trigger.padEnd(14)} ${Schedule.Authorization.authorizationState(item.schedule).padEnd(15)} ${formatNextRun(item.nextRunAt)}`,
       )
     })
+  }),
+})
+
+export const PositronicScheduleAuditCommand = effectCmd({
+  command: "audit <name>",
+  describe: "inspect stored grants, approval fingerprint, and Markdown/SQLite index consistency",
+  instance: false,
+  builder: (yargs) => yargs
+    .positional("name", { type: "string", demandOption: true })
+    .option("format", { type: "string", choices: ["text", "json"], default: "text" }),
+  handler: Effect.fn("Cli.positronic.schedule.audit")(function* (args) {
+    const audit = yield* withCliError(Effect.gen(function* () {
+      const schedules = yield* Schedule.Service
+      return yield* schedules.audit(args.name as string)
+    }))
+    if (args.format === "json") {
+      console.log(JSON.stringify(audit, null, 2))
+      return
+    }
+    console.log(`Name:          ${audit.name}`)
+    console.log(`ID:            ${audit.scheduleID}`)
+    console.log(`Authorization: ${audit.authorization} (from Markdown)`)
+    console.log(`Grants:        ${audit.grants.length}`)
+    audit.grants.forEach((grant) => console.log(`  ${grant.permission}=${grant.pattern}`))
+    console.log(`Fingerprint:   ${audit.fingerprintPresent ? audit.fingerprintMatch ? "matches" : "stale" : "absent"}`)
+    console.log(`SQLite index:  ${audit.indexMatches ? "matches" : "differs from Markdown"}`)
+    console.log(`Markdown hash: ${audit.definitionHashCurrent}`)
+    console.log(`Indexed hash:  ${audit.definitionHashIndexed ?? "absent"}`)
+    console.log(`Trigger rules: ${audit.scheduleRulesThatWouldBePassed.length} would be passed if this schedule reaches the gate`)
+    audit.scheduleRulesThatWouldBePassed.forEach((rule) => console.log(`  ${rule.permission}=${rule.pattern}`))
+    if (audit.authorization !== "current") {
+      console.log("Recovery: positronic schedule authorize <name> --grant permission=pattern --approve-automation")
+      console.log("Then retry a blocked run with: positronic schedule retry <run-id>")
+    }
   }),
 })
 
@@ -230,9 +270,10 @@ export const PositronicScheduleAuthorizeCommand = effectCmd({
     const updated = yield* withCliError(Effect.gen(function* () {
       const schedules = yield* Schedule.Service
       const current = yield* schedules.get(args.name as string)
-      return yield* schedules.setGrants(args.name as string, args.revoke ? [] : grants, current.schedule)
+      yield* schedules.setGrants(args.name as string, args.revoke ? [] : grants, current.schedule)
+      return yield* schedules.get(args.name as string)
     }))
-    UI.println(args.revoke || !grants.length ? `revoked schedule grants for ${args.name}` : `approved ${grants.length} grants for ${args.name}`)
+    UI.println(args.revoke || !grants.length ? `revoked schedule grants for ${args.name}` : `stored ${grants.length} grants for ${args.name}`)
     console.log(formatSchedule(updated))
   }),
 })

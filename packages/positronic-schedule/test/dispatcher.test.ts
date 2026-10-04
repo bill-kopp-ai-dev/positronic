@@ -151,13 +151,15 @@ describe("ScheduleDispatcher", () => {
       trigger: (_schedule, run) => Effect.sync(() => {
         ids.push(run.id)
         return ids.length === 1
-          ? { status: "blocked" as const, detail: "policy requires approval" }
+          ? { status: "blocked" as const, detail: "policy requires approval", reasonCode: "grants-absent" as const }
           : { status: "succeeded" as const }
       }),
     })
     const first = await Effect.runPromise(dispatcher.tick(current))
     const runID = first[0]?.runID
     expect(first[0]?.status).toBe("blocked")
+    expect(first[0]?.reasonCode).toBe("grants-absent")
+    expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.reasonCode).toBe("grants-absent")
     expect((await Effect.runPromise(store.history(created.schedule.id)))[0]?.attempts).toBe(1)
     if (!runID) throw new Error("blocked run ID missing")
     await Effect.runPromise(store.retryRun(runID))

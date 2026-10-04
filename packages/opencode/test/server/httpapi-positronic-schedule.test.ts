@@ -343,7 +343,7 @@ test("project deny blocks a scheduled tool in a global session", async () => {
   }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 }, 30_000)
 
-test("policy-blocked once run is visible, can be approved, and retries with the same run ID", async () => {
+test("removed Markdown grants produce a diagnosed blocked run that can be reapproved and retried", async () => {
   await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))
   await Effect.runPromise(Effect.gen(function* () {
     const llm = yield* TestLLMServer
@@ -360,28 +360,36 @@ test("policy-blocked once run is visible, can be approved, and retries with the 
     const createdResponse = yield* Effect.promise(() => request(base, project.path, json("POST", {
       name: "blocked-wake",
       kind: "once",
-      runAt: Date.now() + 1_000,
+      runAt: Date.now() + 2_000,
       trigger: "wake_session",
       sessionID: session.id,
       prompt: "Say the scheduled greeting.",
+      grants: [{ permission: "schedule.trigger.wake_session", pattern: "blocked-wake" }],
     })))
     expect(createdResponse.status).toBe(200)
-    const created = (yield* Effect.promise(() => createdResponse.json())) as { schedule: { id: string; name: string } }
-    let run: { id: string; status: string } | undefined
+    const path = join(home, "schedules", "blocked-wake.md")
+    const markdown = yield* Effect.promise(() => readFile(path, "utf8"))
+    yield* Effect.promise(() => writeFile(path, markdown.split("\n")
+      .filter((line) => !line.startsWith("grants: ") && !line.startsWith("approval_fingerprint: "))
+      .join("\n")))
+    let run: { id: string; status: string; reasonCode?: string } | undefined
     for (let attempt = 0; attempt < 35; attempt++) {
       yield* Effect.sleep("500 millis")
       const response = yield* Effect.promise(() => request(`${base}/blocked-wake/runs`, project.path))
-      const history = (yield* Effect.promise(() => response.json())) as { runs: { id: string; status: string }[] }
+      const history = (yield* Effect.promise(() => response.json())) as { runs: { id: string; status: string; reasonCode?: string }[] }
       run = history.runs[0]
       if (run?.status === "blocked") break
     }
-    expect(run?.status).toBe("blocked")
+    expect(run).toMatchObject({ status: "blocked", reasonCode: "grants-absent" })
     if (!run) throw new Error("blocked run was not recorded")
     const blockedRun = run
 
+    const currentResponse = yield* Effect.promise(() => request(`${base}/blocked-wake`, project.path))
+    const current = (yield* Effect.promise(() => currentResponse.json())) as { schedule: object }
+
     const authorization = yield* Effect.promise(() => request(`${base}/blocked-wake/authorization`, project.path, json("PUT", {
       grants: [{ permission: "schedule.trigger.wake_session", pattern: "blocked-wake" }],
-      expected: created.schedule,
+      expected: current.schedule,
     })))
     expect(authorization.status).toBe(200)
     const retry = yield* Effect.promise(() => request(`${base}/blocked-wake/runs/${blockedRun.id}/retry`, project.path, json("POST", {})))
@@ -396,5 +404,8 @@ test("policy-blocked once run is visible, can be approved, and retries with the 
       if (retried?.status === "succeeded") break
     }
     expect(retried).toMatchObject({ id: blockedRun.id, status: "succeeded", attempts: 2 })
+    const final = yield* Effect.promise(() => request(`${base}/blocked-wake/runs`, project.path))
+    const finalHistory = (yield* Effect.promise(() => final.json())) as { runs: { events: { status: string; reasonCode?: string }[] }[] }
+    expect(finalHistory.runs[0]?.events.some((event) => event.status === "blocked" && event.reasonCode === "grants-absent")).toBe(true)
   }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 }, 45_000)

@@ -1,6 +1,6 @@
 import { Effect, Exit } from "effect"
 import { ScheduleStore } from "./store"
-import type { Schedule, ScheduleRun } from "./schema"
+import type { RunReasonCode, Schedule, ScheduleRun } from "./schema"
 import type { ScheduleWithNextRun } from "./store"
 
 export interface DispatcherOptions {
@@ -12,6 +12,7 @@ export interface DispatcherOptions {
 export interface TriggerOutcome {
   readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain"
   readonly detail?: string
+  readonly reasonCode?: RunReasonCode
 }
 
 export interface DispatchOutcome {
@@ -20,6 +21,7 @@ export interface DispatchOutcome {
   readonly status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain" | "not-due"
   readonly runID?: string
   readonly detail?: string
+  readonly reasonCode?: RunReasonCode
 }
 
 export interface Dispatcher {
@@ -76,18 +78,18 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
 
   function claimAndDispatch(schedule: Schedule, at: number): Effect.Effect<DispatchOutcome> {
     return Effect.gen(function* () {
-      const run = yield* store.claimDue(schedule.id, at).pipe(
+      const claimed = yield* store.claimDueWithSchedule(schedule.id, at).pipe(
         Effect.tapError((error) => Effect.logError("schedule claim failed", { scheduleID: schedule.id, error })),
         Effect.orElseSucceed(() => undefined),
       )
-      if (!run) {
+      if (!claimed) {
         return {
           scheduleID: schedule.id,
           scheduleName: schedule.name,
           status: "not-due" as const,
         }
       }
-      return yield* dispatchSchedule(schedule, run, store)
+      return yield* dispatchSchedule(claimed.schedule, claimed.run, store)
     })
   }
 
@@ -119,7 +121,7 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
           }
         }
         const outcome = attempt.value
-        const finished = yield* store.completeRun(run.id, outcome.status, outcome.detail).pipe(
+        const finished = yield* store.completeRun(run.id, outcome.status, outcome.detail, outcome.reasonCode).pipe(
           Effect.tapError((error) => Effect.logError("schedule completion failed; run remains recoverable", { runID: run.id, error })),
           Effect.orElseSucceed(() => undefined),
         )
@@ -131,6 +133,7 @@ export const makeDispatcher = (options: DispatcherOptions): Dispatcher => {
           status,
           runID: run.id,
           ...(finished ? (finished.detail ? { detail: finished.detail } : {}) : { detail: "completion failed; run is held for operator review" }),
+          ...(finished?.reasonCode ? { reasonCode: finished.reasonCode } : {}),
         }
       }).pipe(Effect.ensuring(Effect.sync(() => { inFlight.delete(run.id) })))
     })

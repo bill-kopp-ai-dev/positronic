@@ -17,6 +17,9 @@ export type AuthorizationGrant = Schema.Schema.Type<typeof AuthorizationGrant>
 export const RunStatus = Schema.Literals(["running", "succeeded", "failed", "skipped", "blocked", "uncertain"])
 export type RunStatus = Schema.Schema.Type<typeof RunStatus>
 
+export const RunReasonCode = Schema.Literals(["grants-absent", "approval-stale", "policy-ask", "policy-deny"])
+export type RunReasonCode = Schema.Schema.Type<typeof RunReasonCode>
+
 export const Schedule = Schema.Struct({
   schemaVersion: Schema.Literal(SCHEDULE_SCHEMA_VERSION),
   id: Schema.String.check(Schema.isMinLength(1)),
@@ -46,12 +49,14 @@ export const ScheduleRun = Schema.Struct({
   finishedAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
   status: RunStatus,
   detail: Schema.optional(Schema.String),
+  reasonCode: Schema.optional(RunReasonCode),
   attempts: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
   events: Schema.optional(Schema.Array(Schema.Struct({
     at: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
     status: RunStatus,
     attempt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
     detail: Schema.optional(Schema.String),
+    reasonCode: Schema.optional(RunReasonCode),
   }))),
 })
 export interface ScheduleRun extends Schema.Schema.Type<typeof ScheduleRun> {}

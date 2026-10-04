@@ -22,11 +22,16 @@ export function authorizationFingerprint(schedule: Schedule): string {
 }
 
 export function hasCurrentAuthorization(schedule: Schedule): boolean {
-  return Boolean(
-    schedule.grants?.length &&
-    schedule.approvalFingerprint &&
-    schedule.approvalFingerprint === authorizationFingerprint(schedule),
-  )
+  return authorizationState(schedule) === "current"
+}
+
+export type AuthorizationState = "current" | "approval-stale" | "grants-absent"
+
+export function authorizationState(schedule: Schedule): AuthorizationState {
+  if (!schedule.grants?.length) return "grants-absent"
+  if (!schedule.approvalFingerprint || schedule.approvalFingerprint !== authorizationFingerprint(schedule))
+    return "approval-stale"
+  return "current"
 }
 
 export * as Authorization from "./authorization"

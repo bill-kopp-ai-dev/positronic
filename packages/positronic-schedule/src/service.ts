@@ -2,8 +2,8 @@ import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { Paths } from "@positronic/projects"
 import { ScheduleStore } from "./store"
-import type { CreateInput, RunStatus, Schedule, ScheduleError, ScheduleRun } from "./schema"
-import type { ScheduleWithNextRun } from "./store"
+import type { CreateInput, RunReasonCode, RunStatus, Schedule, ScheduleError, ScheduleRun } from "./schema"
+import type { ScheduleAudit, ScheduleWithNextRun } from "./store"
 
 export interface Interface {
   /**
@@ -28,6 +28,16 @@ export interface Interface {
    * @adr 0010
    */
   readonly get: (name: string) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
+  /**
+   * Reads the authoritative Markdown definition and compares it with the SQLite index without reindexing the schedule.
+   * @capability experimental.positronic.schedule.audit
+   * @invoker operator
+   * @input { name: string }
+   * @output ScheduleAudit
+   * @example const audit = yield* schedules.audit("daily-report")
+   * @adr 0020
+   */
+  readonly audit: (name: string) => Effect.Effect<ScheduleAudit, ScheduleError>
   /**
    * Updates only the prompt when the canonical definition still matches the snapshot.
    * @capability experimental.positronic.schedule.update-prompt
@@ -129,7 +139,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.schedule.complete-run
    * @invoker scheduler
-   * @input { runID: string, status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain", detail?: string }
+   * @input { runID: string, status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain", detail?: string, reasonCode?: RunReasonCode }
    * @output ScheduleRun
    * @example const run = yield* schedules.completeRun(runID, "succeeded")
    * @adr 0010
@@ -138,6 +148,7 @@ export interface Interface {
     runID: string,
     status: Exclude<RunStatus, "running">,
     detail?: string,
+    reasonCode?: RunReasonCode,
   ) => Effect.Effect<ScheduleRun, ScheduleError>
   /**
    * Explicitly requeues a blocked run; uncertain runs require duplicate-effect acknowledgement.
@@ -169,6 +180,7 @@ export const make = (paths: Paths.PositronicPaths, options?: { now?: () => numbe
   return {
     create: store.create.bind(store),
     get: store.get.bind(store),
+    audit: store.audit.bind(store),
     updatePrompt: store.updatePrompt.bind(store),
     setGrants: store.setGrants.bind(store),
     list: store.list.bind(store),
