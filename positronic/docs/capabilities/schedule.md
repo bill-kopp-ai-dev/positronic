@@ -2,8 +2,8 @@
 # Durable schedule capabilities
 
 Owner: `@positronic/schedule`
-Registry namespace: `experimental.positronic.schedule.*`
-ADR: [0010](../decisions/0010-schedules.md)
+Registry namespace: `experimental.positronic.*`
+ADRs: [0010](../decisions/0010-schedules.md), [0020](../decisions/0020-schedule-run-authorization.md)
 Source: [`packages/positronic-schedule/src/service.ts`](../../../source/opencode/packages/positronic-schedule/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
@@ -12,8 +12,9 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 Persists a schedule definition and calculates its next eligible run.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt?, projectKey?, projectPath?, sessionID?, skill? }`
+- **Schema de input:** `CreateInput { name, kind, trigger, prompt, cron?, intervalMs?, runAt?, projectKey?, projectPath?, sessionID?, skill?, grants? }`
 - **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const schedule = yield* schedules.create({ name: "deploy-poll", kind: "cron", cron: everyFiveMinutes, trigger: "wake_session", sessionID: "ses_123", prompt: "Check deployment status." })
@@ -26,6 +27,7 @@ Reads one schedule definition by its slug name.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ name: string }`
 - **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const schedule = yield* schedules.get("deploy-poll")
@@ -38,9 +40,23 @@ Updates only the prompt when the canonical definition still matches the snapshot
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ name: string, prompt: string, expected: Schedule }`
 - **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const updated = yield* schedules.updatePrompt("deploy-poll", "Check again.", schedule.schedule)
+```
+
+## `experimental.positronic.schedule.authorization`
+
+Approves exact tool permission/pattern grants for this schedule revision; an empty list revokes them.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ name, grants, expected }`
+- **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0020](../decisions/0020-schedule-run-authorization.md)
+
+```ts
+yield* schedules.setGrants("daily-report", [{ permission: "agentmail_send_email", pattern: "*" }], current)
 ```
 
 ## `experimental.positronic.schedule.list`
@@ -50,6 +66,7 @@ Lists durable schedule definitions with their next eligible runs.
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
 - **Schema de output:** `readonly ScheduleWithNextRun[]`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const schedules = yield* schedules.list()
@@ -62,6 +79,7 @@ Disables a schedule without deleting its definition or run history.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ name: string }`
 - **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const schedule = yield* schedules.pause("deploy-poll")
@@ -74,6 +92,7 @@ Enables a schedule and recalculates its next eligible run.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ name: string }`
 - **Schema de output:** `ScheduleWithNextRun`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const schedule = yield* schedules.resume("deploy-poll")
@@ -86,6 +105,7 @@ Deletes a schedule definition while retaining its historical runs.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ name: string }`
 - **Schema de output:** `boolean`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const removed = yield* schedules.delete("deploy-poll")
@@ -98,6 +118,7 @@ Finds enabled schedule definitions whose next run is due.
 - **Quem invoca:** `scheduler`
 - **Schema de input:** `{ now?: number }`
 - **Schema de output:** `readonly Schedule[]`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const due = yield* schedules.due(Date.now())
@@ -110,6 +131,7 @@ Atomically claims one due schedule run for dispatch.
 - **Quem invoca:** `scheduler`
 - **Schema de input:** `{ scheduleID: string, now?: number }`
 - **Schema de output:** `ScheduleRun | undefined`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const run = yield* schedules.claimDue(schedule.id)
@@ -120,11 +142,25 @@ const run = yield* schedules.claimDue(schedule.id)
 Finalizes a claimed schedule run after policy-aware dispatch.
 
 - **Quem invoca:** `scheduler`
-- **Schema de input:** `{ runID: string, status: "succeeded" | "failed" | "skipped", detail?: string }`
+- **Schema de input:** `{ runID: string, status: "succeeded" | "failed" | "skipped" | "blocked" | "uncertain", detail?: string }`
 - **Schema de output:** `ScheduleRun`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const run = yield* schedules.completeRun(runID, "succeeded")
+```
+
+## `experimental.positronic.schedule.retry-run`
+
+Explicitly requeues a blocked run; uncertain runs require duplicate-effect acknowledgement.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ runID, confirmPossibleDuplicate?, expectedScheduleID? }`
+- **Schema de output:** `ScheduleRun`
+- **ADR:** [0020](../decisions/0020-schedule-run-authorization.md)
+
+```ts
+yield* schedules.retryRun(runID)
 ```
 
 ## `experimental.positronic.schedule.history`
@@ -134,6 +170,7 @@ Lists historical runs for a schedule ID.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ scheduleID: string, limit?: number }`
 - **Schema de output:** `readonly ScheduleRun[]`
+- **ADR:** [0010](../decisions/0010-schedules.md)
 
 ```ts
 const runs = yield* schedules.history(schedule.id)

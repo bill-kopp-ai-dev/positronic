@@ -53,8 +53,9 @@ compatibilidade wire e não amplia permissões upstream fora do runtime local.
 
 ### Resolution
 
-O serviço avalia global, project, workspace, rules de sessão efêmeras e o
-ruleset herdado do OpenCode. Para uma rule, a ordem final é:
+O serviço avalia global, project, workspace, rules de sessão efêmeras, grants
+efêmeros vinculados ao run de um schedule e o ruleset herdado do OpenCode. Para
+uma rule, a ordem final é:
 
 ```text
 explicit deny > explicit allow > explicit ask > inherit
@@ -63,8 +64,14 @@ explicit deny > explicit allow > explicit ask > inherit
 Em empate, a source mais específica vence:
 
 ```text
-inherited < global < project < workspace < session
+inherited < schedule-run < global < project < workspace < session
 ```
+
+`schedule-run` não é um documento persistido. Só está presente no contexto do
+fiber durante o turno agendado e contém grants aprovados para a revisão atual
+do schedule. Como a prioridade da ação é avaliada antes da source, um `deny`
+explícito em qualquer scope vence um grant `allow`. Grants não são copiados
+para regras de projeto ou sessão.
 
 `trust: "full"` converte um resultado `ask` (ou ausência de resultado) em
 `allow`; não converte `deny`. `trust: "minimal"` usa `ask` quando nada foi

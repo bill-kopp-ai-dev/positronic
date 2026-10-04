@@ -21,6 +21,7 @@
 | [0017](./0017-global-agent-runtime.md) | Global Agent runtime remoto (`@positronic/global-agent`) | Accepted | 2026-09-19 | F2 |
 | [0018](./0018-skill-management.md) | Skill management | Accepted | 2026-09-22 | F4 |
 | [0019](./0019-heartbeat.md) | Heartbeat de sessão | Accepted | 2026-10-03 | HB0–HB4 |
+| [0020](./0020-schedule-run-authorization.md) | Autorização limitada ao run de schedule | Accepted | 2026-10-04 | F1 follow-up |
 
 ## Convenções
 

@@ -256,6 +256,22 @@ Caso o PR fique grande demais, registrar o trabalho no backlog da F3 (plano [POS
 - [x] Atualizar ADR 0010 para descrever o runtime atual e o significado de `succeeded`.
 - [ ] Implementar adaptadores de runtime para `run_skill` e `notify_only`.
 
+## Acompanhamento — policy e retomada de runs (2026-10-04)
+
+Depois que o dispatcher passou a executar `wake_session`, uma execução real
+foi registrada como `skipped`: a policy do projeto tinha `trust: "minimal"` e
+não autorizava `schedule.trigger.wake_session` sem operador presente. O email
+foi enviado manualmente pelo operador (`message_id:
+<010001a10736a53c-bc7a5559-f217-46c2-a5f3-ac17e3cdffe3-000000@email.amazonses.com>`;
+`thread_id: a218768d-12e3-4ec9-802e-c8f391a3cd2f`).
+
+Esse é um acompanhamento de autorização/recuperação, separado da ausência
+original do dispatcher. [ADR 0020](../decisions/0020-schedule-run-authorization.md)
+define grants explícitos por schedule revision, contexto de policy limitado ao
+run, `blocked` recuperável para `ask`, `uncertain` para efeitos ambíguos e
+retry explícito. O plano de implementação está em
+[POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md](../plans/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md).
+
 ## Quando reabrir / quando reabrir similar
 
 - Algum outro namespace (`@positronic/goal`, `@positronic/dream`) tiver um "auto-trigger" prometido por ADR mas sem executor em runtime.

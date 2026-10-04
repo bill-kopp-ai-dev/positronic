@@ -67,7 +67,11 @@ preserva o histórico de runs para auditoria futura.
 `due()` apenas descobre definições vencidas. `claimDue()` abre uma entrada de
 histórico `running` e avança a próxima ocorrência transacionalmente; chamadas
 concorrentes não podem obter o mesmo run. `completeRun()` registra
-`succeeded`, `failed` ou `skipped`.
+`succeeded`, `failed`, `skipped`, `blocked` ou `uncertain`. `blocked` representa
+uma policy `ask` que aguarda ajuste/aprovação e pode ser retomada explicitamente
+com o mesmo run ID. `uncertain` representa uma falha ou reinício durante a
+execução em que um efeito externo pode ter ocorrido; retry exige reconhecimento
+explícito de possível duplicação.
 
 ### Trigger dispatch
 
@@ -101,6 +105,10 @@ há um segundo daemon em desacordo com ADR 0003.
 
 - O operador consegue inspecionar e editar automações sem depender de uma UI.
 - O histórico e o claim atômico permitem que o dispatcher recupere runs pendentes.
+- Grants opcionais e explícitos são vinculados ao fingerprint da definição e
+  herdados apenas no contexto do run. `deny` continua tendo precedência.
+- Bloqueios `ask` permanecem visíveis; efeitos ambíguos não são repetidos
+  automaticamente e exigem decisão explícita do operador.
 - O dispatcher de `opencode serve` verifica agendas a cada cinco segundos e
   recupera runs interrompidos. `wake_session` consulta a policy e entrega o
   prompt à sessão alvo; o histórico marca sucesso quando o turno da sessão

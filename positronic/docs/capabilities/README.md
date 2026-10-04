@@ -36,6 +36,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.schedule.create` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.get` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.update-prompt` | operator | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.authorization` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.list` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.pause` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.resume` | operator | [schedule.md](./schedule.md) |
@@ -43,6 +44,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.schedule.due` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.claim-due` | scheduler | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.complete-run` | scheduler | [schedule.md](./schedule.md) |
+| `experimental.positronic.schedule.retry-run` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.schedule.history` | operator | [schedule.md](./schedule.md) |
 | `experimental.positronic.heartbeat.set` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.heartbeat.get` | operator | [heartbeat.md](./heartbeat.md) |

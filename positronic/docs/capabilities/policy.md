@@ -9,10 +9,10 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 
 ## `experimental.positronic.policy.authorize`
 
-Resolves a permission request across inherited, global, project, workspace, and session policy.
+Resolves a permission request across inherited, persisted, session, and schedule-run policy.
 
 - **Quem invoca:** `permission dispatcher`
-- **Schema de input:** `AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules? }`
+- **Schema de input:** `AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules?, scheduleRules? }`
 - **Schema de output:** `Decision`
 
 ```ts
