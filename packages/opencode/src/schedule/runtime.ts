@@ -4,6 +4,7 @@ import { Schedule } from "@positronic/schedule"
 import { Paths } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
 import { InstanceStore } from "@/project/instance-store"
+import { ProjectV2 } from "@opencode-ai/core/project"
 import { Session } from "@/session/session"
 import { SessionPrompt } from "@/session/prompt"
 import { MessageID, PartID, SessionID } from "@/session/schema"
@@ -38,9 +39,16 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
         return { status: "skipped" as const, detail: "target session unavailable" }
       }
       const directory = target.value.directory
-      if (schedule.projectPath) {
+      if (schedule.projectPath && target.value.projectID !== ProjectV2.ID.global) {
         const path = relative(schedule.projectPath, directory)
         if (path === ".." || path.startsWith(`..${sep}`) || isAbsolute(path)) {
+          yield* Effect.logWarning("schedule target session outside project", {
+            scheduleID: schedule.id,
+            runID: run.id,
+            sessionID: schedule.sessionID,
+            sessionProjectID: target.value.projectID,
+            relativePath: path,
+          })
           return { status: "skipped" as const, detail: "target session belongs to another project" }
         }
       }
@@ -92,6 +100,7 @@ export const layer = Layer.effectDiscard(Effect.gen(function* () {
       })).pipe(Effect.provideService(ScheduleAuthorization, {
         scheduleID: schedule.id,
         runID: run.id,
+        projectPath: schedule.projectPath,
         grants,
         state: authorizationState,
       }))

@@ -1,14 +1,16 @@
 import { afterAll, afterEach, expect, test } from "bun:test"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect } from "effect"
+import { ProjectV2 } from "@opencode-ai/core/project"
 import { TestLLMServer } from "../lib/llm-server"
 import { testProviderConfig } from "../lib/test-provider"
 
 const previousHome = process.env.POSITRONIC_HOME
 const home = await mkdtemp(join(tmpdir(), "positronic-schedule-http-"))
 process.env.POSITRONIC_HOME = home
+const { Schedule } = await import("@positronic/schedule")
 const { disposeAllInstances, tmpdir: projectDir } = await import("../fixture/fixture")
 const { resetDatabase } = await import("../fixture/db")
 const { HttpApiApp } = await import("../../src/server/routes/instance/httpapi/server")
@@ -189,6 +191,155 @@ test("once wake_session reaches the session and completes its run", async () => 
     expect(messages.some((message) => message.info.role === "user" && message.parts.some((part) =>
       part.text === "Say the scheduled greeting." && part.metadata?.positronicScheduleRunID === run?.id,
     ))).toBe(true)
+  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
+}, 30_000)
+
+test("wake_session accepts a global session outside the schedule project", async () => {
+  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))
+  await Effect.runPromise(Effect.gen(function* () {
+    const llm = yield* TestLLMServer
+    const global = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ config: testProviderConfig(llm.url) })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const project = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ git: true })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const sessionResponse = yield* Effect.promise(() => request("/session", global.path, json("POST", {
+      title: "Global scheduled wake",
+      model: { providerID: "test", id: "test-model" },
+    })))
+    expect(sessionResponse.status).toBe(200)
+    const session = (yield* Effect.promise(() => sessionResponse.json())) as { id: string; projectID: string }
+    expect(session.projectID).toBe(ProjectV2.ID.global)
+    const store = new Schedule.Store.ScheduleStore({ home })
+    const created = yield* store.create({
+      name: "global-project-wake",
+      kind: "once",
+      runAt: Date.now() + 1_000,
+      trigger: "wake_session",
+      sessionID: session.id,
+      projectPath: project.path,
+      prompt: "Say the global scheduled greeting.",
+      grants: [{ permission: "bash", pattern: "pwd" }],
+    })
+    expect(Schedule.Authorization.hasCurrentAuthorization(created.schedule)).toBe(true)
+
+    let run: { id: string; status: string } | undefined
+    for (let attempt = 0; attempt < 35; attempt++) {
+      yield* Effect.sleep("500 millis")
+      const history = yield* store.history(created.schedule.id)
+      run = history[0]
+      if (run?.status === "succeeded") break
+    }
+    expect(run?.status).toBe("succeeded")
+    const response = yield* Effect.promise(() => request(`/session/${session.id}/message`, global.path))
+    const messages = (yield* Effect.promise(() => response.json())) as {
+      info: { role: string }
+      parts: { text?: string; metadata?: { positronicScheduleRunID?: string } }[]
+    }[]
+    expect(messages.some((message) => message.info.role === "user" && message.parts.some((part) =>
+      part.text === "Say the global scheduled greeting." && part.metadata?.positronicScheduleRunID === run?.id,
+    ))).toBe(true)
+  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
+}, 30_000)
+
+test("wake_session still rejects a session from another project", async () => {
+  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "full" }))
+  await Effect.runPromise(Effect.gen(function* () {
+    const llm = yield* TestLLMServer
+    const target = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ git: true, config: testProviderConfig(llm.url) })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const other = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ git: true })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const response = yield* Effect.promise(() => request("/session", target.path, json("POST", {
+      title: "Project scheduled wake",
+      model: { providerID: "test", id: "test-model" },
+    })))
+    const session = (yield* Effect.promise(() => response.json())) as { id: string; projectID: string }
+    expect(session.projectID).not.toBe(ProjectV2.ID.global)
+    const store = new Schedule.Store.ScheduleStore({ home })
+    const created = yield* store.create({
+      name: "other-project-wake",
+      kind: "once",
+      runAt: Date.now() + 1_000,
+      trigger: "wake_session",
+      sessionID: session.id,
+      projectPath: other.path,
+      prompt: "This should not arrive.",
+    })
+
+    let run: { status: string; detail?: string } | undefined
+    for (let attempt = 0; attempt < 35; attempt++) {
+      yield* Effect.sleep("500 millis")
+      const history = yield* store.history(created.schedule.id)
+      run = history[0]
+      if (run?.status === "skipped") break
+    }
+    expect(run).toMatchObject({ status: "skipped", detail: "target session belongs to another project" })
+    const messagesResponse = yield* Effect.promise(() => request(`/session/${session.id}/message`, target.path))
+    const messages = (yield* Effect.promise(() => messagesResponse.json())) as { info: { role: string } }[]
+    expect(messages.some((message) => message.info.role === "user")).toBe(false)
+  }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
+}, 30_000)
+
+test("project deny blocks a scheduled tool in a global session", async () => {
+  await writeFile(join(home, "policy.json"), JSON.stringify({ trust: "minimal" }))
+  await Effect.runPromise(Effect.gen(function* () {
+    const llm = yield* TestLLMServer
+    const global = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ config: testProviderConfig(llm.url) })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    const project = yield* Effect.acquireRelease(
+      Effect.promise(() => projectDir({ git: true })),
+      (value) => Effect.promise(() => value[Symbol.asyncDispose]()),
+    )
+    yield* Effect.promise(() => mkdir(join(project.path, ".positronic"), { recursive: true }))
+    yield* Effect.promise(() => writeFile(join(project.path, ".positronic", "policy.json"), JSON.stringify({
+      trust: "minimal",
+      rules: [{ permission: "bash", pattern: "pwd", action: "deny" }],
+    })))
+    const response = yield* Effect.promise(() => request("/session", global.path, json("POST", {
+      title: "Global denied tool wake",
+      model: { providerID: "test", id: "test-model" },
+    })))
+    const session = (yield* Effect.promise(() => response.json())) as { id: string; projectID: string }
+    expect(session.projectID).toBe(ProjectV2.ID.global)
+    const store = new Schedule.Store.ScheduleStore({ home })
+    const created = yield* store.create({
+      name: "global-project-deny",
+      kind: "once",
+      runAt: Date.now() + 1_000,
+      trigger: "wake_session",
+      sessionID: session.id,
+      projectPath: project.path,
+      prompt: "Attempt pwd for the scheduled check.",
+      grants: [{ permission: "bash", pattern: "pwd" }],
+    })
+    yield* llm.toolMatch((hit) => JSON.stringify(hit.body).includes("Attempt pwd"), "bash", { command: "pwd" })
+    yield* llm.textMatch((hit) => JSON.stringify(hit.body).includes("bash"), "done")
+
+    let run: { id: string; status: string; detail?: string } | undefined
+    for (let attempt = 0; attempt < 35; attempt++) {
+      yield* Effect.sleep("500 millis")
+      const history = yield* store.history(created.schedule.id)
+      run = history[0]
+      if (run?.status === "skipped") break
+    }
+    expect(run).toMatchObject({ status: "skipped", detail: "tool permission bash was denied" })
+    const audit = (yield* Effect.promise(() => readFile(join(home, "logs", "audit.jsonl"), "utf8")))
+      .trim().split("\n").map((line) => JSON.parse(line)) as {
+        permission: string; action: string; scope: string; scheduleID?: string; scheduleRunID?: string; projectKey?: string
+      }[]
+    expect(audit.some((event) => event.permission === "bash" && event.action === "deny" &&
+      event.scope === "project" && event.scheduleID === created.schedule.id && event.scheduleRunID === run?.id,
+    )).toBe(true)
   }).pipe(Effect.provide(TestLLMServer.layer), Effect.scoped))
 }, 30_000)
 

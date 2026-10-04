@@ -79,7 +79,7 @@ const layer = Layer.effect(
           .authorize({
             permission: request.permission,
             pattern,
-            projectPath: context.directory,
+            projectPath: scheduleAuthorization?.projectPath ?? context.directory,
             sessionID: request.sessionID,
             ...(request.tool?.callID ? { callID: request.tool.callID } : {}),
             inheritedRules: [...ruleset, ...approved],

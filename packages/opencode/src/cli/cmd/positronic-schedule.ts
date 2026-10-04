@@ -57,7 +57,7 @@ export const PositronicScheduleAddCommand = effectCmd({
       .option("session", { type: "string", describe: "target session for wake_session" })
       .option("skill", { type: "string", describe: "target skill for run_skill" })
       .option("project-key", { type: "string" })
-      .option("project-path", { type: "string" })
+      .option("project-path", { type: "string", describe: "project policy scope; project sessions must be inside this path, while global sessions may run from elsewhere" })
       .option("grant", { type: "string", array: true, describe: "preapprove one exact tool permission=pattern pair (requires --approve-automation)" })
       .option("approve-automation", { type: "boolean", default: false, describe: "confirm that the listed grants may run automatically" }),
   handler: Effect.fn("Cli.positronic.schedule.add")(function* (args) {

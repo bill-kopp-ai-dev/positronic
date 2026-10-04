@@ -4,6 +4,7 @@ import type { Schedule } from "@positronic/schedule"
 export interface ScheduleAuthorizationContext {
   readonly scheduleID: string
   readonly runID: string
+  readonly projectPath?: string
   readonly grants: readonly Schedule.Schema.AuthorizationGrant[]
   readonly state: {
     hadAuthorizedTool: boolean
