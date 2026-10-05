@@ -48,10 +48,10 @@ const audit = yield* schedules.audit("daily-report")
 
 ## `experimental.positronic.schedule.update-prompt`
 
-Updates only the prompt when the canonical definition still matches the snapshot.
+Updates only the prompt when the canonical definition still matches the snapshot. Changing a prompt with current approval requires explicit confirmation. The old grants and fingerprint are retained for review and the result signals authorizationInvalidated.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ name: string, prompt: string, expected: Schedule }`
+- **Schema de input:** `{ name: string, prompt: string, expected: Schedule, confirmAuthorizationInvalidation?: boolean }`
 - **Schema de output:** `ScheduleWithNextRun`
 - **ADR:** [0010](../decisions/0010-schedules.md)
 

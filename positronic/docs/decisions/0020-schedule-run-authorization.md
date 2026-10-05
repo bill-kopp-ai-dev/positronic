@@ -27,7 +27,14 @@ could authorize unrelated manual work in the same session.
 - Approval is bound to a digest of the schedule identity and execution-relevant
   definition: prompt, trigger, session/skill destination, project, timing and
   grants. Any change invalidates the approval and requires explicit approval
-  again. Legacy definitions without grants remain unapproved.
+  again. A prompt update retains the prior grants and fingerprint as evidence,
+  so the definition reports `approval-stale` and remains blocked until explicit
+  reapproval. An API/TUI prompt edit that would stale a current approval
+  requires explicit invalidation confirmation before saving. The update
+  response signals when it invalidates a current approval. Direct Markdown
+  edits remain subject to the dispatch-time fingerprint check. Explicit grant
+  revocation removes both grants and fingerprint.
+  Legacy definitions without grants remain unapproved.
 - A CLI authorization state describes the Markdown definition read at that
   moment. The dispatcher reads the definition again at execution time; a
   `current` state reported earlier does not guarantee a future run. The CLI
@@ -70,12 +77,20 @@ could authorize unrelated manual work in the same session.
   external action.
 - Run history and operator interfaces must expose `blocked`, denial detail,
   retry count and explicit retry.
+- `schedule audit` reports the definition's last recorded modification time
+  when an approval is stale. This is not an approval timestamp; the system does
+  not persist approval history, and manually removing both grants and fingerprint
+  cannot be distinguished from a definition that was never approved.
 - For a blocked run with absent or stale approval, the operator can inspect
   `positronic schedule audit <name>`, reauthorize the current definition with
   `positronic schedule authorize <name> --grant permission=pattern
   --approve-automation`, then use `positronic schedule retry <run-id>`. The
   audit compares the current Markdown definition with the SQLite index without
   reindexing the schedule; it does not predict policy decisions or future file edits.
+- Finalize the prompt before approving unattended grants. Reconfirming an edit
+  acknowledges that existing approval will become stale; it does not approve
+  the new prompt. Reauthorization still requires the operator to review the
+  current definition and grants.
 - The first implementation targets the existing `wake_session` runtime;
   future trigger adapters must preserve the same run authorization boundary.
 
