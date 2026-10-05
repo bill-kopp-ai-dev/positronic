@@ -24,7 +24,12 @@ export type ScheduleSummary = {
   nextRunAt?: number
 }
 
-export type ScheduleRead = { schedule: Schedule; nextRunAt?: number }
+export type ScheduleRead = {
+  schedule: Schedule
+  nextRunAt?: number
+  authorization?: "current" | "approval-stale" | "grants-absent"
+  authorizationInvalidated?: boolean
+}
 export type ScheduleRun = {
   id: string
   scheduleID: string

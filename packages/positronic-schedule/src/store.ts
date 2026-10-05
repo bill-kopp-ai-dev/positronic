@@ -13,11 +13,14 @@ import type { CreateInput, RunReasonCode, RunStatus, ScheduleKind, ScheduleRun, 
 export interface ScheduleWithNextRun {
   readonly schedule: Schedule
   readonly nextRunAt?: number
+  readonly authorization: AuthorizationState
+  readonly authorizationInvalidated?: boolean
 }
 
 export interface ScheduleAudit {
   readonly scheduleID: string
   readonly name: string
+  readonly updatedAt: number
   readonly authorization: AuthorizationState
   readonly grants: readonly { permission: string; pattern: string }[]
   readonly fingerprintPresent: boolean
@@ -120,6 +123,7 @@ export class ScheduleStore {
       return {
         scheduleID: schedule.id,
         name: schedule.name,
+        updatedAt: schedule.updatedAt,
         authorization,
         grants: schedule.grants ?? [],
         fingerprintPresent: Boolean(schedule.approvalFingerprint),
@@ -137,7 +141,7 @@ export class ScheduleStore {
     }))
   }
 
-  updatePrompt(name: string, prompt: string, expected: Schedule): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
+  updatePrompt(name: string, prompt: string, expected: Schedule, confirmAuthorizationInvalidation = false): Effect.Effect<ScheduleWithNextRun, ScheduleError> {
     const self = this
     return self.withDefinition(
       name,
@@ -155,11 +159,22 @@ export class ScheduleStore {
         if (fingerprint(current) !== fingerprint(expected)) {
           return yield* new ScheduleError({ reason: "stale-definition", path, message: "schedule definition changed" })
         }
+        if (prompt.trim() !== current.prompt && authorizationState(current) === "current" && !confirmAuthorizationInvalidation) {
+          return yield* new ScheduleError({
+            reason: "authorization-confirmation-required",
+            path,
+            message: "editing this prompt invalidates its current approval; confirm the invalidation, then reapprove grants",
+          })
+        }
         const updated = { ...current, prompt: prompt.trim(), updatedAt: Math.max(self.now(), current.updatedAt + 1) }
-        delete updated.grants
-        delete updated.approvalFingerprint
         yield* self.write(path, updated)
-        return yield* self.upsert(updated, true)
+        const indexed = yield* self.upsert(updated, true)
+        return {
+          ...indexed,
+          ...(authorizationState(current) === "current" && authorizationState(updated) !== "current"
+            ? { authorizationInvalidated: true }
+            : {}),
+        }
       }),
     )
   }
@@ -538,7 +553,7 @@ export class ScheduleStore {
                next_run_at = excluded.next_run_at,
                updated_at = excluded.updated_at`,
           ).run(schedule.id, schedule.name, hash, schedule.enabled ? 1 : 0, nextRunAt ?? null, schedule.updatedAt)
-          return { schedule, ...(nextRunAt === undefined ? {} : { nextRunAt }) }
+          return { schedule, authorization: authorizationState(schedule), ...(nextRunAt === undefined ? {} : { nextRunAt }) }
         } finally {
           db.close()
         }

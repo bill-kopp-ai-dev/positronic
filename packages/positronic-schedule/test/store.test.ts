@@ -80,7 +80,7 @@ describe("ScheduleStore", () => {
   })
 
   test("schedule grants are revision-bound, explicitly revocable, and reject wildcard permissions", async () => {
-    const { schedules } = await store()
+    const { home, schedules } = await store()
     const created = await Effect.runPromise(schedules.create({
       name: "approved-mail",
       kind: "interval",
@@ -92,9 +92,16 @@ describe("ScheduleStore", () => {
     }))
     expect(Authorization.hasCurrentAuthorization(created.schedule)).toBe(true)
 
-    const changed = await Effect.runPromise(schedules.updatePrompt("approved-mail", "Send an updated report.", created.schedule))
-    expect(changed.schedule.grants).toBeUndefined()
+    await expect(Effect.runPromise(schedules.updatePrompt("approved-mail", "Send an updated report.", created.schedule)))
+      .rejects.toMatchObject({ reason: "authorization-confirmation-required" })
+    expect((await Effect.runPromise(schedules.get("approved-mail"))).schedule).toEqual(created.schedule)
+    const changed = await Effect.runPromise(schedules.updatePrompt("approved-mail", "Send an updated report.", created.schedule, true))
+    expect(changed.authorizationInvalidated).toBeTrue()
+    expect(changed.schedule.grants).toEqual(created.schedule.grants)
+    expect(changed.schedule.approvalFingerprint).toBe(created.schedule.approvalFingerprint)
     expect(Authorization.hasCurrentAuthorization(changed.schedule)).toBe(false)
+    expect(Authorization.authorizationState(changed.schedule)).toBe("approval-stale")
+    expect(await readFile(join(home, "schedules", "approved-mail.md"), "utf8")).toContain("approval_fingerprint:")
 
     const reapproved = await Effect.runPromise(schedules.setGrants(
       "approved-mail",

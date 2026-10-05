@@ -167,11 +167,24 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
         return
       }
       setConflict({ name, prompt: editor.value, expected: current.schedule })
-      const updated = await schedulesApi.update(props.api, name, editor.value, current.schedule)
+      let confirmAuthorizationInvalidation = false
+      if (editor.value.trim() !== current.schedule.prompt && current.schedule.grants?.length && current.schedule.approvalFingerprint) {
+        setMode("dialog")
+        const answer = await ask(props.api, `Editing ${name} may invalidate its approval. Type "invalidate ${name}" to save; reapprove grants before it runs.`, "")
+        if (answer !== `invalidate ${name}`) {
+          setNotice("Edit cancelled. Draft kept; press e to reopen it.")
+          return
+        }
+        confirmAuthorizationInvalidation = true
+        setMode("edit")
+      }
+      const updated = await schedulesApi.update(props.api, name, editor.value, current.schedule, confirmAuthorizationInvalidation)
       setConflict(undefined)
       await refresh()
       await refetchRead()
-      setNotice(`Updated ${updated.schedule.name}.`)
+      setNotice(updated.authorizationInvalidated
+        ? `Approval stale. Reauthorize in CLI, then press Shift+R to retry a blocked run; retry is manual.`
+        : `Updated ${updated.schedule.name}.`)
     } catch (cause) {
       setNotice(
         cause instanceof ScheduleRequestError && cause.status === 409
@@ -371,7 +384,8 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
                   compact={compact()}
                   loading={grantsLoading() || read.loading}
                   error={read.error ? errorMessage(read.error) : undefined}
-                  schedule={read.error ? undefined : read()?.schedule.name === name() ? read()?.schedule : undefined}
+                  schedule={read.error ? undefined : read()?.schedule?.name === name() ? read()?.schedule : undefined}
+                  authorization={read.error ? undefined : read()?.schedule?.name === name() ? read()?.authorization : undefined}
                 />
               )}
             </Match>

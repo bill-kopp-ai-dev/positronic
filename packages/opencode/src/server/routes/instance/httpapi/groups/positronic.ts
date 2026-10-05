@@ -292,10 +292,13 @@ const ScheduleCreateRequest = Schema.Struct({
 const ScheduleReadResponse = Schema.Struct({
   schedule: Schedule.Schema.Schedule,
   nextRunAt: Schema.optional(Schema.Number),
+  authorization: Schema.Literals(["current", "approval-stale", "grants-absent"]),
+  authorizationInvalidated: Schema.optional(Schema.Boolean),
 }).annotate({ identifier: "PositronicScheduleRead" })
 const ScheduleUpdateRequest = Schema.Struct({
   prompt: Schema.String,
   expected: Schedule.Schema.Schedule,
+  confirmAuthorizationInvalidation: Schema.optional(Schema.Boolean),
 }).annotate({ identifier: "PositronicScheduleUpdateRequest" })
 const ScheduleAuthorizationRequest = Schema.Struct({
   grants: Schema.Array(Schedule.Schema.AuthorizationGrant),
@@ -891,6 +894,8 @@ export const PositronicApi = HttpApi.make("positronic")
           OpenApi.annotations({
             identifier: "experimental.positronic.schedule.update-prompt",
             summary: "Update schedule prompt",
+            description:
+              "Changing a prompt with current approval requires confirmAuthorizationInvalidation: true; otherwise the request returns 409. A confirmed update preserves the grants for explicit reapproval and sets authorizationInvalidated to true.",
           }),
         ),
         HttpApiEndpoint.put("updateScheduleAuthorization", PositronicPaths.scheduleAuthorization, {

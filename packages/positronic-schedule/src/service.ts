@@ -40,9 +40,11 @@ export interface Interface {
   readonly audit: (name: string) => Effect.Effect<ScheduleAudit, ScheduleError>
   /**
    * Updates only the prompt when the canonical definition still matches the snapshot.
+   * Changing a prompt with current approval requires explicit confirmation. The old
+   * grants and fingerprint are retained for review and the result signals authorizationInvalidated.
    * @capability experimental.positronic.schedule.update-prompt
    * @invoker operator
-   * @input { name: string, prompt: string, expected: Schedule }
+   * @input { name: string, prompt: string, expected: Schedule, confirmAuthorizationInvalidation?: boolean }
    * @output ScheduleWithNextRun
    * @example const updated = yield* schedules.updatePrompt("deploy-poll", "Check again.", schedule.schedule)
    * @adr 0010
@@ -51,6 +53,7 @@ export interface Interface {
     name: string,
     prompt: string,
     expected: Schedule,
+    confirmAuthorizationInvalidation?: boolean,
   ) => Effect.Effect<ScheduleWithNextRun, ScheduleError>
   /**
    * Approves exact tool permission/pattern grants for this schedule revision; an empty list revokes them.

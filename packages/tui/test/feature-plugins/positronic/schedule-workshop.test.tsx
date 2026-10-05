@@ -9,6 +9,7 @@ import { ScheduleWorkshopLayout } from "../../../src/feature-plugins/positronic/
 import { schedulesApi } from "../../../src/feature-plugins/positronic/schedules/api"
 import { scheduleBindings } from "../../../src/feature-plugins/positronic/schedules/bindings"
 import { ScheduleGrantsView } from "../../../src/feature-plugins/positronic/schedules/grants-view"
+import { ScheduleDetail } from "../../../src/feature-plugins/positronic/schedules/detail"
 import { reconcileSelection } from "../../../src/feature-plugins/positronic/schedules/reconcile"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { defaultValue } from "../../../src/config/keybind"
@@ -60,11 +61,11 @@ test("schedule API sends snapshot updates and fetches bounded history over TuiPl
     createdAt: 1,
     updatedAt: 1,
   }
-  await schedulesApi.update(api, "review", "After.", expected)
+  await schedulesApi.update(api, "review", "After.", expected, true)
   await schedulesApi.history(api, "review")
   expect(calls[0]?.path).toBe("/experimental/positronic/schedule/review")
   expect(calls[0]?.init?.method).toBe("PUT")
-  expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ prompt: "After.", expected })
+  expect(JSON.parse(String(calls[0]?.init?.body))).toEqual({ prompt: "After.", expected, confirmAuthorizationInvalidation: true })
   expect(calls[1]?.path).toBe("/experimental/positronic/schedule/review/runs?limit=50")
 })
 
@@ -175,6 +176,38 @@ test("stored grants panel distinguishes grants, empty state, loading, and read e
     expect(failed.captureCharFrame()).not.toContain("No grants stored.")
   } finally {
     failed.renderer.destroy()
+  }
+})
+
+test("schedule detail shows stale approval and the reauthorization step", async () => {
+  const schedule = {
+    schemaVersion: 1 as const,
+    id: "id",
+    name: "mail",
+    enabled: true,
+    kind: "once" as const,
+    trigger: "wake_session" as const,
+    prompt: "Send the revised message.",
+    runAt: 1_800_000_000_000,
+    grants: [{ permission: "agentmail_mail_send_email", pattern: "to=recipient@example.com" }],
+    approvalFingerprint: "old",
+    createdAt: 1,
+    updatedAt: 2,
+  }
+  const app = await testRender(() => <ScheduleDetail
+    api={themeApi}
+    selected={{ schedule }}
+    read={{ schedule, authorization: "approval-stale" }}
+    tab="definition"
+    onTab={() => {}}
+    runsLoading={false}
+  />, { width: 110, height: 32 })
+  try {
+    await app.renderOnce()
+    expect(app.captureCharFrame()).toContain("Authorization: approval-stale")
+    expect(app.captureCharFrame()).toContain("positronic schedule authorize mail")
+  } finally {
+    app.renderer.destroy()
   }
 })
 

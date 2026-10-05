@@ -12,6 +12,7 @@ export function ScheduleGrantsView(props: {
   loading: boolean
   error?: string
   schedule?: Schedule
+  authorization?: "current" | "approval-stale" | "grants-absent"
 }) {
   return (
     <box
@@ -58,16 +59,22 @@ export function ScheduleGrantsView(props: {
               </For>
             </Show>
           </Show>
+          <Show when={props.authorization}>
+            <text fg={props.api.theme.current.text}>Authorization: {props.authorization}</text>
+          </Show>
           <text fg={props.api.theme.current.textMuted}>
             Stored grants authorize runs only while the schedule revision matches its approval.
             Changing the definition can invalidate them.
           </text>
-          <text fg={props.api.theme.current.textMuted}>To approve or replace grants in the CLI:</text>
+          <text fg={props.api.theme.current.textMuted}>Review the prompt and grants, then approve this revision in the CLI:</text>
           <text fg={props.api.theme.current.text}>{`positronic schedule authorize ${props.name}`}</text>
           <text fg={props.api.theme.current.text}>{"  --grant permission=pattern --approve-automation"}</text>
           <text fg={props.api.theme.current.textMuted}>Repeat --grant for each entry. To revoke all grants:</text>
           <text fg={props.api.theme.current.text}>{`positronic schedule authorize ${props.name} --revoke`}</text>
           <text fg={props.api.theme.current.textMuted}>Do not combine --revoke with --grant.</text>
+          <text fg={props.api.theme.current.textMuted}>
+            A blocked run will not retry automatically. After approval, press Shift+R to retry it; future runs use the new approval.
+          </text>
         </scrollbox>
         <KeyChip api={props.api} label="Esc / Ctrl+C / q close" />
       </box>

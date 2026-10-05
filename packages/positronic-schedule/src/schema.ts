@@ -86,6 +86,7 @@ export class ScheduleError extends Schema.TaggedErrorClass<ScheduleError>()("Sch
     "missing",
     "not-due",
     "stale-definition",
+    "authorization-confirmation-required",
   ]),
   path: Schema.optional(Schema.String),
   message: Schema.optional(Schema.String),

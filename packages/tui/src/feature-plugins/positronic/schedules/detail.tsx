@@ -47,6 +47,17 @@ export function ScheduleDetail(props: {
                 </For>
               </box>
               <Show when={props.tab === "definition"}>
+                <Show when={props.read?.schedule?.name === item().schedule.name && props.read?.authorization}>
+                  <text>Authorization: {props.read?.authorization}</text>
+                  <Show when={props.read?.authorization === "approval-stale"}>
+                    <text fg={props.api.theme.current.textMuted}>
+                      Approval is stale. Review the prompt and grants, then reauthorize in the CLI before future runs can pass policy.
+                    </text>
+                    <text fg={props.api.theme.current.textMuted}>
+                      A blocked run is not retried automatically; after reauthorization, press Shift+R to retry it.
+                    </text>
+                  </Show>
+                </Show>
                 <text>Kind: {item().schedule.kind}</text>
                 <text>Trigger: {item().schedule.trigger}</text>
                 <text>Timing: {item().schedule.cron ?? (item().schedule.intervalMs !== undefined ? `${item().schedule.intervalMs} ms` : undefined) ?? date(item().schedule.runAt)}</text>

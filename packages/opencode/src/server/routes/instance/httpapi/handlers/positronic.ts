@@ -222,7 +222,8 @@ const isScheduleError = (cause: unknown): cause is Schedule.Schema.ScheduleError
  *
  *   - `invalid-input`, `invalid-cron`, `corrupt-definition` → 400 Bad Request
  *   - `missing`                                             → 404 Not Found
- *   - `not-due`, `already-exists`, `stale-definition`       → 409 Conflict
+ *   - `not-due`, `already-exists`, `stale-definition`,
+ *     `authorization-confirmation-required`                → 409 Conflict
  *   - `io`                                                  → 500 Internal Server Error
  */
 const asScheduleError = (
@@ -240,6 +241,7 @@ const asScheduleError = (
       case "not-due":
       case "already-exists":
       case "stale-definition":
+      case "authorization-confirmation-required":
         return new HttpApiError.Conflict({})
     }
   }
@@ -651,11 +653,11 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
     const updateSchedulePrompt = Effect.fn("PositronicHttpApi.updateSchedulePrompt")(function* (ctx: {
       params: { name: string }
-      payload: { prompt: string; expected: Schedule.Schema.Schedule }
+      payload: { prompt: string; expected: Schedule.Schema.Schedule; confirmAuthorizationInvalidation?: boolean }
     }) {
       if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
       return yield* schedule
-        .updatePrompt(ctx.params.name, ctx.payload.prompt, ctx.payload.expected)
+        .updatePrompt(ctx.params.name, ctx.payload.prompt, ctx.payload.expected, ctx.payload.confirmAuthorizationInvalidation)
         .pipe(Effect.mapError(asScheduleError))
     })
     const updateScheduleAuthorization = Effect.fn("PositronicHttpApi.updateScheduleAuthorization")(function* (ctx: {

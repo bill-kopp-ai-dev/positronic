@@ -32,8 +32,8 @@ const json = (method: string, payload: object): RequestInit => ({
 export const schedulesApi = {
   list: (api: TuiPluginApi) => request<{ schedules: ScheduleSummary[] }>(api, base),
   get: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, item(name)),
-  update: (api: TuiPluginApi, name: string, prompt: string, expected: ScheduleRead["schedule"]) =>
-    request<ScheduleRead>(api, item(name), json("PUT", { prompt, expected })),
+  update: (api: TuiPluginApi, name: string, prompt: string, expected: ScheduleRead["schedule"], confirmAuthorizationInvalidation = false) =>
+    request<ScheduleRead>(api, item(name), json("PUT", { prompt, expected, confirmAuthorizationInvalidation })),
   pause: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/pause`, { method: "POST" }),
   resume: (api: TuiPluginApi, name: string) => request<ScheduleRead>(api, `${item(name)}/resume`, { method: "POST" }),
   delete: (api: TuiPluginApi, name: string) =>

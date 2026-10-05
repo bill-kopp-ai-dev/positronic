@@ -46,26 +46,43 @@ test("schedule HTTP lifecycle preserves identity and detects a changed definitio
     intervalMs: 60_000,
     trigger: "notify_only",
     prompt: "Before.",
+    grants: [{ permission: "agentmail_send_email", pattern: "to=reports@example.com" }],
   }
   const created = await request(base, project.path, json("POST", input))
   expect(created.status).toBe(200)
   const first = (await created.json()) as {
-    schedule: { id: string; name: string; prompt: string; enabled: boolean; updatedAt: number }
+    schedule: {
+      id: string
+      name: string
+      prompt: string
+      enabled: boolean
+      updatedAt: number
+      grants?: unknown[]
+      approvalFingerprint?: string
+    }
     nextRunAt?: number
+    authorization: "current" | "approval-stale" | "grants-absent"
   }
+  expect(first.authorization).toBe("current")
   expect(first.nextRunAt).toBeNumber()
   expect((await request(base, project.path, json("POST", input))).status).toBe(409)
   expect((await request(`${base}/http-lifecycle`, project.path)).status).toBe(200)
+  expect((await request(`${base}/http-lifecycle`, project.path, json("PUT", { prompt: "After.", expected: first.schedule }))).status).toBe(409)
+  expect(((await (await request(`${base}/http-lifecycle`, project.path)).json()) as typeof first).schedule.prompt).toBe("Before.")
 
   const edited = await request(
     `${base}/http-lifecycle`,
     project.path,
-    json("PUT", { prompt: "After.", expected: first.schedule }),
+    json("PUT", { prompt: "After.", expected: first.schedule, confirmAuthorizationInvalidation: true }),
   )
   expect(edited.status).toBe(200)
-  const second = (await edited.json()) as typeof first
+  const second = (await edited.json()) as typeof first & { authorizationInvalidated?: boolean }
   expect(second.schedule.id).toBe(first.schedule.id)
   expect(second.schedule.prompt).toBe("After.")
+  expect(second.authorizationInvalidated).toBeTrue()
+  expect(second.authorization).toBe("approval-stale")
+  expect(second.schedule.grants).toEqual(first.schedule.grants)
+  expect(second.schedule.approvalFingerprint).toBe(first.schedule.approvalFingerprint)
   expect(second.nextRunAt).toBe(first.nextRunAt)
   expect(
     (await request(`${base}/http-lifecycle`, project.path, json("PUT", { prompt: "Old.", expected: first.schedule })))

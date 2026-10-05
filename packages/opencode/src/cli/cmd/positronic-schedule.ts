@@ -154,6 +154,7 @@ export const PositronicScheduleAuditCommand = effectCmd({
     console.log(`Name:          ${audit.name}`)
     console.log(`ID:            ${audit.scheduleID}`)
     console.log(`Authorization: ${audit.authorization} (from Markdown)`)
+    console.log(`Modified:      ${new Date(audit.updatedAt).toISOString()}`)
     console.log(`Grants:        ${audit.grants.length}`)
     audit.grants.forEach((grant) => console.log(`  ${grant.permission}=${grant.pattern}`))
     console.log(`Fingerprint:   ${audit.fingerprintPresent ? audit.fingerprintMatch ? "matches" : "stale" : "absent"}`)
@@ -162,6 +163,9 @@ export const PositronicScheduleAuditCommand = effectCmd({
     console.log(`Indexed hash:  ${audit.definitionHashIndexed ?? "absent"}`)
     console.log(`Trigger rules: ${audit.scheduleRulesThatWouldBePassed.length} would be passed if this schedule reaches the gate`)
     audit.scheduleRulesThatWouldBePassed.forEach((rule) => console.log(`  ${rule.permission}=${rule.pattern}`))
+    if (audit.authorization === "approval-stale") {
+      console.log(`Approval no longer matches the definition modified at ${new Date(audit.updatedAt).toISOString()}.`)
+    }
     if (audit.authorization !== "current") {
       console.log("Recovery: positronic schedule authorize <name> --grant permission=pattern --approve-automation")
       console.log("Then retry a blocked run with: positronic schedule retry <run-id>")
