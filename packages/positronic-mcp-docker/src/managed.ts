@@ -41,7 +41,7 @@ export type TransitionPreview = {
   after: { scope: "global" | "local"; projects: readonly { projectKey: string; projectRoot: string }[]; activated: boolean }
   sourceProfiles: { projectKey: string; config?: ServerConfig }[]
   destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ManagedServerStatus["status"] }[]
-  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean }[]
+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean }[]
   warnings: string[]
   blockers: string[]
   imageId?: string
@@ -254,6 +254,7 @@ export class ManagedServers {
       network: item.config!.network !== source!.network,
       tools: JSON.stringify(item.config!.allowedTools) !== JSON.stringify(source!.allowedTools),
       mounts: JSON.stringify(item.config!.mounts) !== JSON.stringify(source!.mounts),
+      env: JSON.stringify(item.config!.env ?? {}) !== JSON.stringify(source!.env ?? {}),
     }))
     const targets = input.targetScope === "global" ? [{ projectKey: "global" }] : projects
     const destinationProfiles: TransitionPreview["destinationProfiles"] = await Promise.all(targets.map(async (target) => {
@@ -448,7 +449,7 @@ export class ManagedServers {
       const file = this.configPath(server, projectRoot)
       const previous = await this.config(id, projectRoot)
       if ((previous?.revision ?? 0) !== revision) throw error("invalid-profile", "MCP configuration revision conflict", file)
-      const next: ServerConfig = { ...input, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
+      const next: ServerConfig = { ...input, env: input.env ?? previous?.env ?? {}, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
       validateConfig(next)
       await this.audit("config", id, "started", projectRoot)
       await checkMounts(next)
@@ -583,11 +584,16 @@ export class ManagedServers {
     await this.audit("call", id, result, resolve(projectRoot), tool)
   }
 
-  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts">): readonly string[] {
+  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env">): readonly string[] {
+    const environment = Object.entries(config.env ?? {}).flatMap(([name, value]) => {
+      if (value === `\${${name}}`) return ["--env", name]
+      return ["--env", `${name}=${value}`]
+    })
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
       "--network", config.network,
       ...config.mounts.flatMap((mount) => ["--mount", `type=bind,src=${mount.source},dst=${mount.target}${mount.readonly ? ",readonly" : ""}`]),
+      ...environment,
       server.source.type === "local-image" ? server.source.imageId : server.source.reference,
     ]
   }
@@ -598,7 +604,8 @@ export class ManagedServers {
       this.configPath(server, projectRoot)
       validateConfig({ schemaVersion: 2, serverId: id, revision: 1, ...draft, allowedTools: [] })
     }
-    const config = draft ? { ...draft, allowedTools: [] } : await this.config(id, projectRoot)
+    const saved = await this.config(id, projectRoot)
+    const config = draft ? { ...draft, env: saved?.env, allowedTools: [] } : saved
     if (!config) throw error("invalid-profile", "configure the server before discovering tools")
     await checkMounts(config)
     await this.checkImage(server.source)
@@ -749,7 +756,9 @@ function validateConfig(config: ServerConfig): void {
   if (!Number.isSafeInteger(config.revision) || config.revision < 1 ||
     (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
     new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
-    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes(".."))) {
+    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||
+    Object.entries(config.env ?? {}).some(([name, value]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || value.includes("\0") ||
+      value.startsWith("${") && value !== `\${${name}}`)) {
     throw error("invalid-profile", "invalid MCP server configuration")
   }
 }

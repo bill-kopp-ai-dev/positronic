@@ -832,7 +832,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             case "image": return await mcpDocker.managedServers.image(input.id, input.source, input.revision)
             case "metadata": return await mcpDocker.managedServers.metadata(input.id, input, input.revision)
             case "save-config": return await mcpDocker.managedServers.saveConfig(input.id, input.projectRoot, {
-              network: input.network, mounts: input.mounts, allowedTools: input.allowedTools,
+              network: input.network, mounts: input.mounts, env: input.env, allowedTools: input.allowedTools,
             }, input.revision)
             case "forget-config": {
               await mcpDocker.managedServers.forgetRetainedConfig(input.id, input.projectRoot, input.revision)

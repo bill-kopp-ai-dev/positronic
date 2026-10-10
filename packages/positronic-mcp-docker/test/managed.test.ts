@@ -43,6 +43,33 @@ describe("managed MCP servers", () => {
     expect(managed.discoveryCommand("notes", first, { network: "none", mounts: [{ source: "/missing", target: "/vault", readonly: true }] })).rejects.toThrow("does not exist")
   })
 
+  test("passes configured environment and inherits explicitly referenced host variables", async () => {
+    const { managed } = await setup()
+    const server = await managed.install({ id: "osm", displayName: "OSM", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    await managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [], allowedTools: [],
+      env: { USER_AGENT: "positronic-test/1.0", FROM_HEADER: "mcp-test@example.invalid", API_KEY: "${API_KEY}" },
+    }, 0)
+    const command = await managed.discoveryCommand(server.id, undefined, { network: "bridge", mounts: [] })
+    expect(command).toContain("USER_AGENT=positronic-test/1.0")
+    expect(command).toContain("FROM_HEADER=mcp-test@example.invalid")
+    expect(command).toContain("--env")
+    expect(command).toContain("API_KEY")
+    expect(command).not.toContain("API_KEY=${API_KEY}")
+  })
+
+  test("preserves configured environment when a client omits the optional field", async () => {
+    const { managed } = await setup()
+    const server = await managed.install({ id: "osm", displayName: "OSM", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const configured = await managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [], allowedTools: [], env: { USER_AGENT: "positronic-test/1.0" },
+    }, 0)
+    const updated = await managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [], allowedTools: ["osm_get_health"],
+    }, configured.revision)
+    expect(updated.env).toEqual({ USER_AGENT: "positronic-test/1.0" })
+  })
+
   test("browses host paths without reading file contents", async () => {
     const { managed, first } = await setup()
     await writeFile(join(first, "note.txt"), "private data")
@@ -353,7 +380,7 @@ describe("managed MCP servers", () => {
     expect((await managed.previewTransition(withSource)).blockers).toContain("Choose mount handling for global")
     const preview = await managed.previewTransition({ ...withSource, mountDecisions: { global: "reuse" } })
     expect(preview.differences.find((item) => item.projectKey === Paths.projectKeyForPath(second))).toEqual({
-      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true,
+      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true, env: false,
     })
     expect(preview.warnings.join(" ")).toContain(first)
     expect(managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).rejects.toThrow("confirm")

@@ -42,6 +42,7 @@ export const ServerConfig = Schema.Struct({
   configurationId: Schema.optional(Schema.String),
   network: Schema.Literals(["none", "bridge", "host"]),
   mounts: Schema.Array(Mount),
+  env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   allowedTools: Schema.Array(Schema.String),
 })
 export type ServerConfig = Schema.Schema.Type<typeof ServerConfig>

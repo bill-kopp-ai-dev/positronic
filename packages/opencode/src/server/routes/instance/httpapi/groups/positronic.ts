@@ -393,7 +393,7 @@ const McpTransitionPreview = Schema.Struct({
   after: Schema.Struct({ scope: Schema.Literals(["global", "local"]), projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })), activated: Schema.Boolean }),
   sourceProfiles: Schema.Array(Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig) })),
   destinationProfiles: Schema.Array(Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig), availability: McpSchema.ManagedServerStatus.fields.status })),
-  differences: Schema.Array(Schema.Struct({ projectKey: Schema.String, network: Schema.Boolean, tools: Schema.Boolean, mounts: Schema.Boolean })),
+  differences: Schema.Array(Schema.Struct({ projectKey: Schema.String, network: Schema.Boolean, tools: Schema.Boolean, mounts: Schema.Boolean, env: Schema.Boolean })),
   warnings: Schema.Array(Schema.String), blockers: Schema.Array(Schema.String), imageId: Schema.optional(Schema.String),
 })
 const McpTransitionApply = Schema.Struct({ proposal: McpTransitionProposal, previewToken: Schema.String, idempotencyKey: Schema.String, confirmationId: Schema.optional(Schema.String) })
@@ -405,7 +405,7 @@ const McpManagedCommand = Schema.Union([
   Schema.Struct({ action: Schema.Literal("activate"), id: Schema.String, activated: Schema.Boolean, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("image"), id: Schema.String, source: McpSchema.ImageSource, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("metadata"), id: Schema.String, displayName: Schema.String, description: Schema.String, version: Schema.String, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("save-config"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.Literals(["none", "bridge", "host"]), mounts: Schema.Array(McpSchema.Mount), allowedTools: Schema.Array(Schema.String), revision: Schema.Number }),
+  Schema.Struct({ action: Schema.Literal("save-config"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.Literals(["none", "bridge", "host"]), mounts: Schema.Array(McpSchema.Mount), env: Schema.optional(Schema.Record(Schema.String, Schema.String)), allowedTools: Schema.Array(Schema.String), revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("forget-config"), id: Schema.String, projectRoot: Schema.String, revision: Schema.Number }),
   Schema.Struct({ action: Schema.Literal("delete"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
   Schema.Struct({ action: Schema.Literal("restore"), backup: Schema.String }),
