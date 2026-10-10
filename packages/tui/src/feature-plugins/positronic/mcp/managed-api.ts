@@ -21,6 +21,7 @@ export type ServerConfig = {
   revision: number
   network: "none" | "bridge" | "host"
   mounts: { source: string; target: string; readonly?: boolean }[]
+  env?: Record<string, string>
   allowedTools: string[]
 }
 export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
@@ -37,7 +38,7 @@ export type TransitionPreview = {
   after: { scope: "global" | "local"; projects: { projectKey: string; projectRoot: string }[]; activated: boolean }
   sourceProfiles: { projectKey: string; config?: ServerConfig }[]
   destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ServerStatus["status"] }[]
-  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean }[]
+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean }[]
   warnings: string[]; blockers: string[]; imageId?: string
 }
 export type Command =
@@ -45,7 +46,7 @@ export type Command =
   | { action: "activate"; id: string; activated: boolean; revision: number }
   | { action: "image"; id: string; source: ImageSource; revision: number }
   | { action: "metadata"; id: string; displayName: string; description: string; version: string; revision: number }
-  | { action: "save-config"; id: string; projectRoot?: string; network: ServerConfig["network"]; mounts: ServerConfig["mounts"]; allowedTools: string[]; revision: number }
+  | { action: "save-config"; id: string; projectRoot?: string; network: ServerConfig["network"]; mounts: ServerConfig["mounts"]; env?: ServerConfig["env"]; allowedTools: string[]; revision: number }
   | { action: "forget-config"; id: string; projectRoot: string; revision: number }
   | { action: "delete"; id: string; revision: number; confirmation: string }
   | { action: "restore"; backup: string }

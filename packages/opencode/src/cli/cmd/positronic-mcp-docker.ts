@@ -182,6 +182,7 @@ export const PositronicMcpServerConfigureCommand = effectCmd({
   instance: false,
   builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
     .option("project", { type: "string" }).option("network", { choices: ["none", "bridge", "host"] as const, default: "bridge" as const })
+    .option("env", { type: "array", string: true, default: [] })
     .option("mount", { type: "array", string: true, default: [] }).option("tools", { type: "string", default: "" }),
   handler: Effect.fn("Cli.positronic.mcp.server.configure")(function* (args) {
     const docker = yield* McpDocker.Service
@@ -190,8 +191,14 @@ export const PositronicMcpServerConfigureCommand = effectCmd({
       if (!source?.startsWith("/") || !target?.startsWith("/") || !["ro", "rw"].includes(mode ?? "")) throw new CliError({ message: "mount format: /source|/target|ro or rw" })
       return { source, target, readonly: mode === "ro" }
     })
+    const env = Object.fromEntries((args.env as string[]).map((entry: string) => {
+      const index = entry.indexOf("=")
+      if (index < 1) throw new CliError({ message: "env format: NAME=value" })
+      return [entry.slice(0, index), entry.slice(index + 1)]
+    }))
     console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.saveConfig(args.id, args.project, {
-      network: args.network, mounts, allowedTools: args.tools.split(",").map((tool: string) => tool.trim()).filter(Boolean),
+      network: args.network, mounts, env: Object.keys(env).length ? env : undefined,
+      allowedTools: args.tools.split(",").map((tool: string) => tool.trim()).filter(Boolean),
     }, args.revision)), null, 2))
   }),
 })
