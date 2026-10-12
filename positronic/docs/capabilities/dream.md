@@ -33,7 +33,7 @@ yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
 
 ## `experimental.positronic.dream.submit`
 
-Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError> /** Persists queued work before returning runID; the worker belongs to the instance scope. Legacy force requests are rejected; graph operations belong to the MN4 transports.
+Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError> /** Persists queued work before returning runID; the worker belongs to the instance scope. Legacy force requests are rejected; use graph.operate for contextual recreation.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ idempotencyKey?, operator? }; force: true is deprecated and rejected`
@@ -61,10 +61,22 @@ Persists the project-local automatic Dream preference using revision CAS.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ enabled, expectedRevision }`
-- **Schema de output:** `{ enabled, revision }`
+- **Schema de output:** `{ enabled, revision, auditFailed }`
 
 ```ts
 yield* dream.setEnabled(false, status.settingsRevision!)
+```
+
+## `experimental.positronic.memory.navigator.status`
+
+Reads the project Navigator graph, local preference, eligibility, cadence and bounded durable progress. The transport authorizes memory_retrieve in the current registered server project first.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `current authorized project context; no arbitrary storage path`
+- **Schema de output:** `NavigatorStatus; graphRevision and settingsRevision are independent CAS tokens`
+
+```ts
+yield* dream.navigatorStatus()
 ```
 
 ## `experimental.positronic.dream.run.get`

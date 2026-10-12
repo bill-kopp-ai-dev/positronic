@@ -1,13 +1,13 @@
 # Plano de execucao - Memory Navigator e Dream por projeto
 
-- **Status:** MN0–MN3 implementados e verificados em 2026-10-12; MN4–MN6 pendentes.
+- **Status:** MN0–MN4 implementados e verificados em 2026-10-12; MN5–MN6 pendentes.
 - **Data:** 2026-10-12.
 - **Fase:** refatoracao das capabilities F2.3/F2.4/F2.5.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode`, `@opencode-ai/tui`.
 - **Namespaces:** `experimental.positronic.memory.*`, `experimental.positronic.dream.*`.
 - **Entrada humana unica:** `/memory-navigator`.
 - **Estimativa:** 6-9 dias uteis, preliminar, incluindo testes e documentacao.
-- **Autorizacao:** operador autorizou MN0–MN3; não autoriza descartar dados existentes nem publicar estas alterações.
+- **Autorizacao:** operador autorizou MN0–MN4, commit e push conforme os branches descritos em `positronic/AGENTS.md`; não autoriza descartar dados existentes.
 
 ## 1. Objetivo
 
@@ -489,12 +489,12 @@ ciclo sem novidades faz zero chamadas LLM; varias instancias nao duplicam run.
 
 ### MN4 - HTTP e clientes tecnicos
 
-- [ ] Implementar schemas/grupos/handlers dos contratos aprovados.
-- [ ] Adicionar status/progresso, preferencia local e operacoes idempotentes.
-- [ ] Aplicar autorizacao, confirmacao contextual e mapeamento de erros.
-- [ ] Adaptar CLI tecnica sem expor controles extras na superficie humana.
-- [ ] Adaptar api.ts/types.ts e regenerar clientes quando necessario.
-- [ ] Entregar leitura exata dos destinos, revisoes e proveniencia pelas
+- [x] Implementar schemas/grupos/handlers dos contratos aprovados.
+- [x] Adicionar status/progresso, preferencia local e operacoes idempotentes.
+- [x] Aplicar autorizacao, confirmacao contextual e mapeamento de erros.
+- [x] Adaptar CLI tecnica sem expor controles extras na superficie humana.
+- [x] Adaptar api.ts/types.ts e regenerar clientes quando necessario.
+- [x] Entregar leitura exata dos destinos, revisoes e proveniencia pelas
       interfaces permitidas ao agente; atualizar descricoes tecnicas aqui,
       sem delegar mudanca de runtime ao plano de conteudo da skill.
 
@@ -714,10 +714,11 @@ em ambos os repos. Manter mudancas alheias intactas.
 | 2026-10-12 | Issue 0011 registrada como pre-requisito independente; plano assume separacao skills/comandos corrigida e atualiza custo conjunto. | MN0 depende do aceite da issue; runtime nao alterado. |
 | 2026-10-12 | Operador autorizou MN0–MN2; contratos, storage local e operações implementados e verificados. | MN0–MN2 concluídos; MN3–MN6 pendentes. |
 | 2026-10-12 | Operador autorizou MN3; toggle local CAS, reserva por projeto, pré-filtro de novidades e status implementados. | MN0–MN3 concluídos; MN4–MN6 pendentes. |
+| 2026-10-12 | Operador autorizou MN4; HTTP Navigator, progresso, settings, CLI de grafo, clientes e leitura exata das tools implementados e verificados. | MN0–MN4 concluídos; MN5–MN6 pendentes. |
 
 Ao executar, registrar por fase: data, arquivos, contratos alterados, testes,
 resultados, limites e commit quando autorizado. A autorização atual cobre
-MN0–MN3; MN4–MN6 aguardam continuação pelo operador.
+MN0–MN4; MN5–MN6 aguardam continuação pelo operador.
 
 ### Gate MN0 — 2026-10-12
 
@@ -790,8 +791,87 @@ focada passou com 57 testes em sete suites, incluindo CLI e HTTP; a suíte de
 storage/candidatos foi repetida após os ajustes de recuperação (31 testes).
 Typecheck de `packages/opencode`, verificação das capabilities e `git diff --check`
 passaram. Os testes usam providers simulados, sem chamadas LLM reais.
-MN4 entregará os novos endpoints/clientes/ações CLI de grafo, conforme os
-contratos da ADR. MN5 entregará `/memory-navigator`; a TUI existente foi apenas
+MN4 entregou os novos endpoints/clientes/ações CLI de grafo, conforme os
+contratos da ADR e as evidências da seção 14. MN5 entregará `/memory-navigator`; a TUI existente foi apenas
 verificada por regressão. Smoke humano da nova TUI, matriz integrada completa
 e documentação de produto permanecem em MN6. Não houve migração ou descarte
 de dados do HOME, commit ou push nesta execução.
+
+## 14. Execução MN4 — 2026-10-12
+
+### Entrega e contratos
+
+- Schemas e handlers HTTP em `groups/memory.ts` e `handlers/positronic.ts`
+  expõem `GET /memory/navigator/status`, `POST /memory/graph/operate`,
+  `GET /memory/graph/operations/:id` e `POST /dream/project/settings`, sob
+  `/experimental/positronic`. Requests não aceitam caminho de storage.
+- `graph-operations.ts` exporta o schema de request e budgets. `navigator.ts`
+  define status e progresso público limitado, sem inventário de fontes ou
+  identidade do worker. Status diferencia ausência/publicação, revisões de
+  grafo/settings, elegibilidade, janela, operação e diagnóstico.
+- `Dream.submitOperation` persiste a submissão antes de responder 202 e
+  mantém o worker no scope da instância. A admissão e entrega ao worker são
+  protegidas contra cancelamento do request; o worker continua cancelável
+  pelo lifecycle da instância. Polling retorna progresso durável,
+  resultado, métricas, budget, degraded, resumable, auditFailed e cleanupPending.
+  Replay devolve o operationID original; retomada mantém o contrato de chave
+  nova, ação original, revisão base e novo budget do domínio.
+- HTTP valida o projectKey contra a cápsula canônica do contexto servidor,
+  além das permissões de leitura/escrita/destruição/Dream. Operação de outro
+  projeto retorna 404; pedido de escrita com projeto divergente retorna 403.
+  Confirmação contextual e CAS são validados pelo domínio. Mapeamento
+  400/403/404/409/503 permanece explícito, incluindo conflito por busy.
+- Settings responde apenas após persistência e informa `settingsRevision` e
+  `auditFailed`. Auditoria de toggle registra metadados do resultado; falha
+  posterior à gravação também fica explícita em operações de grafo.
+- CLI técnica acrescenta `memory graph status`, `memory graph operation <id>`
+  e `memory graph operate <create|update|delete|recreate>`. Exige chave
+  idempotente, oferece revisão/base, retomada e budgets; delete/recreate exige
+  confirmação de ação/projeto/revisão. Operação parcial/falha não sai como
+  sucesso. `dream enable/disable` preserva CAS e informa falha de auditoria.
+- Cliente TUI usa somente `api.request`; `types.ts` reutiliza os novos tipos
+  gerados de `@opencode-ai/sdk/v2/types`. `api.ts` oferece status, submissão,
+  polling, settings e subgrafo sem centro inicial; preserva códigos HTTP
+  inclusive em respostas de erro sem JSON. Nenhum controle humano foi
+  acrescentado nesta fase.
+- SDK JavaScript regenerado pelo script oficial. `packages/client` também
+  foi regenerado; seu contrato Protocol não inclui esta extensão experimental
+  e não produziu diferenças nos arquivos gerados.
+- Tools legadas e V2 mantêm os três nomes registrados. `memory_retrieve`
+  aceita `id` para leitura exata contextual e retorna revisão CAS; CLI/HTTP
+  get/query continuam oferecendo nó completo/paginação. `memory_traverse`
+  entrega nós de origem/destino, conteúdo, revisão e proveniência em uma
+  geração, com autorização adicional de `memory_retrieve`, limite de vinte
+  nós e indicação de destinos ausentes/truncamento. Descrições técnicas
+  atualizadas sem criar uma tool `memory_get`.
+- Apresentação limitada preserva proveniência mínima e informa
+  `contentTruncated`, `metadataTruncated`, nós omitidos e truncamento agregado.
+  Conteúdo continua cercado como dado não confiável, escapado e sem controles
+  de terminal. Fontes TSDoc atualizadas e capabilities regeneradas.
+
+### Verificação
+
+| Verificação | Resultado |
+|---|---|
+| Oito suites runtime/candidatos/pipeline/análise/recall/tools/operações | 50 testes passaram. |
+| HTTP real com Graphify | 13 testes passaram. |
+| HTTP real com SQLite explícito | 13 testes passaram. |
+| CLI real, processos isolados e restart, Graphify + SQLite | 2 testes passaram. |
+| `@positronic/memory-graphify`, incluindo apresentação limitada | 19 testes passaram. |
+| TUI existente e novo cliente Navigator | 12 testes e 2 snapshots passaram. |
+| Typecheck focado e SDK/client | 13 pacotes do wrapper, SDK JavaScript e client passaram. |
+| Capabilities e whitespace | Regeneração/check e `git diff --check` passaram. |
+
+Cobertura HTTP inclui default/ausência sem criar grafo, persistência/CAS do
+toggle, manual com Dream desligado, create/recreate sem fontes, update no-op,
+delete confirmado, replay/divergência, isolamento de operationID, budget
+inválido, permissões negadas, busy/progresso queued, corrupção, destinos exatos
+das tools e auditoria indisponível após commit. Os testes técnicos cobrem
+proveniência/revisão, proibição de ler destinos sem permissão de retrieve e
+os parâmetros/respostas das tools V2. Fixtures/LLMs simulados; nenhum consumo
+de LLM real ou descarte de dados preexistentes.
+
+MN5 permanece responsável pela tela `/memory-navigator` e suas confirmações,
+incluindo a perda de nós técnicos na recriação. Smoke humano da nova tela,
+matriz integrada completa e documentação geral de produto seguem em MN6.
+Não houve commit ou push.

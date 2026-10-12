@@ -90,6 +90,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.dream.submit` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.dream.status` | operator, agent, runtime | [dream.md](./dream.md) |
 | `experimental.positronic.dream.settings` | operator | [dream.md](./dream.md) |
+| `experimental.positronic.memory.navigator.status` | operator, agent | [memory.md](./memory.md) |
 | `experimental.positronic.dream.run.get` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.dream.runs` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.agent.identity.read` | system, operator | [agent.md](./agent.md) |

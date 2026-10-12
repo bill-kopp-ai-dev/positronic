@@ -117,7 +117,7 @@ yield* access.explorer({ context, center: "fact", view: "graph" }, operator)
 
 ## `experimental.positronic.memory.graph.operate`
 
-Persists a bounded, idempotent graph operation under project ownership and CAS. Caller must authorize the project; graph HTTP transports are scheduled for MN4.
+Persists a bounded, idempotent graph operation under project ownership and CAS. Caller must authorize the project; HTTP and CLI preserve contextual confirmation and CAS.
 
 - **Quem invoca:** `operator`, `runtime`
 - **Schema de input:** `Request (action/projectKey/idempotencyKey/base revision/confirmation/budget/resume)`
