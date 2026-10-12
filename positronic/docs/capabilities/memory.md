@@ -3,9 +3,33 @@
 
 Owner: `@positronic/memory-graphify`
 Registry namespace: `experimental.positronic.memory.*`
-ADR: [0014](../decisions/0014-memory-graphify.md)
+ADR: [0021](../decisions/0021-memory-dream-runtime.md)
 Source: [`packages/positronic-memory-graphify/src/service.ts`](../../../source/opencode/packages/positronic-memory-graphify/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+
+## `experimental.positronic.memory.query`
+
+Returns a bounded page with contextual references, opaque revisions and snapshot cursor.
+
+- **Quem invoca:** `agent`, `operator`, `runtime`
+- **Schema de input:** `PageQuery { scope, projectKey?, sessionID?, text?, source?, kinds?, limit?, cursor? }`
+- **Schema de output:** `MemoryPage { items, revision, truncated, nextCursor? }`
+
+```ts
+yield* memory.query({ scope: "project", projectKey, limit: 50 })
+```
+
+## `experimental.positronic.memory.get`
+
+Resolves a single contextual reference without using globally ambiguous legacy IDs.
+
+- **Quem invoca:** `agent`, `operator`, `runtime`
+- **Schema de input:** `MemoryRef { context, id }`
+- **Schema de output:** `{ node, revision }`
+
+```ts
+yield* memory.get({ context: { scope: "project", projectKey }, id: "fact" })
+```
 
 ## `experimental.positronic.memory.retrieve`
 
@@ -24,11 +48,11 @@ const memories = yield* memory.retrieve({ scope: "project", projectKey, text: "r
 Creates or replaces one node and its outbound declarative relations in its owning context.
 
 - **Quem invoca:** `agent`, `operator`, `runtime`
-- **Schema de input:** `MemoryNode { id, scope, kind, content, createdAt, updatedAt, edges? }`
+- **Schema de input:** `MemoryNode + MutationOptions { ifAbsent?, expectedRevision? }; timestamps and revision are server owned`
 - **Schema de output:** `MemoryNode`
 
 ```ts
-yield* memory.upsert(node)
+yield* memory.upsert(node, { ifAbsent: true })
 ```
 
 ## `experimental.positronic.memory.delete`
@@ -36,11 +60,11 @@ yield* memory.upsert(node)
 Removes a node and every relation incident to it from its owning context.
 
 - **Quem invoca:** `operator`, `retention runtime`
-- **Schema de input:** `{ id: string }`
+- **Schema de input:** `MemoryRef { context, id } + expectedRevision; public operator entry requires contextual confirmation`
 - **Schema de output:** `void`
 
 ```ts
-yield* memory.delete(nodeID)
+yield* memory.delete(ref, expectedRevision)
 ```
 
 ## `experimental.positronic.memory.traverse`
@@ -48,9 +72,57 @@ yield* memory.delete(nodeID)
 Walks declarative graph relations from one node without crossing memory contexts.
 
 - **Quem invoca:** `agent`, `operator`, `runtime`
-- **Schema de input:** `{ start: string, options: TraversalOptions }`
+- **Schema de input:** `{ start: string, options: TraversalOptions, MemoryRef, MutationOptions }`
 - **Schema de output:** `readonly MemoryEdge[]`
 
 ```ts
 const edges = yield* memory.traverse(nodeID, { depth: 2 })
+```
+
+## `experimental.positronic.memory.restore`
+
+Restores a single authorized suppression after explicit contextual confirmation.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `Confirmation + Actor`
+- **Schema de output:** `{ restored }`
+
+```ts
+yield* access.restore(confirmation, operator)
+```
+
+## `experimental.positronic.memory.suppressions`
+
+Pages authorized operator suppressions; no automatic recreation is promised.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `MemoryContext, Actor, {limit?, cursor?}`
+- **Schema de output:** `{ items, revision, truncated, nextCursor? }`
+
+```ts
+yield* access.suppressions(context, operator)
+```
+
+## `experimental.positronic.memory.explorer`
+
+Returns a contextual subgraph bounded to 15 nodes and 20 edges, independent of terminal layout.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ context, center?, view, nodeLimit?, edgeLimit?, cursor? }, Actor`
+- **Schema de output:** `{ nodes, edges, revision, truncated, nextCursor? }`
+
+```ts
+yield* access.explorer({ context, center: "fact", view: "graph" }, operator)
+```
+
+## `experimental.positronic.memory.recall`
+
+Adds bounded lexical reference data to the current provider turn when globally enabled; failure omits recall.
+
+- **Quem invoca:** `runtime`
+- **Schema de input:** `Actor, latest user text`
+- **Schema de output:** `string | undefined (ephemeral untrusted_memory)`
+
+```ts
+yield* recall.load(actor, latestUserText)
 ```

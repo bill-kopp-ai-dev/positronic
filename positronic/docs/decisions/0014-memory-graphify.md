@@ -54,3 +54,9 @@ mesmo contrato. O backend Graphify nao mantem uma copia SQLite paralela.
 - ADR 0002
 - [Graphify `graph.json` exporter](https://github.com/Graphify-Labs/graphify)
 - Plano F2, secao F2.3
+
+## Complemento de 2026-10-12
+
+A [ADR 0021](./0021-memory-dream-runtime.md) define as revisões contextuais,
+idempotência do staging, worker Dream v2, TUI via servidor e recall opcional
+autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.

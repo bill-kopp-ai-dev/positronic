@@ -46,3 +46,9 @@ shutdown ou dispose, sem criar daemon ou processo paralelo.
   0013.
 - Depender exclusivamente do LLM: rejeitado para manter consolidacao disponivel
   offline ou durante falhas de provider.
+
+## Complemento de 2026-10-12
+
+A [ADR 0021](./0021-memory-dream-runtime.md) define as revisões contextuais,
+idempotência do staging, worker Dream v2, TUI via servidor e recall opcional
+autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.

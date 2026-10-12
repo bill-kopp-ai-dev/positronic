@@ -4,6 +4,11 @@
 - **Base:** checkout local de `alternative-positronic`, incluindo o submódulo `source/opencode/`; documentação em `positronic/docs/`.
 - **Método:** leitura dos planos F0–F3, planos paralelos, ADRs, issues, contratos e registros de execução; confronto pontual com packages, CLI, servidor e TUI. Esta auditoria é estática: não executou a suíte, instalador nem smoke operacional.
 
+**Atualização:** o texto da auditoria abaixo preserva o baseline anterior.
+Memory/Dream/Explorer foram posteriormente implementados e verificados no
+[fechamento MD0–MD7](POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md);
+veja a atualização ao final deste documento.
+
 ## Resumo executivo
 
 O <positronic> é um fork funcional do OpenCode para uso local: há serviços persistentes, CLI, API HTTP e rotas TUI para projetos, journal, goals, schedules, policy, skills, MCP, memória, Dream, agente global e heartbeat. Há **11 packages `positronic-*`** no fork, incluindo o heartbeat acrescentado depois dos planos F0–F2. A documentação analisada compreende **93 arquivos**: 35 em `plans/`, 23 em `decisions/` (20 ADRs numeradas, duas variantes da 0004 e o índice), 16 em `capabilities/`, dez issues, cinco documentos TUI e quatro arquivos nas demais seções.
@@ -68,3 +73,13 @@ O <positronic> é um fork funcional do OpenCode para uso local: há serviços pe
 - As [issues 0001–0010](../issues/) registram correções e decisões, mas 0007 ainda ressalva triggers alternativos, 0008 carece de smoke operacional e 0009 não conclui a causa exata de um run histórico. Os documentos de `reference/` e `research/` são contexto de projeto, não entregas executáveis.
 
 **Critério de leitura:** "implementado" significa presença de código e integração identificável; "verificado" exige teste ou smoke registrado; "produto distribuível" exige installer/release/operação testados. Este relatório não substitui esses aceites.
+
+
+## Atualização após execução Memory + Dream (2026-10-12)
+
+As lacunas Memory/Dream/Explorer descritas nesta auditoria foram tratadas no
+[fechamento MD0–MD7](POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md), com 238 testes
+na matriz focada, smokes Graphify/SQLite, TUI via HTTP em HOME distinto e capturas
+120×40/80×24. O relatório registra os contratos da ADR 0021 e as limitações
+remanescentes, incluindo cross-host não disponível e legado sem revisão.
+O restante desta auditoria conserva o baseline anterior à implementação.

@@ -73,13 +73,24 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.approve` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.reject` | operator-only | [workshop.md](./workshop.md) |
+| `experimental.positronic.memory.query` | agent, operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.get` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.retrieve` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.delete` | operator, retention runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.restore` | operator | [memory.md](./memory.md) |
+| `experimental.positronic.memory.suppressions` | operator | [memory.md](./memory.md) |
+| `experimental.positronic.memory.explorer` | operator | [memory.md](./memory.md) |
+| `experimental.positronic.memory.recall` | runtime | [memory.md](./memory.md) |
 | `experimental.positronic.dream.init` | runtime | [dream.md](./dream.md) |
 | `experimental.positronic.dream.run` | operator, runtime | [dream.md](./dream.md) |
+| `experimental.positronic.dream.submit` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.dream.status` | operator, agent, runtime | [dream.md](./dream.md) |
+| `experimental.positronic.dream.run.get` | operator | [dream.md](./dream.md) |
+| `experimental.positronic.dream.runs` | operator | [dream.md](./dream.md) |
+| `experimental.positronic.dream.suggestions` | operator | [dream.md](./dream.md) |
+| `experimental.positronic.dream.suggestion.resolve` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.agent.identity.read` | system, operator | [agent.md](./agent.md) |
 | `experimental.positronic.agent.identity.edit` | operator-only | [agent.md](./agent.md) |
 

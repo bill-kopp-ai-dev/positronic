@@ -92,48 +92,43 @@ aprovação/rejeição atômica e apenas skills aprovadas participam do discover
 
 ### F2.3 — Memory Graphify (`@positronic/memory-graphify`)
 
-**Estado:** concluída. Memory graph declarativa com grafos `graph.json`
-compatíveis com Graphify por contexto, isolamento global/projeto/sessão,
-limite de contextos e fallback SQLite+FTS5.
+**Estado:** fechamento funcional verificado em 2026-10-12 conforme
+[plano Memory + Dream](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md),
+[ADR 0021](../decisions/0021-memory-dream-runtime.md) e
+[relatório com smokes/capturas](../reports/POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md).
 
-O [`GraphifyAdapter`](../../../source/opencode/packages/positronic-memory-graphify/src/graphify-adapter.ts)
-faz CRUD local em `graph.json`, não HTTP para um processo Graphify.
-Portanto o aceite "Graphify rodando" abaixo deve ser lido como
-persistência e leitura de um contexto real no formato acordado pela
-[ADR 0014](../decisions/0014-memory-graphify.md); integração MCP externa
-precisaria de um critério próprio.
-
-- Interface `MemoryGraph` (retrieve/upsert/delete/traverse)
-- `GraphifyAdapter` (backend primário)
-- `SqliteAdapter` (fallback)
-- Config: `experimental.positronic.memory.backend = "graphify" | "sqlite"`
-- Multi-context: 1 graph por projeto + 1 global
-- `GRAPHIFY_MAX_CONTEXTS=16` default
+- MemoryRef contextual, revisão opaca/CAS, busca lexical comum e paging estável.
+- Graphify primário faz CRUD JSON local; SQLite é escolha explícita, sem failover.
+- Config global única no startup, diagnóstico bloqueante e lifecycle do adapter.
+- Backup/leitor v1, recuperação de locks por evidência e exclusão de relações incidentes.
+- CLI, HTTP autenticado e tools V1/V2; recall opt-in bounded por turno.
+- 19 testes Memory e smokes concorrência/restart nos dois backends aprovados.
 
 ### F2.4 — Dream System
 
-**Estado:** concluida. Loop scoped por instancia, consolidacao LLM com fallback
-local, escrita declarativa em MemoryGraph, sinais staged para o Workshop,
-sugestoes cross-project e status duravel em CLI/HTTP para a superficie TUI.
+**Estado:** worker durável e superfícies operacionais verificados em 2026-10-12.
 
-- Background loop (a cada N horas)
-- Pipeline: sessions antigas → LLM summary → entity extraction → graph write
-- Detecção de fricção repetida → sinaliza skill workshop
-- Detecção de padrões cross-project → sugere promoção a global
-- Status durável em CLI/HTTP; confirmar o comando/rota TUI efetivo antes
-  de anunciar `/dream status` como superfície operacional
+- Reserva/runID antes do HTTP 202; worker scoped por instância e serialização por HOME.
+- Schema v2, ledgers/revisões de sessão, migração conservadora de legado e watermarks.
+- Lote/deadlines/input/output/custo, fallback visível e runs success/partial/failed/cancelled.
+- Fricção com duas sessões distintas → proposta staged idempotente no Workshop.
+- Sugestões cross-project com fontes/revisões; promoção global confirmada e rejeição persistida.
+- Proteção de edições humanas, supressão/restore individual e audit metadata-only.
+- CLI `dream status/run/runs/suggestions/resolve`, HTTP e workspace TUI `/dream`.
+- Driver de sessões reais até Memory/Workshop e cancelamento de instância passou em Graphify/SQLite,
+  com LLM fixture; nenhuma chamada paga foi necessária para os gates.
 
 ### F2.5 — Memory Explorer (`@positronic/memory-explorer`)
 
-**Estado:** concluida. View-model read-only sobre `MemoryGraph` com grafo,
-lista, timeline, busca, expansao de vizinhos no contexto isolado e prompt
-explicito para discutir o no selecionado. A rota TUI `/memory` abre no projeto
-atual e alterna os scopes global/projeto/sessao.
+**Estado:** Explorer read-only e workspace Memory/Dream/Sugestões verificados em 2026-10-12.
 
-- TUI route `/memory/<scope>` — Graph view, List view, Timeline
-- Neighbor expansion
-- Search
-- "Ask agent about this node"
+- `/memory` consulta somente HTTP autorizado; backend/contexto pertencem ao servidor.
+- Graph/list/timeline, busca/filtros/scopes, detalhe, teclado, histórico e paginação.
+- Diagrama puro em células, máximo 15 nós/20 relações, fallback de lista em 80×24.
+- Gestão Memory com confirmação contextual/CAS, draft preservado em conflito e preview global.
+- Navegação para conversa/Workshop, polling e requests encerrados no teardown.
+- 10 testes TUI, 2 snapshots e smokes TUI via HTTP com processo/HOME distinto,
+  incluindo resize 120×40 → 80×24. Cross-host permanece gate de ambiente em F3.
 
 ### F2.6 — Global Agent completo (`@positronic/global-agent`)
 
@@ -281,9 +276,9 @@ visíveis ao nome "OpenCode" pela marca `<positronic>` na superfície do operado
 - [ ] Skill Workshop com pelo menos 1 skill aprovada end-to-end
 - [ ] Um contexto `graph.json` compatível com Graphify populado e lido em
       smoke; SQLite/FTS5 verificado como alternativa
-- [ ] Dream System detectando pelo menos 1 padrão em projeto demo
+- [x] Dream System detectando padrão em cápsula fixture real e staging no Workshop (driver Graphify/SQLite; relatório 2026-10-12)
 - [x] Memory Explorer integrado à TUI com view-model read-only
-- [ ] Memory Explorer navegável em smoke de terminal com dados reais
+- [x] Memory Explorer navegável por teclado com dados sintéticos no servidor real, HOME do cliente separado e capturas 120×40/80×24
 - [x] Identidade e autenticação bearer no servidor implementadas
 - [ ] Experiência remota TUI/Web autenticada demonstrada; clientes
       completos permanecem em F3.5

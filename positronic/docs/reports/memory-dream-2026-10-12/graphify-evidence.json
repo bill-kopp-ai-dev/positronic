@@ -1,0 +1,11 @@
+{
+  "backend": "graphify",
+  "restart": true,
+  "contextualIDs": true,
+  "cliHttpCAS": true,
+  "clientHomeDifferent": true,
+  "tuiHttp120x40": true,
+  "tuiHttp80x24": true,
+  "durable202": true,
+  "auditMetadataOnly": true
+}

@@ -80,3 +80,9 @@ evitando divergência entre o que ela ensina e o que o serviço aceita.
 
 - OpenCode `packages/opencode/src/skill/index.ts`
 - Plano F2, secao F2.2
+
+## Complemento de 2026-10-12
+
+A [ADR 0021](./0021-memory-dream-runtime.md) define as revisões contextuais,
+idempotência do staging, worker Dream v2, TUI via servidor e recall opcional
+autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.

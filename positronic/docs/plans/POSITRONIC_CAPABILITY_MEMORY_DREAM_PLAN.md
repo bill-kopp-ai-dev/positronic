@@ -1,12 +1,13 @@
 # Plano conjunto Memory + Dream — finalização funcional e TUI
 
-- **Status:** rascunho para aprovação; implementação não iniciada por este plano.
+- **Status:** MD0–MD7 implementados e verificados em 2026-10-12; cross-host permanece pendente explícito.
 - **Data:** 2026-10-12.
 - **Fase:** fechamento F2.3/F2.4/F2.5, com integração cognitiva no runtime.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode` e `@opencode-ai/tui`.
 - **Namespaces:** `experimental.positronic.memory.*` e `experimental.positronic.dream.*`.
 - **Contratos atuais:** [memory.md](../capabilities/memory.md), [dream.md](../capabilities/dream.md).
 - **ADRs:** [0003](../decisions/0003-server-mode.md), [0013](../decisions/0013-skill-workshop.md), [0014](../decisions/0014-memory-graphify.md), [0015](../decisions/0015-dream-system.md), [0016](../decisions/0016-memory-explorer.md).
+- **Evidência de execução:** [relatório e capturas](../reports/POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md), [operação](../MEMORY_DREAM.md).
 - **Referências:** [F2](./POSITRONIC_F2_EXECUTION_PLAN.md), [F3](./POSITRONIC_F3_EXECUTION_PLAN.md), [auditoria de desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md).
 
 ## 1. Objetivo e limite de conclusão
@@ -23,6 +24,9 @@ a ponta. Os documentos de capabilities são gerados: alterar suas fontes e
 regenerá-los, nunca editá-los diretamente.
 
 ## 2. Baseline verificado e correções da análise anterior
+
+Registro anterior à implementação. O estado entregue está no §11 e no relatório
+de execução vinculado acima.
 
 | Área | Já existe | Lacuna real |
 |---|---|---|
@@ -720,32 +724,32 @@ resultado e limitações. Captura de memória/transcript real não entra em fixt
 
 ## 9. Definition of Done
 
-- [ ] MD0: decisões de contrato/recall/schema aprovadas e ADRs atualizadas.
-- [ ] Identidade contextual elimina delete/traverse no contexto errado.
-- [ ] Graphify e SQLite passam a mesma matriz funcional; diferenças de busca documentadas.
-- [ ] Runtime V1/V2, CLI, Dream, tools e TUI compartilham backend/config efetivos.
-- [ ] Arquivos v1 legíveis; Dream v2 migra sem perder checkpoints e evidencia corrupção.
-- [ ] Migração diferencia legado sem revisão de evidência verificada; não
+- [x] MD0: decisões de contrato/recall/schema aprovadas e ADRs atualizadas.
+- [x] Identidade contextual elimina delete/traverse no contexto errado.
+- [x] Graphify e SQLite passam a mesma matriz funcional; diferenças de busca documentadas.
+- [x] Runtime V1/V2, CLI, Dream, tools e TUI compartilham backend/config efetivos.
+- [x] Arquivos v1 legíveis; Dream v2 migra sem perder checkpoints e evidencia corrupção.
+- [x] Migração diferencia legado sem revisão de evidência verificada; não
   recria propostas nem inventa histórico a partir de counts v1.
-- [ ] Runs simultâneos/crash/force/retry não duplicam efeitos ou métricas.
-- [ ] Sessões retomadas são reconsolidadas por revisão; ativas não são processadas.
-- [ ] Fricções/propostas/sugestões preservam evidência e estado real de sucesso.
-- [ ] Workshop deduplica staging após crash; edições e exclusões humanas
+- [x] Runs simultâneos/crash/force/retry não duplicam efeitos ou métricas.
+- [x] Sessões retomadas são reconsolidadas por revisão; ativas não são processadas.
+- [x] Fricções/propostas/sugestões preservam evidência e estado real de sucesso.
+- [x] Workshop deduplica staging após crash; edições e exclusões humanas
   sobrevivem a retry/force, com restauração individual explícita.
-- [ ] API e tools têm autorização contextual, audit e erros tipados.
-- [ ] Recall bounded funciona por sessão, com isolamento e untrusted data.
-- [ ] Recall desligado por default e configuração inválida não ativa escrita
+- [x] API e tools têm autorização contextual, audit e erros tipados.
+- [x] Recall bounded funciona por sessão, com isolamento e untrusted data.
+- [x] Recall desligado por default e configuração inválida não ativa escrita
   em backend inesperado; testes cobrem conteúdo que tenta fechar delimitadores.
-- [ ] Explorer usa servidor; TUI Dream/Sugestões é funcional por teclado.
-- [ ] Subgrafo simples passa MD6-G0/G1/G2: limites, direção, seleção,
+- [x] Explorer usa servidor; TUI Dream/Sugestões é funcional por teclado.
+- [x] Subgrafo simples passa MD6-G0/G1/G2: limites, direção, seleção,
   recentralização e histórico; fallback em terminal estreito sem bloquear ações.
-- [ ] API de grafo independente do renderer, reutilizável pela futura interface
+- [x] API de grafo independente do renderer, reutilizável pela futura interface
   gráfica TypeScript + Bun; nenhum sidecar gráfico exigido pela TUI.
-- [ ] Escrita/exclusão/promoção global têm confirmação e revisão otimista.
-- [ ] Fallback, falha parcial, orçamento e histórico aparecem na TUI.
-- [ ] Testes unitários/integrados/TUI e typecheck passam nos packages envolvidos.
-- [ ] Smokes Graphify/SQLite e cliente-servidor registrados; pendências cross-host explícitas.
-- [ ] Capabilities regeneradas; F2.3/2.4/2.5 e relatório atualizados com evidências.
+- [x] Escrita/exclusão/promoção global têm confirmação e revisão otimista.
+- [x] Fallback, falha parcial, orçamento e histórico aparecem na TUI.
+- [x] Testes unitários/integrados/TUI e typecheck passam nos packages envolvidos.
+- [x] Smokes Graphify/SQLite e cliente-servidor registrados; pendências cross-host explícitas.
+- [x] Capabilities regeneradas; F2.3/2.4/2.5 e relatório atualizados com evidências.
 
 ## 10. Rollback e riscos
 
@@ -770,9 +774,18 @@ resultado e limitações. Captura de memória/transcript real não entra em fixt
 
 | Data | Etapa | Estado | Evidência |
 |---|---|---|---|
-| 2026-10-12 | Planejamento | rascunho | Baseline revalidado estaticamente; testes e smokes não executados nesta rodada. |
+| 2026-10-12 | MD0 | contratos autorizados | ADR 0021 aceita por solicitação explícita de execução; revisão opaca, busca literal, Dream v2 e recall opcional definidos. |
+| 2026-10-12 | Planejamento | rascunho | Baseline revalidado na rodada documental anterior; execução abaixo substitui essa condição. |
 | 2026-10-12 | Revisão TUI | escopo visual simples solicitado | Adicionados §6.5, MD6-G0/G1/G2 e critérios de teste/aceite; interface gráfica completa TypeScript + Bun permanece futura. |
-| 2026-10-12 | Revisão de consistência | correções documentais | Explicitados config global, revisão/CAS, lifecycle de submit, idempotência Workshop, migração v1, supressão humana, autorização e limites do backend JSON. Nenhum runtime alterado. |
+| 2026-10-12 | Revisão de consistência | correções documentais | Explicitados config global, revisão/CAS, lifecycle de submit, idempotência Workshop, migração v1, supressão humana, autorização e limites do backend JSON. Nenhum runtime alterado na revisão documental anterior. |
+| 2026-10-12 | MD1/MD2 | entregue | Memory 19 testes; configuração global strict, CAS contextual e restart CLI/HTTP Graphify/SQLite. |
+| 2026-10-12 | MD3 | entregue | Pipeline, sessões reais, paging >100, v1, falhas após commit/staging, reserva 202, cancelamento por disposição de instância. |
+| 2026-10-12 | MD4/MD5 | entregue | HTTP autenticado nos dois backends, tools V1/V2, audit parcial; recall chega a provider turns V1/V2 e não persiste no baseline. |
+| 2026-10-12 | MD6-G0/G1/G2 | entregue | 10 testes TUI/2 snapshots; graph limitado, history/paging/dialogs/offline/resize; cliente TUI com HOME separado via HTTP. |
+| 2026-10-12 | MD7 | entregue | 238 testes da matriz focada, typecheck 13 packages + core, SDK/client/capabilities regenerados, F2 e relatório/capturas atualizados. |
 
-Próximo passo: revisar e aprovar este escopo, especialmente recall, política de
-mutações globais e schema/checkpoint Dream v2; depois iniciar MD0 e MD1.
+Execução e comandos completos no [relatório](../reports/POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md).
+Pendência de ambiente: smoke cross-host; os smokes locais usam processos e HOMEs
+separados com servidor real. Limites de legado, accounting, JSON, locks e seleção
+por directory estão registrados no relatório e no guia operacional. Não há
+commit/push/publicação nesta entrega.

@@ -3,13 +3,13 @@
 
 Owner: `opencode Dream System`
 Registry namespace: `experimental.positronic.dream.*`
-ADR: [0015](../decisions/0015-dream-system.md)
+ADR: [0021](../decisions/0021-memory-dream-runtime.md)
 Source: [`packages/opencode/src/dream.ts`](../../../source/opencode/packages/opencode/src/dream.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.dream.init`
 
-Starts the non-blocking, scoped background consolidation loop for the active project instance.
+Starts the instance-scoped background coordinator when enabled.
 
 - **Quem invoca:** `runtime`
 - **Schema de input:** `none`
@@ -21,24 +21,84 @@ yield* dream.init()
 
 ## `experimental.positronic.dream.run`
 
-Consolidates eligible inactive sessions into declarative project memory.
+Runs bounded consolidation in the current registered capsule, preserving durable revision ledgers.
 
 - **Quem invoca:** `operator`, `runtime`
 - **Schema de input:** `{ force?: boolean }`
 - **Schema de output:** `DreamStatus`
 
 ```ts
-const status = yield* dream.run({ force: true })
+yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
+```
+
+## `experimental.positronic.dream.submit`
+
+Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError> /** Persists queued work before returning runID; the worker belongs to the instance scope.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ force?, idempotencyKey? }`
+- **Schema de output:** `{ runID }`
+
+```ts
+yield* dream.submit({ idempotencyKey: "reviewed-run" })
 ```
 
 ## `experimental.positronic.dream.status`
 
-Reads the durable status used by the Dream TUI and HTTP surfaces.
+Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<{ runID: string }, MemoryGraph.MemoryGraphError> /** Reads durable authorized project status, budget and bounded run history.
 
 - **Quem invoca:** `operator`, `agent`, `runtime`
-- **Schema de input:** `none`
+- **Schema de input:** `{ projectKey? }`
 - **Schema de output:** `DreamStatus`
 
 ```ts
-const status = yield* dream.status()
+yield* dream.status(projectKey)
+```
+
+## `experimental.positronic.dream.run.get`
+
+Reads one durable run with its ledger after project read and Dream status authorization.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `runID, Actor`
+- **Schema de output:** `Run`
+
+```ts
+yield* review.get(runID, operator)
+```
+
+## `experimental.positronic.dream.runs`
+
+Lists history only for projects authorized by memory policy.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ actor, projectKey? }`
+- **Schema de output:** `readonly Run[]`
+
+```ts
+yield* review.runs(actor, projectKey)
+```
+
+## `experimental.positronic.dream.suggestions`
+
+Lists suggestions only when every source context is readable.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `Actor`
+- **Schema de output:** `readonly Suggestion[]`
+
+```ts
+yield* review.suggestions(actor)
+```
+
+## `experimental.positronic.dream.suggestion.resolve`
+
+Reviews and accepts global content or persistently rejects a suggestion; acceptance is idempotent.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ id, expectedRevision, action, content?, acknowledgeGlobal? }, Actor`
+- **Schema de output:** `Suggestion`
+
+```ts
+yield* review.resolve(id, input, operator)
 ```
