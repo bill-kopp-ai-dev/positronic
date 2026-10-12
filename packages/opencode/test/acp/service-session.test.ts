@@ -367,7 +367,7 @@ describe("ACP service sessions", () => {
     expect(categories(result)).toContain("mode")
     expect(updates).toHaveLength(1)
     expect(JSON.stringify(updates[0])).toContain("available_commands_update")
-    expect(JSON.stringify(updates[0])).toContain("review-skill")
+    expect(JSON.stringify(updates[0])).not.toContain("review-skill")
     expect(mcpAdds).toEqual(["tools"])
   })
 
@@ -1157,7 +1157,7 @@ describe("ACP service sessions", () => {
     const service = ACPService.make({ sdk })
     const session = await Effect.runPromise(service.newSession({ cwd: "/workspace", mcpServers: [] }))
 
-    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 1, mcpAdds: 0 })
+    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 0, mcpAdds: 0 })
 
     await Effect.runPromise(
       service.setSessionConfigOption({
@@ -1167,7 +1167,7 @@ describe("ACP service sessions", () => {
       }),
     )
 
-    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 1, mcpAdds: 0 })
+    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 0, mcpAdds: 0 })
   })
 
   it("switches model against the warm provider snapshot without refetching", async () => {
@@ -1220,7 +1220,7 @@ describe("ACP service sessions", () => {
     )
 
     expect(select(updated, "model")?.currentValue).toBe("test/second-model")
-    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 1 })
+    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 0 })
   })
 
   it("reuses the warm directory snapshot for a second new session in the same cwd", async () => {
@@ -1291,7 +1291,7 @@ describe("ACP service sessions", () => {
       config: 1,
       agents: 1,
       commands: 1,
-      skills: 1,
+      skills: 0,
       sessionList: 0,
       messages: 0,
       creates: 2,

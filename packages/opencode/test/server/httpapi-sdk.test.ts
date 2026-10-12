@@ -806,9 +806,16 @@ describe("HttpApi SDK", () => {
   )
 
   httpapi(
-    "includes project skills in REST API prompt context",
+    "lists discovered skills separately from commands and includes them in REST API prompt context",
     withFakeLlmProject("default", { setup: writeProjectSkill }, ({ sdk, llm }) =>
       Effect.gen(function* () {
+        const skills = yield* capture(() => sdk.app.skills())
+        const commands = yield* capture(() => sdk.command.list())
+        expect(skills.status).toBe(200)
+        expect(JSON.stringify(skills.data)).toContain("project-rest-skill")
+        expect(commands.status).toBe(200)
+        expect(JSON.stringify(commands.data)).not.toContain("project-rest-skill")
+
         yield* llm.text("skill context ok", { usage: { input: 11, output: 7 } })
         const session = yield* capture(() =>
           sdk.session.create({
