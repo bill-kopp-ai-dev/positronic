@@ -1,9 +1,11 @@
 # Plano F3 — Installer, Release, Marketplace, Remote Clients
 
-- **Status:** esboço (pós-F2)
+- **Status:** distribuição/operacionalização pendentes; pré-requisitos de runtime e templates entregues parcialmente
 - **Date:** 2026-09-18
+- **Revisão:** 2026-10-12 — [auditoria de desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
 - **Phase:** F3
-- **Depends:** F2 completa
+- **Depends:** implementação F2 entregue; aceites operacionais F2 ainda
+  pendentes e devem ser registrados antes do release
 
 ## Goal
 
@@ -19,27 +21,52 @@ Transformar `alternative-positronic` de um fork funcional em um **produto distri
 
 ## Cherry-pick map
 
-F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline, etc.
-
-## Cherry-pick map
-
-F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline, etc.
+F3 pode reusar o upstream onde houver contrato compatível; a presença de
+um script ou workflow upstream **não** equivale a release Positronic.
 
 | Componente | Fonte | Status |
 |---|---|---|
-| Install script | OpenCode upstream `install` | reusar |
-| Binary build (Bun compile) | OpenCode upstream `script/build.ts` | reusar |
-| `opencode web` (browser UI) | OpenCode upstream | já existe |
-| `opencode desktop` (Electron) | OpenCode upstream | já existe |
-| `opencode acp` (agent protocol) | OpenCode upstream | já existe |
-| `opencode slack` | OpenCode upstream `packages/slack` | já existe |
-| Marketplace / registry | próprio (ou Graphify-Labs como referência) | F3 |
-| Remote TUI client | próprio (over WebSocket) | F3 |
-| systemd `--user` integration | próprio (relies on `opencode serve`) | F3 |
+| Install script | `source/opencode/install` | upstream presente; customização Positronic pendente |
+| Binary build (Bun compile) | ferramentas de build upstream | estudar reuso; sem artefatos Positronic publicados |
+| Web, desktop, ACP, Slack | superfícies upstream | existem no fork; não demonstram features Positronic nos clientes |
+| Marketplace / registry | próprio | não entregue |
+| Remote TUI client | reuso de transporte/API upstream, se compatível | cliente e smoke pendentes |
+| systemd `--user` | próprio, sobre `opencode serve` | não entregue |
+
+## Pré-requisitos existentes e limites
+
+- `positronic/share/templates/{identity,project,global-skills}/` já
+  contém AGENTS/SOUL/USER, PROJECT/policy/project.json, `skill-creator`
+  e `project-bootstrap`. O
+  [`positronic-dev.sh`](../../scripts/positronic-dev.sh) isola XDG/TMPDIR,
+  prepara o HOME e semeia skills ausentes durante **desenvolvimento**.
+- `@positronic/projects` já implementa scaffold a partir dos templates,
+  Git init, flags `--skip-git`, `--skip-bootstrap` e
+  `--bootstrap-only`, clone e exclusão; a
+  [criação interativa](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)
+  é trabalho paralelo entregue. Estes itens não dependem de reimplementação
+  pelo instalador, mas seus smokes pós-instalação continuam abertos.
+- `@positronic/global-agent` já gerencia identidade e tokens com hash,
+  rate limit e auditoria; o servidor possui auth HTTP e WebSocket upstream.
+  Ainda falta comprovar uma experiência TUI remota e recursos Web/Mobile
+  Positronic. Ver [plano do HOME](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+- O caminho MCP vigente é o [broker local](./POSITRONIC_CAPABILITY_MCP_PLAN.md)
+  da [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md).
+  O antigo [F5 Catalog/Gateway](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
+  está arquivado; catálogo público futuro é uma proposta de **distribuição**,
+  não um pré-requisito para o runtime MCP local.
 
 ## Entregas F3
 
 ### F3.1 — Installer
+
+**Estado em 2026-10-12:** upstream `install` disponível, ainda com
+`APP=opencode` e URLs `opencode.ai`; não há instalador Positronic
+distribuível nem smoke pós-instalação. Os itens abaixo são critérios
+propostos, não comandos disponíveis hoje. O binário do fork ainda se
+chama `opencode` (ADR 0003); antes de anunciar comandos
+`alternative-positronic`, decidir se serão aliases/wrappers ou atualizar
+os exemplos para o binário entregue.
 
 - **Install script** reusado do upstream OpenCode, customizado para nosso fork:
   - `$ curl -fsSL https://alternative-positronic.dev/install | bash`
@@ -78,18 +105,19 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
      ├── journals/global/             (mkdir, mode 0o700; JOURNAL.md criado
      │                                 na primeira escrita pelo agent runtime)
      └── global-skills/
-         └── skill-creator/
-             └── SKILL.md             <- copiado de templates/global-skills/
-                                         skill-creator/SKILL.md se ausente;
-                                         workflow para criar Global/Local Skills
+         ├── skill-creator/
+         │   └── SKILL.md             <- template de criação de skills
+         └── project-bootstrap/
+             └── SKILL.md             <- template do bootstrap interativo
      ```
   3. Define ownership ao `$TARGET_USER:$TARGET_GROUP` quando rodando com
      `sudo` (uid/gid vindos do passwd entry, nao de `$SUDO_UID`).
   4. Copia os templates do repo de distribuicao na ordem `AGENTS.md`,
-     `SOUL.md`, `USER.md`, `global-skills/skill-creator/SKILL.md`: os tres
-     primeiros vem de `share/positronic/templates/identity/*.md` e a
-     workflow skill vem de
-     `share/positronic/templates/global-skills/skill-creator/SKILL.md`.
+     `SOUL.md`, `USER.md`, `global-skills/skill-creator/SKILL.md`,
+     `global-skills/project-bootstrap/SKILL.md`: os tres
+     primeiros vêm de `positronic/share/templates/identity/*.md` e as
+     duas skills vêm de
+     `positronic/share/templates/global-skills/<name>/SKILL.md`.
      Cada copia acontece somente se o destino ainda nao existe. Falha de copia
      nao deve abortar o install: registrar warning e seguir para o operador
      popular manualmente.
@@ -97,18 +125,21 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
      (atributo `--preserve=timestamps,mode`; documentado no `doctor`).
   6. Validacao pos-install (smoke obrigatorio no Definition of Done):
      ```bash
-     HOME=$(mktemp -d)
+     export HOME="$(mktemp -d)"
      curl -fsSL https://alternative-positronic.dev/install | bash
      test -f "$HOME/.positronic/AGENTS.md"
      test -f "$HOME/.positronic/identity/SOUL.md"
      test -f "$HOME/.positronic/identity/USER.md"
      test -f "$HOME/.positronic/global-skills/skill-creator/SKILL.md"
+     test -f "$HOME/.positronic/global-skills/project-bootstrap/SKILL.md"
      test -d "$HOME/.positronic/identity/versions"
      test -d "$HOME/.positronic/journals/global"
      test -d "$HOME/.positronic/global-skills"
-     stat -c '%a' "$HOME/.positronic" "$HOME/.positronic/identity" | grep -q 700
-     stat -c '%a' "$HOME/.positronic/AGENTS.md" | grep -q 600
+     test "$(stat -c '%a' "$HOME/.positronic")" = 700
+     test "$(stat -c '%a' "$HOME/.positronic/identity")" = 700
+     test "$(stat -c '%a' "$HOME/.positronic/AGENTS.md")" = 600
      # Re-executar install: nenhum dos arquivos foi sobrescrito
+     EXPECTED_SHA="$(sha256sum "$HOME/.positronic/AGENTS.md" | cut -d' ' -f1)"
      curl -fsSL https://alternative-positronic.dev/install | bash
      [ "$(sha256sum "$HOME/.positronic/AGENTS.md" | cut -d' ' -f1)" = "$EXPECTED_SHA" ]
      ```
@@ -122,7 +153,7 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - **Templates do projeto (F3.1.scaffold-project)** — `projects create
   <nome>` semeia `<projectRoot>/.positronic/{PROJECT.md, policy.json,
   project.json}` copiando de
-  `share/positronic/templates/project/` (mesmo padrão do
+  `positronic/share/templates/project/` (mesmo padrão do
   `F3.1.scaffold` para `$HOME/.positronic`/`identity/`). Defaults
   **altamente permissivos** (`trust: full`, `default: allow`,
   `rules: []`): `<positronic>` roda como agente autônomo no host do
@@ -131,10 +162,13 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
   diretório, fallback para os literais hard-coded. Ver
   [plano de projects](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) item
   5 e
-  [`packages/positronic-projects/src/capsule.ts`](../../source/opencode/packages/positronic-projects/src/capsule.ts)
+  [`packages/positronic-projects/src/capsule.ts`](../../../source/opencode/packages/positronic-projects/src/capsule.ts)
   (`projectTemplatesDir()`, `loadProjectTemplate`).
 
 ### F3.2 — Boot integration (headless mode)
+
+**Estado:** não há unit Positronic nem start/stop/status do produto
+versionados; aproveitar `opencode serve` sem criar daemon concorrente.
 
 - **systemd --user service** opcional:
   - `alternative-positronic start` (foreground ou daemon)
@@ -146,6 +180,9 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - **PID + socket authority**: arquivo PID em `$POSITRONIC_HOME/run/`, socket em `/tmp/` ou `$POSITRONIC_HOME/run/`
 
 ### F3.3 — Release pipeline
+
+**Estado:** somente o CI `check.yml` existe no superprojeto; pipelines
+upstream não publicam artefatos Positronic.
 
 - **Versioning**: SemVer (compat com OpenCode upstream quando possível)
 - **Git tags**: `positronic-vX.Y.Z`
@@ -162,6 +199,12 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 
 ### F3.4 — Marketplace / Registry
 
+**Estado:** não há marketplace público. O inventário
+`$POSITRONIC_HOME/mcp/registry.json` identifica servidores instalados
+no host, não substitui um catálogo externo. A instalação futura deve
+começar desativada e exigir escolha explícita de escopo, configuração,
+allowlist e ativação pelo operador, conforme ADR 0004-ter.
+
 - **Skills Registry** público:
   - `~/.config/alternative-positronic/skills/registry.json` lista skills aprovadas
   - `alternative-positronic skill install <name>` baixa + aprova
@@ -170,7 +213,8 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - **MCP Catalog** público:
   - Reusa Docker MCP Catalog se possível
   - Senão: registry próprio em `$POSITRONIC_HOME/mcp/catalog.json`
-  - `alternative-positronic mcp install <name>` baixa manifest + pull image + ativa
+  - comando futuro para obter manifest/imagem **sem ativar automaticamente**;
+    ativação separada após revisão do operador
   - Trust levels: `official`, `community`, `experimental`
 - **Imagens Docker próprias**:
   - Build multi-arch images para os MCPs "first-class" (github, postgres, redis, s3, etc.)
@@ -178,6 +222,12 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
   - Signed com cosign
 
 ### F3.5 — Remote Access
+
+**Estado:** tokens, autenticação HTTP, auditoria e transporte WebSocket
+upstream já existem. Reutilizar e testar essas superfícies; não
+implementar uma segunda bridge por pressuposição. Ainda faltam um
+cliente TUI remoto Positronic demonstrado, UX Web/Mobile das
+capabilities e smoke de autenticação fim a fim.
 
 - **WebSocket bridge**: clientes TUI remotos conectam ao `opencode serve` via WS
   - Auth: bearer token (gerado por `alternative-positronic token create`)
@@ -188,6 +238,9 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - **SSH tunnel mode** (alternativa ao WS para usuários avançados)
 
 ### F3.6 — Documentation site
+
+**Estado:** documentação técnica/capability no repositório, sem site
+Positronic público publicado.
 
 - Site estático (Astro ou Docusaurus) em `docs-site/`
 - Documentação user-facing separada da arquitetura:
@@ -201,9 +254,14 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 
 ### F3.7 — Operações
 
+**Estado:** `doctor`, export/import e restauração/migrações do produto
+não foram entregues. O backend padrão de memória persiste `graph.json`
+local; Graphify externo não é requisito obrigatório do CRUD.
+
 - `alternative-positronic doctor`:
   - Verifica Docker daemon
-  - Verifica Graphify endpoint
+  - Verifica grafos `graph.json` ou SQLite conforme backend configurado;
+    endpoint Graphify externo somente quando uma integração externa existir
   - Verifica permissões filesystem (`$POSITRONIC_HOME`, `$POSITRONIC_PROJECTS`)
   - Verifica journal integridade
   - Sugere correções
@@ -211,6 +269,17 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - Migration tools: entre versões do schema SQLite
 
 ## Definition of Done (F3)
+
+**Legenda da revisão:** o checklist abaixo é de **aceite de produto**.
+Pré-requisitos já presentes no runtime não transformam itens pós-install
+em `[x]` sem distribuição e smoke. Para rastrear o trabalho feito:
+
+- [x] Templates de identidade/projeto e skills globais versionados;
+      launcher dev semeia skills ausentes (não é o instalador F3)
+- [x] `projects create` implementa scaffold, Git init e bootstrap
+      interativo; `projects clone` e `delete` também estão no código
+- [x] Identidade e autenticação bearer no servidor implementadas;
+      cliente remoto e teste cross-host ainda não aceitos
 
 - [ ] Install script testado em Arch/Omarchy, Ubuntu LTS, macOS, Docker
 - [ ] Install script scaffolda `$HOME/.positronic` (AGENTS.md,
@@ -220,7 +289,7 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
       com permissoes 0o700/0o600, sem sobrescrever arquivos existentes.
       Validado em HOME temporario e re-execucao do install.
 - [ ] `projects create <nome>` scaffolda `<projectRoot>/.positronic/`
-      a partir de `share/positronic/templates/project/` (F3.1.scaffold-project):
+      a partir de `positronic/share/templates/project/` (F3.1.scaffold-project):
       `PROJECT.md` com permissões permissivas e standing rules
       permissivas, `policy.json` com `trust: full` / `default: allow`,
       `project.json` com `description` inicial. Idempotente
@@ -252,11 +321,13 @@ F3 reusa muito do upstream OpenCode — eles já têm installer, build pipeline,
 - [ ] Release CI dispara em push de tag e publica artefatos assinados
 - [ ] Pelo menos 5 skills públicas no marketplace
 - [ ] Pelo menos 3 MCPs "first-class" no catalog (imagens Docker próprias)
-- [ ] Publicar `positronic-mcp-catalog` como artefato OCI em referência versionada
-      (sem `:latest`), registrar o digest do conteúdo e um procedimento de
-      verificação independente. O E2E F5 só pode usar a referência publicada,
-      depois de ativação manual de cada servidor pelo operador.
-- [ ] WebSocket bridge funcional com auth bearer
+- [ ] Reavaliar formalmente a exigência histórica de publicar
+      `positronic-mcp-catalog` OCI (do F5 arquivado) antes de mantê-la
+      como critério F3. Se houver catálogo público Positronic, definir
+      referência versionada, digest, assinatura e verificação
+      independente, sem acoplar o broker local ao Gateway Docker
+- [ ] Cliente TUI remoto via transporte existente e auth bearer
+      demonstrado de ponta a ponta; validar rate limit e audit
 - [ ] Site de documentação deployado
 - [ ] `alternative-positronic doctor` reporta issues conhecidas
 - [ ] Backup/restore preserva sessões + journal + memory graph
@@ -277,7 +348,7 @@ F3 entrega três níveis de maturidade:
 |---|---|---|
 | **Self-hosted personal** | F3.1 + F3.2 + F3.7 | operador solo, NAS local |
 | **Power-user self-hosted** | + F3.3 + F3.5 (SSH tunnel) | operador técnico, VPS |
-| **Multi-operator** | + F3.4 + F3.5 (full WebSocket) + F3.6 | pequena equipe, sharing de skills/MCPs |
+| **Compartilhamento de catálogo** | + F3.4 + F3.5 (clientes remotos) + F3.6 | um operador por instalação, com skills/MCPs publicados |
 
 ## Out of Scope (Não F3)
 

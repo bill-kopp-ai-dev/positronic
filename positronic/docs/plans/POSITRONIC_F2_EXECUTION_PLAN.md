@@ -1,7 +1,8 @@
 # Plano F2 — MCP Docker + Skills Workshop + Memory Graphify + Global Agent completo + TUI Routes
 
-- **Status:** concluída — F2.1--F2.8 entregues e verificadas
+- **Status:** implementação F2.1--F2.8 entregue; aceite operacional do DoD F2 pendente
 - **Date:** 2026-09-18
+- **Revisão:** 2026-10-12 — [auditoria de desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
 - **Phase:** F2
 - **Depends:** F1 completa
 
@@ -15,12 +16,12 @@ Robustez e features "agent-resident": MCP Docker gerenciado, Skills Workshop, me
 # Em ~/.bashrc ou ~/.zshrc, adicione o alias:
 alias positronic='opencode'
 
-# Após F2.7, isto vira o entry point canônico:
+# Entry point de desenvolvimento (binário opencode ou launcher local):
 positronic projects list
 positronic journal append demo -b "ship it"
 positronic goal create demo --session ses_001 --objective "..."
-positronic schedule add poll --cron "*/5 * * * *" --trigger notify_only --prompt "ping"
-# (sem subcomando = sobe a TUI com painéis /projects, /journal, /goal, /schedule, /mcp, /workshop, /memory, /agent)
+positronic schedule add poll --cron "*/5 * * * *" --trigger wake_session --session ses_001 --prompt "ping"
+# (sem subcomando = sobe a TUI; os slugs atuais estão em tui/src/feature-plugins/positronic/routes.tsx)
 positronic
 ```
 
@@ -28,21 +29,26 @@ O binário continua sendo `opencode` (build do fork `anomalyco/opencode`); o ali
 
 ## Filosofia
 
-- **MCP Docker-first** — toda integração nova roda em container (ADR 0004)
+- **MCP Docker-first** — a gestão vigente usa broker Positronic e imagens
+  locais (ADR 0004-ter); F5 Docker Catalog/Gateway é histórico
 - **Skills com gate humano** — workshop staging area; nunca auto-promove a registry
-- **Graphify como memória declarativa** — divergimos de positronic-dev (ADR 0002); SQLite + FTS5 apenas como fallback
+- **Graphify como memória declarativa** — `graph.json` local compatível com
+  Graphify (ADR 0014), sem depender de API externa de CRUD; SQLite + FTS5
+  é backend alternativo
 - **Dream system é background loop** — consolidação periódica, não intervenção
-- **Multi-interface unificada** — TUI, Web, Mobile compartilham mesmo daemon (F2.6)
+- **Multi-interface unificada** — o servidor expõe APIs e autenticação;
+  cliente remoto dedicado e experiência Web/Mobile Positronic ainda precisam
+  de aceite na F3.5
 
 ## Cherry-pick map
 
 | Pacote novo | Fork/plugin fonte | Fase |
 |---|---|---|
-| `@positronic/mcp-docker` | próprio (Container Broker + manifests JSON, ADR 0004) | F2 |
+| `@positronic/mcp-docker` | próprio (broker local; ADR 0004-ter vigente) | F2 |
 | `@positronic/skill-workshop` | próprio (estende `skill` discovery do OpenCode) | F2 |
 | `@positronic/memory-graphify` | embed patterns de [`code3hr/cyxcode`](https://github.com/code3hr/cyxcode) (19⭐ MIT) — `/remember`, `/dream`, recall, drift detection | F2 |
 | `@positronic/memory-explorer` | próprio (TUI route) | F2 |
-| `@positronic/global-agent` (completo) | mesma inspiração de F1.6 + WebSocket bridge + bearer tokens | F2 |
+| `@positronic/global-agent` (ampliado) | mesma inspiração de F1.6 + identidade e bearer tokens; cliente remoto é aceite F3 | F2 |
 
 (Continuações de F1: skeleton do global-agent é completado em F2.6.)
 
@@ -50,16 +56,24 @@ O binário continua sendo `opencode` (build do fork `anomalyco/opencode`); o ali
 
 ### F2.1 — MCP Docker (`@positronic/mcp-docker`)
 
-**Estado:** concluída. Registry JSON com imagens pinned por digest, ativações por
-projeto, broker com argumentos Docker estruturados, CLI `mcp-docker` e injeção
-de MCPs ativos no contexto upstream.
+**Estado atual:** runtime e gestão do broker local implementados; aceite
+operacional ponta a ponta da TUI e das transições de escopo pendente.
+O modelo inicial de manifests/ativações foi substituído pelo
+[plano MCP v2](./POSITRONIC_CAPABILITY_MCP_PLAN.md) e pela
+[ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md).
 
-- `ContainerBroker` (Drizzle-style service, único caller de Docker CLI)
-- Manifest registry em `$POSITRONIC_HOME/mcp/registry.json`
-- Per-project activation em `<projectPath>/.positronic/mcp.json`
-- Capabilities: `mcp.*`, `docker.*` (todas operator-only)
-- Tool descriptions filtradas por projeto ativo
-- Capabilities `docker.pull/up/down/logs`
+- Inventário v2 em `$POSITRONIC_HOME/mcp/registry.json`, com imagem Docker
+  local, ativação inicialmente desabilitada, escopo Global/Local e
+  configurações globais ou por projeto.
+- Broker com validação de imagem/configuração, allowlist e rechecagem
+  de autorização antes da invocação da tool; gestão por CLI, HTTP e `/mcp`.
+- [Transição de escopo](./POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)
+  e [editor guiado](./POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) implementados;
+  reinstalação dos servidores do bench e smoke de reconexão continuam abertos.
+- Superfícies `mcp.catalog.*` e `mcp.profile.*` herdadas da exploração F5
+  são leitura/compatibilidade; não são o runtime de invocação do agente.
+  Não prometer `docker.pull/up/down/logs` como capabilities instaladas
+  somente porque constaram da hipótese F2.1.
 
 ### F2.2 — Skills Workshop (`@positronic/skill-workshop`)
 
@@ -72,13 +86,22 @@ aprovação/rejeição atômica e apenas skills aprovadas participam do discover
   - `skill.workshop.propose` (agent)
   - `skill.workshop.list/inspect/approve/reject` (operator-only)
 - Approval workflow: agent → staging → operator → registry
-- Approved skills em `$POSITRONIC_HOME/skills/` ou `<projectPath>/.positronic/skills/`
+- Skills Globais aprovadas em `$POSITRONIC_HOME/global-skills/` e Locais
+  em `<projectPath>/.positronic/skills/`; gestão e revisão evoluíram na
+  [F4](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
 
 ### F2.3 — Memory Graphify (`@positronic/memory-graphify`)
 
 **Estado:** concluída. Memory graph declarativa com grafos `graph.json`
 compatíveis com Graphify por contexto, isolamento global/projeto/sessão,
 limite de contextos e fallback SQLite+FTS5.
+
+O [`GraphifyAdapter`](../../../source/opencode/packages/positronic-memory-graphify/src/graphify-adapter.ts)
+faz CRUD local em `graph.json`, não HTTP para um processo Graphify.
+Portanto o aceite "Graphify rodando" abaixo deve ser lido como
+persistência e leitura de um contexto real no formato acordado pela
+[ADR 0014](../decisions/0014-memory-graphify.md); integração MCP externa
+precisaria de um critério próprio.
 
 - Interface `MemoryGraph` (retrieve/upsert/delete/traverse)
 - `GraphifyAdapter` (backend primário)
@@ -97,7 +120,8 @@ sugestoes cross-project e status duravel em CLI/HTTP para a superficie TUI.
 - Pipeline: sessions antigas → LLM summary → entity extraction → graph write
 - Detecção de fricção repetida → sinaliza skill workshop
 - Detecção de padrões cross-project → sugere promoção a global
-- Status surface em TUI (`/dream status`)
+- Status durável em CLI/HTTP; confirmar o comando/rota TUI efetivo antes
+  de anunciar `/dream status` como superfície operacional
 
 ### F2.5 — Memory Explorer (`@positronic/memory-explorer`)
 
@@ -113,18 +137,17 @@ atual e alterna os scopes global/projeto/sessao.
 
 ### F2.6 — Global Agent completo (`@positronic/global-agent`)
 
-**Estado:** concluida. `opencode serve` permanece a autoridade unica para TUI,
-Web e clientes remotos; SOUL e relido a cada turno, edicoes autenticadas geram
-snapshot versionado e o acesso remoto usa bearer tokens com hash persistido,
-rate limit por token e auditoria metadata-only.
+**Estado atual:** identidade global, leitura de SOUL por turno, snapshots de
+edição e tokens bearer com hash persistido, rate limit e auditoria
+implementados. `opencode serve` expõe auth HTTP/WS; um cliente TUI remoto
+Positronic e a UI Web/Mobile com estas features não estão aceitos em F2.
 
 Complementa o skeleton de F1.6 com:
-- **Daemon TUI/Web/Mobile unificado**:
-  - TUI cliente conecta via WebSocket ao `opencode serve`
-  - Web UI herdada do upstream com features positronic expostas
-  - Mobile-friendly (PWA-ready)
+- **Transporte para clientes**: reusar as APIs e o WebSocket upstream,
+  sem presumir que a TUI remota ou uma PWA Positronic estejam prontas;
+  validar clientes e autenticação fim a fim em F3.5.
 - **Authorization surface**:
-  - `alternative-positronic token create` / `revoke` / `list`
+  - `opencode token create` / `revoke` / `list` (binário do fork)
   - Bearer tokens com rate limiting
   - Audit log de acessos remotos
 - **SOUL.md runtime**:
@@ -137,19 +160,15 @@ Complementa o skeleton de F1.6 com:
 
 ### F2.7 — TUI routes consolidadas
 
-**Estado:** concluída. As superfícies operacionais foram consolidadas nas rotas
-`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/workshop`, `/memory`
-e `/agent`, com atalhos globais Ctrl+Shift+P/J/G/S/M/K/E/A.
-
-- `/projects` (F1)
-- `/journal` (F1)
-- `/goal` (F1)
-- `/schedule` (F1)
-- `/mcp` (F2.1)
-- `/workshop` (F2.2)
-- `/memory` (F2.5)
-- `/agent` (F2.6)
-- Keybindings finais: Ctrl+Shift+P/J/G/S/M/K/E/A
+**Estado atual:** TUI Positronic integrada via feature plugin em
+[`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx),
+incluindo as rotas `projects` (slash `/projects-navigator`), `journal`,
+`goal-workshop`, `schedule-workshop`, `heartbeat-monitor`, `mcp`,
+`skill-workshop` e `agent`. `memory` é adicionada pela mesma extensão.
+Os slugs `/goal`, `/schedule` e `/workshop` da proposta original não
+equivalem automaticamente a rotas TUI: `/goal` e `/schedule-add`, por
+exemplo, são comandos conversacionais. Consultar bindings no plugin
+antes de atualizar material de treinamento ou atalhos.
 
 ### F2.8 — Rebranding visual: OpenCode → `<positronic>`
 
@@ -254,20 +273,39 @@ visíveis ao nome "OpenCode" pela marca `<positronic>` na superfície do operado
 
 ## Definition of Done (F2)
 
-- [ ] 5 packages novos operacionais: mcp-docker, skill-workshop, memory-graphify, memory-explorer, global-agent (completo)
-- [ ] Container Broker funcionando com pelo menos 2 MCPs reais (github + filesystem)
+- [x] Quatro packages novos presentes e integrados: mcp-docker,
+      skill-workshop, memory-graphify e memory-explorer; global-agent
+      **ampliado** a partir do package F1
+- [ ] Broker local v2 com pelo menos dois servidores reais ativados,
+      tools invocadas e revogação demonstrada no runtime atual
 - [ ] Skill Workshop com pelo menos 1 skill aprovada end-to-end
-- [ ] Graphify rodando com pelo menos 1 context populado
+- [ ] Um contexto `graph.json` compatível com Graphify populado e lido em
+      smoke; SQLite/FTS5 verificado como alternativa
 - [ ] Dream System detectando pelo menos 1 padrão em projeto demo
-- [ ] TUI Memory Explorer navegável
-- [ ] Global Agent daemon TUI/Web unificado funcional
+- [x] Memory Explorer integrado à TUI com view-model read-only
+- [ ] Memory Explorer navegável em smoke de terminal com dados reais
+- [x] Identidade e autenticação bearer no servidor implementadas
+- [ ] Experiência remota TUI/Web autenticada demonstrada; clientes
+      completos permanecem em F3.5
 - [x] Rebranding visual (F2.8) — TUI, CLI e docs exibem `<positronic>` em vez de `OpenCode` nas superfícies user-facing
-- [ ] Audit log captura capabilities `docker.*`, `mcp.*`, `memory.*` (continuação de F1.5)
-- [ ] `bun run check` verde em todos packages
-- [ ] ADRs publicados para cada package/conceito principal (numeração contínua)
+- [ ] Cobertura do audit log para cada invocação `mcp.*` e `memory.*`
+      confirmada com cenários reais; a presença de serviço ou tag TSDoc
+      não comprova auditoria de toda capability
+- [ ] `bun run check` e testes focados verdes no checkout de aceite
+- [x] ADRs dos conceitos F2 publicadas (0013--0017);
+      registrar a substituição da ADR 0004 pela 0004-ter
+
+> Os itens `[x]` identificam implementação documental/código verificada
+> na auditoria de 2026-10-12, não execução de novos testes nesta revisão.
+> Smokes e gates sem evidência recente permanecem `[ ]`. A
+> [visão de estado](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
+> detalha os trabalhos paralelos e limites.
 
 ## Riscos / Pendências
 
-- **R-Alt-05** — Graphify deployment: single-host vs container. Avaliar em F2.3.
+- **R-Alt-05** — O CRUD em `graph.json` local não pressupõe Graphify
+  externo; qualquer integração MCP externa precisa de aceite separado.
 - **R-Alt-06** — Dream System roda como background process. Validar que não bloqueia shutdown.
 - **R-Alt-07** — WebSocket bridge pode introduzir nova attack surface. Mitigação: bearer tokens + audit.
+- **R-Alt-08** — Instalação e transição MCP v2 ainda exigem smoke no
+  [bench](./POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md).

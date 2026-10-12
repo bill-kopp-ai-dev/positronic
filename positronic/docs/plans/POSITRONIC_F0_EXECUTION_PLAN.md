@@ -1,7 +1,8 @@
 # Plano F0 — Skeleton + Sync Infra + Cherry-Pick Modular
 
-- **Status:** entregue (local, 2026-09-18)
+- **Status:** entregue em 2026-09-18; baseline histórico, não retrato do fork atual
 - **Date:** 2026-09-18
+- **Revisão:** 2026-10-12 — [estado atual do desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
 - **Phase:** F0 (preparação + baseline engenharia)
 - **Depends:** N/A
 - **Output:** Fork sincronizado com upstream + ADRs assinados + scripts de sync funcionais + docs fundacionais + cherry-pick map para F1/F2
@@ -39,51 +40,18 @@ Fork tracking do OpenCode (`anomalyco/opencode` → `upstream/dev`). **Cherry-pi
 
 ---
 
-## Estrutura final do repositório
+## Estrutura prevista na F0 (histórica)
 
-```
-/home/positronic/Projects/alternative-positronic/
-├── source/opencode/                    # fork tracking (anomalyco/opencode)
-│   ├── packages/                       # monorepo upstream (~30 packages)
-│   ├── AGENTS.md                       # upstream style guide (preservado)
-│   └── ...
-├── docs/
-│   ├── ARCHITECTURE.md                 # v0.1 — topologia, ownership, storage
-│   ├── decisions/
-│   │   ├── README.md
-│   │   ├── 0001-fork-strategy.md
-│   │   ├── 0002-graphify-from-start.md
-│   │   ├── 0003-server-mode.md
-│   │   ├── 0004-mcp-docker-direct.md
-│   │   ├── 0005-project-organization.md
-│   │   └── 0006-permissive-default.md
-│   ├── plans/
-│   │   ├── README.md
-│   │   ├── POSITRONIC_F0_EXECUTION_PLAN.md
-│   │   ├── POSITRONIC_F0_VALIDATION.md
-│   │   ├── POSITRONIC_F1_EXECUTION_PLAN.md
-│   │   ├── POSITRONIC_F2_EXECUTION_PLAN.md
-│   │   └── POSITRONIC_F3_EXECUTION_PLAN.md
-│   ├── research/
-│   │   └── OPENCODE_FORKS_RESEARCH.md
-│   ├── reference/
-│   │   └── positronic-dev-notes.md
-│   └── capabilities/                   # populado em F1
-│       └── README.md
-├── scripts/
-│   ├── setup-fork.sh                   # bootstrap local (idempotente)
-│   ├── sync-upstream.sh                # rebase + check (sob demanda)
-│   ├── cherry-pick.sh                  # wrapper para cherry-pick + check
-│   └── check-fork.sh                   # diff stats vs upstream
-├── .github/workflows/
-│   └── check.yml                       # bun run check no fork
-├── AGENTS.md                           # convenções + ADRs + workflow
-├── README.md
-├── LICENSE                             # MIT
-├── opencode.jsonc                      # config permissivo + experimental.positronic
-├── .gitignore
-└── package.json                        # workspaces override
-```
+O desenho inicial colocava `docs/` e `scripts/` na raiz e previa um fork
+local-only. O checkout atual usa `positronic/{docs,scripts,share}/` para a
+voz do produto e `source/opencode/` como submódulo do fork; as raízes
+`README.md`, `LICENSE`, `opencode.jsonc` e `.github/workflows/check.yml`
+continuam no superprojeto. Os scripts se chamam
+`positronic/scripts/positronic-{setup-fork,sync-upstream,cherry-pick,check-fork}.sh`.
+O mapa de pacotes acima é uma hipótese de origem/reuso, não uma lista de
+cherry-picks efetivamente realizados. A [arquitetura](../ARCHITECTURE.md)
+e o [relatório de estado](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
+descrevem as entregas posteriores.
 
 ---
 
@@ -91,7 +59,9 @@ Fork tracking do OpenCode (`anomalyco/opencode` → `upstream/dev`). **Cherry-pi
 
 ### Etapa 1 — Init do fork (local-only)
 
-**Output:** `source/opencode/` apontando para `upstream` remoto + branches locais criados.
+**Output histórico:** `source/opencode/` apontando para `upstream` remoto +
+branches locais criados. A sequência abaixo registra a proposta de bootstrap
+da F0; **não deve ser repetida** sobre um checkout com submódulo e trabalho próprio.
 
 ```bash
 cd /home/positronic/Projects/alternative-positronic/source/opencode
@@ -112,10 +82,10 @@ git checkout -b positronic/main upstream/dev   # mesmo ponto inicial
 git checkout positronic/dev
 ```
 
-**Definition of Done:**
-- [ ] Branch `positronic/dev` existe e aponta para `upstream/dev`
-- [ ] Branch `positronic/main` existe
-- [ ] `git log --oneline -5` em `positronic/dev` idêntico ao `upstream/dev`
+**Definition of Done histórico:** conferir as branches e a igualdade com
+`upstream/dev` no snapshot inicial, conforme
+[`POSITRONIC_F0_VALIDATION.md`](./POSITRONIC_F0_VALIDATION.md). A igualdade
+não é invariante depois da adição de código próprio.
 
 ### Etapa 2 — ADRs (sequencial, revisar entre cada)
 
@@ -162,14 +132,13 @@ Cada ADR segue o template positronic-dev:
 
 ### Etapa 6 — Validação
 
-**Output:** Documento de validação em `docs/plans/POSITRONIC_F0_VALIDATION.md`.
+**Output:** Documento de validação em
+`positronic/docs/plans/POSITRONIC_F0_VALIDATION.md`.
 
 ```bash
-cd /home/positronic/Projects/alternative-positronic/source/opencode
-bun install
-bun run check                   # deve passar idêntico ao upstream
-./scripts/sync-upstream.sh --dry-run   # simula sem aplicar
-./scripts/check-fork.sh          # mostra diff
+# Comandos da F0, não reexecutar o bootstrap de branch no checkout atual.
+./positronic/scripts/positronic-sync-upstream.sh --dry-run
+./positronic/scripts/positronic-check-fork.sh
 ```
 
 ---
@@ -183,12 +152,16 @@ bun run check                   # deve passar idêntico ao upstream
 - [x] `opencode.jsonc` ajustado com bloco `experimental.positronic`
 - [x] `LICENSE = MIT`
 - [x] CI sanity (`check.yml`) com drift alert
-- [x] Fork idêntico ao upstream (0 commits próprios, 0 drift)
+- [x] Fork idêntico ao upstream no snapshot de validação da F0 (não atualmente)
 - [x] `docs/research/OPENCODE_FORKS_RESEARCH.md` mapeia forks maduros
 - [x] Planos F1, F2, F3 esboçados com critérios de aceite + cherry-pick map
 - [x] `docs/plans/POSITRONIC_F0_VALIDATION.md` registra execução
 
-> Nota: `bun run check` em `source/opencode/` deve passar 1:1 (fork idêntico ao upstream no momento). Será executado em F1 quando modificarmos código próprio.
+> Nota de revisão: `bun run check` e os testes focados continuam gates
+úteis, mas "fork idêntico ao upstream" deixou de ser um critério aplicável
+após F1. A decisão MCP original da ADR 0004 evoluiu para a
+[ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md); o F5
+Catalog/Gateway está arquivado. Isso não reabre a F0.
 
 ---
 
