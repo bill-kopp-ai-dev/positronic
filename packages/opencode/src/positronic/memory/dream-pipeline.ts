@@ -165,14 +165,31 @@ export function execute(input: Run, deps: Dependencies): Effect.Effect<Run, Memo
         ]
         const writes = yield* Effect.forEach(nodes, (node) =>
           memory.get(MemoryGraph.ref(node)).pipe(
-            Effect.map((existing) => ({
-              node,
-              expectedRevision: existing.revision,
-              applied: false,
-              ...(existing.node.metadata?.source !== "dream" ? { skipped: "human revision" } : {}),
-            })),
+            Effect.map((existing) => {
+              if (existing.node.metadata?.source !== "dream") {
+                return {
+                  node,
+                  expectedRevision: existing.revision,
+                  applied: false,
+                  skipped: "human revision",
+                } as const
+              }
+              if (existing.node.metadata?.evidence !== evidence) {
+                return {
+                  node,
+                  expectedRevision: existing.revision,
+                  applied: false,
+                  skipped: "superseded by newer dream evidence",
+                } as const
+              }
+              return {
+                node: existing.node,
+                expectedRevision: existing.revision,
+                applied: false,
+              } as const
+            }),
             Effect.catch((error) =>
-              error.reason === "not-found" ? Effect.succeed({ node, applied: false }) : Effect.fail(error),
+              error.reason === "not-found" ? Effect.succeed({ node, applied: false } as const) : Effect.fail(error),
             ),
           ),
         )

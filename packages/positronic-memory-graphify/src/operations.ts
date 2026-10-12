@@ -104,7 +104,8 @@ export function page(nodes: readonly MemoryNode[], query: PageQuery): MemoryPage
       cursor.snapshot !== snapshot ||
       cursor.filters !== filters ||
       !Number.isInteger(cursor.offset) ||
-      cursor.offset < 0
+      cursor.offset < 0 ||
+      cursor.offset > filtered.length
     )
       throw new MemoryGraphError({ reason: "conflict", message: "memory cursor is stale or belongs to another query" })
     offset = cursor.offset

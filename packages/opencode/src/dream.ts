@@ -1,6 +1,6 @@
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
-import { Context, Duration, Effect, Layer, Schedule, Scope, Stream, Schema } from "effect"
+import { Cause, Context, Duration, Effect, Layer, Schedule, Scope, Stream, Schema } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LLMEvent } from "@opencode-ai/llm"
@@ -514,24 +514,34 @@ export function analyze(input: {
     }
   }).pipe(
     Effect.timeout(settings.analysisTimeout),
-    Effect.catchCause((cause) =>
-      Effect.succeed({
+    Effect.catchCause((cause) => {
+      const fallback = classifyFallback(cause)
+      return Effect.succeed({
         ...fallbackAnalysis(transcript),
         model: modelName,
         tokens,
         cost,
         durationMs: Date.now() - started,
         truncated,
-        fallback: String(cause).includes("Timeout")
-          ? "timeout"
-          : String(cause).includes("invalid-json")
-            ? "invalid-json"
-            : String(cause).includes("invalid-schema")
-              ? "invalid-schema"
-              : "provider",
-      }),
-    ),
+        fallback,
+      })
+    }),
   )
+}
+
+function classifyFallback(cause: Cause.Cause<unknown>): "timeout" | "invalid-json" | "invalid-schema" | "provider" {
+  const failures = cause.reasons.filter(Cause.isFailReason)
+  for (const reason of failures) {
+    const error = reason.error as { _tag?: string; message?: string }
+    if (error._tag === "TimeoutError" || error._tag === "TimeoutException") return "timeout"
+    if (error.message === "invalid-json") return "invalid-json"
+    if (error.message === "invalid-schema") return "invalid-schema"
+  }
+  if (Cause.hasInterrupts(cause)) {
+    const render = Cause.pretty(cause)
+    if (render.includes("Timeout")) return "timeout"
+  }
+  return "provider"
 }
 export function parseAnalysis(output: string, transcript = ""): DreamAnalysis {
   const cleaned = output.trim().replace(/^```(?:json)?\s*|\s*```$/g, "")
