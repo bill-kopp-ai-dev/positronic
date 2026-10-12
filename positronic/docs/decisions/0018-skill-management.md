@@ -83,6 +83,12 @@ Quatro decisões compõem a F4:
 
 - Operador descobre, mostra, cria, edita e deleta skills pelos comandos
   `/skill-*` e pelo grupo CLI `positronic skill …`.
+- Descoberta de `SKILL.md` não registra um slash command. Skills ficam
+  disponíveis ao agente pela tool `skill`, listagem e contexto
+  `available_skills`; um comando humano que precise carregar uma skill deve
+  ser registrado explicitamente em configuração ou por outra superfície
+  intencional. A mudança remove os slash commands antigos criados somente
+  pela descoberta; clientes ACP também recebem apenas comandos registrados.
 - Nenhuma mutação global é executada sem confirmação textual/flag
   uniforme em slash, CLI, TUI e HTTP — guard no service layer.
 - TUI robusta com a mesma ergonomia da `/projects`, três abas e ações

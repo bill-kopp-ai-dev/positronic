@@ -22,6 +22,13 @@ Skills in Positronic are split into two cooperating capabilities:
   Workshop staging layer with the `--i-understand-this-is-global`
   policy.
 
+Discovering a `SKILL.md` does not register a human slash command. Skills stay
+available to the agent through the `skill` tool, skill listing, and
+`available_skills` context. To provide a human command that uses a skill,
+register that command explicitly in configuration or another intentional
+command surface. Previously generated slash commands from discovered skills
+are removed, including from ACP command announcements.
+
 ## Operator entry points
 
 | Surface | What it does |
