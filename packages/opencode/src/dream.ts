@@ -73,17 +73,6 @@ export interface Interface {
   readonly operate: (input: Request, operator: boolean) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
   /** Durably submits work to the instance scope; closing a client does not cancel it. */
   readonly submitOperation: (input: Request) => Effect.Effect<{ operationID: string }, MemoryGraph.MemoryGraphError>
-  /**
-   * Reads the project Navigator graph, local preference, eligibility, cadence and bounded durable progress.
-   * The transport authorizes memory_retrieve in the current registered server project first.
-   * @capability experimental.positronic.memory.navigator.status
-   * @invoker operator, agent
-   * @input current authorized project context; no arbitrary storage path
-   * @output NavigatorStatus; graphRevision and settingsRevision are independent CAS tokens
-   * @example yield* dream.navigatorStatus()
-   * @adr 0021
-   */
-  readonly navigatorStatus: () => Effect.Effect<NavigatorStatus, MemoryGraph.MemoryGraphError>
   readonly operation: (id: string, projectKey: string) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
   /**
    * Starts the instance-scoped background coordinator when enabled.
@@ -155,6 +144,17 @@ export interface Interface {
     expectedRevision: string,
   ) => Effect.Effect<{ revision: string; enabled: boolean; auditFailed: boolean }, MemoryGraph.MemoryGraphError>
   readonly runs: (projectKey: string) => Effect.Effect<readonly Run[], MemoryGraph.MemoryGraphError>
+  /**
+   * Reads the project Navigator graph, local preference, eligibility, cadence and bounded durable progress.
+   * The transport authorizes memory_retrieve in the current registered server project first.
+   * @capability experimental.positronic.memory.navigator.status
+   * @invoker operator, agent
+   * @input current authorized project context; no arbitrary storage path
+   * @output NavigatorStatus; graphRevision and settingsRevision are independent CAS tokens
+   * @example yield* dream.navigatorStatus()
+   * @adr 0021
+   */
+  readonly navigatorStatus: () => Effect.Effect<NavigatorStatus, MemoryGraph.MemoryGraphError>
 }
 export class Service extends Context.Service<Service, Interface>()("@opencode/Dream") {}
 const layer = Layer.effect(
