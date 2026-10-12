@@ -40,7 +40,8 @@ export function collect(input: {
           continue
         if (
           !input.force &&
-          input.prior?.ledgers[`${session.id}:${input.prior.checkpoints[session.id]}`]?.updatedAt ===
+          input.prior?.checkpoints[session.id] !== undefined &&
+          input.prior.ledgers[`${session.id}:${input.prior.checkpoints[session.id]}`]?.updatedAt ===
             session.time.updated
         )
           continue
