@@ -1,3 +1,10 @@
+import { MemoryAccess } from "@/positronic/memory/access"
+import { MemoryRuntime } from "@/positronic/memory/runtime"
+import { InstanceRef } from "@/effect/instance-ref"
+import { InstanceStore } from "@/project/instance-store"
+import { DreamReview } from "@/positronic/memory/dream-review"
+import { MemoryGraph } from "@positronic/memory-graphify"
+import { asMemoryError } from "../groups/memory"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { Projects } from "@positronic/projects"
@@ -26,15 +33,18 @@ const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
   return new HttpApiError.InternalServerError({})
 }
 
-const asHeartbeatError = (cause: Heartbeat.Schema.HeartbeatError):
-  HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
+const asHeartbeatError = (
+  cause: Heartbeat.Schema.HeartbeatError,
+): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
   if (cause.reason === "invalid-input") return new HttpApiError.BadRequest({})
   if (cause.reason === "missing") return new HttpApiError.NotFound({})
   if (cause.reason === "busy") return new HttpApiError.Conflict({})
   return new HttpApiError.InternalServerError({})
 }
 
-export const asMcpReadError = (cause: unknown): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.InternalServerError => {
+export const asMcpReadError = (
+  cause: unknown,
+): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.InternalServerError => {
   if (cause instanceof McpSchema.McpDockerError) {
     if (cause.reason === "not-found") return new HttpApiError.NotFound({})
     if (cause.reason.startsWith("invalid-")) return new HttpApiError.BadRequest({})
@@ -42,11 +52,18 @@ export const asMcpReadError = (cause: unknown): HttpApiError.BadRequest | HttpAp
   return new HttpApiError.InternalServerError({})
 }
 
-const asMcpManagedError = (cause: unknown): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
+const asMcpManagedError = (
+  cause: unknown,
+): HttpApiError.BadRequest | HttpApiError.NotFound | HttpApiError.Conflict | HttpApiError.InternalServerError => {
   if (cause instanceof McpSchema.McpDockerError) {
     if (cause.reason === "not-found") return new HttpApiError.NotFound({})
-    if (cause.message.includes("revision conflict") || cause.message.includes("preview conflict") ||
-      cause.message.includes("registration changed") || cause.message.includes("project path is unavailable")) return new HttpApiError.Conflict({})
+    if (
+      cause.message.includes("revision conflict") ||
+      cause.message.includes("preview conflict") ||
+      cause.message.includes("registration changed") ||
+      cause.message.includes("project path is unavailable")
+    )
+      return new HttpApiError.Conflict({})
     if (cause.reason.startsWith("invalid-")) return new HttpApiError.BadRequest({})
   }
   return new HttpApiError.InternalServerError({})
@@ -323,6 +340,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const workshop = yield* SkillWorkshop.Service
     const skillManage = yield* SkillManage
     const dream = yield* Dream.Service
+    const memory = yield* MemoryAccess.Service
+    const memoryConfig = yield* MemoryRuntime.status()
+    const dreamReview = yield* DreamReview.Service
+    // This authenticated HTTP surface is the operator entry point. Agent tools
+    // and runtime jobs supply their own invoker internally, never in payloads.
+    const actor = Effect.succeed({ invoker: "operator" as const })
 
     const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
       yield* projects.restore()
@@ -657,7 +680,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     }) {
       if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
       return yield* schedule
-        .updatePrompt(ctx.params.name, ctx.payload.prompt, ctx.payload.expected, ctx.payload.confirmAuthorizationInvalidation)
+        .updatePrompt(
+          ctx.params.name,
+          ctx.payload.prompt,
+          ctx.payload.expected,
+          ctx.payload.confirmAuthorizationInvalidation,
+        )
         .pipe(Effect.mapError(asScheduleError))
     })
     const updateScheduleAuthorization = Effect.fn("PositronicHttpApi.updateScheduleAuthorization")(function* (ctx: {
@@ -665,7 +693,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       payload: { grants: readonly { permission: string; pattern: string }[]; expected: Schedule.Schema.Schedule }
     }) {
       if (ctx.payload.expected.name !== ctx.params.name) return yield* new HttpApiError.BadRequest({})
-      return yield* schedule.setGrants(ctx.params.name, ctx.payload.grants, ctx.payload.expected).pipe(Effect.mapError(asScheduleError))
+      return yield* schedule
+        .setGrants(ctx.params.name, ctx.payload.grants, ctx.payload.expected)
+        .pipe(Effect.mapError(asScheduleError))
     })
     const pauseSchedule = Effect.fn("PositronicHttpApi.pauseSchedule")(function* (ctx: { params: { name: string } }) {
       return yield* schedule.pause(ctx.params.name).pipe(Effect.mapError(asScheduleError))
@@ -693,7 +723,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       payload: { confirmPossibleDuplicate?: boolean }
     }) {
       const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
-      const run = yield* schedule.retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id)
+      const run = yield* schedule
+        .retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id)
         .pipe(Effect.mapError(asScheduleError))
       yield* Effect.logInfo("schedule blocked run retry requested", {
         scheduleID: item.schedule.id,
@@ -761,8 +792,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return response
     })
 
-    const dreamStatus = Effect.fn("PositronicHttpApi.dreamStatus")(function* () {
-      return yield* dream.status().pipe(Effect.mapError(asInternal))
+    const dreamStatus = Effect.fn("PositronicHttpApi.dreamStatus")(function* (ctx: { query: { projectKey?: string } }) {
+      return yield* dreamReview.status(yield* actor, ctx.query.projectKey).pipe(Effect.mapError(asMemoryError))
     })
 
     const mcpInstalled = Effect.fn("PositronicHttpApi.mcpInstalled")(function* () {
@@ -775,153 +806,276 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         try: () => McpDocker.Managed.projectRootForDirectory(directory),
         catch: asMcpReadError,
       })
-      const statuses = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
-        try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
-        catch: () => new HttpApiError.InternalServerError({}),
-      }), { concurrency: 4 }))
-      const projectStatuses = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
-        try: async () => [server.id, Object.fromEntries(await Promise.all(server.allowedProjects.map(async (project) => [
-          project.projectKey, await mcpDocker.managedServers.status(server.id, project.projectRoot, false),
-        ] as const)))] as const,
-        catch: () => new HttpApiError.InternalServerError({}),
-      }), { concurrency: 4 }))
-      const retainedProjects = Object.fromEntries(yield* Effect.forEach(registry.servers, (server) => Effect.tryPromise({
-        try: async () => [server.id, await mcpDocker.managedServers.retainedProjects(server.id)] as const,
-        catch: asMcpReadError,
-      }), { concurrency: 4 }))
-      return { servers: registry.servers, statuses, projectStatuses, retainedProjects, currentDirectory: directory, ...(currentProjectRoot ? { currentProjectRoot } : {}) }
+      const statuses = Object.fromEntries(
+        yield* Effect.forEach(
+          registry.servers,
+          (server) =>
+            Effect.tryPromise({
+              try: async () => [server.id, await mcpDocker.managedServers.status(server.id, directory)] as const,
+              catch: () => new HttpApiError.InternalServerError({}),
+            }),
+          { concurrency: 4 },
+        ),
+      )
+      const projectStatuses = Object.fromEntries(
+        yield* Effect.forEach(
+          registry.servers,
+          (server) =>
+            Effect.tryPromise({
+              try: async () =>
+                [
+                  server.id,
+                  Object.fromEntries(
+                    await Promise.all(
+                      server.allowedProjects.map(
+                        async (project) =>
+                          [
+                            project.projectKey,
+                            await mcpDocker.managedServers.status(server.id, project.projectRoot, false),
+                          ] as const,
+                      ),
+                    ),
+                  ),
+                ] as const,
+              catch: () => new HttpApiError.InternalServerError({}),
+            }),
+          { concurrency: 4 },
+        ),
+      )
+      const retainedProjects = Object.fromEntries(
+        yield* Effect.forEach(
+          registry.servers,
+          (server) =>
+            Effect.tryPromise({
+              try: async () => [server.id, await mcpDocker.managedServers.retainedProjects(server.id)] as const,
+              catch: asMcpReadError,
+            }),
+          { concurrency: 4 },
+        ),
+      )
+      return {
+        servers: registry.servers,
+        statuses,
+        projectStatuses,
+        retainedProjects,
+        currentDirectory: directory,
+        ...(currentProjectRoot ? { currentProjectRoot } : {}),
+      }
     })
 
     const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
       return yield* Effect.tryPromise({
         try: async () => {
-          const proc = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], { stdout: "pipe", stderr: "pipe" })
+          const proc = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], {
+            stdout: "pipe",
+            stderr: "pipe",
+          })
           const [stdout, status] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
           if (status !== 0) throw new Error("Docker image list failed")
-          const images = stdout.split("\n").filter(Boolean).map((line) => {
-            const item = JSON.parse(line) as { ID: string; Repository: string; Tag: string }
-            return { id: item.ID, repository: item.Repository, tag: item.Tag }
-          })
+          const images = stdout
+            .split("\n")
+            .filter(Boolean)
+            .map((line) => {
+              const item = JSON.parse(line) as { ID: string; Repository: string; Tag: string }
+              return { id: item.ID, repository: item.Repository, tag: item.Tag }
+            })
           return { images }
         },
         catch: asMcpReadError,
       })
     })
 
-    const mcpManagedInspect = Effect.fn("PositronicHttpApi.mcpManagedInspect")(function* (ctx: { payload: { id: string; projectRoot?: string } }) {
+    const mcpManagedInspect = Effect.fn("PositronicHttpApi.mcpManagedInspect")(function* (ctx: {
+      payload: { id: string; projectRoot?: string }
+    }) {
       return yield* Effect.tryPromise({
         try: async () => {
           const server = await mcpDocker.managedServers.inspect(ctx.payload.id)
-          const config = server.scope === "local" && !ctx.payload.projectRoot
-            ? undefined
-            : await mcpDocker.managedServers.config(server.id, ctx.payload.projectRoot)
+          const config =
+            server.scope === "local" && !ctx.payload.projectRoot
+              ? undefined
+              : await mcpDocker.managedServers.config(server.id, ctx.payload.projectRoot)
           return { server, ...(config ? { config } : {}) }
         },
         catch: asMcpReadError,
       })
     })
 
-    const mcpManagedCommand = Effect.fn("PositronicHttpApi.mcpManagedCommand")(function* (ctx: { payload: McpManagedCommand }) {
+    const mcpManagedCommand = Effect.fn("PositronicHttpApi.mcpManagedCommand")(function* (ctx: {
+      payload: McpManagedCommand
+    }) {
       yield* requireMcpOperator()
       const input = ctx.payload
       return yield* Effect.tryPromise({
         try: async () => {
           switch (input.action) {
-            case "install": return await mcpDocker.managedServers.install(input)
-            case "activate": return await mcpDocker.managedServers.activate(input.id, input.activated, input.revision)
-            case "image": return await mcpDocker.managedServers.image(input.id, input.source, input.revision)
-            case "metadata": return await mcpDocker.managedServers.metadata(input.id, input, input.revision)
-            case "save-config": return await mcpDocker.managedServers.saveConfig(input.id, input.projectRoot, {
-              network: input.network, mounts: input.mounts, env: input.env, allowedTools: input.allowedTools,
-            }, input.revision)
+            case "install":
+              return await mcpDocker.managedServers.install(input)
+            case "activate":
+              return await mcpDocker.managedServers.activate(input.id, input.activated, input.revision)
+            case "image":
+              return await mcpDocker.managedServers.image(input.id, input.source, input.revision)
+            case "metadata":
+              return await mcpDocker.managedServers.metadata(input.id, input, input.revision)
+            case "save-config":
+              return await mcpDocker.managedServers.saveConfig(
+                input.id,
+                input.projectRoot,
+                {
+                  network: input.network,
+                  mounts: input.mounts,
+                  env: input.env,
+                  allowedTools: input.allowedTools,
+                },
+                input.revision,
+              )
             case "forget-config": {
               await mcpDocker.managedServers.forgetRetainedConfig(input.id, input.projectRoot, input.revision)
               return { forgotten: true as const }
             }
-            case "delete": return await mcpDocker.managedServers.delete(input.id, input.revision, input.confirmation)
-            case "restore": return await mcpDocker.managedServers.restore(input.backup)
-            case "recover-transition": return await mcpDocker.managedServers.recoverTransition(input.id, input.backup, input.revision, input.confirmation)
+            case "delete":
+              return await mcpDocker.managedServers.delete(input.id, input.revision, input.confirmation)
+            case "restore":
+              return await mcpDocker.managedServers.restore(input.backup)
+            case "recover-transition":
+              return await mcpDocker.managedServers.recoverTransition(
+                input.id,
+                input.backup,
+                input.revision,
+                input.confirmation,
+              )
             case "discover": {
-              if ((input.network === undefined) !== (input.mounts === undefined)) throw new McpSchema.McpDockerError({ reason: "invalid-profile", message: "network and mounts must be provided together" })
-              const command = await mcpDocker.managedServers.discoveryCommand(input.id, input.projectRoot,
-                input.network === undefined ? undefined : { network: input.network, mounts: input.mounts! }).catch((cause) => {
-                if (cause instanceof McpSchema.McpDockerError) return cause
-                throw cause
-              })
+              if ((input.network === undefined) !== (input.mounts === undefined))
+                throw new McpSchema.McpDockerError({
+                  reason: "invalid-profile",
+                  message: "network and mounts must be provided together",
+                })
+              const command = await mcpDocker.managedServers
+                .discoveryCommand(
+                  input.id,
+                  input.projectRoot,
+                  input.network === undefined ? undefined : { network: input.network, mounts: input.mounts! },
+                )
+                .catch((cause) => {
+                  if (cause instanceof McpSchema.McpDockerError) return cause
+                  throw cause
+                })
               if (command instanceof McpSchema.McpDockerError) return { tools: [], error: command.message }
               return await discoverManagedTools(command)
             }
-            case "browse-path": return await mcpDocker.managedServers.browsePath(input.directory)
+            case "browse-path":
+              return await mcpDocker.managedServers.browsePath(input.directory)
           }
         },
         catch: asMcpManagedError,
       })
     })
 
-    const resolveTransitionProjects = (keys: readonly string[]) => Effect.gen(function* () {
-      yield* projects.restore()
-      return yield* Effect.forEach(keys, (key) => projects.info(key).pipe(
-        Effect.map((project) => ({ projectKey: project.projectKey, projectRoot: project.projectRoot })),
-        Effect.mapError(asMcpManagedError),
-      ))
-    })
-
-    const previewMcpTransition = (kind: "scope" | "projects", ctx: { payload: McpTransitionChoices }) => Effect.gen(function* () {
-      yield* requireMcpOperator()
-      const input = ctx.payload
-      const server = yield* Effect.tryPromise({ try: () => mcpDocker.managedServers.inspect(input.id), catch: asMcpManagedError })
-      if (kind === "scope" && server.scope === input.targetScope) return yield* new HttpApiError.BadRequest({})
-      if (kind === "projects" && (server.scope !== "local" || input.targetScope !== "local")) return yield* new HttpApiError.BadRequest({})
-      const { projectKeys, ...proposal } = input
-      const selected = yield* resolveTransitionProjects(projectKeys)
-      return yield* Effect.tryPromise({
-        try: () => mcpDocker.managedServers.previewTransition({
-          ...proposal, projects: [...selected], mountDecisions: proposal.mountDecisions ? { ...proposal.mountDecisions } : undefined,
-        }),
-        catch: asMcpManagedError,
+    const resolveTransitionProjects = (keys: readonly string[]) =>
+      Effect.gen(function* () {
+        yield* projects.restore()
+        return yield* Effect.forEach(keys, (key) =>
+          projects.info(key).pipe(
+            Effect.map((project) => ({ projectKey: project.projectKey, projectRoot: project.projectRoot })),
+            Effect.mapError(asMcpManagedError),
+          ),
+        )
       })
-    })
 
-    const applyMcpTransition = (kind: "scope" | "projects", ctx: { payload: McpTransitionApply }) => Effect.gen(function* () {
-      yield* requireMcpOperator()
-      const input = ctx.payload
-      const server = yield* Effect.tryPromise({ try: () => mcpDocker.managedServers.inspect(input.proposal.id), catch: asMcpManagedError })
-      if (kind === "scope" && server.scope === input.proposal.targetScope) return yield* new HttpApiError.BadRequest({})
-      if (kind === "projects" && (server.scope !== "local" || input.proposal.targetScope !== "local")) return yield* new HttpApiError.BadRequest({})
-      const selected = yield* resolveTransitionProjects(input.proposal.projects.map((project) => project.projectKey))
-      return yield* Effect.tryPromise({
-        try: () => mcpDocker.managedServers.applyTransition({
-          ...input.proposal, projects: [...selected], mountDecisions: input.proposal.mountDecisions ? { ...input.proposal.mountDecisions } : undefined,
-        }, input.previewToken, input.idempotencyKey, input.confirmationId),
-        catch: asMcpManagedError,
+    const previewMcpTransition = (kind: "scope" | "projects", ctx: { payload: McpTransitionChoices }) =>
+      Effect.gen(function* () {
+        yield* requireMcpOperator()
+        const input = ctx.payload
+        const server = yield* Effect.tryPromise({
+          try: () => mcpDocker.managedServers.inspect(input.id),
+          catch: asMcpManagedError,
+        })
+        if (kind === "scope" && server.scope === input.targetScope) return yield* new HttpApiError.BadRequest({})
+        if (kind === "projects" && (server.scope !== "local" || input.targetScope !== "local"))
+          return yield* new HttpApiError.BadRequest({})
+        const { projectKeys, ...proposal } = input
+        const selected = yield* resolveTransitionProjects(projectKeys)
+        return yield* Effect.tryPromise({
+          try: () =>
+            mcpDocker.managedServers.previewTransition({
+              ...proposal,
+              projects: [...selected],
+              mountDecisions: proposal.mountDecisions ? { ...proposal.mountDecisions } : undefined,
+            }),
+          catch: asMcpManagedError,
+        })
       })
-    })
+
+    const applyMcpTransition = (kind: "scope" | "projects", ctx: { payload: McpTransitionApply }) =>
+      Effect.gen(function* () {
+        yield* requireMcpOperator()
+        const input = ctx.payload
+        const server = yield* Effect.tryPromise({
+          try: () => mcpDocker.managedServers.inspect(input.proposal.id),
+          catch: asMcpManagedError,
+        })
+        if (kind === "scope" && server.scope === input.proposal.targetScope)
+          return yield* new HttpApiError.BadRequest({})
+        if (kind === "projects" && (server.scope !== "local" || input.proposal.targetScope !== "local"))
+          return yield* new HttpApiError.BadRequest({})
+        const selected = yield* resolveTransitionProjects(input.proposal.projects.map((project) => project.projectKey))
+        return yield* Effect.tryPromise({
+          try: () =>
+            mcpDocker.managedServers.applyTransition(
+              {
+                ...input.proposal,
+                projects: [...selected],
+                mountDecisions: input.proposal.mountDecisions ? { ...input.proposal.mountDecisions } : undefined,
+              },
+              input.previewToken,
+              input.idempotencyKey,
+              input.confirmationId,
+            ),
+          catch: asMcpManagedError,
+        })
+      })
 
     const mcpCatalogs = Effect.fn("PositronicHttpApi.mcpCatalogs")(function* () {
       return { catalogs: yield* mcpDocker.catalogs().pipe(Effect.mapError(asMcpReadError)) }
     })
-    const mcpCatalogShow = Effect.fn("PositronicHttpApi.mcpCatalogShow")(function* (ctx: { payload: { reference: string } }) {
+    const mcpCatalogShow = Effect.fn("PositronicHttpApi.mcpCatalogShow")(function* (ctx: {
+      payload: { reference: string }
+    }) {
       return yield* mcpDocker.catalog(ctx.payload.reference).pipe(Effect.mapError(asMcpReadError))
     })
-    const mcpCatalogServers = Effect.fn("PositronicHttpApi.mcpCatalogServers")(function* (ctx: { payload: { reference: string } }) {
+    const mcpCatalogServers = Effect.fn("PositronicHttpApi.mcpCatalogServers")(function* (ctx: {
+      payload: { reference: string }
+    }) {
       return { servers: yield* mcpDocker.servers(ctx.payload.reference).pipe(Effect.mapError(asMcpReadError)) }
     })
-    const mcpCatalogVerify = Effect.fn("PositronicHttpApi.mcpCatalogVerify")(function* (ctx: { payload: { reference: string; digest: string } }) {
-      return yield* mcpDocker.catalogVerify(ctx.payload.reference, ctx.payload.digest).pipe(Effect.mapError(asMcpReadError))
+    const mcpCatalogVerify = Effect.fn("PositronicHttpApi.mcpCatalogVerify")(function* (ctx: {
+      payload: { reference: string; digest: string }
+    }) {
+      return yield* mcpDocker
+        .catalogVerify(ctx.payload.reference, ctx.payload.digest)
+        .pipe(Effect.mapError(asMcpReadError))
     })
-    const mcpServerInspect = Effect.fn("PositronicHttpApi.mcpServerInspect")(function* (ctx: { payload: { reference: string; server: string } }) {
+    const mcpServerInspect = Effect.fn("PositronicHttpApi.mcpServerInspect")(function* (ctx: {
+      payload: { reference: string; server: string }
+    }) {
       return yield* mcpDocker.server(ctx.payload.reference, ctx.payload.server).pipe(Effect.mapError(asMcpReadError))
     })
     const mcpProfiles = Effect.fn("PositronicHttpApi.mcpProfiles")(function* () {
       return { profiles: yield* mcpDocker.profiles().pipe(Effect.mapError(asMcpReadError)) }
     })
-    const mcpProfileShow = Effect.fn("PositronicHttpApi.mcpProfileShow")(function* (ctx: { payload: { profile: string } }) {
+    const mcpProfileShow = Effect.fn("PositronicHttpApi.mcpProfileShow")(function* (ctx: {
+      payload: { profile: string }
+    }) {
       return yield* mcpDocker.profile(ctx.payload.profile).pipe(Effect.mapError(asMcpReadError))
     })
-    const mcpProfilePreview = Effect.fn("PositronicHttpApi.mcpProfilePreview")(function* (ctx: { payload: { projectPath: string } }) {
+    const mcpProfilePreview = Effect.fn("PositronicHttpApi.mcpProfilePreview")(function* (ctx: {
+      payload: { projectPath: string }
+    }) {
       return yield* mcpDocker.profilePreview(ctx.payload.projectPath).pipe(Effect.mapError(asMcpReadError))
     })
-    const mcpProfileValidate = Effect.fn("PositronicHttpApi.mcpProfileValidate")(function* (ctx: { payload: { projectPath: string } }) {
+    const mcpProfileValidate = Effect.fn("PositronicHttpApi.mcpProfileValidate")(function* (ctx: {
+      payload: { projectPath: string }
+    }) {
       return yield* mcpDocker.profileValidate(ctx.payload.projectPath).pipe(Effect.mapError(asMcpReadError))
     })
 
@@ -1138,6 +1292,119 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("heartbeatHistory", heartbeatHistory)
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
+      .handle("memoryQuery", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory.query(payload, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memoryGet", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory.get(payload, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memoryUpsert", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory.upsert(payload, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memoryDelete", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory
+            .delete(payload.ref, payload.expectedRevision, payload.confirmation, yield* actor)
+            .pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memoryRestore", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory.restore(payload, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memorySuppressions", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory
+            .suppressions(payload.context, yield* actor, { limit: payload.limit, cursor: payload.cursor })
+            .pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memoryTraverse", ({ payload }) =>
+        Effect.gen(function* () {
+          return {
+            edges: yield* memory
+              .traverse(payload.ref, payload.options, yield* actor)
+              .pipe(Effect.mapError(asMemoryError)),
+          }
+        }),
+      )
+      .handle("memoryExplorer", ({ payload }) =>
+        Effect.gen(function* () {
+          return yield* memory.explorer(payload, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("memoryStatus", () =>
+        Effect.gen(function* () {
+          yield* memory
+            .authorize({ scope: "global" }, "memory_retrieve", yield* actor)
+            .pipe(Effect.mapError(asMemoryError))
+          const instance = yield* InstanceState.context
+          const current = yield* projects.info(instance.directory).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          return {
+            currentProjectKey: current?.projectKey,
+            backend: memoryConfig.backend,
+            diagnostic: memoryConfig.diagnostic,
+            recallEnabled: memoryConfig.recall.enabled,
+            dreamEnabled: memoryConfig.dream.enabled && !memoryConfig.diagnostic,
+            restartRequired: true,
+          }
+        }),
+      )
+      .handle("dreamRun", ({ payload }) =>
+        Effect.gen(function* () {
+          const identity = yield* actor
+          if (identity.invoker !== "operator" || (payload.force && !payload.acknowledgeForce))
+            return yield* asMemoryError(
+              new MemoryGraph.MemoryGraphError({
+                reason: "forbidden",
+                message: "Dream execution requires operator and force acknowledgement",
+              }),
+            )
+          if (payload.projectKey) {
+            const project = yield* projects
+              .info(payload.projectKey)
+              .pipe(
+                Effect.mapError(() =>
+                  asMemoryError(
+                    new MemoryGraph.MemoryGraphError({ reason: "invalid-input", message: "Dream project unavailable" }),
+                  ),
+                ),
+              )
+            const instance = yield* (yield* InstanceStore.Service).load({ directory: project.projectRoot })
+            return yield* dream
+              .submit({ ...payload, operator: true })
+              .pipe(Effect.provideService(InstanceRef, instance), Effect.mapError(asMemoryError))
+          }
+          return yield* dream.submit({ ...payload, operator: true }).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("dreamRuns", ({ query }) =>
+        Effect.gen(function* () {
+          return { runs: yield* dreamReview.runs(yield* actor, query.projectKey).pipe(Effect.mapError(asMemoryError)) }
+        }),
+      )
+      .handle("dreamRunDetail", ({ params }) =>
+        Effect.gen(function* () {
+          return yield* dreamReview.get(params.runID, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
+      .handle("dreamSuggestions", () =>
+        Effect.gen(function* () {
+          return { items: yield* dreamReview.suggestions(yield* actor).pipe(Effect.mapError(asMemoryError)) }
+        }),
+      )
+      .handle("dreamResolve", ({ params, payload }) =>
+        Effect.gen(function* () {
+          return yield* dreamReview.resolve(params.id, payload, yield* actor).pipe(Effect.mapError(asMemoryError))
+        }),
+      )
       .handle("mcpInstalled", mcpInstalled)
       .handle("mcpImages", mcpImages)
       .handle("mcpManagedInspect", mcpManagedInspect)

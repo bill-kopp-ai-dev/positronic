@@ -34,6 +34,7 @@ import { PositronicHeartbeatCommand } from "./cli/cmd/positronic-heartbeat"
 import { PositronicMcpDockerCommand } from "./cli/cmd/positronic-mcp-docker"
 import { PositronicSkillWorkshopCommand } from "./cli/cmd/positronic-workshop"
 import { PositronicSkillCommand } from "./cli/cmd/positronic-skill"
+import { PositronicMemoryCommand } from "./cli/cmd/positronic-memory"
 import { PositronicDreamCommand } from "./cli/cmd/positronic-dream"
 import { PositronicTokenCommand } from "./cli/cmd/positronic-token"
 import { errorMessage } from "./util/error"
@@ -119,6 +120,7 @@ const cli = yargs(args)
   .command(PositronicSkillWorkshopCommand)
   .command(PositronicSkillCommand)
   .command(PositronicDreamCommand)
+  .command(PositronicMemoryCommand)
   .command(PositronicTokenCommand)
   .command(DbCommand)
   .fail((msg, err) => {

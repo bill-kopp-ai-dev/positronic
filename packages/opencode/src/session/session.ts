@@ -300,6 +300,7 @@ export const MessagesInput = Schema.Struct({
   limit: Schema.optional(NonNegativeInt),
 })
 export type ListInput = {
+  offset?: number
   directory?: string
   scope?: "project"
   path?: string
@@ -998,8 +999,9 @@ function listByProject(
     .select()
     .from(SessionTable)
     .where(and(...conditions))
-    .orderBy(desc(SessionTable.time_updated))
+    .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
     .limit(limit)
+    .offset(input.offset ?? 0)
     .all()
     .pipe(
       Effect.orDie,

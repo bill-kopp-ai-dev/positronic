@@ -38,6 +38,166 @@ import type {
   ExperimentalConsoleSwitchOrgResponses,
   ExperimentalControlPlaneMoveSessionErrors,
   ExperimentalControlPlaneMoveSessionResponses,
+  ExperimentalPositronicAgentIdentityEditErrors,
+  ExperimentalPositronicAgentIdentityEditResponses,
+  ExperimentalPositronicAgentIdentityReadErrors,
+  ExperimentalPositronicAgentIdentityReadResponses,
+  ExperimentalPositronicAgentTokensListErrors,
+  ExperimentalPositronicAgentTokensListResponses,
+  ExperimentalPositronicContextGetErrors,
+  ExperimentalPositronicContextGetResponses,
+  ExperimentalPositronicDreamRunGetErrors,
+  ExperimentalPositronicDreamRunGetResponses,
+  ExperimentalPositronicDreamRunsErrors,
+  ExperimentalPositronicDreamRunsResponses,
+  ExperimentalPositronicDreamStatusErrors,
+  ExperimentalPositronicDreamStatusResponses,
+  ExperimentalPositronicDreamSubmitErrors,
+  ExperimentalPositronicDreamSubmitResponses,
+  ExperimentalPositronicDreamSuggestionResolveErrors,
+  ExperimentalPositronicDreamSuggestionResolveResponses,
+  ExperimentalPositronicDreamSuggestionsErrors,
+  ExperimentalPositronicDreamSuggestionsResponses,
+  ExperimentalPositronicGoalBlockErrors,
+  ExperimentalPositronicGoalBlockResponses,
+  ExperimentalPositronicGoalClearErrors,
+  ExperimentalPositronicGoalClearResponses,
+  ExperimentalPositronicGoalCompleteErrors,
+  ExperimentalPositronicGoalCompleteResponses,
+  ExperimentalPositronicGoalCreateErrors,
+  ExperimentalPositronicGoalCreateResponses,
+  ExperimentalPositronicGoalEditErrors,
+  ExperimentalPositronicGoalEditResponses,
+  ExperimentalPositronicGoalLimitsErrors,
+  ExperimentalPositronicGoalLimitsResponses,
+  ExperimentalPositronicGoalPauseErrors,
+  ExperimentalPositronicGoalPauseResponses,
+  ExperimentalPositronicGoalReadErrors,
+  ExperimentalPositronicGoalReadResponses,
+  ExperimentalPositronicGoalResumeErrors,
+  ExperimentalPositronicGoalResumeResponses,
+  ExperimentalPositronicHeartbeatClearErrors,
+  ExperimentalPositronicHeartbeatClearResponses,
+  ExperimentalPositronicHeartbeatGetErrors,
+  ExperimentalPositronicHeartbeatGetResponses,
+  ExperimentalPositronicHeartbeatHistoryErrors,
+  ExperimentalPositronicHeartbeatHistoryResponses,
+  ExperimentalPositronicHeartbeatPauseErrors,
+  ExperimentalPositronicHeartbeatPauseResponses,
+  ExperimentalPositronicHeartbeatResumeErrors,
+  ExperimentalPositronicHeartbeatResumeResponses,
+  ExperimentalPositronicHeartbeatSetErrors,
+  ExperimentalPositronicHeartbeatSetResponses,
+  ExperimentalPositronicJournalListErrors,
+  ExperimentalPositronicJournalListResponses,
+  ExperimentalPositronicMcpApplyProjectSelectionErrors,
+  ExperimentalPositronicMcpApplyProjectSelectionResponses,
+  ExperimentalPositronicMcpApplyScopeTransitionErrors,
+  ExperimentalPositronicMcpApplyScopeTransitionResponses,
+  ExperimentalPositronicMcpCatalogsErrors,
+  ExperimentalPositronicMcpCatalogServersErrors,
+  ExperimentalPositronicMcpCatalogServersResponses,
+  ExperimentalPositronicMcpCatalogShowErrors,
+  ExperimentalPositronicMcpCatalogShowResponses,
+  ExperimentalPositronicMcpCatalogsResponses,
+  ExperimentalPositronicMcpCatalogVerifyErrors,
+  ExperimentalPositronicMcpCatalogVerifyResponses,
+  ExperimentalPositronicMcpImagesErrors,
+  ExperimentalPositronicMcpImagesResponses,
+  ExperimentalPositronicMcpInstalledErrors,
+  ExperimentalPositronicMcpInstalledResponses,
+  ExperimentalPositronicMcpManagedCommandErrors,
+  ExperimentalPositronicMcpManagedCommandResponses,
+  ExperimentalPositronicMcpManagedInspectErrors,
+  ExperimentalPositronicMcpManagedInspectResponses,
+  ExperimentalPositronicMcpPreviewProjectSelectionErrors,
+  ExperimentalPositronicMcpPreviewProjectSelectionResponses,
+  ExperimentalPositronicMcpPreviewScopeTransitionErrors,
+  ExperimentalPositronicMcpPreviewScopeTransitionResponses,
+  ExperimentalPositronicMcpProfilePreviewErrors,
+  ExperimentalPositronicMcpProfilePreviewResponses,
+  ExperimentalPositronicMcpProfilesErrors,
+  ExperimentalPositronicMcpProfileShowErrors,
+  ExperimentalPositronicMcpProfileShowResponses,
+  ExperimentalPositronicMcpProfilesResponses,
+  ExperimentalPositronicMcpProfileValidateErrors,
+  ExperimentalPositronicMcpProfileValidateResponses,
+  ExperimentalPositronicMcpServerInspectErrors,
+  ExperimentalPositronicMcpServerInspectResponses,
+  ExperimentalPositronicMemoryDeleteErrors,
+  ExperimentalPositronicMemoryDeleteResponses,
+  ExperimentalPositronicMemoryExplorerErrors,
+  ExperimentalPositronicMemoryExplorerResponses,
+  ExperimentalPositronicMemoryGetErrors,
+  ExperimentalPositronicMemoryGetResponses,
+  ExperimentalPositronicMemoryQueryErrors,
+  ExperimentalPositronicMemoryQueryResponses,
+  ExperimentalPositronicMemoryRestoreErrors,
+  ExperimentalPositronicMemoryRestoreResponses,
+  ExperimentalPositronicMemoryStatusErrors,
+  ExperimentalPositronicMemoryStatusResponses,
+  ExperimentalPositronicMemorySuppressionsErrors,
+  ExperimentalPositronicMemorySuppressionsResponses,
+  ExperimentalPositronicMemoryTraverseErrors,
+  ExperimentalPositronicMemoryTraverseResponses,
+  ExperimentalPositronicMemoryUpsertErrors,
+  ExperimentalPositronicMemoryUpsertResponses,
+  ExperimentalPositronicPolicyAuthorizeErrors,
+  ExperimentalPositronicPolicyAuthorizeResponses,
+  ExperimentalPositronicProjectCloseErrors,
+  ExperimentalPositronicProjectCloseResponses,
+  ExperimentalPositronicProjectDeleteErrors,
+  ExperimentalPositronicProjectDeleteResponses,
+  ExperimentalPositronicProjectFileReadErrors,
+  ExperimentalPositronicProjectFileReadResponses,
+  ExperimentalPositronicProjectFileWriteErrors,
+  ExperimentalPositronicProjectFileWriteResponses,
+  ExperimentalPositronicProjectInfoErrors,
+  ExperimentalPositronicProjectInfoResponses,
+  ExperimentalPositronicProjectListErrors,
+  ExperimentalPositronicProjectListResponses,
+  ExperimentalPositronicProjectOpenedErrors,
+  ExperimentalPositronicProjectOpenedResponses,
+  ExperimentalPositronicProjectOpenErrors,
+  ExperimentalPositronicProjectOpenResponses,
+  ExperimentalPositronicProjectTreeErrors,
+  ExperimentalPositronicProjectTreeResponses,
+  ExperimentalPositronicScheduleAuthorizationErrors,
+  ExperimentalPositronicScheduleAuthorizationResponses,
+  ExperimentalPositronicScheduleCreateErrors,
+  ExperimentalPositronicScheduleCreateResponses,
+  ExperimentalPositronicScheduleDeleteErrors,
+  ExperimentalPositronicScheduleDeleteResponses,
+  ExperimentalPositronicScheduleGetErrors,
+  ExperimentalPositronicScheduleGetResponses,
+  ExperimentalPositronicScheduleHistoryErrors,
+  ExperimentalPositronicScheduleHistoryResponses,
+  ExperimentalPositronicScheduleListErrors,
+  ExperimentalPositronicScheduleListResponses,
+  ExperimentalPositronicSchedulePauseErrors,
+  ExperimentalPositronicSchedulePauseResponses,
+  ExperimentalPositronicScheduleResumeErrors,
+  ExperimentalPositronicScheduleResumeResponses,
+  ExperimentalPositronicScheduleRetryRunErrors,
+  ExperimentalPositronicScheduleRetryRunResponses,
+  ExperimentalPositronicScheduleUpdatePromptErrors,
+  ExperimentalPositronicScheduleUpdatePromptResponses,
+  ExperimentalPositronicSkillDeleteErrors,
+  ExperimentalPositronicSkillDeleteResponses,
+  ExperimentalPositronicSkillEditErrors,
+  ExperimentalPositronicSkillEditResponses,
+  ExperimentalPositronicSkillListErrors,
+  ExperimentalPositronicSkillListResponses,
+  ExperimentalPositronicSkillShowErrors,
+  ExperimentalPositronicSkillShowResponses,
+  ExperimentalPositronicSkillWorkshopApproveErrors,
+  ExperimentalPositronicSkillWorkshopApproveResponses,
+  ExperimentalPositronicSkillWorkshopInspectErrors,
+  ExperimentalPositronicSkillWorkshopInspectResponses,
+  ExperimentalPositronicSkillWorkshopListErrors,
+  ExperimentalPositronicSkillWorkshopListResponses,
+  ExperimentalPositronicSkillWorkshopRejectErrors,
+  ExperimentalPositronicSkillWorkshopRejectResponses,
   ExperimentalProjectCopyGenerateNameErrors,
   ExperimentalProjectCopyGenerateNameResponses,
   ExperimentalResourceListErrors,
@@ -130,6 +290,35 @@ import type {
   PermissionRuleset,
   PermissionV2Reply,
   PermissionV2Source,
+  PositronicAgentIdentityUpdate,
+  PositronicGoalBlockRequest,
+  PositronicGoalCompleteRequest,
+  PositronicGoalCreateRequest,
+  PositronicGoalEditRequest,
+  PositronicGoalLimitsUpdateRequest,
+  PositronicGoalPauseRequest,
+  PositronicHeartbeatSetRequest,
+  PositronicMcpProfileRequest,
+  PositronicMcpProjectRequest,
+  PositronicMcpReferenceRequest,
+  PositronicMcpServerRequest,
+  PositronicMcpVerifyRequest,
+  PositronicMemoryContext,
+  PositronicMemoryEdge,
+  PositronicMemoryMetadata,
+  PositronicMemoryNodeKind,
+  PositronicMemoryRef,
+  PositronicMemoryScope,
+  PositronicPolicyAuthorizeRequest,
+  PositronicScheduleAuthorizationRequest,
+  PositronicScheduleCreateRequest,
+  PositronicScheduleUpdateRequest,
+  PositronicSkillDeleteRequest,
+  PositronicSkillEditRequest,
+  PositronicTraversalOptions,
+  PositronicWorkshopApproveRequest,
+  PositronicWorkshopRejectRequest,
+  PositronicWriteFileRequest,
   ProjectCommands,
   ProjectCurrentErrors,
   ProjectCurrentResponses,
@@ -922,6 +1111,2663 @@ export class Resource extends HeyApiClient {
   }
 }
 
+export class Memory extends HeyApiClient {
+  /**
+   * memory.query
+   */
+  public query<ThrowOnError extends boolean = false>(
+    parameters?: {
+      scope?: PositronicMemoryScope
+      projectKey?: string
+      sessionID?: string
+      text?: string
+      source?: string
+      kinds?: Array<PositronicMemoryNodeKind>
+      limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      cursor?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "scope" },
+            { in: "body", key: "projectKey" },
+            { in: "body", key: "sessionID" },
+            { in: "body", key: "text" },
+            { in: "body", key: "source" },
+            { in: "body", key: "kinds" },
+            { in: "body", key: "limit" },
+            { in: "body", key: "cursor" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryQueryResponses,
+      ExperimentalPositronicMemoryQueryErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/query",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.get
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMemoryRef?: PositronicMemoryRef
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMemoryRef", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryGetResponses,
+      ExperimentalPositronicMemoryGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/get",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.upsert
+   */
+  public upsert<ThrowOnError extends boolean = false>(
+    parameters?: {
+      ref?: PositronicMemoryRef
+      kind?: PositronicMemoryNodeKind
+      content?: string
+      metadata?: PositronicMemoryMetadata
+      edges?: Array<PositronicMemoryEdge>
+      expectedRevision?: string
+      ifAbsent?: boolean
+      acknowledgeGlobal?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "ref" },
+            { in: "body", key: "kind" },
+            { in: "body", key: "content" },
+            { in: "body", key: "metadata" },
+            { in: "body", key: "edges" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "ifAbsent" },
+            { in: "body", key: "acknowledgeGlobal" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryUpsertResponses,
+      ExperimentalPositronicMemoryUpsertErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/upsert",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.delete
+   */
+  public delete<ThrowOnError extends boolean = false>(
+    parameters?: {
+      ref?: PositronicMemoryRef
+      expectedRevision?: string
+      confirmation?: {
+        action: "delete" | "restore"
+        ref: PositronicMemoryRef
+        revision: string
+        acknowledgeGlobal?: boolean
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "ref" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "confirmation" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryDeleteResponses,
+      ExperimentalPositronicMemoryDeleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/delete",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.restore
+   */
+  public restore<ThrowOnError extends boolean = false>(
+    parameters?: {
+      action?: "delete" | "restore"
+      ref?: PositronicMemoryRef
+      revision?: string
+      acknowledgeGlobal?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "action" },
+            { in: "body", key: "ref" },
+            { in: "body", key: "revision" },
+            { in: "body", key: "acknowledgeGlobal" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryRestoreResponses,
+      ExperimentalPositronicMemoryRestoreErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/restore",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.suppressions
+   */
+  public suppressions<ThrowOnError extends boolean = false>(
+    parameters?: {
+      context?: PositronicMemoryContext
+      limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      cursor?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "context" },
+            { in: "body", key: "limit" },
+            { in: "body", key: "cursor" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemorySuppressionsResponses,
+      ExperimentalPositronicMemorySuppressionsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/suppressions/query",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.traverse
+   */
+  public traverse<ThrowOnError extends boolean = false>(
+    parameters?: {
+      ref?: PositronicMemoryRef
+      options?: PositronicTraversalOptions
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "ref" },
+            { in: "body", key: "options" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryTraverseResponses,
+      ExperimentalPositronicMemoryTraverseErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/traverse",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.explorer
+   */
+  public explorer<ThrowOnError extends boolean = false>(
+    parameters?: {
+      context?: PositronicMemoryContext
+      view?: "graph" | "list" | "timeline" | "neighbors"
+      center?: string
+      direction?: "both" | "inbound" | "outbound"
+      nodeLimit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      edgeLimit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      cursor?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "context" },
+            { in: "body", key: "view" },
+            { in: "body", key: "center" },
+            { in: "body", key: "direction" },
+            { in: "body", key: "nodeLimit" },
+            { in: "body", key: "edgeLimit" },
+            { in: "body", key: "cursor" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryExplorerResponses,
+      ExperimentalPositronicMemoryExplorerErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/explorer",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.status
+   */
+  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMemoryStatusResponses,
+      ExperimentalPositronicMemoryStatusErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/memory/status", ...options })
+  }
+}
+
+export class Run extends HeyApiClient {
+  /**
+   * dream.run.get
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      runID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "runID" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicDreamRunGetResponses,
+      ExperimentalPositronicDreamRunGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/runs/{runID}",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Suggestion extends HeyApiClient {
+  /**
+   * dream.suggestion.resolve
+   */
+  public resolve<ThrowOnError extends boolean = false>(
+    parameters: {
+      id: string
+      expectedRevision?: string
+      action?: "accept" | "reject"
+      content?: string
+      acknowledgeGlobal?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "id" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "action" },
+            { in: "body", key: "content" },
+            { in: "body", key: "acknowledgeGlobal" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicDreamSuggestionResolveResponses,
+      ExperimentalPositronicDreamSuggestionResolveErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/suggestions/{id}/resolve",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Dream extends HeyApiClient {
+  /**
+   * dream.submit
+   */
+  public submit<ThrowOnError extends boolean = false>(
+    parameters?: {
+      projectKey?: string
+      force?: boolean
+      acknowledgeForce?: boolean
+      idempotencyKey?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "projectKey" },
+            { in: "body", key: "force" },
+            { in: "body", key: "acknowledgeForce" },
+            { in: "body", key: "idempotencyKey" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicDreamSubmitResponses,
+      ExperimentalPositronicDreamSubmitErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/run",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * dream.runs
+   */
+  public runs<ThrowOnError extends boolean = false>(
+    parameters?: {
+      projectKey?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "projectKey" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicDreamRunsResponses,
+      ExperimentalPositronicDreamRunsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/runs",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * dream.suggestions
+   */
+  public suggestions<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicDreamSuggestionsResponses,
+      ExperimentalPositronicDreamSuggestionsErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/dream/suggestions", ...options })
+  }
+
+  /**
+   * Get Dream System status
+   *
+   * Read the durable background consolidation status for the Dream TUI surface.
+   */
+  public status<ThrowOnError extends boolean = false>(
+    parameters?: {
+      projectKey?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "projectKey" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicDreamStatusResponses,
+      ExperimentalPositronicDreamStatusErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/status",
+      ...options,
+      ...params,
+    })
+  }
+
+  private _run?: Run
+  get run(): Run {
+    return (this._run ??= new Run({ client: this.client }))
+  }
+
+  private _suggestion?: Suggestion
+  get suggestion(): Suggestion {
+    return (this._suggestion ??= new Suggestion({ client: this.client }))
+  }
+}
+
+export class File extends HeyApiClient {
+  /**
+   * Read Positronic project file
+   *
+   * Reads a single file from the projectRoot. The `path` query must be a relative POSIX path; absolute, `..`, NUL or symlink escapes are rejected.
+   */
+  public read<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      path: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "query", key: "path" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectFileReadResponses,
+      ExperimentalPositronicProjectFileReadErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/file",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Write Positronic project file
+   *
+   * Writes a single file under the projectRoot with atomic rename and `expectedMtime` check. Returns 409 on conflict.
+   */
+  public write<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      positronicWriteFileRequest?: PositronicWriteFileRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { key: "positronicWriteFileRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectFileWriteResponses,
+      ExperimentalPositronicProjectFileWriteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/file",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Project extends HeyApiClient {
+  /**
+   * List Positronic projects
+   *
+   * Enumerate every project capsule under $POSITRONIC_PROJECTS/Projects.
+   */
+  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectListResponses,
+      ExperimentalPositronicProjectListErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/projects", ...options })
+  }
+
+  /**
+   * Show Positronic project
+   *
+   * Resolve a project by name, key, or absolute path and return its summary.
+   */
+  public info<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectInfoResponses,
+      ExperimentalPositronicProjectInfoErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List opened Positronic projects
+   *
+   * Return the currently active Positronic project, if one is selected.
+   */
+  public opened<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectOpenedResponses,
+      ExperimentalPositronicProjectOpenedErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/projects/opened", ...options })
+  }
+
+  /**
+   * Close Positronic project
+   *
+   * Deactivate a Positronic project and report whether it was active.
+   */
+  public close<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
+    return (options?.client ?? this.client).delete<
+      ExperimentalPositronicProjectCloseResponses,
+      ExperimentalPositronicProjectCloseErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/open",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Open Positronic project
+   *
+   * Resolve a project and make it the active Positronic project.
+   */
+  public open<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectOpenResponses,
+      ExperimentalPositronicProjectOpenErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/open",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Delete Positronic project
+   *
+   * Recursively delete the project directory under $POSITRONIC_PROJECTS/Projects/. Refuses with 409 Conflict if the project is currently open. Cannot be undone.
+   */
+  public delete<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
+    return (options?.client ?? this.client).delete<
+      ExperimentalPositronicProjectDeleteResponses,
+      ExperimentalPositronicProjectDeleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/delete",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List Positronic project tree
+   *
+   * Recursively list files and dirs under the projectRoot up to a depth, applying gitignore and policy.sensitivePaths.
+   */
+  public tree<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      depth?: string
+      includeHidden?: "true" | "false"
+      includeIgnored?: "true" | "false"
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "query", key: "depth" },
+            { in: "query", key: "includeHidden" },
+            { in: "query", key: "includeIgnored" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectTreeResponses,
+      ExperimentalPositronicProjectTreeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/{keyOrName}/tree",
+      ...options,
+      ...params,
+    })
+  }
+
+  private _file?: File
+  get file(): File {
+    return (this._file ??= new File({ client: this.client }))
+  }
+}
+
+export class Context extends HeyApiClient {
+  /**
+   * Get global agent context
+   *
+   * Rebuild the global agent context payload (SOUL/USER identity, project metadata, active project capsule).
+   */
+  public get<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicContextGetResponses,
+      ExperimentalPositronicContextGetErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/context", ...options })
+  }
+}
+
+export class Identity extends HeyApiClient {
+  /**
+   * Read agent identity
+   *
+   * Return the current SOUL.md and USER.md identity files injected into every conversation.
+   */
+  public read<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicAgentIdentityReadResponses,
+      ExperimentalPositronicAgentIdentityReadErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/agent/identity", ...options })
+  }
+
+  /**
+   * Update agent SOUL
+   *
+   * Operator-only identity mutation. The previous SOUL.md revision is retained under $POSITRONIC_HOME/identity/versions.
+   */
+  public edit<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicAgentIdentityUpdate?: PositronicAgentIdentityUpdate
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicAgentIdentityUpdate", map: "body" }] }])
+    return (options?.client ?? this.client).put<
+      ExperimentalPositronicAgentIdentityEditResponses,
+      ExperimentalPositronicAgentIdentityEditErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/agent/identity",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Tokens extends HeyApiClient {
+  /**
+   * List remote access token metadata
+   *
+   * Return bearer token metadata without token secrets.
+   */
+  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicAgentTokensListResponses,
+      ExperimentalPositronicAgentTokensListErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/agent/tokens", ...options })
+  }
+}
+
+export class Agent extends HeyApiClient {
+  private _identity?: Identity
+  get identity(): Identity {
+    return (this._identity ??= new Identity({ client: this.client }))
+  }
+
+  private _tokens?: Tokens
+  get tokens(): Tokens {
+    return (this._tokens ??= new Tokens({ client: this.client }))
+  }
+}
+
+export class Journal extends HeyApiClient {
+  /**
+   * List journal entries
+   *
+   * Return the project's journal header and lightweight entry summaries.
+   */
+  public list<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "keyOrName" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicJournalListResponses,
+      ExperimentalPositronicJournalListErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Goal extends HeyApiClient {
+  /**
+   * Clear a session goal
+   *
+   * Delete the goal shard for the session. Returns `{ cleared: false }` with 200 when the session had no goal; never errors on idempotent replay.
+   */
+  public clear<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).delete<
+      ExperimentalPositronicGoalClearResponses,
+      ExperimentalPositronicGoalClearErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Read a session goal
+   *
+   * Return the active or terminal goal for a session, or `{ goal: undefined }` when missing.
+   */
+  public read<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicGoalReadResponses,
+      ExperimentalPositronicGoalReadErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Create a session goal
+   *
+   * Create the sole non-terminal goal for a session. `projectKeyOrName` resolves the project through `Projects.Service.info`. Returns 409 when the session already has a non-terminal goal.
+   */
+  public create<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicGoalCreateRequest?: PositronicGoalCreateRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicGoalCreateRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalCreateResponses,
+      ExperimentalPositronicGoalCreateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/create",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Edit a session goal
+   *
+   * Replace the objective of a non-terminal session goal. Returns 404 when no goal exists, 409 when the goal is terminal.
+   */
+  public edit<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicGoalEditRequest?: PositronicGoalEditRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicGoalEditRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalEditResponses,
+      ExperimentalPositronicGoalEditErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/edit",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Update the turn and token limits for a session goal
+   */
+  public limits<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicGoalLimitsUpdateRequest?: PositronicGoalLimitsUpdateRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicGoalLimitsUpdateRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalLimitsResponses,
+      ExperimentalPositronicGoalLimitsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/limits",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Pause a session goal
+   *
+   * Move an active goal to paused. Accepts an optional `reason` payload. Returns 404 when the goal is missing, 409 when the lifecycle forbids pausing.
+   */
+  public pause<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicGoalPauseRequest?: PositronicGoalPauseRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicGoalPauseRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalPauseResponses,
+      ExperimentalPositronicGoalPauseErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/pause",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Resume a paused, blocked, or budget-limited session goal
+   *
+   * Move a non-terminal goal back to `active`. Returns 404 when the goal is missing.
+   */
+  public resume<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "sessionID" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalResumeResponses,
+      ExperimentalPositronicGoalResumeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/resume",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Complete an active session goal with structured evidence
+   */
+  public complete<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicGoalCompleteRequest?: PositronicGoalCompleteRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicGoalCompleteRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalCompleteResponses,
+      ExperimentalPositronicGoalCompleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/complete",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Block an active session goal with a concrete reason
+   */
+  public block<ThrowOnError extends boolean = false>(
+    parameters: {
+      sessionID: string
+      positronicGoalBlockRequest?: PositronicGoalBlockRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "sessionID" },
+            { key: "positronicGoalBlockRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicGoalBlockResponses,
+      ExperimentalPositronicGoalBlockErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/goal/{sessionID}/block",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Schedule extends HeyApiClient {
+  /**
+   * List Positronic schedules
+   *
+   * Return every durable schedule definition with its next eligible run.
+   */
+  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicScheduleListResponses,
+      ExperimentalPositronicScheduleListErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/schedule", ...options })
+  }
+
+  /**
+   * Create schedule
+   */
+  public create<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicScheduleCreateRequest?: PositronicScheduleCreateRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [{ args: [{ key: "positronicScheduleCreateRequest", map: "body" }] }],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicScheduleCreateResponses,
+      ExperimentalPositronicScheduleCreateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Delete schedule
+   */
+  public delete<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "name" }] }])
+    return (options?.client ?? this.client).delete<
+      ExperimentalPositronicScheduleDeleteResponses,
+      ExperimentalPositronicScheduleDeleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Read schedule
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "name" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicScheduleGetResponses,
+      ExperimentalPositronicScheduleGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Update schedule prompt
+   *
+   * Changing a prompt with current approval requires confirmAuthorizationInvalidation: true; otherwise the request returns 409. A confirmed update preserves the grants for explicit reapproval and sets authorizationInvalidated to true.
+   */
+  public updatePrompt<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+      positronicScheduleUpdateRequest?: PositronicScheduleUpdateRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "name" },
+            { key: "positronicScheduleUpdateRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<
+      ExperimentalPositronicScheduleUpdatePromptResponses,
+      ExperimentalPositronicScheduleUpdatePromptErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Approve or revoke schedule grants
+   */
+  public authorization<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+      positronicScheduleAuthorizationRequest?: PositronicScheduleAuthorizationRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "name" },
+            { key: "positronicScheduleAuthorizationRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<
+      ExperimentalPositronicScheduleAuthorizationResponses,
+      ExperimentalPositronicScheduleAuthorizationErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}/authorization",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Pause schedule
+   */
+  public pause<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "name" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicSchedulePauseResponses,
+      ExperimentalPositronicSchedulePauseErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}/pause",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Resume schedule
+   */
+  public resume<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "name" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicScheduleResumeResponses,
+      ExperimentalPositronicScheduleResumeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}/resume",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List schedule runs
+   */
+  public history<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+      directory?: string
+      workspace?: string
+      limit?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "name" },
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "query", key: "limit" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicScheduleHistoryResponses,
+      ExperimentalPositronicScheduleHistoryErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}/runs",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Retry a policy-blocked schedule run
+   */
+  public retryRun<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+      runID: string
+      confirmPossibleDuplicate?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "name" },
+            { in: "path", key: "runID" },
+            { in: "body", key: "confirmPossibleDuplicate" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicScheduleRetryRunResponses,
+      ExperimentalPositronicScheduleRetryRunErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/schedule/{name}/runs/{runID}/retry",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Heartbeat extends HeyApiClient {
+  /**
+   * Clear global heartbeat
+   */
+  public clear<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).delete<
+      ExperimentalPositronicHeartbeatClearResponses,
+      ExperimentalPositronicHeartbeatClearErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/heartbeat",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Get global heartbeat
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicHeartbeatGetResponses,
+      ExperimentalPositronicHeartbeatGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/heartbeat",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Set global heartbeat
+   */
+  public set<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+      positronicHeartbeatSetRequest?: PositronicHeartbeatSetRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { key: "positronicHeartbeatSetRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<
+      ExperimentalPositronicHeartbeatSetResponses,
+      ExperimentalPositronicHeartbeatSetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/heartbeat",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Pause global heartbeat
+   */
+  public pause<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicHeartbeatPauseResponses,
+      ExperimentalPositronicHeartbeatPauseErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/heartbeat/pause",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Resume global heartbeat
+   */
+  public resume<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicHeartbeatResumeResponses,
+      ExperimentalPositronicHeartbeatResumeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/heartbeat/resume",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * List global heartbeat runs
+   */
+  public history<ThrowOnError extends boolean = false>(
+    parameters?: {
+      directory?: string
+      workspace?: string
+      limit?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "directory" },
+            { in: "query", key: "workspace" },
+            { in: "query", key: "limit" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicHeartbeatHistoryResponses,
+      ExperimentalPositronicHeartbeatHistoryErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/heartbeat/history",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Policy extends HeyApiClient {
+  /**
+   * Authorize a permission request
+   *
+   * Run the policy hierarchy (global → project → workspace → session) for a permission/pattern pair and append a metadata-only audit record.
+   */
+  public authorize<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicPolicyAuthorizeRequest?: PositronicPolicyAuthorizeRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [{ args: [{ key: "positronicPolicyAuthorizeRequest", map: "body" }] }],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicPolicyAuthorizeResponses,
+      ExperimentalPositronicPolicyAuthorizeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/policy/authorize",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Managed extends HeyApiClient {
+  /**
+   * Inspect managed MCP server
+   */
+  public inspect<ThrowOnError extends boolean = false>(
+    parameters?: {
+      id?: string
+      projectRoot?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "id" },
+            { in: "body", key: "projectRoot" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpManagedInspectResponses,
+      ExperimentalPositronicMcpManagedInspectErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/managed/inspect",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Manage MCP server as operator
+   */
+  public command<ThrowOnError extends boolean = false>(
+    parameters?: {
+      body?:
+        | {
+            action: "install"
+            id: string
+            displayName: string
+            description: string
+            version: string
+            scope: "global" | "local"
+            source:
+              | {
+                  type: "local-image"
+                  imageId: string
+                }
+              | {
+                  type: "pinned-image"
+                  reference: string
+                }
+          }
+        | {
+            action: "activate"
+            id: string
+            activated: boolean
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+          }
+        | {
+            action: "image"
+            id: string
+            source:
+              | {
+                  type: "local-image"
+                  imageId: string
+                }
+              | {
+                  type: "pinned-image"
+                  reference: string
+                }
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+          }
+        | {
+            action: "metadata"
+            id: string
+            displayName: string
+            description: string
+            version: string
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+          }
+        | {
+            action: "save-config"
+            id: string
+            projectRoot?: string
+            network: "none" | "bridge" | "host"
+            mounts: Array<{
+              source: string
+              target: string
+              readonly?: boolean
+            }>
+            env?: {
+              [key: string]: string
+            }
+            allowedTools: Array<string>
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+          }
+        | {
+            action: "forget-config"
+            id: string
+            projectRoot: string
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+          }
+        | {
+            action: "delete"
+            id: string
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+            confirmation: string
+          }
+        | {
+            action: "restore"
+            backup: string
+          }
+        | {
+            action: "recover-transition"
+            id: string
+            backup: string
+            revision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+            confirmation: string
+          }
+        | {
+            action: "discover"
+            id: string
+            projectRoot?: string
+            network?: "none" | "bridge" | "host"
+            mounts?: Array<{
+              source: string
+              target: string
+              readonly?: boolean
+            }>
+          }
+        | {
+            action: "browse-path"
+            directory: string
+          }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "body", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpManagedCommandResponses,
+      ExperimentalPositronicMcpManagedCommandErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/managed/command",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Catalog extends HeyApiClient {
+  /**
+   * Show MCP catalog
+   *
+   * Read-only lookup; the OCI reference is supplied in the request body.
+   */
+  public show<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpReferenceRequest?: PositronicMcpReferenceRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpReferenceRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpCatalogShowResponses,
+      ExperimentalPositronicMcpCatalogShowErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/catalog/show",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * List catalog servers
+   *
+   * Read-only server summaries for one installed catalog.
+   */
+  public servers<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpReferenceRequest?: PositronicMcpReferenceRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpReferenceRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpCatalogServersResponses,
+      ExperimentalPositronicMcpCatalogServersErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/catalog/servers",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Verify catalog digest
+   *
+   * Read-only comparison with an expected sha256 digest.
+   */
+  public verify<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpVerifyRequest?: PositronicMcpVerifyRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpVerifyRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpCatalogVerifyResponses,
+      ExperimentalPositronicMcpCatalogVerifyErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/catalog/verify",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Server extends HeyApiClient {
+  /**
+   * Inspect catalog server
+   *
+   * Read-only inspection of one server in an installed catalog.
+   */
+  public inspect<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpServerRequest?: PositronicMcpServerRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpServerRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpServerInspectResponses,
+      ExperimentalPositronicMcpServerInspectErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/server/inspect",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Profile extends HeyApiClient {
+  /**
+   * Show Docker MCP profile
+   *
+   * Read-only Docker profile detail.
+   */
+  public show<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpProfileRequest?: PositronicMcpProfileRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProfileRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpProfileShowResponses,
+      ExperimentalPositronicMcpProfileShowErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/profile/show",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Preview project MCP profile
+   *
+   * Compose a project profile without changing Docker state.
+   */
+  public preview<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpProjectRequest?: PositronicMcpProjectRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProjectRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpProfilePreviewResponses,
+      ExperimentalPositronicMcpProfilePreviewErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/profile/preview",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Validate project MCP profile
+   *
+   * Verify catalog digests, images and tools without changing Docker state.
+   */
+  public validate<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicMcpProjectRequest?: PositronicMcpProjectRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMcpProjectRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpProfileValidateResponses,
+      ExperimentalPositronicMcpProfileValidateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/profile/validate",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Mcp extends HeyApiClient {
+  /**
+   * List installed MCP servers
+   */
+  public installed<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMcpInstalledResponses,
+      ExperimentalPositronicMcpInstalledErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/mcp/installed", ...options })
+  }
+
+  /**
+   * List local images for MCP installation
+   */
+  public images<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMcpImagesResponses,
+      ExperimentalPositronicMcpImagesErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/mcp/images", ...options })
+  }
+
+  /**
+   * Preview MCP scope transition as operator
+   */
+  public previewScopeTransition<ThrowOnError extends boolean = false>(
+    parameters?: {
+      id?: string
+      targetScope?: "global" | "local"
+      expectedServerRevision?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      projectKeys?: Array<string>
+      sourceProjectKey?: string
+      mountDecisions?: {
+        [key: string]: "reuse" | "omit"
+      }
+      activateWhenReady?: boolean
+      saveDisabledDraft?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "id" },
+            { in: "body", key: "targetScope" },
+            { in: "body", key: "expectedServerRevision" },
+            { in: "body", key: "projectKeys" },
+            { in: "body", key: "sourceProjectKey" },
+            { in: "body", key: "mountDecisions" },
+            { in: "body", key: "activateWhenReady" },
+            { in: "body", key: "saveDisabledDraft" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpPreviewScopeTransitionResponses,
+      ExperimentalPositronicMcpPreviewScopeTransitionErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/preview-scope-transition",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Apply MCP scope transition as operator
+   */
+  public applyScopeTransition<ThrowOnError extends boolean = false>(
+    parameters?: {
+      proposal?: {
+        id: string
+        targetScope: "global" | "local"
+        expectedServerRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        projects: Array<{
+          projectKey: string
+          projectRoot: string
+        }>
+        sourceProjectKey?: string
+        mountDecisions?: {
+          [key: string]: "reuse" | "omit"
+        }
+        activateWhenReady: boolean
+        saveDisabledDraft?: boolean
+      }
+      previewToken?: string
+      idempotencyKey?: string
+      confirmationId?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "proposal" },
+            { in: "body", key: "previewToken" },
+            { in: "body", key: "idempotencyKey" },
+            { in: "body", key: "confirmationId" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpApplyScopeTransitionResponses,
+      ExperimentalPositronicMcpApplyScopeTransitionErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/apply-scope-transition",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Preview MCP local project selection as operator
+   */
+  public previewProjectSelection<ThrowOnError extends boolean = false>(
+    parameters?: {
+      id?: string
+      targetScope?: "global" | "local"
+      expectedServerRevision?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      projectKeys?: Array<string>
+      sourceProjectKey?: string
+      mountDecisions?: {
+        [key: string]: "reuse" | "omit"
+      }
+      activateWhenReady?: boolean
+      saveDisabledDraft?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "id" },
+            { in: "body", key: "targetScope" },
+            { in: "body", key: "expectedServerRevision" },
+            { in: "body", key: "projectKeys" },
+            { in: "body", key: "sourceProjectKey" },
+            { in: "body", key: "mountDecisions" },
+            { in: "body", key: "activateWhenReady" },
+            { in: "body", key: "saveDisabledDraft" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpPreviewProjectSelectionResponses,
+      ExperimentalPositronicMcpPreviewProjectSelectionErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/preview-project-selection",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Apply MCP local project selection as operator
+   */
+  public applyProjectSelection<ThrowOnError extends boolean = false>(
+    parameters?: {
+      proposal?: {
+        id: string
+        targetScope: "global" | "local"
+        expectedServerRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        projects: Array<{
+          projectKey: string
+          projectRoot: string
+        }>
+        sourceProjectKey?: string
+        mountDecisions?: {
+          [key: string]: "reuse" | "omit"
+        }
+        activateWhenReady: boolean
+        saveDisabledDraft?: boolean
+      }
+      previewToken?: string
+      idempotencyKey?: string
+      confirmationId?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "proposal" },
+            { in: "body", key: "previewToken" },
+            { in: "body", key: "idempotencyKey" },
+            { in: "body", key: "confirmationId" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMcpApplyProjectSelectionResponses,
+      ExperimentalPositronicMcpApplyProjectSelectionErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/mcp/apply-project-selection",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * List installed MCP catalogs
+   *
+   * Read-only Docker MCP catalog summaries.
+   */
+  public catalogs<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMcpCatalogsResponses,
+      ExperimentalPositronicMcpCatalogsErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/mcp/catalogs", ...options })
+  }
+
+  /**
+   * List Docker MCP profiles
+   *
+   * Read-only Docker profile summaries.
+   */
+  public profiles<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMcpProfilesResponses,
+      ExperimentalPositronicMcpProfilesErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/mcp/profiles", ...options })
+  }
+
+  private _managed?: Managed
+  get managed(): Managed {
+    return (this._managed ??= new Managed({ client: this.client }))
+  }
+
+  private _catalog?: Catalog
+  get catalog(): Catalog {
+    return (this._catalog ??= new Catalog({ client: this.client }))
+  }
+
+  private _server?: Server
+  get server(): Server {
+    return (this._server ??= new Server({ client: this.client }))
+  }
+
+  private _profile?: Profile
+  get profile(): Profile {
+    return (this._profile ??= new Profile({ client: this.client }))
+  }
+}
+
+export class Workshop extends HeyApiClient {
+  /**
+   * List skill workshop proposals
+   *
+   * Return proposal metadata without untrusted skill content.
+   */
+  public list<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicSkillWorkshopListResponses,
+      ExperimentalPositronicSkillWorkshopListErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/workshop", ...options })
+  }
+
+  /**
+   * Inspect a staged skill proposal
+   *
+   * Read the full SKILL.md content plus metadata for one proposal.
+   */
+  public inspect<ThrowOnError extends boolean = false>(
+    parameters: {
+      agentID: string
+      proposalID: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "agentID" },
+            { in: "path", key: "proposalID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicSkillWorkshopInspectResponses,
+      ExperimentalPositronicSkillWorkshopInspectErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/workshop/{agentID}/{proposalID}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Approve a staged skill proposal
+   *
+   * Atomic publish/replace/remove. Global approvals require `acknowledgeGlobal: true` (HTTP 403 otherwise).
+   */
+  public approve<ThrowOnError extends boolean = false>(
+    parameters: {
+      agentID: string
+      proposalID: string
+      positronicWorkshopApproveRequest?: PositronicWorkshopApproveRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "agentID" },
+            { in: "path", key: "proposalID" },
+            { key: "positronicWorkshopApproveRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicSkillWorkshopApproveResponses,
+      ExperimentalPositronicSkillWorkshopApproveErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/workshop/{agentID}/{proposalID}/approve",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Reject a staged skill proposal
+   *
+   * Records the rejection reason while keeping the staging material for inspection.
+   */
+  public reject<ThrowOnError extends boolean = false>(
+    parameters: {
+      agentID: string
+      proposalID: string
+      positronicWorkshopRejectRequest?: PositronicWorkshopRejectRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "agentID" },
+            { in: "path", key: "proposalID" },
+            { key: "positronicWorkshopRejectRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicSkillWorkshopRejectResponses,
+      ExperimentalPositronicSkillWorkshopRejectErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/workshop/{agentID}/{proposalID}/reject",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
+export class Skill extends HeyApiClient {
+  /**
+   * List installed skills
+   *
+   * List installed Global Skills (`scope=global`) or Local Skills (`scope=local`).
+   */
+  public list<ThrowOnError extends boolean = false>(
+    parameters: {
+      scope: "global" | "local"
+      projectPath?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "scope" },
+            { in: "query", key: "projectPath" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicSkillListResponses,
+      ExperimentalPositronicSkillListErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/skill/list",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Show an installed skill
+   *
+   * Read SKILL.md content plus metadata for a single skill.
+   */
+  public show<ThrowOnError extends boolean = false>(
+    parameters: {
+      name: string
+      scope: "global" | "local"
+      projectPath?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "query", key: "name" },
+            { in: "query", key: "scope" },
+            { in: "query", key: "projectPath" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicSkillShowResponses,
+      ExperimentalPositronicSkillShowErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/skill/show",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Edit an installed skill
+   *
+   * Local Skills are edited in place (with `expectedMtime` check). Global Skills stage an update proposal; `acknowledgeGlobal: true` is forwarded to the proposal.
+   */
+  public edit<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicSkillEditRequest?: PositronicSkillEditRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicSkillEditRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicSkillEditResponses,
+      ExperimentalPositronicSkillEditErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/skill/edit",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Delete an installed skill
+   *
+   * Local Skills are removed atomically. Global Skills stage a delete proposal; `acknowledgeGlobal: true` is forwarded to the proposal.
+   */
+  public delete<ThrowOnError extends boolean = false>(
+    parameters?: {
+      positronicSkillDeleteRequest?: PositronicSkillDeleteRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "positronicSkillDeleteRequest", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicSkillDeleteResponses,
+      ExperimentalPositronicSkillDeleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/skill/delete",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  private _workshop?: Workshop
+  get workshop(): Workshop {
+    return (this._workshop ??= new Workshop({ client: this.client }))
+  }
+}
+
+export class Positronic extends HeyApiClient {
+  private _memory?: Memory
+  get memory(): Memory {
+    return (this._memory ??= new Memory({ client: this.client }))
+  }
+
+  private _dream?: Dream
+  get dream(): Dream {
+    return (this._dream ??= new Dream({ client: this.client }))
+  }
+
+  private _project?: Project
+  get project(): Project {
+    return (this._project ??= new Project({ client: this.client }))
+  }
+
+  private _context?: Context
+  get context(): Context {
+    return (this._context ??= new Context({ client: this.client }))
+  }
+
+  private _agent?: Agent
+  get agent(): Agent {
+    return (this._agent ??= new Agent({ client: this.client }))
+  }
+
+  private _journal?: Journal
+  get journal(): Journal {
+    return (this._journal ??= new Journal({ client: this.client }))
+  }
+
+  private _goal?: Goal
+  get goal(): Goal {
+    return (this._goal ??= new Goal({ client: this.client }))
+  }
+
+  private _schedule?: Schedule
+  get schedule(): Schedule {
+    return (this._schedule ??= new Schedule({ client: this.client }))
+  }
+
+  private _heartbeat?: Heartbeat
+  get heartbeat(): Heartbeat {
+    return (this._heartbeat ??= new Heartbeat({ client: this.client }))
+  }
+
+  private _policy?: Policy
+  get policy(): Policy {
+    return (this._policy ??= new Policy({ client: this.client }))
+  }
+
+  private _mcp?: Mcp
+  get mcp(): Mcp {
+    return (this._mcp ??= new Mcp({ client: this.client }))
+  }
+
+  private _skill?: Skill
+  get skill(): Skill {
+    return (this._skill ??= new Skill({ client: this.client }))
+  }
+}
+
 export class ProjectCopy extends HeyApiClient {
   /**
    * Generate project copy name
@@ -1264,6 +4110,11 @@ export class Experimental extends HeyApiClient {
   private _resource?: Resource
   get resource(): Resource {
     return (this._resource ??= new Resource({ client: this.client }))
+  }
+
+  private _positronic?: Positronic
+  get positronic(): Positronic {
+    return (this._positronic ??= new Positronic({ client: this.client }))
   }
 
   private _projectCopy?: ProjectCopy
@@ -1826,7 +4677,7 @@ export class Find extends HeyApiClient {
   }
 }
 
-export class File extends HeyApiClient {
+export class File2 extends HeyApiClient {
   /**
    * List files
    *
@@ -2391,7 +5242,7 @@ export class Auth2 extends HeyApiClient {
   }
 }
 
-export class Mcp extends HeyApiClient {
+export class Mcp2 extends HeyApiClient {
   /**
    * Get MCP status
    *
@@ -2527,7 +5378,7 @@ export class Mcp extends HeyApiClient {
   }
 }
 
-export class Project extends HeyApiClient {
+export class Project2 extends HeyApiClient {
   /**
    * List all projects
    *
@@ -5059,7 +7910,7 @@ export class Location extends HeyApiClient {
   }
 }
 
-export class Agent extends HeyApiClient {
+export class Agent2 extends HeyApiClient {
   /**
    * List agents
    *
@@ -6522,7 +9373,7 @@ export class Command2 extends HeyApiClient {
   }
 }
 
-export class Skill extends HeyApiClient {
+export class Skill2 extends HeyApiClient {
   /**
    * List skills
    *
@@ -6998,9 +9849,9 @@ export class V2 extends HeyApiClient {
     return (this._location ??= new Location({ client: this.client }))
   }
 
-  private _agent?: Agent
-  get agent(): Agent {
-    return (this._agent ??= new Agent({ client: this.client }))
+  private _agent?: Agent2
+  get agent(): Agent2 {
+    return (this._agent ??= new Agent2({ client: this.client }))
   }
 
   private _session?: Session3
@@ -7043,9 +9894,9 @@ export class V2 extends HeyApiClient {
     return (this._command ??= new Command2({ client: this.client }))
   }
 
-  private _skill?: Skill
-  get skill(): Skill {
-    return (this._skill ??= new Skill({ client: this.client }))
+  private _skill?: Skill2
+  get skill(): Skill2 {
+    return (this._skill ??= new Skill2({ client: this.client }))
   }
 
   private _event?: Event2
@@ -7127,9 +9978,9 @@ export class OpencodeClient extends HeyApiClient {
     return (this._find ??= new Find({ client: this.client }))
   }
 
-  private _file?: File
-  get file(): File {
-    return (this._file ??= new File({ client: this.client }))
+  private _file?: File2
+  get file(): File2 {
+    return (this._file ??= new File2({ client: this.client }))
   }
 
   private _instance?: Instance
@@ -7162,14 +10013,14 @@ export class OpencodeClient extends HeyApiClient {
     return (this._formatter ??= new Formatter({ client: this.client }))
   }
 
-  private _mcp?: Mcp
-  get mcp(): Mcp {
-    return (this._mcp ??= new Mcp({ client: this.client }))
+  private _mcp?: Mcp2
+  get mcp(): Mcp2 {
+    return (this._mcp ??= new Mcp2({ client: this.client }))
   }
 
-  private _project?: Project
-  get project(): Project {
-    return (this._project ??= new Project({ client: this.client }))
+  private _project?: Project2
+  get project(): Project2 {
+    return (this._project ??= new Project2({ client: this.client }))
   }
 
   private _pty?: Pty

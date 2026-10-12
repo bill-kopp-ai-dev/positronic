@@ -1,3 +1,6 @@
+import { MemoryAccess } from "@/positronic/memory/access"
+import { DreamReview } from "@/positronic/memory/dream-review"
+import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { Config as EffectConfig, Context, Effect, Layer } from "effect"
 import { HttpApiBuilder, OpenApi } from "effect/unstable/httpapi"
 import { HttpClient, HttpMiddleware, HttpRouter, HttpServer, HttpServerResponse } from "effect/unstable/http"
@@ -83,6 +86,7 @@ import { lazy } from "@/util/lazy"
 import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
 import { serveUIEffect } from "@/server/shared/ui"
 import { ServerAuth } from "@/server/auth"
+import { MemoryToolsV2 } from "@/positronic/memory/tools-v2"
 import { PositronicSystemContext } from "@/system-context/positronic"
 import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { InstanceHttpApi, RootHttpApi } from "./api"
@@ -294,13 +298,19 @@ const app = LayerNode.group([
   McpDocker.node,
   SkillWorkshop.node,
   SkillManage.node,
+  MemoryRuntime.node,
   Dream.node,
+  MemoryAccess.node,
+  DreamReview.node,
 ])
 
 export function createRoutes(
   corsOptions?: CorsOptions,
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
-  const locationServiceMapV2 = buildLocationServiceMap([[SystemContextExtension.node, PositronicSystemContext.node]])
+  const locationServiceMapV2 = buildLocationServiceMap([
+    [SystemContextExtension.node, PositronicSystemContext.node],
+    [SystemContextExtension.installNode, MemoryToolsV2.node],
+  ])
 
   return Layer.mergeAll(
     rootApiRoutes,

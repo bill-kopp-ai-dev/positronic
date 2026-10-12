@@ -1,209 +1,215 @@
-import { mkdir, readdir, rename, rm, writeFile } from "node:fs/promises"
+import { mkdir, readdir, rename, writeFile, copyFile } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { Effect, Schema } from "effect"
 import type { MemoryGraph } from "./adapter"
-import { contextFor, MemoryEdge, MemoryGraphError, MemoryNode, publicEdge, publicID, storageEdge, storageID, type RetrievalQuery, type TraversalOptions, validateNode, validateQuery, validateTraversal } from "./schema"
+import {
+  contextFor,
+  MemoryEdge,
+  MemoryGraphError,
+  MemoryNode,
+  publicEdge,
+  publicID,
+  storageEdge,
+  storageID,
+  type MemoryRef,
+  type MutationOptions,
+  type RetrievalQuery,
+  type TraversalOptions,
+  validateNode,
+  validateQuery,
+  validateTraversal,
+} from "./schema"
+import {
+  checkRevision,
+  failure,
+  identity,
+  mutate,
+  page,
+  ref,
+  revision,
+  select,
+  walk,
+  type PageQuery,
+} from "./operations"
+import { withLock } from "./lock"
 
 const GraphDocument = Schema.Struct({
   directed: Schema.Literal(true),
   multigraph: Schema.Literal(false),
-  graph: Schema.Struct({ format: Schema.Literal("positronic-memory-v1") }),
+  graph: Schema.Struct({ format: Schema.Literals(["positronic-memory-v1", "positronic-memory-v2"]) }),
   nodes: Schema.Array(MemoryNode),
   links: Schema.Array(MemoryEdge),
 })
 type GraphDocument = Schema.Schema.Type<typeof GraphDocument>
-
-const emptyGraph = (): GraphDocument => ({ directed: true, multigraph: false, graph: { format: "positronic-memory-v1" }, nodes: [], links: [] })
+const emptyGraph = (): GraphDocument => ({
+  directed: true,
+  multigraph: false,
+  graph: { format: "positronic-memory-v2" },
+  nodes: [],
+  links: [],
+})
 
 export class GraphifyAdapter implements MemoryGraph {
-  constructor(private readonly root: string, private readonly maxContexts: number) {}
-
-  retrieve(query: RetrievalQuery): Effect.Effect<readonly MemoryNode[], MemoryGraphError> {
+  constructor(
+    private readonly root: string,
+    private readonly maxContexts: number,
+  ) {}
+  close = () => Effect.void
+  retrieve(query: RetrievalQuery) {
+    return this.query(query).pipe(Effect.map((value) => value.items.map((item) => item.node)))
+  }
+  query(query: PageQuery) {
     const invalid = validateQuery(query)
     if (invalid) return Effect.fail(invalid)
     const context = contextFor(query)
     if (context instanceof MemoryGraphError) return Effect.fail(context)
     return this.read(context).pipe(
-      Effect.map((graph) =>
-        graph.nodes
-          .filter((node) => matches(node, query))
-          .slice(0, query.limit ?? 50)
-          .map((node) => ({ ...node, id: publicID(node.id), edges: graph.links.filter((edge) => edge.sourceID === node.id).map(publicEdge) })),
-      ),
+      Effect.flatMap((graph) => Effect.try({ try: () => page(this.nodes(graph), query), catch: failure })),
     )
   }
-
-  upsert(node: MemoryNode): Effect.Effect<MemoryNode, MemoryGraphError> {
-    const invalid = validateNode(node)
+  get(value: MemoryRef) {
+    return this.locate(value).pipe(Effect.map(({ node }) => ({ node, revision: revision(node) })))
+  }
+  upsert(input: MemoryNode, options: MutationOptions = {}): Effect.Effect<MemoryNode, MemoryGraphError> {
+    const invalid = validateNode(input)
     if (invalid) return Effect.fail(invalid)
-    const context = contextFor(node)
+    const context = contextFor(input)
     if (context instanceof MemoryGraphError) return Effect.fail(context)
     const self = this
-    return this.withWriteLock(Effect.gen(function* () {
-      yield* self.ensureContext(context)
-      const graph = yield* self.read(context)
-      const stored = { ...node, id: storageID(node), edges: undefined }
-      const next: GraphDocument = {
-        ...graph,
-        nodes: [...graph.nodes.filter((item) => item.id !== stored.id), stored],
-        links: [...graph.links.filter((edge) => edge.sourceID !== stored.id), ...(node.edges ?? []).map((edge) => storageEdge(node, edge))],
-      }
-      yield* self.write(context, next)
-      return node
-    }))
+    return withLock(
+      this.root,
+      ".write.lock",
+      Effect.gen(function* () {
+        const contexts = yield* self.contexts()
+        if (
+          context !== "global" &&
+          !contexts.includes(context) &&
+          contexts.filter((value) => value !== "global").length >= self.maxContexts
+        )
+          return yield* new MemoryGraphError({ reason: "context-limit", message: "Graphify context limit reached" })
+        const graph = yield* self.read(context)
+        const previous = self.nodes(graph).find((node) => identity(ref(node)) === identity(ref(input)))
+        const node = yield* Effect.try({ try: () => mutate(input, previous, options), catch: failure })
+        const stored = { ...node, id: storageID(node), edges: undefined }
+        const next: GraphDocument = {
+          ...graph,
+          graph: { format: "positronic-memory-v2" },
+          nodes: [
+            ...graph.nodes.filter((item) => identity(ref({ ...item, id: publicID(item.id) })) !== stored.id),
+            stored,
+          ],
+          links: [
+            ...graph.links.filter((edge) => edge.sourceID !== stored.id),
+            ...(node.edges ?? []).map((edge) => storageEdge(node, edge)),
+          ],
+        }
+        yield* self.write(context, next, graph.graph.format === "positronic-memory-v1")
+        return node
+      }),
+    )
   }
-
-  delete(id: string): Effect.Effect<void, MemoryGraphError> {
-    if (!id.trim()) return Effect.fail(new MemoryGraphError({ reason: "invalid-input", message: "memory id must not be empty" }))
+  delete(value: MemoryRef | string, expectedRevision?: string): Effect.Effect<void, MemoryGraphError> {
     const self = this
-    return this.withWriteLock(Effect.gen(function* () {
-      const contexts = yield* self.contexts()
-      const graph = yield* Effect.forEach(contexts, (context) => self.read(context).pipe(Effect.map((value) => [context, value] as const)))
-      const match = graph.find(([, value]) => value.nodes.some((node) => publicID(node.id) === id))
-      if (!match) return yield* new MemoryGraphError({ reason: "not-found", message: `memory node not found: ${id}` })
-      const stored = match[1].nodes.find((node) => publicID(node.id) === id)!
-      yield* self.write(match[0], {
-        ...match[1],
-        nodes: match[1].nodes.filter((node) => node.id !== stored.id),
-        links: match[1].links.filter((edge) => edge.sourceID !== stored.id && edge.targetID !== stored.id),
-      })
-    }))
+    return withLock(
+      this.root,
+      ".write.lock",
+      Effect.gen(function* () {
+        const { context, graph, node } = yield* self.locate(value)
+        yield* Effect.try({ try: () => checkRevision(node, expectedRevision), catch: failure })
+        const id = storageID(node)
+        yield* self.write(
+          context,
+          {
+            ...graph,
+            graph: { format: "positronic-memory-v2" },
+            nodes: graph.nodes
+              .filter((item) => identity(ref({ ...item, id: publicID(item.id) })) !== id)
+              .map((item) =>
+                graph.links.some((edge) => edge.sourceID === item.id && edge.targetID === id)
+                  ? { ...item, revision: crypto.randomUUID(), updatedAt: new Date().toISOString() }
+                  : item,
+              ),
+            links: graph.links.filter((edge) => edge.sourceID !== id && edge.targetID !== id),
+          },
+          graph.graph.format === "positronic-memory-v1",
+        )
+      }),
+    )
   }
-
-  traverse(start: string, options: TraversalOptions): Effect.Effect<readonly MemoryEdge[], MemoryGraphError> {
+  traverse(value: MemoryRef | string, options: TraversalOptions) {
     const invalid = validateTraversal(options)
     if (invalid) return Effect.fail(invalid)
+    return this.locate(value).pipe(
+      Effect.map(({ graph, node }) => walk(graph.links, storageID(node), options).map(publicEdge)),
+    )
+  }
+  private nodes(graph: GraphDocument): readonly MemoryNode[] {
+    return graph.nodes.map((node) => ({
+      ...node,
+      id: publicID(node.id),
+      edges: graph.links.filter((edge) => edge.sourceID === node.id).map(publicEdge),
+    }))
+  }
+  private locate(value: MemoryRef | string) {
     const self = this
     return Effect.gen(function* () {
-      const contexts = yield* self.contexts()
-      const graphs = yield* Effect.forEach(contexts, (context) => self.read(context))
-      const graph = graphs.find((value) => value.nodes.some((node) => publicID(node.id) === start))
-      if (!graph) return yield* new MemoryGraphError({ reason: "not-found", message: `memory node not found: ${start}` })
-      const stored = graph.nodes.find((node) => publicID(node.id) === start)!
-      return traverse(graph.links, stored.id, options).map(publicEdge)
+      const context = typeof value === "string" ? undefined : contextFor(value.context)
+      if (context instanceof MemoryGraphError) return yield* context
+      const contexts = context ? [context] : yield* self.contexts()
+      const graphs = yield* Effect.forEach(contexts, (context) =>
+        self.read(context).pipe(Effect.map((graph) => ({ context, graph }))),
+      )
+      const node = yield* Effect.try({
+        try: () =>
+          select(
+            graphs.flatMap(({ graph }) => self.nodes(graph)),
+            value,
+          ),
+        catch: failure,
+      })
+      return { ...graphs.find(({ context }) => context === contextFor(node))!, node }
     })
   }
-
-  private path(context: string): string {
-    return join(this.root, context, "graph.json")
-  }
-
   private read(context: string): Effect.Effect<GraphDocument, MemoryGraphError> {
-    const path = this.path(context)
+    const path = join(this.root, context, "graph.json")
     return Effect.tryPromise({
-      try: async () => (await Bun.file(path).exists()) ? Bun.file(path).json() : emptyGraph(),
-      catch: (cause) => new MemoryGraphError({ reason: "io", path, message: message(cause) }),
+      try: async () => ((await Bun.file(path).exists()) ? Bun.file(path).json() : emptyGraph()),
+      catch: () => new MemoryGraphError({ reason: "io", message: "cannot read memory graph" }),
     }).pipe(
       Effect.flatMap((value) =>
         Schema.decodeUnknownEffect(GraphDocument)(value).pipe(
-          Effect.mapError(() => new MemoryGraphError({ reason: "io", path, message: "invalid Graphify memory graph" })),
+          Effect.mapError(() => new MemoryGraphError({ reason: "io", message: "corrupt memory graph" })),
         ),
       ),
     )
   }
-
-  private write(context: string, graph: GraphDocument): Effect.Effect<void, MemoryGraphError> {
-    const path = this.path(context)
+  private write(context: string, graph: GraphDocument, backup = false): Effect.Effect<void, MemoryGraphError> {
+    const path = join(this.root, context, "graph.json")
     return Effect.tryPromise({
       try: async () => {
         await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+        if (backup && !(await Bun.file(`${path}.v1.bak`).exists())) await copyFile(path, `${path}.v1.bak`)
         const temporary = join(dirname(path), `.${crypto.randomUUID()}.tmp`)
-        await writeFile(temporary, JSON.stringify(graph, null, 2) + "\n", { mode: 0o600 })
+        await writeFile(temporary, JSON.stringify(graph) + "\n", { mode: 0o600 })
         await rename(temporary, path)
       },
-      catch: (cause) => new MemoryGraphError({ reason: "io", path, message: message(cause) }),
+      catch: () => new MemoryGraphError({ reason: "io", message: "cannot commit memory graph" }),
     })
   }
-
   private contexts(): Effect.Effect<readonly string[], MemoryGraphError> {
     return Effect.tryPromise({
-      try: async () => {
-        const entries = await readdir(this.root, { withFileTypes: true }).catch(() => [])
-        return entries.filter((entry) => entry.isDirectory() && entry.name !== ".write.lock").map((entry) => entry.name).toSorted()
-      },
-      catch: (cause) => new MemoryGraphError({ reason: "io", path: this.root, message: message(cause) }),
-    })
-  }
-
-  private ensureContext(context: string): Effect.Effect<void, MemoryGraphError> {
-    if (context === "global") return Effect.void
-    return this.contexts().pipe(
-      Effect.flatMap((contexts) => contexts.includes(context) || contexts.filter((item) => item !== "global").length < this.maxContexts
-        ? Effect.void
-        : Effect.fail(new MemoryGraphError({ reason: "context-limit", message: `Graphify context limit reached (${this.maxContexts})` }))),
-    )
-  }
-
-  private withWriteLock<A>(effect: Effect.Effect<A, MemoryGraphError>): Effect.Effect<A, MemoryGraphError> {
-    const self = this
-    const path = join(self.root, ".write.lock")
-    return Effect.gen(function* () {
-      yield* Effect.tryPromise({
-        try: async () => {
-          await mkdir(self.root, { recursive: true, mode: 0o700 })
-          for (let attempt = 0; attempt < 100; attempt++) {
-            try {
-              await mkdir(path, { mode: 0o700 })
-              return
-            } catch (cause) {
-              if (!isAlreadyExists(cause)) throw cause
-              await Bun.sleep(10)
-            }
-          }
-          throw new Error("Graphify memory is busy")
-        },
-        catch: (cause) => new MemoryGraphError({ reason: "io", path, message: message(cause) }),
-      })
-      return yield* Effect.ensuring(
-        effect,
-        Effect.tryPromise({
-          try: () => rm(path, { recursive: true, force: true }),
-          catch: (cause) => new MemoryGraphError({ reason: "io", path, message: message(cause) }),
-        }).pipe(Effect.catch(() => Effect.void)),
-      )
+      try: async () =>
+        (
+          await readdir(this.root, { withFileTypes: true }).catch((cause: NodeJS.ErrnoException) => {
+            if (cause.code === "ENOENT") return []
+            throw cause
+          })
+        )
+          .filter((entry) => entry.isDirectory() && !entry.name.startsWith("."))
+          .map((entry) => entry.name)
+          .toSorted(),
+      catch: () => new MemoryGraphError({ reason: "io", message: "cannot enumerate memory contexts" }),
     })
   }
 }
-
-function matches(node: MemoryNode, query: RetrievalQuery): boolean {
-  if (node.scope !== query.scope) return false
-  if (node.projectKey !== query.projectKey || node.sessionID !== query.sessionID) return false
-  if (query.kinds && !query.kinds.includes(node.kind)) return false
-  return !query.text || `${node.content} ${Object.values(node.metadata ?? {}).join(" ")}`.toLowerCase().includes(query.text.toLowerCase())
-}
-
-function traverse(edges: readonly MemoryEdge[], start: string, options: TraversalOptions): readonly MemoryEdge[] {
-  const direction = options.direction ?? "both"
-  const limit = options.limit ?? 100
-  const seen = new Set<string>()
-  const result: MemoryEdge[] = []
-  let frontier = new Set([start])
-  for (let depth = 0; depth < (options.depth ?? 1) && frontier.size > 0 && result.length < limit; depth++) {
-    const next = new Set<string>()
-    for (const edge of edges) {
-      const outbound = direction !== "inbound" && frontier.has(edge.sourceID)
-      const inbound = direction !== "outbound" && frontier.has(edge.targetID)
-      if (!outbound && !inbound) continue
-      const key = `${edge.sourceID}\u0000${edge.relation}\u0000${edge.targetID}`
-      if (!seen.has(key)) {
-        seen.add(key)
-        result.push(edge)
-      }
-      if (outbound) next.add(edge.targetID)
-      if (inbound) next.add(edge.sourceID)
-      if (result.length === limit) break
-    }
-    frontier = next
-  }
-  return result
-}
-
-function message(cause: unknown): string {
-  return cause instanceof Error ? cause.message : String(cause)
-}
-
-function isAlreadyExists(cause: unknown): boolean {
-  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EEXIST"
-}
-
 export * as Graphify from "./graphify-adapter"

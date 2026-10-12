@@ -1,15 +1,12 @@
+import { FileLock } from "@opencode-ai/core/file-lock"
+import { createHash } from "node:crypto"
 import { mkdir, readdir, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
 import { basename, dirname, join } from "node:path"
 import type { Dirent } from "node:fs"
 import { Effect, Schema } from "effect"
 import { Paths } from "./paths"
 import { assertGlobalMutationAcknowledged } from "./protect"
-import {
-  ProposalMetadata,
-  ProposalOperation,
-  WorkshopError,
-  WORKSHOP_SCHEMA_VERSION,
-} from "./schema"
+import { ProposalMetadata, ProposalOperation, WorkshopError, WORKSHOP_SCHEMA_VERSION } from "./schema"
 import type {
   ApproveInput,
   ListInput,
@@ -21,8 +18,6 @@ import type {
   ProposeInput,
   RejectInput,
 } from "./schema"
-
-const LOCK_STALE_MS = 60_000
 
 export interface WorkshopStoreOptions {
   readonly home: string
@@ -106,9 +101,31 @@ export class WorkshopStore {
     return Effect.gen(function* () {
       const proposal = yield* validateProposalInput(input)
       const operation = (proposal.operation ?? "create") as ProposalOperationType
+      const hash = createHash("sha256")
+        .update(
+          JSON.stringify({
+            agentID: proposal.agentID,
+            name: proposal.name,
+            scope: proposal.scope,
+            projectPath: proposal.projectPath,
+            description: proposal.description,
+            content: proposal.content,
+            operation,
+            acknowledgeGlobal: proposal.acknowledgeGlobal,
+          }),
+        )
+        .digest("hex")
+      const key = input.idempotencyKey
+      if (key !== undefined && (!key.trim() || key.length > 256))
+        return yield* new WorkshopError({ reason: "invalid-input", message: "invalid idempotency key" })
+      const stable = key ? createHash("sha256").update(`${proposal.agentID}:${key}`).digest("hex") : undefined
+      const id = stable
+        ? `${stable.slice(0, 8)}-${stable.slice(8, 12)}-4${stable.slice(13, 16)}-8${stable.slice(17, 20)}-${stable.slice(20, 32)}`
+        : crypto.randomUUID()
       const metadata: ProposalMetadata = {
         schemaVersion: WORKSHOP_SCHEMA_VERSION,
-        id: crypto.randomUUID(),
+        id,
+        ...(key ? { idempotencyKey: key, payloadHash: hash } : {}),
         agentID: proposal.agentID,
         name: proposal.name,
         ...(proposal.description ? { description: proposal.description } : {}),
@@ -119,8 +136,24 @@ export class WorkshopStore {
         operation,
         ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
       }
-      yield* self.stage(metadata, proposal.content)
-      return { ...metadata, content: proposal.content }
+      yield* self.makeDirectory(yield* self.workshopRoot(proposal.agentID))
+      return yield* self.withProposalLock(
+        { agentID: proposal.agentID, proposalID: id },
+        Effect.gen(function* () {
+          const directory = yield* self.proposalDirectory({ agentID: proposal.agentID, proposalID: id })
+          if (yield* self.exists(directory)) {
+            const previous = yield* self.readProposal({ agentID: proposal.agentID, proposalID: id })
+            if (previous.payloadHash !== hash)
+              return yield* new WorkshopError({
+                reason: "conflict",
+                message: "idempotency key has a different payload",
+              })
+            return previous
+          }
+          yield* self.stage(metadata, proposal.content)
+          return { ...metadata, content: proposal.content }
+        }),
+      )
     })
   }
 
@@ -201,10 +234,7 @@ export class WorkshopStore {
     })
   }
 
-  private applyApprovedOperation(
-    proposal: Proposal,
-    destination: string,
-  ): Effect.Effect<void, WorkshopError> {
+  private applyApprovedOperation(proposal: Proposal, destination: string): Effect.Effect<void, WorkshopError> {
     const self = this
     return Effect.gen(function* () {
       switch (proposal.operation) {
@@ -425,36 +455,12 @@ export class WorkshopStore {
   }
 
   private withLock<A>(path: string, effect: Effect.Effect<A, WorkshopError>): Effect.Effect<A, WorkshopError> {
-    const self = this
-    return Effect.gen(function* () {
-      yield* self.acquireLock(path)
-      return yield* Effect.ensuring(effect, self.remove(path))
-    })
-  }
-
-  private acquireLock(path: string): Effect.Effect<void, WorkshopError> {
-    const self = this
-    const create = () =>
-      Effect.tryPromise({
-        try: () => mkdir(path, { mode: 0o700 }),
-        catch: (cause) =>
-          isAlreadyExists(cause)
-            ? new WorkshopError({ reason: "conflict", path, message: "workshop resource is busy" })
-            : io(path, cause),
-      })
-    return create().pipe(
-      Effect.catch((error) => {
-        if (error.reason !== "conflict") return Effect.fail(error)
-        return Effect.tryPromise({
-          try: () => stat(path),
-          catch: (cause) => io(path, cause),
-        }).pipe(
-          Effect.flatMap((details) => {
-            if (self.now().getTime() - details.mtimeMs <= LOCK_STALE_MS) return Effect.fail(error)
-            return self.remove(path).pipe(Effect.andThen(create()))
-          }),
-        )
-      }),
+    return FileLock.withLock(dirname(path), basename(path), effect).pipe(
+      Effect.mapError((error) =>
+        error instanceof FileLock.Error
+          ? new WorkshopError({ reason: error.reason === "busy" ? "conflict" : "io", path, message: error.message })
+          : error,
+      ),
     )
   }
 
@@ -659,7 +665,9 @@ function validateSkillName(name: string): Effect.Effect<string, WorkshopError> {
 function validateOperation(operation: unknown): Effect.Effect<ProposalOperationType, WorkshopError> {
   const value = operation ?? "create"
   if (value === "create" || value === "update" || value === "delete") return Effect.succeed(value)
-  return Effect.fail(new WorkshopError({ reason: "invalid-input", message: "operation must be create, update, or delete" }))
+  return Effect.fail(
+    new WorkshopError({ reason: "invalid-input", message: "operation must be create, update, or delete" }),
+  )
 }
 
 function validateProjectPath(projectPath: string | undefined): Effect.Effect<string, WorkshopError> {
@@ -734,6 +742,7 @@ function approved(proposal: Proposal, decidedAt: string, note: string | undefine
     decidedAt,
     operation: proposal.operation,
     ...(proposal.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
+    ...(proposal.idempotencyKey ? { idempotencyKey: proposal.idempotencyKey, payloadHash: proposal.payloadHash } : {}),
     ...(note ? { decisionNote: note } : {}),
   }
 }

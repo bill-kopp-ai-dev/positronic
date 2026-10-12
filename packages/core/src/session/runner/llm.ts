@@ -199,6 +199,12 @@ const layer = Layer.effect(
       const model = yield* models.resolve(session)
       const entries = yield* SessionHistory.entriesForRunner(db, session.id, system.baselineSeq)
       const context = entries.map((entry) => entry.message)
+      const turnContext = yield* systemContext.loadTurn({
+        sessionID: session.id,
+        directory: session.location.directory,
+        text: context.findLast((message) => message.type === "user")?.text ?? "",
+        permissions: agent.info?.permissions ?? [],
+      })
       const isLastStep = agent.info?.steps !== undefined && currentStep >= agent.info.steps
       const toolMaterialization = isLastStep ? undefined : yield* tools.materialize(agent.info?.permissions)
       const promptCacheKey = /^ses_[0-9a-f]{64}$/.test(session.id) ? session.id.slice(4) : session.id
@@ -212,7 +218,7 @@ const layer = Layer.effect(
           },
         },
         providerOptions: { openai: { promptCacheKey } },
-        system: [agent.info?.system, system.baseline]
+        system: [agent.info?.system, system.baseline, ...turnContext]
           .filter((part): part is string => part !== undefined && part.length > 0)
           .map(SystemPart.make),
         messages: [...toLLMMessages(context, model), ...(isLastStep ? [Message.assistant(MAX_STEPS_PROMPT)] : [])],
@@ -413,7 +419,12 @@ const layer = Layer.effect(
     })
 
     return Service.of({
-      run,
+      run: (input) =>
+        Effect.acquireUseRelease(
+          systemContext.setActivity({ sessionID: input.sessionID, active: true }),
+          () => run(input),
+          () => systemContext.setActivity({ sessionID: input.sessionID, active: false }),
+        ),
     })
   }),
 )

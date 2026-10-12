@@ -64,7 +64,10 @@ describe("WorkshopStore", () => {
   test("loads the legacy root before the canonical root so the canonical skill wins", async () => {
     const { home, workshop } = await store()
 
-    expect(await Effect.runPromise(workshop.listApproved())).toEqual([join(home, "skills"), join(home, "global-skills")])
+    expect(await Effect.runPromise(workshop.listApproved())).toEqual([
+      join(home, "skills"),
+      join(home, "global-skills"),
+    ])
   })
 
   test("approves a project skill only at the requested project path", async () => {
@@ -125,9 +128,7 @@ describe("WorkshopStore", () => {
     await writeFile(join(destination, "SKILL.md"), content("different-skill"))
 
     await expect(
-      Effect.runPromise(
-        workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }),
-      ),
+      Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })),
     ).rejects.toMatchObject({
       reason: "already-exists",
     })
@@ -141,14 +142,14 @@ describe("WorkshopStore", () => {
     const proposal = await propose(workshop)
     const other = new WorkshopStore({ home })
     const results = await Promise.allSettled([
-      Effect.runPromise(
-        workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true }),
-      ),
+      Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })),
       Effect.runPromise(other.approve({ agentID: "agent-1", proposalID: proposal.id, acknowledgeGlobal: true })),
     ])
 
     expect(results.filter((result) => result.status === "fulfilled")).toHaveLength(1)
-    expect(await readFile(join(home, "global-skills", "release-notes", "SKILL.md"), "utf8")).toBe(content("release-notes"))
+    expect(await readFile(join(home, "global-skills", "release-notes", "SKILL.md"), "utf8")).toBe(
+      content("release-notes"),
+    )
   })
 
   test("rejects traversal names, mismatched frontmatter, and invalid scope or operation payloads", async () => {
@@ -192,4 +193,28 @@ describe("WorkshopStore", () => {
       ),
     ).rejects.toMatchObject({ reason: "invalid-input" })
   })
+})
+
+test("idempotency survives staging/restart/approval and rejects different payload", async () => {
+  const { home, workshop } = await store()
+  const input = {
+    agentID: "dream-system",
+    name: "dream-cache",
+    scope: "project" as const,
+    projectPath: join(home, "project"),
+    content: content("dream-cache"),
+    idempotencyKey: "project-friction-evidence",
+  }
+  const first = await Effect.runPromise(workshop.propose(input))
+  const resumed = new WorkshopStore({ home })
+  const second = await Effect.runPromise(resumed.propose(input))
+  expect(second.id).toBe(first.id)
+  await expect(
+    Effect.runPromise(resumed.propose({ ...input, content: input.content + "different" })),
+  ).rejects.toMatchObject({ reason: "conflict" })
+  const rejected = await Effect.runPromise(
+    resumed.reject({ agentID: first.agentID, proposalID: first.id, reason: "reviewed" }),
+  )
+  expect((await Effect.runPromise(resumed.propose(input))).status).toBe(rejected.status)
+  expect(await Effect.runPromise(resumed.list())).toHaveLength(1)
 })

@@ -37,10 +37,13 @@ export const ProposalMetadata = Schema.Struct({
   decisionNote: Schema.optional(Schema.String),
   operation: ProposalOperation,
   acknowledgeGlobal: Schema.optional(Schema.Boolean),
+  idempotencyKey: Schema.optional(Schema.String),
+  payloadHash: Schema.optional(Schema.String),
 })
 export interface ProposalMetadata extends Schema.Schema.Type<typeof ProposalMetadata> {}
 
 export interface GlobalProposeInput {
+  readonly idempotencyKey?: string
   readonly agentID: string
   readonly name: string
   readonly content: string
@@ -52,6 +55,7 @@ export interface GlobalProposeInput {
 }
 
 export interface ProjectProposeInput {
+  readonly idempotencyKey?: string
   readonly agentID: string
   readonly name: string
   readonly content: string

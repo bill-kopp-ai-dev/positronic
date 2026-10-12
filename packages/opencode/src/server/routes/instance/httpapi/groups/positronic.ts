@@ -1,3 +1,6 @@
+import { Authorization } from "../middleware/authorization"
+import { memoryEndpoints, MemoryErrors } from "./memory"
+import { Run } from "@/positronic/memory/dream-store"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
 import { McpSchema, Projection } from "@positronic/mcp-docker"
@@ -342,6 +345,26 @@ const PolicyAuthorizeResponse = Schema.Struct({
 }).annotate({ identifier: "PositronicPolicyDecision" })
 
 const DreamStatusResponse = Schema.Struct({
+  nextCycleAt: Schema.optional(Schema.String),
+  budget: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.Boolean,
+      intervalHours: Schema.Number,
+      minAgeMinutes: Schema.Number,
+      maxSessions: Schema.Number,
+      analysisTimeout: Schema.Number,
+      maxDuration: Schema.Number,
+      maxInput: Schema.Number,
+      maxOutput: Schema.Number,
+      historyLimit: Schema.Number,
+    }),
+  ),
+  legacySessions: Schema.optional(Schema.Number),
+  legacySignals: Schema.optional(Schema.Number),
+  enabled: Schema.optional(Schema.Boolean),
+  backend: Schema.optional(Schema.String),
+  runs: Schema.optional(Schema.Array(Run)),
+  legacyUnverified: Schema.optional(Schema.Number),
   schemaVersion: Schema.Literal(1),
   intervalHours: Schema.Number,
   running: Schema.Boolean,
@@ -353,14 +376,30 @@ const DreamStatusResponse = Schema.Struct({
   globalSuggestions: Schema.Array(Schema.String),
 }).annotate({ identifier: "PositronicDreamStatus" })
 
-const McpReferenceRequest = Schema.Struct({ reference: Schema.String }).annotate({ identifier: "PositronicMcpReferenceRequest" })
-const McpVerifyRequest = Schema.Struct({ reference: Schema.String, digest: Schema.String }).annotate({ identifier: "PositronicMcpVerifyRequest" })
-const McpServerRequest = Schema.Struct({ reference: Schema.String, server: Schema.String }).annotate({ identifier: "PositronicMcpServerRequest" })
-const McpProfileRequest = Schema.Struct({ profile: Schema.String }).annotate({ identifier: "PositronicMcpProfileRequest" })
-const McpProjectRequest = Schema.Struct({ projectPath: Schema.String }).annotate({ identifier: "PositronicMcpProjectRequest" })
-const McpCatalogsResponse = Schema.Struct({ catalogs: Schema.Array(McpSchema.DockerCatalogIdentity) }).annotate({ identifier: "PositronicMcpCatalogs" })
-const McpServersResponse = Schema.Struct({ servers: Schema.Array(McpSchema.DockerCatalogServerSummary) }).annotate({ identifier: "PositronicMcpServers" })
-const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.DockerProfileSummary) }).annotate({ identifier: "PositronicMcpProfiles" })
+const McpReferenceRequest = Schema.Struct({ reference: Schema.String }).annotate({
+  identifier: "PositronicMcpReferenceRequest",
+})
+const McpVerifyRequest = Schema.Struct({ reference: Schema.String, digest: Schema.String }).annotate({
+  identifier: "PositronicMcpVerifyRequest",
+})
+const McpServerRequest = Schema.Struct({ reference: Schema.String, server: Schema.String }).annotate({
+  identifier: "PositronicMcpServerRequest",
+})
+const McpProfileRequest = Schema.Struct({ profile: Schema.String }).annotate({
+  identifier: "PositronicMcpProfileRequest",
+})
+const McpProjectRequest = Schema.Struct({ projectPath: Schema.String }).annotate({
+  identifier: "PositronicMcpProjectRequest",
+})
+const McpCatalogsResponse = Schema.Struct({ catalogs: Schema.Array(McpSchema.DockerCatalogIdentity) }).annotate({
+  identifier: "PositronicMcpCatalogs",
+})
+const McpServersResponse = Schema.Struct({ servers: Schema.Array(McpSchema.DockerCatalogServerSummary) }).annotate({
+  identifier: "PositronicMcpServers",
+})
+const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.DockerProfileSummary) }).annotate({
+  identifier: "PositronicMcpProfiles",
+})
 const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
 
 const McpInstalledResponse = Schema.Struct({
@@ -371,46 +410,150 @@ const McpInstalledResponse = Schema.Struct({
   currentDirectory: Schema.String,
   currentProjectRoot: Schema.optional(Schema.String),
 })
-const McpImagesResponse = Schema.Struct({ images: Schema.Array(Schema.Struct({ id: Schema.String, repository: Schema.String, tag: Schema.String })) })
+const McpImagesResponse = Schema.Struct({
+  images: Schema.Array(Schema.Struct({ id: Schema.String, repository: Schema.String, tag: Schema.String })),
+})
 const McpManagedInspectRequest = Schema.Struct({ id: Schema.String, projectRoot: Schema.optional(Schema.String) })
-const McpManagedInspectResponse = Schema.Struct({ server: McpSchema.InstalledServer, config: Schema.optional(McpSchema.ServerConfig) })
+const McpManagedInspectResponse = Schema.Struct({
+  server: McpSchema.InstalledServer,
+  config: Schema.optional(McpSchema.ServerConfig),
+})
 const McpTransitionChoices = Schema.Struct({
-  id: Schema.String, targetScope: Schema.Literals(["global", "local"]), expectedServerRevision: Schema.Number,
-  projectKeys: Schema.Array(Schema.String), sourceProjectKey: Schema.optional(Schema.String),
+  id: Schema.String,
+  targetScope: Schema.Literals(["global", "local"]),
+  expectedServerRevision: Schema.Number,
+  projectKeys: Schema.Array(Schema.String),
+  sourceProjectKey: Schema.optional(Schema.String),
   mountDecisions: Schema.optional(Schema.Record(Schema.String, Schema.Literals(["reuse", "omit"]))),
-  activateWhenReady: Schema.Boolean, saveDisabledDraft: Schema.optional(Schema.Boolean),
+  activateWhenReady: Schema.Boolean,
+  saveDisabledDraft: Schema.optional(Schema.Boolean),
 })
 const McpTransitionProposal = Schema.Struct({
-  id: Schema.String, targetScope: Schema.Literals(["global", "local"]), expectedServerRevision: Schema.Number,
+  id: Schema.String,
+  targetScope: Schema.Literals(["global", "local"]),
+  expectedServerRevision: Schema.Number,
   projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })),
   sourceProjectKey: Schema.optional(Schema.String),
   mountDecisions: Schema.optional(Schema.Record(Schema.String, Schema.Literals(["reuse", "omit"]))),
-  activateWhenReady: Schema.Boolean, saveDisabledDraft: Schema.optional(Schema.Boolean),
+  activateWhenReady: Schema.Boolean,
+  saveDisabledDraft: Schema.optional(Schema.Boolean),
 })
 const McpTransitionPreview = Schema.Struct({
-  proposal: McpTransitionProposal, previewToken: Schema.String,
-  before: Schema.Struct({ scope: Schema.Literals(["global", "local"]), projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })), activated: Schema.Boolean }),
-  after: Schema.Struct({ scope: Schema.Literals(["global", "local"]), projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })), activated: Schema.Boolean }),
-  sourceProfiles: Schema.Array(Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig) })),
-  destinationProfiles: Schema.Array(Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig), availability: McpSchema.ManagedServerStatus.fields.status })),
-  differences: Schema.Array(Schema.Struct({ projectKey: Schema.String, network: Schema.Boolean, tools: Schema.Boolean, mounts: Schema.Boolean, env: Schema.Boolean })),
-  warnings: Schema.Array(Schema.String), blockers: Schema.Array(Schema.String), imageId: Schema.optional(Schema.String),
+  proposal: McpTransitionProposal,
+  previewToken: Schema.String,
+  before: Schema.Struct({
+    scope: Schema.Literals(["global", "local"]),
+    projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })),
+    activated: Schema.Boolean,
+  }),
+  after: Schema.Struct({
+    scope: Schema.Literals(["global", "local"]),
+    projects: Schema.Array(Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String })),
+    activated: Schema.Boolean,
+  }),
+  sourceProfiles: Schema.Array(
+    Schema.Struct({ projectKey: Schema.String, config: Schema.optional(McpSchema.ServerConfig) }),
+  ),
+  destinationProfiles: Schema.Array(
+    Schema.Struct({
+      projectKey: Schema.String,
+      config: Schema.optional(McpSchema.ServerConfig),
+      availability: McpSchema.ManagedServerStatus.fields.status,
+    }),
+  ),
+  differences: Schema.Array(
+    Schema.Struct({
+      projectKey: Schema.String,
+      network: Schema.Boolean,
+      tools: Schema.Boolean,
+      mounts: Schema.Boolean,
+      env: Schema.Boolean,
+    }),
+  ),
+  warnings: Schema.Array(Schema.String),
+  blockers: Schema.Array(Schema.String),
+  imageId: Schema.optional(Schema.String),
 })
-const McpTransitionApply = Schema.Struct({ proposal: McpTransitionProposal, previewToken: Schema.String, idempotencyKey: Schema.String, confirmationId: Schema.optional(Schema.String) })
-const McpTransitionResult = Schema.Struct({ server: McpSchema.InstalledServer, backup: Schema.String, idempotencyKey: Schema.String })
+const McpTransitionApply = Schema.Struct({
+  proposal: McpTransitionProposal,
+  previewToken: Schema.String,
+  idempotencyKey: Schema.String,
+  confirmationId: Schema.optional(Schema.String),
+})
+const McpTransitionResult = Schema.Struct({
+  server: McpSchema.InstalledServer,
+  backup: Schema.String,
+  idempotencyKey: Schema.String,
+})
 export type McpTransitionChoices = Schema.Schema.Type<typeof McpTransitionChoices>
 export type McpTransitionApply = Schema.Schema.Type<typeof McpTransitionApply>
 const McpManagedCommand = Schema.Union([
-  Schema.Struct({ action: Schema.Literal("install"), id: Schema.String, displayName: Schema.String, description: Schema.String, version: Schema.String, scope: Schema.Literals(["global", "local"]), source: McpSchema.ImageSource }),
-  Schema.Struct({ action: Schema.Literal("activate"), id: Schema.String, activated: Schema.Boolean, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("image"), id: Schema.String, source: McpSchema.ImageSource, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("metadata"), id: Schema.String, displayName: Schema.String, description: Schema.String, version: Schema.String, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("save-config"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.Literals(["none", "bridge", "host"]), mounts: Schema.Array(McpSchema.Mount), env: Schema.optional(Schema.Record(Schema.String, Schema.String)), allowedTools: Schema.Array(Schema.String), revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("forget-config"), id: Schema.String, projectRoot: Schema.String, revision: Schema.Number }),
-  Schema.Struct({ action: Schema.Literal("delete"), id: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
+  Schema.Struct({
+    action: Schema.Literal("install"),
+    id: Schema.String,
+    displayName: Schema.String,
+    description: Schema.String,
+    version: Schema.String,
+    scope: Schema.Literals(["global", "local"]),
+    source: McpSchema.ImageSource,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("activate"),
+    id: Schema.String,
+    activated: Schema.Boolean,
+    revision: Schema.Number,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("image"),
+    id: Schema.String,
+    source: McpSchema.ImageSource,
+    revision: Schema.Number,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("metadata"),
+    id: Schema.String,
+    displayName: Schema.String,
+    description: Schema.String,
+    version: Schema.String,
+    revision: Schema.Number,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("save-config"),
+    id: Schema.String,
+    projectRoot: Schema.optional(Schema.String),
+    network: Schema.Literals(["none", "bridge", "host"]),
+    mounts: Schema.Array(McpSchema.Mount),
+    env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
+    allowedTools: Schema.Array(Schema.String),
+    revision: Schema.Number,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("forget-config"),
+    id: Schema.String,
+    projectRoot: Schema.String,
+    revision: Schema.Number,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("delete"),
+    id: Schema.String,
+    revision: Schema.Number,
+    confirmation: Schema.String,
+  }),
   Schema.Struct({ action: Schema.Literal("restore"), backup: Schema.String }),
-  Schema.Struct({ action: Schema.Literal("recover-transition"), id: Schema.String, backup: Schema.String, revision: Schema.Number, confirmation: Schema.String }),
-  Schema.Struct({ action: Schema.Literal("discover"), id: Schema.String, projectRoot: Schema.optional(Schema.String), network: Schema.optional(Schema.Literals(["none", "bridge", "host"])), mounts: Schema.optional(Schema.Array(McpSchema.Mount)) }),
+  Schema.Struct({
+    action: Schema.Literal("recover-transition"),
+    id: Schema.String,
+    backup: Schema.String,
+    revision: Schema.Number,
+    confirmation: Schema.String,
+  }),
+  Schema.Struct({
+    action: Schema.Literal("discover"),
+    id: Schema.String,
+    projectRoot: Schema.optional(Schema.String),
+    network: Schema.optional(Schema.Literals(["none", "bridge", "host"])),
+    mounts: Schema.optional(Schema.Array(McpSchema.Mount)),
+  }),
   Schema.Struct({ action: Schema.Literal("browse-path"), directory: Schema.String }),
 ])
 export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
@@ -419,10 +562,22 @@ const McpManagedResult = Schema.Union([
   McpSchema.ServerConfig,
   Schema.Struct({ forgotten: Schema.Literal(true) }),
   Schema.Struct({ backup: Schema.String }),
-  Schema.Struct({ tools: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) })), error: Schema.optional(Schema.String) }),
-  Schema.Struct({ directory: Schema.String, entries: Schema.Array(Schema.Struct({ path: Schema.String, kind: Schema.Literals(["directory", "file"]) })) }),
+  Schema.Struct({
+    tools: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) })),
+    error: Schema.optional(Schema.String),
+  }),
+  Schema.Struct({
+    directory: Schema.String,
+    entries: Schema.Array(Schema.Struct({ path: Schema.String, kind: Schema.Literals(["directory", "file"]) })),
+  }),
 ])
-const McpWriteErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.Unauthorized, HttpApiError.InternalServerError] as const
+const McpWriteErrors = [
+  HttpApiError.BadRequest,
+  HttpApiError.NotFound,
+  HttpApiError.Conflict,
+  HttpApiError.Unauthorized,
+  HttpApiError.InternalServerError,
+] as const
 
 const WorkshopListResponse = Schema.Struct({
   proposals: Schema.Array(
@@ -571,12 +726,18 @@ const HeartbeatHistoryResponse = Schema.Struct({
 const HeartbeatClearResponse = Schema.Struct({
   cleared: Schema.Boolean,
 }).annotate({ identifier: "PositronicHeartbeatClearResponse" })
-const HeartbeatErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.InternalServerError] as const
+const HeartbeatErrors = [
+  HttpApiError.BadRequest,
+  HttpApiError.NotFound,
+  HttpApiError.Conflict,
+  HttpApiError.InternalServerError,
+] as const
 
 export const PositronicApi = HttpApi.make("positronic")
   .add(
     HttpApiGroup.make("positronic")
       .add(
+        ...memoryEndpoints,
         HttpApiEndpoint.get("listProjects", PositronicPaths.projects, {
           success: described(ProjectListResponse, "Discovered Positronic projects"),
           error: HttpApiError.InternalServerError,
@@ -771,7 +932,12 @@ export const PositronicApi = HttpApi.make("positronic")
           params: SessionIDPath,
           payload: GoalLimitsUpdateRequest,
           success: described(GoalMutationResponse, "Positronic session goal with updated limits"),
-          error: [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.Conflict, HttpApiError.InternalServerError],
+          error: [
+            HttpApiError.BadRequest,
+            HttpApiError.NotFound,
+            HttpApiError.Conflict,
+            HttpApiError.InternalServerError,
+          ],
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.goal.limits",
@@ -904,7 +1070,10 @@ export const PositronicApi = HttpApi.make("positronic")
           success: ScheduleReadResponse,
           error: ScheduleErrors,
         }).annotateMerge(
-          OpenApi.annotations({ identifier: "experimental.positronic.schedule.authorization", summary: "Approve or revoke schedule grants" }),
+          OpenApi.annotations({
+            identifier: "experimental.positronic.schedule.authorization",
+            summary: "Approve or revoke schedule grants",
+          }),
         ),
         HttpApiEndpoint.post("pauseSchedule", PositronicPaths.schedulePause, {
           params: ScheduleNamePath,
@@ -944,32 +1113,66 @@ export const PositronicApi = HttpApi.make("positronic")
           success: Schema.Struct({ run: Schedule.Schema.ScheduleRun }),
           error: ScheduleErrors,
         }).annotateMerge(
-          OpenApi.annotations({ identifier: "experimental.positronic.schedule.retry-run", summary: "Retry a policy-blocked schedule run" }),
+          OpenApi.annotations({
+            identifier: "experimental.positronic.schedule.retry-run",
+            summary: "Retry a policy-blocked schedule run",
+          }),
         ),
         HttpApiEndpoint.put("heartbeatSet", PositronicPaths.heartbeat, {
-          query: HeartbeatRoutingQuery, payload: HeartbeatSetRequest,
-          success: described(HeartbeatSchema.WithNextRun, "Global heartbeat"), error: HeartbeatErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.set", summary: "Set global heartbeat" })),
+          query: HeartbeatRoutingQuery,
+          payload: HeartbeatSetRequest,
+          success: described(HeartbeatSchema.WithNextRun, "Global heartbeat"),
+          error: HeartbeatErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.set", summary: "Set global heartbeat" }),
+        ),
         HttpApiEndpoint.get("heartbeatGet", PositronicPaths.heartbeat, {
           query: HeartbeatRoutingQuery,
-          success: described(HeartbeatReadResponse, "Global heartbeat or null"), error: HeartbeatErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.get", summary: "Get global heartbeat" })),
+          success: described(HeartbeatReadResponse, "Global heartbeat or null"),
+          error: HeartbeatErrors,
+        }).annotateMerge(
+          OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.get", summary: "Get global heartbeat" }),
+        ),
         HttpApiEndpoint.post("heartbeatPause", PositronicPaths.heartbeatPause, {
           query: HeartbeatRoutingQuery,
-          success: described(HeartbeatSchema.WithNextRun, "Paused global heartbeat"), error: HeartbeatErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.pause", summary: "Pause global heartbeat" })),
+          success: described(HeartbeatSchema.WithNextRun, "Paused global heartbeat"),
+          error: HeartbeatErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.heartbeat.pause",
+            summary: "Pause global heartbeat",
+          }),
+        ),
         HttpApiEndpoint.post("heartbeatResume", PositronicPaths.heartbeatResume, {
           query: HeartbeatRoutingQuery,
-          success: described(HeartbeatSchema.WithNextRun, "Resumed global heartbeat"), error: HeartbeatErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.resume", summary: "Resume global heartbeat" })),
+          success: described(HeartbeatSchema.WithNextRun, "Resumed global heartbeat"),
+          error: HeartbeatErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.heartbeat.resume",
+            summary: "Resume global heartbeat",
+          }),
+        ),
         HttpApiEndpoint.delete("heartbeatClear", PositronicPaths.heartbeat, {
           query: HeartbeatRoutingQuery,
-          success: described(HeartbeatClearResponse, "Heartbeat removal result"), error: HeartbeatErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.clear", summary: "Clear global heartbeat" })),
+          success: described(HeartbeatClearResponse, "Heartbeat removal result"),
+          error: HeartbeatErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.heartbeat.clear",
+            summary: "Clear global heartbeat",
+          }),
+        ),
         HttpApiEndpoint.get("heartbeatHistory", PositronicPaths.heartbeatHistory, {
           query: HeartbeatHistoryQuery,
-          success: described(HeartbeatHistoryResponse, "Global heartbeat runs"), error: HeartbeatErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.heartbeat.history", summary: "List global heartbeat runs" })),
+          success: described(HeartbeatHistoryResponse, "Global heartbeat runs"),
+          error: HeartbeatErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.heartbeat.history",
+            summary: "List global heartbeat runs",
+          }),
+        ),
         HttpApiEndpoint.post("authorize", PositronicPaths.policy, {
           payload: PolicyAuthorizeRequest,
           success: described(PolicyAuthorizeResponse, "Positronic policy decision"),
@@ -983,8 +1186,9 @@ export const PositronicApi = HttpApi.make("positronic")
           }),
         ),
         HttpApiEndpoint.get("dreamStatus", PositronicPaths.dreamStatus, {
+          query: Schema.Struct({ projectKey: Schema.optional(Schema.String) }),
           success: described(DreamStatusResponse, "Positronic Dream System status"),
-          error: HttpApiError.InternalServerError,
+          error: MemoryErrors,
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.dream.status",
@@ -995,76 +1199,178 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.get("mcpInstalled", PositronicPaths.mcpInstalled, {
           success: described(McpInstalledResponse, "Installed Positronic MCP servers"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.installed", summary: "List installed MCP servers" })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.installed",
+            summary: "List installed MCP servers",
+          }),
+        ),
         HttpApiEndpoint.get("mcpImages", PositronicPaths.mcpImages, {
           success: described(McpImagesResponse, "Docker images in the local Engine"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.images", summary: "List local images for MCP installation" })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.images",
+            summary: "List local images for MCP installation",
+          }),
+        ),
         HttpApiEndpoint.post("mcpManagedInspect", PositronicPaths.mcpManagedInspect, {
           payload: McpManagedInspectRequest,
           success: described(McpManagedInspectResponse, "Installed MCP server and effective configuration"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.managed.inspect", summary: "Inspect managed MCP server" })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.managed.inspect",
+            summary: "Inspect managed MCP server",
+          }),
+        ),
         HttpApiEndpoint.post("mcpManagedCommand", PositronicPaths.mcpManagedCommand, {
           payload: McpManagedCommand,
           success: described(McpManagedResult, "Managed MCP mutation result"),
           error: McpWriteErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.managed.command", summary: "Manage MCP server as operator" })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.managed.command",
+            summary: "Manage MCP server as operator",
+          }),
+        ),
         HttpApiEndpoint.post("mcpPreviewScopeTransition", PositronicPaths.mcpPreviewScopeTransition, {
-          payload: McpTransitionChoices, success: described(McpTransitionPreview, "MCP scope transition preview"), error: McpWriteErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.preview-scope-transition", summary: "Preview MCP scope transition as operator" })),
+          payload: McpTransitionChoices,
+          success: described(McpTransitionPreview, "MCP scope transition preview"),
+          error: McpWriteErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.preview-scope-transition",
+            summary: "Preview MCP scope transition as operator",
+          }),
+        ),
         HttpApiEndpoint.post("mcpApplyScopeTransition", PositronicPaths.mcpApplyScopeTransition, {
-          payload: McpTransitionApply, success: described(McpTransitionResult, "MCP scope transition result"), error: McpWriteErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.apply-scope-transition", summary: "Apply MCP scope transition as operator" })),
+          payload: McpTransitionApply,
+          success: described(McpTransitionResult, "MCP scope transition result"),
+          error: McpWriteErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.apply-scope-transition",
+            summary: "Apply MCP scope transition as operator",
+          }),
+        ),
         HttpApiEndpoint.post("mcpPreviewProjectSelection", PositronicPaths.mcpPreviewProjectSelection, {
-          payload: McpTransitionChoices, success: described(McpTransitionPreview, "MCP project selection preview"), error: McpWriteErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.preview-project-selection", summary: "Preview MCP local project selection as operator" })),
+          payload: McpTransitionChoices,
+          success: described(McpTransitionPreview, "MCP project selection preview"),
+          error: McpWriteErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.preview-project-selection",
+            summary: "Preview MCP local project selection as operator",
+          }),
+        ),
         HttpApiEndpoint.post("mcpApplyProjectSelection", PositronicPaths.mcpApplyProjectSelection, {
-          payload: McpTransitionApply, success: described(McpTransitionResult, "MCP project selection result"), error: McpWriteErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.apply-project-selection", summary: "Apply MCP local project selection as operator" })),
+          payload: McpTransitionApply,
+          success: described(McpTransitionResult, "MCP project selection result"),
+          error: McpWriteErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.apply-project-selection",
+            summary: "Apply MCP local project selection as operator",
+          }),
+        ),
         HttpApiEndpoint.get("mcpCatalogs", PositronicPaths.mcpCatalogs, {
           success: described(McpCatalogsResponse, "Installed Docker MCP catalogs"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.catalogs", summary: "List installed MCP catalogs", description: "Read-only Docker MCP catalog summaries." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.catalogs",
+            summary: "List installed MCP catalogs",
+            description: "Read-only Docker MCP catalog summaries.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpCatalogShow", PositronicPaths.mcpCatalogShow, {
           payload: McpReferenceRequest,
           success: described(McpSchema.DockerCatalogIdentity, "Docker MCP catalog"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.catalog.show", summary: "Show MCP catalog", description: "Read-only lookup; the OCI reference is supplied in the request body." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.catalog.show",
+            summary: "Show MCP catalog",
+            description: "Read-only lookup; the OCI reference is supplied in the request body.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpCatalogServers", PositronicPaths.mcpCatalogServers, {
           payload: McpReferenceRequest,
           success: described(McpServersResponse, "Docker MCP catalog servers"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.catalog.servers", summary: "List catalog servers", description: "Read-only server summaries for one installed catalog." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.catalog.servers",
+            summary: "List catalog servers",
+            description: "Read-only server summaries for one installed catalog.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpCatalogVerify", PositronicPaths.mcpCatalogVerify, {
           payload: McpVerifyRequest,
           success: described(McpSchema.DockerCatalogIdentity, "Verified Docker MCP catalog"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.catalog.verify", summary: "Verify catalog digest", description: "Read-only comparison with an expected sha256 digest." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.catalog.verify",
+            summary: "Verify catalog digest",
+            description: "Read-only comparison with an expected sha256 digest.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpServerInspect", PositronicPaths.mcpServerInspect, {
           payload: McpServerRequest,
           success: described(McpSchema.DockerCatalogServerDetail, "Docker MCP server detail"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.server.inspect", summary: "Inspect catalog server", description: "Read-only inspection of one server in an installed catalog." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.server.inspect",
+            summary: "Inspect catalog server",
+            description: "Read-only inspection of one server in an installed catalog.",
+          }),
+        ),
         HttpApiEndpoint.get("mcpProfiles", PositronicPaths.mcpProfiles, {
           success: described(McpProfilesResponse, "Docker MCP profiles"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.profiles", summary: "List Docker MCP profiles", description: "Read-only Docker profile summaries." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.profiles",
+            summary: "List Docker MCP profiles",
+            description: "Read-only Docker profile summaries.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpProfileShow", PositronicPaths.mcpProfileShow, {
           payload: McpProfileRequest,
           success: described(McpSchema.DockerProfileDetail, "Docker MCP profile detail"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.profile.show", summary: "Show Docker MCP profile", description: "Read-only Docker profile detail." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.profile.show",
+            summary: "Show Docker MCP profile",
+            description: "Read-only Docker profile detail.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpProfilePreview", PositronicPaths.mcpProfilePreview, {
           payload: McpProjectRequest,
           success: described(Projection.ProjectionSchema, "Projected Positronic MCP profile"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.profile.preview", summary: "Preview project MCP profile", description: "Compose a project profile without changing Docker state." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.profile.preview",
+            summary: "Preview project MCP profile",
+            description: "Compose a project profile without changing Docker state.",
+          }),
+        ),
         HttpApiEndpoint.post("mcpProfileValidate", PositronicPaths.mcpProfileValidate, {
           payload: McpProjectRequest,
           success: described(Projection.ProjectionSchema, "Validated Positronic MCP profile"),
           error: McpReadErrors,
-        }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.mcp.profile.validate", summary: "Validate project MCP profile", description: "Verify catalog digests, images and tools without changing Docker state." })),
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.mcp.profile.validate",
+            summary: "Validate project MCP profile",
+            description: "Verify catalog digests, images and tools without changing Docker state.",
+          }),
+        ),
         HttpApiEndpoint.get("workshopList", PositronicPaths.workshop, {
           success: described(WorkshopListResponse, "Positronic workshop proposals"),
           error: HttpApiError.InternalServerError,
@@ -1190,7 +1496,8 @@ export const PositronicApi = HttpApi.make("positronic")
         }),
       )
       .middleware(InstanceContextMiddleware)
-      .middleware(WorkspaceRoutingMiddleware),
+      .middleware(WorkspaceRoutingMiddleware)
+      .middleware(Authorization),
   )
   .annotateMerge(
     OpenApi.annotations({

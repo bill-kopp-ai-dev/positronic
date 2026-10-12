@@ -1,3 +1,5 @@
+import { MemoryRetrieveTool, MemoryUpsertTool, MemoryTraverseTool } from "./memory"
+import { MemoryAccess } from "@/positronic/memory/access"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
 import { Ripgrep } from "@opencode-ai/core/ripgrep"
@@ -118,6 +120,9 @@ const layer = Layer.effect(
     const edit = yield* EditTool
     const greptool = yield* GrepTool
     const patchtool = yield* ApplyPatchTool
+    const memoryRetrieve = yield* MemoryRetrieveTool
+    const memoryUpsert = yield* MemoryUpsertTool
+    const memoryTraverse = yield* MemoryTraverseTool
     const skilltool = yield* SkillTool
     const goalCompleteTool = yield* GoalCompleteTool
     const goalBlockTool = yield* GoalBlockTool
@@ -227,6 +232,9 @@ const layer = Layer.effect(
           todo: Tool.init(todo),
           search: Tool.init(websearch),
           skill: Tool.init(skilltool),
+          memory_retrieve: Tool.init(memoryRetrieve),
+          memory_upsert: Tool.init(memoryUpsert),
+          memory_traverse: Tool.init(memoryTraverse),
           goal_complete: Tool.init(goalCompleteTool),
           goal_block: Tool.init(goalBlockTool),
           heartbeat_inspect: Tool.init(heartbeatInspectTool),
@@ -253,6 +261,9 @@ const layer = Layer.effect(
             tool.todo,
             tool.search,
             tool.skill,
+            tool.memory_retrieve,
+            tool.memory_upsert,
+            tool.memory_traverse,
             tool.goal_complete,
             tool.goal_block,
             tool.heartbeat_inspect,
@@ -442,6 +453,7 @@ export const node = LayerNode.make({
   service: Service,
   layer,
   deps: [
+    MemoryAccess.node,
     Config.node,
     Plugin.node,
     Question.node,

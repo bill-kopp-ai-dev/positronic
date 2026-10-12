@@ -112,3 +112,26 @@ describe("SystemContextRegistry", () => {
     }),
   )
 })
+
+it.effect("turn context reloads current input, never enters baseline, and releases registrations", () =>
+  Effect.gen(function* () {
+    const registry = yield* SystemContextRegistry.Service
+    const scope = yield* Scope.make()
+    const input = { sessionID: "session-a", directory: "/project/a", text: "first", permissions: [] }
+    yield* registry
+      .registerTurn({
+        key: SystemContext.Key.make("test/recall"),
+        load: (input) => Effect.succeed(`${input.sessionID}:${input.text}`),
+      })
+      .pipe(Scope.provide(scope))
+    expect(yield* registry.loadTurn(input)).toEqual(["session-a:first"])
+    expect(yield* registry.loadTurn({ ...input, text: "next" })).toEqual(["session-a:next"])
+    expect((yield* SystemContext.initialize(yield* registry.load())).baseline).toBe("")
+    const duplicate = yield* registry
+      .registerTurn({ key: SystemContext.Key.make("test/recall"), load: () => Effect.succeed("stale") })
+      .pipe(Effect.exit)
+    expect(Exit.isFailure(duplicate)).toBeTrue()
+    yield* Scope.close(scope, Exit.void)
+    expect(yield* registry.loadTurn(input)).toEqual([])
+  }),
+)

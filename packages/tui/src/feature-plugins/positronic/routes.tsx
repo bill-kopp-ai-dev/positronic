@@ -16,7 +16,16 @@ type AgentResponse = {
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
 }
 
-const ROUTES = ["projects", "journal", "goal-workshop", "schedule-workshop", "heartbeat-monitor", "mcp", "skill-workshop", "agent"] as const
+const ROUTES = [
+  "projects",
+  "journal",
+  "goal-workshop",
+  "schedule-workshop",
+  "heartbeat-monitor",
+  "mcp",
+  "skill-workshop",
+  "agent",
+] as const
 
 function titleCase(name: string): string {
   return name
@@ -151,7 +160,12 @@ const tui: TuiPlugin = async (api) => {
   api.keymap.registerLayer({
     commands: [
       ...ROUTES.map((route) => ({
-        name: route === "projects" ? "positronic.projects-navigator.open" : route === "heartbeat-monitor" ? "positronic.heartbeat-monitor.open" : `positronic.${route}.open`,
+        name:
+          route === "projects"
+            ? "positronic.projects-navigator.open"
+            : route === "heartbeat-monitor"
+              ? "positronic.heartbeat-monitor.open"
+              : `positronic.${route}.open`,
         title: route === "projects" ? "Open Projects Navigator" : `Open ${routeTitle(route)}`,
         slashName: route === "projects" ? "projects-navigator" : route,
         category: "Positronic",
@@ -159,8 +173,12 @@ const tui: TuiPlugin = async (api) => {
         run() {
           if (route === "mcp") return openMcp(api, "overview")
           const current = api.route.current
-          api.route.navigate(route, route === "heartbeat-monitor"
-            ? { returnRoute: current } : { sessionID: sessionID(api), returnRoute: current })
+          api.route.navigate(
+            route,
+            route === "heartbeat-monitor"
+              ? { returnRoute: current }
+              : { sessionID: sessionID(api), returnRoute: current },
+          )
           api.ui.dialog.clear()
         },
       })),
@@ -170,19 +188,10 @@ const tui: TuiPlugin = async (api) => {
         slashName: `mcp-${section}`,
         category: "Positronic",
         namespace: "palette" as const,
-        run() { openMcp(api, section) },
-      })),
-      {
-        name: "positronic.memory.open",
-        title: "Open Memory Explorer",
-        category: "Positronic",
-        namespace: "palette",
         run() {
-          const current = api.route.current
-          api.route.navigate("memory", { scope: "project", sessionID: sessionID(api), returnRoute: current })
-          api.ui.dialog.clear()
+          openMcp(api, section)
         },
-      },
+      })),
     ],
     bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
       "positronic.projects-navigator.open",
@@ -194,7 +203,6 @@ const tui: TuiPlugin = async (api) => {
       "positronic.mcp-catalogs.open",
       "positronic.mcp-profiles.open",
       "positronic.skill-workshop.open",
-      "positronic.memory.open",
       "positronic.agent.open",
     ]),
   })

@@ -1,0 +1,41 @@
+import { expect, test } from "bun:test"
+import { Effect, Layer } from "effect"
+import { MemoryGraph } from "@positronic/memory-graphify"
+import { Config } from "../src/config/config"
+import { MemoryRuntime } from "../src/positronic/memory/runtime"
+import { TestConfig } from "./fixture/config"
+
+test("global startup config wins over project config and freezes backend until disposal", async () => {
+  let backend: "sqlite" | "graphify" = "sqlite"
+  const config = TestConfig.layer({
+    get: () => Effect.die("project config must not resolve Memory"),
+    getGlobalStrict: () =>
+      Effect.succeed({ experimental: { positronic: { memory: { backend, dream: { enabled: false } } } } }),
+  })
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const settings = yield* MemoryRuntime.Configuration
+        expect(settings.backend).toBe("sqlite")
+        expect(settings.recall.enabled).toBeFalse()
+        backend = "graphify"
+        expect((yield* MemoryRuntime.Configuration).backend).toBe("sqlite")
+      }).pipe(Effect.provide(MemoryRuntime.layer.pipe(Layer.provide(config)))),
+    ),
+  )
+})
+test("invalid global config disables Memory without silently falling back to a writable backend", async () => {
+  const invalid = Layer.mock(Config.Service)({
+    getGlobalStrict: () => Effect.fail(new Error("invalid global configuration fixture")),
+  })
+  await Effect.runPromise(
+    Effect.scoped(
+      Effect.gen(function* () {
+        const settings = yield* MemoryRuntime.Configuration
+        expect(settings.diagnostic).toContain("invalid global configuration")
+        const memory = yield* MemoryGraph.Service
+        expect((yield* memory.query({ scope: "global" }).pipe(Effect.result))._tag).toBe("Failure")
+      }).pipe(Effect.provide(MemoryRuntime.layer.pipe(Layer.provide(invalid)))),
+    ),
+  )
+})

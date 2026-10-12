@@ -7,7 +7,11 @@
  * default that matches what the backend actually emits.
  */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import type { ProjectListItem, ProjectStats, ProjectSummary } from "../../../src/feature-plugins/positronic/projects/types"
+import type {
+  ProjectListItem,
+  ProjectStats,
+  ProjectSummary,
+} from "../../../src/feature-plugins/positronic/projects/types"
 
 export const api = {
   theme: {
@@ -58,12 +62,17 @@ export function makeSummary(overrides: Partial<ProjectSummary> & { displayName: 
 
 /** Build a list of `ProjectListItem`s from partial summaries (only summary-aware fields are honored). */
 export function makeItems(
-  overrides: ReadonlyArray<(Partial<ProjectSummary> & { displayName: string; issue?: string })>,
+  overrides: ReadonlyArray<Partial<ProjectSummary> & { displayName: string; issue?: string }>,
 ): ProjectListItem[] {
   return overrides.map((override) => {
     if (override.issue !== undefined) {
       return { summary: undefined, projectRoot: override.projectRoot ?? "/tmp/orphan", issue: override.issue }
     }
-    return { summary: makeSummary(override), projectRoot: override.projectRoot ?? `/home/bill/Projects/${override.displayName}` }
+    return {
+      summary: makeSummary(override),
+      projectRoot: override.projectRoot ?? `/home/bill/Projects/${override.displayName}`,
+    }
   })
 }
+
+export * as Fixtures from "./__fixtures__"

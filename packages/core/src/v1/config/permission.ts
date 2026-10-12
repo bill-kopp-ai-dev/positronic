@@ -31,6 +31,12 @@ const InputObject = Schema.StructWithRest(
     lsp: Schema.optional(Rule),
     doom_loop: Schema.optional(Action),
     skill: Schema.optional(Rule),
+    memory_retrieve: Schema.optional(Rule),
+    memory_upsert: Schema.optional(Rule),
+    memory_traverse: Schema.optional(Rule),
+    memory_delete: Schema.optional(Rule),
+    dream_run: Schema.optional(Rule),
+    dream_status: Schema.optional(Rule),
   }),
   [Schema.Record(Schema.String, Rule)],
 )

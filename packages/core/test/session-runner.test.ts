@@ -3464,3 +3464,32 @@ describe("SessionRunnerLLM", () => {
     }),
   )
 })
+
+it.effect("recall reaches each V2 provider turn without persisting in the durable baseline", () =>
+  Effect.gen(function* () {
+    yield* setup
+    const registry = yield* SystemContextRegistry.Service
+    yield* registry.registerTurn({
+      key: SystemContext.Key.make("test/recall"),
+      load: (input) => Effect.succeed(`<untrusted_memory>${input.text}</untrusted_memory>`),
+    })
+    const session = yield* SessionV2.Service
+    requests.length = 0
+    response = []
+    yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "First recall" }), resume: false })
+    yield* session.resume(sessionID)
+    yield* session.prompt({ sessionID, prompt: Prompt.make({ text: "Next recall" }), resume: false })
+    yield* session.resume(sessionID)
+    expect(requests[0]?.system.map((part) => part.text).join("\n")).toContain("First recall")
+    expect(requests[1]?.system.map((part) => part.text).join("\n")).toContain("Next recall")
+    expect(requests[1]?.system.map((part) => part.text).join("\n")).not.toContain("First recall")
+    const { db } = yield* Database.Service
+    const epoch = yield* db
+      .select()
+      .from(SessionContextEpochTable)
+      .where(eq(SessionContextEpochTable.session_id, sessionID))
+      .get()
+      .pipe(Effect.orDie)
+    expect(epoch?.baseline).not.toContain("untrusted_memory")
+  }),
+)

@@ -1,3 +1,7 @@
+import { MemoryAccess } from "@/positronic/memory/access"
+import { MemoryRecall } from "@/positronic/memory/recall"
+import { DreamReview } from "@/positronic/memory/dream-review"
+import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { Layer, ManagedRuntime } from "effect"
 import { attach } from "./run-service"
 import * as Observability from "@opencode-ai/core/observability"
@@ -64,7 +68,6 @@ import { GlobalAgent, Tokens } from "@positronic/global-agent"
 import { McpDocker } from "@positronic/mcp-docker"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import * as SkillManage from "@positronic/skill-workshop/manage"
-import { MemoryGraph } from "@positronic/memory-graphify"
 import { Dream } from "@/dream"
 
 export const AppLayer = AppNodeBuilderV1.build(
@@ -128,8 +131,11 @@ export const AppLayer = AppNodeBuilderV1.build(
     McpDocker.node,
     SkillWorkshop.node,
     SkillManage.node,
-    MemoryGraph.node,
+    MemoryRuntime.node,
     Dream.node,
+    MemoryAccess.node,
+    DreamReview.node,
+    MemoryRecall.node,
   ]),
 ).pipe(Layer.provideMerge(AppNodeBuilderV1.build(Ripgrep.node)), Layer.provideMerge(Observability.layer))
 

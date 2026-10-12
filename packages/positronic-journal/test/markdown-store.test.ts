@@ -10,7 +10,7 @@ import * as JournalPaths from "../src/paths"
 import { JournalError } from "../src/schema"
 import { MarkdownJournalStore, type ResolvedProject } from "../src/markdown-store"
 
-const stubProjects: Projects.Registry.Interface = {
+const stubProjects = {
   list: () => Effect.succeed([]),
   info: () => Effect.die(new Error("not used")),
   create: () => Effect.die(new Error("not used")),
@@ -22,16 +22,15 @@ const stubProjects: Projects.Registry.Interface = {
   resolveKey: () => Effect.die(new Error("not used")),
 }
 
-const stubProjectsLayer: Layer.Layer<Projects.Service, never, never> = Layer.succeed(Projects.Service, stubProjects)
+const stubProjectsLayer = Layer.mock(Projects.Service)(stubProjects)
 
 const testLayer: Layer.Layer<FSUtil.Service | Projects.Service, never, never> = Layer.merge(
   LayerNode.compile(FSUtil.node),
   stubProjectsLayer,
 )
 
-const run = <A, E>(
-  effect: Effect.Effect<A, E, FSUtil.Service | Projects.Service>,
-): Promise<A> => Effect.runPromise(effect.pipe(Effect.provide(testLayer)))
+const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service | Projects.Service>): Promise<A> =>
+  Effect.runPromise(effect.pipe(Effect.provide(testLayer)))
 
 const runExit = <A, E>(
   effect: Effect.Effect<A, E, FSUtil.Service | Projects.Service>,
@@ -183,9 +182,7 @@ describe("MarkdownJournalStore.append", () => {
         maxJournalBytes: 512,
         projectResolver: stableResolver(resolved),
       })
-      const exit = await runExit(
-        store.append("alpha", { author: "operator", body: "x".repeat(2000) }),
-      )
+      const exit = await runExit(store.append("alpha", { author: "operator", body: "x".repeat(2000) }))
       expect(exit._tag).toBe("Failure")
     } finally {
       await rm(root, { recursive: true, force: true })
@@ -275,11 +272,13 @@ describe("MarkdownJournalStore.fingerprint reconciliation", () => {
       const tampered = markdown.replace("original", "tampered")
       await writeFile(journalPath, tampered, "utf8")
 
-      const originalFingerprint = await Bun.file(journalPath).text().then((t) => {
-        const hasher = new Bun.CryptoHasher("sha256")
-        hasher.update(t)
-        return hasher.digest("hex")
-      })
+      const originalFingerprint = await Bun.file(journalPath)
+        .text()
+        .then((t) => {
+          const hasher = new Bun.CryptoHasher("sha256")
+          hasher.update(t)
+          return hasher.digest("hex")
+        })
 
       await run(store.read("alpha"))
 
@@ -393,8 +392,13 @@ describe("MarkdownJournalStore serialization", () => {
   test("rejects invalid append timestamps before rendering", async () => {
     const { root, resolved } = await setup()
     try {
-      const store = new MarkdownJournalStore({ paths: Paths.resolvePositronicPaths({ HOME: root }), projectResolver: stableResolver(resolved) })
-      await expect(run(store.append("alpha", { author: "operator", body: "entry", timestamp: -1 }))).rejects.toMatchObject({
+      const store = new MarkdownJournalStore({
+        paths: Paths.resolvePositronicPaths({ HOME: root }),
+        projectResolver: stableResolver(resolved),
+      })
+      await expect(
+        run(store.append("alpha", { author: "operator", body: "entry", timestamp: -1 })),
+      ).rejects.toMatchObject({
         reason: "invalid-input",
       })
     } finally {

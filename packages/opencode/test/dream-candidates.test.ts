@@ -1,0 +1,80 @@
+import { expect, test } from "bun:test"
+import { Effect } from "effect"
+import { collect, type SessionRecord } from "../src/positronic/memory/candidates"
+import { emptyProject } from "../src/positronic/memory/dream-store"
+
+test("metadata paging reaches eligible sessions beyond the first hundred and bounds transcripts", async () => {
+  const records: SessionRecord[] = Array.from({ length: 105 }, (_, index) => ({
+    id: `s${index}`,
+    directory: "/server/a",
+    title: "fixture",
+    time: { updated: 1 },
+  }))
+  const pages: number[] = [],
+    reads: string[] = []
+  const result = await Effect.runPromise(
+    collect({
+      directory: "/server/a",
+      force: false,
+      minAgeMinutes: 60,
+      maxSessions: 2,
+      now: 10_000_000,
+      list: (offset, limit) =>
+        Effect.sync(() => {
+          pages.push(offset)
+          return records.slice(offset, offset + limit)
+        }),
+      idle: (id) => Effect.succeed(Number(id.slice(1)) >= 100),
+      transcript: (id) =>
+        Effect.sync(() => {
+          reads.push(id)
+          return "API deployment"
+        }),
+    }),
+  )
+  expect(pages).toEqual([0, 100])
+  expect(reads).toEqual(["s100", "s101"])
+  expect(result.map((item) => item.id)).toEqual(reads)
+})
+test("watermark avoids reading committed transcripts; resumed, force, empty and foreign sessions", async () => {
+  const prior = {
+    ...emptyProject(),
+    checkpoints: { one: "old" },
+    ledgers: {
+      "one:old": {
+        sessionID: "one",
+        revision: "old",
+        updatedAt: 1,
+        analysis: { summary: "old", entities: [], frictions: [] },
+        writes: [],
+        committed: true,
+      },
+    },
+  }
+  let reads = 0
+  const records: SessionRecord[] = [
+    { id: "one", directory: "/server/a", title: "one", time: { updated: 1 } },
+    { id: "foreign", directory: "/server/b", title: "foreign", time: { updated: 1 } },
+    { id: "empty", directory: "/server/a", title: "empty", time: { updated: 1 } },
+  ]
+  const input = {
+    directory: "/server/a",
+    force: false,
+    minAgeMinutes: 60,
+    maxSessions: 20,
+    prior,
+    now: 10_000_000,
+    list: () => Effect.succeed(records),
+    idle: () => Effect.succeed(true),
+    transcript: (id: string) =>
+      Effect.sync(() => {
+        reads++
+        return id === "empty" ? "" : "API record"
+      }),
+  }
+  expect(await Effect.runPromise(collect(input))).toHaveLength(0)
+  expect(reads).toBe(1)
+  expect(await Effect.runPromise(collect({ ...input, force: true }))).toHaveLength(1)
+  records[0] = { ...records[0], time: { updated: 2 } }
+  expect((await Effect.runPromise(collect(input)))[0].updatedAt).toBe(2)
+})

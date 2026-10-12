@@ -35,6 +35,26 @@ const PositronicMemory = Schema.Struct({
   graphify_max_contexts: Schema.optional(PositiveInt),
   dream_interval_hours: Schema.optional(PositiveInt),
   fallback_sqlite_path: Schema.optional(Schema.String),
+  dream: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.optional(Schema.Boolean),
+      min_session_age_minutes: Schema.optional(PositiveInt),
+      max_sessions_per_run: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(1000))),
+      analysis_timeout_ms: Schema.optional(PositiveInt),
+      max_run_duration_ms: Schema.optional(PositiveInt),
+      max_input_chars: Schema.optional(PositiveInt.check(Schema.isBetween({ minimum: 64, maximum: 64000 }))),
+      max_output_tokens: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(8192))),
+      history_limit: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(1000))),
+    }),
+  ),
+  recall: Schema.optional(
+    Schema.Struct({
+      enabled: Schema.optional(Schema.Boolean),
+      max_nodes: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(100))),
+      max_chars: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(32000))),
+      timeout_ms: Schema.optional(PositiveInt.check(Schema.isLessThanOrEqualTo(5000))),
+    }),
+  ),
 })
 
 const PositronicExperimental = Schema.StructWithRest(

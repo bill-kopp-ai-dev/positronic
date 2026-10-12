@@ -1,3 +1,4 @@
+import { MemoryRecall } from "@/positronic/memory/recall"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Context, Effect, Layer } from "effect"
 
@@ -56,6 +57,11 @@ export function provider(model: Provider.Model) {
 }
 
 export interface Interface {
+  readonly recall: (
+    sessionID: SessionID,
+    text: string,
+    rules: PermissionV1.Ruleset,
+  ) => Effect.Effect<string | undefined>
   readonly environment: (model: Provider.Model, sessionID: SessionID) => Effect.Effect<string[]>
   readonly skills: (agent: Agent.Info) => Effect.Effect<string | undefined>
   readonly mcp: (agent: Agent.Info, permission?: PermissionV1.Ruleset) => Effect.Effect<string | undefined>
@@ -68,6 +74,7 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Sy
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
+    const recall = yield* MemoryRecall.Service
     const skill = yield* Skill.Service
     const mcp = yield* MCP.Service
     const locations = yield* LocationServiceMap.Service
@@ -77,6 +84,7 @@ const layer = Layer.effect(
     const projects = yield* Projects.Service
 
     return Service.of({
+      recall: (sessionID, text, rules) => recall.load({ invoker: "agent", sessionID, inheritedRules: rules }, text),
       environment: Effect.fn("SystemPrompt.environment")(function* (model: Provider.Model, sessionID: SessionID) {
         const ctx = yield* InstanceState.context
         const references = yield* Effect.gen(function* () {
@@ -246,7 +254,16 @@ const locationServiceMapNode = LayerNode.make({
 export const node = LayerNode.make({
   service: Service,
   layer: layer,
-  deps: [Skill.node, MCP.node, Goal.node, GlobalAgent.node, FSUtil.node, Projects.node, locationServiceMapNode],
+  deps: [
+    MemoryRecall.node,
+    Skill.node,
+    MCP.node,
+    Goal.node,
+    GlobalAgent.node,
+    FSUtil.node,
+    Projects.node,
+    locationServiceMapNode,
+  ],
 })
 
 export * as SystemPrompt from "./system"

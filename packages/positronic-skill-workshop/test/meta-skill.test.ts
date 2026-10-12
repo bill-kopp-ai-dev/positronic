@@ -44,15 +44,13 @@ describe("project-bootstrap meta-skill", () => {
     // shipped yet (e.g. `experimental.positronic.mcp.set`).
     expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).not.toContain("experimental.positronic.mcp.set")
     // Capabilities that are wired today.
-    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("updateInstructions")
-    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("experimental.positronic.project.policy.edit")
-    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain(
-      "experimental.positronic.skill.workshop.propose",
-    )
+    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("experimental.positronic.project.instructions.update")
+    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("experimental.positronic.project.policy.update")
+    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("experimental.positronic.skill.workshop.propose")
   })
 
   test("explains how to handle a missing <name>", () => {
     expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("Project name, only when missing")
-    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("--bootstrap-only")
+    expect(SKILL_PROJECT_BOOTSTRAP_CONTENT).toContain("empty `$ARGUMENTS`")
   })
 })

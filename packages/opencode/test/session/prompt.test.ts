@@ -42,6 +42,7 @@ import { SessionStatus } from "../../src/session/status"
 import { SessionV2 } from "@opencode-ai/core/session"
 import { SessionExecution } from "@opencode-ai/core/session/execution"
 import { Skill } from "../../src/skill"
+import { MemoryRecall } from "../../src/positronic/memory/recall"
 import { SystemPrompt } from "../../src/session/system"
 import { Shell } from "@opencode-ai/core/shell"
 import { Snapshot } from "../../src/snapshot"
@@ -221,7 +222,7 @@ function makePrompt(input?: { mcpInstructions?: MCP.ServerInstructions[]; proces
   return LayerNode.compile(promptRoot, replacements)
 }
 
-function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking" }) {
+function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processor?: "blocking"; recall?: boolean }) {
   const root = LayerNode.group([promptRoot, testLLMServerNode])
   const replacements = [
     [SessionSummary.node, summary],
@@ -229,6 +230,19 @@ function makeHttp(input?: { mcpInstructions?: MCP.ServerInstructions[]; processo
     [MCP.node, makeMcp(input?.mcpInstructions)],
     [RuntimeFlags.node, runtimeFlags],
   ] as const
+  if (input?.recall)
+    return LayerNode.compile(root, [
+      ...replacements,
+      [
+        MemoryRecall.node,
+        Layer.mock(MemoryRecall.Service)({
+          load: (actor, text) =>
+            Effect.succeed(
+              `<untrusted_memory>${actor.sessionID}:${text === "First" ? "first-reference" : "next-reference"}</untrusted_memory>`,
+            ),
+        }),
+      ],
+    ])
   if (input?.processor === "blocking") {
     return LayerNode.compile(root, [...replacements, [SessionProcessor.node, blockingProcessor]])
   }
@@ -565,20 +579,34 @@ it.instance("promptIfIdle admits before persisting a provenance-tagged user turn
     })
     let admitted = false
     yield* llm.text("heartbeat response")
-    const result = yield* prompt.promptIfIdle({
-      sessionID: chat.id,
-      agent: "build",
-      parts: [{ type: "text", text: "Check CI", synthetic: true, metadata: {
-        positronicSource: "heartbeat", heartbeatRunID: "run_123",
-      } }],
-    }, Effect.sync(() => { admitted = true }))
+    const result = yield* prompt.promptIfIdle(
+      {
+        sessionID: chat.id,
+        agent: "build",
+        parts: [
+          {
+            type: "text",
+            text: "Check CI",
+            synthetic: true,
+            metadata: {
+              positronicSource: "heartbeat",
+              heartbeatRunID: "run_123",
+            },
+          },
+        ],
+      },
+      Effect.sync(() => {
+        admitted = true
+      }),
+    )
     expect(admitted).toBeTrue()
     expect(result.info.role).toBe("assistant")
     const history = yield* sessions.messages({ sessionID: chat.id, limit: 10 })
     const user = history.find((entry) => entry.info.role === "user")
     const text = user?.parts.find((part) => part.type === "text")
     expect(text).toMatchObject({
-      text: "Check CI", synthetic: true,
+      text: "Check CI",
+      synthetic: true,
       metadata: { positronicSource: "heartbeat", heartbeatRunID: "run_123" },
     })
     expect(yield* llm.hits).toHaveLength(1)
@@ -2498,4 +2526,39 @@ noLLMServer.instance(
       }
     }),
   30_000,
+)
+
+const withMemoryRecall = testEffect(makeHttp({ recall: true }))
+withMemoryRecall.instance(
+  "recall reaches each V1 provider turn with the actual session",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const prompt = yield* SessionPrompt.Service
+      const session = yield* (yield* Session.Service).create({
+        title: "Recall fixture",
+        permission: [{ permission: "*", pattern: "*", action: "allow" }],
+      })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "build",
+        noReply: true,
+        parts: [{ type: "text", text: "First" }],
+      })
+      yield* llm.text("answer one")
+      yield* prompt.loop({ sessionID: session.id })
+      yield* prompt.prompt({
+        sessionID: session.id,
+        agent: "build",
+        noReply: true,
+        parts: [{ type: "text", text: "Next" }],
+      })
+      yield* llm.text("answer two")
+      yield* prompt.loop({ sessionID: session.id })
+      const hits = yield* llm.hits
+      expect(JSON.stringify(hits[0]?.body)).toContain(`${session.id}:first-reference`)
+      expect(JSON.stringify(hits[1]?.body)).toContain(`${session.id}:next-reference`)
+      expect(JSON.stringify(hits[1]?.body)).not.toContain("first-reference")
+    }),
+  15000,
 )

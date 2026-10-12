@@ -102,7 +102,10 @@ function isOrphanedInterruptedTool(part: SessionV1.ToolPart) {
 export interface Interface {
   readonly cancel: (sessionID: SessionID) => Effect.Effect<void>
   readonly prompt: (input: PromptInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
-  readonly promptIfIdle: (input: PromptInput, onAdmitted: Effect.Effect<void>) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
+  readonly promptIfIdle: (
+    input: PromptInput,
+    onAdmitted: Effect.Effect<void>,
+  ) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
   readonly loop: (input: LoopInput) => Effect.Effect<SessionV1.WithParts>
   readonly shell: (input: ShellInput) => Effect.Effect<SessionV1.WithParts, Session.BusyError>
   readonly command: (input: CommandInput) => Effect.Effect<SessionV1.WithParts, Image.Error>
@@ -1274,15 +1277,24 @@ const layer = Layer.effect(
 
             yield* plugin.trigger("experimental.chat.messages.transform", {}, { messages: msgs })
 
-            const [skills, env, instructions, globalAgent, goal, mcpInstructions, modelMsgs] = yield* Effect.all([
-              sys.skills(agent),
-              sys.environment(model, sessionID),
-              instruction.system().pipe(Effect.orDie),
-              sys.globalAgent(),
-              sys.goal(sessionID),
-              sys.mcp(agent, session.permission),
-              MessageV2.toModelMessagesEffect(msgs, model),
-            ])
+            const [skills, env, instructions, globalAgent, goal, mcpInstructions, recalled, modelMsgs] =
+              yield* Effect.all([
+                sys.skills(agent),
+                sys.environment(model, sessionID),
+                instruction.system().pipe(Effect.orDie),
+                sys.globalAgent(),
+                sys.goal(sessionID),
+                sys.mcp(agent, session.permission),
+                sys.recall(
+                  sessionID,
+                  lastUserMsg?.parts
+                    .filter((part) => part.type === "text")
+                    .map((part) => part.text)
+                    .join("\n") ?? "",
+                  Permission.merge(agent.permission, session.permission ?? []),
+                ),
+                MessageV2.toModelMessagesEffect(msgs, model),
+              ])
             const system = [
               ...env,
               ...instructions,
@@ -1290,6 +1302,7 @@ const layer = Layer.effect(
               ...(goal ? [goal] : []),
               ...(mcpInstructions ? [mcpInstructions] : []),
               ...(skills ? [skills] : []),
+              ...(recalled ? [recalled] : []),
             ]
             const format = lastUser.format ?? { type: "text" as const }
             if (format.type === "json_schema") system.push(STRUCTURED_OUTPUT_SYSTEM_PROMPT)
