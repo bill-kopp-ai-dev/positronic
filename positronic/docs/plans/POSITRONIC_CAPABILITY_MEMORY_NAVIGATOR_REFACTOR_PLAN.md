@@ -874,4 +874,7 @@ de LLM real ou descarte de dados preexistentes.
 MN5 permanece responsável pela tela `/memory-navigator` e suas confirmações,
 incluindo a perda de nós técnicos na recriação. Smoke humano da nova tela,
 matriz integrada completa e documentação geral de produto seguem em MN6.
-Não houve commit ou push.
+Commits MN4: `db9aadc7c302` no submódulo e `c7f13c6f39cb` no superproject;
+publicados em `fork-tracking-main` e `main`, respectivamente. O primeiro
+pre-push falhou em typecheck de `console-support`/`console-app`, fora do escopo;
+após autorização para bypass desse hook, o typecheck focado de 13 pacotes passou.
