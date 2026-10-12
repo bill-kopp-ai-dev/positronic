@@ -9,7 +9,7 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 
 ## `experimental.positronic.memory.query`
 
-Returns a bounded page with contextual references, opaque revisions and snapshot cursor.
+Returns a bounded page with contextual references, opaque generation-bound revisions and snapshot cursor.
 
 - **Quem invoca:** `agent`, `operator`, `runtime`
 - **Schema de input:** `PageQuery { scope, projectKey?, sessionID?, text?, source?, kinds?, limit?, cursor? }`
@@ -33,7 +33,7 @@ yield* memory.get({ context: { scope: "project", projectKey }, id: "fact" })
 
 ## `experimental.positronic.memory.retrieve`
 
-Retrieves memory nodes from the isolated global, project, or project-session context.
+Retrieves memory nodes from a local project or project-session context; the server rejects global storage.
 
 - **Quem invoca:** `agent`, `operator`, `runtime`
 - **Schema de input:** `RetrievalQuery { scope, projectKey?, sessionID?, text?, kinds?, limit? }`
@@ -113,6 +113,30 @@ Returns a contextual subgraph bounded to 15 nodes and 20 edges, independent of t
 
 ```ts
 yield* access.explorer({ context, center: "fact", view: "graph" }, operator)
+```
+
+## `experimental.positronic.memory.graph.operate`
+
+Persists a bounded, idempotent graph operation under project ownership and CAS. Caller must authorize the project; graph HTTP transports are scheduled for MN4.
+
+- **Quem invoca:** `operator`, `runtime`
+- **Schema de input:** `Request (action/projectKey/idempotencyKey/base revision/confirmation/budget/resume)`
+- **Schema de output:** `Operation; submission is durable before execution`
+
+```ts
+yield* operations.submit({ action: "create", projectKey, idempotencyKey: "create-1" })
+```
+
+## `experimental.positronic.memory.graph.operation.get`
+
+Reads a durable operation only in its owning project; callers authorize the project first.
+
+- **Quem invoca:** `operator`, `runtime`
+- **Schema de input:** `operationID in the authorized project`
+- **Schema de output:** `Operation (phase, progress, budgets, degraded, auditFailed, resumable, cleanupPending)`
+
+```ts
+yield* operations.get(operationID)
 ```
 
 ## `experimental.positronic.memory.recall`

@@ -52,3 +52,10 @@ shutdown ou dispose, sem criar daemon ou processo paralelo.
 A [ADR 0021](./0021-memory-dream-runtime.md) define as revisões contextuais,
 idempotência do staging, worker Dream v2, TUI via servidor e recall opcional
 autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.
+
+## Revisão Memory Navigator
+
+Os contratos de storage local, retirada do escopo global e operações por
+geração são definidos pela revisão MN0 da [ADR 0021](./0021-memory-dream-runtime.md).
+A superfície Navigator e o gate Dream serão entregues nas fases posteriores
+do plano; esta referência não declara essas fases concluídas.

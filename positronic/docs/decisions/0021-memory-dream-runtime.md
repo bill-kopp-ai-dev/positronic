@@ -46,3 +46,84 @@ permissiva não promete impedir um agente com shell de invocar a CLI.
 
 Os gates e evidências permanecem no plano; aceitar esta decisão não declara
 implementação, testes, smokes ou fechamento concluídos. Não autoriza commit/push.
+
+## Revisão MN0 — Memory Navigator (2026-10-12)
+
+O operador autorizou MN0, MN1 e MN2 do plano Memory Navigator. Este contrato
+substitui storage por HOME, migração experimental e memória global descritos
+acima. Journal, sessões e Workshop conservam seus contratos independentes.
+Reutilizamos os adapters, FileLock, CAS, ledgers e pipeline existentes; as
+referências de forks em OPENCODE_FORKS_RESEARCH não oferecem o protocolo de
+gerações necessário. Não introduzimos dependências ou uma nova ADR.
+
+A autoridade resolve uma cápsula registrada por Projects e sua raiz real.
+Subdiretórios convergem à cápsula ancestral mais próxima; uma cápsula aninhada
+não registrada bloqueia a resolução, impedindo atribuição ao projeto pai.
+Global, caminhos arbitrários e componentes symlink são recusados. Leituras
+não criam grafo. O backend continua definido no startup, sem failover; o
+caminho SQLite antigo é depreciado e não pode desviar o storage do projeto.
+
+Layout versionado: `.positronic/memory/{settings.json,manifest.json,
+coordinator.json,operations/,generations/<uuid>/}`. Cada geração contém
+`graphify/` ou `memory.sqlite` e `dream/`. Manifest v1 aponta a geração
+publicada e uma revisão opaca do grafo inteiro. Settings v1 contém
+`dreamEnabled`, default true, e revisão; corrupção bloqueia execução.
+A habilitação global antiga será removida em MN3, quando o gate local/cadência
+compartilhada for conectado. Durante MN1–MN2 ela ainda controla o coordenador
+legado; o status não apresenta o toggle local como controle já entregue.
+Coordinator v1 reserva `nextAutomaticCheckAt` sob o mesmo lock do toggle;
+ambos sobrevivem a delete/rebuild.
+
+Criar, atualizar e recriar usam staging com grafo e checkpoints juntos.
+Atualizar copia a geração publicada; recriar começa com checkpoints vazios.
+Fontes são fixadas por ID/fingerprint/updatedAt; a mesma elegibilidade exclui
+ativas e recentes, inclusive na reconstrução. Uma fonte alterada, removida ou
+reativada impede publicação completa. Sem fontes, criar/recriar não publicam;
+atualizar sem novidades não chama análise. Atualizações parciais preservam
+staging e ledgers, retomados pela chamada seguinte ou por referência explícita.
+Se uma mutação técnica invalidar a base, retomada explícita retorna conflito;
+um novo update reinicia staging sobre a base atual. Fallback com cobertura
+integral pode publicar com `degraded: true`, expondo a qualidade degradada.
+
+Cada autorização de execução/retomada permite no máximo dez lotes, 200 análises
+e 30 minutos, limitados também pelos budgets por lote. Output agregado é
+`maxAnalysisCalls * maxOutput` tokens; input agregado é
+`maxAnalysisCalls * maxInput` caracteres. Não prometemos um teto monetário sem
+preço conhecido do modelo: o contrato expõe chamadas/tokens, custo observado e
+análises não medidas. O inventário inicial admite até 10.000 fontes; excesso
+impede publicação e exige um novo pedido com escopo/budget revisto. Budget
+esgotado produz partial, conserva staging e exige nova autorização limitada.
+
+Uma operação exclusiva usa FileLock por projeto, com recuperação de owner
+morto. Mutações técnicas usam esse mesmo lock e retornam busy imediatamente.
+Leituras fixam a geração por request. Adapters SQLite são fechados ao terminar
+cada lease; arquivos abertos não são substituídos. Gerações antigas são
+retidas para leitores e recuperação; coleta física é adiada. Delete remove
+somente a publicação, torna staging anterior irretomável e informa limpeza
+pendente; não apaga fontes, settings, coordinator nem Workshop.
+
+O registro de operação precede efeitos, inclui ação, projeto, geração/revisão
+base, fontes, lotes, consumo, fase e resultado. Publicação grava intenção
+durável, valida CAS da base e renomeia manifest atomico, depois confirma o
+registro. Recuperação reconhece a geração/revisão já publicada e não repete
+efeitos. Escritas técnicas avançam conservadoramente graphRevision antes do
+efeito, invalidando planos mesmo se houver crash. Cursores e revisões públicas
+de nós contêm geração e falham após substituição,
+inclusive se o conteúdo é idêntico. Ledgers e supressões persistem os tokens
+internos do adapter; as interfaces técnicas vinculam esses tokens à geração
+capturada por request, impedindo replay de planos de uma geração anterior.
+
+Contratos HTTP fechados para MN4: os quatro caminhos da seção 5 do plano;
+operate recebe `action`, `projectKey`, `idempotencyKey`, `expectedRevision`,
+`confirmation` (ação/projeto/revisão) para delete/recreate e, na retomada,
+`resumeOperationID` e novo budget. Replay devolve a operação original; chave
+divergente retorna conflito. Operações são consultadas no projeto autorizado,
+com ID de outro projeto retornando ausente. Ausência de projeto é um erro
+explicativo, nunca global. Status separa graphRevision/settingsRevision,
+published/absent, progresso, degraded e limpeza pendente. Erros mantêm o
+mapeamento 400/403/404/409/503 definido no plano.
+
+O contrato do agente mantém retrieve/upsert/traverse e leitura exata técnica
+por MemoryRef + revision, com destinos/proveniência limitados explicitamente.
+Recall consulta apenas sessão/projeto. Conteúdo permanece não confiável.
+As descrições e transportes novos pertencem a MN4, o workflow a SW0.

@@ -21,10 +21,10 @@ yield* dream.init()
 
 ## `experimental.positronic.dream.run`
 
-Runs bounded consolidation in the current registered capsule, preserving durable revision ledgers.
+Runs bounded consolidation in the current registered capsule, preserving durable revision ledgers. Legacy force requests are rejected; recreation requires contextual graph confirmation.
 
 - **Quem invoca:** `operator`, `runtime`
-- **Schema de input:** `{ force?: boolean }`
+- **Schema de input:** `{ idempotencyKey?, operator? }; force: true is deprecated and rejected`
 - **Schema de output:** `DreamStatus`
 
 ```ts
@@ -33,10 +33,10 @@ yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
 
 ## `experimental.positronic.dream.submit`
 
-Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError> /** Persists queued work before returning runID; the worker belongs to the instance scope.
+Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError> /** Persists queued work before returning runID; the worker belongs to the instance scope. Legacy force requests are rejected; graph operations belong to the MN4 transports.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ force?, idempotencyKey? }`
+- **Schema de input:** `{ idempotencyKey?, operator? }; force: true is deprecated and rejected`
 - **Schema de output:** `{ runID }`
 
 ```ts
@@ -57,7 +57,7 @@ yield* dream.status(projectKey)
 
 ## `experimental.positronic.dream.run.get`
 
-Reads one durable run with its ledger after project read and Dream status authorization.
+Reads an authorized local run, including retained staging after interruption.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `runID, Actor`
@@ -69,7 +69,7 @@ yield* review.get(runID, operator)
 
 ## `experimental.positronic.dream.runs`
 
-Lists history only for projects authorized by memory policy.
+Lists bounded durable operations in the current authorized project.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ actor, projectKey? }`
@@ -77,28 +77,4 @@ Lists history only for projects authorized by memory policy.
 
 ```ts
 yield* review.runs(actor, projectKey)
-```
-
-## `experimental.positronic.dream.suggestions`
-
-Lists suggestions only when every source context is readable.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `Actor`
-- **Schema de output:** `readonly Suggestion[]`
-
-```ts
-yield* review.suggestions(actor)
-```
-
-## `experimental.positronic.dream.suggestion.resolve`
-
-Reviews and accepts global content or persistently rejects a suggestion; acceptance is idempotent.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ id, expectedRevision, action, content?, acknowledgeGlobal? }, Actor`
-- **Schema de output:** `Suggestion`
-
-```ts
-yield* review.resolve(id, input, operator)
 ```

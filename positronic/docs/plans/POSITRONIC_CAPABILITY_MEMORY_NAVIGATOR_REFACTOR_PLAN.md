@@ -1,13 +1,13 @@
 # Plano de execucao - Memory Navigator e Dream por projeto
 
-- **Status:** rascunho detalhado, aguardando aprovacao para execucao.
+- **Status:** MN0–MN2 implementados e verificados em 2026-10-12; MN3–MN6 pendentes.
 - **Data:** 2026-10-12.
 - **Fase:** refatoracao das capabilities F2.3/F2.4/F2.5.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode`, `@opencode-ai/tui`.
 - **Namespaces:** `experimental.positronic.memory.*`, `experimental.positronic.dream.*`.
 - **Entrada humana unica:** `/memory-navigator`.
 - **Estimativa:** 6-9 dias uteis, preliminar, incluindo testes e documentacao.
-- **Autorizacao:** este documento nao autoriza implementar, descartar dados, fazer commit ou push.
+- **Autorizacao:** pedido do operador autoriza implementar MN0–MN2; não autoriza descartar dados existentes nem publicar estas alterações.
 
 ## 1. Objetivo
 
@@ -429,16 +429,16 @@ Nao marcar concluido apenas pela existencia de arquivos ou handlers.
 
 ### MN0 - Gate de arquitetura e contratos
 
-- [ ] Ler AGENTS aplicaveis e revisar baseline real, schemas e rotas.
-- [ ] Verificar evidencia de correcao da issue 0011, sem implementar esse fix
+- [x] Ler AGENTS aplicaveis e revisar baseline real, schemas e rotas.
+- [x] Verificar evidencia de correcao da issue 0011, sem implementar esse fix
       dentro da refatoracao Memory/Dream.
-- [ ] Fechar layout de geracoes, ownership das sessoes e protocolo de publicacao.
-- [ ] Fechar budgets totais de rebuild, retomada e elegibilidade.
-- [ ] Atualizar ADR 0021 e referencias 0014/0015/0016 conforme necessario;
+- [x] Fechar layout de geracoes, ownership das sessoes e protocolo de publicacao.
+- [x] Fechar budgets totais de rebuild, retomada e elegibilidade.
+- [x] Atualizar ADR 0021 e referencias 0014/0015/0016 conforme necessario;
       nova ADR somente se justificada, verificando numero livre.
-- [ ] Formalizar retirada do escopo global e da habilitacao global antiga.
-- [ ] Registrar contratos HTTP/TSDoc e comportamento de ausencia de projeto.
-- [ ] Fechar contrato agente de leitura exata/proveniencia e reserva de janela
+- [x] Formalizar retirada do escopo global e da habilitacao global antiga.
+- [x] Registrar contratos HTTP/TSDoc e comportamento de ausencia de projeto.
+- [x] Fechar contrato agente de leitura exata/proveniencia e reserva de janela
       automatica compartilhada, em alinhamento com SW0 do plano da skill.
 
 **Aceite:** nenhuma ambiguidade sobre storage, toggle, delete, reconstruir ou
@@ -446,28 +446,28 @@ fonte de novidades; decisoes arquiteturais aprovadas antes de alterar runtime.
 
 ### MN1 - Storage e roteamento por projeto
 
-- [ ] Introduzir resolucao canonica de storage por projeto registrado.
-- [ ] Adaptar autoridade Memory, adapter lifecycle e DreamStore ao novo root.
-- [ ] Implementar manifest, settings, schemas e geracoes sem migracao do HOME.
-- [ ] Adaptar access, tools, CLI, recall e Explorer a mesma autoridade local.
-- [ ] Impedir acesso global/fallback e isolamento incorreto por subdiretorio.
-- [ ] Validar permissao, paths, symlinks e preservacao de outras capabilities.
+- [x] Introduzir resolucao canonica de storage por projeto registrado.
+- [x] Adaptar autoridade Memory, adapter lifecycle e DreamStore ao novo root.
+- [x] Implementar manifest, settings, schemas e geracoes sem migracao do HOME.
+- [x] Adaptar access, tools, CLI, recall e Explorer a mesma autoridade local.
+- [x] Impedir acesso global/fallback e isolamento incorreto por subdiretorio.
+- [x] Validar permissao, paths, symlinks e preservacao de outras capabilities.
 
 **Aceite:** A e B podem usar mesmo ID sem vazamento; restart preserva dados;
 entrar por subdiretorio de A usa o mesmo grafo; SQLite fecha seus handles.
 
 ### MN2 - Operacoes sobre grafo e pipeline
 
-- [ ] Implementar criar/atualizar/deletar/recriar no dominio.
-- [ ] Coordenar locks, revisoes, idempotencia e mutacoes do agente.
-- [ ] Implementar staging, publicacao atomica e recuperacao apos crash.
-- [ ] Fazer rebuild em multiplos lotes com progresso persistido.
-- [ ] Invalidar cursores/planos antigos apos troca de geracao.
-- [ ] Resetar checkpoints e supressoes apenas da geracao excluida.
-- [ ] Corrigir regressao se novas evidencias Dream forem puladas como
+- [x] Implementar criar/atualizar/deletar/recriar no dominio.
+- [x] Coordenar locks, revisoes, idempotencia e mutacoes do agente.
+- [x] Implementar staging, publicacao atomica e recuperacao apos crash.
+- [x] Fazer rebuild em multiplos lotes com progresso persistido.
+- [x] Invalidar cursores/planos antigos apos troca de geracao.
+- [x] Resetar checkpoints e supressoes apenas da geracao excluida.
+- [x] Corrigir regressao se novas evidencias Dream forem puladas como
       "superseded" sem comprovar precedencia: uma nova revisao deve atualizar
       observacao existente quando CAS permite; edicao humana continua protegida.
-- [ ] Manter possivel partial/degraded sem declarar reconstruir completo.
+- [x] Manter possivel partial/degraded sem declarar reconstruir completo.
 
 **Aceite:** recriar processa mais que um lote, falha mantem grafo antigo,
 delete nao apaga fontes/settings/Workshop e retries nao duplicam efeitos.
@@ -561,7 +561,7 @@ Em `source/opencode/packages/opencode`:
 
 ```bash
 bun run typecheck
-bun test test/memory-runtime.test.ts test/dream-runtime.test.ts test/dream-candidates.test.ts test/dream-pipeline.test.ts test/dream-analysis.test.ts test/memory-recall.test.ts test/memory-tools-v2.test.ts test/server/httpapi-positronic-memory.test.ts
+bun test test/memory-runtime.test.ts test/dream-runtime.test.ts test/dream-candidates.test.ts test/dream-pipeline.test.ts test/dream-analysis.test.ts test/memory-recall.test.ts test/memory-tools-v2.test.ts test/memory-graph-operations.test.ts test/server/httpapi-positronic-memory.test.ts test/cli/positronic-memory-cli.test.ts
 ```
 
 Em cada package, separadamente:
@@ -712,7 +712,81 @@ em ambos os repos. Manter mudancas alheias intactas.
 | 2026-10-12 | Plano criado a partir dos requisitos revisados do operador e leitura do baseline. | MN0-MN6 pendentes; nenhum codigo alterado. |
 | 2026-10-12 | Revisao conjunta: contratos de geracao, retomada, concorrencia, janela automatica, tools e dependencias entre planos explicitados. | MN0-MN6 continuam pendentes. |
 | 2026-10-12 | Issue 0011 registrada como pre-requisito independente; plano assume separacao skills/comandos corrigida e atualiza custo conjunto. | MN0 depende do aceite da issue; runtime nao alterado. |
+| 2026-10-12 | Operador autorizou MN0–MN2; contratos, storage local e operações implementados e verificados. | MN0–MN2 concluídos; MN3–MN6 pendentes. |
 
 Ao executar, registrar por fase: data, arquivos, contratos alterados, testes,
-resultados, limites e commit quando autorizado. Este plano permanece em
-aprovacao ate o operador autorizar a implementacao.
+resultados, limites e commit quando autorizado. A autorização atual cobre
+MN0–MN2; as demais etapas aguardam continuação pelo operador.
+
+### Gate MN0 — 2026-10-12
+
+Contratos aprovados pela solicitação de execução e registrados na revisão MN0
+da ADR 0021 antes das alterações de runtime. Issue 0011 implementada em
+`8d984fa86ab2` (fork) / `5f425d45e492` (superproject), com testes de command,
+ACP e HTTP registrados no plano da issue. Budgets: dez lotes/200 análises/30
+minutos por autorização; inventário máximo de 10.000 fontes. Gerações antigas
+são retidas; delete informa limpeza física pendente. HTTP permanece em MN4.
+
+## 13. Execução MN0–MN2 — 2026-10-12
+
+### Entrega e evidências
+
+- MN0: contratos fechados na revisão da ADR 0021 antes do runtime; referências
+  0014/0015/0016 atualizadas. A evidência da issue 0011 está no gate acima.
+- MN1: `project-storage.ts` e a autoridade de `runtime.ts` resolvem a cápsula
+  registrada por Projects. Memory, Dream, CLI, HTTP existente, tools, recall
+  e Explorer compartilham `.positronic/memory` do projeto. Leituras sem grafo
+  não criam storage; global e cápsulas não registradas falham explicitamente.
+  Adapters têm leases fechados, schemas, paths confinados e arquivos privados.
+- MN2: `graph-operations.ts` implementa create/update/delete/recreate, CAS,
+  confirmação contextual, idempotência, reservas duráveis, staging, lotes,
+  budgets por autorização, recuperação e publicação por manifest.
+  O pipeline atualiza nova evidência da mesma sessão com CAS, preservando
+  edições humanas. Revisões/cursores públicos incluem a geração.
+- Retomada explícita com base alterada falha com conflito; um novo update
+  reinicia staging obsoleto sem perder mutações técnicas. Retries durante
+  processamento/publicação retornam a operação original sem novo orçamento.
+- Cobertura incompleta nunca substitui o grafo anterior. Fallback com todas
+  as fontes processadas pode publicar com `degraded: true`; esse campo indica
+  qualidade degradada e não deve ser apresentado como reconstrução plena.
+  Métricas ausentes do provider aparecem como análises não medidas.
+- Delete troca apenas a publicação e descarta a retomada de staging anterior.
+  Settings, coordinator, fontes e Workshop são preservados. Gerações antigas
+  ficam retidas e `cleanupPending` é explícito para recuperação/leitores.
+
+### Verificação executada
+
+| Verificação | Resultado |
+|---|---|
+| Runtime Memory/Dream, candidatos, pipeline, análise, recall, tools, operações e HTTP Graphify | 58 testes passaram. |
+| CLI real em processos isolados, Graphify e SQLite | 2 testes passaram. |
+| HTTP existente com backend SQLite explícito | 10 testes passaram. |
+| `@positronic/memory-graphify` | 19 testes passaram. |
+| `@positronic/memory-explorer` | 2 testes passaram. |
+| `@positronic/projects` | 123 testes passaram. |
+| `@positronic/skill-workshop` | 28 testes passaram. |
+| Regressões da TUI Memory existente | 10 testes e 2 snapshots passaram. |
+| Typecheck focado | 13 pacotes passaram. |
+| Capabilities | Fontes TSDoc regeneradas; check passou. |
+
+A execução conjunta final das dez suites de opencode terminou com 60 testes
+aprovados, zero falhas e 452 assertions; inclui os dois testes CLI acima.
+`git diff --check` passou no superproject e no submodule.
+
+Os testes cobrem isolamento A/B com mesmo ID, subdiretório, cápsula aninhada,
+restart, corrupção, symlinks, ausência de fallback HOME/global, permissões,
+fontes paginadas, multilote, no-op sem análise, edição humana, supressões,
+CAS, alteração de fontes, cancelamento, owner morto, budgets, degradação,
+falhas antes/depois da troca do manifest, replay e leitores da geração antiga.
+Análise usa providers simulados; não houve consumo de LLM real.
+
+### Limites e sequência
+
+MN3 ainda conectará toggle local, revisão de settings e reserva da janela
+entre instâncias. Até lá, o coordenador preserva o gate global legado; ler
+settings locais não equivale a entregar o novo controle de habilitação.
+MN4 entregará os novos endpoints/clientes/ações CLI de grafo, conforme os
+contratos da ADR. MN5 entregará `/memory-navigator`; a TUI existente foi apenas
+verificada por regressão. Smoke humano da nova TUI, matriz integrada completa
+e documentação de produto permanecem em MN6. Não houve migração ou descarte
+de dados do HOME, commit ou push nesta execução.
