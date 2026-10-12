@@ -78,3 +78,28 @@ test("watermark avoids reading committed transcripts; resumed, force, empty and 
   records[0] = { ...records[0], time: { updated: 2 } }
   expect((await Effect.runPromise(collect(input)))[0].updatedAt).toBe(2)
 })
+
+test("canonical owner filter accepts subdirectories, excludes nested projects and retains only fingerprints in inventory", async () => {
+  const records: SessionRecord[] = [
+    { id: "root", directory: "/server/a", title: "root", time: { updated: 1 } },
+    { id: "sub", directory: "/server/a/src", title: "sub", time: { updated: 1 } },
+    { id: "nested", directory: "/server/a/nested", title: "nested", time: { updated: 1 } },
+    { id: "neighbor", directory: "/server/ab", title: "neighbor", time: { updated: 1 } },
+  ]
+  const inventory = await Effect.runPromise(
+    collect({
+      directory: "/server/a",
+      force: false,
+      minAgeMinutes: 60,
+      maxSessions: 10001,
+      now: 10000000,
+      owns: (directory) => Effect.succeed(["/server/a", "/server/a/src"].includes(directory)),
+      list: () => Effect.succeed(records),
+      idle: () => Effect.succeed(true),
+      transcript: () => Effect.succeed("private source transcript"),
+      omitTranscripts: true,
+    }),
+  )
+  expect(inventory.map((item) => item.id)).toEqual(["root", "sub"])
+  expect(inventory.every((item) => item.transcript === "" && item.revision.length === 64)).toBeTrue()
+})

@@ -342,6 +342,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const dream = yield* Dream.Service
     const memory = yield* MemoryAccess.Service
     const memoryConfig = yield* MemoryRuntime.status()
+    const memoryStorage = yield* MemoryRuntime.Storage
     const dreamReview = yield* DreamReview.Service
     // This authenticated HTTP surface is the operator entry point. Agent tools
     // and runtime jobs supply their own invoker internally, never in payloads.
@@ -1342,11 +1343,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       )
       .handle("memoryStatus", () =>
         Effect.gen(function* () {
-          yield* memory
-            .authorize({ scope: "global" }, "memory_retrieve", yield* actor)
-            .pipe(Effect.mapError(asMemoryError))
           const instance = yield* InstanceState.context
-          const current = yield* projects.info(instance.directory).pipe(Effect.catch(() => Effect.succeed(undefined)))
+          const local = yield* memoryStorage.project(instance.directory).pipe(Effect.mapError(asMemoryError))
+          const current = local.owner
+          yield* memory
+            .authorize({ scope: "project", projectKey: current.projectKey }, "memory_retrieve", yield* actor)
+            .pipe(Effect.mapError(asMemoryError))
           return {
             currentProjectKey: current?.projectKey,
             backend: memoryConfig.backend,

@@ -1,6 +1,5 @@
 import { Effect, Schema } from "effect"
 import { MemoryGraph } from "@positronic/memory-graphify"
-import { Projects } from "@positronic/projects"
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { InstanceState } from "@/effect/instance-state"
@@ -12,10 +11,11 @@ const actor = { invoker: "operator" as const }
 const scoped = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.mapError(error))
 const context = (input: { scope: string; projectKey?: string; session?: string }) =>
   Effect.gen(function* () {
-    if (input.scope === "global") return { scope: "global" as const }
-    const projects = yield* Projects.Service
+    if (input.scope === "global")
+      return yield* new CliError({ message: "Global Memory is unavailable; select a registered project" })
+    const storage = yield* MemoryRuntime.Storage
     const instance = yield* InstanceState.context
-    const project = yield* projects.info(input.projectKey ?? instance.directory)
+    const project = (yield* storage.project(input.projectKey ?? instance.directory)).owner
     if (input.scope === "session") {
       if (!input.session) return yield* new CliError({ message: "session scope requires --session" })
       return { scope: "session" as const, projectKey: project.projectKey, sessionID: input.session }
@@ -268,11 +268,10 @@ const commands = [
   effectCmd({
     command: "status",
     describe: "show effective backend and recall configuration",
-    instance: false,
     handler: Effect.fn("Cli.memory.status")(function* () {
       const settings = yield* MemoryRuntime.status()
       const memory = yield* MemoryAccess.Service
-      yield* scoped(memory.authorize({ scope: "global" }, "memory_retrieve", actor))
+      yield* scoped(memory.authorize(yield* context({ scope: "project" }), "memory_retrieve", actor))
       console.log(
         JSON.stringify(
           {

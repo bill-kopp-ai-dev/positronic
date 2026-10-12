@@ -1,8 +1,9 @@
-import { mkdir, rename, writeFile, copyFile } from "node:fs/promises"
+import { copyFile } from "node:fs/promises"
 import { join } from "node:path"
 import { hostname } from "node:os"
 import { Effect, Schema } from "effect"
 import { MemoryGraph } from "@positronic/memory-graphify"
+import { MemoryDurability } from "@positronic/memory-graphify/durability"
 import { withLock } from "@positronic/memory-graphify/lock"
 
 export const Analysis = Schema.Struct({
@@ -115,7 +116,10 @@ const fail = () =>
   })
 export class DreamStore {
   readonly root: string
-  constructor(home: string) {
+  constructor(
+    home: string,
+    readonly legacy = true,
+  ) {
     this.root = join(home, "dream")
   }
   read(): Effect.Effect<State, MemoryGraph.MemoryGraphError> {
@@ -124,7 +128,7 @@ export class DreamStore {
       try: async () => {
         if (await Bun.file(path).exists()) return Bun.file(path).json()
         const legacyPath = join(this.root, "status.json")
-        if (!(await Bun.file(legacyPath).exists())) return empty()
+        if (!this.legacy || !(await Bun.file(legacyPath).exists())) return empty()
         const legacy = (await Bun.file(legacyPath).json()) as {
           schemaVersion: number
           sessionsConsolidated: number
@@ -169,35 +173,29 @@ export class DreamStore {
 
   write(state: State): Effect.Effect<void, MemoryGraph.MemoryGraphError> {
     const path = join(this.root, "state-v2.json")
-    return Effect.tryPromise({
-      try: async () => {
-        await mkdir(this.root, { recursive: true, mode: 0o700 })
-        const temp = `${path}.${crypto.randomUUID()}.tmp`
-        await writeFile(temp, JSON.stringify(state), { mode: 0o600 })
-        await rename(temp, path)
-      },
-      catch: fail,
-    })
+    return MemoryDurability.writeJSON(path, state)
   }
   migrate(projectKey: string) {
     const self = this
     return Effect.gen(function* () {
       const path = join(self.root, "projects", `${projectKey}.json`)
-      const legacy = yield* Effect.tryPromise({
-        try: async () => {
-          if (!(await Bun.file(path).exists())) return [] as string[]
-          const value = (await Bun.file(path).json()) as { schemaVersion: number; processedSessionIDs: string[] }
-          if (
-            value.schemaVersion !== 1 ||
-            !Array.isArray(value.processedSessionIDs) ||
-            value.processedSessionIDs.some((id) => typeof id !== "string")
-          )
-            throw new Error("corrupt legacy Dream checkpoint")
-          if (!(await Bun.file(`${path}.v1.bak`).exists())) await copyFile(path, `${path}.v1.bak`)
-          return value.processedSessionIDs
-        },
-        catch: fail,
-      })
+      const legacy = !self.legacy
+        ? []
+        : yield* Effect.tryPromise({
+            try: async () => {
+              if (!(await Bun.file(path).exists())) return [] as string[]
+              const value = (await Bun.file(path).json()) as { schemaVersion: number; processedSessionIDs: string[] }
+              if (
+                value.schemaVersion !== 1 ||
+                !Array.isArray(value.processedSessionIDs) ||
+                value.processedSessionIDs.some((id) => typeof id !== "string")
+              )
+                throw new Error("corrupt legacy Dream checkpoint")
+              if (!(await Bun.file(`${path}.v1.bak`).exists())) await copyFile(path, `${path}.v1.bak`)
+              return value.processedSessionIDs
+            },
+            catch: fail,
+          })
       yield* self.change((state) => ({
         state: {
           ...state,

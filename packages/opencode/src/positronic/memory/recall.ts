@@ -35,7 +35,7 @@ export const layer = Layer.effect(
             ...new Set(MemoryGraph.lexical(text.slice(-8000)).filter((term) => term.length > 2 && !stop.has(term))),
           ].slice(-8)
           if (!terms.length) return undefined
-          const scopes = ["session", "project", "global"] as const
+          const scopes = ["session", "project"] as const
           const selected: MemoryGraph.MemoryNode[] = []
           for (const scope of scopes) {
             const context = yield* access.context(actor, scope).pipe(Effect.catch(() => Effect.succeed(undefined)))

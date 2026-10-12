@@ -175,11 +175,20 @@ export function execute(input: Run, deps: Dependencies): Effect.Effect<Run, Memo
                 } as const
               }
               if (existing.node.metadata?.evidence !== evidence) {
+                // Same-session later revisions replace the observation only when CAS still matches.
+                // Shared entities owned by another session keep their current provenance.
+                const priorEvidence = existing.node.metadata?.evidence
+                const priorLedger = priorEvidence ? project.ledgers[priorEvidence] : undefined
+                const newer =
+                  existing.node.metadata?.sessionID === candidate.id &&
+                  (candidate.updatedAt !== undefined && priorLedger?.updatedAt !== undefined
+                    ? candidate.updatedAt > priorLedger.updatedAt
+                    : !!priorLedger && project.checkpoints[candidate.id] === priorLedger.revision)
                 return {
                   node,
                   expectedRevision: existing.revision,
                   applied: false,
-                  skipped: "superseded by newer dream evidence",
+                  ...(newer ? {} : { skipped: "different or newer dream evidence" }),
                 } as const
               }
               return {

@@ -67,6 +67,7 @@ const sources = [
     file: "packages/positronic-memory-graphify/src/service.ts",
     companions: [
       "packages/opencode/src/positronic/memory/access.ts",
+      "packages/opencode/src/positronic/memory/graph-operations.ts",
       "packages/opencode/src/positronic/memory/runtime.ts",
       "packages/opencode/src/positronic/memory/recall.ts",
     ],

@@ -26,7 +26,6 @@ export const PositronicDreamCommand = cmd({
 export const PositronicDreamStatusCommand = effectCmd({
   command: "status",
   describe: "show durable Dream System status",
-  instance: false,
   handler: Effect.fn("Cli.positronic.dream.status")(function* () {
     const review = yield* DreamReview.Service
     console.log(JSON.stringify(yield* withCliError(review.status({ invoker: "operator" })), null, 2))
@@ -39,7 +38,11 @@ export const PositronicDreamRunCommand = effectCmd({
   builder: (yargs) =>
     yargs
       .option("idempotency-key", { type: "string" })
-      .option("force", { type: "boolean", default: false, describe: "reprocess inactive session revisions" })
+      .option("force", {
+        type: "boolean",
+        default: false,
+        describe: "deprecated; graph recreation requires contextual confirmation",
+      })
       .option("acknowledge-force", {
         type: "boolean",
         default: false,
@@ -62,7 +65,6 @@ export const PositronicDreamRunCommand = effectCmd({
 export const PositronicDreamRunsCommand = effectCmd({
   command: "runs",
   describe: "list authorized durable run history",
-  instance: false,
   builder: (yargs) => yargs.option("project-key", { type: "string" }),
   handler: Effect.fn("Cli.dream.runs")(function* (args) {
     console.log(
@@ -77,7 +79,6 @@ export const PositronicDreamRunsCommand = effectCmd({
 export const PositronicDreamSuggestionsCommand = effectCmd({
   command: "suggestions",
   describe: "list suggestions with authorized source references",
-  instance: false,
   handler: Effect.fn("Cli.dream.suggestions")(function* () {
     console.log(
       JSON.stringify(yield* withCliError((yield* DreamReview.Service).suggestions({ invoker: "operator" })), null, 2),
@@ -86,8 +87,7 @@ export const PositronicDreamSuggestionsCommand = effectCmd({
 })
 export const PositronicDreamResolveCommand = effectCmd({
   command: "resolve <id>",
-  describe: "accept reviewed global content or persist a rejection",
-  instance: false,
+  describe: "legacy global promotion (unavailable in project-local Memory)",
   builder: (yargs) =>
     yargs
       .positional("id", { type: "string", demandOption: true })

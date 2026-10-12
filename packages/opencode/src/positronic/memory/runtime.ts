@@ -2,6 +2,8 @@ import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Projects } from "@positronic/projects"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { ProjectStorage, resolveOwner, error } from "./project-storage"
 import { Config } from "@/config/config"
 
 export interface Settings {
@@ -25,6 +27,11 @@ export interface Settings {
     readonly timeout: number
   }
 }
+export interface Authority {
+  readonly project: (keyOrDirectory: string) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
+  readonly context: (context: MemoryGraph.MemoryContext) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
+}
+export class Storage extends Context.Service<Storage, Authority>()("@positronic/MemoryStorage") {}
 export class Configuration extends Context.Service<Configuration, Settings>()("@positronic/MemoryConfiguration") {}
 /**
  * Reads the immutable global startup settings and any blocking diagnostic; public transports authorize this read.
@@ -39,6 +46,8 @@ export const status = () => Effect.map(Configuration, (settings) => settings)
 export const layer = Layer.effectContext(
   Effect.gen(function* () {
     const config = yield* Config.Service
+    const projects = yield* Projects.Service
+    const fs = yield* FSUtil.Service
     const loaded = yield* config.getGlobalStrict().pipe(
       Effect.map((value) => ({ value, diagnostic: undefined as string | undefined })),
       Effect.catch(() =>
@@ -49,12 +58,12 @@ export const layer = Layer.effectContext(
       ),
     )
     const input = loaded.value.experimental?.positronic?.memory
-    const adapter = yield* Effect.try({
-      try: () => MemoryGraph.make(Projects.Paths.resolvePositronicPaths(), input),
+    const valid = yield* Effect.try({
+      try: () => MemoryGraph.resolveConfig("/unused", input),
       catch: () => undefined,
     }).pipe(Effect.catch(() => Effect.succeed(undefined)))
     const diagnostic =
-      loaded.diagnostic ?? (!adapter ? "invalid memory configuration; memory disabled until restart" : undefined)
+      loaded.diagnostic ?? (!valid ? "invalid memory configuration; memory disabled until restart" : undefined)
     const settings: Settings = {
       backend: input?.backend ?? "graphify",
       diagnostic,
@@ -76,14 +85,50 @@ export const layer = Layer.effectContext(
         timeout: input?.recall?.timeout_ms ?? 250,
       },
     }
-    const close = () => (adapter ? adapter.close() : Effect.void)
-    yield* Effect.addFinalizer(() => close().pipe(Effect.orDie))
-    const blocked = () => Effect.fail(new MemoryGraph.MemoryGraphError({ reason: "io", message: diagnostic! }))
-    const service: MemoryGraph.Interface = diagnostic
-      ? { get: blocked, query: blocked, retrieve: blocked, upsert: blocked, delete: blocked, traverse: blocked, close }
-      : adapter!
-    return Context.make(MemoryGraph.Service, service).pipe(Context.add(Configuration, settings))
+    const project: Authority["project"] = (key) =>
+      diagnostic
+        ? Effect.fail(error("io", diagnostic))
+        : resolveOwner(projects, key).pipe(
+            Effect.provideService(FSUtil.Service, fs),
+            Effect.map((owner) => new ProjectStorage(owner, input ?? {})),
+          )
+    const context: Authority["context"] = (ctx) =>
+      ctx.scope === "global"
+        ? Effect.fail(error("invalid-input", "Global Memory is unavailable; select a registered project"))
+        : project(ctx.projectKey)
+    const read = <A>(
+      ctx: MemoryGraph.MemoryContext,
+      work: (memory: MemoryGraph.Interface) => Effect.Effect<A, MemoryGraph.MemoryGraphError>,
+    ) => context(ctx).pipe(Effect.flatMap((storage) => storage.read((lease) => work(lease.memory))))
+    const service: MemoryGraph.Interface = {
+      query: (input) => read(input as MemoryGraph.MemoryContext, (memory) => memory.query(input)),
+      retrieve: (input) => read(input as MemoryGraph.MemoryContext, (memory) => memory.retrieve(input)),
+      get: (ref) => read(ref.context, (memory) => memory.get(ref)),
+      traverse: (ref, options) =>
+        typeof ref === "string"
+          ? Effect.fail(error("invalid-input", "Memory requires a contextual reference"))
+          : read(ref.context, (memory) => memory.traverse(ref, options)),
+      upsert: (node, options) =>
+        context(MemoryGraph.ref(node).context).pipe(
+          Effect.flatMap((storage) => storage.mutate((lease) => lease.memory.upsert(node, options), true)),
+        ),
+      delete: (ref, revision) =>
+        typeof ref === "string"
+          ? Effect.fail(error("invalid-input", "Memory requires a contextual reference"))
+          : context(ref.context).pipe(
+              Effect.flatMap((storage) => storage.mutate((lease) => lease.memory.delete(ref, revision))),
+            ),
+      close: () => Effect.void,
+    }
+    return Context.make(MemoryGraph.Service, service).pipe(
+      Context.add(Configuration, settings),
+      Context.add(Storage, { project, context }),
+    )
   }),
 )
-export const node = makeGlobalNode({ service: MemoryGraph.Service, layer, deps: [Config.node] })
+export const node = makeGlobalNode({
+  service: MemoryGraph.Service,
+  layer,
+  deps: [Config.node, Projects.node, FSUtil.node],
+})
 export * as MemoryRuntime from "./runtime"

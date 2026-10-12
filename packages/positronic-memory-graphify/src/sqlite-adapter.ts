@@ -1,4 +1,4 @@
-import { mkdir, writeFile } from "node:fs/promises"
+import { chmod, mkdir, open, writeFile } from "node:fs/promises"
 import { dirname } from "node:path"
 import { Database } from "bun:sqlite"
 import { Effect } from "effect"
@@ -104,9 +104,14 @@ export class SqliteAdapter implements MemoryGraph {
     })
   }
   close() {
-    return Effect.sync(() => {
-      this.database?.close()
-      this.database = undefined
+    return Effect.tryPromise({
+      try: async () => {
+        // Opening performs asynchronous filesystem work; disposal must join it before closing.
+        if (this.opening) await this.opening.catch(() => undefined)
+        this.database?.close()
+        this.database = undefined
+      },
+      catch: () => new MemoryGraphError({ reason: "sqlite", message: "cannot close memory database" }),
     })
   }
 
@@ -231,7 +236,21 @@ export class SqliteAdapter implements MemoryGraph {
     await mkdir(dirname(this.path), { recursive: true, mode: 0o700 })
     if (this.database) return this.database
     const existing = await Bun.file(this.path).exists()
+    if (!existing)
+      await open(this.path, "wx", 0o600)
+        .then((file) => file.close())
+        .catch((cause: NodeJS.ErrnoException) => {
+          if (cause.code !== "EEXIST") throw cause
+        })
+    await chmod(this.path, 0o600)
     const database = new Database(this.path)
+    return this.configure(database, existing).catch((cause: unknown) => {
+      database.close()
+      throw cause
+    })
+  }
+
+  private async configure(database: Database, existing: boolean): Promise<Database> {
     database.exec(
       "PRAGMA journal_mode = WAL; PRAGMA busy_timeout = 5000; PRAGMA foreign_keys = ON; CREATE TABLE IF NOT EXISTS memory_node (id TEXT PRIMARY KEY, context TEXT NOT NULL, scope TEXT NOT NULL, project_key TEXT, session_id TEXT, kind TEXT NOT NULL, content TEXT NOT NULL, metadata TEXT NOT NULL, created_at TEXT NOT NULL, updated_at TEXT NOT NULL); CREATE VIRTUAL TABLE IF NOT EXISTS memory_node_fts USING fts5(id UNINDEXED, context UNINDEXED, content); CREATE TABLE IF NOT EXISTS memory_edge (source_id TEXT NOT NULL, target_id TEXT NOT NULL, relation TEXT NOT NULL, metadata TEXT NOT NULL, PRIMARY KEY (source_id, target_id, relation));",
     )
@@ -240,10 +259,7 @@ export class SqliteAdapter implements MemoryGraph {
       if (existing)
         await writeFile(`${this.path}.v1.bak`, database.serialize(), { mode: 0o600, flag: "wx" }).catch(
           (cause: NodeJS.ErrnoException) => {
-            if (cause.code !== "EEXIST") {
-              database.close()
-              throw cause
-            }
+            if (cause.code !== "EEXIST") throw cause
           },
         )
       if (

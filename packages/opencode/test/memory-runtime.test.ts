@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
+import { FSUtil } from "@opencode-ai/core/fs-util"
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { Projects } from "@positronic/projects"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Config } from "../src/config/config"
 import { MemoryRuntime } from "../src/positronic/memory/runtime"
@@ -20,7 +23,13 @@ test("global startup config wins over project config and freezes backend until d
         expect(settings.recall.enabled).toBeFalse()
         backend = "graphify"
         expect((yield* MemoryRuntime.Configuration).backend).toBe("sqlite")
-      }).pipe(Effect.provide(MemoryRuntime.layer.pipe(Layer.provide(config)))),
+      }).pipe(
+        Effect.provide(
+          MemoryRuntime.layer.pipe(
+            Layer.provide([config, Layer.mock(Projects.Service)({}), LayerNode.compile(FSUtil.node)]),
+          ),
+        ),
+      ),
     ),
   )
 })
@@ -35,7 +44,13 @@ test("invalid global config disables Memory without silently falling back to a w
         expect(settings.diagnostic).toContain("invalid global configuration")
         const memory = yield* MemoryGraph.Service
         expect((yield* memory.query({ scope: "global" }).pipe(Effect.result))._tag).toBe("Failure")
-      }).pipe(Effect.provide(MemoryRuntime.layer.pipe(Layer.provide(invalid)))),
+      }).pipe(
+        Effect.provide(
+          MemoryRuntime.layer.pipe(
+            Layer.provide([invalid, Layer.mock(Projects.Service)({}), LayerNode.compile(FSUtil.node)]),
+          ),
+        ),
+      ),
     ),
   )
 })

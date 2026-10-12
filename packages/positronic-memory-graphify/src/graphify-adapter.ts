@@ -1,5 +1,5 @@
-import { mkdir, readdir, rename, writeFile, copyFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
+import { readdir, copyFile } from "node:fs/promises"
+import { join } from "node:path"
 import { Effect, Schema } from "effect"
 import type { MemoryGraph } from "./adapter"
 import {
@@ -31,6 +31,7 @@ import {
   walk,
   type PageQuery,
 } from "./operations"
+import { MemoryDurability } from "./durability"
 import { withLock } from "./lock"
 
 const GraphDocument = Schema.Struct({
@@ -185,15 +186,15 @@ export class GraphifyAdapter implements MemoryGraph {
   }
   private write(context: string, graph: GraphDocument, backup = false): Effect.Effect<void, MemoryGraphError> {
     const path = join(this.root, context, "graph.json")
-    return Effect.tryPromise({
-      try: async () => {
-        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-        if (backup && !(await Bun.file(`${path}.v1.bak`).exists())) await copyFile(path, `${path}.v1.bak`)
-        const temporary = join(dirname(path), `.${crypto.randomUUID()}.tmp`)
-        await writeFile(temporary, JSON.stringify(graph) + "\n", { mode: 0o600 })
-        await rename(temporary, path)
-      },
-      catch: () => new MemoryGraphError({ reason: "io", message: "cannot commit memory graph" }),
+    return Effect.gen(function* () {
+      if (backup)
+        yield* Effect.tryPromise({
+          try: async () => {
+            if (!(await Bun.file(`${path}.v1.bak`).exists())) await copyFile(path, `${path}.v1.bak`)
+          },
+          catch: () => new MemoryGraphError({ reason: "io", message: "cannot preserve legacy memory graph" }),
+        })
+      yield* MemoryDurability.writeJSON(path, graph)
     })
   }
   private contexts(): Effect.Effect<readonly string[], MemoryGraphError> {

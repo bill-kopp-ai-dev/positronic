@@ -1,3 +1,4 @@
+import { join } from "node:path"
 import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { Paths } from "@positronic/projects"
@@ -17,7 +18,7 @@ import { SqliteAdapter } from "./sqlite-adapter"
 
 export interface Interface extends MemoryGraph {
   /**
-   * Returns a bounded page with contextual references, opaque revisions and snapshot cursor.
+   * Returns a bounded page with contextual references, opaque generation-bound revisions and snapshot cursor.
    * @capability experimental.positronic.memory.query
    * @invoker agent, operator, runtime
    * @input PageQuery { scope, projectKey?, sessionID?, text?, source?, kinds?, limit?, cursor? }
@@ -39,7 +40,7 @@ export interface Interface extends MemoryGraph {
    */
   readonly get: (ref: MemoryRef) => Effect.Effect<{ node: MemoryNode; revision: string }, MemoryGraphError>
   /**
-   * Retrieves memory nodes from the isolated global, project, or project-session context.
+   * Retrieves memory nodes from a local project or project-session context; the server rejects global storage.
    *
    * @capability experimental.positronic.memory.retrieve
    * @invoker agent, operator, runtime
@@ -96,6 +97,14 @@ export function make(paths: Paths.PositronicPaths, input: MemoryConfigInput = {}
       ? new SqliteAdapter(config.sqlitePath)
       : new GraphifyAdapter(config.graphifyRoot, config.graphifyMaxContexts)
   return adapter
+}
+
+/** Builds an adapter confined to one project generation; legacy HOME paths never participate. */
+export function makeGeneration(root: string, input: MemoryConfigInput = {}): Interface {
+  const config = resolveConfig(root, { ...input, fallback_sqlite_path: undefined })
+  return config.backend === "sqlite"
+    ? new SqliteAdapter(join(root, "memory.sqlite"))
+    : new GraphifyAdapter(join(root, "graphify"), config.graphifyMaxContexts)
 }
 
 export const makeLayer = (paths: Paths.PositronicPaths, input: MemoryConfigInput = {}): Layer.Layer<Service> =>

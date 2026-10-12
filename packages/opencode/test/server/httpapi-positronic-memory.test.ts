@@ -15,18 +15,15 @@ import { Tool } from "../../src/tool/tool"
 import { MessageID } from "../../src/session/schema"
 import { provideTestInstance } from "../fixture/fixture"
 import { InstanceRef } from "../../src/effect/instance-ref"
-import { DreamStore } from "../../src/positronic/memory/dream-store"
-import { execute } from "../../src/positronic/memory/dream-pipeline"
-import { MemoryRuntime } from "../../src/positronic/memory/runtime"
 import { Tokens } from "@positronic/global-agent"
 let listener: Awaited<ReturnType<typeof Server.listen>>
 let project: Projects.ProjectSummary
 const backend = process.env.POSITRONIC_MEMORY_TEST_BACKEND === "sqlite" ? "sqlite" : "graphify"
-async function request(path: string, body?: unknown, token?: string) {
+async function request(path: string, body?: unknown, token?: string, directory?: string) {
   return fetch(new URL(`/experimental/positronic/${path}`, listener.url), {
     method: body === undefined ? "GET" : "POST",
     headers: {
-      "x-opencode-directory": project.projectRoot,
+      "x-opencode-directory": directory ?? project.projectRoot,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
@@ -79,7 +76,7 @@ test("real HTTP uses configured server backend, contextual CAS and confirmed del
     ifAbsent: true,
     acknowledgeGlobal: true,
   })
-  expect(global.status).toBe(200)
+  expect(global.status).toBe(403)
   const found = await request("memory/query", { ...context, text: '"acao" checklist', limit: 1 })
   expect(found.status).toBe(200)
   expect((await found.json()) as unknown).toMatchObject({ items: [{ node: { id: "same" } }] })
@@ -113,8 +110,8 @@ test("real HTTP uses configured server backend, contextual CAS and confirmed del
   })
   expect(deleted.status).toBe(200)
   expect((await request("memory/node/get", ref)).status).toBe(404)
-  expect((await request("memory/node/get", { context: { scope: "global" }, id: "same" })).status).toBe(200)
-  const audit = await Bun.file(join(process.env.POSITRONIC_HOME!, "memory", "audit.jsonl")).text()
+  expect((await request("memory/node/get", { context: { scope: "global" }, id: "same" })).status).toBe(403)
+  const audit = await Bun.file(join(project.projectRoot, ".positronic", "memory", "audit.jsonl")).text()
   expect(audit).not.toContain("corrected release")
   expect(audit).not.toContain("only-audit-test")
 })
@@ -296,108 +293,17 @@ test("registered tools derive session context, own provenance and recall isolate
       ),
   })
 })
-test("global suggestion requires every readable source, detects edits and replays promotion without duplicate writes", async () => {
-  const other = await AppRuntime.runPromise(
-    Effect.gen(function* () {
-      return yield* (yield* Projects.Service).create({ name: `suggestion-b-${crypto.randomUUID().slice(0, 8)}` })
-    }),
-  )
-  const store = new DreamStore(process.env.POSITRONIC_HOME!)
-  await AppRuntime.runPromise(
-    Effect.gen(function* () {
-      const memory = yield* MemoryGraph.Service
-      const settings = yield* MemoryRuntime.Configuration
-      for (const capsule of [project, other]) {
-        const run = yield* store.submit(capsule.projectKey, capsule.projectRoot)
-        yield* execute(run, {
-          store,
-          memory,
-          settings: settings.dream,
-          candidates: () =>
-            Effect.succeed([
-              {
-                id: `fixture-${capsule.projectKey}`,
-                title: "fixture",
-                revision: "v1",
-                transcript: "shared API reference",
-              },
-            ]),
-          current: () => Effect.succeed(true),
-          analyze: () => Effect.succeed({ summary: "source observation", entities: ["SuggestionAPI"], frictions: [] }),
-          propose: () => Effect.die("no friction"),
-        })
-      }
-    }),
-  )
+test("local Dream has no cross-project suggestions and explicitly rejects global promotion", async () => {
   const list = await request("dream/suggestions")
-  const suggestion = (
-    (await list.json()) as { items: import("../../src/positronic/memory/dream-store").Suggestion[] }
-  ).items.find((item) => item.entity === "suggestionapi")!
-  expect(suggestion.status).toBe("pending")
-  expect(suggestion.sources).toHaveLength(2)
-  const payload = {
-    expectedRevision: suggestion.revision,
+  expect(list.status).toBe(200)
+  expect(await list.json()).toEqual({ items: [] })
+  const response = await request("dream/suggestions/legacy/resolve", {
+    expectedRevision: "old",
     action: "accept",
-    content: "reviewed shared API",
+    content: "global content",
     acknowledgeGlobal: true,
-  }
-  const path = `dream/suggestions/${suggestion.id}/resolve`
-  expect((await request(path, { ...payload, acknowledgeGlobal: false })).status).toBe(403)
-  await Bun.write(
-    join(other.projectRoot, ".positronic", "policy.json"),
-    JSON.stringify({
-      trust: "full",
-      default: "allow",
-      rules: [{ permission: "memory_retrieve", pattern: "*", action: "deny" }],
-    }),
-  )
-  expect(
-    ((await (await request("dream/suggestions")).json()) as { items: { id: string }[] }).items.some(
-      (item) => item.id === suggestion.id,
-    ),
-  ).toBeFalse()
-  expect((await request(path, payload)).status).toBe(404)
-  await Bun.write(
-    join(other.projectRoot, ".positronic", "policy.json"),
-    JSON.stringify({ trust: "full", default: "allow", rules: [] }),
-  )
-  // Simulate commit followed by a lost response before recording accepted state.
-  await AppRuntime.runPromise(
-    Effect.gen(function* () {
-      const access = yield* MemoryAccess.Service
-      yield* access.upsert(
-        {
-          ref: { context: { scope: "global" }, id: `dream-global-${suggestion.id}` },
-          kind: "observation",
-          content: payload.content,
-          ifAbsent: true,
-          acknowledgeGlobal: true,
-        },
-        {
-          invoker: "operator",
-          promotion: { suggestionID: suggestion.id, sourceProjects: [project.projectKey, other.projectKey].join(",") },
-        },
-      )
-      yield* store.change((state) => ({
-        state: {
-          ...state,
-          suggestions: state.suggestions.map((item) =>
-            item.id === suggestion.id ? { ...item, status: "accepting", content: payload.content } : item,
-          ),
-        },
-        value: undefined,
-      }))
-    }),
-  )
-  const accepted = await request(path, payload)
-  expect(accepted.status).toBe(200)
-  const result = (await accepted.json()) as { globalRevision: string }
-  const replay = await request(path, payload)
-  expect(replay.status).toBe(200)
-  expect(((await replay.json()) as { globalRevision: string }).globalRevision).toBe(result.globalRevision)
-  expect((await request(path, { ...payload, content: "different retry" })).status).toBe(409)
-  const global = await request("memory/node/get", { context: { scope: "global" }, id: `dream-global-${suggestion.id}` })
-  expect(((await global.json()) as { revision: string }).revision).toBe(result.globalRevision)
+  })
+  expect(response.status).toBe(400)
 })
 test("revoked bearer is rejected and project read deny applies to Memory and Dream", async () => {
   const token = await AppRuntime.runPromise(
@@ -491,13 +397,16 @@ test("explicit Dream project selection uses the registered server capsule", asyn
   const response = await request("dream/run", { projectKey: other.projectKey, idempotencyKey: crypto.randomUUID() })
   expect(response.status).toBe(202)
   const { runID } = (await response.json()) as { runID: string }
-  const detail = await request(`dream/runs/${runID}`)
+  expect((await request(`dream/runs/${runID}`)).status).toBe(404)
+  const detail = await request(`dream/runs/${runID}`, undefined, undefined, other.projectRoot)
   expect((await detail.json()) as { projectKey: string; directory: string }).toMatchObject({
     projectKey: other.projectKey,
     directory: other.projectRoot,
   })
   for (let i = 0; i < 100; i++) {
-    const value = (await (await request(`dream/runs/${runID}`)).json()) as { state: string }
+    const value = (await (await request(`dream/runs/${runID}`, undefined, undefined, other.projectRoot)).json()) as {
+      state: string
+    }
     if (value.state === "success") return
     await Bun.sleep(10)
   }
@@ -506,7 +415,7 @@ test("explicit Dream project selection uses the registered server capsule", asyn
 
 test("audit failure after Memory commit is explicit and its CAS revision cannot be replayed", async () => {
   const { rename, mkdir, rm } = await import("node:fs/promises")
-  const audit = join(process.env.POSITRONIC_HOME!, "memory", "audit.jsonl")
+  const audit = join(project.projectRoot, ".positronic", "memory", "audit.jsonl")
   const backup = `${audit}.fault-backup`
   await rename(audit, backup)
   await mkdir(audit)
@@ -538,4 +447,27 @@ test("audit failure after Memory commit is explicit and its CAS revision cannot 
     await rm(audit, { recursive: true })
     await rename(backup, audit)
   })
+})
+
+test("HTTP entering a subdirectory shares the registered graph and global read is rejected", async () => {
+  const { mkdir } = await import("node:fs/promises")
+  const directory = join(project.projectRoot, "src", "nested")
+  await mkdir(directory, { recursive: true })
+  const response = await request("memory/status", undefined, undefined, directory)
+  expect(response.status).toBe(200)
+  expect(await response.json()).toMatchObject({ currentProjectKey: project.projectKey })
+  const ref = { context: { scope: "project", projectKey: project.projectKey }, id: "subdir-fact" }
+  expect(
+    (
+      await request(
+        "memory/node/upsert",
+        { ref, kind: "fact", content: "shared subdirectory fact", ifAbsent: true },
+        undefined,
+        directory,
+      )
+    ).status,
+  ).toBe(200)
+  expect((await request("memory/node/get", ref)).status).toBe(200)
+  expect(await Bun.file(join(directory, ".positronic", "memory", "manifest.json")).exists()).toBeFalse()
+  expect((await request("memory/query", { scope: "global" })).status).toBe(403)
 })

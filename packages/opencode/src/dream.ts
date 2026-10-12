@@ -17,9 +17,11 @@ import { Session } from "@/session/session"
 import { SessionStatus } from "@/session/status"
 import { MemoryAccess, type Actor } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
-import { DreamStore, Analysis, type Run } from "@/positronic/memory/dream-store"
+import { Analysis, type Run } from "@/positronic/memory/dream-store"
+import { GraphOperations, type Request, type Operation, type Dependencies } from "@/positronic/memory/graph-operations"
+import { MemoryProjectStorage } from "@/positronic/memory/project-storage"
 import { DreamCandidates } from "@/positronic/memory/candidates"
-import { execute, type Candidate } from "@/positronic/memory/dream-pipeline"
+import { type Candidate } from "@/positronic/memory/dream-pipeline"
 
 const DREAM_AGENT: Agent.Info = {
   name: "dream",
@@ -55,6 +57,9 @@ interface DreamAnalysis {
   readonly frictions: readonly string[]
 }
 export interface Interface {
+  /** Domain boundary for MN2; public graph transports are added in MN4. */
+  readonly operate: (input: Request, operator: boolean) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
+  readonly operation: (id: string, projectKey: string) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
   /**
    * Starts the instance-scoped background coordinator when enabled.
    *
@@ -68,10 +73,11 @@ export interface Interface {
   readonly init: () => Effect.Effect<void>
   /**
    * Runs bounded consolidation in the current registered capsule, preserving durable revision ledgers.
+   * Legacy force requests are rejected; recreation requires contextual graph confirmation.
    *
    * @capability experimental.positronic.dream.run
    * @invoker operator, runtime
-   * @input { force?: boolean }
+   * @input { idempotencyKey?, operator? }; force: true is deprecated and rejected
    * @output DreamStatus
    * @example yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
    * @adr 0021
@@ -84,10 +90,11 @@ export interface Interface {
   }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError>
   /**
    * Persists queued work before returning runID; the worker belongs to the instance scope.
+   * Legacy force requests are rejected; graph operations belong to the MN4 transports.
    *
    * @capability experimental.positronic.dream.submit
    * @invoker operator
-   * @input { force?, idempotencyKey? }
+   * @input { idempotencyKey?, operator? }; force: true is deprecated and rejected
    * @output { runID }
    * @example yield* dream.submit({ idempotencyKey: "reviewed-run" })
    * @adr 0021
@@ -115,12 +122,9 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Dr
 const layer = Layer.effect(
   Service,
   Effect.gen(function* () {
-    const fs = yield* FSUtil.Service
     const llm = yield* LLM.Service
-    const memory = yield* MemoryGraph.Service
     const access = yield* MemoryAccess.Service
     const settings = yield* MemoryRuntime.Configuration
-    const projects = yield* Projects.Service
     const provider = yield* Provider.Service
     const sessions = yield* Session.Service
     const v2 = yield* SessionStore.Service
@@ -145,257 +149,197 @@ const layer = Layer.effect(
     const activity = yield* SessionStatus.Service
     const workshop = yield* SkillWorkshop.Service
     const policy = yield* Policy.Service
+    const authority = yield* MemoryRuntime.Storage
     const nextCycles = new Map<string, string>()
-    const store = new DreamStore(Projects.Paths.resolvePositronicPaths().home)
-    const authorize = (projectPath?: string, operator = false) =>
+    const authorize = (projectPath: string, operator = false) =>
       policy.authorize({ permission: "dream_run", pattern: "project", projectPath }).pipe(
-        Effect.mapError(
-          () => new MemoryGraph.MemoryGraphError({ reason: "forbidden", message: "Dream policy unavailable" }),
-        ),
+        Effect.mapError(() => MemoryProjectStorage.error("forbidden", "Dream policy unavailable")),
         Effect.flatMap((decision) =>
           decision.action === "allow" || (decision.action === "ask" && operator)
             ? Effect.void
-            : Effect.fail(
-                new MemoryGraph.MemoryGraphError({
-                  reason: "forbidden",
-                  message: "Dream run requires policy authorization",
-                }),
-              ),
+            : Effect.fail(MemoryProjectStorage.error("forbidden", "Dream run requires policy authorization")),
         ),
       )
     const status = (projectKey?: string) =>
       Effect.gen(function* () {
-        const state = yield* store.read()
-        const runs = state.runs.filter((run) => !projectKey || run.projectKey === projectKey)
+        const key = projectKey ?? (yield* InstanceState.context).directory
+        const local = yield* authority.project(key)
+        const state = yield* local.read((lease) => lease.store.read())
+        const operations = yield* new GraphOperations(local, settings.dream).list()
+        const runs = state.runs.filter((run) => run.projectKey === local.owner.projectKey)
         const last = runs.at(-1)
-        const legacy = projectKey
-          ? (state.projects[projectKey]?.legacy.length ?? 0)
-          : Object.values(state.projects).reduce((count, project) => count + project.legacy.length, 0)
+        const project = state.projects[local.owner.projectKey]
+        const preferences = yield* local.settings()
         return {
-          nextCycleAt: projectKey ? nextCycles.get(projectKey) : [...nextCycles.values()].toSorted()[0],
-          budget: settings.dream,
           schemaVersion: 1 as const,
           intervalHours: settings.dream.intervalHours,
-          enabled: settings.dream.enabled && !settings.diagnostic,
+          budget: settings.dream,
           backend: settings.backend,
-          running: runs.some((run) => ["queued", "running"].includes(run.state)),
-          lastRunAt: last?.createdAt,
-          lastSuccessAt: runs.findLast((run) => run.state === "success")?.finishedAt,
-          lastError: settings.diagnostic ?? last?.error,
-          sessionsConsolidated: Object.entries(state.projects)
-            .filter(([key]) => !projectKey || key === projectKey)
-            .reduce(
-              (total, [, project]) => total + Object.values(project.ledgers).filter((item) => item.committed).length,
-              0,
-            ),
-          workshopSignals: Object.entries(state.projects)
-            .filter(([key]) => !projectKey || key === projectKey)
-            .reduce((total, [, project]) => total + Object.keys(project.signals).length, 0),
-          globalSuggestions: state.suggestions
-            .filter(
-              (item) =>
-                item.status === "pending" &&
-                (!projectKey ||
-                  item.sources.some(
-                    (source) => "projectKey" in source.ref.context && source.ref.context.projectKey === projectKey,
-                  )),
-            )
-            .map((item) => item.entity),
+          enabled: settings.dream.enabled && preferences.dreamEnabled && !settings.diagnostic,
+          nextCycleAt: nextCycles.get(local.owner.projectKey),
+          running: operations.some((op) => ["queued", "running"].includes(op.state)),
+          lastRunAt: operations.at(-1)?.createdAt ?? last?.createdAt,
+          lastSuccessAt: operations.findLast((op) => op.state === "success" && op.result === "published")?.finishedAt,
+          lastError:
+            settings.diagnostic ??
+            (operations.at(-1)?.auditFailed ? "Memory committed; audit unavailable" : operations.at(-1)?.error) ??
+            last?.error,
+          sessionsConsolidated: Object.values(project?.ledgers ?? {}).filter((item) => item.committed).length,
+          workshopSignals: Object.keys(project?.signals ?? {}).length,
+          globalSuggestions: [],
           runs: runs.slice(-100).map((run) => ({ ...run, ledgers: [] })),
-          legacyUnverified: legacy,
-          ...(!projectKey ? { legacySessions: state.legacySessions, legacySignals: state.legacySignals } : {}),
+          legacyUnverified: 0,
         }
       })
     const state = yield* InstanceState.make((ctx) =>
       Effect.gen(function* () {
         const scope = yield* Scope.Scope
-        const projectEffect = projects.info(ctx.directory).pipe(
-          Effect.provideService(FSUtil.Service, fs),
-          Effect.mapError(
-            () =>
-              new MemoryGraph.MemoryGraphError({
-                reason: "invalid-input",
-                message: "Dream requires a registered project capsule",
-              }),
-          ),
-        )
-        const start = Effect.fn("Dream.prepare")(function* (input?: {
-          force?: boolean
-          idempotencyKey?: string
-          operator?: boolean
-        }) {
-          if (settings.diagnostic)
-            return yield* new MemoryGraph.MemoryGraphError({ reason: "io", message: settings.diagnostic })
-          const project = yield* projectEffect
-          yield* authorize(project.projectRoot, input?.operator)
-          const actor: Actor = { invoker: input?.operator ? "operator" : "runtime", directory: ctx.directory }
-          yield* access.authorize({ scope: "project", projectKey: project.projectKey }, "memory_retrieve", actor)
-          yield* access.authorize({ scope: "project", projectKey: project.projectKey }, "memory_upsert", actor)
-          return yield* store.submit(
-            project.projectKey,
-            ctx.directory,
-            input?.force,
-            input?.idempotencyKey,
-            input?.operator,
+        const projectEffect = authority.project(ctx.directory)
+        const actor = (operator: boolean): Actor => ({
+          invoker: operator ? "operator" : "runtime",
+          directory: ctx.directory,
+          acknowledgedPermissions: operator ? ["memory_retrieve", "memory_upsert", "memory_delete"] : [],
+        })
+        const owns = (projectKey: string, directory: string) =>
+          authority.project(directory).pipe(
+            Effect.map((local) => local.owner.projectKey === projectKey),
+            Effect.catch(() => Effect.succeed(false)),
           )
-        })
-        const current = (candidate: Candidate) =>
+        const load = (projectKey: string, source: { id: string }) =>
           Effect.gen(function* () {
-            if ((yield* activity.get(SessionID.make(candidate.id))).type !== "idle") return false
             const session = yield* sessions
-              .get(SessionID.make(candidate.id))
+              .get(SessionID.make(source.id))
               .pipe(Effect.catch(() => Effect.succeed(undefined)))
-            if (!session || session.directory !== ctx.directory) return false
-            const text = yield* transcript(SessionID.make(candidate.id)).pipe(
-              Effect.catch(() => Effect.succeed(undefined)),
-            )
-            return text !== undefined && MemoryGraph.fingerprint([session.time.updated, text]) === candidate.revision
+            if (!session || !(yield* owns(projectKey, session.directory))) return undefined
+            const text = yield* transcript(SessionID.make(source.id))
+            return {
+              id: session.id,
+              title: session.title,
+              transcript: text,
+              updatedAt: session.time.updated,
+              revision: MemoryGraph.fingerprint([session.time.updated, text]),
+            }
           })
-        const perform = (run: Run) =>
-          Effect.gen(function* () {
-            let auditFailed = false
-            const actor: Actor = {
-              invoker: "runtime",
+        const dependencies = (projectKey: string): Dependencies => ({
+          settings: settings.dream,
+          sources: (prior) =>
+            DreamCandidates.collect({
               directory: ctx.directory,
-              acknowledgedPermissions: run.operator ? ["memory_retrieve", "memory_upsert", "memory_delete"] : [],
-            }
-            const authorizedMemory: MemoryGraph.Interface = {
-              get: (ref) => access.get(ref, actor),
-              retrieve: (query) =>
-                access.query(query, actor).pipe(Effect.map((page) => page.items.map((item) => item.node))),
-              query: (query) => access.query(query, actor),
-              traverse: (ref, options) =>
-                typeof ref === "string"
-                  ? Effect.fail(
-                      new MemoryGraph.MemoryGraphError({
-                        reason: "invalid-input",
-                        message: "Dream requires contextual refs",
-                      }),
-                    )
-                  : access.traverse(ref, options, actor),
-              delete: (ref, revision) =>
-                typeof ref === "string"
-                  ? Effect.fail(
-                      new MemoryGraph.MemoryGraphError({
-                        reason: "invalid-input",
-                        message: "Dream requires contextual refs",
-                      }),
-                    )
-                  : access
-                      .authorize(ref.context, "memory_delete", actor)
-                      .pipe(Effect.andThen(memory.delete(ref, revision))),
-              close: () => Effect.void,
-              upsert: (node, options) =>
-                access
-                  .upsert(
-                    {
-                      ref: MemoryGraph.ref(node),
-                      kind: node.kind,
-                      content: node.content,
-                      metadata: node.metadata,
-                      edges: node.edges,
-                      ifAbsent: options?.ifAbsent,
-                      expectedRevision: options?.expectedRevision,
-                    },
-                    {
-                      ...actor,
-                      dream: {
-                        runID: run.id,
-                        sessionID: node.metadata?.sessionID ?? "",
-                        evidence: node.metadata?.evidence ?? "",
-                      },
-                    },
-                  )
-                  .pipe(
-                    Effect.map((result) => {
-                      auditFailed ||= result.auditFailed
-                      return result.node
-                    }),
-                  ),
-            }
-            const completed = yield* execute(run, {
-              store,
-              memory: authorizedMemory,
-              settings: settings.dream,
-              current,
-              candidates: () =>
-                Effect.gen(function* () {
-                  return yield* DreamCandidates.collect({
-                    directory: ctx.directory,
-                    force: run.force,
-                    minAgeMinutes: settings.dream.minAgeMinutes,
-                    maxSessions: settings.dream.maxSessions,
-                    prior: (yield* store.read()).projects[run.projectKey],
-                    list: (offset, limit) =>
-                      sessions.list({ directory: ctx.directory, offset, limit }).pipe(
-                        Effect.mapError(
-                          () =>
-                            new MemoryGraph.MemoryGraphError({
-                              reason: "io",
-                              message: "Dream session list unavailable",
-                            }),
-                        ),
-                      ),
-                    idle: (id) => activity.get(SessionID.make(id)).pipe(Effect.map((value) => value.type === "idle")),
-                    transcript: (id) => transcript(SessionID.make(id)),
-                  })
+              owns: (directory) => owns(projectKey, directory),
+              force: false,
+              minAgeMinutes: settings.dream.minAgeMinutes,
+              maxSessions: 10001,
+              prior,
+              omitTranscripts: true,
+              list: (offset, limit) =>
+                sessions
+                  .list({ offset, limit })
+                  .pipe(Effect.mapError(() => MemoryProjectStorage.error("io", "Dream session list unavailable"))),
+              idle: (id) => activity.get(SessionID.make(id)).pipe(Effect.map((value) => value.type === "idle")),
+              transcript: (id) => transcript(SessionID.make(id)),
+            }),
+          load: (source) => load(projectKey, source),
+          current: (candidate) =>
+            Effect.gen(function* () {
+              if ((yield* activity.get(SessionID.make(candidate.id))).type !== "idle") return false
+              const actual = yield* load(projectKey, candidate)
+              return (
+                !!actual &&
+                actual.revision === candidate.revision &&
+                actual.updatedAt <= Date.now() - settings.dream.minAgeMinutes * 60000
+              )
+            }).pipe(Effect.catch(() => Effect.succeed(false))),
+          analyze: (candidate) => analyze({ llm, provider, candidate, settings: settings.dream }),
+          propose: (friction, evidence, key) =>
+            projectEffect.pipe(
+              Effect.flatMap((local) =>
+                workshop.propose({
+                  agentID: "dream-system",
+                  name: `dream-${slug(friction)}`,
+                  description: `Repeated friction: ${friction}`,
+                  scope: "project",
+                  projectPath: local.owner.projectRoot,
+                  content: `${skillProposal(friction)}\nEvidence sessions: ${evidence.join(", ")}\n`,
+                  idempotencyKey: key,
                 }),
-              analyze: (candidate) => analyze({ llm, provider, candidate, settings: settings.dream }),
-              propose: (friction, evidence, key) =>
-                projectEffect.pipe(
-                  Effect.flatMap((project) =>
-                    workshop.propose({
-                      agentID: "dream-system",
-                      name: `dream-${slug(friction)}`,
-                      description: `Repeated friction: ${friction}`,
-                      scope: "project",
-                      projectPath: project.projectRoot,
-                      content: `${skillProposal(friction)}\nEvidence sessions: ${evidence.join(", ")}\n`,
-                      idempotencyKey: key,
-                    }),
-                  ),
-                  Effect.map((proposal) => proposal.id),
-                  Effect.mapError(
-                    () => new MemoryGraph.MemoryGraphError({ reason: "io", message: "Workshop staging failed" }),
-                  ),
-                ),
-            })
-            if (!auditFailed) return completed
-            const partial: Run = { ...completed, state: "partial", error: "Memory committed; audit unavailable" }
-            yield* store.updateRun(partial, settings.dream.historyLimit)
-            return partial
-          })
-        const run = Effect.fn("Dream.run")(function* (input?: {
-          force?: boolean
-          idempotencyKey?: string
-          operator?: boolean
-        }) {
-          const submitted = yield* start(input)
-          yield* perform(submitted)
-          return yield* status(submitted.projectKey)
-        })
-        const submit = Effect.fn("Dream.submit")(function* (input?: {
-          force?: boolean
-          idempotencyKey?: string
-          operator?: boolean
-        }) {
-          const submitted = yield* start(input)
-          if (submitted.state === "queued")
-            yield* perform(submitted).pipe(
-              Effect.catchCause(() =>
-                Effect.logWarning("Dream worker failed; durable state retained", { runID: submitted.id }),
               ),
-              Effect.forkIn(scope),
-            )
-          return { runID: submitted.id }
+              Effect.map((proposal) => proposal.id),
+              Effect.mapError(() => MemoryProjectStorage.error("io", "Workshop staging failed")),
+            ),
         })
+        const prepare = (input?: { force?: boolean; idempotencyKey?: string; operator?: boolean }, request?: Request) =>
+          Effect.gen(function* () {
+            if (settings.diagnostic) return yield* MemoryProjectStorage.error("io", settings.diagnostic)
+            if (input?.force)
+              return yield* MemoryProjectStorage.error(
+                "invalid-input",
+                "Dream force is deprecated; recreate requires contextual graph confirmation",
+              )
+            const local = yield* projectEffect
+            if (request && request.projectKey !== local.owner.projectKey)
+              return yield* MemoryProjectStorage.error("forbidden", "graph request differs from current project")
+            const operator = input?.operator ?? false
+            if (request?.action !== "delete") yield* authorize(local.owner.projectRoot, operator)
+            const context = { scope: "project" as const, projectKey: local.owner.projectKey }
+            yield* access.authorize(context, "memory_retrieve", actor(operator))
+            yield* access.authorize(
+              context,
+              request?.action === "delete" ? "memory_delete" : "memory_upsert",
+              actor(operator),
+            )
+            if (request?.action === "recreate") yield* access.authorize(context, "memory_delete", actor(operator))
+            if ((request?.action === "delete" || request?.action === "recreate") && !operator)
+              return yield* MemoryProjectStorage.error("forbidden", "destructive graph operations require an operator")
+            const operations = new GraphOperations(local, settings.dream)
+            const previous = input?.idempotencyKey
+              ? (yield* operations.list()).find((op) => op.idempotencyKey === input.idempotencyKey)
+              : undefined
+            const manifest = yield* local.manifest()
+            const op = yield* operations.submit(
+              request ?? {
+                action: previous?.action ?? (manifest.generation ? "update" : "create"),
+                projectKey: local.owner.projectKey,
+                idempotencyKey: input?.idempotencyKey ?? crypto.randomUUID(),
+              },
+            )
+            return { operations, op }
+          })
+        const perform = (prepared: { operations: GraphOperations; op: Operation }, operator: boolean) => {
+          const deps = dependencies(prepared.op.projectKey)
+          return prepared.operations.execute(prepared.op.id, {
+            ...deps,
+            authorize: (permission) =>
+              access.authorize({ scope: "project", projectKey: prepared.op.projectKey }, permission, actor(operator)),
+          })
+        }
+        const run = (input?: { force?: boolean; idempotencyKey?: string; operator?: boolean }) =>
+          Effect.gen(function* () {
+            const prepared = yield* prepare(input)
+            yield* perform(prepared, input?.operator ?? false)
+            return yield* status(prepared.op.projectKey)
+          })
+        const submit = (input?: { force?: boolean; idempotencyKey?: string; operator?: boolean }) =>
+          Effect.gen(function* () {
+            const prepared = yield* prepare(input)
+            if (prepared.op.state === "queued")
+              yield* perform(prepared, input?.operator ?? false).pipe(
+                Effect.catchCause(() =>
+                  Effect.logWarning("Dream worker failed; staging retained", { operationID: prepared.op.id }),
+                ),
+                Effect.forkIn(scope),
+              )
+            return { runID: prepared.op.id }
+          })
+        const operate = (request: Request, operator: boolean) =>
+          prepare({ operator }, request).pipe(Effect.flatMap((prepared) => perform(prepared, operator)))
+        // MN3 replaces startup enable with the shared local settings/cadence gate.
         if (settings.dream.enabled && !settings.diagnostic)
           yield* projectEffect.pipe(
-            Effect.flatMap((project) => {
-              nextCycles.set(project.projectKey, new Date(Date.now() + 60000).toISOString())
+            Effect.flatMap((local) => {
+              nextCycles.set(local.owner.projectKey, new Date(Date.now() + 60000).toISOString())
               return Effect.suspend(() => {
                 nextCycles.set(
-                  project.projectKey,
+                  local.owner.projectKey,
                   new Date(Date.now() + settings.dream.intervalHours * 3600000).toISOString(),
                 )
                 return run()
@@ -408,19 +352,26 @@ const layer = Layer.effect(
             }),
             Effect.catch(() => Effect.void),
           )
-        return { run, submit }
+        return { run, submit, operate }
       }),
     )
     return Service.of({
       init: () => InstanceState.get(state).pipe(Effect.asVoid),
       run: (input) => InstanceState.useEffect(state, (worker) => worker.run(input)),
       submit: (input) => InstanceState.useEffect(state, (worker) => worker.submit(input)),
+      operate: (input, operator) => InstanceState.useEffect(state, (worker) => worker.operate(input, operator)),
+      operation: (id, key) =>
+        authority.project(key).pipe(Effect.flatMap((local) => new GraphOperations(local, settings.dream).get(id))),
       status,
-      runs: (projectKey) =>
-        store.read().pipe(Effect.map((state) => state.runs.filter((run) => run.projectKey === projectKey))),
+      runs: (key) =>
+        authority.project(key).pipe(
+          Effect.flatMap((local) => local.read((lease) => lease.store.read())),
+          Effect.map((state) => state.runs),
+        ),
     })
   }),
 )
+
 export function analyze(input: {
   llm: Pick<LLM.Interface, "stream">
   provider: Pick<Provider.Interface, "defaultModel" | "getSmallModel" | "getModel">

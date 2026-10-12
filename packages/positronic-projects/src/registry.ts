@@ -91,6 +91,10 @@ export type Requirements = FSUtil.Service
 export type RegistryErrorOrFs = RegistryError | Clone.CloneError | FSUtil.Error | string
 
 export interface Interface {
+  /** Resolves validated capsule ownership without collecting tree/journal presentation statistics. */
+  readonly owner: (
+    keyOrName: string,
+  ) => Effect.Effect<{ projectKey: string; projectRoot: string }, RegistryErrorOrFs, Requirements>
   /**
    * Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e prod),
    * reportando capsulas ilegiveis em cada item sem interromper a listagem.
@@ -372,6 +376,18 @@ export class RegistryImpl implements Interface {
       }
       items.sort((a, b) => a.projectRoot.localeCompare(b.projectRoot))
       return items
+    })
+  }
+
+  owner(
+    keyOrName: string,
+  ): Effect.Effect<{ projectKey: string; projectRoot: string }, RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const root = yield* self.resolveKey(keyOrName)
+      yield* Capsule.readCapsule(root).pipe(Effect.mapError((cause) => ioError(root, cause)))
+      const canonical = yield* Effect.tryPromise({ try: () => realpath(root), catch: (cause) => ioError(root, cause) })
+      return { projectRoot: canonical, projectKey: Paths.projectKeyForPath(root) }
     })
   }
 
@@ -726,15 +742,19 @@ export class RegistryImpl implements Interface {
         return canonical
       }
       if (PROJECT_KEY_REGEX.test(projectKeyOrName)) {
-        const list = yield* self.list()
-        const match = list.find((item) => item.summary?.projectKey === projectKeyOrName)
-        if (!match) {
+        const root = Paths.projectsRoot(self.paths)
+        const entries = yield* fs.readDirectoryEntries(root)
+        const match = entries
+          .filter((entry) => entry.type === "directory")
+          .map((entry) => resolve(root, entry.name))
+          .find((path) => Paths.projectKeyForPath(path) === projectKeyOrName)
+        if (!match)
           return yield* new RegistryError({
             reason: "not-found",
             message: `no project matches key ${projectKeyOrName}`,
           })
-        }
-        return match.projectRoot
+        yield* self.assertProjectDirectory(match)
+        return match
       }
       const projectsRoot = Paths.projectsRoot(self.paths)
       const candidate = resolve(projectsRoot, projectKeyOrName)

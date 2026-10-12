@@ -13,6 +13,8 @@ export interface SessionRecord {
 /** Walks every metadata page until the bounded eligible batch is full. */
 export function collect(input: {
   readonly directory: string
+  readonly omitTranscripts?: boolean
+  readonly owns?: (directory: string) => Effect.Effect<boolean>
   readonly force: boolean
   readonly minAgeMinutes: number
   readonly maxSessions: number
@@ -33,7 +35,7 @@ export function collect(input: {
       const page = yield* input.list(offset, 100)
       for (const session of page) {
         if (
-          session.directory !== input.directory ||
+          !(input.owns ? yield* input.owns(session.directory) : session.directory === input.directory) ||
           (!input.force && session.time.updated > now - input.minAgeMinutes * 60000) ||
           !(yield* input.idle(session.id))
         )
@@ -50,7 +52,7 @@ export function collect(input: {
         result.push({
           id: session.id,
           title: session.title,
-          transcript,
+          transcript: input.omitTranscripts ? "" : transcript,
           updatedAt: session.time.updated,
           revision: MemoryGraph.fingerprint([session.time.updated, transcript]),
         })

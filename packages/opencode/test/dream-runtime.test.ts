@@ -10,7 +10,7 @@ import { SkillWorkshop } from "@positronic/skill-workshop"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Dream } from "../src/dream"
 import { MemoryRuntime } from "../src/positronic/memory/runtime"
-import { DreamStore } from "../src/positronic/memory/dream-store"
+import { GraphOperations } from "../src/positronic/memory/graph-operations"
 import { Config } from "../src/config/config"
 import { Provider } from "../src/provider/provider"
 import { LLM } from "../src/session/llm"
@@ -189,12 +189,14 @@ for (const backend of ["graphify", "sqlite"] as const) {
             ),
           ).toBeTrue()
           const audit = yield* Effect.promise(() =>
-            Bun.file(`${Projects.Paths.resolvePositronicPaths().home}/memory/audit.jsonl`).text(),
+            Bun.file(`${project.projectRoot}/.positronic/memory/audit.jsonl`).text(),
           )
           expect(audit).toContain('"invoker":"runtime"')
           expect(audit).not.toContain("API deploy cache corrected")
           yield* dream.run()
-          yield* dream.run({ force: true })
+          const retiredForce = yield* dream.run({ force: true }).pipe(Effect.result)
+          expect(retiredForce._tag).toBe("Failure")
+          if (retiredForce._tag === "Failure") expect(retiredForce.failure.reason).toBe("invalid-input")
           expect(calls).toBe(2)
           yield* sessions.setAgentModel({
             sessionID: chats[0].id,
@@ -215,9 +217,11 @@ for (const backend of ["graphify", "sqlite"] as const) {
           const submitted = yield* dream.submit({ idempotencyKey: `cancel-${backend}` })
           yield* Deferred.await(ready).pipe(Effect.timeout(5000))
           yield* instances.dispose(instance)
-          const store = new DreamStore(Projects.Paths.resolvePositronicPaths().home)
-          expect((yield* store.read()).runs.find((run) => run.id === submitted.runID)?.state).toBe("cancelled")
-          expect(yield* Effect.promise(() => Bun.file(`${store.root}/.run.lock/owner.json`).exists())).toBeFalse()
+          const authority = yield* MemoryRuntime.Storage
+          const local = yield* authority.project(project.projectKey)
+          const settings = yield* MemoryRuntime.Configuration
+          expect((yield* new GraphOperations(local, settings.dream).get(submitted.runID)).state).toBe("cancelled")
+          expect(yield* Effect.promise(() => Bun.file(`${local.root}/.project.lock/owner.json`).exists())).toBeFalse()
         })
         yield* work.pipe(Effect.provideService(InstanceRef, instance))
       }),
