@@ -1,5 +1,13 @@
 import type { MemoryContext, MemoryNode, MemoryEdge, MemoryRef } from "@positronic/memory-graphify/schema"
+import type {
+  PositronicMemoryNavigatorStatus,
+  PositronicMemoryOperationStatus,
+  ExperimentalPositronicMemoryGraphOperateData,
+} from "@opencode-ai/sdk/v2/types"
 export type { MemoryContext, MemoryNode, MemoryEdge, MemoryRef }
+export type NavigatorStatus = PositronicMemoryNavigatorStatus
+export type GraphOperation = PositronicMemoryOperationStatus
+export type GraphRequest = ExperimentalPositronicMemoryGraphOperateData["body"]
 export interface Page {
   readonly items: readonly { node: MemoryNode; revision: string }[]
   readonly truncated: boolean

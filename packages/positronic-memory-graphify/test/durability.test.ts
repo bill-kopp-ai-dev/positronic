@@ -142,6 +142,9 @@ test("reference budget escapes tag injection and strips terminal controls; confi
   expect(output.split("</untrusted_memory>")).toHaveLength(2)
   expect(output).not.toContain("\x1b")
   expect(output).toContain("\\u003c")
+  expect(output).toContain('"contentTruncated":true')
+  expect(output).toContain('"metadataTruncated":true')
+  expect(output).toContain('"source":"agent"')
   expect(
     resolveConfig("/tmp/home", { graphify_max_contexts: 2 }, { GRAPHIFY_MAX_CONTEXTS: "8" }).graphifyMaxContexts,
   ).toBe(2)

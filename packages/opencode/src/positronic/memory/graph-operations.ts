@@ -16,7 +16,7 @@ const Source = Schema.Struct({
   revision: Schema.String,
   updatedAt: Schema.optional(Schema.Number),
 })
-const Budget = Schema.Struct({
+export const Budget = Schema.Struct({
   maxBatches: PositiveInt.check(Schema.isLessThanOrEqualTo(10)),
   maxAnalysisCalls: PositiveInt.check(Schema.isLessThanOrEqualTo(200)),
   maxDurationMs: PositiveInt.check(Schema.isLessThanOrEqualTo(1800000)),
@@ -58,15 +58,22 @@ export const Operation = Schema.Struct({
   error: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicMemoryGraphOperation" })
 export type Operation = Schema.Schema.Type<typeof Operation>
-export interface Request {
-  readonly action: Action
-  readonly projectKey: string
-  readonly idempotencyKey: string
-  readonly expectedRevision?: string
-  readonly confirmation?: { readonly action: Action; readonly projectKey: string; readonly revision: string }
-  readonly resumeOperationID?: string
-  readonly budget?: Partial<Budget>
-}
+export const Request = Schema.Struct({
+  action: Action,
+  projectKey: Schema.String,
+  idempotencyKey: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  expectedRevision: Schema.optional(Schema.String),
+  confirmation: Schema.optional(Schema.Struct({ action: Action, projectKey: Schema.String, revision: Schema.String })),
+  resumeOperationID: Schema.optional(StorageID),
+  budget: Schema.optional(
+    Schema.Struct({
+      maxBatches: Schema.optional(Budget.fields.maxBatches),
+      maxAnalysisCalls: Schema.optional(Budget.fields.maxAnalysisCalls),
+      maxDurationMs: Schema.optional(Budget.fields.maxDurationMs),
+    }),
+  ),
+})
+export type Request = Schema.Schema.Type<typeof Request>
 export interface Dependencies {
   readonly authorize?: (permission: string) => Effect.Effect<void, MemoryGraph.MemoryGraphError>
   readonly settings: Settings["dream"]
@@ -95,7 +102,7 @@ export function ownerAlive(op: Pick<Operation, "pid" | "host">) {
 export interface Interface {
   /**
    * Persists a bounded, idempotent graph operation under project ownership and CAS.
-   * Caller must authorize the project; graph HTTP transports are scheduled for MN4.
+   * Caller must authorize the project; HTTP and CLI preserve contextual confirmation and CAS.
    * @capability experimental.positronic.memory.graph.operate
    * @invoker operator, runtime
    * @input Request (action/projectKey/idempotencyKey/base revision/confirmation/budget/resume)

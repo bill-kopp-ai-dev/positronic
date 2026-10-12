@@ -1,5 +1,6 @@
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
+import { operationStatus } from "@/positronic/memory/navigator"
 import { InstanceRef } from "@/effect/instance-ref"
 import { InstanceStore } from "@/project/instance-store"
 import { DreamReview } from "@/positronic/memory/dream-review"
@@ -347,6 +348,22 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     // This authenticated HTTP surface is the operator entry point. Agent tools
     // and runtime jobs supply their own invoker internally, never in payloads.
     const actor = Effect.succeed({ invoker: "operator" as const })
+    const currentMemoryProject = (projectKey?: string) =>
+      Effect.gen(function* () {
+        const instance = yield* InstanceState.context
+        const local = yield* memoryStorage.project(instance.directory)
+        if (projectKey !== undefined && projectKey !== local.owner.projectKey)
+          return yield* new MemoryGraph.MemoryGraphError({
+            reason: "forbidden",
+            message: "request differs from current project",
+          })
+        yield* memory.authorize(
+          { scope: "project", projectKey: local.owner.projectKey },
+          "memory_retrieve",
+          yield* actor,
+        )
+        return local.owner.projectKey
+      })
 
     const listProjects = Effect.fn("PositronicHttpApi.listProjects")(function* () {
       yield* projects.restore()
@@ -1293,6 +1310,34 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("heartbeatHistory", heartbeatHistory)
       .handle("authorize", authorize)
       .handle("dreamStatus", dreamStatus)
+      .handle("memoryNavigatorStatus", () =>
+        currentMemoryProject().pipe(Effect.andThen(dream.navigatorStatus()), Effect.mapError(asMemoryError)),
+      )
+      .handle("memoryGraphOperate", ({ payload }) =>
+        currentMemoryProject(payload.projectKey).pipe(
+          Effect.andThen(dream.submitOperation(payload)),
+          Effect.mapError(asMemoryError),
+        ),
+      )
+      .handle("memoryGraphOperation", ({ params }) =>
+        currentMemoryProject().pipe(
+          Effect.flatMap((key) => dream.operation(params.id, key)),
+          Effect.map(operationStatus),
+          Effect.mapError(asMemoryError),
+        ),
+      )
+      .handle("dreamProjectSettings", ({ payload }) =>
+        currentMemoryProject(payload.projectKey).pipe(
+          Effect.andThen(dream.setEnabled(payload.dreamEnabled, payload.expectedRevision)),
+          Effect.map((value) => ({
+            projectKey: payload.projectKey,
+            dreamEnabled: value.enabled,
+            settingsRevision: value.revision,
+            auditFailed: value.auditFailed,
+          })),
+          Effect.mapError(asMemoryError),
+        ),
+      )
       .handle("memoryQuery", ({ payload }) =>
         Effect.gen(function* () {
           return yield* memory.query(payload, yield* actor).pipe(Effect.mapError(asMemoryError))

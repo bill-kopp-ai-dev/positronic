@@ -220,13 +220,20 @@ for (const backend of ["graphify", "sqlite"] as const) {
             time: Date.now() - 3600000,
           })
           hang = true
-          const submitted = yield* dream.submit({ idempotencyKey: `cancel-${backend}` })
+          // Ending the caller scope must leave the Navigator worker owned by the instance.
+          const submitted = yield* Effect.scoped(
+            dream.submitOperation({
+              action: "update",
+              projectKey: project.projectKey,
+              idempotencyKey: `cancel-${backend}`,
+            }),
+          )
           yield* Deferred.await(ready).pipe(Effect.timeout(5000))
           yield* instances.dispose(instance)
           const authority = yield* MemoryRuntime.Storage
           const local = yield* authority.project(project.projectKey)
           const settings = yield* MemoryRuntime.Configuration
-          expect((yield* new GraphOperations(local, settings.dream).get(submitted.runID)).state).toBe("cancelled")
+          expect((yield* new GraphOperations(local, settings.dream).get(submitted.operationID)).state).toBe("cancelled")
           expect(yield* Effect.promise(() => Bun.file(`${local.root}/.project.lock/owner.json`).exists())).toBeFalse()
         })
         yield* work.pipe(Effect.provideService(InstanceRef, instance))

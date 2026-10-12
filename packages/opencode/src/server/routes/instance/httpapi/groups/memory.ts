@@ -2,6 +2,8 @@ import { Schema } from "effect"
 import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Run, Suggestion } from "@/positronic/memory/dream-store"
+import { Request } from "@/positronic/memory/graph-operations"
+import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 
 export class MemoryInvalid extends Schema.ErrorClass<MemoryInvalid>("MemoryInvalid")(
   { reason: Schema.String, message: Schema.String },
@@ -58,6 +60,51 @@ const Page = Schema.Struct({
 })
 const Suppression = Schema.Struct({ ref: MemoryGraph.MemoryRef, revision: Schema.String, createdAt: Schema.String })
 export const memoryEndpoints = [
+  HttpApiEndpoint.get("memoryNavigatorStatus", `${root}/memory/navigator/status`, {
+    success: NavigatorStatus,
+    error: MemoryErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.positronic.memory.navigator.status",
+      summary: "memory.navigator.status",
+    }),
+  ),
+  HttpApiEndpoint.post("memoryGraphOperate", `${root}/memory/graph/operate`, {
+    payload: Request,
+    success: Schema.Struct({ operationID: Schema.String }).annotate({ httpApiStatus: 202 }),
+    error: MemoryErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.positronic.memory.graph.operate",
+      summary: "memory.graph.operate",
+    }),
+  ),
+  HttpApiEndpoint.get("memoryGraphOperation", `${root}/memory/graph/operations/:id`, {
+    params: Schema.Struct({ id: Schema.String }),
+    success: OperationStatus,
+    error: MemoryErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.positronic.memory.graph.operation.get",
+      summary: "memory.graph.operation.get",
+    }),
+  ),
+  HttpApiEndpoint.post("dreamProjectSettings", `${root}/dream/project/settings`, {
+    payload: Schema.Struct({
+      projectKey: Schema.String,
+      dreamEnabled: Schema.Boolean,
+      expectedRevision: Schema.String,
+    }),
+    success: Schema.Struct({
+      projectKey: Schema.String,
+      dreamEnabled: Schema.Boolean,
+      settingsRevision: Schema.String,
+      auditFailed: Schema.Boolean,
+    }),
+    error: MemoryErrors,
+  }).annotateMerge(
+    OpenApi.annotations({ identifier: "experimental.positronic.dream.settings", summary: "dream.settings" }),
+  ),
   HttpApiEndpoint.post("memoryQuery", `${root}/memory/query`, {
     payload: Schema.Struct({ ...MemoryGraph.RetrievalQuery.fields, cursor: Schema.optional(Schema.String) }),
     success: Page,

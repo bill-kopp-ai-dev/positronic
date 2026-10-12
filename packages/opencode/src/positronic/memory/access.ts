@@ -44,6 +44,20 @@ export interface Suppression {
   readonly createdAt: string
 }
 export interface Interface {
+  /** Reads bounded traversal destinations and revisions from one project generation. */
+  readonly traverseWithNodes: (
+    ref: MemoryGraph.MemoryRef,
+    options: MemoryGraph.TraversalOptions,
+    actor: Actor,
+  ) => Effect.Effect<
+    {
+      edges: readonly MemoryGraph.MemoryEdge[]
+      nodes: readonly { node: MemoryGraph.MemoryNode; revision: string }[]
+      missingIDs: readonly string[]
+      truncated: boolean
+    },
+    MemoryGraph.MemoryGraphError
+  >
   readonly context: (
     actor: Actor,
     scope: MemoryGraph.MemoryScope,
@@ -268,6 +282,27 @@ const layer = Layer.effect(
         query,
         get,
         traverse,
+        traverseWithNodes: (ref, options) =>
+          Effect.gen(function* () {
+            const edges = yield* memory.traverse(ref, options)
+            const ids = [...new Set([ref.id, ...edges.flatMap((edge) => [edge.sourceID, edge.targetID])])]
+            const selected = ids.slice(0, 20)
+            const results = yield* Effect.forEach(selected, (id) =>
+              memory
+                .get({ context: ref.context, id })
+                .pipe(
+                  Effect.catch((cause) =>
+                    cause.reason === "not-found" ? Effect.succeed(undefined) : Effect.fail(cause),
+                  ),
+                ),
+            )
+            return {
+              edges,
+              nodes: results.filter((node): node is NonNullable<typeof node> => !!node),
+              missingIDs: selected.filter((_, index) => !results[index]),
+              truncated: ids.length > selected.length || edges.length >= (options.limit ?? 100),
+            }
+          }),
         upsert: Effect.fn("Memory.publicUpsert")(function* (input, actor) {
           const started = Date.now()
           yield* authorize(input.ref.context, "memory_upsert", actor)
@@ -554,6 +589,14 @@ const layer = Layer.effect(
       get: (ref, actor) => use(ref.context, "memory_retrieve", actor, false, false, (api) => api.get(ref, actor)),
       traverse: (ref, options, actor) =>
         use(ref.context, "memory_traverse", actor, false, false, (api) => api.traverse(ref, options, actor)),
+      traverseWithNodes: (ref, options, actor) =>
+        authorize(ref.context, "memory_retrieve", actor).pipe(
+          Effect.andThen(
+            use(ref.context, "memory_traverse", actor, false, false, (api) =>
+              api.traverseWithNodes(ref, options, actor),
+            ),
+          ),
+        ),
       upsert: (input, actor) =>
         use(input.ref.context, "memory_upsert", actor, true, true, (api) => api.upsert(input, actor)),
       delete: (ref, revision, confirmation, actor) =>

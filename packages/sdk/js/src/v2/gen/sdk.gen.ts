@@ -50,6 +50,8 @@ import type {
   ExperimentalPositronicDreamRunGetResponses,
   ExperimentalPositronicDreamRunsErrors,
   ExperimentalPositronicDreamRunsResponses,
+  ExperimentalPositronicDreamSettingsErrors,
+  ExperimentalPositronicDreamSettingsResponses,
   ExperimentalPositronicDreamStatusErrors,
   ExperimentalPositronicDreamStatusResponses,
   ExperimentalPositronicDreamSubmitErrors,
@@ -130,6 +132,12 @@ import type {
   ExperimentalPositronicMemoryExplorerResponses,
   ExperimentalPositronicMemoryGetErrors,
   ExperimentalPositronicMemoryGetResponses,
+  ExperimentalPositronicMemoryGraphOperateErrors,
+  ExperimentalPositronicMemoryGraphOperateResponses,
+  ExperimentalPositronicMemoryGraphOperationGetErrors,
+  ExperimentalPositronicMemoryGraphOperationGetResponses,
+  ExperimentalPositronicMemoryNavigatorStatusErrors,
+  ExperimentalPositronicMemoryNavigatorStatusResponses,
   ExperimentalPositronicMemoryQueryErrors,
   ExperimentalPositronicMemoryQueryResponses,
   ExperimentalPositronicMemoryRestoreErrors,
@@ -1111,6 +1119,104 @@ export class Resource extends HeyApiClient {
   }
 }
 
+export class Navigator extends HeyApiClient {
+  /**
+   * memory.navigator.status
+   */
+  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMemoryNavigatorStatusResponses,
+      ExperimentalPositronicMemoryNavigatorStatusErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/memory/navigator/status", ...options })
+  }
+}
+
+export class Operation extends HeyApiClient {
+  /**
+   * memory.graph.operation.get
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      id: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "id" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMemoryGraphOperationGetResponses,
+      ExperimentalPositronicMemoryGraphOperationGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/graph/operations/{id}",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Graph extends HeyApiClient {
+  /**
+   * memory.graph.operate
+   */
+  public operate<ThrowOnError extends boolean = false>(
+    parameters?: {
+      action?: "create" | "update" | "delete" | "recreate"
+      projectKey?: string
+      idempotencyKey?: string
+      expectedRevision?: string
+      confirmation?: {
+        action: "create" | "update" | "delete" | "recreate"
+        projectKey: string
+        revision: string
+      }
+      resumeOperationID?: string
+      budget?: {
+        maxBatches?: number
+        maxAnalysisCalls?: number
+        maxDurationMs?: number
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "action" },
+            { in: "body", key: "projectKey" },
+            { in: "body", key: "idempotencyKey" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "confirmation" },
+            { in: "body", key: "resumeOperationID" },
+            { in: "body", key: "budget" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryGraphOperateResponses,
+      ExperimentalPositronicMemoryGraphOperateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/graph/operate",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  private _operation?: Operation
+  get operation(): Operation {
+    return (this._operation ??= new Operation({ client: this.client }))
+  }
+}
+
 export class Memory extends HeyApiClient {
   /**
    * memory.query
@@ -1454,6 +1560,16 @@ export class Memory extends HeyApiClient {
       ThrowOnError
     >({ url: "/experimental/positronic/memory/status", ...options })
   }
+
+  private _navigator?: Navigator
+  get navigator(): Navigator {
+    return (this._navigator ??= new Navigator({ client: this.client }))
+  }
+
+  private _graph?: Graph
+  get graph(): Graph {
+    return (this._graph ??= new Graph({ client: this.client }))
+  }
 }
 
 export class Run extends HeyApiClient {
@@ -1525,6 +1641,45 @@ export class Suggestion extends HeyApiClient {
 }
 
 export class Dream extends HeyApiClient {
+  /**
+   * dream.settings
+   */
+  public settings<ThrowOnError extends boolean = false>(
+    parameters?: {
+      projectKey?: string
+      dreamEnabled?: boolean
+      expectedRevision?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "projectKey" },
+            { in: "body", key: "dreamEnabled" },
+            { in: "body", key: "expectedRevision" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicDreamSettingsResponses,
+      ExperimentalPositronicDreamSettingsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/project/settings",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
   /**
    * dream.submit
    */

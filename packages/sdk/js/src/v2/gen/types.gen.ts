@@ -2455,6 +2455,97 @@ export type McpServerNotFoundError = {
   message: string
 }
 
+export type PositronicMemoryOperationStatus = {
+  operationID: string
+  projectKey: string
+  action: "create" | "update" | "delete" | "recreate"
+  base: {
+    version: 1
+    revision: string
+    generation?: string
+  }
+  state: "queued" | "running" | "success" | "partial" | "failed" | "cancelled"
+  phase: "inventory" | "processing" | "publishing" | "complete"
+  totalSources: number
+  processed: number
+  batches: number
+  analysisCalls: number
+  tokens: number
+  cost: number
+  unmeteredAnalyses: number
+  degraded: boolean
+  budget: {
+    maxBatches: number
+    maxAnalysisCalls: number
+    maxDurationMs: number
+  }
+  maxInputChars: number
+  maxOutputTokens: number
+  createdAt: string
+  finishedAt?: string
+  resumable: boolean
+  discarded: boolean
+  result?: "published" | "deleted" | "no-op" | "no-sources"
+  auditFailed: boolean
+  cleanupPending: boolean
+  error?: string
+}
+
+export type PositronicMemoryNavigatorStatus = {
+  projectKey: string
+  projectRoot: string
+  backend: "graphify" | "sqlite"
+  graphState: "published" | "absent"
+  graphRevision: string
+  generation?: string
+  dreamEnabled: boolean
+  settingsRevision: string
+  coordinatorActive: boolean
+  running: boolean
+  nextAutomaticCheckAt?: string
+  lastCheckedAt?: string
+  lastSuccessfulUpdateAt?: string
+  eligibility: {
+    state: "pending" | "none" | "waiting" | "checking" | "unavailable"
+    pending: number
+    recent: number
+    active: number
+    limited: boolean
+  }
+  operation?: PositronicMemoryOperationStatus
+  budget: {
+    maxBatches: number
+    maxAnalysisCalls: number
+    maxDurationMs: number
+  }
+  diagnostic?: string
+}
+
+export type MemoryInvalid = {
+  reason: string
+  message: string
+}
+
+export type MemoryForbidden = {
+  reason: string
+  message: string
+}
+
+export type MemoryMissing = {
+  reason: string
+  message: string
+}
+
+export type MemoryConflict = {
+  reason: string
+  message: string
+}
+
+export type MemoryUnavailable = {
+  reason: string
+  message: string
+}
+
 export type PositronicMemoryScope = "global" | "project" | "session"
 
 export type PositronicMemoryNodeKind = "fact" | "entity" | "decision" | "observation"
@@ -2482,31 +2573,6 @@ export type PositronicMemoryNode = {
   createdAt: string
   updatedAt: string
   edges?: Array<PositronicMemoryEdge>
-}
-
-export type MemoryInvalid = {
-  reason: string
-  message: string
-}
-
-export type MemoryForbidden = {
-  reason: string
-  message: string
-}
-
-export type MemoryMissing = {
-  reason: string
-  message: string
-}
-
-export type MemoryConflict = {
-  reason: string
-  message: string
-}
-
-export type MemoryUnavailable = {
-  reason: string
-  message: string
 }
 
 export type PositronicMemoryContext =
@@ -2991,8 +3057,18 @@ export type PositronicPolicyDecision = {
 
 export type PositronicDreamStatus = {
   nextCycleAt?: string
+  lastCheckedAt?: string
+  lastSuccessfulUpdateAt?: string
+  settingsRevision?: string
+  coordinatorActive?: boolean
+  eligibility?: {
+    pending: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    recent: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    active: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    limited: boolean
+    state: "pending" | "none" | "waiting" | "checking" | "unavailable"
+  }
   budget?: {
-    enabled: boolean
     intervalHours: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     minAgeMinutes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     maxSessions: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
@@ -9500,6 +9576,207 @@ export type McpDisconnectResponses = {
 
 export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
 
+export type ExperimentalPositronicMemoryNavigatorStatusData = {
+  body?: never
+  path?: never
+  query?: never
+  url: "/experimental/positronic/memory/navigator/status"
+}
+
+export type ExperimentalPositronicMemoryNavigatorStatusErrors = {
+  /**
+   * MemoryInvalid | InvalidRequestError
+   */
+  400: MemoryInvalid | InvalidRequestError
+  /**
+   * MemoryForbidden
+   */
+  403: MemoryForbidden
+  /**
+   * MemoryMissing
+   */
+  404: MemoryMissing
+  /**
+   * MemoryConflict
+   */
+  409: MemoryConflict
+  /**
+   * MemoryUnavailable
+   */
+  503: MemoryUnavailable
+}
+
+export type ExperimentalPositronicMemoryNavigatorStatusError =
+  ExperimentalPositronicMemoryNavigatorStatusErrors[keyof ExperimentalPositronicMemoryNavigatorStatusErrors]
+
+export type ExperimentalPositronicMemoryNavigatorStatusResponses = {
+  /**
+   * PositronicMemoryNavigatorStatus
+   */
+  200: PositronicMemoryNavigatorStatus
+}
+
+export type ExperimentalPositronicMemoryNavigatorStatusResponse =
+  ExperimentalPositronicMemoryNavigatorStatusResponses[keyof ExperimentalPositronicMemoryNavigatorStatusResponses]
+
+export type ExperimentalPositronicMemoryGraphOperateData = {
+  body?: {
+    action: "create" | "update" | "delete" | "recreate"
+    projectKey: string
+    idempotencyKey: string
+    expectedRevision?: string
+    confirmation?: {
+      action: "create" | "update" | "delete" | "recreate"
+      projectKey: string
+      revision: string
+    }
+    resumeOperationID?: string
+    budget?: {
+      maxBatches?: number
+      maxAnalysisCalls?: number
+      maxDurationMs?: number
+    }
+  }
+  path?: never
+  query?: never
+  url: "/experimental/positronic/memory/graph/operate"
+}
+
+export type ExperimentalPositronicMemoryGraphOperateErrors = {
+  /**
+   * MemoryInvalid | InvalidRequestError
+   */
+  400: MemoryInvalid | InvalidRequestError
+  /**
+   * MemoryForbidden
+   */
+  403: MemoryForbidden
+  /**
+   * MemoryMissing
+   */
+  404: MemoryMissing
+  /**
+   * MemoryConflict
+   */
+  409: MemoryConflict
+  /**
+   * MemoryUnavailable
+   */
+  503: MemoryUnavailable
+}
+
+export type ExperimentalPositronicMemoryGraphOperateError =
+  ExperimentalPositronicMemoryGraphOperateErrors[keyof ExperimentalPositronicMemoryGraphOperateErrors]
+
+export type ExperimentalPositronicMemoryGraphOperateResponses = {
+  /**
+   * Success
+   */
+  202: {
+    operationID: string
+  }
+}
+
+export type ExperimentalPositronicMemoryGraphOperateResponse =
+  ExperimentalPositronicMemoryGraphOperateResponses[keyof ExperimentalPositronicMemoryGraphOperateResponses]
+
+export type ExperimentalPositronicMemoryGraphOperationGetData = {
+  body?: never
+  path: {
+    id: string
+  }
+  query?: never
+  url: "/experimental/positronic/memory/graph/operations/{id}"
+}
+
+export type ExperimentalPositronicMemoryGraphOperationGetErrors = {
+  /**
+   * MemoryInvalid | InvalidRequestError
+   */
+  400: MemoryInvalid | InvalidRequestError
+  /**
+   * MemoryForbidden
+   */
+  403: MemoryForbidden
+  /**
+   * MemoryMissing
+   */
+  404: MemoryMissing
+  /**
+   * MemoryConflict
+   */
+  409: MemoryConflict
+  /**
+   * MemoryUnavailable
+   */
+  503: MemoryUnavailable
+}
+
+export type ExperimentalPositronicMemoryGraphOperationGetError =
+  ExperimentalPositronicMemoryGraphOperationGetErrors[keyof ExperimentalPositronicMemoryGraphOperationGetErrors]
+
+export type ExperimentalPositronicMemoryGraphOperationGetResponses = {
+  /**
+   * PositronicMemoryOperationStatus
+   */
+  200: PositronicMemoryOperationStatus
+}
+
+export type ExperimentalPositronicMemoryGraphOperationGetResponse =
+  ExperimentalPositronicMemoryGraphOperationGetResponses[keyof ExperimentalPositronicMemoryGraphOperationGetResponses]
+
+export type ExperimentalPositronicDreamSettingsData = {
+  body?: {
+    projectKey: string
+    dreamEnabled: boolean
+    expectedRevision: string
+  }
+  path?: never
+  query?: never
+  url: "/experimental/positronic/dream/project/settings"
+}
+
+export type ExperimentalPositronicDreamSettingsErrors = {
+  /**
+   * MemoryInvalid | InvalidRequestError
+   */
+  400: MemoryInvalid | InvalidRequestError
+  /**
+   * MemoryForbidden
+   */
+  403: MemoryForbidden
+  /**
+   * MemoryMissing
+   */
+  404: MemoryMissing
+  /**
+   * MemoryConflict
+   */
+  409: MemoryConflict
+  /**
+   * MemoryUnavailable
+   */
+  503: MemoryUnavailable
+}
+
+export type ExperimentalPositronicDreamSettingsError =
+  ExperimentalPositronicDreamSettingsErrors[keyof ExperimentalPositronicDreamSettingsErrors]
+
+export type ExperimentalPositronicDreamSettingsResponses = {
+  /**
+   * Success
+   */
+  200: {
+    projectKey: string
+    dreamEnabled: boolean
+    settingsRevision: string
+    auditFailed: boolean
+  }
+}
+
+export type ExperimentalPositronicDreamSettingsResponse =
+  ExperimentalPositronicDreamSettingsResponses[keyof ExperimentalPositronicDreamSettingsResponses]
+
 export type ExperimentalPositronicMemoryQueryData = {
   body?: {
     scope: PositronicMemoryScope
@@ -9972,6 +10249,7 @@ export type ExperimentalPositronicMemoryStatusResponses = {
     currentProjectKey?: string
     recallEnabled: boolean
     dreamEnabled: boolean
+    dreamSettingsRevision: string
     restartRequired: boolean
   }
 }

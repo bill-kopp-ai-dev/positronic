@@ -18,10 +18,17 @@ import { SessionStatus } from "@/session/status"
 import { MemoryAccess, type Actor } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { Analysis, type Run } from "@/positronic/memory/dream-store"
-import { GraphOperations, type Request, type Operation, type Dependencies } from "@/positronic/memory/graph-operations"
+import {
+  GraphOperations,
+  defaultBudget,
+  type Request,
+  type Operation,
+  type Dependencies,
+} from "@/positronic/memory/graph-operations"
 import { MemoryProjectStorage } from "@/positronic/memory/project-storage"
 import { DreamCandidates, type Eligibility } from "@/positronic/memory/candidates"
 import { type Candidate } from "@/positronic/memory/dream-pipeline"
+import { operationStatus, type NavigatorStatus } from "@/positronic/memory/navigator"
 
 const DREAM_AGENT: Agent.Info = {
   name: "dream",
@@ -62,8 +69,21 @@ interface DreamAnalysis {
   readonly frictions: readonly string[]
 }
 export interface Interface {
-  /** Domain boundary for MN2; public graph transports are added in MN4. */
+  /** Executes an authorized graph operation synchronously (technical CLI/runtime). */
   readonly operate: (input: Request, operator: boolean) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
+  /** Durably submits work to the instance scope; closing a client does not cancel it. */
+  readonly submitOperation: (input: Request) => Effect.Effect<{ operationID: string }, MemoryGraph.MemoryGraphError>
+  /**
+   * Reads the project Navigator graph, local preference, eligibility, cadence and bounded durable progress.
+   * The transport authorizes memory_retrieve in the current registered server project first.
+   * @capability experimental.positronic.memory.navigator.status
+   * @invoker operator, agent
+   * @input current authorized project context; no arbitrary storage path
+   * @output NavigatorStatus; graphRevision and settingsRevision are independent CAS tokens
+   * @example yield* dream.navigatorStatus()
+   * @adr 0021
+   */
+  readonly navigatorStatus: () => Effect.Effect<NavigatorStatus, MemoryGraph.MemoryGraphError>
   readonly operation: (id: string, projectKey: string) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
   /**
    * Starts the instance-scoped background coordinator when enabled.
@@ -95,7 +115,7 @@ export interface Interface {
   }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError>
   /**
    * Persists queued work before returning runID; the worker belongs to the instance scope.
-   * Legacy force requests are rejected; graph operations belong to the MN4 transports.
+   * Legacy force requests are rejected; use graph.operate for contextual recreation.
    *
    * @capability experimental.positronic.dream.submit
    * @invoker operator
@@ -126,14 +146,14 @@ export interface Interface {
    * @capability experimental.positronic.dream.settings
    * @invoker operator
    * @input { enabled, expectedRevision }
-   * @output { enabled, revision }
+   * @output { enabled, revision, auditFailed }
    * @example yield* dream.setEnabled(false, status.settingsRevision!)
    * @adr 0021
    */
   readonly setEnabled: (
     enabled: boolean,
     expectedRevision: string,
-  ) => Effect.Effect<{ revision: string; enabled: boolean }, MemoryGraph.MemoryGraphError>
+  ) => Effect.Effect<{ revision: string; enabled: boolean; auditFailed: boolean }, MemoryGraph.MemoryGraphError>
   readonly runs: (projectKey: string) => Effect.Effect<readonly Run[], MemoryGraph.MemoryGraphError>
 }
 export class Service extends Context.Service<Service, Interface>()("@opencode/Dream") {}
@@ -420,6 +440,23 @@ const layer = Layer.effect(
           })
         const operate = (request: Request, operator: boolean) =>
           prepare({ operator }, request).pipe(Effect.flatMap((prepared) => perform(prepared, operator)))
+        const submitOperation = (request: Request) =>
+          // Client cancellation cannot strand an admitted record before handing it to the instance worker.
+          Effect.uninterruptibleMask((restore) =>
+            Effect.gen(function* () {
+              const prepared = yield* prepare({ operator: true }, request)
+              if (prepared.op.state === "queued")
+                yield* restore(perform(prepared, true)).pipe(
+                  Effect.catchCause(() =>
+                    Effect.logWarning("Memory graph worker failed; inspect durable operation", {
+                      operationID: prepared.op.id,
+                    }),
+                  ),
+                  Effect.forkIn(scope),
+                )
+              return { operationID: prepared.op.id }
+            }),
+          )
         const setEnabled = (enabled: boolean, expectedRevision: string) =>
           projectEffect.pipe(
             Effect.flatMap((local) =>
@@ -440,8 +477,17 @@ const layer = Layer.effect(
                   ),
                 ),
             ),
-            Effect.flatMap((local) => local.setDreamEnabled(enabled, expectedRevision)),
-            Effect.map((value) => ({ enabled: value.dreamEnabled!, revision: value.revision! })),
+            Effect.flatMap((local) =>
+              Effect.gen(function* () {
+                const value = yield* local.setDreamEnabled(enabled, expectedRevision)
+                const auditFailed = yield* local.audit({
+                  capability: "experimental.positronic.dream.settings",
+                  dreamEnabled: enabled,
+                  result: "committed",
+                })
+                return { enabled: value.dreamEnabled, revision: value.revision, auditFailed }
+              }),
+            ),
           )
         const automaticCheck = Effect.gen(function* () {
           const local = yield* projectEffect
@@ -506,7 +552,7 @@ const layer = Layer.effect(
             ),
             Effect.catch(() => Effect.void),
           )
-        return { run, submit, operate, setEnabled }
+        return { run, submit, operate, submitOperation, setEnabled }
       }),
     )
     return Service.of({
@@ -514,6 +560,34 @@ const layer = Layer.effect(
       run: (input) => InstanceState.useEffect(state, (worker) => worker.run(input)),
       submit: (input) => InstanceState.useEffect(state, (worker) => worker.submit(input)),
       operate: (input, operator) => InstanceState.useEffect(state, (worker) => worker.operate(input, operator)),
+      submitOperation: (input) => InstanceState.useEffect(state, (worker) => worker.submitOperation(input)),
+      navigatorStatus: () =>
+        Effect.gen(function* () {
+          const local = yield* authority.project((yield* InstanceState.context).directory)
+          const manifest = yield* local.manifest()
+          const current = yield* status(local.owner.projectKey)
+          const operations = yield* new GraphOperations(local, settings.dream).list()
+          const operation =
+            operations.findLast((op) => op.state === "queued" || op.state === "running") ?? operations.at(-1)
+          return {
+            ...local.owner,
+            backend: settings.backend,
+            graphState: manifest.generation ? ("published" as const) : ("absent" as const),
+            graphRevision: manifest.revision,
+            generation: manifest.generation,
+            dreamEnabled: current.enabled ?? false,
+            settingsRevision: current.settingsRevision!,
+            coordinatorActive: current.coordinatorActive ?? false,
+            running: current.running,
+            nextAutomaticCheckAt: current.nextCycleAt,
+            lastCheckedAt: current.lastCheckedAt,
+            lastSuccessfulUpdateAt: current.lastSuccessfulUpdateAt,
+            eligibility: current.eligibility!,
+            operation: operation ? operationStatus(operation) : undefined,
+            budget: defaultBudget,
+            diagnostic: current.lastError,
+          }
+        }),
       operation: (id, key) =>
         authority.project(key).pipe(Effect.flatMap((local) => new GraphOperations(local, settings.dream).get(id))),
       status,

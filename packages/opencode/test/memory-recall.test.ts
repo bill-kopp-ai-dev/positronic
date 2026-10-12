@@ -49,6 +49,7 @@ function access(query: MemoryAccess.Interface["query"]): MemoryAccess.Interface 
     restore: unavailable,
     suppressions: unavailable,
     traverse: unavailable,
+    traverseWithNodes: unavailable,
     explorer: unavailable,
   }
 }

@@ -3,6 +3,9 @@ import { MemoryGraph } from "@positronic/memory-graphify"
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { InstanceState } from "@/effect/instance-state"
+import { Dream } from "@/dream"
+import { Action } from "@/positronic/memory/graph-operations"
+import { operationStatus } from "@/positronic/memory/navigator"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
 
@@ -31,6 +34,112 @@ const mutation = (yargs: import("yargs").Argv) =>
   options(yargs)
     .option("expected-revision", { type: "string" })
     .option("i-understand-this-is-global", { type: "boolean", default: false })
+const currentProject = (key?: string) =>
+  Effect.gen(function* () {
+    const storage = yield* MemoryRuntime.Storage
+    const local = yield* scoped(storage.project((yield* InstanceState.context).directory))
+    if (key !== undefined && key !== local.owner.projectKey)
+      return yield* new CliError({ message: "request differs from current project" })
+    yield* scoped(
+      (yield* MemoryAccess.Service).authorize(
+        { scope: "project", projectKey: local.owner.projectKey },
+        "memory_retrieve",
+        actor,
+      ),
+    )
+    return local.owner.projectKey
+  })
+const graph = cmd({
+  command: "graph",
+  describe: "technical project graph operations and durable progress",
+  builder: (yargs) =>
+    yargs
+      .command(
+        effectCmd({
+          command: "status",
+          describe: "show project Navigator status, revisions and aggregate budget",
+          handler: Effect.fn("Cli.memory.graph.status")(function* () {
+            yield* currentProject()
+            console.log(JSON.stringify(yield* scoped((yield* Dream.Service).navigatorStatus()), null, 2))
+          }),
+        }),
+      )
+      .command(
+        effectCmd({
+          command: "operation <id>",
+          describe: "read durable progress in the current project",
+          builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }),
+          handler: Effect.fn("Cli.memory.graph.operation")(function* (args) {
+            const key = yield* currentProject()
+            console.log(
+              JSON.stringify(operationStatus(yield* scoped((yield* Dream.Service).operation(args.id, key))), null, 2),
+            )
+          }),
+        }),
+      )
+      .command(
+        effectCmd({
+          command: "operate <action>",
+          describe: "execute bounded create/update/delete/recreate; recreation discards agent nodes",
+          builder: (yargs) =>
+            yargs
+              .positional("action", {
+                choices: ["create", "update", "delete", "recreate"],
+                type: "string",
+                demandOption: true,
+              })
+              .option("project-key", { type: "string" })
+              .option("idempotency-key", { type: "string", demandOption: true })
+              .option("expected-revision", { type: "string" })
+              .option("confirm-action", { choices: ["delete", "recreate"], type: "string" })
+              .option("confirm-project-key", { type: "string" })
+              .option("confirm-revision", { type: "string" })
+              .option("resume-operation-id", { type: "string" })
+              .option("max-batches", { type: "number", default: 10 })
+              .option("max-analysis-calls", { type: "number", default: 200 })
+              .option("max-duration-ms", { type: "number", default: 1800000 }),
+          handler: Effect.fn("Cli.memory.graph.operate")(function* (args) {
+            const projectKey = yield* currentProject(args["project-key"])
+            const action = yield* Schema.decodeUnknownEffect(Action)(args.action).pipe(Effect.mapError(error))
+            const destructive = action === "delete" || action === "recreate"
+            if (destructive && (!args["confirm-action"] || !args["confirm-project-key"] || !args["confirm-revision"]))
+              return yield* new CliError({
+                message:
+                  "delete/recreate requires --confirm-action, --confirm-project-key and --confirm-revision; recreate discards manually inserted nodes",
+              })
+            const result = yield* scoped(
+              (yield* Dream.Service).operate(
+                {
+                  action,
+                  projectKey,
+                  idempotencyKey: args["idempotency-key"],
+                  expectedRevision: args["expected-revision"],
+                  confirmation: destructive
+                    ? {
+                        action: args["confirm-action"] as Action,
+                        projectKey: args["confirm-project-key"]!,
+                        revision: args["confirm-revision"]!,
+                      }
+                    : undefined,
+                  resumeOperationID: args["resume-operation-id"],
+                  budget: {
+                    maxBatches: args["max-batches"],
+                    maxAnalysisCalls: args["max-analysis-calls"],
+                    maxDurationMs: args["max-duration-ms"],
+                  },
+                },
+                true,
+              ),
+            )
+            console.log(JSON.stringify(operationStatus(result), null, 2))
+            if (result.state !== "success")
+              return yield* new CliError({ message: result.error ?? `operation ${result.state}` })
+          }),
+        }),
+      )
+      .demandCommand(),
+  async handler() {},
+})
 const commands = [
   effectCmd({
     command: "query",
@@ -306,6 +415,7 @@ export const PositronicMemoryCommand = cmd({
       .command(commands[5])
       .command(commands[6])
       .command(commands[7])
+      .command(graph)
       .demandCommand(),
   async handler() {},
 })

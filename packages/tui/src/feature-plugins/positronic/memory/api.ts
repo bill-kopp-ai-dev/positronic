@@ -1,5 +1,6 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { MemoryContext, MemoryNode, MemoryRef, Page, Subgraph, DreamStatus, Run, Suggestion } from "./types"
+import type { NavigatorStatus, GraphOperation, GraphRequest } from "./types"
 export class RequestError extends Error {
   constructor(
     readonly status: number,
@@ -15,11 +16,22 @@ export async function request<T>(api: TuiPluginApi, path: string, body?: unknown
       ? undefined
       : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
   )
-  const value = (await response.json()) as T & { message?: string }
-  if (!response.ok) throw new RequestError(response.status, value.message ?? response.statusText)
-  return value
+  if (response.ok) return (await response.json()) as T
+  const value = (await response.json().catch(() => ({ message: response.statusText }))) as { message?: string }
+  throw new RequestError(response.status, value.message ?? response.statusText)
 }
 export const memoryApi = {
+  navigator: (api: TuiPluginApi) => request<NavigatorStatus>(api, "memory/navigator/status"),
+  operate: (api: TuiPluginApi, input: GraphRequest) =>
+    request<{ operationID: string }>(api, "memory/graph/operate", input),
+  operation: (api: TuiPluginApi, id: string) =>
+    request<GraphOperation>(api, `memory/graph/operations/${encodeURIComponent(id)}`),
+  settings: (api: TuiPluginApi, projectKey: string, dreamEnabled: boolean, expectedRevision: string) =>
+    request<{ projectKey: string; dreamEnabled: boolean; settingsRevision: string; auditFailed: boolean }>(
+      api,
+      "dream/project/settings",
+      { projectKey, dreamEnabled, expectedRevision },
+    ),
   status: (api: TuiPluginApi) =>
     request<{
       backend: string
@@ -33,7 +45,7 @@ export const memoryApi = {
     context: MemoryContext,
     filters: { text?: string; source?: string; kinds?: MemoryNode["kind"][]; cursor?: string } = {},
   ) => request<Page>(api, "memory/query", { ...context, ...filters, limit: 50 }),
-  graph: (api: TuiPluginApi, context: MemoryContext, center: string, cursor?: string) =>
+  graph: (api: TuiPluginApi, context: MemoryContext, center?: string, cursor?: string) =>
     request<Subgraph>(api, "memory/explorer", { context, center, cursor, view: "graph", nodeLimit: 15, edgeLimit: 20 }),
   get: (api: TuiPluginApi, ref: MemoryRef) =>
     request<{ node: MemoryNode; revision: string }>(api, "memory/node/get", ref),

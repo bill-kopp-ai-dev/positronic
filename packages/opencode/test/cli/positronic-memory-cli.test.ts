@@ -80,6 +80,83 @@ for (const backend of ["graphify", "sqlite"] as const)
           const runs = yield* spawn(["dream", "runs"], subdir)
           fixture.opencode.expectExit(runs, 0, "project Dream history")
           expect(JSON.parse(runs.stdout)).toMatchObject([{ projectKey: a.projectKey, state: "success" }])
+          const graphStatus = yield* spawn(["memory", "graph", "status"], subdir)
+          fixture.opencode.expectExit(graphStatus, 0, "Navigator graph status")
+          const navigator = JSON.parse(graphStatus.stdout) as { graphRevision: string }
+          expect(JSON.parse(graphStatus.stdout)).toMatchObject({
+            projectKey: a.projectKey,
+            graphState: "published",
+            dreamEnabled: false,
+          })
+          const wrongProject = yield* spawn(
+            [
+              "memory",
+              "graph",
+              "operate",
+              "update",
+              "--project-key",
+              b.projectKey,
+              "--idempotency-key",
+              "cross-project",
+            ],
+            subdir,
+          )
+          expect(wrongProject.exitCode).not.toBe(0)
+          const update = yield* spawn(
+            ["memory", "graph", "operate", "update", "--idempotency-key", "graph-update"],
+            subdir,
+          )
+          fixture.opencode.expectExit(update, 0, "manual graph update with Dream disabled")
+          expect(JSON.parse(update.stdout)).toMatchObject({ result: "no-op", analysisCalls: 0, state: "success" })
+          const operationID = JSON.parse(update.stdout).operationID as string
+          const detail = yield* spawn(["memory", "graph", "operation", operationID], subdir)
+          fixture.opencode.expectExit(detail, 0, "durable operation after process restart")
+          expect(JSON.parse(detail.stdout).operationID).toBe(operationID)
+          expect((yield* spawn(["memory", "graph", "operation", operationID], b.projectRoot)).exitCode).not.toBe(0)
+          const unconfirmed = yield* spawn(
+            [
+              "memory",
+              "graph",
+              "operate",
+              "delete",
+              "--idempotency-key",
+              "graph-delete",
+              "--expected-revision",
+              navigator.graphRevision,
+            ],
+            subdir,
+          )
+          expect(unconfirmed.exitCode).not.toBe(0)
+          const deleteArgs = [
+            "memory",
+            "graph",
+            "operate",
+            "delete",
+            "--idempotency-key",
+            "graph-delete",
+            "--expected-revision",
+            navigator.graphRevision,
+            "--confirm-action",
+            "delete",
+            "--confirm-project-key",
+            a.projectKey,
+            "--confirm-revision",
+            navigator.graphRevision,
+          ]
+          const deleted = yield* spawn(deleteArgs, subdir)
+          fixture.opencode.expectExit(deleted, 0, "contextually confirmed graph delete")
+          expect(JSON.parse(deleted.stdout)).toMatchObject({ result: "deleted", cleanupPending: true })
+          const replay = yield* spawn(deleteArgs, subdir)
+          fixture.opencode.expectExit(replay, 0, "idempotent graph delete replay")
+          expect(JSON.parse(replay.stdout).operationID).toBe(JSON.parse(deleted.stdout).operationID)
+          const absent = yield* spawn(["memory", "graph", "status"], subdir)
+          expect(JSON.parse(absent.stdout)).toMatchObject({ graphState: "absent", dreamEnabled: false })
+          const createGraph = yield* spawn(
+            ["memory", "graph", "operate", "create", "--idempotency-key", "empty-create"],
+            subdir,
+          )
+          fixture.opencode.expectExit(createGraph, 0, "create graph without sources")
+          expect(JSON.parse(createGraph.stdout)).toMatchObject({ result: "no-sources", analysisCalls: 0 })
           expect(
             yield* Effect.promise(() => Bun.file(join(env.POSITRONIC_HOME, "memory", "memory.sqlite")).exists()),
           ).toBeFalse()

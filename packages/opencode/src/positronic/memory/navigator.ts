@@ -1,0 +1,88 @@
+import { Schema } from "effect"
+import { NonNegativeInt } from "@opencode-ai/core/schema"
+import { Operation, Budget } from "./graph-operations"
+
+/** Bounded public progress, without worker identity or the source inventory. */
+export const OperationStatus = Schema.Struct({
+  operationID: Operation.fields.id,
+  projectKey: Schema.String,
+  action: Operation.fields.action,
+  base: Operation.fields.base,
+  state: Operation.fields.state,
+  phase: Operation.fields.phase,
+  totalSources: NonNegativeInt,
+  processed: NonNegativeInt,
+  batches: NonNegativeInt,
+  analysisCalls: NonNegativeInt,
+  tokens: NonNegativeInt,
+  cost: Operation.fields.cost,
+  unmeteredAnalyses: NonNegativeInt,
+  degraded: Schema.Boolean,
+  budget: Budget,
+  maxInputChars: NonNegativeInt,
+  maxOutputTokens: NonNegativeInt,
+  createdAt: Schema.String,
+  finishedAt: Schema.optional(Schema.String),
+  resumable: Schema.Boolean,
+  discarded: Schema.Boolean,
+  result: Operation.fields.result,
+  auditFailed: Schema.Boolean,
+  cleanupPending: Schema.Boolean,
+  error: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicMemoryOperationStatus" })
+export type OperationStatus = Schema.Schema.Type<typeof OperationStatus>
+export function operationStatus(op: Operation): OperationStatus {
+  return {
+    operationID: op.id,
+    projectKey: op.projectKey,
+    action: op.action,
+    base: op.base,
+    state: op.state,
+    phase: op.phase,
+    totalSources: op.sources.length,
+    processed: op.processed,
+    batches: op.batches,
+    analysisCalls: op.analysisCalls,
+    tokens: op.tokens,
+    cost: op.cost,
+    unmeteredAnalyses: op.unmeteredAnalyses,
+    degraded: op.degraded,
+    budget: op.budget,
+    maxInputChars: op.maxInputChars,
+    maxOutputTokens: op.maxOutputTokens,
+    createdAt: op.createdAt,
+    finishedAt: op.finishedAt,
+    resumable: op.resumable,
+    discarded: op.discarded,
+    result: op.result,
+    auditFailed: op.auditFailed ?? false,
+    cleanupPending: op.cleanupPending,
+    error: op.error,
+  }
+}
+export const NavigatorStatus = Schema.Struct({
+  projectKey: Schema.String,
+  projectRoot: Schema.String,
+  backend: Schema.Literals(["graphify", "sqlite"]),
+  graphState: Schema.Literals(["published", "absent"]),
+  graphRevision: Schema.String,
+  generation: Schema.optional(Schema.String),
+  dreamEnabled: Schema.Boolean,
+  settingsRevision: Schema.String,
+  coordinatorActive: Schema.Boolean,
+  running: Schema.Boolean,
+  nextAutomaticCheckAt: Schema.optional(Schema.String),
+  lastCheckedAt: Schema.optional(Schema.String),
+  lastSuccessfulUpdateAt: Schema.optional(Schema.String),
+  eligibility: Schema.Struct({
+    state: Schema.Literals(["pending", "none", "waiting", "checking", "unavailable"]),
+    pending: NonNegativeInt,
+    recent: NonNegativeInt,
+    active: NonNegativeInt,
+    limited: Schema.Boolean,
+  }),
+  operation: Schema.optional(OperationStatus),
+  budget: Budget,
+  diagnostic: Schema.optional(Schema.String),
+}).annotate({ identifier: "PositronicMemoryNavigatorStatus" })
+export type NavigatorStatus = Schema.Schema.Type<typeof NavigatorStatus>
