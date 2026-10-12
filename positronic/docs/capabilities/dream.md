@@ -55,6 +55,18 @@ Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }
 yield* dream.status(projectKey)
 ```
 
+## `experimental.positronic.dream.settings`
+
+Persists the project-local automatic Dream preference using revision CAS.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ enabled, expectedRevision }`
+- **Schema de output:** `{ enabled, revision }`
+
+```ts
+yield* dream.setEnabled(false, status.settingsRevision!)
+```
+
 ## `experimental.positronic.dream.run.get`
 
 Reads an authorized local run, including retained staging after interruption.

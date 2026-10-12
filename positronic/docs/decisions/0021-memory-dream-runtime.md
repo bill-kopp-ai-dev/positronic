@@ -68,11 +68,16 @@ coordinator.json,operations/,generations/<uuid>/}`. Cada geração contém
 `graphify/` ou `memory.sqlite` e `dream/`. Manifest v1 aponta a geração
 publicada e uma revisão opaca do grafo inteiro. Settings v1 contém
 `dreamEnabled`, default true, e revisão; corrupção bloqueia execução.
-A habilitação global antiga será removida em MN3, quando o gate local/cadência
-compartilhada for conectado. Durante MN1–MN2 ela ainda controla o coordenador
-legado; o status não apresenta o toggle local como controle já entregue.
-Coordinator v1 reserva `nextAutomaticCheckAt` sob o mesmo lock do toggle;
-ambos sobrevivem a delete/rebuild.
+Desde MN3, a antiga opção global `dream.enabled` não controla ciclos: o gate
+efetivo é local ao projeto. O toggle exige revisão esperada e compartilha o
+lock com a reserva automática. Coordinator v1 persiste
+`nextAutomaticCheckAt`, `lastCheckedAt`, a reserva ativa e
+`lastSuccessfulUpdateAt`; a reserva registra PID/host para recuperar dono local
+morto. Esses dados sobrevivem a delete/rebuild. O status também considera a
+última publicação manual registrada em `operations/`.
+Cada instância mantém um único coordenador scoped. Checks sem novidades avançam
+a janela sem criar operação, e falhas preservam checkpoints pendentes até a
+próxima janela. Execuções manuais continuam permitidas com o toggle desligado.
 
 Criar, atualizar e recriar usam staging com grafo e checkpoints juntos.
 Atualizar copia a geração publicada; recriar começa com checkpoints vazios.

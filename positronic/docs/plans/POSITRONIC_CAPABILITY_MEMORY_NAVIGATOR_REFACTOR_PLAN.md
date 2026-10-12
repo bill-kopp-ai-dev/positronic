@@ -1,13 +1,13 @@
 # Plano de execucao - Memory Navigator e Dream por projeto
 
-- **Status:** MN0–MN2 implementados e verificados em 2026-10-12; MN3–MN6 pendentes.
+- **Status:** MN0–MN3 implementados e verificados em 2026-10-12; MN4–MN6 pendentes.
 - **Data:** 2026-10-12.
 - **Fase:** refatoracao das capabilities F2.3/F2.4/F2.5.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode`, `@opencode-ai/tui`.
 - **Namespaces:** `experimental.positronic.memory.*`, `experimental.positronic.dream.*`.
 - **Entrada humana unica:** `/memory-navigator`.
 - **Estimativa:** 6-9 dias uteis, preliminar, incluindo testes e documentacao.
-- **Autorizacao:** pedido do operador autoriza implementar MN0–MN2; não autoriza descartar dados existentes nem publicar estas alterações.
+- **Autorizacao:** operador autorizou MN0–MN3; não autoriza descartar dados existentes nem publicar estas alterações.
 
 ## 1. Objetivo
 
@@ -474,15 +474,15 @@ delete nao apaga fontes/settings/Workshop e retries nao duplicam efeitos.
 
 ### MN3 - Dream local e gate de novidades
 
-- [ ] Persistir toggle com default true e revisao esperada.
-- [ ] Revalidar toggle antes de cada submissao automatica.
-- [ ] Reservar atomicamente a janela por projeto e impedir ciclos sequenciais
+- [x] Persistir toggle com default true e revisao esperada.
+- [x] Revalidar toggle antes de cada submissao automatica.
+- [x] Reservar atomicamente a janela por projeto e impedir ciclos sequenciais
       duplicados entre instancias, inclusive quando nao ha novidades.
-- [ ] Manter atraso inicial, intervalo relativo e lifecycle scoped existentes.
-- [ ] Reutilizar metadados/checkpoints sem chamadas LLM quando nao ha novidades.
-- [ ] Expor estados de elegibilidade, lastCheckedAt e ultima atualizacao.
-- [ ] Preservar pendencias apos falhas, budgets e periodos desligados.
-- [ ] Garantir que reativar nao cria coordinator duplicado.
+- [x] Manter atraso inicial, intervalo relativo e lifecycle scoped existentes.
+- [x] Reutilizar metadados/checkpoints sem chamadas LLM quando nao ha novidades.
+- [x] Expor estados de elegibilidade, lastCheckedAt e ultima atualizacao.
+- [x] Preservar pendencias apos falhas, budgets e periodos desligados.
+- [x] Garantir que reativar nao cria coordinator duplicado.
 
 **Aceite:** desligado nao inicia novo job; manual continua disponivel; proximo
 ciclo sem novidades faz zero chamadas LLM; varias instancias nao duplicam run.
@@ -713,10 +713,11 @@ em ambos os repos. Manter mudancas alheias intactas.
 | 2026-10-12 | Revisao conjunta: contratos de geracao, retomada, concorrencia, janela automatica, tools e dependencias entre planos explicitados. | MN0-MN6 continuam pendentes. |
 | 2026-10-12 | Issue 0011 registrada como pre-requisito independente; plano assume separacao skills/comandos corrigida e atualiza custo conjunto. | MN0 depende do aceite da issue; runtime nao alterado. |
 | 2026-10-12 | Operador autorizou MN0–MN2; contratos, storage local e operações implementados e verificados. | MN0–MN2 concluídos; MN3–MN6 pendentes. |
+| 2026-10-12 | Operador autorizou MN3; toggle local CAS, reserva por projeto, pré-filtro de novidades e status implementados. | MN0–MN3 concluídos; MN4–MN6 pendentes. |
 
 Ao executar, registrar por fase: data, arquivos, contratos alterados, testes,
 resultados, limites e commit quando autorizado. A autorização atual cobre
-MN0–MN2; as demais etapas aguardam continuação pelo operador.
+MN0–MN3; MN4–MN6 aguardam continuação pelo operador.
 
 ### Gate MN0 — 2026-10-12
 
@@ -782,9 +783,13 @@ Análise usa providers simulados; não houve consumo de LLM real.
 
 ### Limites e sequência
 
-MN3 ainda conectará toggle local, revisão de settings e reserva da janela
-entre instâncias. Até lá, o coordenador preserva o gate global legado; ler
-settings locais não equivale a entregar o novo controle de habilitação.
+MN3 concluiu o toggle local com revisão CAS e gate automático sob reserva
+compartilhada; `dream.enabled` global deixou de controlar execução. Status
+expõe elegibilidade, janela, última verificação e última atualização. A rodada
+focada passou com 57 testes em sete suites, incluindo CLI e HTTP; a suíte de
+storage/candidatos foi repetida após os ajustes de recuperação (31 testes).
+Typecheck de `packages/opencode`, verificação das capabilities e `git diff --check`
+passaram. Os testes usam providers simulados, sem chamadas LLM reais.
 MN4 entregará os novos endpoints/clientes/ações CLI de grafo, conforme os
 contratos da ADR. MN5 entregará `/memory-navigator`; a TUI existente foi apenas
 verificada por regressão. Smoke humano da nova TUI, matriz integrada completa
