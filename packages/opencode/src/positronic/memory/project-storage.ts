@@ -1,6 +1,8 @@
 import { appendFile, lstat, mkdir, open, readdir, realpath } from "node:fs/promises"
 import { dirname, isAbsolute, join, relative, resolve } from "node:path"
+import { hostname } from "node:os"
 import { Effect, Schema } from "effect"
+import { PositiveInt } from "@opencode-ai/core/schema"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { MemoryDurability } from "@positronic/memory-graphify/durability"
 import { withLock } from "@positronic/memory-graphify/lock"
@@ -24,7 +26,10 @@ export const Coordinator = Schema.Struct({
   version: Schema.Literal(1),
   nextAutomaticCheckAt: Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0)),
   lastCheckedAt: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
+  lastSuccessfulUpdateAt: Schema.optional(Schema.Finite.check(Schema.isGreaterThanOrEqualTo(0))),
   reservation: Schema.optional(Schema.String),
+  reservationPid: Schema.optional(PositiveInt),
+  reservationHost: Schema.optional(Schema.String),
 })
 export interface Owner {
   readonly projectKey: string
@@ -41,6 +46,20 @@ const missing = (cause: unknown) => !!cause && typeof cause === "object" && "cod
 const failure = (cause: unknown) =>
   cause instanceof MemoryGraph.MemoryGraphError ? cause : error("io", "project memory storage unavailable")
 const validGeneration = (id: string) => /^[a-f0-9-]{36}$/.test(id)
+const reservationAlive = (coordinator: Schema.Schema.Type<typeof Coordinator>) => {
+  if (!coordinator.reservation) return false
+  if (!coordinator.reservationHost || !coordinator.reservationPid || coordinator.reservationHost !== hostname())
+    return true
+  return Effect.runSync(
+    Effect.try({
+      try: () => {
+        process.kill(coordinator.reservationPid!, 0)
+        return true
+      },
+      catch: (cause) => !(!!cause && typeof cause === "object" && "code" in cause && cause.code === "ESRCH"),
+    }).pipe(Effect.catch((alive) => Effect.succeed(alive))),
+  )
+}
 
 /** Reject symlinks at every existing component, including adapter-owned context files. */
 export async function assertPath(root: string, path: string) {
@@ -142,8 +161,103 @@ export class ProjectStorage {
       })),
     )
   }
+  setDreamEnabled(enabled: boolean, expectedRevision: string) {
+    const self = this
+    return self.gateLock(
+      Effect.gen(function* () {
+        const current = yield* self.settings()
+        if (current.revision !== expectedRevision)
+          return yield* error("conflict", "project memory settings revision changed")
+        const next = { version: 1 as const, dreamEnabled: enabled, revision: crypto.randomUUID() }
+        yield* self.guard(self.path("settings.json"))
+        yield* writeJSON(self.path("settings.json"), next)
+        return next
+      }),
+    )
+  }
+  coordinator() {
+    const path = this.path("coordinator.json")
+    return this.guard(path).pipe(
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () =>
+            Bun.file(path)
+              .exists()
+              .then((exists) => (exists ? Bun.file(path).json() : undefined)),
+          catch: failure,
+        }),
+      ),
+      Effect.flatMap((value) =>
+        value === undefined
+          ? Effect.succeed(undefined)
+          : Schema.decodeUnknownEffect(Coordinator)(value).pipe(
+              Effect.mapError(() => error("io", "corrupt Dream coordinator; original files preserved")),
+            ),
+      ),
+    )
+  }
+  initializeCoordinator(now: number, initialDelayMs: number) {
+    const self = this
+    return this.gateLock(
+      Effect.gen(function* () {
+        const path = self.path("coordinator.json")
+        const current = yield* self.coordinator()
+        if (current) return current
+        const initial = { version: 1 as const, nextAutomaticCheckAt: now + initialDelayMs }
+        yield* self.guard(path)
+        yield* writeJSON(path, initial)
+        return initial
+      }),
+    )
+  }
+  reserveAutomaticCheck(now: number, intervalMs: number) {
+    const self = this
+    return this.gateLock(
+      Effect.gen(function* () {
+        const preferences = yield* self.settings()
+        if (!preferences.dreamEnabled) return { reserved: false as const, reason: "disabled" as const }
+        const current = yield* self.coordinator()
+        if (!current || current.nextAutomaticCheckAt > now || reservationAlive(current))
+          return { reserved: false as const, reason: "not-due" as const, coordinator: current }
+        const reservation = crypto.randomUUID()
+        const next = {
+          ...current,
+          nextAutomaticCheckAt: now + intervalMs,
+          reservation,
+          reservationPid: process.pid,
+          reservationHost: hostname(),
+        }
+        yield* writeJSON(self.path("coordinator.json"), next)
+        return { reserved: true as const, reservation, coordinator: next }
+      }),
+    )
+  }
+  finishAutomaticCheck(reservation: string, updated: boolean, now: number) {
+    const self = this
+    return this.gateLock(
+      Effect.gen(function* () {
+        const current = yield* self.coordinator()
+        if (!current || current.reservation !== reservation) return
+        const next = {
+          ...current,
+          reservation: undefined,
+          reservationPid: undefined,
+          reservationHost: undefined,
+          lastCheckedAt: now,
+          ...(updated ? { lastSuccessfulUpdateAt: now } : {}),
+        }
+        yield* writeJSON(self.path("coordinator.json"), next)
+      }),
+    )
+  }
   lock<A, E, R>(effect: Effect.Effect<A, E, R>) {
     return this.guard(this.path(".project.lock")).pipe(Effect.andThen(withLock(this.root, ".project.lock", effect, 1)))
+  }
+  /** Toggle writes and automatic reservations serialize without waiting for graph work locks. */
+  gateLock<A, E, R>(effect: Effect.Effect<A, E, R>) {
+    return this.guard(this.path(".coordinator.lock")).pipe(
+      Effect.andThen(withLock(this.root, ".coordinator.lock", effect)),
+    )
   }
   publish(manifest: Manifest) {
     return this.guard(this.path("manifest.json")).pipe(Effect.andThen(writeJSON(this.path("manifest.json"), manifest)))

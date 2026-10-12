@@ -451,6 +451,65 @@ test("corruption, symlink confinement, legacy HOME and cross-project operation I
   await Bun.write(join(outside.path, "dream", "status.json"), "{legacy-corrupt")
   expect((await Effect.runPromise(new DreamStore(outside.path, false).read())).legacySessions).toBe(0)
 })
+test("project Dream toggle is revision guarded and its automatic window reserves once across workers", async () => {
+  await using tmp = await tmpdir()
+  const f = fixture(tmp.path, "graphify")
+  const defaults = await Effect.runPromise(f.storage.settings())
+  expect(defaults).toMatchObject({ dreamEnabled: true, revision: "absent-v1" })
+  const disabled = await Effect.runPromise(f.storage.setDreamEnabled(false, defaults.revision))
+  expect(disabled.dreamEnabled).toBeFalse()
+  await expect(Effect.runPromise(f.storage.setDreamEnabled(true, defaults.revision))).rejects.toMatchObject({
+    reason: "conflict",
+  })
+  await Effect.runPromise(f.storage.initializeCoordinator(1000, 60000))
+  expect(await Effect.runPromise(f.storage.reserveAutomaticCheck(61000, 6000))).toMatchObject({
+    reserved: false,
+    reason: "disabled",
+  })
+  const enabled = await Effect.runPromise(f.storage.setDreamEnabled(true, disabled.revision))
+  const contenders = await Promise.allSettled([
+    Effect.runPromise(f.storage.reserveAutomaticCheck(61000, 6000)),
+    Effect.runPromise(f.storage.reserveAutomaticCheck(61000, 6000)),
+  ])
+  const outcomes = contenders.flatMap((result) => (result.status === "fulfilled" ? [result.value] : []))
+  const ready = outcomes.find((value) => value.reserved)
+  expect(outcomes.filter((value) => value.reserved)).toHaveLength(1)
+  if (!ready?.reserved) throw new Error("expected the due coordinator window to reserve")
+  const repeated = await Effect.runPromise(f.storage.reserveAutomaticCheck(61001, 6000))
+  expect(repeated.reserved).toBeFalse()
+  expect(repeated.reason).toBe("not-due")
+  await Effect.runPromise(f.storage.finishAutomaticCheck(ready.reservation, false, 62000))
+  const coordinator = await Effect.runPromise(f.storage.coordinator())
+  expect(coordinator).toMatchObject({ nextAutomaticCheckAt: 67000, lastCheckedAt: 62000 })
+  expect(coordinator?.reservation).toBeUndefined()
+  expect(enabled.dreamEnabled).toBeTrue()
+  await Effect.runPromise(
+    writeJSON(f.storage.path("coordinator.json"), {
+      version: 1,
+      nextAutomaticCheckAt: 62000,
+      reservation: "abandoned",
+      reservationPid: 2147483647,
+      reservationHost: hostname(),
+    }),
+  )
+  const recovered = await Effect.runPromise(f.storage.reserveAutomaticCheck(70000, 6000))
+  expect(recovered.reserved).toBeTrue()
+  if (!recovered.reserved) throw new Error("dead coordinator owner should be recoverable")
+  await Effect.runPromise(f.storage.finishAutomaticCheck(recovered.reservation, false, 71000))
+  const locked = Effect.runSync(Deferred.make<void>())
+  const graphWorker = Effect.runFork(
+    f.storage.lock(
+      Effect.gen(function* () {
+        yield* Deferred.succeed(locked, undefined)
+        return yield* Effect.never
+      }),
+    ),
+  )
+  await Effect.runPromise(Deferred.await(locked))
+  const disabledDuringGraphWork = await Effect.runPromise(f.storage.setDreamEnabled(false, enabled.revision))
+  expect(disabledDuringGraphWork.dreamEnabled).toBeFalse()
+  await Effect.runPromise(Fiber.interrupt(graphWorker))
+})
 test("recovery recognizes already-published manifest and never repeats analysis", async () => {
   await using tmp = await tmpdir()
   const f = fixture(tmp.path, "graphify")

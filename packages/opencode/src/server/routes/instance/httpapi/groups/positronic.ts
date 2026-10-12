@@ -346,9 +346,21 @@ const PolicyAuthorizeResponse = Schema.Struct({
 
 const DreamStatusResponse = Schema.Struct({
   nextCycleAt: Schema.optional(Schema.String),
+  lastCheckedAt: Schema.optional(Schema.String),
+  lastSuccessfulUpdateAt: Schema.optional(Schema.String),
+  settingsRevision: Schema.optional(Schema.String),
+  coordinatorActive: Schema.optional(Schema.Boolean),
+  eligibility: Schema.optional(
+    Schema.Struct({
+      pending: Schema.Number,
+      recent: Schema.Number,
+      active: Schema.Number,
+      limited: Schema.Boolean,
+      state: Schema.Literals(["pending", "none", "waiting", "checking", "unavailable"]),
+    }),
+  ),
   budget: Schema.optional(
     Schema.Struct({
-      enabled: Schema.Boolean,
       intervalHours: Schema.Number,
       minAgeMinutes: Schema.Number,
       maxSessions: Schema.Number,

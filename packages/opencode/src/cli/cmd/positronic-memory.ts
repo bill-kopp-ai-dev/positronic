@@ -271,6 +271,10 @@ const commands = [
     handler: Effect.fn("Cli.memory.status")(function* () {
       const settings = yield* MemoryRuntime.status()
       const memory = yield* MemoryAccess.Service
+      const storage = yield* MemoryRuntime.Storage
+      const instance = yield* InstanceState.context
+      const local = yield* scoped(storage.project(instance.directory))
+      const preferences = yield* scoped(local.settings())
       yield* scoped(memory.authorize(yield* context({ scope: "project" }), "memory_retrieve", actor))
       console.log(
         JSON.stringify(
@@ -278,7 +282,8 @@ const commands = [
             backend: settings.backend,
             diagnostic: settings.diagnostic,
             recallEnabled: settings.recall.enabled,
-            dreamEnabled: settings.dream.enabled && !settings.diagnostic,
+            dreamEnabled: preferences.dreamEnabled && !settings.diagnostic,
+            dreamSettingsRevision: preferences.revision,
             restartRequired: true,
           },
           null,

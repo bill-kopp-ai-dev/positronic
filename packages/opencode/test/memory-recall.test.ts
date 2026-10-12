@@ -7,7 +7,6 @@ import { MemoryRuntime } from "../src/positronic/memory/runtime"
 const settings: MemoryRuntime.Settings = {
   backend: "sqlite",
   dream: {
-    enabled: false,
     intervalHours: 6,
     minAgeMinutes: 60,
     maxSessions: 20,

@@ -142,6 +142,7 @@ export const memoryEndpoints = [
       currentProjectKey: Schema.optional(Schema.String),
       recallEnabled: Schema.Boolean,
       dreamEnabled: Schema.Boolean,
+      dreamSettingsRevision: Schema.String,
       restartRequired: Schema.Boolean,
     }),
     error: MemoryErrors,

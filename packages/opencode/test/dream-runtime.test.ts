@@ -135,6 +135,12 @@ for (const backend of ["graphify", "sqlite"] as const) {
               time: Date.now() - 7200000,
             })
           }
+          const initialStatus = yield* dream.status()
+          expect(initialStatus.enabled).toBeTrue()
+          expect(initialStatus.eligibility).toMatchObject({ pending: 2, state: "pending" })
+          const disabled = yield* dream.setEnabled(false, initialStatus.settingsRevision!)
+          expect(disabled.enabled).toBeFalse()
+          expect((yield* dream.status()).enabled).toBeFalse()
           const policyPath = `${project.projectRoot}/.positronic/policy.json`
           yield* Effect.promise(() =>
             Bun.write(

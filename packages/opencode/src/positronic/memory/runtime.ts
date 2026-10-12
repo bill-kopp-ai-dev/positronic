@@ -10,7 +10,6 @@ export interface Settings {
   readonly backend: "graphify" | "sqlite"
   readonly diagnostic?: string
   readonly dream: {
-    readonly enabled: boolean
     readonly intervalHours: number
     readonly minAgeMinutes: number
     readonly maxSessions: number
@@ -68,7 +67,6 @@ export const layer = Layer.effectContext(
       backend: input?.backend ?? "graphify",
       diagnostic,
       dream: {
-        enabled: input?.dream?.enabled ?? true,
         intervalHours: input?.dream_interval_hours ?? 6,
         minAgeMinutes: input?.dream?.min_session_age_minutes ?? 60,
         maxSessions: input?.dream?.max_sessions_per_run ?? 20,

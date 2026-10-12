@@ -1,6 +1,6 @@
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
-import { Cause, Context, Duration, Effect, Layer, Schedule, Scope, Stream, Schema } from "effect"
+import { Cause, Context, Duration, Effect, Layer, Scope, Stream, Schema } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LLMEvent } from "@opencode-ai/llm"
@@ -20,7 +20,7 @@ import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { Analysis, type Run } from "@/positronic/memory/dream-store"
 import { GraphOperations, type Request, type Operation, type Dependencies } from "@/positronic/memory/graph-operations"
 import { MemoryProjectStorage } from "@/positronic/memory/project-storage"
-import { DreamCandidates } from "@/positronic/memory/candidates"
+import { DreamCandidates, type Eligibility } from "@/positronic/memory/candidates"
 import { type Candidate } from "@/positronic/memory/dream-pipeline"
 
 const DREAM_AGENT: Agent.Info = {
@@ -46,6 +46,11 @@ export interface DreamStatus {
   readonly globalSuggestions: readonly string[]
   readonly enabled?: boolean
   readonly backend?: string
+  readonly settingsRevision?: string
+  readonly coordinatorActive?: boolean
+  readonly lastCheckedAt?: string
+  readonly lastSuccessfulUpdateAt?: string
+  readonly eligibility?: Eligibility & { readonly state: "pending" | "none" | "waiting" | "checking" | "unavailable" }
   readonly runs?: readonly Run[]
   readonly legacyUnverified?: number
   readonly legacySessions?: number
@@ -116,6 +121,19 @@ export interface Interface {
    * @adr 0021
    */
   readonly status: (projectKey?: string) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError>
+  /**
+   * Persists the project-local automatic Dream preference using revision CAS.
+   * @capability experimental.positronic.dream.settings
+   * @invoker operator
+   * @input { enabled, expectedRevision }
+   * @output { enabled, revision }
+   * @example yield* dream.setEnabled(false, status.settingsRevision!)
+   * @adr 0021
+   */
+  readonly setEnabled: (
+    enabled: boolean,
+    expectedRevision: string,
+  ) => Effect.Effect<{ revision: string; enabled: boolean }, MemoryGraph.MemoryGraphError>
   readonly runs: (projectKey: string) => Effect.Effect<readonly Run[], MemoryGraph.MemoryGraphError>
 }
 export class Service extends Context.Service<Service, Interface>()("@opencode/Dream") {}
@@ -150,7 +168,7 @@ const layer = Layer.effect(
     const workshop = yield* SkillWorkshop.Service
     const policy = yield* Policy.Service
     const authority = yield* MemoryRuntime.Storage
-    const nextCycles = new Map<string, string>()
+    const coordinators = new Set<string>()
     const authorize = (projectPath: string, operator = false) =>
       policy.authorize({ permission: "dream_run", pattern: "project", projectPath }).pipe(
         Effect.mapError(() => MemoryProjectStorage.error("forbidden", "Dream policy unavailable")),
@@ -166,22 +184,92 @@ const layer = Layer.effect(
         const local = yield* authority.project(key)
         const state = yield* local.read((lease) => lease.store.read())
         const operations = yield* new GraphOperations(local, settings.dream).list()
+        const preferences = yield* local.settings().pipe(
+          Effect.catch(() =>
+            Effect.succeed({
+              dreamEnabled: false,
+              revision: "unavailable",
+              diagnostic: "project Dream settings are corrupt",
+            }),
+          ),
+        )
+        let coordinatorDiagnostic: string | undefined
+        const coordinator = yield* local.coordinator().pipe(
+          Effect.catch(() =>
+            Effect.sync(() => {
+              coordinatorDiagnostic = "Dream coordinator state is corrupt"
+              return undefined
+            }),
+          ),
+        )
         const runs = state.runs.filter((run) => run.projectKey === local.owner.projectKey)
         const last = runs.at(-1)
         const project = state.projects[local.owner.projectKey]
-        const preferences = yield* local.settings()
+        const eligibility = yield* local
+          .read(() =>
+            DreamCandidates.inspect({
+              directory: local.owner.projectRoot,
+              owns: (directory) =>
+                authority.project(directory).pipe(
+                  Effect.map((candidate) => candidate.owner.projectKey === local.owner.projectKey),
+                  Effect.catch(() => Effect.succeed(false)),
+                ),
+              prior: project,
+              minAgeMinutes: settings.dream.minAgeMinutes,
+              maxInspected: 10000,
+              list: (offset, limit) =>
+                sessions
+                  .list({ offset, limit })
+                  .pipe(Effect.mapError(() => MemoryProjectStorage.error("io", "Dream session list unavailable"))),
+              idle: (id) => activity.get(SessionID.make(id)).pipe(Effect.map((value) => value.type === "idle")),
+              transcript: (id) => transcript(SessionID.make(id)),
+            }),
+          )
+          .pipe(
+            Effect.map(
+              (value) =>
+                ({
+                  ...value,
+                  state: coordinator?.reservation
+                    ? "checking"
+                    : value.pending
+                      ? "pending"
+                      : value.recent || value.active
+                        ? "waiting"
+                        : "none",
+                }) as const,
+            ),
+            Effect.catch(() =>
+              Effect.succeed({ pending: 0, recent: 0, active: 0, limited: false, state: "unavailable" as const }),
+            ),
+          )
         return {
           schemaVersion: 1 as const,
           intervalHours: settings.dream.intervalHours,
           budget: settings.dream,
           backend: settings.backend,
-          enabled: settings.dream.enabled && preferences.dreamEnabled && !settings.diagnostic,
-          nextCycleAt: nextCycles.get(local.owner.projectKey),
+          enabled: preferences.dreamEnabled && !settings.diagnostic,
+          settingsRevision: preferences.revision,
+          coordinatorActive: coordinators.has(local.owner.projectKey),
+          nextCycleAt: coordinator ? new Date(coordinator.nextAutomaticCheckAt).toISOString() : undefined,
+          lastCheckedAt: coordinator?.lastCheckedAt ? new Date(coordinator.lastCheckedAt).toISOString() : undefined,
+          lastSuccessfulUpdateAt: [
+            coordinator?.lastSuccessfulUpdateAt
+              ? new Date(coordinator.lastSuccessfulUpdateAt).toISOString()
+              : undefined,
+            operations.findLast((op) => op.state === "success" && op.result === "published")?.finishedAt,
+          ]
+            .filter((value): value is string => !!value)
+            .toSorted()
+            .at(-1),
+          eligibility,
           running: operations.some((op) => ["queued", "running"].includes(op.state)),
           lastRunAt: operations.at(-1)?.createdAt ?? last?.createdAt,
           lastSuccessAt: operations.findLast((op) => op.state === "success" && op.result === "published")?.finishedAt,
           lastError:
             settings.diagnostic ??
+            ("diagnostic" in preferences ? preferences.diagnostic : undefined) ??
+            coordinatorDiagnostic ??
             (operations.at(-1)?.auditFailed ? "Memory committed; audit unavailable" : operations.at(-1)?.error) ??
             last?.error,
           sessionsConsolidated: Object.values(project?.ledgers ?? {}).filter((item) => item.committed).length,
@@ -332,27 +420,93 @@ const layer = Layer.effect(
           })
         const operate = (request: Request, operator: boolean) =>
           prepare({ operator }, request).pipe(Effect.flatMap((prepared) => perform(prepared, operator)))
-        // MN3 replaces startup enable with the shared local settings/cadence gate.
-        if (settings.dream.enabled && !settings.diagnostic)
+        const setEnabled = (enabled: boolean, expectedRevision: string) =>
+          projectEffect.pipe(
+            Effect.flatMap((local) =>
+              policy
+                .authorize({
+                  permission: "dream_run",
+                  pattern: "project",
+                  projectPath: local.owner.projectRoot,
+                })
+                .pipe(
+                  Effect.mapError(() => MemoryProjectStorage.error("forbidden", "Dream policy unavailable")),
+                  Effect.flatMap((decision) =>
+                    decision.action === "allow" || decision.action === "ask"
+                      ? Effect.succeed(local)
+                      : Effect.fail(
+                          MemoryProjectStorage.error("forbidden", "Dream setting requires project authorization"),
+                        ),
+                  ),
+                ),
+            ),
+            Effect.flatMap((local) => local.setDreamEnabled(enabled, expectedRevision)),
+            Effect.map((value) => ({ enabled: value.dreamEnabled!, revision: value.revision! })),
+          )
+        const automaticCheck = Effect.gen(function* () {
+          const local = yield* projectEffect
+          const candidates = yield* local.read((lease) =>
+            lease.store
+              .read()
+              .pipe(
+                Effect.flatMap((state) =>
+                  dependencies(local.owner.projectKey).sources(state.projects[local.owner.projectKey]),
+                ),
+              ),
+          )
+          if (!candidates.length) return false
+          const prepared = yield* prepare()
+          const operation = yield* perform(prepared, false)
+          return operation.state === "success" && operation.result === "published"
+        })
+        if (!settings.diagnostic)
           yield* projectEffect.pipe(
-            Effect.flatMap((local) => {
-              nextCycles.set(local.owner.projectKey, new Date(Date.now() + 60000).toISOString())
-              return Effect.suspend(() => {
-                nextCycles.set(
-                  local.owner.projectKey,
-                  new Date(Date.now() + settings.dream.intervalHours * 3600000).toISOString(),
-                )
-                return run()
-              }).pipe(
-                Effect.catchCause(() => Effect.logWarning("Dream background skipped or failed")),
-                Effect.repeat(Schedule.spaced(Duration.hours(settings.dream.intervalHours))),
-                Effect.delay(Duration.minutes(1)),
-                Effect.forkScoped,
-              )
-            }),
+            Effect.flatMap((local) =>
+              local.initializeCoordinator(Date.now(), 60000).pipe(
+                Effect.flatMap(() => {
+                  coordinators.add(local.owner.projectKey)
+                  return Effect.addFinalizer(() =>
+                    Effect.sync(() => coordinators.delete(local.owner.projectKey)).pipe(Effect.asVoid),
+                  ).pipe(
+                    Effect.andThen(
+                      Effect.gen(function* () {
+                        const tick = Effect.gen(function* () {
+                          const now = Date.now()
+                          const intervalMs = settings.dream.intervalHours * 3600000
+                          const reservation = yield* local.reserveAutomaticCheck(now, intervalMs)
+                          if (!reservation.reserved) return
+                          let updated = false
+                          yield* automaticCheck.pipe(
+                            Effect.tap((value) => Effect.sync(() => (updated = value))),
+                            Effect.catchCause(() =>
+                              Effect.logWarning("Dream automatic check failed; pending sources retained"),
+                            ),
+                            Effect.ensuring(
+                              local
+                                .finishAutomaticCheck(reservation.reservation, updated, Date.now())
+                                .pipe(Effect.orDie),
+                            ),
+                          )
+                        }).pipe(Effect.catchCause(() => Effect.logWarning("Dream automatic gate unavailable")))
+                        const loop = Effect.gen(function* () {
+                          const coordinator = yield* local
+                            .coordinator()
+                            .pipe(Effect.catch(() => Effect.succeed(undefined)))
+                          const untilDue = (coordinator?.nextAutomaticCheckAt ?? Date.now()) - Date.now()
+                          const delay = untilDue > 0 ? untilDue : settings.dream.intervalHours * 3600000
+                          yield* Effect.sleep(Duration.millis(delay))
+                          yield* tick
+                        }).pipe(Effect.forever)
+                        return loop.pipe(Effect.forkScoped)
+                      }),
+                    ),
+                  )
+                }),
+              ),
+            ),
             Effect.catch(() => Effect.void),
           )
-        return { run, submit, operate }
+        return { run, submit, operate, setEnabled }
       }),
     )
     return Service.of({
@@ -363,6 +517,8 @@ const layer = Layer.effect(
       operation: (id, key) =>
         authority.project(key).pipe(Effect.flatMap((local) => new GraphOperations(local, settings.dream).get(id))),
       status,
+      setEnabled: (enabled, expectedRevision) =>
+        InstanceState.useEffect(state, (worker) => worker.setEnabled(enabled, expectedRevision)),
       runs: (key) =>
         authority.project(key).pipe(
           Effect.flatMap((local) => local.read((lease) => lease.store.read())),

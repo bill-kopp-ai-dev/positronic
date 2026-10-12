@@ -1346,6 +1346,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           const instance = yield* InstanceState.context
           const local = yield* memoryStorage.project(instance.directory).pipe(Effect.mapError(asMemoryError))
           const current = local.owner
+          const preferences = yield* local.settings().pipe(Effect.mapError(asMemoryError))
           yield* memory
             .authorize({ scope: "project", projectKey: current.projectKey }, "memory_retrieve", yield* actor)
             .pipe(Effect.mapError(asMemoryError))
@@ -1354,7 +1355,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             backend: memoryConfig.backend,
             diagnostic: memoryConfig.diagnostic,
             recallEnabled: memoryConfig.recall.enabled,
-            dreamEnabled: memoryConfig.dream.enabled && !memoryConfig.diagnostic,
+            dreamEnabled: preferences.dreamEnabled && !memoryConfig.diagnostic,
+            dreamSettingsRevision: preferences.revision,
             restartRequired: true,
           }
         }),

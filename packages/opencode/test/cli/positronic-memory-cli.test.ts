@@ -1,6 +1,6 @@
 import { describe, expect } from "bun:test"
 import { Effect } from "effect"
-import { mkdir, readdir, writeFile } from "node:fs/promises"
+import { mkdir, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { cliIt } from "../lib/cli-process"
 
@@ -39,7 +39,11 @@ for (const backend of ["graphify", "sqlite"] as const)
           const empty = yield* spawn(["memory", "query"], subdir)
           fixture.opencode.expectExit(empty, 0, "read before graph initialization")
           expect(JSON.parse(empty.stdout).items).toEqual([])
-          expect(yield* Effect.promise(() => readdir(join(a.projectRoot, ".positronic")))).not.toContain("memory")
+          expect(
+            yield* Effect.promise(() =>
+              Bun.file(join(a.projectRoot, ".positronic", "memory", "manifest.json")).exists(),
+            ),
+          ).toBeFalse()
           for (const [project, content] of [
             [a, "private-a"],
             [b, "private-b"],
@@ -62,7 +66,15 @@ for (const backend of ["graphify", "sqlite"] as const)
           expect(unregistered.exitCode).not.toBe(0)
           const status = yield* spawn(["dream", "status"], subdir)
           fixture.opencode.expectExit(status, 0, "project Dream status")
-          expect(JSON.parse(status.stdout)).toMatchObject({ schemaVersion: 1, backend, enabled: false, running: false })
+          const dreamStatus = JSON.parse(status.stdout) as { enabled: boolean; settingsRevision: string }
+          expect(dreamStatus).toMatchObject({ enabled: true })
+          const disabled = yield* spawn(
+            ["dream", "disable", "--expected-revision", dreamStatus.settingsRevision],
+            subdir,
+          )
+          fixture.opencode.expectExit(disabled, 0, "disable automatic Dream")
+          const disabledStatus = yield* spawn(["dream", "status"], subdir)
+          expect(JSON.parse(disabledStatus.stdout)).toMatchObject({ enabled: false, running: false })
           const noop = yield* spawn(["dream", "run", "--idempotency-key", "no-sources"], subdir)
           fixture.opencode.expectExit(noop, 0, "Dream without pending sources")
           const runs = yield* spawn(["dream", "runs"], subdir)

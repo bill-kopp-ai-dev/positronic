@@ -15,6 +15,8 @@ export const PositronicDreamCommand = cmd({
   builder: (yargs) =>
     yargs
       .command(PositronicDreamStatusCommand)
+      .command(PositronicDreamEnableCommand)
+      .command(PositronicDreamDisableCommand)
       .command(PositronicDreamRunCommand)
       .command(PositronicDreamRunsCommand)
       .command(PositronicDreamSuggestionsCommand)
@@ -31,6 +33,20 @@ export const PositronicDreamStatusCommand = effectCmd({
     console.log(JSON.stringify(yield* withCliError(review.status({ invoker: "operator" })), null, 2))
   }),
 })
+
+const toggle = (enabled: boolean) =>
+  effectCmd({
+    command: enabled ? "enable" : "disable",
+    describe: `${enabled ? "enable" : "disable"} automatic Dream checks for this project`,
+    builder: (yargs) => yargs.option("expected-revision", { type: "string", demandOption: true }),
+    handler: Effect.fn(`Cli.positronic.dream.${enabled ? "enable" : "disable"}`)(function* (args) {
+      const dream = yield* Dream.Service
+      console.log(JSON.stringify(yield* withCliError(dream.setEnabled(enabled, args["expected-revision"])), null, 2))
+    }),
+  })
+
+export const PositronicDreamEnableCommand = toggle(true)
+export const PositronicDreamDisableCommand = toggle(false)
 
 export const PositronicDreamRunCommand = effectCmd({
   command: "run",

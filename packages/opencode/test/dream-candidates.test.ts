@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test"
 import { Effect } from "effect"
-import { collect, type SessionRecord } from "../src/positronic/memory/candidates"
+import { collect, inspect, type SessionRecord } from "../src/positronic/memory/candidates"
 import { emptyProject } from "../src/positronic/memory/dream-store"
 
 test("metadata paging reaches eligible sessions beyond the first hundred and bounds transcripts", async () => {
@@ -102,4 +102,46 @@ test("canonical owner filter accepts subdirectories, excludes nested projects an
   )
   expect(inventory.map((item) => item.id)).toEqual(["root", "sub"])
   expect(inventory.every((item) => item.transcript === "" && item.revision.length === 64)).toBeTrue()
+})
+
+test("eligibility counts pending, recent and active sessions without rereading checkpointed transcripts", async () => {
+  const records: SessionRecord[] = [
+    { id: "done", directory: "/server/a", title: "done", time: { updated: 1 } },
+    { id: "pending", directory: "/server/a", title: "pending", time: { updated: 2 } },
+    { id: "recent", directory: "/server/a", title: "recent", time: { updated: 9_950_000 } },
+    { id: "active", directory: "/server/a", title: "active", time: { updated: 2 } },
+  ]
+  const prior = {
+    ...emptyProject(),
+    checkpoints: { done: "done-revision" },
+    ledgers: {
+      "done:done-revision": {
+        sessionID: "done",
+        revision: "done-revision",
+        updatedAt: 1,
+        analysis: { summary: "done", entities: [], frictions: [] },
+        writes: [],
+        committed: true,
+      },
+    },
+  }
+  const transcripts: string[] = []
+  const result = await Effect.runPromise(
+    inspect({
+      directory: "/server/a",
+      owns: (directory) => Effect.succeed(directory === "/server/a"),
+      prior,
+      minAgeMinutes: 1,
+      now: 10_000_000,
+      list: () => Effect.succeed(records),
+      idle: (id) => Effect.succeed(id !== "active"),
+      transcript: (id) =>
+        Effect.sync(() => {
+          transcripts.push(id)
+          return "changed transcript"
+        }),
+    }),
+  )
+  expect(result).toEqual({ pending: 1, recent: 1, active: 1, limited: false })
+  expect(transcripts).toEqual(["pending"])
 })
