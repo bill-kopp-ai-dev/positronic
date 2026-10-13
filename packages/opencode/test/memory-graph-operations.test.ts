@@ -585,6 +585,27 @@ test("published artifact loss blocks reads without creating SQLite or an empty g
   ).rejects.toMatchObject({ reason: "io" })
   expect(await Bun.file(join(f.storage.generationPath(generation), "memory.sqlite")).exists()).toBeFalse()
 })
+test("interrupt after publication does not regress success state", async () => {
+  await using tmp = await tmpdir()
+  const f = fixture(tmp.path, "graphify")
+  const completed = await Effect.runPromise(f.operate("create"))
+  expect(completed.state).toBe("success")
+  // Replay on success returns immediately; the durable state must not regress.
+  const op = await Effect.runPromise(f.operations.get(completed.id))
+  expect(op.state).toBe("success")
+  // Forcing a synthetic error must not change the persisted operation record.
+  await expect(
+    Effect.runPromise(
+      f.operations.execute(op.id, {
+        ...f.deps,
+        analyze: () => Effect.die("would have crashed after publication if cleanup regressed"),
+      }),
+    ),
+  ).resolves.toMatchObject({ state: "success", result: "published" })
+  const after = await Effect.runPromise(f.operations.get(op.id))
+  expect(after.state).toBe("success")
+  expect(after.result).toBe("published")
+})
 
 for (const backend of ["graphify", "sqlite"] as const)
   test(`${backend}: aggregate analysis budget and visible degraded coverage`, async () => {

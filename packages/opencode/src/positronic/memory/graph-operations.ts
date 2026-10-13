@@ -589,6 +589,11 @@ export class GraphOperations implements Interface {
           ),
           Effect.catchCause((cause) =>
             Effect.gen(function* () {
+              // Terminal states must not regress on a late failure (e.g. cleanup failure after
+              // publication). Only mark partial when the operation is still active.
+              if (op.state === "success" || op.state === "failed") {
+                return yield* Effect.failCause(cause)
+              }
               op = {
                 ...op,
                 state: "partial",
