@@ -19,6 +19,7 @@ const navigator: NavigatorStatus = {
   graphRevision: "global-r1",
   settingsRevision: "settings-r1",
   dreamEnabled: false,
+  viewFilters: { projectKeys: ["A", "B"], withoutProject: true },
   coordinatorActive: false,
   running: false,
   eligibility: { state: "none", pending: 0, recent: 0, active: 0, limited: false },
@@ -123,9 +124,15 @@ async function setup(override?: (url: URL, init?: RequestInit) => Promise<Respon
     calls,
     async filter(key: string) {
       app.mockInput.pressKey("p")
-      await until(() => !!prompt)
-      prompt?.onConfirm?.(key)
+      await until(() => app.captureCharFrame().includes("Filter global memory"))
+      if (key === "A") {
+        app.mockInput.pressKey("j")
+        app.mockInput.pressKey("j")
+      }
+      if (key === "B") app.mockInput.pressKey("j")
+      app.mockInput.pressEnter()
       await app.renderOnce()
+      await Bun.sleep(5)
     },
   }
 }
@@ -164,6 +171,10 @@ test("project selection filters the global view and late responses cannot replac
   )
   await view.app.renderOnce()
   expect(view.app.captureCharFrame()).not.toContain("STALE A")
+  expect(
+    view.calls.filter((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["A"] }))[0]?.init
+      ?.signal?.aborted,
+  ).toBeTrue()
   expect(view.calls.every((call) => call.url.searchParams.get("directory") === "/home/operator")).toBeTrue()
   view.app.renderer.destroy()
 })

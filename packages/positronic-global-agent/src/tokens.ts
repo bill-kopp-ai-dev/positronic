@@ -54,8 +54,8 @@ export function make(paths: Paths.PositronicPaths): Interface {
   const lockPath = `${tokenStorePath(paths.home)}.lock`
 
   const withLock = <A>(effect: Effect.Effect<A, TokenError>): Effect.Effect<A, TokenError> =>
-    Effect.gen(function* () {
-      yield* Effect.tryPromise({
+    Effect.acquireUseRelease(
+      Effect.tryPromise({
         try: async () => {
           await mkdir(dirname(lockPath), { recursive: true, mode: 0o700 })
           for (let attempt = 0; attempt < 100; attempt++) {
@@ -70,15 +70,16 @@ export function make(paths: Paths.PositronicPaths): Interface {
           throw new Error("token store is busy")
         },
         catch: (cause) => new TokenError({ message: message(cause) }),
-      })
-      return yield* Effect.ensuring(
-        effect,
+      }),
+      // Acquisition must establish its finalizer before a cancelled HTTP read
+      // can interrupt authentication and leave the token store locked.
+      () => effect,
+      () =>
         Effect.tryPromise({
           try: () => rm(lockPath, { recursive: true, force: true }),
           catch: (cause) => new TokenError({ message: message(cause) }),
         }).pipe(Effect.catch(() => Effect.void)),
-      )
-    })
+    )
 
   const read = (): Effect.Effect<Schema.Schema.Type<typeof TokenDocument>, TokenError> =>
     Effect.gen(function* () {

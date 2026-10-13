@@ -5,8 +5,9 @@ import type { MemoryEdge, MemoryNode, Subgraph } from "../../../src/feature-plug
 const node = (id: string): MemoryNode => ({
   id,
   content: id,
-  scope: "project",
-  projectKey: "project-a",
+  scope: "global",
+  revision: "r1",
+  contributions: [],
   kind: "fact",
   createdAt: "2026-10-12T00:00:00Z",
   updatedAt: "2026-10-12T00:00:00Z",

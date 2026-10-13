@@ -1,7 +1,7 @@
 import { Schema } from "effect"
 import { MemoryEvidence } from "@positronic/memory-graphify"
 import { Operation } from "./global-graph-operations"
-import { GlobalBudget } from "./global-storage"
+import { GlobalBudget, SourceSelection } from "./global-storage"
 
 /** Public progress is available only to an authorized global operator; inventories stay private. */
 export const OperationStatus = Schema.Struct({
@@ -59,6 +59,13 @@ export const NavigatorStatus = Schema.Struct({
   dreamEnabled: Schema.Boolean,
   settingsRevision: Schema.String,
   sourceFingerprint: Schema.String,
+  sourceSelection: Schema.optional(SourceSelection),
+  viewFilters: Schema.optional(
+    Schema.Struct({
+      projectKeys: Schema.Array(MemoryEvidence.ProjectKey),
+      withoutProject: Schema.Boolean,
+    }),
+  ),
   coordinatorActive: Schema.Boolean,
   running: Schema.Boolean,
   nextAutomaticCheckAt: Schema.optional(Schema.String),

@@ -2531,6 +2531,16 @@ export type PositronicMemoryNavigatorStatus = {
   dreamEnabled: boolean
   settingsRevision: string
   sourceFingerprint: string
+  sourceSelection?: {
+    version: 1
+    includeProjectKeys?: Array<string>
+    excludeProjectKeys: Array<string>
+    includeGlobal: boolean
+  }
+  viewFilters?: {
+    projectKeys: Array<string>
+    withoutProject: boolean
+  }
   coordinatorActive: boolean
   running: boolean
   nextAutomaticCheckAt?: string
@@ -3056,6 +3066,16 @@ export type PositronicDreamStatus = {
   dreamEnabled: boolean
   settingsRevision: string
   sourceFingerprint: string
+  sourceSelection?: {
+    version: 1
+    includeProjectKeys?: Array<string>
+    excludeProjectKeys: Array<string>
+    includeGlobal: boolean
+  }
+  viewFilters?: {
+    projectKeys: Array<string>
+    withoutProject: boolean
+  }
   coordinatorActive: boolean
   running: boolean
   nextAutomaticCheckAt?: string

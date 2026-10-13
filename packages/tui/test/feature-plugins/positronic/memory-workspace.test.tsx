@@ -20,13 +20,12 @@ type ConfirmProps = Parameters<TuiPluginApi["ui"]["DialogConfirm"]>[0]
 const node = (id: string, content = id, projectKey = "server-project"): MemoryNode => ({
   id,
   content,
-  scope: "project",
-  projectKey,
+  scope: "global",
+  contributions: [],
   kind: "fact",
   createdAt: "2026-10-12T00:00:00Z",
   updatedAt: "2026-10-12T00:00:00Z",
   revision: "r1",
-  metadata: { source: "operator" },
 })
 const status = (graphState: "published" | "absent" = "published"): NavigatorStatus => ({
   version: 3,
@@ -37,6 +36,19 @@ const status = (graphState: "published" | "absent" = "published"): NavigatorStat
   graphRevision: "graph-r1",
   dreamEnabled: true,
   settingsRevision: "settings-r1",
+  viewFilters: { projectKeys: ["server-project"], withoutProject: true },
+  sourceSelection: { version: 1, excludeProjectKeys: [], includeGlobal: true },
+  coverage: {
+    version: 1,
+    sources: 7,
+    pending: 2,
+    recent: 1,
+    active: 0,
+    unavailable: 1,
+    empty: 1,
+    consolidated: 2,
+    limited: false,
+  },
   coordinatorActive: false,
   running: false,
   nextAutomaticCheckAt: "later",
@@ -49,13 +61,15 @@ const graph: Subgraph = {
   nodes: [node("a", "Alpha"), node("b", "Beta"), node("isolated", "Isolated")],
   edges: [{ sourceID: "a", targetID: "b", relation: "mentions" } satisfies MemoryEdge],
   revision: "graph-r1",
+  authorizedTotal: 3,
+  filteredTotal: 3,
   truncated: false,
 }
 
 async function until(predicate: () => boolean | Promise<boolean>) {
-  for (let i = 0; i < 100; i++) {
+  for (let i = 0; i < 2000; i++) {
     if (await predicate()) return
-    await Bun.sleep(0)
+    await Bun.sleep(1)
   }
   throw new Error("observable condition not reached")
 }
@@ -67,6 +81,9 @@ async function setup(
     resumable?: boolean
     narrow?: boolean
     emptyCreate?: boolean
+    size?: { width: number; height: number }
+    graph?: Subgraph
+    request?: (path: string, body?: Record<string, unknown>) => Promise<Response> | undefined
     /** Permite trocar o status retornado por chamadas apos o setup inicial. */
     swapStatus?: (target: NavigatorStatus) => void
   } = {},
@@ -112,6 +129,8 @@ async function setup(
   let promptProps: PromptProps | undefined
   let confirmProps: ConfirmProps | undefined
   const values = new Map<string, unknown>()
+  const navigations: string[] = []
+  let onClose: (() => void) | undefined
   function Harness() {
     const renderer = useRenderer()
     const [dialog, setDialog] = createSignal<(() => JSX.Element) | undefined>()
@@ -119,11 +138,19 @@ async function setup(
       setDialog(undefined)
       promptProps = undefined
       confirmProps = undefined
+      const callback = onClose
+      onClose = undefined
+      callback?.()
     }
     const api = {
       ...Fixtures.api,
       renderer,
-      route: { current: { name: "memory-navigator", params: { projectKey: "server-project" } }, navigate() {} },
+      route: {
+        current: { name: "memory-navigator", params: { projectKey: "server-project" } },
+        navigate(name: string) {
+          navigations.push(name)
+        },
+      },
       kv: { get: (key: string) => values.get(key), set: (key: string, value: unknown) => values.set(key, value) },
       ui: {
         ...Fixtures.api.ui,
@@ -135,7 +162,10 @@ async function setup(
             return dialog() ? 1 : 0
           },
           clear: close,
-          replace: (render: () => JSX.Element) => setDialog(() => render),
+          replace: (render: () => JSX.Element, onDismiss: () => void) => {
+            onClose = onDismiss
+            setDialog(() => render)
+          },
         },
         DialogPrompt: (props: PromptProps) => {
           promptProps = props
@@ -151,6 +181,8 @@ async function setup(
         path = url.pathname
         const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
         calls.push({ path, directory: url.searchParams.get("directory"), body, signal: init?.signal })
+        const overridden = options.request?.(path, body)
+        if (overridden) return overridden
         if (path.endsWith("/projects"))
           return Response.json({
             items: Fixtures.makeItems([
@@ -164,7 +196,11 @@ async function setup(
           })
         if (path.endsWith("memory/navigator/status")) return Response.json(currentStatus)
         if (path.endsWith("memory/explorer"))
-          return Response.json(options.emptyCreate ? { ...graph, nodes: [], edges: [] } : graph)
+          return Response.json(
+            options.emptyCreate
+              ? { ...graph, nodes: [], edges: [], authorizedTotal: 0, filteredTotal: 0 }
+              : (options.graph ?? graph),
+          )
         if (path.endsWith("memory/graph/operate")) return Response.json({ operationID: "operation-1" })
         if (path.endsWith("memory/graph/operations/operation-1")) {
           if (options.emptyCreate && operationState === "success")
@@ -212,7 +248,7 @@ async function setup(
   }
   const app = await testRender(
     () => <Harness />,
-    options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 },
+    options.size ?? (options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 }),
   )
   await until(() => calls.some((call) => call.path.endsWith("memory/navigator/status")))
   await until(() => app.captureCharFrame().includes(options.absent ? "No published global graph" : "Global memory"))
@@ -220,6 +256,15 @@ async function setup(
   return {
     app,
     calls,
+    navigations,
+    async filter(index: number) {
+      app.mockInput.pressKey("p")
+      await until(() => app.captureCharFrame().includes("Filter global memory"))
+      for (let i = 0; i < index; i++) app.mockInput.pressKey("j")
+      app.mockInput.pressEnter()
+      await until(() => !app.captureCharFrame().includes("Filter global memory"))
+      await Bun.sleep(5)
+    },
     setOperationState(value: typeof operationState) {
       operationState = value
     },
@@ -306,12 +351,12 @@ test("create without sources refreshes the absent graph to a published empty gra
   await until(() => view.calls.some((call) => call.path.endsWith("memory/explorer")))
   await until(async () => {
     await view.app.renderOnce()
-    return view.app.captureCharFrame().includes("Published graph has no visible nodes.")
+    return view.app.captureCharFrame().includes("Graph initialized, no authorized evidence")
   })
   const frame = view.app.captureCharFrame()
   expect(frame).toContain("graph published")
   expect(frame).not.toContain("Use Create to start one.")
-  expect(frame).toContain("Published graph has no visible nodes.")
+  expect(frame).toContain("Graph initialized, no authorized evidence")
   expect(frame).toContain("0 sources")
   expect(frame).toContain("published")
   view.app.renderer.destroy()
@@ -403,4 +448,235 @@ test("published graph stays navigable on a narrow terminal", async () => {
   expect(view.app.captureCharFrame()).toContain("Compact view")
   expect(view.app.captureCharFrame()).toContain("Alpha")
   view.app.renderer.destroy()
+})
+
+function deferred() {
+  let resolve!: (value: Response) => void
+  const promise = new Promise<Response>((done) => {
+    resolve = done
+  })
+  return { promise, resolve }
+}
+
+test("authorized origin picker filters reads while destructive actions keep a global target", async () => {
+  const view = await setup()
+  await view.filter(2)
+  await until(() =>
+    view.calls.some(
+      (call) => JSON.stringify(call.body?.filter) === JSON.stringify({ projectKeys: ["server-project"] }),
+    ),
+  )
+  expect(view.calls.some((call) => call.path.endsWith("/projects") || call.path.endsWith("/open"))).toBeFalse()
+  view.app.mockInput.pressKey("d")
+  await until(() => !!view.prompt)
+  expect(view.prompt?.title).toContain("global agent memory")
+  view.app.mockInput.pressKey("r")
+  view.app.mockInput.pressKey(" ")
+  expect(view.calls.some((call) => call.path.endsWith("/settings"))).toBeFalse()
+  await view.answer("DELETE GLOBAL MEMORY")
+  await until(() => view.calls.some((call) => call.path.endsWith("/operate")))
+  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body).toMatchObject({
+    target: "global",
+    action: "delete",
+  })
+  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body).not.toHaveProperty("filter")
+  view.app.renderer.destroy()
+})
+
+test("Escape closes the dialog before the route and releases a cancelled action", async () => {
+  const view = await setup()
+  view.app.mockInput.pressKey("d")
+  await until(() => !!view.prompt)
+  view.app.mockInput.pressEscape()
+  await until(() => !view.prompt)
+  expect(view.navigations).toEqual([])
+  view.app.mockInput.pressKey("c")
+  await until(() => !!view.confirm)
+  await view.answer(false)
+  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  view.app.mockInput.pressEscape()
+  await until(() => view.navigations.length === 1)
+  expect(view.navigations).toEqual(["home"])
+  view.app.renderer.destroy()
+})
+
+test("bounded pages keep filter and totals separate from visible counts", async () => {
+  const view = await setup({
+    request: (path, body) =>
+      path.endsWith("/explorer")
+        ? Promise.resolve(
+            Response.json({
+              ...graph,
+              nodes: [node(body?.cursor ? "second" : "first")],
+              edges: [],
+              authorizedTotal: 40,
+              filteredTotal: 24,
+              truncated: !body?.cursor,
+              nextCursor: body?.cursor ? undefined : "page-two",
+            }),
+          )
+        : undefined,
+  })
+  await until(() => view.app.captureCharFrame().includes("filtered: 24"))
+  expect(view.app.captureCharFrame()).toContain("1 visible nodes / 0 edges")
+  expect(view.app.captureCharFrame()).toContain("Authorized source coverage: 7")
+  expect(view.app.captureCharFrame()).toContain("partial: yes")
+  view.app.mockInput.pressKey("]")
+  await until(() => view.app.captureCharFrame().includes("second"))
+  const next = view.calls.find((call) => call.body?.cursor === "page-two")
+  expect(next?.body).toMatchObject({ context: { scope: "global" }, filter: {}, nodeLimit: 15, edgeLimit: 20 })
+  view.app.mockInput.pressKey("[")
+  await until(() => view.app.captureCharFrame().includes("Selection: first"))
+  view.app.renderer.destroy()
+})
+
+test("search debounces server reads, persists in the view and blocks graph shortcuts while typing", async () => {
+  const view = await setup()
+  const before = view.calls.filter((call) => call.path.endsWith("/explorer")).length
+  view.app.mockInput.pressKey("/")
+  await until(() => view.app.captureCharFrame().includes("Search (Enter/Esc"))
+  for (const key of "deploy") view.app.mockInput.pressKey(key)
+  await Bun.sleep(100)
+  expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before)
+  await until(() => view.calls.some((call) => JSON.stringify(call.body?.filter) === JSON.stringify({ text: "deploy" })))
+  expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before + 1)
+  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  view.app.mockInput.pressEnter()
+  await until(() => !view.app.captureCharFrame().includes("Search (Enter/Esc"))
+  expect(view.app.captureCharFrame()).toContain("search: deploy")
+  await view.filter(1)
+  await until(() =>
+    view.calls.some(
+      (call) => JSON.stringify(call.body?.filter) === JSON.stringify({ text: "deploy", withoutProject: true }),
+    ),
+  )
+  view.app.renderer.destroy()
+})
+
+test("slow polling stays single flight across filter changes and route cleanup", async () => {
+  const response = deferred()
+  const view = await setup({ request: (path) => (path.includes("/operations/") ? response.promise : undefined) })
+  view.app.mockInput.pressKey("c")
+  await view.answer(true)
+  await until(() => view.calls.some((call) => call.path.includes("/operations/")))
+  await view.filter(2)
+  await Bun.sleep(1100)
+  const polls = view.calls.filter((call) => call.path.includes("/operations/"))
+  expect(polls).toHaveLength(1)
+  expect(polls[0].signal?.aborted).toBeFalse()
+  view.app.renderer.destroy()
+  expect(polls[0].signal?.aborted).toBeTrue()
+  const before = view.calls.length
+  response.resolve(Response.json({ state: "success" }))
+  await Bun.sleep(5)
+  expect(view.calls).toHaveLength(before)
+  expect(view.calls.some((call) => call.path.includes("/cancel"))).toBeFalse()
+})
+
+test("repeated refresh coalesces outstanding status and graph reads", async () => {
+  const response = deferred()
+  let slow = false
+  const view = await setup({ request: (path) => (slow && path.endsWith("/status") ? response.promise : undefined) })
+  slow = true
+  const before = view.calls.filter((call) => call.path.endsWith("/status")).length
+  for (let i = 0; i < 3; i++) view.app.mockInput.pressKey("R", { shift: true })
+  await until(() => view.calls.filter((call) => call.path.endsWith("/status")).length > before)
+  await Bun.sleep(10)
+  expect(view.calls.filter((call) => call.path.endsWith("/status"))).toHaveLength(before + 1)
+  response.resolve(Response.json(status()))
+  await view.app.renderOnce()
+  view.app.renderer.destroy()
+})
+
+test("filtered empty, initialized empty and incompatible storage have distinct explanations", async () => {
+  const view = await setup({ graph: { ...graph, nodes: [], edges: [], authorizedTotal: 8, filteredTotal: 0 } })
+  await view.filter(1)
+  await until(() => view.app.captureCharFrame().includes("No results in this filter"))
+  expect(view.app.captureCharFrame()).not.toContain("Graph initialized, no authorized evidence")
+  view.app.renderer.destroy()
+  const incompatible = await setup({
+    request: (path) =>
+      path.endsWith("/explorer")
+        ? Promise.resolve(
+            Response.json({ message: "preserved", reason: "io", code: "storage-incompatible" }, { status: 503 }),
+          )
+        : undefined,
+  })
+  await until(() => incompatible.app.captureCharFrame().includes("storage unavailable/incompatible"))
+  expect(incompatible.app.captureCharFrame()).not.toContain("Alpha")
+  incompatible.app.renderer.destroy()
+})
+
+test("authorized evidence details retain origin, source revision and contribution content", async () => {
+  const supported: MemoryNode = {
+    ...node("supported", "Shared concept"),
+    contributions: [
+      {
+        content: "Authorized source statement",
+        label: "Verified origin",
+        evidence: {
+          version: 1,
+          id: "evidence-a",
+          revision: "evidence-r1",
+          sourceRevision: "transcript-r1",
+          fingerprint: "f1",
+          extractorVersion: "extractor-v1",
+          observedAt: "2026-10-13T12:00:00Z",
+          validity: "valid",
+          access: { visibility: "project" },
+          origin: {
+            version: 1,
+            kind: "session",
+            id: "origin-a",
+            projectKey: "project-a",
+            sessionID: "session-a",
+            resolution: "verified",
+          },
+        },
+      },
+    ],
+  }
+  const view = await setup({ graph: { ...graph, nodes: [supported], edges: [] }, size: { width: 140, height: 60 } })
+  await until(() => view.app.captureCharFrame().includes("Session: session-a"))
+  expect(view.app.captureCharFrame()).toContain("Origin: project-a")
+  expect(view.app.captureCharFrame()).toContain("transcript-r1")
+  expect(view.app.captureCharFrame()).toContain("Authorized source statement")
+  view.app.renderer.destroy()
+})
+
+test("refresh shares a pending graph read and preserves the selected node", async () => {
+  const response = deferred()
+  let slow = false
+  const view = await setup({ request: (path) => (slow && path.endsWith("/explorer") ? response.promise : undefined) })
+  view.app.mockInput.pressKey("j")
+  await until(() => view.app.captureCharFrame().includes("Selection: Beta"))
+  slow = true
+  const before = view.calls.filter((call) => call.path.endsWith("/explorer")).length
+  view.app.mockInput.pressKey("R", { shift: true })
+  await until(() => view.calls.filter((call) => call.path.endsWith("/explorer")).length > before)
+  for (let i = 0; i < 3; i++) view.app.mockInput.pressKey("R", { shift: true })
+  await Bun.sleep(10)
+  expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before + 1)
+  response.resolve(Response.json(graph))
+  await until(() => view.app.captureCharFrame().includes("Selection: Beta"))
+  view.app.renderer.destroy()
+})
+
+test("changed source selection or budget invalidates a confirmed global action", async () => {
+  for (const changed of [
+    { ...status(), sourceFingerprint: "sources-r2" },
+    { ...status(), budget: { ...status().budget, maxBatches: 1 } },
+    { ...status(), settingsRevision: "settings-r2" },
+  ]) {
+    const view = await setup()
+    view.app.mockInput.pressKey("c")
+    await until(() => !!view.confirm)
+    expect(view.confirm?.message).toContain("Global source selection")
+    expect(view.confirm?.message).toContain("1000 input chars")
+    view.swapStatus(changed)
+    await view.answer(true)
+    await until(() => view.app.captureCharFrame().includes("snapshot changed"))
+    expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+    view.app.renderer.destroy()
+  }
 })

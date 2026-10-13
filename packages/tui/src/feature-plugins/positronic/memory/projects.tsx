@@ -1,100 +1,91 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { useTerminalDimensions } from "@opentui/solid"
-import { createMemo, createResource, createSignal, For, onCleanup, Show } from "solid-js"
+import { createSignal, For, Show } from "solid-js"
 import { useBindings } from "../../../keymap"
-import { Frame, useCloseRoute } from "../projects/frame"
-import { memoryApi } from "./api"
+import type { NavigatorStatus } from "./types"
 
-export function ProjectPicker(props: { api: TuiPluginApi; onSelect: (directory: string) => void }) {
-  const dimensions = useTerminalDimensions()
-  useCloseRoute(props.api)
-  const controller = new AbortController()
-  onCleanup(() => controller.abort())
-  const [selection, setSelection] = createSignal(0)
-  const [projects, { refetch }] = createResource(() =>
-    memoryApi
-      .projects({
-        ...props.api,
-        request: (path, init) => props.api.request(path, { ...init, signal: controller.signal }),
-      })
-      .then(
-        (value) => ({ value, error: undefined }),
-        (cause: unknown) => ({ value: undefined, error: cause instanceof Error ? cause.message : String(cause) }),
+export type ProjectFilter = { projectKeys?: readonly string[]; withoutProject?: boolean }
+
+/** Options come from memory grants on the server, never from the project registry. */
+export function ProjectPicker(props: {
+  api: TuiPluginApi
+  filters?: NavigatorStatus["viewFilters"]
+  current: ProjectFilter
+  onSelect: (filter: ProjectFilter) => void
+  onCancel: () => void
+}) {
+  const items = (): { label: string; value: ProjectFilter }[] => [
+    { label: "All projects", value: {} as ProjectFilter },
+    ...(props.filters?.withoutProject ? [{ label: "Without project", value: { withoutProject: true } }] : []),
+    ...(props.filters?.projectKeys ?? []).map((key) => ({ label: key, value: { projectKeys: [key] } })),
+  ]
+  const [selection, setSelection] = createSignal(
+    Math.max(
+      0,
+      items().findIndex(
+        (item) =>
+          item.value.withoutProject === props.current.withoutProject &&
+          item.value.projectKeys?.[0] === props.current.projectKeys?.[0],
       ),
+    ),
   )
-  const items = createMemo(() => projects()?.value?.items.flatMap((item) => (item.summary ? [item.summary] : [])) ?? [])
-  const choose = () => {
-    const project = items()[selection()]
-    if (project) props.onSelect(project.projectRoot)
-  }
+  const choose = () => props.onSelect(items()[selection()].value)
   const move = (amount: number) => setSelection((value) => Math.max(0, Math.min(items().length - 1, value + amount)))
   useBindings(() => ({
+    priority: 2,
     commands: [
-      { name: "memory-project.next", title: "Next project", run: () => move(1) },
-      { name: "memory-project.previous", title: "Previous project", run: () => move(-1) },
-      { name: "memory-project.select", title: "Select project memory", run: choose },
-      {
-        name: "memory-project.refresh",
-        title: "Refresh registered projects",
-        run: () => {
-          setSelection(0)
-          void refetch()
-        },
-      },
+      { name: "memory-filter.next", title: "Next origin", run: () => move(1) },
+      { name: "memory-filter.previous", title: "Previous origin", run: () => move(-1) },
+      { name: "memory-filter.select", title: "Filter global memory", run: choose },
+      { name: "memory-filter.cancel", title: "Close filter", run: props.onCancel },
     ].map((command) => ({ ...command, category: "Positronic" })),
     bindings: [
-      { key: "j,down", cmd: "memory-project.next" },
-      { key: "k,up", cmd: "memory-project.previous" },
-      { key: "return", cmd: "memory-project.select" },
-      { key: "shift+r", cmd: "memory-project.refresh" },
-      { key: "q,escape", cmd: "positronic.close" },
+      { key: "j,down", cmd: "memory-filter.next" },
+      { key: "k,up", cmd: "memory-filter.previous" },
+      { key: "return", cmd: "memory-filter.select" },
+      { key: "escape", cmd: "memory-filter.cancel" },
     ].flatMap((binding) => binding.key.split(",").map((key) => ({ ...binding, key }))),
   }))
   return (
-    <Frame
-      api={props.api}
-      title="Memory Navigator · Select project"
-      status="Registered projects"
-      keymap={
-        dimensions().width < 100
-          ? "j/k · Enter select · R refresh"
-          : "j/k select · Enter open memory · Shift+R refresh · esc close"
-      }
-      headerHint="esc close"
-    >
-      <text flexShrink={0}>Select a project registered on this server. Selection only reads memory.</text>
-      <Show when={projects.loading}>
-        <text flexShrink={0}>Loading registered projects…</text>
+    <box flexDirection="column" paddingLeft={2} paddingRight={2} gap={1}>
+      <text fg={props.api.theme.current.primary}>Filter global memory · j/k select · Enter apply · Esc cancel</text>
+      <text>Read filter only. Graph operations and Dream always target global memory.</text>
+      <Show when={!props.filters}>
+        <text>Authorized origin list unavailable · refresh Navigator to retry.</text>
       </Show>
-      <Show when={projects()?.error}>
-        <text flexShrink={0} fg={props.api.theme.current.error}>
-          {projects()?.error} · Shift+R to retry
-        </text>
-      </Show>
-      <Show when={!projects.loading && projects()?.value && !items().length}>
-        <text flexShrink={0}>No registered projects available.</text>
-      </Show>
-      <scrollbox flexGrow={1} minHeight={0}>
+      <scrollbox maxHeight={12}>
         <For each={items()}>
-          {(project, index) => (
-            <box flexDirection="column">
-              <text fg={index() === selection() ? props.api.theme.current.primary : props.api.theme.current.text}>
-                {index() === selection() ? "▶ " : "  "}
-                {project.displayName} · {project.projectKey}
-              </text>
-              <text fg={props.api.theme.current.textMuted}>{project.projectRoot}</text>
-            </box>
-          )}
-        </For>
-        <For each={projects()?.value?.items.filter((item) => !item.summary)}>
-          {(item) => (
-            <text fg={props.api.theme.current.error}>
-              {item.projectRoot} · {item.issue ?? "Project unavailable"}
+          {(item, index) => (
+            <text fg={index() === selection() ? props.api.theme.current.primary : props.api.theme.current.text}>
+              {index() === selection() ? "▶ " : "  "}
+              {item.label}
             </text>
           )}
         </For>
       </scrollbox>
-    </Frame>
+    </box>
+  )
+}
+
+export function pickProject(api: TuiPluginApi, filters: NavigatorStatus["viewFilters"], current: ProjectFilter) {
+  return new Promise<ProjectFilter | undefined>((resolve) =>
+    api.ui.dialog.replace(
+      () => (
+        <ProjectPicker
+          api={api}
+          filters={filters}
+          current={current}
+          onSelect={(value) => {
+            resolve(value)
+            api.ui.dialog.clear()
+          }}
+          onCancel={() => {
+            resolve(undefined)
+            api.ui.dialog.clear()
+          }}
+        />
+      ),
+      () => resolve(undefined),
+    ),
   )
 }

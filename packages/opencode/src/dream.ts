@@ -375,6 +375,7 @@ const layer = Layer.effect(
     const navigatorStatus = (actor: Actor) =>
       Effect.gen(function* () {
         yield* access.authorize({ scope: "global" }, "memory_retrieve", actor)
+        const grants = yield* access.principal(actor)
         const storage = yield* authority.global()
         const manifest = yield* storage.manifest()
         const configuration = yield* storage.settings()
@@ -417,6 +418,17 @@ const layer = Layer.effect(
           dreamEnabled: configuration.dreamEnabled,
           settingsRevision: configuration.revision,
           sourceFingerprint: MemoryGraph.fingerprint(configuration.sources),
+          sourceSelection:
+            admin &&
+            [...(configuration.sources.includeProjectKeys ?? []), ...configuration.sources.excludeProjectKeys].every(
+              (key) => grants.read.projectKeys.includes(key) && grants.provenance.projectKeys.includes(key),
+            )
+              ? configuration.sources
+              : undefined,
+          viewFilters: {
+            projectKeys: grants.read.projectKeys.filter((key) => grants.provenance.projectKeys.includes(key)),
+            withoutProject: grants.read.global && grants.provenance.global,
+          },
           budget: configuration.budget,
           coordinatorActive: !!coordinator?.reservation,
           running: admin && ops.some((op) => op.state === "queued" || op.state === "running"),

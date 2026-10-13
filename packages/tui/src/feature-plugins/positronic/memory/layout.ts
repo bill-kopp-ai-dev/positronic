@@ -28,10 +28,6 @@ export function layout(
   const central = nodes.find((node) => node.id === center)
   if (
     !central ||
-    nodes.some(
-      (node) =>
-        node.scope !== central.scope || node.projectKey !== central.projectKey || node.sessionID !== central.sessionID,
-    ) ||
     new Set(nodes.map((node) => node.id)).size !== nodes.length ||
     width < 95 ||
     height < 8

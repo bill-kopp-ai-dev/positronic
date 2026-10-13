@@ -66,3 +66,13 @@ test("Navigator client preserves HTTP failures including non-JSON errors", async
   await expect(memoryApi.navigator(api)).rejects.toBeInstanceOf(RequestError)
   await expect(memoryApi.navigator(api)).rejects.toMatchObject({ status: 503 })
 })
+
+test("Navigator client diagnoses empty and malformed error payloads without losing the HTTP status", async () => {
+  for (const payload of [null, 4, "failure", { message: 4, code: false, reason: [] }]) {
+    const api: TuiPluginApi = {
+      ...Fixtures.api,
+      request: async () => Response.json(payload, { status: 500, statusText: "Internal Server Error" }),
+    }
+    await expect(memoryApi.navigator(api)).rejects.toMatchObject({ status: 500, message: "500: Internal Server Error" })
+  }
+})

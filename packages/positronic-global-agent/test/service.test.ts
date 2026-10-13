@@ -302,3 +302,28 @@ describe("global agent", () => {
     }
   })
 })
+
+test("cancelled token authentication releases a lock acquired after cancellation", async () => {
+  const fixture = await setup()
+  const tokens = makeTokens(fixture.paths)
+  const token = await Effect.runPromise(tokens.create({ label: "cancelled-reader" }))
+  const lock = join(fixture.home, "identity", "tokens.json.lock")
+  await mkdir(lock)
+  let finished = false
+  const cancelled = Effect.runPromiseExit(tokens.authenticate({ token: token.token }).pipe(Effect.timeout(1))).then(
+    (exit) => {
+      finished = true
+      return exit
+    },
+  )
+  await (async () => {
+    // Hold the cross-process lock beyond the timeout, so cancellation lands
+    // while acquisition is waiting rather than after authentication finishes.
+    await Bun.sleep(20)
+    expect(finished).toBeFalse()
+    await rm(lock, { recursive: true })
+    expect((await cancelled)._tag).toBe("Failure")
+    expect(await readdir(join(fixture.home, "identity"))).not.toContain("tokens.json.lock")
+    expect(await Effect.runPromise(tokens.authenticate({ token: token.token }))).toBe("allow")
+  })().finally(() => rm(fixture.root, { recursive: true, force: true }))
+})

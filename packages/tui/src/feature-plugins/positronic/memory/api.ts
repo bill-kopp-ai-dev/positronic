@@ -1,7 +1,6 @@
 import type { MemoryEvidence } from "@positronic/memory-graphify/evidence"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { MemoryContext, NavigatorStatus, GraphOperation, GraphRequest, Subgraph } from "./types"
-import type { ProjectsResponse } from "../projects/types"
 
 export class RequestError extends Error {
   constructor(
@@ -22,19 +21,32 @@ export async function request<T>(api: TuiPluginApi, path: string, body?: unknown
       : { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body) },
   )
   if (response.ok) return (await response.json()) as T
-  const value = (await response.json().catch(() => ({ message: response.statusText }))) as {
-    message?: string
-    code?: string
-    reason?: string
-  }
-  throw new RequestError(response.status, value.message ?? response.statusText, value.code, value.reason)
+  const value: unknown = await response.json().catch(() => undefined)
+  const fields = typeof value === "object" && value !== null ? value : {}
+  throw new RequestError(
+    response.status,
+    "message" in fields && typeof fields.message === "string" ? fields.message : response.statusText,
+    "code" in fields && typeof fields.code === "string" ? fields.code : undefined,
+    "reason" in fields && typeof fields.reason === "string" ? fields.reason : undefined,
+  )
 }
 
 export const memoryApi = {
-  projects: (api: TuiPluginApi) => request<ProjectsResponse>(api, "projects"),
   navigator: (api: TuiPluginApi) => request<NavigatorStatus>(api, "memory/navigator/status"),
-  graph: (api: TuiPluginApi, context: MemoryContext, filter?: MemoryEvidence.ViewFilter) =>
-    request<Subgraph>(api, "memory/explorer", { context, filter, view: "graph", nodeLimit: 15, edgeLimit: 20 }),
+  graph: (
+    api: TuiPluginApi,
+    context: MemoryContext,
+    filter?: MemoryEvidence.ViewFilter,
+    options?: { cursor?: string; view?: "graph" | "list" },
+  ) =>
+    request<Subgraph>(api, "memory/explorer", {
+      context,
+      filter,
+      view: options?.view ?? "graph",
+      cursor: options?.cursor,
+      nodeLimit: 15,
+      edgeLimit: 20,
+    }),
   operate: (api: TuiPluginApi, input: GraphRequest) =>
     request<{ operationID: string }>(api, "memory/graph/operate", input),
   operation: (api: TuiPluginApi, id: string) =>

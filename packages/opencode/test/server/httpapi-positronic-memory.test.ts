@@ -2,6 +2,8 @@ import { Tool } from "../../src/tool/tool"
 import { MessageID } from "../../src/session/schema"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { join } from "node:path"
+import { mkdtemp } from "node:fs/promises"
+import { tmpdir } from "node:os"
 import { Effect } from "effect"
 import { Projects } from "@positronic/projects"
 import { MemoryEvidence } from "@positronic/memory-graphify"
@@ -231,6 +233,9 @@ test("Policy denies B before projection, counts, search, traversal and recall; f
         ),
     })
     const status = await (await request("memory/navigator/status")).json()
+    expect(status.viewFilters.projectKeys).toContain(a.projectKey)
+    expect(status.viewFilters.projectKeys).not.toContain(b.projectKey)
+    expect(status.sourceSelection == null).toBeTrue()
     const forbidden = await request("memory/graph/operate", {
       version: 3,
       target: "global",
@@ -404,3 +409,26 @@ test("registered legacy tools use global contracts and preserve server session p
       ),
   })
 })
+
+test("authenticated remote Navigator renders the server global graph and narrow filtered view", async () => {
+  const token = await AppRuntime.runPromise(Tokens.Service.use((tokens) => tokens.create({ label: "mg5-remote" })))
+  const artifacts = await mkdtemp(join(tmpdir(), `positronic-memory-mg5-${backend}-`))
+  const child = Bun.spawn(["bun", "test/fixture/memory-remote-smoke.tsx"], {
+    cwd: join(import.meta.dir, "../../../tui"),
+    env: {
+      ...process.env,
+      MEMORY_SMOKE_URL: listener.url.toString(),
+      MEMORY_SMOKE_DIRECTORY: process.env.POSITRONIC_HOME!,
+      MEMORY_SMOKE_TOKEN: token.token,
+      MEMORY_SMOKE_PROJECT: a.projectKey,
+      MEMORY_SMOKE_ARTIFACTS: artifacts,
+    },
+    stdout: "pipe",
+    stderr: "pipe",
+  })
+  const result = await Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()])
+  expect({ code: result[0], stderr: result[0] ? result[2] : "" }).toEqual({ code: 0, stderr: "" })
+  expect(result[1]).toContain('"remote":true')
+  expect(await Bun.file(join(artifacts, "narrow.txt")).text()).toContain("deploy")
+  console.log(result[1].trim())
+}, 30000)
