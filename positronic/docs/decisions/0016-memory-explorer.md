@@ -76,3 +76,10 @@ e permissões; abrir a tela não cria grafo nem inicia análise LLM.
 
 Implementação e evidências: seção 17 do
 [plano do Navigator](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
+
+## Contrato global aprovado — MG0 (2026-10-13)
+
+A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
+particionamento por projeto, autoridade, proveniencia e defaults para a nova
+memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
+preservam a descricao e as evidencias do runtime anterior.

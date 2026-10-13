@@ -172,3 +172,10 @@ sem análise LLM; updates posteriores podem populá-la. A publicação conserva
 lock, CAS, intenção durável, auditoria e recuperação do fluxo existente.
 Os artifacts dos adapters são materializados antes de selar a geração.
 Leituras em projeto sem grafo continuam sem efeitos de inicialização.
+
+## Contrato global aprovado — MG0 (2026-10-13)
+
+A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
+particionamento por projeto, autoridade, proveniencia e defaults para a nova
+memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
+preservam a descricao e as evidencias do runtime anterior.

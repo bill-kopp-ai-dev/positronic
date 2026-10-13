@@ -1,0 +1,61 @@
+# ADR 0022 — Memoria global com evidencias e suportes autorizados
+
+- **Status:** Accepted para os contratos; MG0/MG1 autorizadas pelo operador em 2026-10-13
+- **Date:** 2026-10-13
+- **Deciders:** operador + agente
+- **Supersedes parcialmente:** ADRs 0014, 0015, 0016 e 0021 quanto a particionamento, autoridade, proveniencia e defaults
+- **Plano:** [Memory global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
+
+A memoria do agente tem um unico contexto logico global e geracoes em
+`$POSITRONIC_HOME/memory`. HOME deriva de Paths no servidor; directory, registry
+aberto e filtros nao determinam storage. Graphify permanece default e SQLite
+uma escolha explicita, sem failover. Novas geracoes usam schema 3; manifest,
+settings e coordinator usam schema 2 com alvo global e backend explicito.
+Formatos experimentais anteriores bloqueiam uso do mesmo caminho, sem conversao,
+importacao, sobrescrita ou exclusao. Reads ausentes nao criam diretorios.
+
+No grafo, um no estrutural possui ID, dominio, kind e revisao interna. Conteudo,
+rotulo e metadata pertencem aos suportes. Cada suporte referencia uma evidencia
+versionada, que referencia Origin (session/manual; file reservado), fingerprint,
+revisao de origem, extractorVersion, validade e observadoEm. Transcript integral
+nao faz parte do schema. Um no pode ter varios suportes independentes. Atualizar
+ou retratar evidencia substitui apenas seus proprios suportes. Suporte manual
+continua independente do Dream; rebuild devera preserva-lo na MG3.
+
+IDs derivam de tuplas versionadas e SHA256: observacoes incluem Origin completo
+e dominio; entidades incluem dominio/kind/chave semantica qualificada. Nome
+lexical sozinho nao constitui chave semantica. Origem irresolvida permanece
+`unresolved` e exige principal explicito; nao herda permissao global.
+
+Os grants sao produzidos exclusivamente pelo servidor/MemoryAccess e Policy.
+Read, write, traverse e provenance possuem conjuntos separados de projetos,
+sessoes e acesso global. Cada suporte exige permissao de sua origem e suas
+restricoes session/principal. ViewFilter nunca adiciona grants. A projecao remove
+suportes negados antes de busca, contagem, pagina, cursor, conteudo e travessia.
+Arestas exigem suporte proprio e ambos os extremos autorizados. Conteudo compartilhado
+so e construido a partir de suportes permitidos; sem suporte visivel o no nao
+existe para o leitor. Proveniencia pode ser negada mesmo quando conteudo e permitido.
+Erros nao carregam IDs/conteudo privado.
+
+Cursores opacos vinculam geracao, projecao autorizada, principal/grants e filtro;
+revogacao invalida continuidade. Revisoes publicas de nos derivam apenas da
+projecao autorizada e da geracao; revisoes internas permanecem privadas. CAS de
+evidencia e CAS do manifest ocorrem dentro do lock/transacao. Leases por request,
+seal, intencao duravel de publicacao e retencao das geracoes antigas continuam
+obrigatorios. O protocolo de operacoes e recovery sera conectado na MG3.
+
+Dream global com settings CAS inicia desligado, com intervalo de seis horas,
+selecao explicita de fontes e budgets limitados a dez lotes, 200 analises e
+30 minutos por autorizacao (12.000 caracteres de input/1.024 tokens de output
+por analise por default);
+recall continua opt-in. Coordenacao por HOME e fontes multiprojeto serao
+conectadas na MG3. Delete/recreate exigem permissao administrativa global,
+grant `administrative` produzido pelo servidor e Policy `memory_delete` para
+alvo global, acknowledgement `DELETE GLOBAL MEMORY` / `RECREATE GLOBAL MEMORY`, revisao e
+inclusoes fixadas; filtro visual nao altera alvo. Contratos mutantes antigos
+serao recusados na MG4, sem reinterpretacao global.
+
+MG0/MG1 introduzem contratos e primitivas globais; o corte operacional pertence
+as MG2–MG6. As superficies atuais permanecem no contrato anterior ate sua troca
+conjunta. Aceitar esta ADR nao declara corte, suites ou smokes completos, nem
+autoriza commit/push ou exclusao de dados.

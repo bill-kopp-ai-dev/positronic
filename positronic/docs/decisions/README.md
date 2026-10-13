@@ -23,7 +23,8 @@
 | [0019](./0019-heartbeat.md) | Heartbeat de sessão | Accepted | 2026-10-03 | HB0–HB4 |
 | [0020](./0020-schedule-run-authorization.md) | Autorização limitada ao run de schedule | Accepted | 2026-10-04 | F1 follow-up |
 
-| [0021](./0021-memory-dream-runtime.md) | Memory contextual, Dream durável e recall opcional | Accepted | 2026-10-12 | F2 follow-up |
+| [0021](./0021-memory-dream-runtime.md) | Memory contextual, Dream durável e recall opcional | Accepted; contrato global substituido por 0022 | 2026-10-12 | F2 follow-up |
+| [0022](./0022-global-memory-evidence.md) | Memoria global com evidencias e suportes autorizados | Accepted; MG0/MG1 | 2026-10-13 | F2 follow-up |
 
 ## Convenções
 
@@ -38,4 +39,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0022`.
+Próximo ADR livre: `0023`.

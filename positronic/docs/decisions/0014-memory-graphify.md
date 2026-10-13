@@ -70,3 +70,10 @@ Memory/Dream em `<projectRoot>/.positronic/memory`, sem armazenamento global ou
 migração automática. Graphify continua default e SQLite continua escolha
 explícita. A TUI humana usa `/memory-navigator` via HTTP, conforme MN5; não abre
 um adapter local no processo cliente.
+
+## Contrato global aprovado — MG0 (2026-10-13)
+
+A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
+particionamento por projeto, autoridade, proveniencia e defaults para a nova
+memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
+preservam a descricao e as evidencias do runtime anterior.

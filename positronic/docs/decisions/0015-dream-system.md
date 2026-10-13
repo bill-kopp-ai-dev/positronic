@@ -62,3 +62,10 @@ estado atual acompanha a geração Memory do projeto em
 `<projectRoot>/.positronic/memory`. A preferência Dream é local ao projeto,
 default true, e o operador altera pelo `/memory-navigator` com CAS. O ciclo
 continua scoped às instâncias abertas e ao intervalo relativo configurado.
+
+## Contrato global aprovado — MG0 (2026-10-13)
+
+A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
+particionamento por projeto, autoridade, proveniencia e defaults para a nova
+memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
+preservam a descricao e as evidencias do runtime anterior.
