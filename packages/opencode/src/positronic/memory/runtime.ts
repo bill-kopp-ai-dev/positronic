@@ -29,7 +29,7 @@ export interface Settings {
 }
 export interface Authority {
   readonly global: () => Effect.Effect<GlobalStorage, MemoryGraph.MemoryGraphError>
-  /** @deprecated Retired storage boundary; callers must adopt the global contracts in MG3/MG4. */
+  /** @deprecated Retired storage boundary; callers must use global MemoryAccess. */
   readonly project: (keyOrDirectory: string) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
   /** @deprecated Context is provenance, never a storage selector. */
   readonly context: (context: MemoryGraph.MemoryContext) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
@@ -106,10 +106,7 @@ export const layer = Layer.effectContext(
       Effect.fail(
         startup._tag === "Failure"
           ? startup.failure
-          : error(
-              "invalid-input",
-              "project memory storage is retired; global Memory is not available through this interface yet",
-            ),
+          : error("invalid-input", "project memory storage is retired; use global MemoryAccess"),
       )
     const project: Authority["project"] = () => retired()
     const context: Authority["context"] = () => retired()

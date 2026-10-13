@@ -418,3 +418,32 @@ describe("registry", () => {
     await rm(root, { recursive: true, force: true })
   })
 })
+
+test("owner inventory skips invalid capsules and never traverses project trees for Memory authorization", async () => {
+  const setupResult = await setup()
+  const registry = new RegistryImpl(setupResult.paths)
+  await run(registry.create({ name: "memory-a" }))
+  await run(registry.create({ name: "memory-b" }))
+  await mkdir(join(setupResult.projectsRoot, "invalid-capsule"))
+  const reads: string[] = []
+  const fs = await Effect.runPromise(FSUtil.Service.pipe(Effect.provide(fsLayer)))
+  const owners = await Effect.runPromise(
+    registry.owners().pipe(
+      Effect.provide(
+        Layer.succeed(FSUtil.Service, {
+          ...fs,
+          readDirectoryEntries: (path) => {
+            reads.push(path)
+            return fs.readDirectoryEntries(path)
+          },
+        }),
+      ),
+    ),
+  )
+  expect(owners.map((owner) => owner.projectRoot).sort()).toEqual([
+    join(setupResult.projectsRoot, "memory-a"),
+    join(setupResult.projectsRoot, "memory-b"),
+  ])
+  expect(reads).toEqual([setupResult.projectsRoot])
+  await rm(setupResult.root, { recursive: true, force: true })
+})

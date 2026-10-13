@@ -37,11 +37,21 @@ export const PositronicDreamStatusCommand = effectCmd({
 const toggle = (enabled: boolean) =>
   effectCmd({
     command: enabled ? "enable" : "disable",
-    describe: `${enabled ? "enable" : "disable"} automatic Dream checks for this project`,
-    builder: (yargs) => yargs.option("expected-revision", { type: "string", demandOption: true }),
+    describe: `${enabled ? "enable" : "disable"} automatic Dream checks globally in server HOME`,
+    builder: (yargs) =>
+      yargs
+        .option("target", { choices: ["global"], type: "string", demandOption: true })
+        .option("expected-revision", { type: "string", demandOption: true })
+        .strictOptions(),
     handler: Effect.fn(`Cli.positronic.dream.${enabled ? "enable" : "disable"}`)(function* (args) {
       const dream = yield* Dream.Service
-      console.log(JSON.stringify(yield* withCliError(dream.setEnabled(enabled, args["expected-revision"])), null, 2))
+      console.log(
+        JSON.stringify(
+          yield* withCliError(dream.setEnabled(enabled, args["expected-revision"], { invoker: "operator" })),
+          null,
+          2,
+        ),
+      )
     }),
   })
 
@@ -50,27 +60,33 @@ export const PositronicDreamDisableCommand = toggle(false)
 
 export const PositronicDreamRunCommand = effectCmd({
   command: "run",
-  describe: "run Dream consolidation for the current Positronic project",
+  describe: "update the global graph within its configured provider budget",
   builder: (yargs) =>
     yargs
-      .option("idempotency-key", { type: "string" })
-      .option("force", {
-        type: "boolean",
-        default: false,
-        describe: "deprecated; graph recreation requires contextual confirmation",
-      })
-      .option("acknowledge-force", {
-        type: "boolean",
-        default: false,
-        describe: "confirm provider usage for forced reprocessing",
-      }),
+      .option("target", { choices: ["global"], type: "string", demandOption: true })
+      .option("idempotency-key", { type: "string", demandOption: true })
+      .option("expected-revision", { type: "string", demandOption: true })
+      .option("source-fingerprint", { type: "string", demandOption: true })
+      .strictOptions(),
   handler: Effect.fn("Cli.positronic.dream.run")(function* (args) {
-    if (args.force && !args["acknowledge-force"])
-      return yield* new CliError({ message: "force requires --acknowledge-force" })
     const dream = yield* Dream.Service
+    const status = yield* withCliError(dream.navigatorStatus({ invoker: "operator" }))
     console.log(
       JSON.stringify(
-        yield* withCliError(dream.run({ force: args.force, idempotencyKey: args["idempotency-key"], operator: true })),
+        yield* withCliError(
+          dream.operate(
+            {
+              version: 3,
+              target: "global",
+              action: "update",
+              expectedRevision: args["expected-revision"],
+              sourceFingerprint: args["source-fingerprint"],
+              budget: status.budget,
+              idempotencyKey: args["idempotency-key"],
+            },
+            { invoker: "operator" },
+          ),
+        ),
         null,
         2,
       ),
@@ -81,14 +97,9 @@ export const PositronicDreamRunCommand = effectCmd({
 export const PositronicDreamRunsCommand = effectCmd({
   command: "runs",
   describe: "list authorized durable run history",
-  builder: (yargs) => yargs.option("project-key", { type: "string" }),
-  handler: Effect.fn("Cli.dream.runs")(function* (args) {
+  handler: Effect.fn("Cli.dream.runs")(function* () {
     console.log(
-      JSON.stringify(
-        yield* withCliError((yield* DreamReview.Service).runs({ invoker: "operator" }, args["project-key"])),
-        null,
-        2,
-      ),
+      JSON.stringify(yield* withCliError((yield* DreamReview.Service).runs({ invoker: "operator" })), null, 2),
     )
   }),
 })
@@ -103,7 +114,7 @@ export const PositronicDreamSuggestionsCommand = effectCmd({
 })
 export const PositronicDreamResolveCommand = effectCmd({
   command: "resolve <id>",
-  describe: "legacy global promotion (unavailable in project-local Memory)",
+  describe: "legacy promotion is retired; review proposals in Skill Workshop",
   builder: (yargs) =>
     yargs
       .positional("id", { type: "string", demandOption: true })

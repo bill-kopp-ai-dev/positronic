@@ -91,6 +91,12 @@ export type Requirements = FSUtil.Service
 export type RegistryErrorOrFs = RegistryError | Clone.CloneError | FSUtil.Error | string
 
 export interface Interface {
+  /** Lists canonical capsule identities without presentation/tree/journal statistics. */
+  readonly owners: () => Effect.Effect<
+    readonly { projectKey: string; projectRoot: string }[],
+    RegistryErrorOrFs,
+    Requirements
+  >
   /** Resolves validated capsule ownership without collecting tree/journal presentation statistics. */
   readonly owner: (
     keyOrName: string,
@@ -193,19 +199,21 @@ export interface Interface {
    */
   readonly clone: (input: Clone.CloneInput) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
   /**
-    * Read-only introspection of a freshly-cloned (or any) Positronic
-    * project tree. Produces a `CloneAnalysis` used by the
-    * `project-bootstrap` skill to pre-fill questions 5 (stack) and 6
-    * (verify commands) when the slash was `/projects-clone`.
-    *
-    * @capability experimental.positronic.project.clone.analyze
-    * @invoker agent
-    * @input { projectRoot: string }
-    * @output CloneAnalysis
-    * @example const analysis = yield* registry.analyzeClone({ projectRoot })
-    * @adr 0007
-    */
-  readonly analyzeClone: (input: { projectRoot: string }) => Effect.Effect<Clone.CloneAnalysis, RegistryErrorOrFs, Requirements>
+   * Read-only introspection of a freshly-cloned (or any) Positronic
+   * project tree. Produces a `CloneAnalysis` used by the
+   * `project-bootstrap` skill to pre-fill questions 5 (stack) and 6
+   * (verify commands) when the slash was `/projects-clone`.
+   *
+   * @capability experimental.positronic.project.clone.analyze
+   * @invoker agent
+   * @input { projectRoot: string }
+   * @output CloneAnalysis
+   * @example const analysis = yield* registry.analyzeClone({ projectRoot })
+   * @adr 0007
+   */
+  readonly analyzeClone: (input: {
+    projectRoot: string
+  }) => Effect.Effect<Clone.CloneAnalysis, RegistryErrorOrFs, Requirements>
   /**
    * Marks one resolved project as active in the process-local registry.
    *
@@ -376,6 +384,21 @@ export class RegistryImpl implements Interface {
       }
       items.sort((a, b) => a.projectRoot.localeCompare(b.projectRoot))
       return items
+    })
+  }
+
+  owners(): Effect.Effect<readonly { projectKey: string; projectRoot: string }[], RegistryErrorOrFs, Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      const fs = yield* FSUtil.Service
+      const root = Paths.projectsRoot(self.paths)
+      if (!(yield* fs.existsSafe(root))) return []
+      const entries = yield* fs.readDirectoryEntries(root)
+      const owners = yield* Effect.forEach(
+        entries.filter((entry) => entry.type === "directory"),
+        (entry) => self.owner(resolve(root, entry.name)).pipe(Effect.catch(() => Effect.succeed(undefined))),
+      )
+      return owners.filter((owner) => owner !== undefined).toSorted((a, b) => a.projectKey.localeCompare(b.projectKey))
     })
   }
 
@@ -798,13 +821,16 @@ export class RegistryImpl implements Interface {
       // corner of the tree is broken. `summarizeJournal` is fail-open
       // for the same reason — a missing journal file just yields 0.
       const treeStats = yield* Stats.summarizeTree({ projectRoot, policy: capsule.policy }).pipe(
-        Effect.orElseSucceed(() => ({
-          fileCount: 0,
-          dirCount: 0,
-          sensitiveCount: 0,
-          lastActivityAt: undefined,
-          truncated: false,
-        } satisfies Stats.TreeStats)),
+        Effect.orElseSucceed(
+          () =>
+            ({
+              fileCount: 0,
+              dirCount: 0,
+              sensitiveCount: 0,
+              lastActivityAt: undefined,
+              truncated: false,
+            }) satisfies Stats.TreeStats,
+        ),
       )
       const journalStats = yield* Stats.summarizeJournal(projectRoot)
       const branch = yield* Stats.resolveBranch(projectRoot, git)
@@ -848,15 +874,11 @@ export class RegistryImpl implements Interface {
           })
         }
       },
-      catch: (cause) =>
-        cause instanceof RegistryError ? cause : ioError(projectRoot, cause),
+      catch: (cause) => (cause instanceof RegistryError ? cause : ioError(projectRoot, cause)),
     })
   }
 
-  tree(
-    projectKeyOrName: string,
-    options?: TreeOptions,
-  ): Effect.Effect<TreeResult, RegistryErrorOrFs, Requirements> {
+  tree(projectKeyOrName: string, options?: TreeOptions): Effect.Effect<TreeResult, RegistryErrorOrFs, Requirements> {
     const self = this
     return Effect.gen(function* () {
       const projectRoot = yield* self.resolveKey(projectKeyOrName)
@@ -872,10 +894,7 @@ export class RegistryImpl implements Interface {
     })
   }
 
-  readFile(
-    projectKeyOrName: string,
-    relpath: string,
-  ): Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements> {
+  readFile(projectKeyOrName: string, relpath: string): Effect.Effect<FileResponse, RegistryErrorOrFs, Requirements> {
     const self = this
     return Effect.gen(function* () {
       const projectRoot = yield* self.resolveKey(projectKeyOrName)
@@ -890,8 +909,7 @@ export class RegistryImpl implements Interface {
       }
       const content = yield* Effect.tryPromise({
         try: async () => await Bun.file(absolute).text(),
-        catch: (cause) =>
-          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+        catch: (cause) => new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
       })
       return {
         path: safeRel,
@@ -935,7 +953,8 @@ export class RegistryImpl implements Interface {
       } else if (safeRel === ".positronic/policy.json") {
         const policy = yield* Effect.tryPromise({
           try: async () => Schema.decodeUnknownSync(Schema.fromJsonString(Capsule.ProjectPolicy))(input.content),
-          catch: (cause) => new RegistryError({ reason: "io", path: absolute, message: `invalid policy: ${toMessage(cause)}` }),
+          catch: (cause) =>
+            new RegistryError({ reason: "io", path: absolute, message: `invalid policy: ${toMessage(cause)}` }),
         })
         const invalidPattern = policy.sensitivePaths && Capsule.validateSensitivePaths(policy.sensitivePaths)
         if (invalidPattern) {
@@ -999,8 +1018,7 @@ export class RegistryImpl implements Interface {
     return Effect.gen(function* () {
       yield* Effect.tryPromise({
         try: async () => await fsWriteFile(tmp, content, "utf8"),
-        catch: (cause) =>
-          new RegistryError({ reason: "io", path: tmp, message: toMessage(cause) }),
+        catch: (cause) => new RegistryError({ reason: "io", path: tmp, message: toMessage(cause) }),
       }).pipe(
         Effect.tapError(() =>
           Effect.tryPromise({
@@ -1013,8 +1031,7 @@ export class RegistryImpl implements Interface {
       )
       yield* Effect.tryPromise({
         try: async () => await rename(tmp, absolute),
-        catch: (cause) =>
-          new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
+        catch: (cause) => new RegistryError({ reason: "io", path: absolute, message: toMessage(cause) }),
       }).pipe(
         Effect.tapError(() =>
           Effect.tryPromise({
@@ -1060,8 +1077,7 @@ function sanitizeRelpath(relpath: string): string {
 
 export const make = (paths: Paths.PositronicPaths): RegistryImpl => new RegistryImpl(paths)
 
-export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> =>
-  Layer.succeed(Service, make(paths))
+export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> => Layer.succeed(Service, make(paths))
 
 export const layer: Layer.Layer<Service, never, FSUtil.Service> = makeLayer(Paths.resolvePositronicPaths())
 

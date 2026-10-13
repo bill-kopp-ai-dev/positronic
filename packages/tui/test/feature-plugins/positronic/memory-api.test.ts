@@ -15,15 +15,17 @@ test("Navigator client sends operations, settings CAS and polling through the re
   await memoryApi.navigator(api)
   await memoryApi.operate(api, {
     action: "recreate",
-    projectKey: "server-project",
+    version: 3,
+    target: "global",
+    sourceFingerprint: "sources-r1",
     idempotencyKey: "resume-2",
     expectedRevision: "graph-r1",
     resumeOperationID: "original-operation",
-    confirmation: { action: "recreate", projectKey: "server-project", revision: "graph-r1" },
-    budget: { maxBatches: 2, maxAnalysisCalls: 3, maxDurationMs: 1000 },
+    confirmation: { action: "recreate", revision: "graph-r1", acknowledgement: "RECREATE GLOBAL MEMORY" },
+    budget: { maxBatches: 2, maxAnalysisCalls: 3, maxDurationMs: 1000, maxInputChars: 1000, maxOutputTokens: 1000 },
   })
   await memoryApi.operation(api, "id/with spaces")
-  const saved = await memoryApi.settings(api, "server-project", false, "settings-r1")
+  const saved = await memoryApi.settings(api, false, "settings-r1")
   expect(saved.auditFailed).toBeTrue()
   expect(calls).toEqual([
     { path: "/experimental/positronic/memory/navigator/status", body: undefined },
@@ -31,18 +33,20 @@ test("Navigator client sends operations, settings CAS and polling through the re
       path: "/experimental/positronic/memory/graph/operate",
       body: {
         action: "recreate",
-        projectKey: "server-project",
+        version: 3,
+        target: "global",
+        sourceFingerprint: "sources-r1",
         idempotencyKey: "resume-2",
         expectedRevision: "graph-r1",
         resumeOperationID: "original-operation",
-        confirmation: { action: "recreate", projectKey: "server-project", revision: "graph-r1" },
-        budget: { maxBatches: 2, maxAnalysisCalls: 3, maxDurationMs: 1000 },
+        confirmation: { action: "recreate", revision: "graph-r1", acknowledgement: "RECREATE GLOBAL MEMORY" },
+        budget: { maxBatches: 2, maxAnalysisCalls: 3, maxDurationMs: 1000, maxInputChars: 1000, maxOutputTokens: 1000 },
       },
     },
     { path: "/experimental/positronic/memory/graph/operations/id%2Fwith%20spaces", body: undefined },
     {
-      path: "/experimental/positronic/dream/project/settings",
-      body: { projectKey: "server-project", dreamEnabled: false, expectedRevision: "settings-r1" },
+      path: "/experimental/positronic/dream/global/settings",
+      body: { version: 3, target: "global", dreamEnabled: false, expectedRevision: "settings-r1" },
     },
   ])
 })

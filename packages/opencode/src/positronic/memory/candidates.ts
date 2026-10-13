@@ -28,6 +28,11 @@ export interface GlobalInventory {
   /** Opaque group/session pair after which the next bounded run should begin. */
   readonly nextCursor?: string
   readonly inspected: number
+  readonly authorized: number
+  readonly pending: number
+  readonly unavailable: number
+  readonly empty: number
+  readonly consolidated: number
   readonly unresolved: number
   readonly denied: number
   readonly recent: number
@@ -48,7 +53,12 @@ export function sourceKey(origin: GlobalSourceIdentity, sessionID: string) {
  */
 export function collectGlobal(input: {
   readonly resolve: (directory: string) => Effect.Effect<GlobalSourceIdentity, MemoryGraph.MemoryGraphError>
-  readonly authorize: (source: { readonly id: string; readonly title: string; readonly directory: string; readonly origin: GlobalSourceIdentity }) => Effect.Effect<boolean, MemoryGraph.MemoryGraphError>
+  readonly authorize: (source: {
+    readonly id: string
+    readonly title: string
+    readonly directory: string
+    readonly origin: GlobalSourceIdentity
+  }) => Effect.Effect<boolean, MemoryGraph.MemoryGraphError>
   readonly includeProjectKeys?: readonly string[]
   readonly excludeProjectKeys?: readonly string[]
   readonly includeGlobal: boolean
@@ -58,7 +68,10 @@ export function collectGlobal(input: {
   readonly minAgeMinutes: number
   readonly now?: number
   readonly prior?: Pick<Project, "checkpoints" | "ledgers">
-  readonly list: (offset: number, limit: number) => Effect.Effect<readonly SessionRecord[], MemoryGraph.MemoryGraphError>
+  readonly list: (
+    offset: number,
+    limit: number,
+  ) => Effect.Effect<readonly SessionRecord[], MemoryGraph.MemoryGraphError>
   readonly idle: (id: string) => Effect.Effect<boolean>
   readonly transcript: (id: string) => Effect.Effect<string, MemoryGraph.MemoryGraphError>
 }): Effect.Effect<GlobalInventory, MemoryGraph.MemoryGraphError> {
@@ -66,6 +79,10 @@ export function collectGlobal(input: {
     const groups = new Map<string, Candidate[]>()
     const now = input.now ?? Date.now()
     const maxInspected = input.maxInspected ?? 10000
+    let empty = 0
+    let consolidated = 0
+    let authorized = 0
+    let unavailable = 0
     let inspected = 0
     let unresolved = 0
     let denied = 0
@@ -90,6 +107,7 @@ export function collectGlobal(input: {
           denied++
           continue
         }
+        authorized++
         if (session.time.updated > now - input.minAgeMinutes * 60000) {
           recent++
           continue
@@ -103,12 +121,24 @@ export function collectGlobal(input: {
         if (
           checkpoint !== undefined &&
           input.prior?.ledgers[`${key}:${checkpoint}`]?.updatedAt === session.time.updated
-        )
+        ) {
+          consolidated++
           continue
-        const transcript = yield* input.transcript(session.id)
-        if (!transcript.trim()) continue
+        }
+        const transcript = yield* input.transcript(session.id).pipe(Effect.catch(() => Effect.succeed(undefined)))
+        if (transcript === undefined) {
+          unavailable++
+          continue
+        }
+        if (!transcript.trim()) {
+          empty++
+          continue
+        }
         const revision = MemoryGraph.fingerprint([session.time.updated, transcript])
-        if (revision === checkpoint) continue
+        if (revision === checkpoint) {
+          consolidated++
+          continue
+        }
         const group = origin.projectKey ?? "global"
         const values = groups.get(group) ?? []
         values.push({
@@ -154,11 +184,16 @@ export function collectGlobal(input: {
       candidates,
       nextCursor: last ? `${last.origin?.projectKey ?? "global"}|${last.id}` : input.cursor,
       inspected,
+      authorized,
+      pending: [...groups.values()].reduce((sum, group) => sum + group.length, 0),
+      unavailable,
+      empty,
+      consolidated,
       unresolved,
       denied,
       recent,
       active,
-      limited: inspected >= maxInspected,
+      limited: inspected >= maxInspected || [...queues.values()].some((queue) => queue.length > 0),
     }
   })
 }

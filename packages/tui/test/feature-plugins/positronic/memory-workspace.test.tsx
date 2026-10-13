@@ -29,8 +29,9 @@ const node = (id: string, content = id, projectKey = "server-project"): MemoryNo
   metadata: { source: "operator" },
 })
 const status = (graphState: "published" | "absent" = "published"): NavigatorStatus => ({
-  projectKey: "server-project",
-  projectRoot: "/tmp/server-project",
+  version: 3,
+  target: "global",
+  sourceFingerprint: "sources-r1",
   backend: "sqlite",
   graphState,
   graphRevision: "graph-r1",
@@ -42,7 +43,7 @@ const status = (graphState: "published" | "absent" = "published"): NavigatorStat
   lastCheckedAt: "now",
   lastSuccessfulUpdateAt: "yesterday",
   eligibility: { state: "pending", pending: 2, recent: 1, active: 0, limited: false },
-  budget: { maxBatches: 4, maxAnalysisCalls: 5, maxDurationMs: 60000 },
+  budget: { maxBatches: 4, maxAnalysisCalls: 5, maxDurationMs: 60000, maxInputChars: 1000, maxOutputTokens: 1000 },
 })
 const graph: Subgraph = {
   nodes: [node("a", "Alpha"), node("b", "Beta"), node("isolated", "Isolated")],
@@ -84,27 +85,26 @@ async function setup(
       ...currentStatus,
       operation: {
         operationID: "previous-operation",
-        projectKey: currentStatus.projectKey,
+        version: 3,
+        target: "global",
         action: "recreate",
-        base: { version: 1, revision: currentStatus.graphRevision },
+        base: {
+          version: 2,
+          target: "global",
+          schemaVersion: 3,
+          backend: "sqlite",
+          revision: currentStatus.graphRevision,
+        },
         state: "partial",
         phase: "processing",
         totalSources: 4,
         processed: 2,
         batches: 1,
         analysisCalls: 1,
-        tokens: 0,
-        cost: 0,
-        unmeteredAnalyses: 0,
-        degraded: false,
         budget: currentStatus.budget,
-        maxInputChars: 1000,
-        maxOutputTokens: 1000,
         createdAt: "now",
         resumable: true,
-        discarded: false,
         auditFailed: false,
-        cleanupPending: false,
       },
     }
   }
@@ -180,22 +180,14 @@ async function setup(
             processed: options.emptyCreate ? 0 : operationState === "success" ? 3 : 1,
             batches: options.emptyCreate ? 0 : 1,
             analysisCalls: options.emptyCreate ? 0 : 1,
-            tokens: 0,
-            cost: 0,
-            unmeteredAnalyses: 0,
-            degraded: false,
             budget: currentStatus.budget,
-            maxInputChars: 1000,
-            maxOutputTokens: 1000,
             createdAt: "now",
             resumable: operationState === "partial",
-            discarded: false,
             result: operationState === "success" ? "published" : undefined,
             auditFailed: false,
-            cleanupPending: false,
           })
         }
-        if (path.endsWith("dream/project/settings")) {
+        if (path.endsWith("dream/global/settings")) {
           currentStatus = {
             ...currentStatus,
             dreamEnabled: body?.dreamEnabled as boolean,
@@ -223,7 +215,7 @@ async function setup(
     options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 },
   )
   await until(() => calls.some((call) => call.path.endsWith("memory/navigator/status")))
-  await until(() => app.captureCharFrame().includes(options.absent ? "No published graph" : "Project server-project"))
+  await until(() => app.captureCharFrame().includes(options.absent ? "No published global graph" : "Global memory"))
   await app.renderOnce()
   return {
     app,
@@ -261,12 +253,10 @@ test("opening Navigator reads status and the published graph without starting an
   expect(paths).toContain("/experimental/positronic/memory/explorer")
   expect(paths.some((path) => path.endsWith("memory/graph/operate"))).toBeFalse()
   expect(paths.some((path) => path.includes("dream/run") || path.includes("suggestions"))).toBeFalse()
-  expect(view.app.captureCharFrame()).toContain("2 connected components")
+  expect(view.app.captureCharFrame()).toContain("2 components in visible subgraph")
   expect(view.app.captureCharFrame()).toContain("Isolated")
   expect(
-    view.calls
-      .filter((call) => !call.path.endsWith("/projects"))
-      .every((call) => call.directory === "/tmp/server-project"),
+    view.calls.filter((call) => !call.path.endsWith("/projects")).every((call) => call.directory === null),
   ).toBeTrue()
   view.app.renderer.destroy()
   expect(view.calls.every((call) => call.signal?.aborted)).toBeTrue()
@@ -275,11 +265,12 @@ test("opening Navigator reads status and the published graph without starting an
 test("absent graph stays read-only and Dream toggle uses settings revision CAS", async () => {
   const view = await setup({ absent: true })
   expect(view.calls.some((call) => call.path.endsWith("memory/explorer"))).toBeFalse()
-  expect(view.app.captureCharFrame()).toContain("No published graph")
+  expect(view.app.captureCharFrame()).toContain("No published global graph")
   view.app.mockInput.pressKey(" ")
-  await until(() => view.calls.some((call) => call.path.endsWith("dream/project/settings")))
-  expect(view.calls.find((call) => call.path.endsWith("dream/project/settings"))?.body).toEqual({
-    projectKey: "server-project",
+  await until(() => view.calls.some((call) => call.path.endsWith("dream/global/settings")))
+  expect(view.calls.find((call) => call.path.endsWith("dream/global/settings"))?.body).toEqual({
+    version: 3,
+    target: "global",
     dreamEnabled: false,
     expectedRevision: "settings-r1",
   })
@@ -290,16 +281,17 @@ test("create action confirms project and budget then polls operation progress", 
   const view = await setup()
   view.app.mockInput.pressKey("c")
   await until(() => !!view.confirm)
-  expect(view.confirm?.message).toContain("server-project")
+  expect(view.confirm?.message).toContain("global agent memory")
   expect(view.confirm?.message).toContain("5 analysis calls")
   await view.answer(true)
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
   const request = view.calls.find((call) => call.path.endsWith("memory/graph/operate"))
   expect(request?.body).toMatchObject({
     action: "create",
-    projectKey: "server-project",
+    version: 3,
+    target: "global",
+    sourceFingerprint: "sources-r1",
     expectedRevision: "graph-r1",
-    confirmation: { action: "create", projectKey: "server-project", revision: "graph-r1" },
   })
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operations/operation-1")))
   view.app.renderer.destroy()
@@ -325,7 +317,7 @@ test("create without sources refreshes the absent graph to a published empty gra
   view.app.renderer.destroy()
 })
 
-test("delete requires the exact project key and sends a graph revision confirmation", async () => {
+test("delete requires the exact global acknowledgement and sends a graph revision confirmation", async () => {
   const view = await setup()
   view.app.mockInput.pressKey("d")
   await until(() => !!view.prompt)
@@ -333,11 +325,11 @@ test("delete requires the exact project key and sends a graph revision confirmat
   expect(view.calls.some((call) => call.path.endsWith("memory/graph/operate"))).toBeFalse()
   view.app.mockInput.pressKey("d")
   await until(() => !!view.prompt)
-  await view.answer("server-project")
+  await view.answer("DELETE GLOBAL MEMORY")
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
   expect(view.calls.find((call) => call.path.endsWith("memory/graph/operate"))?.body).toMatchObject({
     action: "delete",
-    confirmation: { action: "delete", projectKey: "server-project", revision: "graph-r1" },
+    confirmation: { action: "delete", acknowledgement: "DELETE GLOBAL MEMORY", revision: "graph-r1" },
   })
   view.app.renderer.destroy()
 })
@@ -348,9 +340,8 @@ test("recreate offers contextual continuation of a resumable partial operation",
   await until(() => !!view.prompt)
   expect(view.prompt?.title).toContain("recreate was interrupted")
   await view.answer("continue")
-  await until(() => !!view.confirm)
-  expect(view.confirm?.message).toContain("manually written graph nodes")
-  await view.answer(true)
+  await until(() => !!view.prompt)
+  await view.answer("RECREATE GLOBAL MEMORY")
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
   expect(view.calls.find((call) => call.path.endsWith("memory/graph/operate"))?.body).toMatchObject({
     action: "recreate",
@@ -359,30 +350,17 @@ test("recreate offers contextual continuation of a resumable partial operation",
   view.app.renderer.destroy()
 })
 
-test("create re-reads the project before sending operate after the status snapshot changes", async () => {
+test("a changed global snapshot after confirmation rejects submission", async () => {
   const view = await setup()
-  const initial = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
-  // Troca o status no mock e dispara um refresh manual: o signal do Solid
-  // deve refletir o novo projectKey antes que o usuario confirme a operacao.
-  view.swapStatus({ ...status(), projectKey: "server-project-after-swap" })
-  view.app.mockInput.pressKey("R", { shift: true })
-  await until(() => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > initial)
-  await view.app.renderOnce()
-  await Bun.sleep(10)
   view.app.mockInput.pressKey("c")
   await until(() => !!view.confirm)
+  view.swapStatus({ ...status(), graphRevision: "graph-r2" })
   await view.answer(true)
-  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
-  const request = view.calls.find((call) => call.path.endsWith("memory/graph/operate"))
-  expect(request?.body).toMatchObject({
-    action: "create",
-    projectKey: "server-project-after-swap",
-    confirmation: {
-      action: "create",
-      projectKey: "server-project-after-swap",
-      revision: "graph-r1",
-    },
+  await until(async () => {
+    await view.app.renderOnce()
+    return view.app.captureCharFrame().includes("snapshot changed")
   })
+  expect(view.calls.some((call) => call.path.endsWith("memory/graph/operate"))).toBeFalse()
   view.app.renderer.destroy()
 })
 

@@ -1,3 +1,4 @@
+import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 import { Authorization } from "../middleware/authorization"
 import { memoryEndpoints, MemoryErrors } from "./memory"
 import { Run } from "@/positronic/memory/dream-store"
@@ -345,47 +346,15 @@ const PolicyAuthorizeResponse = Schema.Struct({
 }).annotate({ identifier: "PositronicPolicyDecision" })
 
 const DreamStatusResponse = Schema.Struct({
-  nextCycleAt: Schema.optional(Schema.String),
-  lastCheckedAt: Schema.optional(Schema.String),
-  lastSuccessfulUpdateAt: Schema.optional(Schema.String),
-  settingsRevision: Schema.optional(Schema.String),
-  coordinatorActive: Schema.optional(Schema.Boolean),
-  eligibility: Schema.optional(
-    Schema.Struct({
-      pending: Schema.Number,
-      recent: Schema.Number,
-      active: Schema.Number,
-      limited: Schema.Boolean,
-      state: Schema.Literals(["pending", "none", "waiting", "checking", "unavailable"]),
-    }),
-  ),
-  budget: Schema.optional(
-    Schema.Struct({
-      intervalHours: Schema.Number,
-      minAgeMinutes: Schema.Number,
-      maxSessions: Schema.Number,
-      analysisTimeout: Schema.Number,
-      maxDuration: Schema.Number,
-      maxInput: Schema.Number,
-      maxOutput: Schema.Number,
-      historyLimit: Schema.Number,
-    }),
-  ),
-  legacySessions: Schema.optional(Schema.Number),
-  legacySignals: Schema.optional(Schema.Number),
-  enabled: Schema.optional(Schema.Boolean),
-  backend: Schema.optional(Schema.String),
-  runs: Schema.optional(Schema.Array(Run)),
-  legacyUnverified: Schema.optional(Schema.Number),
-  schemaVersion: Schema.Literal(1),
+  ...NavigatorStatus.fields,
+  schemaVersion: Schema.Literal(3),
   intervalHours: Schema.Number,
-  running: Schema.Boolean,
-  lastRunAt: Schema.optional(Schema.String),
-  lastSuccessAt: Schema.optional(Schema.String),
-  lastError: Schema.optional(Schema.String),
-  sessionsConsolidated: Schema.Number,
-  workshopSignals: Schema.Number,
+  sessionsConsolidated: Schema.optional(Schema.Number),
+  workshopSignals: Schema.optional(Schema.Number),
   globalSuggestions: Schema.Array(Schema.String),
+  runs: Schema.Array(OperationStatus),
+  enabled: Schema.Boolean,
+  lastError: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicDreamStatus" })
 
 const McpReferenceRequest = Schema.Struct({ reference: Schema.String }).annotate({
@@ -1198,7 +1167,7 @@ export const PositronicApi = HttpApi.make("positronic")
           }),
         ),
         HttpApiEndpoint.get("dreamStatus", PositronicPaths.dreamStatus, {
-          query: Schema.Struct({ projectKey: Schema.optional(Schema.String) }),
+          query: Schema.Struct({}),
           success: described(DreamStatusResponse, "Positronic Dream System status"),
           error: MemoryErrors,
         }).annotateMerge(

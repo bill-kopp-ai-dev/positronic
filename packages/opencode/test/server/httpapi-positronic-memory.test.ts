@@ -1,80 +1,166 @@
+import { Tool } from "../../src/tool/tool"
+import { MessageID } from "../../src/session/schema"
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { join } from "node:path"
-import { mkdir } from "node:fs/promises"
-import { Cause, Effect } from "effect"
+import { Effect } from "effect"
 import { Projects } from "@positronic/projects"
+import { MemoryEvidence } from "@positronic/memory-graphify"
 import { Tokens } from "@positronic/global-agent"
+import { createOpencodeClient } from "@opencode-ai/sdk/v2"
 import { Server } from "../../src/server/server"
 import { AppRuntime } from "../../src/effect/app-runtime"
 import { disposeAllInstances, provideTestInstance } from "../fixture/fixture"
 import { InstanceRef } from "../../src/effect/instance-ref"
 import { Session } from "../../src/session/session"
-import { MessageID } from "../../src/session/schema"
 import { MemoryRecall } from "../../src/positronic/memory/recall"
-import { MemoryRetrieveTool, MemoryUpsertTool, MemoryTraverseTool } from "../../src/tool/memory"
-import { ToolRegistry } from "../../src/tool/registry"
-import { Tool } from "../../src/tool/tool"
+import { MemoryAccess } from "../../src/positronic/memory/access"
+import { MemoryContracts } from "../../src/positronic/memory/contracts"
 import { MemoryRuntime } from "../../src/positronic/memory/runtime"
 import { memorySnapshot, seedLegacyMemory } from "../fixture/memory-legacy"
-import { admin } from "../../../positronic-memory-graphify/test/fixture/global-corpus"
-import { createComponent } from "solid-js"
-import { testRender } from "@opentui/solid"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { SDKProvider, useSDK } from "@opencode-ai/tui/context/sdk"
+import { entry, principal } from "../../../positronic-memory-graphify/test/fixture/global-corpus"
 import { createWorkerFetch } from "../../src/cli/tui/fetch"
 import { memoryApi } from "../../../tui/src/feature-plugins/positronic/memory/api"
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { pollWithTimeout } from "../lib/effect"
+
 let listener: Awaited<ReturnType<typeof Server.listen>>
-let project: Projects.ProjectSummary
+let a: Projects.ProjectSummary
+let b: Projects.ProjectSummary
+let beforeA: Awaited<ReturnType<typeof memorySnapshot>>
+let beforeB: Awaited<ReturnType<typeof memorySnapshot>>
+let saved: Awaited<ReturnType<typeof save>>
 const backend = process.env.POSITRONIC_MEMORY_TEST_BACKEND === "sqlite" ? "sqlite" : "graphify"
-async function request(path: string, body?: unknown, token?: string, directory?: string) {
+const actor = { invoker: "operator" as const }
+const context = { scope: "global" as const }
+async function request(path: string, body?: unknown, token?: string, directory = process.env.POSITRONIC_HOME!) {
   return fetch(new URL(`/experimental/positronic/${path}`, listener.url), {
     method: body === undefined ? "GET" : "POST",
     headers: {
-      "x-opencode-directory": directory ?? project.projectRoot,
+      "x-opencode-directory": directory,
       ...(body === undefined ? {} : { "content-type": "application/json" }),
       ...(token ? { authorization: `Bearer ${token}` } : {}),
     },
     ...(body === undefined ? {} : { body: JSON.stringify(body) }),
   })
 }
+function save(key: string, directory: string, content = `deploy ${key}`) {
+  return provideTestInstance({
+    directory,
+    fn: (instance) =>
+      AppRuntime.runPromise(
+        MemoryAccess.Service.use((memory) =>
+          memory.upsert(
+            { version: 3, target: "global", key, originScope: "project", kind: "fact", content, ifAbsent: true },
+            actor,
+          ),
+        ).pipe(Effect.provideService(InstanceRef, instance)),
+      ),
+  })
+}
 beforeAll(async () => {
   await Bun.write(
     join(process.env.XDG_CONFIG_HOME!, "opencode", "opencode.json"),
     JSON.stringify({
-      experimental: { positronic: { memory: { backend, dream: { enabled: false }, recall: { enabled: true } } } },
+      experimental: {
+        positronic: { memory: { backend, dream: { enabled: false }, recall: { enabled: true, timeout_ms: 2000 } } },
+      },
     }),
   )
-  project = await AppRuntime.runPromise(
-    Effect.gen(function* () {
-      return yield* (yield* Projects.Service).create({ name: `memory-test-${crypto.randomUUID().slice(0, 8)}` })
-    }),
-  )
-  await seedLegacyMemory(project.projectRoot, backend)
+  const projects = await AppRuntime.runPromise(Projects.Service)
+  a = await AppRuntime.runPromise(projects.create({ name: `memory-a-${crypto.randomUUID().slice(0, 8)}` }))
+  b = await AppRuntime.runPromise(projects.create({ name: `memory-b-${crypto.randomUUID().slice(0, 8)}` }))
+  beforeA = await memorySnapshot((await seedLegacyMemory(a.projectRoot, backend)).root)
+  beforeB = await memorySnapshot((await seedLegacyMemory(b.projectRoot, backend)).root)
   listener = await Server.listen({ hostname: "127.0.0.1", port: 0 })
 })
 afterAll(async () => {
+  expect(await memorySnapshot(join(a.projectRoot, ".positronic", "memory"))).toEqual(beforeA)
+  expect(await memorySnapshot(join(b.projectRoot, ".positronic", "memory"))).toEqual(beforeB)
   await listener?.stop(true)
   await disposeAllInstances()
 })
-test("SDKProvider keeps project routing while retired Memory returns errors through worker and remote HTTP", async () => {
-  const projects = await AppRuntime.runPromise(
-    Projects.Service.use((service) =>
-      Effect.all([
-        service.create({ name: `sdk-a-${crypto.randomUUID().slice(0, 8)}` }),
-        service.create({ name: `sdk-b-${crypto.randomUUID().slice(0, 8)}` }),
-      ]),
+test("global status opens without a capsule and create publishes empty graph through the global protocol", async () => {
+  const response = await request("memory/navigator/status")
+  expect(response.status).toBe(200)
+  const status = await response.json()
+  expect(status).toMatchObject({ version: 3, target: "global", graphState: "absent", dreamEnabled: false })
+  const created = await request("memory/graph/operate", {
+    version: 3,
+    target: "global",
+    action: "create",
+    idempotencyKey: "initial-global-create",
+    expectedRevision: status.graphRevision,
+    sourceFingerprint: status.sourceFingerprint,
+    budget: status.budget,
+  })
+  expect(created.status).toBe(202)
+  const { operationID } = await created.json()
+  const complete = await AppRuntime.runPromise(
+    pollWithTimeout(
+      Effect.tryPromise({
+        try: async () => {
+          const value = await (await request(`memory/graph/operations/${operationID}`)).json()
+          return value.state === "success" ? value : undefined
+        },
+        catch: (error) => error,
+      }),
+      "global operation did not publish",
+      10000,
     ),
   )
-  for (const item of projects) {
-    await mkdir(join(item.projectRoot, "São Paulo"), { recursive: true })
-    await Bun.write(join(item.projectRoot, "sdk-read.txt"), "Synthetic routing fixture")
-    await seedLegacyMemory(item.projectRoot, backend)
-  }
-  const calls: Request[] = []
+  expect(complete).toMatchObject({ target: "global", result: "published", totalSources: 0 })
+  const authority = await AppRuntime.runPromise(MemoryRuntime.Storage)
+  const storage = await Effect.runPromise(authority.global())
+  expect(storage.root).toBe(join(process.env.POSITRONIC_HOME!, "memory"))
+  saved = await save("active-A", a.projectRoot)
+  await save("outside-B", b.projectRoot)
+  const grant = { ...principal([a.projectKey, b.projectKey]), administrative: true }
+  await Effect.runPromise(
+    storage.mutate((lease) =>
+      Effect.all(
+        [
+          lease.memory.commit(entry(a.projectKey, "shared-a", "deploy authorized A"), grant),
+          lease.memory.commit(entry(b.projectKey, "shared-b", "deploy SECRET-B"), grant),
+        ],
+        { concurrency: 1 },
+      ),
+    ),
+  )
+})
+test("old mutation contracts are refused and SDK/TUI transport query the same server graph from multiple directories", async () => {
+  for (const [path, body] of [
+    ["memory/graph/operate", { action: "delete", projectKey: a.projectKey, idempotencyKey: "old-delete" }],
+    [
+      "memory/node/upsert",
+      {
+        ref: { context: { scope: "project", projectKey: a.projectKey }, id: "old" },
+        kind: "fact",
+        content: "old",
+        ifAbsent: true,
+      },
+    ],
+    [
+      "memory/node/delete",
+      {
+        ref: { context, id: saved.node.id },
+        expectedRevision: saved.revision,
+        confirmation: { action: "delete", ref: { context, id: saved.node.id }, revision: saved.revision },
+      },
+    ],
+    ["dream/global/settings", { projectKey: a.projectKey, dreamEnabled: true, expectedRevision: "absent-global-v2" }],
+    ["dream/run", { projectKey: a.projectKey, idempotencyKey: "old-dream" }],
+  ] as const)
+    expect((await request(path, body)).status).toBe(400)
+  expect((await request("dream/project/settings", { projectKey: a.projectKey, dreamEnabled: true })).status).toBe(400)
+  const client = createOpencodeClient({ baseUrl: listener.url.toString(), directory: b.projectRoot })
+  const result = await client.experimental.positronic.memory.query({
+    scope: "global",
+    filter: { projectKeys: [a.projectKey] },
+  })
+  expect(result.data?.items.some((item) => item.node.id === saved.node.id)).toBeTrue()
   const worker = createWorkerFetch({
     async call(_method, input) {
       const incoming = new Request(input.url, { method: input.method, headers: input.headers, body: input.body })
-      calls.push(incoming.clone())
       const response = await Server.Default().app.fetch(incoming)
       return {
         status: response.status,
@@ -83,152 +169,189 @@ test("SDKProvider keeps project routing while retired Memory returns errors thro
       }
     },
   })
-  for (const transport of [worker, fetch]) {
-    let sdk!: ReturnType<typeof useSDK>
-    function Probe() {
-      sdk = useSDK()
-      return null
-    }
-    const app = await testRender(() =>
-      createComponent(SDKProvider, {
-        url: listener.url.toString(),
-        directory: join(projects[0].projectRoot, "São Paulo"),
-        fetch: transport,
-        headers: { "x-sdk-test": "preserved" },
-        events: { subscribe: async () => () => {} },
-        get children() {
-          return createComponent(Probe, {})
-        },
-      }),
-    )
-    try {
-      const api = { request: sdk.request } as TuiPluginApi
-      for (const path of [
-        `/projects/${projects[0].projectKey}/tree?depth=1`,
-        `/projects/${projects[0].projectKey}/file?path=sdk-read.txt`,
-        "/skill/list?scope=local",
-        "/skill/list?scope=global",
-      ]) {
-        const response = await sdk.request(`/experimental/positronic${path}`)
-        expect({ path, status: response.status }).toEqual({ path, status: 200 })
-      }
-      expect(process.cwd()).not.toBe(projects[0].projectRoot)
-      await expect(memoryApi.navigator(api)).rejects.toMatchObject({ status: 400 })
-      await expect(
-        memoryApi.graph(api, { scope: "project", projectKey: projects[0].projectKey }),
-      ).rejects.toMatchObject({ status: 400 })
-      const selected = {
-        request: (path: string, init?: RequestInit) =>
-          sdk.request(`${path}?directory=${encodeURIComponent(projects[1].projectRoot)}`, init),
-      } as TuiPluginApi
-      await expect(memoryApi.navigator(selected)).rejects.toMatchObject({ status: 400 })
-    } finally {
-      app.renderer.destroy()
-    }
-  }
-  expect(calls.every((call) => call.headers.get("x-sdk-test") === "preserved")).toBeTrue()
-  expect(calls.map((call) => call.method)).toContain("POST")
+  const api = {
+    request: (path: string, init?: RequestInit) => worker(new Request(new URL(path, listener.url), init)),
+  } as TuiPluginApi
+  expect((await memoryApi.navigator(api)).target).toBe("global")
+  expect((await memoryApi.graph(api, context)).nodes.length).toBeGreaterThan(0)
 })
-test("HTTP refuses legacy reads, graph operations and settings without opening old graphs or creating global state", async () => {
-  const root = join(project.projectRoot, ".positronic", "memory")
-  const before = await memorySnapshot(root)
-  const context = { scope: "project" as const, projectKey: project.projectKey }
-  const ref = { context, id: "legacy-private" }
-  const cases: [string, unknown?][] = [
-    ["memory/status"],
-    ["memory/navigator/status"],
-    ["memory/query", context],
-    ["memory/node/get", ref],
-    ["memory/node/upsert", { ref, kind: "fact", content: "must not save", ifAbsent: true }],
-    ["memory/node/delete", { ref, expectedRevision: "old", confirmation: { action: "delete", ref, revision: "old" } }],
-    ["memory/node/restore", { action: "restore", ref, revision: "old" }],
-    ["memory/suppressions/query", { context }],
-    ["memory/traverse", { ref, options: { depth: 1 } }],
-    ["memory/explorer", { context, view: "graph" }],
-    ["dream/status"],
-    ["dream/runs"],
-    ["dream/run", { idempotencyKey: "old-dream" }],
-    ["dream/project/settings", { projectKey: project.projectKey, dreamEnabled: true, expectedRevision: "absent-v1" }],
-    ["memory/graph/operations/old-operation"],
-    ...["create", "update", "delete", "recreate"].map((action): [string, unknown] => [
-      "memory/graph/operate",
-      {
-        action,
-        projectKey: project.projectKey,
-        idempotencyKey: `old-${action}`,
-        expectedRevision: "old",
-        confirmation: { action, projectKey: project.projectKey, revision: "old" },
-      },
-    ]),
-  ]
-  for (const [path, body] of cases) {
-    const response = await request(path, body)
-    expect({ path, status: response.status }).toEqual({ path, status: 400 })
-    expect(await response.json()).toMatchObject({
-      reason: "invalid-input",
-      message: expect.stringContaining("storage is retired"),
+test("Policy denies B before projection, counts, search, traversal and recall; filter/principal spoofing cannot grant access", async () => {
+  const path = join(b.projectRoot, ".positronic", "policy.json")
+  const previous = await Bun.file(path).text()
+  await Bun.write(
+    path,
+    JSON.stringify({
+      schemaVersion: 1,
+      rules: [
+        { permission: "memory_*", pattern: "*", action: "deny" },
+        { permission: "dream_run", pattern: "*", action: "deny" },
+      ],
+    }),
+  )
+  try {
+    expect(
+      (await request("memory/query", { scope: "global", principal: { read: { projectKeys: [b.projectKey] } } })).status,
+    ).toBe(400)
+    const query = await request("memory/query", { scope: "global" })
+    expect(query.status).toBe(200)
+    const page = await query.json()
+    expect(JSON.stringify(page)).not.toContain("SECRET-B")
+    expect(page.authorizedTotal).toBe(2)
+    const filtered = await (
+      await request("memory/query", { scope: "global", filter: { projectKeys: [b.projectKey] } })
+    ).json()
+    expect(filtered.items).toEqual([])
+    expect(filtered.filteredTotal).toBe(0)
+    const search = await (await request("memory/query", { scope: "global", filter: { text: "SECRET-B" } })).json()
+    expect(search.items).toEqual([])
+    const first = await (await request("memory/query", { scope: "global", filter: { limit: 1 } })).json()
+    expect(first.truncated).toBeTrue()
+    expect(first.nextCursor).toBeDefined()
+    const next = await (
+      await request("memory/query", { scope: "global", filter: { limit: 1, cursor: first.nextCursor } })
+    ).json()
+    expect(next.items).toHaveLength(1)
+    expect(next.truncated).toBeFalse()
+    await provideTestInstance({
+      directory: a.projectRoot,
+      fn: (instance) =>
+        AppRuntime.runPromise(
+          Effect.gen(function* () {
+            const sessions = yield* Session.Service
+            const session = yield* sessions.create({ title: "contextual recall" })
+            const recall = yield* MemoryRecall.Service
+            const reference = yield* recall.load(
+              { invoker: "agent", sessionID: session.id, directory: a.projectRoot },
+              "deploy",
+            )
+            expect(reference).toContain("active-A")
+            expect(reference).not.toContain("SECRET-B")
+            expect(reference).not.toContain("outside-B")
+          }).pipe(Effect.provideService(InstanceRef, instance)),
+        ),
     })
+    const status = await (await request("memory/navigator/status")).json()
+    const forbidden = await request("memory/graph/operate", {
+      version: 3,
+      target: "global",
+      action: "delete",
+      idempotencyKey: "limited-delete",
+      expectedRevision: status.graphRevision,
+      sourceFingerprint: status.sourceFingerprint,
+      budget: status.budget,
+      confirmation: { action: "delete", revision: status.graphRevision, acknowledgement: "DELETE GLOBAL MEMORY" },
+    })
+    expect(forbidden.status).toBe(403)
+    expect((await forbidden.json()).code).toBe("permission-insufficient")
+    await Bun.write(path, previous)
+    const revokedCursor = await request("memory/query", {
+      scope: "global",
+      filter: { limit: 1, cursor: first.nextCursor },
+    })
+    expect(revokedCursor.status).toBe(409)
+    expect((await revokedCursor.json()).code).toBe("cursor-invalidated")
+  } finally {
+    await Bun.write(path, previous)
   }
-  expect(await memorySnapshot(root)).toEqual(before)
-  const storage = await AppRuntime.runPromise(MemoryRuntime.Storage.use((authority) => authority.global()))
-  expect((await Effect.runPromise(storage.manifest())).generation).toBeUndefined()
-  expect((await Effect.runPromise(storage.settings())).dreamEnabled).toBeFalse()
-  expect(await Effect.runPromise(storage.coordinator())).toBeUndefined()
-  expect(await Bun.file(storage.path("manifest.json")).exists()).toBeFalse()
 })
-
-test("retired requests cannot reinterpret a published global graph or its Dream settings", async () => {
-  const storage = await AppRuntime.runPromise(MemoryRuntime.Storage.use((authority) => authority.global()))
-  await Effect.runPromise(storage.createEmpty((await Effect.runPromise(storage.manifest())).revision))
-  const before = await memorySnapshot(storage.root)
-  const context = { scope: "project", projectKey: project.projectKey }
-  expect((await request("memory/query", context)).status).toBe(400)
+test("manual evidence CAS, selective retraction/restore and settings CAS survive project changes", async () => {
+  const read = await (await request("memory/node/get", { context, id: saved.node.id }, undefined, b.projectRoot)).json()
+  expect(read.node.content).toBe("deploy active-A")
+  const changed = await request(
+    "memory/node/upsert",
+    {
+      version: 3,
+      target: "global",
+      key: "active-A",
+      originScope: "project",
+      kind: "fact",
+      content: "deploy updated-A",
+      expectedRevision: saved.evidenceRevision,
+    },
+    undefined,
+    a.projectRoot,
+  )
+  expect(changed.status).toBe(200)
+  const updated = await changed.json()
+  const stale = await request(
+    "memory/node/upsert",
+    {
+      version: 3,
+      target: "global",
+      key: "active-A",
+      originScope: "project",
+      kind: "fact",
+      content: "stale",
+      expectedRevision: saved.evidenceRevision,
+    },
+    undefined,
+    a.projectRoot,
+  )
+  expect(stale.status).toBe(409)
+  expect((await stale.json()).code).toBe("revision-changed")
+  const evidenceID = updated.node.contributions[0].evidence.id
+  const confirmation = {
+    version: 3,
+    target: "global",
+    action: "delete",
+    evidenceID,
+    revision: updated.evidenceRevision,
+  }
   expect(
     (
-      await request("dream/project/settings", {
-        projectKey: project.projectKey,
+      await request("memory/node/delete", {
+        version: 3,
+        target: "global",
+        evidenceID,
+        expectedRevision: confirmation.revision,
+        confirmation,
+      })
+    ).status,
+  ).toBe(200)
+  expect((await request("memory/node/get", { context, id: saved.node.id })).status).toBe(404)
+  const suppressions = await (await request("memory/suppressions/query", { context })).json()
+  const suppressed = suppressions.items.find((item: MemoryEvidence.Evidence) => item.id === evidenceID)
+  expect(suppressed).toBeDefined()
+  expect(
+    (await request("memory/node/restore", { ...confirmation, action: "restore", revision: suppressed.revision }))
+      .status,
+  ).toBe(200)
+  const status = await (await request("memory/navigator/status")).json()
+  const toggled = await request("dream/global/settings", {
+    version: 3,
+    target: "global",
+    dreamEnabled: false,
+    expectedRevision: status.settingsRevision,
+  })
+  expect(toggled.status).toBe(200)
+  expect(
+    (
+      await request("dream/global/settings", {
+        version: 3,
+        target: "global",
         dreamEnabled: true,
-        expectedRevision: "absent-v1",
+        expectedRevision: status.settingsRevision,
       })
     ).status,
-  ).toBe(400)
-  expect(
-    (
-      await request("memory/graph/operate", {
-        action: "create",
-        projectKey: project.projectKey,
-        idempotencyKey: "must-not-import",
-      })
-    ).status,
-  ).toBe(400)
-  expect(
-    (
-      await request("memory/node/upsert", {
-        ref: { context: { scope: "global" }, id: "forged" },
-        kind: "fact",
-        content: "must not save",
-        ifAbsent: true,
-        acknowledgeGlobal: true,
-      })
-    ).status,
-  ).toBe(403)
-  expect(await memorySnapshot(storage.root)).toEqual(before)
-  expect((await Effect.runPromise(storage.read((lease) => lease!.memory.query(admin)))).authorizedTotal).toBe(0)
+  ).toBe(409)
+  const tokenService = await AppRuntime.runPromise(Tokens.Service)
+  const token = await Effect.runPromise(tokenService.create({ label: "memory-mg4" }))
+  expect((await request("memory/navigator/status", undefined, token.token)).status).toBe(200)
+  await Effect.runPromise(tokenService.revoke(token.id))
+  expect((await request("memory/navigator/status", undefined, token.token)).status).toBe(401)
 })
 
-test("registered agent tools refuse old storage and enabled recall omits legacy content", async () => {
-  const before = await memorySnapshot(join(project.projectRoot, ".positronic", "memory"))
+test("registered legacy tools use global contracts and preserve server session provenance", async () => {
   await provideTestInstance({
-    directory: project.projectRoot,
+    directory: a.projectRoot,
     fn: (instance) =>
       AppRuntime.runPromise(
         Effect.gen(function* () {
-          const sessions = yield* Session.Service
-          const session = yield* sessions.create({ title: "clean initialization tools" })
-          const registry = yield* ToolRegistry.Service
-          expect(yield* registry.ids()).toEqual(
-            expect.arrayContaining(["memory_retrieve", "memory_upsert", "memory_traverse"]),
+          const { MemoryRetrieveTool, MemoryUpsertTool, MemoryTraverseTool } = yield* Effect.promise(
+            () => import("../../src/tool/memory"),
           )
+          const sessions = yield* Session.Service
+          const session = yield* sessions.create({ title: "global memory tool" })
           const save = yield* Tool.init(yield* MemoryUpsertTool)
           const retrieve = yield* Tool.init(yield* MemoryRetrieveTool)
           const traverse = yield* Tool.init(yield* MemoryTraverseTool)
@@ -241,54 +364,43 @@ test("registered agent tools refuse old storage and enabled recall omits legacy 
             metadata: () => Effect.void,
             ask: () => Effect.void,
           }
-          const requests: readonly Effect.Effect<unknown>[] = [
+          const written = yield* save.execute(
+            {
+              version: 3,
+              target: "global",
+              key: "tool-note",
+              originScope: "project",
+              kind: "fact",
+              content: "deploy from actual session",
+              ifAbsent: true,
+            },
+            ctx,
+          )
+          const details = JSON.parse(written.output)
+          expect(details.ref.context).toEqual(context)
+          const exact = yield* retrieve.execute({ scope: "global", id: details.ref.id }, ctx)
+          expect(exact.output).toContain("deploy from actual session")
+          expect(exact.output).toContain(session.id)
+          expect(exact.output).toContain(a.projectKey)
+          const relations = yield* traverse.execute({ scope: "global", id: details.ref.id }, ctx)
+          expect(relations.output).toContain("deploy from actual session")
+          const globalDenied = yield* Effect.exit(
             save.execute(
-              { scope: "project", id: "legacy-private", kind: "fact", content: "must not write", ifAbsent: true },
+              {
+                version: 3,
+                target: "global",
+                key: "unrequested-global",
+                originScope: "global",
+                kind: "fact",
+                content: "must not save",
+                ifAbsent: true,
+                acknowledgeGlobal: true,
+              },
               ctx,
             ),
-            retrieve.execute({ scope: "project", id: "legacy-private" }, ctx),
-            traverse.execute({ scope: "project", id: "legacy-private" }, ctx),
-          ]
-          for (const work of requests) {
-            const result = yield* Effect.exit(work)
-            expect(result._tag).toBe("Failure")
-            if (result._tag === "Failure") expect(Cause.pretty(result.cause)).toContain("storage is retired")
-          }
-          const recall = yield* MemoryRecall.Service
-          expect(
-            yield* recall.load({ invoker: "agent", sessionID: session.id }, "old graph stay untouched"),
-          ).toBeUndefined()
-          expect(yield* sessions.get(session.id)).toMatchObject({ id: session.id, title: session.title })
+          )
+          expect(globalDenied._tag).toBe("Failure")
         }).pipe(Effect.provideService(InstanceRef, instance)),
       ),
   })
-  expect(await memorySnapshot(join(project.projectRoot, ".positronic", "memory"))).toEqual(before)
-})
-
-test("invalid or revoked bearer and denied project permissions still block legacy requests", async () => {
-  expect((await request("memory/query", { scope: "project", projectKey: project.projectKey }, "invalid")).status).toBe(
-    401,
-  )
-  const tokens = await AppRuntime.runPromise(Tokens.Service)
-  const token = await Effect.runPromise(tokens.create({ label: "memory-test" }))
-  expect((await request("memory/navigator/status", undefined, token.token)).status).toBe(400)
-  await Effect.runPromise(tokens.revoke(token.id))
-  expect((await request("memory/navigator/status", undefined, token.token)).status).toBe(401)
-  const policyPath = join(project.projectRoot, ".positronic", "policy.json")
-  const original = await Bun.file(policyPath).text()
-  await Bun.write(
-    policyPath,
-    JSON.stringify({
-      trust: "full",
-      default: "allow",
-      rules: [{ permission: "memory_retrieve", pattern: "*", action: "deny" }],
-    }),
-  )
-  try {
-    expect((await request("memory/query", { scope: "project", projectKey: project.projectKey })).status).toBe(403)
-    expect((await request(`dream/status?projectKey=${project.projectKey}`)).status).toBe(400)
-    expect((await request(`dream/runs?projectKey=${project.projectKey}`)).status).toBe(400)
-  } finally {
-    await Bun.write(policyPath, original)
-  }
 })

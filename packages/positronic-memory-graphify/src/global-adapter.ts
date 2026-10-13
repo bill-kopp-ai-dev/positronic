@@ -109,12 +109,15 @@ export class GlobalAdapter {
     })
   }
   evidenceForOrigin(origin: MemoryEvidence.Origin, principal: MemoryEvidence.Principal) {
-    return this.read((doc) => doc.evidence
-      .filter((item) =>
-        MemoryEvidence.originID(item.origin) === MemoryEvidence.originID(origin) &&
-        MemoryEvidence.permits(item, item.access, principal, "write"),
-      )
-      .map((item) => ({ ...item, revision: this.bindRevision(item.revision) })))
+    return this.read((doc) =>
+      doc.evidence
+        .filter(
+          (item) =>
+            MemoryEvidence.originID(item.origin) === MemoryEvidence.originID(origin) &&
+            MemoryEvidence.permits(item, item.access, principal, "write"),
+        )
+        .map((item) => ({ ...item, revision: this.bindRevision(item.revision) })),
+    )
   }
   traverse(id: string, principal: MemoryEvidence.Principal, options: TraversalOptions = {}) {
     const invalid = validateTraversal(options)
@@ -201,7 +204,7 @@ export class GlobalAdapter {
     })
   }
   /** Retraction preserves every independent/manual support and all structural nodes. */
-  retract(id: string, revision: string, principal: MemoryEvidence.Principal) {
+  retract(id: string, revision: string, principal: MemoryEvidence.Principal, suppressed = false) {
     return this.change((doc) => {
       const evidence = doc.evidence.find((item) => item.id === id)
       if (!evidence || !MemoryEvidence.permits(evidence, evidence.access, principal, "write"))
@@ -235,7 +238,7 @@ export class GlobalAdapter {
               : node,
           ),
           evidence: doc.evidence.map((item) =>
-            item.id === id ? { ...item, validity: "retracted" as const, revision: nextRevision } : item,
+            item.id === id ? { ...item, validity: "retracted" as const, revision: nextRevision, suppressed } : item,
           ),
         },
         result: { evidenceRevision: this.bindRevision(nextRevision) },
@@ -250,6 +253,88 @@ export class GlobalAdapter {
     if (!revision.startsWith(prefix))
       throw new MemoryGraphError({ reason: "conflict", message: "evidence revision belongs to another generation" })
     return revision.slice(prefix.length)
+  }
+  /** Caller must establish global administrative authority before using this boundary. */
+  assertWholeGraph(principal: MemoryEvidence.Principal) {
+    return this.read((doc) => {
+      const permissions = ["read", "write", "traverse", "provenance"] as const
+      if (
+        !principal.administrative ||
+        doc.evidence.some(
+          (item) =>
+            !permissions.every((permission) => MemoryEvidence.permits(item, item.access, principal, permission)),
+        ) ||
+        doc.supports.some(
+          (support) =>
+            !permissions.every((permission) =>
+              MemoryEvidence.permits(
+                doc.evidence.find((item) => item.id === support.evidenceID)!,
+                support.access,
+                principal,
+                permission,
+              ),
+            ),
+        )
+      )
+        throw new MemoryGraphError({
+          reason: "forbidden",
+          message: "global operation cannot preserve unauthorized evidence",
+        })
+    })
+  }
+  /** Internal rebuild boundary, called after administrative authorization. Human supports survive. */
+  retractSessionEvidence() {
+    return this.change((doc) => ({
+      doc: {
+        ...doc,
+        revision: crypto.randomUUID(),
+        evidence: doc.evidence.map((item) =>
+          item.origin.kind === "session" && item.validity === "valid"
+            ? { ...item, validity: "retracted" as const, revision: crypto.randomUUID() }
+            : item,
+        ),
+      },
+      result: undefined,
+    }))
+  }
+  /** Authorized evidence inventory; supports and denied origins remain internal. */
+  evidenceInventory(principal: MemoryEvidence.Principal) {
+    return this.read((doc) =>
+      doc.evidence
+        .filter(
+          (item) =>
+            MemoryEvidence.permits(item, item.access, principal, "read") &&
+            MemoryEvidence.permits(item, item.access, principal, "provenance"),
+        )
+        .map((item) => ({ ...item, revision: this.bindRevision(item.revision) })),
+    )
+  }
+  restore(id: string, revision: string, principal: MemoryEvidence.Principal) {
+    return this.change((doc) => {
+      const evidence = doc.evidence.find((item) => item.id === id)
+      if (!evidence || !MemoryEvidence.permits(evidence, evidence.access, principal, "write"))
+        throw new MemoryGraphError({ reason: "not-found", message: "memory evidence unavailable" })
+      if (evidence.revision !== this.rawRevision(revision) || evidence.validity !== "retracted")
+        throw new MemoryGraphError({ reason: "conflict", message: "memory evidence revision changed" })
+      if (
+        doc.supports.some(
+          (support) =>
+            support.evidenceID === id && !MemoryEvidence.permits(evidence, support.access, principal, "write"),
+        )
+      )
+        throw new MemoryGraphError({ reason: "forbidden", message: "memory support mutation requires authorization" })
+      const nextRevision = crypto.randomUUID()
+      return {
+        doc: {
+          ...doc,
+          revision: crypto.randomUUID(),
+          evidence: doc.evidence.map((item) =>
+            item.id === id ? { ...item, validity: "valid" as const, revision: nextRevision, suppressed: false } : item,
+          ),
+        },
+        result: { evidenceRevision: this.bindRevision(nextRevision) },
+      }
+    })
   }
   close() {
     return Effect.void

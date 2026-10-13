@@ -9,6 +9,8 @@ export interface ProjectedNode {
   readonly kind: MemoryEvidence.GlobalNode["kind"]
   readonly content: string
   readonly revision: string
+  readonly createdAt: string
+  readonly updatedAt: string
   readonly contributions: readonly {
     readonly label?: string
     readonly content: string
@@ -51,6 +53,7 @@ export function project(
     return (
       (!filter.projectKeys || (!!origin.projectKey && filter.projectKeys.includes(origin.projectKey))) &&
       (!filter.withoutProject || !origin.projectKey) &&
+      (!filter.sessionIDs || (!!origin.sessionID && filter.sessionIDs.includes(origin.sessionID))) &&
       (!filter.source || filter.source === origin.kind)
     )
   })
@@ -61,14 +64,16 @@ export function project(
         .filter((item) => item.target.type === "node" && item.target.nodeID === node.id)
         .toSorted((a, b) => a.id.localeCompare(b.id))
       if (!selected.length) return []
-      const contributions = selected.map((support) => ({
-        label: support.label,
-        content: support.content!,
-        metadata: support.metadata,
-        evidence: MemoryEvidence.permits(evidence.get(support.evidenceID)!, support.access, principal, "provenance")
-          ? evidence.get(support.evidenceID)
-          : undefined,
-      }))
+      const contributions = selected.map((support) => {
+        const item = evidence.get(support.evidenceID)!
+        const provenance = MemoryEvidence.permits(item, support.access, principal, "provenance")
+        return {
+          label: support.label,
+          content: support.content!,
+          metadata: provenance ? support.metadata : undefined,
+          evidence: provenance ? item : undefined,
+        }
+      })
       const terms = lexical(
         contributions
           .map((item) => `${item.label ?? ""} ${item.content} ${Object.values(item.metadata ?? {}).join(" ")}`)
@@ -84,6 +89,14 @@ export function project(
           content: contributions.map((item) => item.content).join("\n"),
           contributions,
           revision: fingerprint([node.id, node.kind, contributions]),
+          createdAt:
+            contributions.flatMap((item) => (item.evidence ? [item.evidence.observedAt] : [])).toSorted()[0] ??
+            "unavailable",
+          updatedAt:
+            contributions
+              .flatMap((item) => (item.evidence ? [item.evidence.observedAt] : []))
+              .toSorted()
+              .at(-1) ?? "unavailable",
         },
       ]
     })
@@ -98,7 +111,9 @@ export function project(
           sourceID: support.target.sourceID,
           targetID: support.target.targetID,
           relation: support.target.relation,
-          metadata: support.metadata,
+          metadata: MemoryEvidence.permits(evidence.get(support.evidenceID)!, support.access, principal, "provenance")
+            ? support.metadata
+            : undefined,
         }
         return [[fingerprint(edge), edge] as const]
       }),

@@ -1,10 +1,10 @@
 import { Effect, Schema } from "effect"
-import { MemoryGraph } from "@positronic/memory-graphify"
+import { MemoryEvidence } from "@positronic/memory-graphify"
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
-import { InstanceState } from "@/effect/instance-state"
+import { MemoryContracts } from "@/positronic/memory/contracts"
 import { Dream } from "@/dream"
-import { Action } from "@/positronic/memory/graph-operations"
+import { Action } from "@/positronic/memory/global-graph-operations"
 import { operationStatus } from "@/positronic/memory/navigator"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
@@ -12,123 +12,89 @@ import { CliError, effectCmd } from "../effect-cmd"
 const error = (cause: unknown) => new CliError({ message: cause instanceof Error ? cause.message : String(cause) })
 const actor = { invoker: "operator" as const }
 const scoped = <A, E, R>(effect: Effect.Effect<A, E, R>) => effect.pipe(Effect.mapError(error))
-const context = (input: { scope: string; projectKey?: string; session?: string }) =>
-  Effect.gen(function* () {
-    if (input.scope === "global")
-      return yield* new CliError({ message: "Global Memory is unavailable; select a registered project" })
-    const storage = yield* MemoryRuntime.Storage
-    const instance = yield* InstanceState.context
-    const project = (yield* storage.project(input.projectKey ?? instance.directory)).owner
-    if (input.scope === "session") {
-      if (!input.session) return yield* new CliError({ message: "session scope requires --session" })
-      return { scope: "session" as const, projectKey: project.projectKey, sessionID: input.session }
-    }
-    return { scope: "project" as const, projectKey: project.projectKey }
-  }).pipe(Effect.mapError(error))
-const options = (yargs: import("yargs").Argv) =>
-  yargs
-    .option("scope", { choices: ["global", "project", "session"], default: "project", type: "string" })
-    .option("project-key", { type: "string" })
-    .option("session", { type: "string" })
+const context = { scope: "global" as const }
+const readOptions = (yargs: import("yargs").Argv) =>
+  yargs.option("scope", { choices: ["global"], default: "global", type: "string" })
 const mutation = (yargs: import("yargs").Argv) =>
-  options(yargs)
-    .option("expected-revision", { type: "string" })
-    .option("i-understand-this-is-global", { type: "boolean", default: false })
-const currentProject = (key?: string) =>
-  Effect.gen(function* () {
-    const storage = yield* MemoryRuntime.Storage
-    const local = yield* scoped(storage.project((yield* InstanceState.context).directory))
-    if (key !== undefined && key !== local.owner.projectKey)
-      return yield* new CliError({ message: "request differs from current project" })
-    yield* scoped(
-      (yield* MemoryAccess.Service).authorize(
-        { scope: "project", projectKey: local.owner.projectKey },
-        "memory_retrieve",
-        actor,
-      ),
-    )
-    return local.owner.projectKey
-  })
+  yargs.option("target", { choices: ["global"], type: "string", demandOption: true }).strictOptions()
 const graph = cmd({
   command: "graph",
-  describe: "technical project graph operations and durable progress",
+  describe: "global graph operations and durable progress in server HOME",
   builder: (yargs) =>
     yargs
       .command(
         effectCmd({
           command: "status",
-          describe: "show project Navigator status, revisions and aggregate budget",
+          describe: "show global revisions, source fingerprint and budget",
           handler: Effect.fn("Cli.memory.graph.status")(function* () {
-            yield* currentProject()
-            console.log(JSON.stringify(yield* scoped((yield* Dream.Service).navigatorStatus()), null, 2))
+            const dream = yield* Dream.Service
+            console.log(JSON.stringify(yield* scoped(dream.navigatorStatus(actor)), null, 2))
           }),
         }),
       )
       .command(
         effectCmd({
           command: "operation <id>",
-          describe: "read durable progress in the current project",
+          describe: "read global durable progress",
           builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }),
           handler: Effect.fn("Cli.memory.graph.operation")(function* (args) {
-            const key = yield* currentProject()
-            console.log(
-              JSON.stringify(operationStatus(yield* scoped((yield* Dream.Service).operation(args.id, key))), null, 2),
-            )
+            const dream = yield* Dream.Service
+            console.log(JSON.stringify(operationStatus(yield* scoped(dream.operation(args.id, actor))), null, 2))
           }),
         }),
       )
       .command(
         effectCmd({
           command: "operate <action>",
-          describe: "execute bounded create/update/delete/recreate; recreation discards agent nodes",
+          describe: "operate on the entire global graph; read filters never limit mutations",
           builder: (yargs) =>
-            yargs
+            mutation(yargs)
               .positional("action", {
                 choices: ["create", "update", "delete", "recreate"],
                 type: "string",
                 demandOption: true,
               })
-              .option("project-key", { type: "string" })
               .option("idempotency-key", { type: "string", demandOption: true })
-              .option("expected-revision", { type: "string" })
-              .option("confirm-action", { choices: ["delete", "recreate"], type: "string" })
-              .option("confirm-project-key", { type: "string" })
-              .option("confirm-revision", { type: "string" })
+              .option("expected-revision", { type: "string", demandOption: true })
+              .option("source-fingerprint", { type: "string", demandOption: true })
+              .option("acknowledgement", { type: "string", describe: "DELETE GLOBAL MEMORY or RECREATE GLOBAL MEMORY" })
               .option("resume-operation-id", { type: "string" })
-              .option("max-batches", { type: "number", default: 10 })
-              .option("max-analysis-calls", { type: "number", default: 200 })
-              .option("max-duration-ms", { type: "number", default: 1800000 }),
+              .option("max-batches", { type: "number" })
+              .option("max-analysis-calls", { type: "number" })
+              .option("max-duration-ms", { type: "number" }),
           handler: Effect.fn("Cli.memory.graph.operate")(function* (args) {
-            const projectKey = yield* currentProject(args["project-key"])
-            const action = yield* Schema.decodeUnknownEffect(Action)(args.action).pipe(Effect.mapError(error))
+            const dream = yield* Dream.Service
+            const authority = yield* MemoryRuntime.Storage
+            const storage = yield* scoped(authority.global())
+            const settings = yield* scoped(storage.settings())
+            const action = yield* scoped(Schema.decodeUnknownEffect(Action)(args.action))
             const destructive = action === "delete" || action === "recreate"
-            if (destructive && (!args["confirm-action"] || !args["confirm-project-key"] || !args["confirm-revision"]))
+            const acknowledgement = action === "delete" ? "DELETE GLOBAL MEMORY" : "RECREATE GLOBAL MEMORY"
+            if (destructive && args.acknowledgement !== acknowledgement)
               return yield* new CliError({
-                message:
-                  "delete/recreate requires --confirm-action, --confirm-project-key and --confirm-revision; recreate discards manually inserted nodes",
+                message: `global ${action} requires --acknowledgement '${acknowledgement}'`,
               })
             const result = yield* scoped(
-              (yield* Dream.Service).operate(
+              dream.operate(
                 {
+                  version: 3,
+                  target: "global",
                   action,
-                  projectKey,
-                  idempotencyKey: args["idempotency-key"],
                   expectedRevision: args["expected-revision"],
+                  sourceFingerprint: args["source-fingerprint"],
+                  idempotencyKey: args["idempotency-key"],
                   confirmation: destructive
-                    ? {
-                        action: args["confirm-action"] as Action,
-                        projectKey: args["confirm-project-key"]!,
-                        revision: args["confirm-revision"]!,
-                      }
+                    ? { action, revision: args["expected-revision"], acknowledgement }
                     : undefined,
                   resumeOperationID: args["resume-operation-id"],
                   budget: {
-                    maxBatches: args["max-batches"],
-                    maxAnalysisCalls: args["max-analysis-calls"],
-                    maxDurationMs: args["max-duration-ms"],
+                    ...settings.budget,
+                    maxBatches: args["max-batches"] ?? settings.budget.maxBatches,
+                    maxAnalysisCalls: args["max-analysis-calls"] ?? settings.budget.maxAnalysisCalls,
+                    maxDurationMs: args["max-duration-ms"] ?? settings.budget.maxDurationMs,
                   },
                 },
-                true,
+                actor,
               ),
             )
             console.log(JSON.stringify(operationStatus(result), null, 2))
@@ -140,158 +106,118 @@ const graph = cmd({
       .demandCommand(),
   async handler() {},
 })
+const evidenceCommand = (action: "delete" | "restore") =>
+  effectCmd({
+    command: `${action} <evidence-id>`,
+    describe: `${action === "delete" ? "retract" : "restore"} one authorized evidence; independent supports remain`,
+    builder: (yargs) =>
+      mutation(yargs)
+        .positional("evidence-id", { type: "string", demandOption: true })
+        .option("expected-revision", { type: "string", demandOption: true })
+        .option("confirm-evidence-id", { type: "string", demandOption: true }),
+    handler: Effect.fn(`Cli.memory.${action}`)(function* (args) {
+      if (args["confirm-evidence-id"] !== args["evidence-id"])
+        return yield* new CliError({ message: "--confirm-evidence-id must match" })
+      const memory = yield* MemoryAccess.Service
+      const confirmation: MemoryContracts.Confirmation = {
+        version: 3,
+        target: "global",
+        action,
+        evidenceID: args["evidence-id"],
+        revision: args["expected-revision"],
+      }
+      const result =
+        action === "delete"
+          ? yield* scoped(memory.delete(confirmation.evidenceID, confirmation.revision, confirmation, actor))
+          : yield* scoped(memory.restore(confirmation, actor))
+      console.log(JSON.stringify(result, null, 2))
+    }),
+  })
+
 const commands = [
   effectCmd({
     command: "query",
-    describe: "query contextual memory",
+    describe: "query authorized global memory; project-key is a read filter",
     builder: (yargs) =>
-      options(yargs)
+      readOptions(yargs)
+        .option("project-key", { type: "string" })
+        .option("without-project", { type: "boolean" })
         .option("text", { type: "string" })
-        .option("source", { type: "string" })
+        .option("source", { type: "string", choices: ["session", "manual", "file"] })
         .option("cursor", { type: "string" })
         .option("limit", { type: "number", default: 50 }),
     handler: Effect.fn("Cli.memory.query")(function* (args) {
       const memory = yield* MemoryAccess.Service
-      console.log(
-        JSON.stringify(
-          yield* scoped(
-            memory.query(
-              {
-                ...(yield* context({ scope: args.scope, projectKey: args["project-key"], session: args.session })),
-                text: args.text,
-                source: args.source,
-                cursor: args.cursor,
-                limit: args.limit,
-              },
-              actor,
-            ),
-          ),
-          null,
-          2,
-        ),
+      const filter = yield* scoped(
+        Schema.decodeUnknownEffect(MemoryEvidence.ViewFilter)({
+          projectKeys: args["project-key"] ? [args["project-key"]] : undefined,
+          withoutProject: args["without-project"],
+          text: args.text,
+          source: args.source,
+          cursor: args.cursor,
+          limit: args.limit,
+        }),
       )
+      console.log(JSON.stringify(yield* scoped(memory.query({ ...context, filter }, actor)), null, 2))
     }),
   }),
   effectCmd({
     command: "get <id>",
-    describe: "read a node and its opaque revision",
-    builder: (yargs) => options(yargs).positional("id", { type: "string", demandOption: true }),
+    describe: "read projected content and authorized evidence revisions",
+    builder: (yargs) => readOptions(yargs).positional("id", { type: "string", demandOption: true }),
     handler: Effect.fn("Cli.memory.get")(function* (args) {
       const memory = yield* MemoryAccess.Service
-      console.log(
-        JSON.stringify(
-          yield* scoped(
-            memory.get(
-              {
-                context: yield* context({ scope: args.scope, projectKey: args["project-key"], session: args.session }),
-                id: args.id,
-              },
-              actor,
-            ),
-          ),
-          null,
-          2,
-        ),
-      )
+      console.log(JSON.stringify(yield* scoped(memory.get({ context, id: args.id }, actor)), null, 2))
     }),
   }),
   effectCmd({
-    command: "upsert <id>",
-    describe: "save reviewed memory with CAS",
+    command: "upsert <key>",
+    describe: "save manual evidence; expected-revision refers to evidence",
     builder: (yargs) =>
       mutation(yargs)
-        .positional("id", { type: "string", demandOption: true })
+        .positional("key", { type: "string", demandOption: true })
+        .option("origin-scope", { choices: ["global", "project"], type: "string", demandOption: true })
         .option("file", { type: "string", demandOption: true })
+        .option("node-id", {
+          type: "string",
+          describe: "attach independent manual support to an authorized existing node",
+        })
         .option("kind", { choices: ["fact", "entity", "decision", "observation"], type: "string", default: "fact" })
+        .option("expected-revision", { type: "string" })
         .option("if-absent", { type: "boolean", default: false })
+        .option("i-understand-this-is-global", { type: "boolean", default: false })
         .option("metadata-file", { type: "string" })
         .option("edges-file", { type: "string" }),
     handler: Effect.fn("Cli.memory.upsert")(function* (args) {
       const memory = yield* MemoryAccess.Service
       const content = yield* Effect.tryPromise({ try: () => Bun.file(args.file).text(), catch: error })
-      const metadata = args["metadata-file"]
-        ? yield* Effect.tryPromise({ try: () => Bun.file(args["metadata-file"]!).json(), catch: error }).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(MemoryGraph.MemoryMetadata)),
-            Effect.mapError(error),
-          )
-        : undefined
-      const edges = args["edges-file"]
-        ? yield* Effect.tryPromise({ try: () => Bun.file(args["edges-file"]!).json(), catch: error }).pipe(
-            Effect.flatMap(Schema.decodeUnknownEffect(Schema.Array(MemoryGraph.MemoryEdge))),
-            Effect.mapError(error),
-          )
-        : undefined
-      console.log(
-        JSON.stringify(
-          yield* scoped(
-            memory.upsert(
-              {
-                ref: {
-                  context: yield* context({
-                    scope: args.scope,
-                    projectKey: args["project-key"],
-                    session: args.session,
-                  }),
-                  id: args.id,
-                },
-                kind: args.kind as MemoryGraph.MemoryNodeKind,
-                content,
-                metadata,
-                edges,
-                expectedRevision: args["expected-revision"],
-                ifAbsent: args["if-absent"],
-                acknowledgeGlobal: args["i-understand-this-is-global"],
-              },
-              actor,
-            ),
-          ),
-          null,
-          2,
-        ),
+      const readJSON = (file: string) => Effect.tryPromise({ try: () => Bun.file(file).json(), catch: error })
+      const input = yield* scoped(
+        Schema.decodeUnknownEffect(MemoryContracts.Save)({
+          version: 3,
+          target: "global",
+          key: args.key,
+          originScope: args["origin-scope"],
+          nodeID: args["node-id"],
+          kind: args.kind,
+          content,
+          metadata: args["metadata-file"] ? yield* readJSON(args["metadata-file"]) : undefined,
+          edges: args["edges-file"] ? yield* readJSON(args["edges-file"]) : undefined,
+          ifAbsent: args["if-absent"],
+          expectedRevision: args["expected-revision"],
+          acknowledgeGlobal: args["i-understand-this-is-global"],
+        }),
       )
+      console.log(JSON.stringify(yield* scoped(memory.upsert(input, actor)), null, 2))
     }),
   }),
-  effectCmd({
-    command: "delete <id>",
-    describe: "delete one contextual node and incident relations",
-    builder: (yargs) =>
-      mutation(yargs)
-        .positional("id", { type: "string", demandOption: true })
-        .option("confirm-id", { type: "string", demandOption: true }),
-    handler: Effect.fn("Cli.memory.delete")(function* (args) {
-      if (args["confirm-id"] !== args.id || !args["expected-revision"])
-        return yield* new CliError({ message: "--confirm-id must match and --expected-revision is required" })
-      const memory = yield* MemoryAccess.Service
-      const ref = {
-        context: yield* context({ scope: args.scope, projectKey: args["project-key"], session: args.session }),
-        id: args.id,
-      }
-      console.log(
-        JSON.stringify(
-          yield* scoped(
-            memory.delete(
-              ref,
-              args["expected-revision"],
-              {
-                action: "delete",
-                ref,
-                revision: args["expected-revision"],
-                acknowledgeGlobal: args["i-understand-this-is-global"],
-              },
-              actor,
-            ),
-          ),
-          null,
-          2,
-        ),
-      )
-    }),
-  }),
+  evidenceCommand("delete"),
+  evidenceCommand("restore"),
   effectCmd({
     command: "traverse <id>",
-    describe: "inspect contextual relations",
+    describe: "inspect authorized global relations",
     builder: (yargs) =>
-      options(yargs)
+      readOptions(yargs)
         .positional("id", { type: "string", demandOption: true })
         .option("depth", { type: "number", default: 1 })
         .option("limit", { type: "number", default: 100 }),
@@ -299,16 +225,7 @@ const commands = [
       const memory = yield* MemoryAccess.Service
       console.log(
         JSON.stringify(
-          yield* scoped(
-            memory.traverse(
-              {
-                context: yield* context({ scope: args.scope, projectKey: args["project-key"], session: args.session }),
-                id: args.id,
-              },
-              { depth: args.depth, limit: args.limit },
-              actor,
-            ),
-          ),
+          yield* scoped(memory.traverse({ context, id: args.id }, { depth: args.depth, limit: args.limit }, actor)),
           null,
           2,
         ),
@@ -317,57 +234,14 @@ const commands = [
   }),
   effectCmd({
     command: "suppressions",
-    describe: "list operator suppressions",
+    describe: "list authorized retracted evidence",
     builder: (yargs) =>
-      options(yargs).option("cursor", { type: "string" }).option("limit", { type: "number", default: 50 }),
+      readOptions(yargs).option("cursor", { type: "string" }).option("limit", { type: "number", default: 50 }),
     handler: Effect.fn("Cli.memory.suppressions")(function* (args) {
       const memory = yield* MemoryAccess.Service
       console.log(
         JSON.stringify(
-          yield* scoped(
-            memory.suppressions(
-              yield* context({ scope: args.scope, projectKey: args["project-key"], session: args.session }),
-              actor,
-              { cursor: args.cursor, limit: args.limit },
-            ),
-          ),
-          null,
-          2,
-        ),
-      )
-    }),
-  }),
-  effectCmd({
-    command: "restore <id>",
-    describe: "restore one Dream suppression",
-    builder: (yargs) =>
-      mutation(yargs)
-        .positional("id", { type: "string", demandOption: true })
-        .option("confirm-id", { type: "string", demandOption: true }),
-    handler: Effect.fn("Cli.memory.restore")(function* (args) {
-      if (args["confirm-id"] !== args.id || !args["expected-revision"])
-        return yield* new CliError({ message: "matching --confirm-id and --expected-revision required" })
-      const memory = yield* MemoryAccess.Service
-      console.log(
-        JSON.stringify(
-          yield* scoped(
-            memory.restore(
-              {
-                action: "restore",
-                ref: {
-                  context: yield* context({
-                    scope: args.scope,
-                    projectKey: args["project-key"],
-                    session: args.session,
-                  }),
-                  id: args.id,
-                },
-                revision: args["expected-revision"],
-                acknowledgeGlobal: args["i-understand-this-is-global"],
-              },
-              actor,
-            ),
-          ),
+          yield* scoped(memory.suppressions(context, actor, { cursor: args.cursor, limit: args.limit })),
           null,
           2,
         ),
@@ -376,22 +250,22 @@ const commands = [
   }),
   effectCmd({
     command: "status",
-    describe: "show effective backend and recall configuration",
+    describe: "show global backend and recall configuration",
     handler: Effect.fn("Cli.memory.status")(function* () {
-      const settings = yield* MemoryRuntime.status()
       const memory = yield* MemoryAccess.Service
-      const storage = yield* MemoryRuntime.Storage
-      const instance = yield* InstanceState.context
-      const local = yield* scoped(storage.project(instance.directory))
-      const preferences = yield* scoped(local.settings())
-      yield* scoped(memory.authorize(yield* context({ scope: "project" }), "memory_retrieve", actor))
+      const settings = yield* MemoryRuntime.Configuration
+      const authority = yield* MemoryRuntime.Storage
+      yield* scoped(memory.authorize(context, "memory_retrieve", actor))
+      const storage = yield* scoped(authority.global())
+      const preferences = yield* scoped(storage.settings())
       console.log(
         JSON.stringify(
           {
+            target: "global",
             backend: settings.backend,
             diagnostic: settings.diagnostic,
             recallEnabled: settings.recall.enabled,
-            dreamEnabled: preferences.dreamEnabled && !settings.diagnostic,
+            dreamEnabled: preferences.dreamEnabled,
             dreamSettingsRevision: preferences.revision,
             restartRequired: true,
           },
@@ -404,7 +278,7 @@ const commands = [
 ] as const
 export const PositronicMemoryCommand = cmd({
   command: "memory",
-  describe: "inspect and manage contextual declarative memory",
+  describe: "inspect and manage global agent memory",
   builder: (yargs) =>
     yargs
       .command(commands[0])

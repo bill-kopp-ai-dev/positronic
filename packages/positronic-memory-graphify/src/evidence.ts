@@ -36,6 +36,7 @@ export const Evidence = Schema.Struct({
   extractorVersion: ID,
   observedAt: Timestamp,
   validity: Schema.Literals(["valid", "retracted", "superseded"]),
+  suppressed: Schema.optional(Schema.Boolean),
   access: Access,
 })
 export type Evidence = Schema.Schema.Type<typeof Evidence>
@@ -66,6 +67,7 @@ export const Support = Schema.Struct({
 export type Support = Schema.Schema.Type<typeof Support>
 export const ViewFilter = Schema.Struct({
   projectKeys: Schema.optional(Schema.Array(ProjectKey)),
+  sessionIDs: Schema.optional(Schema.Array(ID)),
   withoutProject: Schema.optional(Schema.Boolean),
   source: Schema.optional(Schema.Literals(["session", "manual", "file"])),
   kinds: Schema.optional(Schema.Array(MemoryNodeKind)),
@@ -82,6 +84,8 @@ export const Coverage = Schema.Struct({
   recent: Count,
   active: Count,
   unavailable: Count,
+  empty: Count,
+  consolidated: Count,
   limited: Schema.Boolean,
   nextCursor: Schema.optional(Schema.String),
 })

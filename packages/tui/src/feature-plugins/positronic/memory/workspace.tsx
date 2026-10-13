@@ -1,3 +1,4 @@
+import type { MemoryEvidence } from "@positronic/memory-graphify/evidence"
 /** @jsxImportSource @opentui/solid */
 import type { BoxRenderable, ScrollBoxRenderable } from "@opentui/core"
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
@@ -10,20 +11,9 @@ import { RequestError, memoryApi } from "./api"
 import { confirm, prompt } from "./dialogs"
 import { layout } from "./layout"
 import { Diagram } from "./diagram"
-import { ProjectPicker } from "./projects"
-import type { ProjectsResponse } from "../projects/types"
 import type { GraphOperation, MemoryContext, MemoryNode, Subgraph } from "./types"
 
 type OperationAction = "create" | "update" | "delete" | "recreate"
-
-/** Identifica a ausencia da capsula registrada exigida pelo Navigator. */
-export class MissingProjectError extends Error {
-  readonly status = 400
-  constructor(message: string) {
-    super(message)
-    this.name = "MissingProjectError"
-  }
-}
 
 export function graphComponents(graph: Subgraph | undefined) {
   if (!graph) return []
@@ -67,80 +57,16 @@ function describeOperation(operation: GraphOperation | undefined) {
 }
 
 export function MemoryWorkspace(props: { api: TuiPluginApi }) {
-  const controller = new AbortController()
-  onCleanup(() => controller.abort())
-  useCloseRoute(props.api)
-  const [project, setProject] = createSignal<{ directory?: string }>()
-  const [choosing, setChoosing] = createSignal(false)
-  const [projects] = createResource(() =>
-    memoryApi
-      .projects({
-        ...props.api,
-        request: (path, init) =>
-          props.api.request(path, {
-            ...init,
-            signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
-          }),
-      })
-      .then(
-        (value: ProjectsResponse) => ({ value, error: undefined }),
-        (cause: unknown) => ({ value: undefined, error: cause instanceof Error ? cause.message : String(cause) }),
-      ),
-  )
-  createEffect(() => {
-    const loaded = projects()?.value
-    if (controller.signal.aborted || !loaded || project() || choosing()) return
-    const available = loaded.items.flatMap((item) => (item.summary ? [item.summary] : []))
-    const opened = available.filter((item) => item.open)
-    if (opened.length === 1) {
-      setProject({ directory: opened[0]!.projectRoot })
-      return
-    }
-    if (available.length === 1) {
-      setProject({ directory: available[0]!.projectRoot })
-    }
-  })
-  return (
-    <Show
-      when={!choosing() && project()}
-      keyed
-      fallback={
-        <Show when={!projects.loading || projects()?.value} fallback={<AutoSelectLoading api={props.api} />}>
-          <ProjectPicker
-            api={props.api}
-            onSelect={(directory) => {
-              setProject({ directory })
-              setChoosing(false)
-            }}
-          />
-        </Show>
-      }
-    >
-      {(selected) => (
-        <ProjectWorkspace api={props.api} directory={selected.directory} onSelectProject={() => setChoosing(true)} />
-      )}
-    </Show>
-  )
+  return <ProjectWorkspace api={props.api} />
 }
 
-/** Indica a consulta inicial antes da selecao automatica do projeto. */
-function AutoSelectLoading(props: { api: TuiPluginApi }) {
-  return (
-    <Frame api={props.api} title="Memory Navigator · Select project" status="Loading projects" headerHint="esc close">
-      <text>Loading registered projects to choose a default…</text>
-    </Frame>
-  )
-}
-
-function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSelectProject: () => void }) {
+function ProjectWorkspace(props: { api: TuiPluginApi }) {
   const requests = new AbortController()
   const api: TuiPluginApi = {
     ...props.api,
     request: (path, init) => {
       requests.signal.throwIfAborted()
-      const url = new URL(path, "http://navigator")
-      if (props.directory) url.searchParams.set("directory", props.directory)
-      return props.api.request(`${url.pathname}${url.search}`, {
+      return props.api.request(path, {
         ...init,
         signal: init?.signal ? AbortSignal.any([requests.signal, init.signal]) : requests.signal,
       })
@@ -149,6 +75,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
   onCleanup(() => requests.abort())
   useCloseRoute(api)
 
+  const [filter, setFilter] = createSignal<MemoryEvidence.ViewFilter>({})
   const [viewport, setViewport] = createSignal({ width: 0, height: 0 })
   const [selection, setSelection] = createSignal(0)
   const [focus, setFocus] = createSignal<"graph" | "detail">("graph")
@@ -165,25 +92,19 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
       (cause: unknown) => {
         if (!requests.signal.aborted) {
           const message = cause instanceof Error ? cause.message : String(cause)
-          const missing =
-            cause instanceof RequestError && cause.status === 400 && /registered project capsule/.test(message)
-          setError(
-            missing ? new MissingProjectError("Memory requires a registered project capsule") : new Error(message),
-          )
+          setError(new Error(message))
         }
         return undefined
       },
     )
 
   const [status, { refetch: refreshStatus }] = createResource(() => recover(memoryApi.navigator(api)))
-  const missingProject = createMemo(() => error() instanceof MissingProjectError)
   const context = createMemo<MemoryContext | undefined>(() => {
-    const projectKey = status()?.projectKey
-    return projectKey ? { scope: "project", projectKey } : undefined
+    return status() ? { scope: "global" } : undefined
   })
   const [graph, { refetch: refreshGraph }] = createResource(
-    () => (status()?.graphState === "published" ? context() : undefined),
-    (project) => recover(memoryApi.graph(api, project)),
+    () => (status()?.graphState === "published" && context() ? { context: context()!, filter: filter() } : undefined),
+    (view) => recover(memoryApi.graph(api, view.context, view.filter)),
   )
   const components = createMemo(() => graphComponents(graph()))
   const nodes = createMemo(() => graph()?.nodes ?? [])
@@ -219,12 +140,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
       // que a operacao especifica ainda nao tenha refletido o estado terminal.
       await refreshStatus()
       if (closed || requests.signal.aborted) return
-      if (
-        value.state === "success" ||
-        value.state === "failed" ||
-        value.state === "cancelled" ||
-        value.state === "partial"
-      ) {
+      if (value.state === "success" || value.state === "failed" || value.state === "partial") {
         setOperationID(undefined)
         // Garante que o snapshot final do status foi absorvido apos o termino.
         await refreshStatus()
@@ -261,11 +177,10 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
   const perform = (action: OperationAction) => {
     if (!status()) return
     run(async () => {
-      // Releituras imediatas do status garantem coerencia com o projeto
-      // atualmente selecionado caso o operador troque de midia durante o prompt.
+      // Freeze the global action, revision, sources and budget shown in the dialog.
       const current = status()
       if (!current || requests.signal.aborted) return
-      if (current.running) throw new Error("A graph operation is already running for this project.")
+      if (current.running) throw new Error("A global graph operation is already running.")
 
       let resumeOperationID: string | undefined
       const previous = current.operation
@@ -284,31 +199,54 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
           return
         if (choice.trim().toLowerCase() === "continue") resumeOperationID = previous.operationID
       }
-      // Re-le apos o prompt: o operador pode ter trocado de projeto nesse meio.
+
       const resolved = status()
       if (!resolved || requests.signal.aborted) return
 
-      const projectKey = resolved.projectKey
+      const target = "global agent memory"
       const revision = resolved.graphRevision
       let confirmationText: string
       if (action === "delete") {
-        confirmationText = `Delete the published graph for ${projectKey}? This removes its graph nodes, including manually written ones. Project settings and source sessions remain. Dream ${resolved.dreamEnabled ? "is enabled and may create a new graph later" : "is disabled"}. Type the project key to confirm.`
-        const typed = await prompt(api, `Confirm graph deletion · ${projectKey}`, "", confirmationText)
-        if (typed !== projectKey) return
+        confirmationText = `Delete the published graph for ${target}? This removes its graph nodes, including manually written ones. Project settings and source sessions remain. Dream ${resolved.dreamEnabled ? "is enabled and may create a new graph later" : "is disabled"}. Type DELETE GLOBAL MEMORY to confirm.`
+        const typed = await prompt(api, `Confirm graph deletion · ${target}`, "", confirmationText)
+        if (typed !== "DELETE GLOBAL MEMORY") return
       } else if (action === "recreate") {
-        confirmationText = `Recreate the graph for ${projectKey}. All manually written graph nodes may be lost. The existing graph stays readable until a new graph is published. This may call the configured LLM within ${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, and ${resolved.budget.maxDurationMs} ms.`
-        if (!(await confirm(api, "Confirm graph recreation", confirmationText))) return
+        confirmationText = `Recreate the graph for ${target}. Manual evidence supports are preserved. The existing graph stays readable until a new graph is published. This may call the configured LLM within ${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, and ${resolved.budget.maxDurationMs} ms.`
+        const typed = await prompt(
+          api,
+          "Confirm global recreation",
+          "",
+          `${confirmationText} Type RECREATE GLOBAL MEMORY to confirm.`,
+        )
+        if (typed !== "RECREATE GLOBAL MEMORY") return
       } else {
-        confirmationText = `${action === "create" ? "Create" : "Update"} the graph for ${projectKey}. This may call the configured LLM within ${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, and ${resolved.budget.maxDurationMs} ms. Opening the Navigator itself never starts this work.`
+        confirmationText = `${action === "create" ? "Create" : "Update"} the graph for ${target}. This may call the configured LLM within ${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, and ${resolved.budget.maxDurationMs} ms. Opening the Navigator itself never starts this work.`
         if (!(await confirm(api, `${action === "create" ? "Create" : "Update"} graph`, confirmationText))) return
       }
 
+      const fresh = await memoryApi.navigator(api)
+      if (
+        fresh.graphRevision !== resolved.graphRevision ||
+        fresh.sourceFingerprint !== resolved.sourceFingerprint ||
+        JSON.stringify(fresh.budget) !== JSON.stringify(resolved.budget)
+      )
+        throw new Error("Global memory snapshot changed; review the operation again.")
       const response = await memoryApi.operate(api, {
         action,
-        projectKey,
+        version: 3,
+        target: "global",
+        budget: resolved.budget,
+        sourceFingerprint: resolved.sourceFingerprint,
         idempotencyKey: crypto.randomUUID(),
         expectedRevision: revision,
-        confirmation: { action, projectKey, revision },
+        confirmation:
+          action === "delete" || action === "recreate"
+            ? {
+                action,
+                revision,
+                acknowledgement: action === "delete" ? "DELETE GLOBAL MEMORY" : "RECREATE GLOBAL MEMORY",
+              }
+            : undefined,
         resumeOperationID,
       })
       if (requests.signal.aborted) return
@@ -323,7 +261,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
     run(async () => {
       const current = status()
       if (!current || requests.signal.aborted) return
-      const saved = await memoryApi.settings(api, current.projectKey, !current.dreamEnabled, current.settingsRevision)
+      const saved = await memoryApi.settings(api, !current.dreamEnabled, current.settingsRevision)
       if (requests.signal.aborted) return
       await refreshStatus()
       if (requests.signal.aborted) return
@@ -352,7 +290,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
       { name: "memory-navigator.create", title: "Create graph", run: () => perform("create") },
       { name: "memory-navigator.update", title: "Update graph", run: () => perform("update") },
       { name: "memory-navigator.delete", title: "Delete graph", run: () => perform("delete") },
-      { name: "memory-navigator.recreate", title: "Delete and recreate graph", run: () => perform("recreate") },
+      { name: "memory-navigator.recreate", title: "Recreate global graph", run: () => perform("recreate") },
       { name: "memory-navigator.dream", title: "Toggle automatic Dream", run: toggleDream },
       {
         name: "memory-navigator.refresh",
@@ -364,7 +302,21 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
           void refresh()
         },
       },
-      { name: "memory-navigator.project", title: "Select registered project", run: props.onSelectProject },
+      {
+        name: "memory-navigator.project",
+        title: "Filter global memory by project",
+        run: () =>
+          run(async () => {
+            const key = await prompt(
+              api,
+              "Filter global memory",
+              filter().projectKeys?.[0] ?? "",
+              "Enter a project key, or leave empty for all authorized origins. Operations always target the global graph.",
+            )
+            if (key === undefined || requests.signal.aborted) return
+            setFilter(key.trim() ? { projectKeys: [key.trim()] } : {})
+          }),
+      },
       {
         name: "memory-navigator.help",
         title: "Memory Navigator help",
@@ -397,15 +349,15 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
   return (
     <Frame
       api={api}
-      title="Memory Navigator"
+      title="Memory Navigator · Global"
       headerHint="? shortcuts · esc close"
       status={
-        busy() ? "Working…" : status() ? status()!.backend : status.loading ? "Loading project…" : "Select project"
+        busy() ? "Working…" : status() ? status()!.backend : status.loading ? "Loading global memory…" : "Global memory"
       }
       keymap={
         dimensions().width < 100
-          ? "p project · ? help · R refresh"
-          : "p project · c/u create/update · d/r delete/recreate · Space Dream · R refresh"
+          ? "p filter · ? help · R refresh"
+          : "p filter · c/u create/update · d/r delete/recreate · Space Global Dream · R refresh"
       }
     >
       <box
@@ -420,14 +372,19 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
           {(value) => (
             <box flexDirection="column" flexShrink={0}>
               <text>
-                Project {value().projectKey} · Dream {value().dreamEnabled ? "enabled" : "disabled"} · next check{" "}
+                Global memory · Dream {value().dreamEnabled ? "enabled" : "disabled"} · next check{" "}
                 {value().nextAutomaticCheckAt ?? "not scheduled"}
               </text>
-              <text fg={api.theme.current.textMuted}>{value().projectRoot}</text>
-              <text>
-                {value().eligibility.pending} pending changes · {value().eligibility.recent} recent ·{" "}
-                {value().eligibility.active} active sources · graph {value().graphState}
-              </text>
+              <text fg={api.theme.current.textMuted}>Server HOME · global graph</text>
+              <Show
+                when={value().eligibility.state !== "unavailable"}
+                fallback={<text>Source coverage unavailable · graph {value().graphState}</text>}
+              >
+                <text>
+                  {value().eligibility.pending} pending changes · {value().eligibility.recent} recent ·{" "}
+                  {value().eligibility.active} active sources · graph {value().graphState}
+                </text>
+              </Show>
               <text>
                 Last checked {value().lastCheckedAt ?? "never"} · last successful update{" "}
                 {value().lastSuccessfulUpdateAt ?? "never"}
@@ -437,29 +394,19 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
         </Show>
         <Show when={error() || status.error || graph.error || status()?.diagnostic}>
           <box flexDirection="column" flexShrink={0}>
-            <Show when={missingProject()}>
-              <text fg={api.theme.current.error}>Memory requires a registered project to open this Navigator.</text>
-              <text fg={api.theme.current.textMuted}>
-                Server reported: Memory requires a registered project capsule
-              </text>
-              <text>Press p to choose another registered project, or check its capsule in /projects.</text>
-              <text fg={api.theme.current.textMuted}>Press Shift+R to retry after repairing the project capsule.</text>
-            </Show>
-            <Show when={!missingProject()}>
-              <text fg={api.theme.current.error}>
-                {error()?.message ?? status()?.diagnostic ?? String(status.error ?? graph.error)} · Shift+R to retry
-              </text>
-            </Show>
+            <text fg={api.theme.current.error}>
+              {error()?.message ?? status()?.diagnostic ?? String(status.error ?? graph.error)} · Shift+R to retry
+            </text>
           </box>
         </Show>
         <Show when={status.loading}>
-          <text flexShrink={0}>Loading project Navigator status…</text>
+          <text flexShrink={0}>Loading global Navigator status…</text>
         </Show>
         <Show when={!status.loading && !status() && !status.error && !error() && !graph.error}>
-          <text flexShrink={0}>Press p to select a registered project.</text>
+          <text flexShrink={0}>Press p to filter a project.</text>
         </Show>
         <Show when={status()?.graphState === "absent"}>
-          <text flexShrink={0}>No published graph for this project. Use Create to start one.</text>
+          <text flexShrink={0}>No published global graph. Use Create to start one.</text>
         </Show>
         <Show when={graph.loading}>
           <text flexShrink={0}>Loading graph…</text>
@@ -467,8 +414,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
         <Show when={status()?.graphState === "published" && graph()}>
           <box flexDirection="column" flexGrow={1} minHeight={0}>
             <text flexShrink={0}>
-              Graph · {nodes().length} nodes in {components().length} connected{" "}
-              {components().length === 1 ? "component" : "components"}
+              Graph · {nodes().length} nodes in {components().length} components in visible subgraph
               {graph()?.truncated ? " · bounded overview" : ""}
             </text>
             <scrollbox flexGrow={1} minHeight={0} verticalScrollbarOptions={{ visible: false }}>

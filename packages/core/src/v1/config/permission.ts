@@ -32,6 +32,7 @@ const InputObject = Schema.StructWithRest(
     doom_loop: Schema.optional(Action),
     skill: Schema.optional(Rule),
     memory_retrieve: Schema.optional(Rule),
+    memory_provenance: Schema.optional(Rule),
     memory_upsert: Schema.optional(Rule),
     memory_traverse: Schema.optional(Rule),
     memory_delete: Schema.optional(Rule),

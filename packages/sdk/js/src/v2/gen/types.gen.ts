@@ -1681,6 +1681,7 @@ export type PermissionConfig =
       doom_loop?: PermissionActionConfig
       skill?: PermissionRuleConfig
       memory_retrieve?: PermissionRuleConfig
+      memory_provenance?: PermissionRuleConfig
       memory_upsert?: PermissionRuleConfig
       memory_traverse?: PermissionRuleConfig
       memory_delete?: PermissionRuleConfig
@@ -2455,51 +2456,81 @@ export type McpServerNotFoundError = {
   message: string
 }
 
+export type MemoryInvalid = {
+  reason: string
+  code: string
+  message: string
+}
+
+export type MemoryForbidden = {
+  reason: string
+  code: string
+  message: string
+}
+
+export type MemoryMissing = {
+  reason: string
+  code: string
+  message: string
+}
+
+export type MemoryConflict = {
+  reason: string
+  code: string
+  message: string
+}
+
+export type MemoryUnavailable = {
+  reason: string
+  code: string
+  message: string
+}
+
 export type PositronicMemoryOperationStatus = {
+  version: 3
+  target: "global"
   operationID: string
-  projectKey: string
   action: "create" | "update" | "delete" | "recreate"
   base: {
-    version: 1
+    version: 2
+    target: "global"
+    schemaVersion: 3
+    backend: "graphify" | "sqlite"
     revision: string
     generation?: string
   }
-  state: "queued" | "running" | "success" | "partial" | "failed" | "cancelled"
+  state: "queued" | "running" | "success" | "partial" | "failed"
   phase: "inventory" | "processing" | "publishing" | "complete"
-  totalSources: number
-  processed: number
-  batches: number
-  analysisCalls: number
-  tokens: number
-  cost: number
-  unmeteredAnalyses: number
-  degraded: boolean
+  totalSources: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  processed: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  batches: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  analysisCalls: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
   budget: {
     maxBatches: number
     maxAnalysisCalls: number
     maxDurationMs: number
+    maxInputChars: number
+    maxOutputTokens: number
   }
-  maxInputChars: number
-  maxOutputTokens: number
   createdAt: string
   finishedAt?: string
   resumable: boolean
-  discarded: boolean
   result?: "published" | "deleted" | "no-op" | "no-sources"
   auditFailed: boolean
-  cleanupPending: boolean
   error?: string
+  errorCode?: string
 }
 
 export type PositronicMemoryNavigatorStatus = {
-  projectKey: string
-  projectRoot: string
+  version: 3
+  target: "global"
   backend: "graphify" | "sqlite"
   graphState: "published" | "absent"
   graphRevision: string
   generation?: string
   dreamEnabled: boolean
   settingsRevision: string
+  sourceFingerprint: string
   coordinatorActive: boolean
   running: boolean
   nextAutomaticCheckAt?: string
@@ -2507,51 +2538,77 @@ export type PositronicMemoryNavigatorStatus = {
   lastSuccessfulUpdateAt?: string
   eligibility: {
     state: "pending" | "none" | "waiting" | "checking" | "unavailable"
+    pending?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    recent?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    active?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    limited: boolean
+  }
+  coverage?: {
+    version: 1
+    sources: number
     pending: number
     recent: number
     active: number
+    unavailable: number
+    empty: number
+    consolidated: number
     limited: boolean
+    nextCursor?: string
   }
   operation?: PositronicMemoryOperationStatus
   budget: {
     maxBatches: number
     maxAnalysisCalls: number
     maxDurationMs: number
+    maxInputChars: number
+    maxOutputTokens: number
   }
   diagnostic?: string
 }
-
-export type MemoryInvalid = {
-  reason: string
-  message: string
-}
-
-export type MemoryForbidden = {
-  reason: string
-  message: string
-}
-
-export type MemoryMissing = {
-  reason: string
-  message: string
-}
-
-export type MemoryConflict = {
-  reason: string
-  message: string
-}
-
-export type MemoryUnavailable = {
-  reason: string
-  message: string
-}
-
-export type PositronicMemoryScope = "global" | "project" | "session"
 
 export type PositronicMemoryNodeKind = "fact" | "entity" | "decision" | "observation"
 
 export type PositronicMemoryMetadata = {
   [key: string]: string
+}
+
+export type PositronicGlobalMemoryNode = {
+  id: string
+  scope: "global"
+  kind: PositronicMemoryNodeKind
+  content: string
+  revision: string
+  createdAt: string
+  updatedAt: string
+  contributions: Array<{
+    label?: string
+    content: string
+    metadata?: PositronicMemoryMetadata
+    evidence?: {
+      version: 1
+      id: string
+      revision: string
+      origin: {
+        version: 1
+        kind: "session" | "manual" | "file"
+        id: string
+        projectKey?: string
+        sessionID?: string
+        messageID?: string
+        resolution: "verified" | "unresolved"
+      }
+      sourceRevision: string
+      fingerprint: string
+      extractorVersion: string
+      observedAt: string
+      validity: "valid" | "retracted" | "superseded"
+      suppressed?: boolean
+      access: {
+        visibility: "global" | "project" | "session" | "principal" | "unresolved"
+        principalID?: string
+      }
+    }
+  }>
 }
 
 export type PositronicMemoryEdge = {
@@ -2561,18 +2618,10 @@ export type PositronicMemoryEdge = {
   metadata?: PositronicMemoryMetadata
 }
 
-export type PositronicMemoryNode = {
-  id: string
-  revision?: string
-  scope: PositronicMemoryScope
-  projectKey?: string
-  sessionID?: string
-  kind: PositronicMemoryNodeKind
-  content: string
-  metadata?: PositronicMemoryMetadata
-  createdAt: string
-  updatedAt: string
-  edges?: Array<PositronicMemoryEdge>
+export type PositronicTraversalOptions = {
+  depth?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  direction?: "outbound" | "inbound" | "both"
+  limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
 }
 
 export type PositronicMemoryContext =
@@ -2592,64 +2641,6 @@ export type PositronicMemoryContext =
 export type PositronicMemoryRef = {
   context: PositronicMemoryContext
   id: string
-}
-
-export type PositronicTraversalOptions = {
-  depth?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  direction?: "outbound" | "inbound" | "both"
-  limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-}
-
-export type PositronicDreamAnalysis = {
-  model?: string
-  tokens?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  cost?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  durationMs?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  summary: string
-  entities: Array<string>
-  frictions: Array<string>
-  fallback?: string
-  truncated?: boolean
-}
-
-export type PositronicDreamRun = {
-  analysisCalls?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  unmeteredAnalyses?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  tokens?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  cost?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  eligibleInspected?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  inputTruncated?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  id: string
-  projectKey: string
-  directory: string
-  force: boolean
-  operator?: boolean
-  idempotencyKey?: string
-  pid: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  host: string
-  state: "queued" | "running" | "success" | "partial" | "failed" | "cancelled"
-  createdAt: string
-  finishedAt?: string
-  degraded: boolean
-  sessions: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  writes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  fallback: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  skipped: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  proposalFailures: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  error?: string
-  ledgers: Array<{
-    updatedAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    sessionID: string
-    revision: string
-    analysis: PositronicDreamAnalysis
-    writes: Array<{
-      node: PositronicMemoryNode
-      expectedRevision?: string
-      applied: boolean
-      skipped?: string
-    }>
-    committed: boolean
-  }>
 }
 
 export type PositronicDreamSuggestion = {
@@ -3056,43 +3047,56 @@ export type PositronicPolicyDecision = {
 }
 
 export type PositronicDreamStatus = {
-  nextCycleAt?: string
+  version: 3
+  target: "global"
+  backend: "graphify" | "sqlite"
+  graphState: "published" | "absent"
+  graphRevision: string
+  generation?: string
+  dreamEnabled: boolean
+  settingsRevision: string
+  sourceFingerprint: string
+  coordinatorActive: boolean
+  running: boolean
+  nextAutomaticCheckAt?: string
   lastCheckedAt?: string
   lastSuccessfulUpdateAt?: string
-  settingsRevision?: string
-  coordinatorActive?: boolean
-  eligibility?: {
-    pending: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    recent: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    active: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    limited: boolean
+  eligibility: {
     state: "pending" | "none" | "waiting" | "checking" | "unavailable"
+    pending?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    recent?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    active?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    limited: boolean
   }
-  budget?: {
-    intervalHours: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    minAgeMinutes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    maxSessions: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    analysisTimeout: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    maxDuration: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    maxInput: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    maxOutput: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    historyLimit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  coverage?: {
+    version: 1
+    sources: number
+    pending: number
+    recent: number
+    active: number
+    unavailable: number
+    empty: number
+    consolidated: number
+    limited: boolean
+    nextCursor?: string
   }
-  legacySessions?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  legacySignals?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  enabled?: boolean
-  backend?: string
-  runs?: Array<PositronicDreamRun>
-  legacyUnverified?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  schemaVersion: 1
+  operation?: PositronicMemoryOperationStatus
+  budget: {
+    maxBatches: number
+    maxAnalysisCalls: number
+    maxDurationMs: number
+    maxInputChars: number
+    maxOutputTokens: number
+  }
+  diagnostic?: string
+  schemaVersion: 3
   intervalHours: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  running: boolean
-  lastRunAt?: string
-  lastSuccessAt?: string
-  lastError?: string
-  sessionsConsolidated: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-  workshopSignals: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  sessionsConsolidated?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  workshopSignals?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
   globalSuggestions: Array<string>
+  runs: Array<PositronicMemoryOperationStatus>
+  enabled: boolean
+  lastError?: string
 }
 
 export type EffectHttpApiErrorUnauthorized = {
@@ -9576,6 +9580,46 @@ export type McpDisconnectResponses = {
 
 export type McpDisconnectResponse = McpDisconnectResponses[keyof McpDisconnectResponses]
 
+export type ExperimentalPositronicDreamRetiredProjectSettingsData = {
+  body?: unknown
+  path?: never
+  query?: never
+  url: "/experimental/positronic/dream/project/settings"
+}
+
+export type ExperimentalPositronicDreamRetiredProjectSettingsErrors = {
+  /**
+   * MemoryInvalid | InvalidRequestError
+   */
+  400: MemoryInvalid | InvalidRequestError
+  /**
+   * MemoryForbidden
+   */
+  403: MemoryForbidden
+  /**
+   * MemoryMissing
+   */
+  404: MemoryMissing
+  /**
+   * MemoryConflict
+   */
+  409: MemoryConflict
+  /**
+   * MemoryUnavailable
+   */
+  503: MemoryUnavailable
+}
+
+export type ExperimentalPositronicDreamRetiredProjectSettingsError =
+  ExperimentalPositronicDreamRetiredProjectSettingsErrors[keyof ExperimentalPositronicDreamRetiredProjectSettingsErrors]
+
+export type ExperimentalPositronicDreamRetiredProjectSettingsResponses = {
+  /**
+   * <No Content>
+   */
+  200: unknown
+}
+
 export type ExperimentalPositronicMemoryNavigatorStatusData = {
   body?: never
   path?: never
@@ -9621,21 +9665,25 @@ export type ExperimentalPositronicMemoryNavigatorStatusResponse =
 
 export type ExperimentalPositronicMemoryGraphOperateData = {
   body?: {
+    version: 3
+    target: "global"
+    sourceFingerprint: string
+    budget: {
+      maxBatches: number
+      maxAnalysisCalls: number
+      maxDurationMs: number
+      maxInputChars: number
+      maxOutputTokens: number
+    }
     action: "create" | "update" | "delete" | "recreate"
-    projectKey: string
     idempotencyKey: string
-    expectedRevision?: string
+    expectedRevision: string
     confirmation?: {
       action: "create" | "update" | "delete" | "recreate"
-      projectKey: string
       revision: string
+      acknowledgement: string
     }
     resumeOperationID?: string
-    budget?: {
-      maxBatches?: number
-      maxAnalysisCalls?: number
-      maxDurationMs?: number
-    }
   }
   path?: never
   query?: never
@@ -9727,13 +9775,14 @@ export type ExperimentalPositronicMemoryGraphOperationGetResponse =
 
 export type ExperimentalPositronicDreamSettingsData = {
   body?: {
-    projectKey: string
+    version: 3
+    target: "global"
     dreamEnabled: boolean
     expectedRevision: string
   }
   path?: never
   query?: never
-  url: "/experimental/positronic/dream/project/settings"
+  url: "/experimental/positronic/dream/global/settings"
 }
 
 export type ExperimentalPositronicDreamSettingsErrors = {
@@ -9767,7 +9816,7 @@ export type ExperimentalPositronicDreamSettingsResponses = {
    * Success
    */
   200: {
-    projectKey: string
+    target: "global"
     dreamEnabled: boolean
     settingsRevision: string
     auditFailed: boolean
@@ -9779,14 +9828,17 @@ export type ExperimentalPositronicDreamSettingsResponse =
 
 export type ExperimentalPositronicMemoryQueryData = {
   body?: {
-    scope: PositronicMemoryScope
-    projectKey?: string
-    sessionID?: string
-    text?: string
-    source?: string
-    kinds?: Array<PositronicMemoryNodeKind>
-    limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    cursor?: string
+    scope: "global"
+    filter?: {
+      projectKeys?: Array<string>
+      sessionIDs?: Array<string>
+      withoutProject?: boolean
+      source?: "session" | "manual" | "file"
+      kinds?: Array<PositronicMemoryNodeKind>
+      text?: string
+      limit?: number
+      cursor?: string
+    }
   }
   path?: never
   query?: never
@@ -9825,9 +9877,11 @@ export type ExperimentalPositronicMemoryQueryResponses = {
    */
   200: {
     items: Array<{
-      node: PositronicMemoryNode
+      node: PositronicGlobalMemoryNode
       revision: string
     }>
+    authorizedTotal: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    filteredTotal: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     truncated: boolean
     nextCursor?: string
     revision: string
@@ -9838,7 +9892,12 @@ export type ExperimentalPositronicMemoryQueryResponse =
   ExperimentalPositronicMemoryQueryResponses[keyof ExperimentalPositronicMemoryQueryResponses]
 
 export type ExperimentalPositronicMemoryGetData = {
-  body?: PositronicMemoryRef
+  body?: {
+    context: {
+      scope: "global"
+    }
+    id: string
+  }
   path?: never
   query?: never
   url: "/experimental/positronic/memory/node/get"
@@ -9875,7 +9934,7 @@ export type ExperimentalPositronicMemoryGetResponses = {
    * Success
    */
   200: {
-    node: PositronicMemoryNode
+    node: PositronicGlobalMemoryNode
     revision: string
   }
 }
@@ -9885,7 +9944,11 @@ export type ExperimentalPositronicMemoryGetResponse =
 
 export type ExperimentalPositronicMemoryUpsertData = {
   body?: {
-    ref: PositronicMemoryRef
+    version: 3
+    target: "global"
+    key: string
+    originScope: "global" | "project" | "session"
+    nodeID?: string
     kind: PositronicMemoryNodeKind
     content: string
     metadata?: PositronicMemoryMetadata
@@ -9930,8 +9993,9 @@ export type ExperimentalPositronicMemoryUpsertResponses = {
    * Success
    */
   200: {
-    node: PositronicMemoryNode
+    node: PositronicGlobalMemoryNode
     revision: string
+    evidenceRevision: string
     auditFailed: boolean
   }
 }
@@ -9941,13 +10005,16 @@ export type ExperimentalPositronicMemoryUpsertResponse =
 
 export type ExperimentalPositronicMemoryDeleteData = {
   body?: {
-    ref: PositronicMemoryRef
+    version: 3
+    target: "global"
+    evidenceID: string
     expectedRevision: string
     confirmation: {
+      version: 3
+      target: "global"
       action: "delete" | "restore"
-      ref: PositronicMemoryRef
+      evidenceID: string
       revision: string
-      acknowledgeGlobal?: boolean
     }
   }
   path?: never
@@ -9996,10 +10063,11 @@ export type ExperimentalPositronicMemoryDeleteResponse =
 
 export type ExperimentalPositronicMemoryRestoreData = {
   body?: {
+    version: 3
+    target: "global"
     action: "delete" | "restore"
-    ref: PositronicMemoryRef
+    evidenceID: string
     revision: string
-    acknowledgeGlobal?: boolean
   }
   path?: never
   query?: never
@@ -10047,7 +10115,9 @@ export type ExperimentalPositronicMemoryRestoreResponse =
 
 export type ExperimentalPositronicMemorySuppressionsData = {
   body?: {
-    context: PositronicMemoryContext
+    context: {
+      scope: "global"
+    }
     limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     cursor?: string
   }
@@ -10088,9 +10158,28 @@ export type ExperimentalPositronicMemorySuppressionsResponses = {
    */
   200: {
     items: Array<{
-      ref: PositronicMemoryRef
+      version: 1
+      id: string
       revision: string
-      createdAt: string
+      origin: {
+        version: 1
+        kind: "session" | "manual" | "file"
+        id: string
+        projectKey?: string
+        sessionID?: string
+        messageID?: string
+        resolution: "verified" | "unresolved"
+      }
+      sourceRevision: string
+      fingerprint: string
+      extractorVersion: string
+      observedAt: string
+      validity: "valid" | "retracted" | "superseded"
+      suppressed?: boolean
+      access: {
+        visibility: "global" | "project" | "session" | "principal" | "unresolved"
+        principalID?: string
+      }
     }>
     truncated: boolean
     revision: string
@@ -10103,7 +10192,12 @@ export type ExperimentalPositronicMemorySuppressionsResponse =
 
 export type ExperimentalPositronicMemoryTraverseData = {
   body?: {
-    ref: PositronicMemoryRef
+    ref: {
+      context: {
+        scope: "global"
+      }
+      id: string
+    }
     options: PositronicTraversalOptions
   }
   path?: never
@@ -10151,7 +10245,19 @@ export type ExperimentalPositronicMemoryTraverseResponse =
 
 export type ExperimentalPositronicMemoryExplorerData = {
   body?: {
-    context: PositronicMemoryContext
+    context: {
+      scope: "global"
+    }
+    filter?: {
+      projectKeys?: Array<string>
+      sessionIDs?: Array<string>
+      withoutProject?: boolean
+      source?: "session" | "manual" | "file"
+      kinds?: Array<PositronicMemoryNodeKind>
+      text?: string
+      limit?: number
+      cursor?: string
+    }
     view: "graph" | "list" | "timeline" | "neighbors"
     center?: string
     direction?: "both" | "inbound" | "outbound"
@@ -10195,10 +10301,26 @@ export type ExperimentalPositronicMemoryExplorerResponses = {
    * Success
    */
   200: {
-    nodes: Array<PositronicMemoryNode>
+    coverage?: {
+      version: 1
+      sources: number
+      pending: number
+      recent: number
+      active: number
+      unavailable: number
+      empty: number
+      consolidated: number
+      limited: boolean
+      nextCursor?: string
+    }
+    nodes: Array<PositronicGlobalMemoryNode>
     edges: Array<PositronicMemoryEdge>
-    nextCursor?: string
+    authorizedTotal: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    filteredTotal: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    visibleNodes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    visibleEdges: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     truncated: boolean
+    nextCursor?: string
     revision: string
   }
 }
@@ -10246,7 +10368,7 @@ export type ExperimentalPositronicMemoryStatusResponses = {
   200: {
     backend: string
     diagnostic?: string
-    currentProjectKey?: string
+    target: "global"
     recallEnabled: boolean
     dreamEnabled: boolean
     dreamSettingsRevision: string
@@ -10259,9 +10381,17 @@ export type ExperimentalPositronicMemoryStatusResponse =
 
 export type ExperimentalPositronicDreamSubmitData = {
   body?: {
-    projectKey?: string
-    force?: boolean
-    acknowledgeForce?: boolean
+    version: 3
+    target: "global"
+    expectedRevision: string
+    sourceFingerprint: string
+    budget: {
+      maxBatches: number
+      maxAnalysisCalls: number
+      maxDurationMs: number
+      maxInputChars: number
+      maxOutputTokens: number
+    }
     idempotencyKey: string
   }
   path?: never
@@ -10310,9 +10440,7 @@ export type ExperimentalPositronicDreamSubmitResponse =
 export type ExperimentalPositronicDreamRunsData = {
   body?: never
   path?: never
-  query?: {
-    projectKey?: string
-  }
+  query?: never
   url: "/experimental/positronic/dream/runs"
 }
 
@@ -10347,7 +10475,7 @@ export type ExperimentalPositronicDreamRunsResponses = {
    * Success
    */
   200: {
-    runs: Array<PositronicDreamRun>
+    runs: Array<PositronicMemoryOperationStatus>
   }
 }
 
@@ -10391,9 +10519,9 @@ export type ExperimentalPositronicDreamRunGetError =
 
 export type ExperimentalPositronicDreamRunGetResponses = {
   /**
-   * PositronicDreamRun
+   * PositronicMemoryOperationStatus
    */
-  200: PositronicDreamRun
+  200: PositronicMemoryOperationStatus
 }
 
 export type ExperimentalPositronicDreamRunGetResponse =
@@ -12066,9 +12194,7 @@ export type ExperimentalPositronicPolicyAuthorizeResponse =
 export type ExperimentalPositronicDreamStatusData = {
   body?: never
   path?: never
-  query?: {
-    projectKey?: string
-  }
+  query?: never
   url: "/experimental/positronic/dream/status"
 }
 

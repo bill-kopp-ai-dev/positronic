@@ -46,6 +46,8 @@ import type {
   ExperimentalPositronicAgentTokensListResponses,
   ExperimentalPositronicContextGetErrors,
   ExperimentalPositronicContextGetResponses,
+  ExperimentalPositronicDreamRetiredProjectSettingsErrors,
+  ExperimentalPositronicDreamRetiredProjectSettingsResponses,
   ExperimentalPositronicDreamRunGetErrors,
   ExperimentalPositronicDreamRunGetResponses,
   ExperimentalPositronicDreamRunsErrors,
@@ -311,12 +313,9 @@ import type {
   PositronicMcpReferenceRequest,
   PositronicMcpServerRequest,
   PositronicMcpVerifyRequest,
-  PositronicMemoryContext,
   PositronicMemoryEdge,
   PositronicMemoryMetadata,
   PositronicMemoryNodeKind,
-  PositronicMemoryRef,
-  PositronicMemoryScope,
   PositronicPolicyAuthorizeRequest,
   PositronicScheduleAuthorizationRequest,
   PositronicScheduleCreateRequest,
@@ -1119,459 +1118,6 @@ export class Resource extends HeyApiClient {
   }
 }
 
-export class Navigator extends HeyApiClient {
-  /**
-   * memory.navigator.status
-   */
-  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
-    return (options?.client ?? this.client).get<
-      ExperimentalPositronicMemoryNavigatorStatusResponses,
-      ExperimentalPositronicMemoryNavigatorStatusErrors,
-      ThrowOnError
-    >({ url: "/experimental/positronic/memory/navigator/status", ...options })
-  }
-}
-
-export class Operation extends HeyApiClient {
-  /**
-   * memory.graph.operation.get
-   */
-  public get<ThrowOnError extends boolean = false>(
-    parameters: {
-      id: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "id" }] }])
-    return (options?.client ?? this.client).get<
-      ExperimentalPositronicMemoryGraphOperationGetResponses,
-      ExperimentalPositronicMemoryGraphOperationGetErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/graph/operations/{id}",
-      ...options,
-      ...params,
-    })
-  }
-}
-
-export class Graph extends HeyApiClient {
-  /**
-   * memory.graph.operate
-   */
-  public operate<ThrowOnError extends boolean = false>(
-    parameters?: {
-      action?: "create" | "update" | "delete" | "recreate"
-      projectKey?: string
-      idempotencyKey?: string
-      expectedRevision?: string
-      confirmation?: {
-        action: "create" | "update" | "delete" | "recreate"
-        projectKey: string
-        revision: string
-      }
-      resumeOperationID?: string
-      budget?: {
-        maxBatches?: number
-        maxAnalysisCalls?: number
-        maxDurationMs?: number
-      }
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "action" },
-            { in: "body", key: "projectKey" },
-            { in: "body", key: "idempotencyKey" },
-            { in: "body", key: "expectedRevision" },
-            { in: "body", key: "confirmation" },
-            { in: "body", key: "resumeOperationID" },
-            { in: "body", key: "budget" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryGraphOperateResponses,
-      ExperimentalPositronicMemoryGraphOperateErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/graph/operate",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  private _operation?: Operation
-  get operation(): Operation {
-    return (this._operation ??= new Operation({ client: this.client }))
-  }
-}
-
-export class Memory extends HeyApiClient {
-  /**
-   * memory.query
-   */
-  public query<ThrowOnError extends boolean = false>(
-    parameters?: {
-      scope?: PositronicMemoryScope
-      projectKey?: string
-      sessionID?: string
-      text?: string
-      source?: string
-      kinds?: Array<PositronicMemoryNodeKind>
-      limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      cursor?: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "scope" },
-            { in: "body", key: "projectKey" },
-            { in: "body", key: "sessionID" },
-            { in: "body", key: "text" },
-            { in: "body", key: "source" },
-            { in: "body", key: "kinds" },
-            { in: "body", key: "limit" },
-            { in: "body", key: "cursor" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryQueryResponses,
-      ExperimentalPositronicMemoryQueryErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/query",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.get
-   */
-  public get<ThrowOnError extends boolean = false>(
-    parameters?: {
-      positronicMemoryRef?: PositronicMemoryRef
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ key: "positronicMemoryRef", map: "body" }] }])
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryGetResponses,
-      ExperimentalPositronicMemoryGetErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/node/get",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.upsert
-   */
-  public upsert<ThrowOnError extends boolean = false>(
-    parameters?: {
-      ref?: PositronicMemoryRef
-      kind?: PositronicMemoryNodeKind
-      content?: string
-      metadata?: PositronicMemoryMetadata
-      edges?: Array<PositronicMemoryEdge>
-      expectedRevision?: string
-      ifAbsent?: boolean
-      acknowledgeGlobal?: boolean
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "ref" },
-            { in: "body", key: "kind" },
-            { in: "body", key: "content" },
-            { in: "body", key: "metadata" },
-            { in: "body", key: "edges" },
-            { in: "body", key: "expectedRevision" },
-            { in: "body", key: "ifAbsent" },
-            { in: "body", key: "acknowledgeGlobal" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryUpsertResponses,
-      ExperimentalPositronicMemoryUpsertErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/node/upsert",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.delete
-   */
-  public delete<ThrowOnError extends boolean = false>(
-    parameters?: {
-      ref?: PositronicMemoryRef
-      expectedRevision?: string
-      confirmation?: {
-        action: "delete" | "restore"
-        ref: PositronicMemoryRef
-        revision: string
-        acknowledgeGlobal?: boolean
-      }
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "ref" },
-            { in: "body", key: "expectedRevision" },
-            { in: "body", key: "confirmation" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryDeleteResponses,
-      ExperimentalPositronicMemoryDeleteErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/node/delete",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.restore
-   */
-  public restore<ThrowOnError extends boolean = false>(
-    parameters?: {
-      action?: "delete" | "restore"
-      ref?: PositronicMemoryRef
-      revision?: string
-      acknowledgeGlobal?: boolean
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "action" },
-            { in: "body", key: "ref" },
-            { in: "body", key: "revision" },
-            { in: "body", key: "acknowledgeGlobal" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryRestoreResponses,
-      ExperimentalPositronicMemoryRestoreErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/node/restore",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.suppressions
-   */
-  public suppressions<ThrowOnError extends boolean = false>(
-    parameters?: {
-      context?: PositronicMemoryContext
-      limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      cursor?: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "context" },
-            { in: "body", key: "limit" },
-            { in: "body", key: "cursor" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemorySuppressionsResponses,
-      ExperimentalPositronicMemorySuppressionsErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/suppressions/query",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.traverse
-   */
-  public traverse<ThrowOnError extends boolean = false>(
-    parameters?: {
-      ref?: PositronicMemoryRef
-      options?: PositronicTraversalOptions
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "ref" },
-            { in: "body", key: "options" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryTraverseResponses,
-      ExperimentalPositronicMemoryTraverseErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/traverse",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.explorer
-   */
-  public explorer<ThrowOnError extends boolean = false>(
-    parameters?: {
-      context?: PositronicMemoryContext
-      view?: "graph" | "list" | "timeline" | "neighbors"
-      center?: string
-      direction?: "both" | "inbound" | "outbound"
-      nodeLimit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      edgeLimit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      cursor?: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "body", key: "context" },
-            { in: "body", key: "view" },
-            { in: "body", key: "center" },
-            { in: "body", key: "direction" },
-            { in: "body", key: "nodeLimit" },
-            { in: "body", key: "edgeLimit" },
-            { in: "body", key: "cursor" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicMemoryExplorerResponses,
-      ExperimentalPositronicMemoryExplorerErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/memory/explorer",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
-    })
-  }
-
-  /**
-   * memory.status
-   */
-  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
-    return (options?.client ?? this.client).get<
-      ExperimentalPositronicMemoryStatusResponses,
-      ExperimentalPositronicMemoryStatusErrors,
-      ThrowOnError
-    >({ url: "/experimental/positronic/memory/status", ...options })
-  }
-
-  private _navigator?: Navigator
-  get navigator(): Navigator {
-    return (this._navigator ??= new Navigator({ client: this.client }))
-  }
-
-  private _graph?: Graph
-  get graph(): Graph {
-    return (this._graph ??= new Graph({ client: this.client }))
-  }
-}
-
 export class Run extends HeyApiClient {
   /**
    * dream.run.get
@@ -1642,11 +1188,38 @@ export class Suggestion extends HeyApiClient {
 
 export class Dream extends HeyApiClient {
   /**
+   * Retired project Dream contract (always rejected)
+   */
+  public retiredProjectSettings<ThrowOnError extends boolean = false>(
+    parameters?: {
+      body?: unknown
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ key: "body", map: "body" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicDreamRetiredProjectSettingsResponses,
+      ExperimentalPositronicDreamRetiredProjectSettingsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/dream/project/settings",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
    * dream.settings
    */
   public settings<ThrowOnError extends boolean = false>(
     parameters?: {
-      projectKey?: string
+      version?: 3
+      target?: "global"
       dreamEnabled?: boolean
       expectedRevision?: string
     },
@@ -1657,7 +1230,8 @@ export class Dream extends HeyApiClient {
       [
         {
           args: [
-            { in: "body", key: "projectKey" },
+            { in: "body", key: "version" },
+            { in: "body", key: "target" },
             { in: "body", key: "dreamEnabled" },
             { in: "body", key: "expectedRevision" },
           ],
@@ -1669,7 +1243,7 @@ export class Dream extends HeyApiClient {
       ExperimentalPositronicDreamSettingsErrors,
       ThrowOnError
     >({
-      url: "/experimental/positronic/dream/project/settings",
+      url: "/experimental/positronic/dream/global/settings",
       ...options,
       ...params,
       headers: {
@@ -1685,9 +1259,17 @@ export class Dream extends HeyApiClient {
    */
   public submit<ThrowOnError extends boolean = false>(
     parameters?: {
-      projectKey?: string
-      force?: boolean
-      acknowledgeForce?: boolean
+      version?: 3
+      target?: "global"
+      expectedRevision?: string
+      sourceFingerprint?: string
+      budget?: {
+        maxBatches: number
+        maxAnalysisCalls: number
+        maxDurationMs: number
+        maxInputChars: number
+        maxOutputTokens: number
+      }
       idempotencyKey?: string
     },
     options?: Options<never, ThrowOnError>,
@@ -1697,9 +1279,11 @@ export class Dream extends HeyApiClient {
       [
         {
           args: [
-            { in: "body", key: "projectKey" },
-            { in: "body", key: "force" },
-            { in: "body", key: "acknowledgeForce" },
+            { in: "body", key: "version" },
+            { in: "body", key: "target" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "sourceFingerprint" },
+            { in: "body", key: "budget" },
             { in: "body", key: "idempotencyKey" },
           ],
         },
@@ -1724,22 +1308,12 @@ export class Dream extends HeyApiClient {
   /**
    * dream.runs
    */
-  public runs<ThrowOnError extends boolean = false>(
-    parameters?: {
-      projectKey?: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "projectKey" }] }])
+  public runs<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
     return (options?.client ?? this.client).get<
       ExperimentalPositronicDreamRunsResponses,
       ExperimentalPositronicDreamRunsErrors,
       ThrowOnError
-    >({
-      url: "/experimental/positronic/dream/runs",
-      ...options,
-      ...params,
-    })
+    >({ url: "/experimental/positronic/dream/runs", ...options })
   }
 
   /**
@@ -1758,22 +1332,12 @@ export class Dream extends HeyApiClient {
    *
    * Read the durable background consolidation status for the Dream TUI surface.
    */
-  public status<ThrowOnError extends boolean = false>(
-    parameters?: {
-      projectKey?: string
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams([parameters], [{ args: [{ in: "query", key: "projectKey" }] }])
+  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
     return (options?.client ?? this.client).get<
       ExperimentalPositronicDreamStatusResponses,
       ExperimentalPositronicDreamStatusErrors,
       ThrowOnError
-    >({
-      url: "/experimental/positronic/dream/status",
-      ...options,
-      ...params,
-    })
+    >({ url: "/experimental/positronic/dream/status", ...options })
   }
 
   private _run?: Run
@@ -1784,6 +1348,510 @@ export class Dream extends HeyApiClient {
   private _suggestion?: Suggestion
   get suggestion(): Suggestion {
     return (this._suggestion ??= new Suggestion({ client: this.client }))
+  }
+}
+
+export class Navigator extends HeyApiClient {
+  /**
+   * memory.navigator.status
+   */
+  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMemoryNavigatorStatusResponses,
+      ExperimentalPositronicMemoryNavigatorStatusErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/memory/navigator/status", ...options })
+  }
+}
+
+export class Operation extends HeyApiClient {
+  /**
+   * memory.graph.operation.get
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      id: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "id" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMemoryGraphOperationGetResponses,
+      ExperimentalPositronicMemoryGraphOperationGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/graph/operations/{id}",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Graph extends HeyApiClient {
+  /**
+   * memory.graph.operate
+   */
+  public operate<ThrowOnError extends boolean = false>(
+    parameters?: {
+      version?: 3
+      target?: "global"
+      sourceFingerprint?: string
+      budget?: {
+        maxBatches: number
+        maxAnalysisCalls: number
+        maxDurationMs: number
+        maxInputChars: number
+        maxOutputTokens: number
+      }
+      action?: "create" | "update" | "delete" | "recreate"
+      idempotencyKey?: string
+      expectedRevision?: string
+      confirmation?: {
+        action: "create" | "update" | "delete" | "recreate"
+        revision: string
+        acknowledgement: string
+      }
+      resumeOperationID?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "version" },
+            { in: "body", key: "target" },
+            { in: "body", key: "sourceFingerprint" },
+            { in: "body", key: "budget" },
+            { in: "body", key: "action" },
+            { in: "body", key: "idempotencyKey" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "confirmation" },
+            { in: "body", key: "resumeOperationID" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryGraphOperateResponses,
+      ExperimentalPositronicMemoryGraphOperateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/graph/operate",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  private _operation?: Operation
+  get operation(): Operation {
+    return (this._operation ??= new Operation({ client: this.client }))
+  }
+}
+
+export class Memory extends HeyApiClient {
+  /**
+   * memory.query
+   */
+  public query<ThrowOnError extends boolean = false>(
+    parameters?: {
+      scope?: "global"
+      filter?: {
+        projectKeys?: Array<string>
+        sessionIDs?: Array<string>
+        withoutProject?: boolean
+        source?: "session" | "manual" | "file"
+        kinds?: Array<PositronicMemoryNodeKind>
+        text?: string
+        limit?: number
+        cursor?: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "scope" },
+            { in: "body", key: "filter" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryQueryResponses,
+      ExperimentalPositronicMemoryQueryErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/query",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.get
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters?: {
+      context?: {
+        scope: "global"
+      }
+      id?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "context" },
+            { in: "body", key: "id" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryGetResponses,
+      ExperimentalPositronicMemoryGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/get",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.upsert
+   */
+  public upsert<ThrowOnError extends boolean = false>(
+    parameters?: {
+      version?: 3
+      target?: "global"
+      key?: string
+      originScope?: "global" | "project" | "session"
+      nodeID?: string
+      kind?: PositronicMemoryNodeKind
+      content?: string
+      metadata?: PositronicMemoryMetadata
+      edges?: Array<PositronicMemoryEdge>
+      expectedRevision?: string
+      ifAbsent?: boolean
+      acknowledgeGlobal?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "version" },
+            { in: "body", key: "target" },
+            { in: "body", key: "key" },
+            { in: "body", key: "originScope" },
+            { in: "body", key: "nodeID" },
+            { in: "body", key: "kind" },
+            { in: "body", key: "content" },
+            { in: "body", key: "metadata" },
+            { in: "body", key: "edges" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "ifAbsent" },
+            { in: "body", key: "acknowledgeGlobal" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryUpsertResponses,
+      ExperimentalPositronicMemoryUpsertErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/upsert",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.delete
+   */
+  public delete<ThrowOnError extends boolean = false>(
+    parameters?: {
+      version?: 3
+      target?: "global"
+      evidenceID?: string
+      expectedRevision?: string
+      confirmation?: {
+        version: 3
+        target: "global"
+        action: "delete" | "restore"
+        evidenceID: string
+        revision: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "version" },
+            { in: "body", key: "target" },
+            { in: "body", key: "evidenceID" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "confirmation" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryDeleteResponses,
+      ExperimentalPositronicMemoryDeleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/delete",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.restore
+   */
+  public restore<ThrowOnError extends boolean = false>(
+    parameters?: {
+      version?: 3
+      target?: "global"
+      action?: "delete" | "restore"
+      evidenceID?: string
+      revision?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "version" },
+            { in: "body", key: "target" },
+            { in: "body", key: "action" },
+            { in: "body", key: "evidenceID" },
+            { in: "body", key: "revision" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryRestoreResponses,
+      ExperimentalPositronicMemoryRestoreErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/node/restore",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.suppressions
+   */
+  public suppressions<ThrowOnError extends boolean = false>(
+    parameters?: {
+      context?: {
+        scope: "global"
+      }
+      limit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      cursor?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "context" },
+            { in: "body", key: "limit" },
+            { in: "body", key: "cursor" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemorySuppressionsResponses,
+      ExperimentalPositronicMemorySuppressionsErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/suppressions/query",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.traverse
+   */
+  public traverse<ThrowOnError extends boolean = false>(
+    parameters?: {
+      ref?: {
+        context: {
+          scope: "global"
+        }
+        id: string
+      }
+      options?: PositronicTraversalOptions
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "ref" },
+            { in: "body", key: "options" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryTraverseResponses,
+      ExperimentalPositronicMemoryTraverseErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/traverse",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.explorer
+   */
+  public explorer<ThrowOnError extends boolean = false>(
+    parameters?: {
+      context?: {
+        scope: "global"
+      }
+      filter?: {
+        projectKeys?: Array<string>
+        sessionIDs?: Array<string>
+        withoutProject?: boolean
+        source?: "session" | "manual" | "file"
+        kinds?: Array<PositronicMemoryNodeKind>
+        text?: string
+        limit?: number
+        cursor?: string
+      }
+      view?: "graph" | "list" | "timeline" | "neighbors"
+      center?: string
+      direction?: "both" | "inbound" | "outbound"
+      nodeLimit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      edgeLimit?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      cursor?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "context" },
+            { in: "body", key: "filter" },
+            { in: "body", key: "view" },
+            { in: "body", key: "center" },
+            { in: "body", key: "direction" },
+            { in: "body", key: "nodeLimit" },
+            { in: "body", key: "edgeLimit" },
+            { in: "body", key: "cursor" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryExplorerResponses,
+      ExperimentalPositronicMemoryExplorerErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/memory/explorer",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * memory.status
+   */
+  public status<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicMemoryStatusResponses,
+      ExperimentalPositronicMemoryStatusErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/memory/status", ...options })
+  }
+
+  private _navigator?: Navigator
+  get navigator(): Navigator {
+    return (this._navigator ??= new Navigator({ client: this.client }))
+  }
+
+  private _graph?: Graph
+  get graph(): Graph {
+    return (this._graph ??= new Graph({ client: this.client }))
   }
 }
 
@@ -3862,14 +3930,14 @@ export class Skill extends HeyApiClient {
 }
 
 export class Positronic extends HeyApiClient {
-  private _memory?: Memory
-  get memory(): Memory {
-    return (this._memory ??= new Memory({ client: this.client }))
-  }
-
   private _dream?: Dream
   get dream(): Dream {
     return (this._dream ??= new Dream({ client: this.client }))
+  }
+
+  private _memory?: Memory
+  get memory(): Memory {
+    return (this._memory ??= new Memory({ client: this.client }))
   }
 
   private _project?: Project

@@ -92,7 +92,7 @@ for (const backend of ["graphify", "sqlite"] as const) {
   )
   const it = testEffect(layer)
   it.live(
-    `${backend}: initialization preserves real sessions and old storage, starts no local coordinator and refuses local Dream`,
+    `${backend}: initialization preserves real sessions and old storage, starts no local coordinator and exposes global Dream without importing local settings`,
     () =>
       Effect.gen(function* () {
         const projects = yield* Projects.Service
@@ -127,21 +127,14 @@ for (const backend of ["graphify", "sqlite"] as const) {
             chats.push({ chat, messages: yield* sessions.messages({ sessionID: chat.id }) })
           }
           yield* dream.init()
-          const requests: readonly Effect.Effect<unknown, MemoryGraph.MemoryGraphError>[] = [
-            dream.status(),
-            dream.navigatorStatus(),
-            dream.run({ operator: true }),
-            dream.submit({ operator: true }),
-            dream.runs(project.projectKey),
-            dream.setEnabled(false, "absent-v1"),
-            dream.submitOperation({ action: "create", projectKey: project.projectKey, idempotencyKey: "old-create" }),
-            dream.operation("old-operation", project.projectKey),
-          ]
-          for (const work of requests) {
-            const result = yield* work.pipe(Effect.result)
-            expect(result._tag).toBe("Failure")
-            if (result._tag === "Failure") expect(result.failure.message).toContain("storage is retired")
-          }
+          const actor = { invoker: "operator" as const }
+          const status = yield* dream.navigatorStatus(actor)
+          expect(status.target).toBe("global")
+          expect(status.graphState).toBe("absent")
+          expect(status.dreamEnabled).toBeFalse()
+          const invalid = yield* dream.setEnabled(true, "absent-v1", actor).pipe(Effect.result)
+          expect(invalid._tag).toBe("Failure")
+          if (invalid._tag === "Failure") expect(invalid.failure.reason).toBe("conflict")
           return chats
         }).pipe(Effect.provideService(InstanceRef, instance))
         expect(calls).toBe(0)

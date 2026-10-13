@@ -69,3 +69,39 @@ export function reference(nodes: readonly MemoryNode[], maxChars = 6000): string
 }
 
 export * as MemoryPresentation from "./presentation"
+
+/** Content and provenance were projected by MemoryAccess before formatting. */
+export function globalReference(
+  nodes: readonly import("./global-operations").ProjectedNode[],
+  maxChars = 6000,
+): string {
+  return reference(
+    nodes.map((node) => ({
+      id: node.id,
+      scope: "global",
+      kind: node.kind,
+      revision: node.revision,
+      createdAt: node.createdAt,
+      updatedAt: node.updatedAt,
+      content: node.content,
+      metadata: {
+        source: "global-evidence",
+        evidence: serialize(
+          node.contributions.map((item) =>
+            item.evidence
+              ? {
+                  id: item.evidence.id,
+                  revision: item.evidence.revision,
+                  origin: item.evidence.origin,
+                  sourceRevision: item.evidence.sourceRevision,
+                  observedAt: item.evidence.observedAt,
+                  validity: item.evidence.validity,
+                }
+              : { provenance: "unavailable" },
+          ),
+        ),
+      },
+    })),
+    maxChars,
+  )
+}

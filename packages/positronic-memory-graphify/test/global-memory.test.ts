@@ -14,7 +14,16 @@ for (const backend of ["graphify", "sqlite"] as const) {
     await Effect.runPromise(
       Effect.gen(function* () {
         yield* memory.initialize()
-        for (const input of corpus()) yield* memory.commit(input, admin)
+        for (const input of corpus()) {
+          const seeded = {
+            ...input,
+            supports: input.supports.map((support) => ({
+              ...support,
+              metadata: { ...support.metadata, sessionID: "PRIVATE PROVENANCE" },
+            })),
+          }
+          yield* memory.commit(seeded, admin)
+        }
         const page = yield* memory.query(readerA)
         expect(page.authorizedTotal).toBe(2)
         expect(page.filteredTotal).toBe(2)
@@ -24,7 +33,13 @@ for (const backend of ["graphify", "sqlite"] as const) {
         expect((yield* memory.query(readerA, { projectKeys: ["B"] })).filteredTotal).toBe(0)
         expect((yield* memory.query(admin)).nodes.find((node) => node.id === sharedID)?.contributions.length).toBe(2)
         const hiddenProvenance = { ...readerA, provenance: { ...readerA.provenance, projectKeys: [], global: false } }
-        expect(JSON.stringify(yield* memory.query(hiddenProvenance))).not.toContain("session-shared")
+        const hidden = yield* memory.query(hiddenProvenance)
+        expect(JSON.stringify(hidden)).not.toContain("session-shared")
+        expect(JSON.stringify(hidden)).not.toContain("PRIVATE PROVENANCE")
+        expect(
+          hidden.nodes.every((node) => node.createdAt === "unavailable" && node.updatedAt === "unavailable"),
+        ).toBeTrue()
+        expect((yield* memory.query(hiddenProvenance, { text: "PRIVATE PROVENANCE" })).filteredTotal).toBe(0)
         const before = yield* memory.get(sharedID, readerA)
         yield* memory.commit(entry("B", "another-source", "more secret B"), admin)
         expect((yield* memory.get(sharedID, readerA)).revision).toBe(before.revision)

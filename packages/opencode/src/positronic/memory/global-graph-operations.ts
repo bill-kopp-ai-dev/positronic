@@ -1,19 +1,14 @@
 import { cp, readdir } from "node:fs/promises"
 import { hostname } from "node:os"
-import { Effect, Schema } from "effect"
+import { Cause, Effect, Schema } from "effect"
 import { MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
 import { MemoryDurability } from "@positronic/memory-graphify/durability"
 import { withLock } from "@positronic/memory-graphify/lock"
-import { GlobalManifest, GlobalStorage, type GlobalLease } from "./global-storage"
+import { GlobalManifest, GlobalBudget, GlobalStorage, type GlobalLease } from "./global-storage"
 import { error } from "./storage"
 import type { Candidate } from "./dream-pipeline"
 
-const Action = Schema.Literals(["create", "update", "delete", "recreate"])
-const Budget = Schema.Struct({
-  maxBatches: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 10 })),
-  maxAnalysisCalls: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 200 })),
-  maxDurationMs: Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 1800000 })),
-})
+export const Action = Schema.Literals(["create", "update", "delete", "recreate"])
 const Source = Schema.Struct({
   id: Schema.String,
   title: Schema.String,
@@ -22,7 +17,7 @@ const Source = Schema.Struct({
   projectKey: Schema.optional(MemoryEvidence.ProjectKey),
 })
 export const Operation = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literal(2),
   id: Schema.String,
   action: Action,
   idempotencyKey: Schema.String,
@@ -35,7 +30,8 @@ export const Operation = Schema.Struct({
   processed: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   batches: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
   analysisCalls: Schema.Int.check(Schema.isGreaterThanOrEqualTo(0)),
-  budget: Budget,
+  budget: GlobalBudget,
+  sourceFingerprint: Schema.String,
   pid: Schema.Int.check(Schema.isGreaterThan(0)),
   host: Schema.String,
   createdAt: Schema.String,
@@ -43,22 +39,32 @@ export const Operation = Schema.Struct({
   result: Schema.optional(Schema.Literals(["published", "deleted", "no-op", "no-sources"])),
   auditFailed: Schema.optional(Schema.Boolean),
   error: Schema.optional(Schema.String),
+  errorCode: Schema.optional(Schema.String),
   resumable: Schema.Boolean,
 })
 export type Operation = Schema.Schema.Type<typeof Operation>
 export const Request = Schema.Struct({
+  version: Schema.Literal(3),
+  target: Schema.Literal("global"),
+  sourceFingerprint: Schema.String,
+  budget: GlobalBudget,
   action: Action,
   idempotencyKey: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
-  expectedRevision: Schema.optional(Schema.String),
+  expectedRevision: Schema.String,
   confirmation: Schema.optional(
     Schema.Struct({ action: Action, revision: Schema.String, acknowledgement: Schema.String }),
   ),
   resumeOperationID: Schema.optional(Schema.String),
-})
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
 export type Request = Schema.Schema.Type<typeof Request>
 export interface Dependencies {
-  readonly sources: (lease: GlobalLease) => Effect.Effect<readonly Candidate[], MemoryGraph.MemoryGraphError>
-  readonly load: (source: Operation["sources"][number]) => Effect.Effect<Candidate | undefined, MemoryGraph.MemoryGraphError>
+  readonly sources: (
+    lease: GlobalLease,
+    rebuild?: boolean,
+  ) => Effect.Effect<readonly Candidate[], MemoryGraph.MemoryGraphError>
+  readonly load: (
+    source: Operation["sources"][number],
+  ) => Effect.Effect<Candidate | undefined, MemoryGraph.MemoryGraphError>
   readonly current: (candidate: Candidate) => Effect.Effect<boolean>
   /** Authorization and evidence conversion are server-owned and happen before each commit. */
   readonly process: (
@@ -72,7 +78,6 @@ export interface Dependencies {
   ) => Effect.Effect<void, MemoryGraph.MemoryGraphError>
 }
 
-const budget: Schema.Schema.Type<typeof Budget> = { maxBatches: 10, maxAnalysisCalls: 200, maxDurationMs: 1800000 }
 const active = (op: Operation) => op.state === "queued" || op.state === "running"
 const pathFor = (storage: GlobalStorage, id: string) => {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw error("invalid-input", "invalid operation ID")
@@ -83,35 +88,55 @@ const pathFor = (storage: GlobalStorage, id: string) => {
 export class GlobalGraphOperations {
   constructor(readonly storage: GlobalStorage) {}
 
-  private read(id: string) {
-    const path = pathFor(this.storage, id)
-    return this.storage.guard(path).pipe(
-      Effect.andThen(Effect.tryPromise({ try: () => Bun.file(path).json(), catch: () => error("not-found", "operation unavailable") })),
-      Effect.flatMap((value) => Schema.decodeUnknownEffect(Operation)(value).pipe(Effect.mapError(() => error("io", "operation record is corrupt")))),
-      Effect.flatMap((op) => op.id === id ? Effect.succeed(op) : Effect.fail(error("io", "operation identity mismatch"))),
+  read(id: string) {
+    return Effect.try({ try: () => pathFor(this.storage, id), catch: MemoryGraph.failure }).pipe(
+      Effect.flatMap((path) =>
+        this.storage.guard(path).pipe(
+          Effect.andThen(
+            Effect.tryPromise({
+              try: () => Bun.file(path).json(),
+              catch: () => error("not-found", "operation unavailable"),
+            }),
+          ),
+          Effect.flatMap((value) =>
+            Schema.decodeUnknownEffect(Operation)(value).pipe(
+              Effect.mapError(() => error("io", "operation record is corrupt")),
+            ),
+          ),
+          Effect.flatMap((op) =>
+            op.id === id ? Effect.succeed(op) : Effect.fail(error("io", "operation identity mismatch")),
+          ),
+        ),
+      ),
     )
   }
 
   list() {
     const directory = this.storage.path("operations")
     return this.storage.guard(directory).pipe(
-      Effect.andThen(Effect.tryPromise({
-        try: () => readdir(directory).catch((cause: NodeJS.ErrnoException) => {
-          if (cause.code === "ENOENT") return []
-          throw cause
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () =>
+            readdir(directory).catch((cause: NodeJS.ErrnoException) => {
+              if (cause.code === "ENOENT") return []
+              throw cause
+            }),
+          catch: () => error("io", "operation inventory unavailable"),
         }),
-        catch: () => error("io", "operation inventory unavailable"),
-      })),
-      Effect.flatMap((files) => Effect.forEach(files.filter((name) => /^[a-f0-9-]{36}\.json$/.test(name)), (name) => this.read(name.slice(0, -5)))),
+      ),
+      Effect.flatMap((files) =>
+        Effect.forEach(
+          files.filter((name) => /^[a-f0-9-]{36}\.json$/.test(name)),
+          (name) => this.read(name.slice(0, -5)),
+        ),
+      ),
       Effect.map((items) => items.toSorted((a, b) => a.createdAt.localeCompare(b.createdAt))),
     )
   }
 
   private save(op: Operation) {
     const path = pathFor(this.storage, op.id)
-    return this.storage.guard(path).pipe(
-      Effect.andThen(MemoryDurability.writeJSON(path, op)),
-    )
+    return this.storage.guard(path).pipe(Effect.andThen(MemoryDurability.writeJSON(path, op)))
   }
 
   recover() {
@@ -140,17 +165,22 @@ export class GlobalGraphOperations {
             result: op.action === "delete" ? "deleted" : "published",
             resumable: false,
             error: undefined,
+            errorCode: undefined,
             finishedAt: new Date().toISOString(),
           })
           continue
         }
-        const alive = op.host !== hostname() || Effect.runSync(Effect.try({
-          try: () => {
-            process.kill(op.pid, 0)
-            return true
-          },
-          catch: (cause) => !(!!cause && typeof cause === "object" && "code" in cause && cause.code === "ESRCH"),
-        }).pipe(Effect.catch((value) => Effect.succeed(value))))
+        const alive =
+          op.host !== hostname() ||
+          Effect.runSync(
+            Effect.try({
+              try: () => {
+                process.kill(op.pid, 0)
+                return true
+              },
+              catch: (cause) => !(!!cause && typeof cause === "object" && "code" in cause && cause.code === "ESRCH"),
+            }).pipe(Effect.catch((value) => Effect.succeed(value))),
+          )
         if (!alive)
           yield* self.save({
             ...op,
@@ -161,221 +191,351 @@ export class GlobalGraphOperations {
           })
       }
     })
-    return self.storage.guard(self.storage.path(".operations.lock")).pipe(
-      Effect.andThen(withLock(self.storage.root, ".operations.lock", work, 1)),
-    )
+    return self.storage
+      .guard(self.storage.path(".operations.lock"))
+      .pipe(Effect.andThen(withLock(self.storage.root, ".operations.lock", work, 1)))
   }
 
   submit(input: Request) {
     const self = this
     return self.storage.guard(self.storage.path(".operations.lock")).pipe(
-      Effect.andThen(withLock(self.storage.root, ".operations.lock", Effect.gen(function* () {
-      const repeated = (yield* self.list()).find((op) => op.idempotencyKey === input.idempotencyKey)
-      if (repeated) {
-        const requestHash = MemoryGraph.fingerprint([input.action, input.idempotencyKey, input.expectedRevision, input.confirmation, input.resumeOperationID])
-        if (repeated.requestHash !== requestHash)
-          return yield* error("conflict", "operation key has different parameters")
-        return repeated
-      }
-      const base = yield* self.storage.manifest()
-      if (input.expectedRevision !== undefined && input.expectedRevision !== base.revision)
-        return yield* error("conflict", "global graph revision changed")
-      yield* input.action === "delete" || input.action === "recreate"
-        ? input.confirmation?.action === input.action &&
-          input.confirmation.acknowledgement === (input.action === "delete" ? "DELETE GLOBAL MEMORY" : "RECREATE GLOBAL MEMORY")
-          ? Effect.void
-          : error("forbidden", "global destructive confirmation required")
-        : Effect.void
-      const ops = yield* self.list()
-      if (input.confirmation && input.confirmation.revision !== base.revision)
-        return yield* error("conflict", "global destructive confirmation is stale")
-      if (input.resumeOperationID) {
-        const previous = ops.find((op) => op.id === input.resumeOperationID)
-        if (
-          !previous || previous.action !== input.action || previous.state !== "partial" || !previous.resumable ||
-          previous.base.revision !== base.revision || previous.base.generation !== base.generation ||
-          previous.action === "delete"
-        ) return yield* error("conflict", "global operation cannot resume against the current graph")
-        if (ops.some((op) => active(op))) return yield* error("busy", "global Memory already has an operation")
-        const resumed: Operation = {
-          ...previous,
-          idempotencyKey: input.idempotencyKey,
-          requestHash: MemoryGraph.fingerprint([input.action, input.idempotencyKey, input.expectedRevision, input.confirmation, input.resumeOperationID]),
-          state: "queued",
-          pid: process.pid,
-          host: hostname(),
-          createdAt: new Date().toISOString(),
-          finishedAt: undefined,
-          error: undefined,
-          resumable: false,
-        }
-        yield* self.save(resumed)
-        return resumed
-      }
-      if (ops.some(active)) return yield* error("busy", "global Memory already has an operation")
-      if (input.action === "create" && base.generation) return yield* error("conflict", "global graph already exists")
-      if ((input.action === "update" || input.action === "delete") && !base.generation)
-        return yield* error("conflict", "global graph is absent")
-      const op: Operation = {
-        version: 1,
-        id: crypto.randomUUID(),
-        action: input.action,
-        idempotencyKey: input.idempotencyKey,
-        requestHash: MemoryGraph.fingerprint([input.action, input.idempotencyKey, input.expectedRevision, input.confirmation, input.resumeOperationID]),
-        base,
-        targetGeneration: input.action === "delete" ? undefined : crypto.randomUUID(),
-        state: "queued",
-        phase: "inventory",
-        sources: [],
-        processed: 0,
-        batches: 0,
-        analysisCalls: 0,
-        budget,
-        pid: process.pid,
-        host: hostname(),
-        createdAt: new Date().toISOString(),
-        resumable: false,
-      }
-      yield* self.save(op)
-      return op
-    }), 1)),
+      Effect.andThen(
+        withLock(
+          self.storage.root,
+          ".operations.lock",
+          Effect.gen(function* () {
+            yield* Schema.decodeUnknownEffect(Request)(input, { onExcessProperty: "error" }).pipe(
+              Effect.mapError(() => error("invalid-input", "version 3 global operation contract required")),
+            )
+            const repeated = (yield* self.list()).find((op) => op.idempotencyKey === input.idempotencyKey)
+            if (repeated) {
+              const requestHash = MemoryGraph.fingerprint(input)
+              if (repeated.requestHash !== requestHash)
+                return yield* error("conflict", "operation key has different parameters")
+              return repeated
+            }
+            const configuration = yield* self.storage.settings()
+            if (input.sourceFingerprint !== MemoryGraph.fingerprint(configuration.sources))
+              return yield* error("conflict", "global source selection changed")
+            if (
+              Object.entries(input.budget).some(
+                ([key, value]) => value > configuration.budget[key as keyof typeof configuration.budget],
+              )
+            )
+              return yield* error("invalid-input", "operation budget exceeds global settings")
+            const base = yield* self.storage.manifest()
+            if (input.expectedRevision !== undefined && input.expectedRevision !== base.revision)
+              return yield* error("conflict", "global graph revision changed")
+            yield* input.action === "delete" || input.action === "recreate"
+              ? input.confirmation?.action === input.action &&
+                input.confirmation.acknowledgement ===
+                  (input.action === "delete" ? "DELETE GLOBAL MEMORY" : "RECREATE GLOBAL MEMORY")
+                ? Effect.void
+                : error("forbidden", "global destructive confirmation required")
+              : Effect.void
+            const ops = yield* self.list()
+            if (input.confirmation && input.confirmation.revision !== base.revision)
+              return yield* error("conflict", "global destructive confirmation is stale")
+            if (input.resumeOperationID) {
+              const previous = ops.find((op) => op.id === input.resumeOperationID)
+              if (
+                !previous ||
+                previous.action !== input.action ||
+                previous.state !== "partial" ||
+                !previous.resumable ||
+                previous.base.revision !== base.revision ||
+                previous.base.generation !== base.generation ||
+                previous.action === "delete"
+              )
+                return yield* error("conflict", "global operation cannot resume against the current graph")
+              if (ops.some((op) => active(op))) return yield* error("busy", "global Memory already has an operation")
+              const resumed: Operation = {
+                ...previous,
+                idempotencyKey: input.idempotencyKey,
+                requestHash: MemoryGraph.fingerprint(input),
+                state: "queued",
+                pid: process.pid,
+                host: hostname(),
+                createdAt: new Date().toISOString(),
+                finishedAt: undefined,
+                error: undefined,
+                errorCode: undefined,
+                resumable: false,
+                budget: input.budget,
+                sourceFingerprint: input.sourceFingerprint,
+              }
+              yield* self.save(resumed)
+              return resumed
+            }
+            if (ops.some(active)) return yield* error("busy", "global Memory already has an operation")
+            if (input.action === "create" && base.generation)
+              return yield* error("conflict", "global graph already exists")
+            if ((input.action === "update" || input.action === "delete") && !base.generation)
+              return yield* error("conflict", "global graph is absent")
+            const op: Operation = {
+              version: 2,
+              id: crypto.randomUUID(),
+              action: input.action,
+              idempotencyKey: input.idempotencyKey,
+              requestHash: MemoryGraph.fingerprint(input),
+              base,
+              targetGeneration: input.action === "delete" ? undefined : crypto.randomUUID(),
+              state: "queued",
+              phase: "inventory",
+              sources: [],
+              processed: 0,
+              batches: 0,
+              analysisCalls: 0,
+              budget: input.budget,
+              sourceFingerprint: input.sourceFingerprint,
+              pid: process.pid,
+              host: hostname(),
+              createdAt: new Date().toISOString(),
+              resumable: false,
+            }
+            yield* self.save(op)
+            return op
+          }),
+          1,
+        ),
+      ),
     )
   }
 
   execute(id: string, deps: Dependencies) {
     const self = this
     const work = self.storage.guard(self.storage.path(".global-operation.lock")).pipe(
-      Effect.andThen(withLock(self.storage.root, ".global-operation.lock", Effect.gen(function* () {
-      let op = yield* self.read(id)
-      if (!active(op)) return op
-      if (op.pid !== process.pid || op.host !== hostname()) return yield* error("busy", "operation belongs to another worker")
-      const base = yield* self.storage.manifest()
-      if (base.revision !== op.base.revision || base.generation !== op.base.generation)
-        return yield* error("conflict", "global graph base changed")
-      op = { ...op, state: "running" }
-      yield* self.save(op)
-      const started = Date.now()
-      if (op.action === "delete") {
-        yield* deps.authorize("memory_delete")
-        op = { ...op, phase: "publishing" }
-        yield* self.save(op)
-        yield* self.storage.delete(base.revision)
-        const auditFailed = yield* self.storage.audit({
-          capability: "experimental.positronic.memory.graph.operate",
-          operationID: op.id,
-          action: op.action,
-          result: "deleted",
-          origins: [],
-        })
-        op = { ...op, auditFailed, state: "success", phase: "complete", result: "deleted", finishedAt: new Date().toISOString() }
-        yield* self.save(op)
-        return op
-      }
-      if (op.phase === "inventory") {
-        op = { ...op, targetGeneration: crypto.randomUUID() }
-        yield* self.save(op)
-        if (op.action === "update" && op.base.generation)
-          yield* self.storage.copyGeneration(op.base.generation, op.targetGeneration!)
-        else yield* self.storage.initializeGeneration(op.targetGeneration!)
-        const candidates = yield* self.storage.generation(op.targetGeneration!, (lease) => deps.sources(lease))
-        if (!candidates.length && op.action === "update") {
-          op = { ...op, state: "success", phase: "complete", result: "no-op", finishedAt: new Date().toISOString() }
-          yield* self.save(op)
-          return op
-        }
-        if (candidates.length > 10000) return yield* error("invalid-input", "global source inventory exceeds limit")
-        if (new Set(candidates.map((item) => item.id)).size !== candidates.length)
-          return yield* error("conflict", "duplicate session identity in global source inventory")
-        op = {
-          ...op,
-          sources: candidates.map(({ id, title, revision, updatedAt, origin }) => ({
-            id, title: title.slice(0, 256), revision, updatedAt, projectKey: origin?.projectKey,
-          })),
-          targetGeneration: op.targetGeneration,
-        }
-        yield* self.save(op)
-        op = { ...op, phase: "processing" }
-        yield* self.save(op)
-      }
-      for (const source of op.sources) {
-        const identity = { origin: { projectKey: source.projectKey, resolution: "verified" as const } }
-        yield* deps.authorize("memory_upsert", identity)
-        const candidate = yield* deps.load(source)
-        if (!candidate || candidate.revision !== source.revision || !(yield* deps.current(candidate))) {
-          op = { ...op, state: "partial", resumable: false, error: "source changed or became active; restart required", finishedAt: new Date().toISOString() }
-          yield* self.save(op)
-          return op
-        }
-      }
-      if (op.action === "recreate") yield* deps.authorize("memory_delete")
-      if (op.sources.length === 0) yield* deps.authorize("memory_upsert")
-      const generation = op.targetGeneration!
-      while (op.processed < op.sources.length) {
-        if (Date.now() - started >= op.budget.maxDurationMs || op.batches >= op.budget.maxBatches || op.analysisCalls >= op.budget.maxAnalysisCalls) {
-          op = { ...op, state: "partial", resumable: true, error: "operation budget exhausted", finishedAt: new Date().toISOString() }
-          yield* self.save(op)
-          return op
-        }
-        const end = Math.min(op.sources.length, op.processed + 20, op.processed + op.budget.maxAnalysisCalls - op.analysisCalls)
-        const sources = op.sources.slice(op.processed, end)
-        yield* self.storage.generation(generation, (lease) => Effect.forEach(sources, (source) =>
+      Effect.andThen(
+        withLock(
+          self.storage.root,
+          ".global-operation.lock",
           Effect.gen(function* () {
-            const identity = { origin: { projectKey: source.projectKey, resolution: "verified" as const } }
-            yield* deps.authorize("memory_upsert", identity)
-            const candidate = yield* deps.load(source)
-            if (!candidate || candidate.revision !== source.revision || !(yield* deps.current(candidate)))
-              return yield* error("conflict", "pinned source changed during processing")
-            op = { ...op, analysisCalls: op.analysisCalls + 1 }
+            let op = yield* self.read(id)
+            if (!active(op)) return op
+            if (op.pid !== process.pid || op.host !== hostname())
+              return yield* error("busy", "operation belongs to another worker")
+            const configuration = yield* self.storage.settings()
+            if (op.sourceFingerprint !== MemoryGraph.fingerprint(configuration.sources))
+              return yield* error("conflict", "global source selection changed")
+            const base = yield* self.storage.manifest()
+            if (base.revision !== op.base.revision || base.generation !== op.base.generation)
+              return yield* error("conflict", "global graph base changed")
+            op = { ...op, state: "running" }
             yield* self.save(op)
-            yield* deps.process(lease, candidate, op.id)
-            op = { ...op, processed: op.processed + 1 }
-            yield* self.save(op)
-          }), { concurrency: 1 }))
-        op = { ...op, batches: op.batches + 1 }
-        yield* self.save(op)
-      }
-      for (const source of op.sources) {
-        const identity = { origin: { projectKey: source.projectKey, resolution: "verified" as const } }
-        yield* deps.authorize("memory_upsert", identity)
-        const candidate = yield* deps.load(source)
-        if (!candidate || candidate.revision !== source.revision || !(yield* deps.current(candidate)))
-          return yield* error("conflict", "global source changed before publication")
-      }
-      const current = yield* self.storage.manifest()
-      if (current.revision !== op.base.revision || current.generation !== op.base.generation)
-        return yield* error("conflict", "global graph changed during staging")
-      yield* self.storage.seal(generation)
-      op = { ...op, phase: "publishing" }
-      yield* self.save(op)
-      yield* self.storage.publish(generation, op.base.revision)
-      const auditFailed = yield* self.storage.audit({
-        capability: "experimental.positronic.memory.graph.operate",
-        operationID: op.id,
-        action: op.action,
-        result: "published",
-        origins: op.sources.map(({ id, projectKey }) => ({ sessionID: id, projectKey })),
-      })
-      op = { ...op, auditFailed, state: "success", phase: "complete", result: "published", finishedAt: new Date().toISOString() }
-      yield* self.save(op)
-      return op
-    }), 1)),
-    )
-    return work.pipe(Effect.catchCause((cause) =>
-      self.read(id).pipe(
-        Effect.flatMap((op) =>
-          active(op)
-            ? self.save({
-                ...op,
-                state: "partial",
-                resumable: true,
-                error: "global operation interrupted; staging retained",
-                finishedAt: new Date().toISOString(),
+            const started = Date.now()
+            if (op.action === "delete") {
+              yield* deps.authorize("memory_delete")
+              op = { ...op, phase: "publishing" }
+              yield* self.save(op)
+              yield* self.storage.delete(base.revision)
+              const auditFailed = yield* self.storage.audit({
+                capability: "experimental.positronic.memory.graph.operate",
+                operationID: op.id,
+                action: op.action,
+                result: "deleted",
+                origins: [],
               })
-            : Effect.void,
+              op = {
+                ...op,
+                auditFailed,
+                state: "success",
+                phase: "complete",
+                result: "deleted",
+                finishedAt: new Date().toISOString(),
+              }
+              yield* self.save(op)
+              return op
+            }
+            if (op.phase === "inventory") {
+              op = { ...op, targetGeneration: crypto.randomUUID() }
+              yield* self.save(op)
+              if ((op.action === "update" || op.action === "recreate") && op.base.generation)
+                yield* self.storage.copyGeneration(op.base.generation, op.targetGeneration!)
+              else yield* self.storage.initializeGeneration(op.targetGeneration!)
+              if (op.action === "recreate") yield* deps.authorize("memory_delete")
+              const candidates = yield* self.storage.generation(op.targetGeneration!, (lease) =>
+                deps.sources(lease, op.action === "recreate"),
+              )
+              if (!candidates.length && op.action === "recreate") {
+                op = {
+                  ...op,
+                  state: "success",
+                  phase: "complete",
+                  result: "no-sources",
+                  finishedAt: new Date().toISOString(),
+                }
+                yield* self.save(op)
+                return op
+              }
+              // Preserve human supports; rebuild only session evidence with full administrative authority.
+              if (op.action === "recreate")
+                yield* self.storage.generation(op.targetGeneration!, (lease) => lease.memory.retractSessionEvidence())
+              if (!candidates.length && op.action === "update") {
+                op = {
+                  ...op,
+                  state: "success",
+                  phase: "complete",
+                  result: "no-op",
+                  finishedAt: new Date().toISOString(),
+                }
+                yield* self.save(op)
+                return op
+              }
+              if (candidates.length > 10000)
+                return yield* error("invalid-input", "global source inventory exceeds limit")
+              if (new Set(candidates.map((item) => item.id)).size !== candidates.length)
+                return yield* error("conflict", "duplicate session identity in global source inventory")
+              op = {
+                ...op,
+                sources: candidates.map(({ id, title, revision, updatedAt, origin }) => ({
+                  id,
+                  title: title.slice(0, 256),
+                  revision,
+                  updatedAt,
+                  projectKey: origin?.projectKey,
+                })),
+                targetGeneration: op.targetGeneration,
+              }
+              yield* self.save(op)
+              op = { ...op, phase: "processing" }
+              yield* self.save(op)
+            }
+            for (const source of op.sources) {
+              const identity = { origin: { projectKey: source.projectKey, resolution: "verified" as const } }
+              yield* deps.authorize("memory_upsert", identity)
+              const candidate = yield* deps.load(source)
+              if (!candidate || candidate.revision !== source.revision || !(yield* deps.current(candidate))) {
+                op = {
+                  ...op,
+                  state: "partial",
+                  resumable: false,
+                  error: "source changed or became active; restart required",
+                  errorCode: "source-changed",
+                  finishedAt: new Date().toISOString(),
+                }
+                yield* self.save(op)
+                return op
+              }
+            }
+            if (op.action === "recreate") yield* deps.authorize("memory_delete")
+            if (op.sources.length === 0) yield* deps.authorize("memory_upsert")
+            const generation = op.targetGeneration!
+            while (op.processed < op.sources.length) {
+              if (
+                Date.now() - started >= op.budget.maxDurationMs ||
+                op.batches >= op.budget.maxBatches ||
+                op.analysisCalls >= op.budget.maxAnalysisCalls
+              ) {
+                op = {
+                  ...op,
+                  state: "partial",
+                  resumable: true,
+                  error: "operation budget exhausted",
+                  errorCode: "budget-exhausted",
+                  finishedAt: new Date().toISOString(),
+                }
+                yield* self.save(op)
+                return op
+              }
+              const end = Math.min(
+                op.sources.length,
+                op.processed + 20,
+                op.processed + op.budget.maxAnalysisCalls - op.analysisCalls,
+              )
+              const sources = op.sources.slice(op.processed, end)
+              yield* self.storage.generation(generation, (lease) =>
+                Effect.forEach(
+                  sources,
+                  (source) =>
+                    Effect.gen(function* () {
+                      const identity = { origin: { projectKey: source.projectKey, resolution: "verified" as const } }
+                      yield* deps.authorize("memory_upsert", identity)
+                      const candidate = yield* deps.load(source)
+                      if (!candidate || candidate.revision !== source.revision || !(yield* deps.current(candidate)))
+                        return yield* error("conflict", "pinned source changed during processing")
+                      op = { ...op, analysisCalls: op.analysisCalls + 1 }
+                      yield* self.save(op)
+                      yield* deps.process(lease, candidate, op.id)
+                      op = { ...op, processed: op.processed + 1 }
+                      yield* self.save(op)
+                    }),
+                  { concurrency: 1 },
+                ),
+              )
+              op = { ...op, batches: op.batches + 1 }
+              yield* self.save(op)
+            }
+            for (const source of op.sources) {
+              const identity = { origin: { projectKey: source.projectKey, resolution: "verified" as const } }
+              yield* deps.authorize("memory_upsert", identity)
+              const candidate = yield* deps.load(source)
+              if (!candidate || candidate.revision !== source.revision || !(yield* deps.current(candidate)))
+                return yield* error("conflict", "global source changed before publication")
+            }
+            const current = yield* self.storage.manifest()
+            if (current.revision !== op.base.revision || current.generation !== op.base.generation)
+              return yield* error("conflict", "global graph changed during staging")
+            yield* self.storage.seal(generation)
+            op = { ...op, phase: "publishing" }
+            yield* self.save(op)
+            yield* self.storage.publish(generation, op.base.revision)
+            const auditFailed = yield* self.storage.audit({
+              capability: "experimental.positronic.memory.graph.operate",
+              operationID: op.id,
+              action: op.action,
+              result: "published",
+              origins: op.sources.map(({ id, projectKey }) => ({ sessionID: id, projectKey })),
+            })
+            op = {
+              ...op,
+              auditFailed,
+              state: "success",
+              phase: "complete",
+              result: "published",
+              finishedAt: new Date().toISOString(),
+            }
+            yield* self.save(op)
+            return op
+          }),
+          1,
         ),
-        Effect.andThen(Effect.failCause(cause)),
       ),
-    ))
+    )
+    return work.pipe(
+      Effect.catchCause((cause) => {
+        const failure = cause.reasons
+          .filter(Cause.isFailReason)
+          .map((reason) => reason.error)
+          .find((error) => error instanceof MemoryGraph.MemoryGraphError)
+        // A repeated submit can meet the existing worker's lock. It must never rewrite that worker's progress.
+        if (failure?.reason === "busy") return Effect.failCause(cause)
+        const errorCode =
+          failure?.reason === "conflict"
+            ? /source/.test(failure.message)
+              ? "source-changed"
+              : "revision-changed"
+            : failure?.reason === "forbidden"
+              ? "permission-insufficient"
+              : failure?.reason === "invalid-input"
+                ? "invalid-contract"
+                : "interrupted"
+        return self.read(id).pipe(
+          Effect.flatMap((op) =>
+            active(op)
+              ? self.save({
+                  ...op,
+                  state: "partial",
+                  resumable: errorCode === "interrupted",
+                  errorCode,
+                  error: failure?.message ?? "global operation interrupted; staging retained",
+                  finishedAt: new Date().toISOString(),
+                })
+              : Effect.void,
+          ),
+          Effect.andThen(Effect.failCause(cause)),
+        )
+      }),
+    )
   }
 }
 
