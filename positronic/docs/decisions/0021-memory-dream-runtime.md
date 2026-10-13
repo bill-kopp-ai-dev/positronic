@@ -83,8 +83,10 @@ Criar, atualizar e recriar usam staging com grafo e checkpoints juntos.
 Atualizar copia a geração publicada; recriar começa com checkpoints vazios.
 Fontes são fixadas por ID/fingerprint/updatedAt; a mesma elegibilidade exclui
 ativas e recentes, inclusive na reconstrução. Uma fonte alterada, removida ou
-reativada impede publicação completa. Sem fontes, criar/recriar não publicam;
-atualizar sem novidades não chama análise. Atualizações parciais preservam
+reativada impede publicação completa. Desde a correção da issue 0010, criar
+sem fontes publica uma geração vazia; recriar sem fontes conserva o grafo
+existente e retorna `no-sources`. Atualizar sem novidades retorna `no-op`
+sem chamar análise. Atualizações parciais preservam
 staging e ledgers, retomados pela chamada seguinte ou por referência explícita.
 Se uma mutação técnica invalidar a base, retomada explícita retorna conflito;
 um novo update reinicia staging sobre a base atual. Fallback com cobertura
@@ -160,3 +162,13 @@ do Navigator. Cada seleção tem lifecycle próprio, aborta requisições ao sai
 descarta respostas atrasadas. Falhas de status preservam o diagnóstico original
 quando uma ação é tentada. Evidências e limites estão no
 [relatório da issue 0012](../reports/POSITRONIC_MEMORY_CONTEXT_FIX_2026-10-12.md).
+
+## Criação sem sessões — issue 0010 (2026-10-13)
+
+O operador autorizou executar o [plano de correção](../plans/POSITRONIC_MEMORY_EMPTY_CREATE_FIX_PLAN.md).
+Uma cápsula registrada pode inicializar o grafo mesmo sem sessões elegíveis.
+`create` publica uma geração vazia com revisão nova e resultado `published`,
+sem análise LLM; updates posteriores podem populá-la. A publicação conserva
+lock, CAS, intenção durável, auditoria e recuperação do fluxo existente.
+Os artifacts dos adapters são materializados antes de selar a geração.
+Leituras em projeto sem grafo continuam sem efeitos de inicialização.

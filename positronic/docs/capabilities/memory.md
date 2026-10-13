@@ -119,6 +119,10 @@ yield* access.explorer({ context, center: "fact", view: "graph" }, operator)
 
 Persists a bounded, idempotent graph operation under project ownership and CAS. Caller must authorize the project; HTTP and CLI preserve contextual confirmation and CAS.
 
+`create` publishes an empty generation when there are no eligible sources,
+without analysis calls. `update` without new sources returns `no-op`;
+`recreate` without sources returns `no-sources` and preserves the current graph.
+
 - **Quem invoca:** `operator`, `runtime`
 - **Schema de input:** `Request (action/projectKey/idempotencyKey/base revision/confirmation/budget/resume)`
 - **Schema de output:** `Operation; submission is durable before execution`

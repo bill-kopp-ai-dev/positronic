@@ -253,8 +253,9 @@ aninhado ou vizinho por um simples teste de prefixo.
 | Deletar | Existe geracao publicada, confirmacao e revisao atual. | Remover publicacao, descartar checkpoints/ledgers/supressoes da geracao; manter settings e fontes. |
 | Recriar | Existe geracao publicada, confirmacao e revisao atual. | Reconstruir em nova geracao e substituir apos sucesso. |
 
-Sem sessoes elegiveis, "Criar" informa ausencia de fontes e nao publica um
-grafo ficticio. Em recriacao, se nao houver fontes elegiveis, manter o grafo
+Desde a [correcao da issue 0010](./POSITRONIC_MEMORY_EMPTY_CREATE_FIX_PLAN.md),
+"Criar" sem sessoes elegiveis publica uma geracao vazia, sem chamadas LLM.
+Em recriacao, se nao houver fontes elegiveis, manter o grafo
 anterior e explicar o motivo. Nunca reutilizar checkpoints da geracao antiga
 para pular fontes durante reconstruir.
 
