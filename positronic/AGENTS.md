@@ -130,7 +130,10 @@ Dev e prod compartilham `$HOME/.positronic`: `AGENTS.md` global na raiz,
 SOUL/USER em `identity/` e journals em `journals/global/` ou por projectKey.
 O lancador dev versionado e `scripts/positronic-dev.sh`; o comando local
 deve delegar a ele. Estado upstream fica em `$POSITRONIC_HOME/runtime/`.
-Capsulas/indices continuam nos projetos. Nao mover bancos ou identidade
+Capsulas continuam nos projetos. Memoria segue a ADR 0022: storage global em
+`$POSITRONIC_HOME/memory`, sem discovery/importacao dos grafos experimentais locais.
+MG2 bloqueia as superficies antigas ate sua conexao global nas MG3–MG5; Dream
+nao inicia coordenadores por projeto. Nao mover bancos ou identidade
 existentes automaticamente. Contexto global e relido mesmo sem projeto ativo.
 
 ## Comandos úteis

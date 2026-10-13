@@ -1,6 +1,6 @@
 # ADR 0022 — Memoria global com evidencias e suportes autorizados
 
-- **Status:** Accepted para os contratos; MG0/MG1 autorizadas pelo operador em 2026-10-13
+- **Status:** Accepted; MG0/MG1/MG2 autorizadas pelo operador em 2026-10-13
 - **Date:** 2026-10-13
 - **Deciders:** operador + agente
 - **Supersedes parcialmente:** ADRs 0014, 0015, 0016 e 0021 quanto a particionamento, autoridade, proveniencia e defaults
@@ -55,7 +55,16 @@ alvo global, acknowledgement `DELETE GLOBAL MEMORY` / `RECREATE GLOBAL MEMORY`, 
 inclusoes fixadas; filtro visual nao altera alvo. Contratos mutantes antigos
 serao recusados na MG4, sem reinterpretacao global.
 
-MG0/MG1 introduzem contratos e primitivas globais; o corte operacional pertence
-as MG2–MG6. As superficies atuais permanecem no contrato anterior ate sua troca
-conjunta. Aceitar esta ADR nao declara corte, suites ou smokes completos, nem
-autoriza commit/push ou exclusao de dados.
+MG0/MG1 introduzem contratos e primitivas globais. MG2 valida o HOME capturado
+no startup, conserva ausencia em leitura e oferece create vazio interno com
+lock/CAS. Retira a autoridade de storage por projeto e seus coordenadores Dream;
+requests contextuais antigos sao recusados antes de abrir grafos locais. Nao
+reinterpretar esses requests como mutacoes globais. Settings/checkpoints locais
+nao sao descobertos; fontes de sessao continuam preservadas. Artifacts globais
+incompatíveis bloqueiam inicializacao e escrita, sem reparo/reset automatico.
+
+Nesta etapa intermediaria, as superficies antigas de Memory/Dream ficam
+bloqueadas. MG3–MG5 conectarao fontes, operacoes e superficies globais; MG6
+realizara o corte/restart e a validacao completa. A disponibilidade global em
+HTTP/CLI/tools/recall/Navigator nao e declarada pela MG2. Aceitar esta ADR nao
+declara suites/smokes completos, nem autoriza commit/push ou exclusao de dados.

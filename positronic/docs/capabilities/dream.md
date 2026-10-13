@@ -2,18 +2,19 @@
 # Dream System capabilities
 
 Owner: `opencode Dream System`
-Registry namespace: `experimental.positronic.dream.*`
-ADR: [0021](../decisions/0021-memory-dream-runtime.md)
+Registry namespace: `experimental.positronic.*`
+ADRs: [0022](../decisions/0022-global-memory-evidence.md), [0021](../decisions/0021-memory-dream-runtime.md)
 Source: [`packages/opencode/src/dream.ts`](../../../source/opencode/packages/opencode/src/dream.ts)
-Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+Runtime status: MG2: project coordinators are retired; init validates global storage. Legacy Dream and Navigator requests are rejected while global runtime and surfaces await MG3/MG4.
 
 ## `experimental.positronic.dream.init`
 
-Starts the instance-scoped background coordinator when enabled.
+Validates global Memory without starting a project coordinator; global Dream wiring follows in MG3.
 
 - **Quem invoca:** `runtime`
 - **Schema de input:** `none`
 - **Schema de output:** `void`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* dream.init()
@@ -26,6 +27,7 @@ Runs bounded consolidation in the current registered capsule, preserving durable
 - **Quem invoca:** `operator`, `runtime`
 - **Schema de input:** `optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths`
 - **Schema de output:** `DreamStatus`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
@@ -38,6 +40,7 @@ Persists queued work before returning runID; the worker belongs to the instance 
 - **Quem invoca:** `operator`
 - **Schema de input:** `optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths`
 - **Schema de output:** `{ runID }`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* dream.submit({ idempotencyKey: "reviewed-run" })
@@ -50,6 +53,7 @@ Reads durable authorized project status, budget and bounded run history.
 - **Quem invoca:** `operator`, `agent`, `runtime`
 - **Schema de input:** `{ projectKey? }`
 - **Schema de output:** `DreamStatus`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* dream.status(projectKey)
@@ -62,6 +66,7 @@ Persists the project-local automatic Dream preference using revision CAS.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ enabled, expectedRevision }`
 - **Schema de output:** `{ enabled, revision, auditFailed }`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* dream.setEnabled(false, status.settingsRevision!)
@@ -74,6 +79,7 @@ Reads the project Navigator graph, local preference, eligibility, cadence and bo
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `current authorized project context; no arbitrary storage path`
 - **Schema de output:** `NavigatorStatus; graphRevision and settingsRevision are independent CAS tokens`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* dream.navigatorStatus()
@@ -86,6 +92,7 @@ Reads an authorized local run, including retained staging after interruption.
 - **Quem invoca:** `operator`
 - **Schema de input:** `runID, Actor`
 - **Schema de output:** `Run`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* review.get(runID, operator)
@@ -98,6 +105,7 @@ Lists bounded durable operations in the current authorized project.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ actor, projectKey? }`
 - **Schema de output:** `readonly Run[]`
+- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
 
 ```ts
 yield* review.runs(actor, projectKey)

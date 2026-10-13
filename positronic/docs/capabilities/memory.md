@@ -5,7 +5,7 @@ Owner: `@positronic/memory-graphify`
 Registry namespace: `experimental.positronic.memory.*`
 ADR: [0021](../decisions/0021-memory-dream-runtime.md)
 Source: [`packages/positronic-memory-graphify/src/service.ts`](../../../source/opencode/packages/positronic-memory-graphify/src/service.ts)
-Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+Runtime status: MG2: global storage is validated at startup. Legacy project requests are rejected while global operations and surfaces await MG3/MG4. The technical library contracts below are retained for isolated storage tests.
 
 ## `experimental.positronic.memory.query`
 
@@ -118,10 +118,6 @@ yield* access.explorer({ context, center: "fact", view: "graph" }, operator)
 ## `experimental.positronic.memory.graph.operate`
 
 Persists a bounded, idempotent graph operation under project ownership and CAS. Caller must authorize the project; HTTP and CLI preserve contextual confirmation and CAS.
-
-`create` publishes an empty generation when there are no eligible sources,
-without analysis calls. `update` without new sources returns `no-op`;
-`recreate` without sources returns `no-sources` and preserves the current graph.
 
 - **Quem invoca:** `operator`, `runtime`
 - **Schema de input:** `Request (action/projectKey/idempotencyKey/base revision/confirmation/budget/resume)`

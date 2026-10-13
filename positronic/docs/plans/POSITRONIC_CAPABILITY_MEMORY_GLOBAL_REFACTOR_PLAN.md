@@ -449,12 +449,19 @@ aparecem em conteudo, arestas, contagens ou diagnosticos.
 
 ### MG2 - Inicializacao limpa
 
-- [ ] Retirar discovery/importacao de grafos antigos do caminho operacional.
-- [ ] Iniciar sem checkpoints/settings importados; manter fontes de sessao.
-- [ ] Validar create inicial, restart persistente e artifacts incompatíveis.
-- [ ] Confirmar que grafos locais antigos nao sao lidos, escritos ou removidos.
+- [x] Retirar discovery/importacao de grafos antigos do caminho operacional.
+- [x] Iniciar sem checkpoints/settings importados; manter fontes de sessao.
+- [x] Validar create inicial, restart persistente e artifacts incompatíveis.
+- [x] Confirmar que grafos locais antigos nao sao lidos, escritos ou removidos.
 
 Gate: storage novo nos dois backends, sem importador e sem alterar outros dados.
+
+Executada em 2026-10-13: [relatorio MG2](../reports/POSITRONIC_MEMORY_GLOBAL_MG2_2026-10-13.md).
+Startup valida HOME em leitura; create vazio e uma primitiva interna com lock/CAS.
+Authority.project/context e o servico contextual antigo recusam uso antes de abrir
+storage local; Dream.init nao inicia coordenadores por projeto. As superficies
+antigas ficam bloqueadas nesta etapa intermediaria. Fontes, operacoes globais e
+HTTP/CLI/tools/recall/Navigator completos permanecem nas MG3–MG5.
 
 ### MG3 - Fontes, Dream e operacoes
 
@@ -605,8 +612,9 @@ Reutilizar Source/Evidence do Marco A; nao reintroduzir grafos locais.
 | 2026-10-13 | Plano elaborado a pedido do operador | Leitura de runtime, schemas, storage, Dream, Explorer, TUI e ADR 0021; sem alteracao de codigo ou dados |
 | 2026-10-13 | Operador dispensou migracao dos grafos experimentais | Secao 12 substituida por inicializacao limpa; fases, TUI e testes alinhados; nenhum dado excluido |
 | 2026-10-13 | MG0/MG1 executadas por solicitacao do operador | [ADR 0022](../decisions/0022-global-memory-evidence.md) e [inventario/relatorio](../reports/POSITRONIC_MEMORY_GLOBAL_MG0_MG1_2026-10-13.md); schemas globais 3, storage HOME, suportes/projecao nos dois backends e suites focadas; corte pendente MG2–MG6 |
+| 2026-10-13 | MG2 executada por solicitacao do operador | [Relatorio MG2](../reports/POSITRONIC_MEMORY_GLOBAL_MG2_2026-10-13.md); startup global sem importacao, create vazio/CAS, coordenadores locais retirados, contratos antigos bloqueados e fixtures preservadas nos dois backends; continuidade MG3–MG6 |
 
 Durante execucao, registrar por fase: arquivos/contratos alterados, comando e
 resultado dos testes, limites remanescentes, autorizacoes e commit hash quando
-houver publicacao explicitamente solicitada. Checkboxes marcados referem-se apenas as MG0/MG1, conforme o relatorio acima;
+houver publicacao explicitamente solicitada. Checkboxes marcados referem-se apenas as MG0/MG1/MG2, conforme os relatorios acima;
 as demais fases e o corte operacional permanecem pendentes.
