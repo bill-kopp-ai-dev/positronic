@@ -94,7 +94,21 @@ limitado a 15 nós/20 relações, agrupa componentes desconectados e mantém lis
 detalhe navegáveis em terminais estreitos. A identidade e o backend vêm do
 projeto no servidor, mesmo quando o HOME do cliente é diferente.
 
-Teclas: `c` criar, `u` atualizar, `d` deletar, `r` deletar e recriar, `Space`
+O transporte envia o diretório da TUI por query `directory`, tanto em HTTP
+quanto no worker embutido. Quando esse diretório não pertence a uma cápsula
+registrada, a tela mostra o diagnóstico do servidor e orienta a seleção por
+`p`. O seletor lista projetos registrados no servidor; use `j/k` e `Enter`.
+O estado aberto no `/projects` não define o projeto consultado pelo Navigator.
+A seleção é local à tela e pode ser trocada por `p`; chave e raiz consultadas
+aparecem no status. Status, grafo, polling, operações e settings usam o mesmo
+diretório selecionado, sob autorização e validação de ownership do servidor.
+Trocar o projeto encerra as requisições da tela anterior e descarta respostas
+atrasadas, inclusive quando o worker já recebeu a requisição. Uma operação
+durável já submetida continua no servidor. Abrir ou selecionar apenas lê
+memória. Falhas de contexto, autorização, storage e conexão mantêm sua causa;
+ações sem status carregado preservam esse diagnóstico.
+
+Teclas: `p` selecionar projeto, `c` criar, `u` atualizar, `d` deletar, `r` deletar e recriar, `Space`
 ligar/desligar Dream, `j/k` selecionar, `Tab` alternar foco, `Shift+R` atualizar
 e `?` abrir ajuda. Criar/atualizar/recriar mostram projeto e budget antes do
 trabalho. Delete exige digitar a chave do projeto e avisa que nós manuais serão

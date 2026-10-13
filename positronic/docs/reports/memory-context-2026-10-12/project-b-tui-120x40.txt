@@ -1,0 +1,40 @@
+│                                                                                                                      │
+│   ❮ Memory Navigator                                                                     [? shortcuts · esc close]   │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                      │
+│  Project ZLMy81psJolsaAdJm-p2jpbXhEmu3c4fKGjJY4xkYhY · Dream enabled · next check 2026-10-13T01:15:57.491Z           │
+│  /tmp/positronic-memory-context-MmL0Zr/projects/Projects/context-b                                                   │
+│  0 pending changes · 0 recent · 0 active sources · graph absent                                                      │
+│  Last checked never · last successful update never                                                                   │
+│  No published graph for this project. Use Create to start one.                                                       │
+│  No graph operation yet ·                                                                                            │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                      │
+│                  sqlite              p project · c/u create/update · d/r delete/recreate · Space Dream · R refresh   │
+│                                                                                                                      │

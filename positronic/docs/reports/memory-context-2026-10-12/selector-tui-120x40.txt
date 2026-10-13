@@ -1,0 +1,40 @@
+│                                                                                                                      │
+│   ❮ Memory Navigator · Select project                                                                  [esc close]   │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                      │
+│  Select a project registered on this server. Selection only reads memory.                                            │
+│  ▶ Contexto A · hbrXLhEkKNzGOItuOWrsc9SEX0mgQm3IJbZhzvRRrRA                                                          │
+│  /tmp/positronic-memory-context-MmL0Zr/projects/Projects/context-a                                                   │
+│    Contexto B · ZLMy81psJolsaAdJm-p2jpbXhEmu3c4fKGjJY4xkYhY                                                          │
+│  /tmp/positronic-memory-context-MmL0Zr/projects/Projects/context-b                                                   │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                      │
+│                    Registered projects                j/k select · Enter open memory · Shift+R refresh · esc close   │
+│                                                                                                                      │

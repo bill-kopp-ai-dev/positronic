@@ -894,3 +894,28 @@ atualização dos guias e ADRs, e regeneração das capabilities a partir das fo
 TSDoc. O relatório registra comandos, resultados, mapeamento MN-R01..MN-R12 e
 limites remanescentes. Nenhuma migração de dados ou chamada a provider pago foi
 realizada. Alterações MN5/MN6 estão no workspace, sem commit ou push.
+
+## 16. Correção da issue 0012 — contexto de projeto (2026-10-12)
+
+O teste com o `SDKProvider` real reproduziu GET/POST sem query/header de
+diretório. A estratégia executada corrigiu o helper compartilhado, adicionou
+seleção explícita de projetos registrados por `p` e atribuiu lifecycle próprio
+a cada seleção. A tela preserva o erro original quando status não está
+disponível. O estado aberto do registry não define contexto ativo.
+
+- O helper envia `directory` codificado e preserva contexto explícito,
+  autenticação, headers, método, body e signal.
+- Status, grafo, polling, operações e settings compartilham a seleção.
+  Troca/fechamento aborta o controller anterior e ignora respostas atrasadas.
+- A autoridade do servidor, isolamento, CAS e confirmações contextuais
+  permanecem exigidos. Selecionar não submete consolidação.
+- Foram auditados todos os consumidores de `api.request`; projetos/skills
+  também têm cobertura de query no servidor real. Heartbeat mantém sua
+  resolução global definida pelo servidor; Goal mantém a autoridade da sessão.
+- Typechecks dos pacotes afetados, testes TUI/HTTP nos dois backends e smoke
+  interativo via tmux foram executados. A suíte ampliada registrou uma falha
+  independente em Schedule, detalhada no relatório.
+
+Evidências e comandos: [relatório da correção](../reports/POSITRONIC_MEMORY_CONTEXT_FIX_2026-10-12.md).
+Implementação no workspace, sem commit ou push. O smoke usou dados sintéticos
+temporários e não chamou provider LLM.

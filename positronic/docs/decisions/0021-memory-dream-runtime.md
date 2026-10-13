@@ -145,3 +145,18 @@ MN6 executou a matriz focada de Runtime/HTTP/CLI, Graphify, SQLite, Explorer,
 Workshop e TUI, além do typecheck dos 13 packages e dos smokes loopback por
 backend. Evidências, comandos e limites cross-host ficam no
 [relatório MN6](../reports/POSITRONIC_MEMORY_NAVIGATOR_EXECUTION_2026-10-12.md).
+
+## Correção do contexto HTTP — issue 0012 (2026-10-12)
+
+O helper `api.request` preserva o diretório da TUI por query codificada;
+diretório explícito em query/header tem prioridade sobre o default do cliente.
+No contexto global, `p` permite selecionar um projeto registrado no servidor.
+Marcar um projeto como aberto no registry não altera essa seleção. O servidor
+continua responsável pela cápsula, identidade e autorização; não há memória
+global nem fallback para outra cápsula.
+
+A seleção define o contexto de todas as leituras, polling, operações e settings
+do Navigator. Cada seleção tem lifecycle próprio, aborta requisições ao sair e
+descarta respostas atrasadas. Falhas de status preservam o diagnóstico original
+quando uma ação é tentada. Evidências e limites estão no
+[relatório da issue 0012](../reports/POSITRONIC_MEMORY_CONTEXT_FIX_2026-10-12.md).
