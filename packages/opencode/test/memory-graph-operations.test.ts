@@ -368,12 +368,62 @@ for (const backend of ["graphify", "sqlite"] as const)
       const resumed = await Effect.runPromise(f.operate("create", { resumeOperationID: queued.id }))
       expect(resumed.state).toBe("success")
     })
-    test("no eligible sources never publishes an invented graph or discards existing graph", async () => {
+    test("empty create publishes a durable graph without analysis and later updates populate it", async () => {
       await using tmp = await tmpdir()
       const f = fixture(tmp.path, backend)
       f.setSources([])
-      expect((await Effect.runPromise(f.operate("create"))).result).toBe("no-sources")
-      expect((await Effect.runPromise(f.storage.manifest())).generation).toBeUndefined()
+      await expect(Effect.runPromise(f.operate("update"))).rejects.toMatchObject({ reason: "conflict" })
+      const input = await Effect.runPromise(f.request("create"))
+      const queued = await Effect.runPromise(f.operations.submit(input))
+      const created = await Effect.runPromise(f.operations.execute(queued.id, f.deps))
+      expect(created).toMatchObject({
+        state: "success",
+        phase: "complete",
+        result: "published",
+        sources: [],
+        processed: 0,
+        batches: 0,
+        analysisCalls: 0,
+      })
+      expect(created.auditFailed).not.toBeTrue()
+      const base = await Effect.runPromise(f.storage.manifest())
+      expect(base).toEqual({ version: 1, generation: created.targetGeneration, revision: created.publicationRevision })
+      expect(base.generation).toBeDefined()
+      expect(base.revision).not.toBe("absent-v1")
+      const artifact = join(
+        f.storage.generationPath(base.generation!),
+        backend === "sqlite" ? "memory.sqlite" : "graphify",
+      )
+      expect(backend === "sqlite" ? (await stat(artifact)).isFile() : (await stat(artifact)).isDirectory()).toBeTrue()
+      const restarted = fixture(tmp.path, backend)
+      expect(
+        (
+          await Effect.runPromise(
+            restarted.storage.read((lease) => lease.memory.query({ scope: "project", projectKey: f.owner.projectKey })),
+          )
+        ).items,
+      ).toEqual([])
+      expect(await Effect.runPromise(restarted.operations.submit(input))).toEqual(created)
+      expect(await Effect.runPromise(f.operations.execute(created.id, f.deps))).toEqual(created)
+      expect((await Effect.runPromise(f.operate("update"))).result).toBe("no-op")
+      expect(await Effect.runPromise(f.storage.manifest())).toEqual(base)
+      expect(f.calls()).toBe(0)
+      expect(await Bun.file(f.storage.path("audit.jsonl")).text()).toContain('"result":"published"')
+      f.setSources([candidate("later")])
+      expect((await Effect.runPromise(f.operate("update"))).result).toBe("published")
+      expect(f.calls()).toBe(1)
+      expect(
+        (
+          await Effect.runPromise(
+            f.storage.read((lease) => lease.memory.query({ scope: "project", projectKey: f.owner.projectKey })),
+          )
+        ).items.length,
+      ).toBeGreaterThan(0)
+    })
+    test("recreate without eligible sources preserves the existing graph", async () => {
+      await using tmp = await tmpdir()
+      const f = fixture(tmp.path, backend)
+      f.setSources([])
       await Effect.runPromise(
         f.storage.mutate((lease) => lease.memory.upsert(node(f.owner.projectKey, "manual")), true),
       )
@@ -525,6 +575,54 @@ test("recovery recognizes already-published manifest and never repeats analysis"
   await Effect.runPromise(f.operations.save({ ...abandoned, state: "running", pid: 2147483647, host: hostname() }))
   expect((await Effect.runPromise(f.operate("recreate", { resumeOperationID: abandoned.id }))).state).toBe("success")
 })
+
+for (const backend of ["graphify", "sqlite"] as const)
+  for (const boundary of ["before", "after"] as const)
+    test(`${backend}: empty create recovers a publication fault ${boundary} manifest replacement`, async () => {
+      await using tmp = await tmpdir()
+      const f = fixture(tmp.path, backend)
+      f.setSources([])
+      class FaultyStorage extends ProjectStorage {
+        fault = true
+        override publish(manifest: Manifest) {
+          const failure = Effect.fail(
+            new MemoryGraph.MemoryGraphError({ reason: "io", message: "empty publication fault injected" }),
+          )
+          if (this.fault && boundary === "before") return failure
+          return super.publish(manifest).pipe(Effect.andThen(this.fault ? failure : Effect.void))
+        }
+      }
+      const storage = new FaultyStorage(f.owner, { backend })
+      const operations = new GraphOperations(storage, settings)
+      const input = await Effect.runPromise(f.request("create"))
+      const queued = await Effect.runPromise(operations.submit(input))
+      await expect(Effect.runPromise(operations.execute(queued.id, f.deps))).rejects.toMatchObject({ reason: "io" })
+      const interrupted = await Effect.runPromise(operations.get(queued.id))
+      expect(interrupted).toMatchObject({ state: "partial", phase: "publishing", analysisCalls: 0 })
+      const manifest = await Effect.runPromise(storage.manifest())
+      expect(manifest.generation).toBe(boundary === "after" ? interrupted.targetGeneration : undefined)
+      storage.fault = false
+      const restarted = new GraphOperations(storage, settings)
+      const recovered =
+        boundary === "after"
+          ? await Effect.runPromise(restarted.submit(input))
+          : await Effect.runPromise(
+              f.request("create", { resumeOperationID: queued.id }).pipe(
+                Effect.flatMap((request) => restarted.submit(request)),
+                Effect.flatMap((operation) => restarted.execute(operation.id, f.deps)),
+              ),
+            )
+      expect(recovered).toMatchObject({ state: "success", phase: "complete", result: "published", analysisCalls: 0 })
+      expect((await Effect.runPromise(storage.manifest())).revision).toBe(recovered.publicationRevision)
+      expect(
+        (
+          await Effect.runPromise(
+            storage.read((lease) => lease.memory.query({ scope: "project", projectKey: f.owner.projectKey })),
+          )
+        ).items,
+      ).toEqual([])
+      expect(f.calls()).toBe(0)
+    })
 
 for (const backend of ["graphify", "sqlite"] as const)
   test(`${backend}: publication faults recover before/after manifest replacement`, async () => {

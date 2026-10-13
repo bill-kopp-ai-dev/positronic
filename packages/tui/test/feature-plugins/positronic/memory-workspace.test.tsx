@@ -51,9 +51,9 @@ const graph: Subgraph = {
   truncated: false,
 }
 
-async function until(predicate: () => boolean) {
+async function until(predicate: () => boolean | Promise<boolean>) {
   for (let i = 0; i < 100; i++) {
-    if (predicate()) return
+    if (await predicate()) return
     await Bun.sleep(0)
   }
   throw new Error("observable condition not reached")
@@ -65,6 +65,7 @@ async function setup(
     deferredOperation?: boolean
     resumable?: boolean
     narrow?: boolean
+    emptyCreate?: boolean
     /** Permite trocar o status retornado por chamadas apos o setup inicial. */
     swapStatus?: (target: NavigatorStatus) => void
   } = {},
@@ -76,6 +77,8 @@ async function setup(
     signal?: AbortSignal | null
   }[] = []
   let currentStatus = status(options.absent ? "absent" : "published")
+  if (options.emptyCreate)
+    currentStatus.eligibility = { state: "none", pending: 0, recent: 0, active: 0, limited: false }
   if (options.resumable) {
     currentStatus = {
       ...currentStatus,
@@ -160,9 +163,12 @@ async function setup(
             ]),
           })
         if (path.endsWith("memory/navigator/status")) return Response.json(currentStatus)
-        if (path.endsWith("memory/explorer")) return Response.json(graph)
+        if (path.endsWith("memory/explorer"))
+          return Response.json(options.emptyCreate ? { ...graph, nodes: [], edges: [] } : graph)
         if (path.endsWith("memory/graph/operate")) return Response.json({ operationID: "operation-1" })
-        if (path.endsWith("memory/graph/operations/operation-1"))
+        if (path.endsWith("memory/graph/operations/operation-1")) {
+          if (options.emptyCreate && operationState === "success")
+            currentStatus = { ...currentStatus, graphState: "published", graphRevision: "empty-r1" }
           return Response.json({
             operationID: "operation-1",
             projectKey: "server-project",
@@ -170,10 +176,10 @@ async function setup(
             base: { version: 1, revision: "graph-r1" },
             state: operationState,
             phase: operationState === "success" ? "complete" : "processing",
-            totalSources: 3,
-            processed: operationState === "success" ? 3 : 1,
-            batches: 1,
-            analysisCalls: 1,
+            totalSources: options.emptyCreate ? 0 : 3,
+            processed: options.emptyCreate ? 0 : operationState === "success" ? 3 : 1,
+            batches: options.emptyCreate ? 0 : 1,
+            analysisCalls: options.emptyCreate ? 0 : 1,
             tokens: 0,
             cost: 0,
             unmeteredAnalyses: 0,
@@ -188,6 +194,7 @@ async function setup(
             auditFailed: false,
             cleanupPending: false,
           })
+        }
         if (path.endsWith("dream/project/settings")) {
           currentStatus = {
             ...currentStatus,
@@ -298,6 +305,26 @@ test("create action confirms project and budget then polls operation progress", 
   view.app.renderer.destroy()
 })
 
+test("create without sources refreshes the absent graph to a published empty graph", async () => {
+  const view = await setup({ absent: true, emptyCreate: true })
+  expect(view.app.captureCharFrame()).toContain("graph absent")
+  expect(view.app.captureCharFrame()).toContain("Use Create to start one.")
+  view.app.mockInput.pressKey("c")
+  await view.answer(true)
+  await until(() => view.calls.some((call) => call.path.endsWith("memory/explorer")))
+  await until(async () => {
+    await view.app.renderOnce()
+    return view.app.captureCharFrame().includes("Published graph has no visible nodes.")
+  })
+  const frame = view.app.captureCharFrame()
+  expect(frame).toContain("graph published")
+  expect(frame).not.toContain("Use Create to start one.")
+  expect(frame).toContain("Published graph has no visible nodes.")
+  expect(frame).toContain("0 sources")
+  expect(frame).toContain("published")
+  view.app.renderer.destroy()
+})
+
 test("delete requires the exact project key and sends a graph revision confirmation", async () => {
   const view = await setup()
   view.app.mockInput.pressKey("d")
@@ -370,9 +397,7 @@ test("Shift+R refreshes Navigator state even while another action is in flight",
   const beforeRefresh = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
   view.app.mockInput.pressKey("R", { shift: true })
   // O R precisa disparar um novo fetch em /status, sem esperar a operacao terminar.
-  await until(() =>
-    view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeRefresh,
-  )
+  await until(() => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeRefresh)
   view.app.renderer.destroy()
 })
 
@@ -386,9 +411,7 @@ test("operation polling keeps status in sync after the operation reaches a termi
   // O polling ainda esta em "running"; forca o termino com sucesso e garante
   // que o /status foi lido pelo menos mais uma vez apos o termino.
   view.setOperationState("success")
-  await until(() =>
-    view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeTerminal,
-  )
+  await until(() => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeTerminal)
   view.app.renderer.destroy()
 })
 

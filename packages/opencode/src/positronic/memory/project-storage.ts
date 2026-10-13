@@ -266,6 +266,22 @@ export class ProjectStorage {
     if (!validGeneration(id)) throw error("invalid-input", "invalid generation ID")
     return this.path("generations", id)
   }
+  /** Materialize an empty staging generation; both adapters initialize lazily. */
+  initializeGeneration(id: string) {
+    const path = this.config.backend === "sqlite" ? this.generationPath(id) : join(this.generationPath(id), "graphify")
+    return this.guard(path).pipe(
+      Effect.andThen(
+        Effect.tryPromise({
+          try: () => mkdir(path, { recursive: true, mode: 0o700 }),
+          catch: failure,
+        }),
+      ),
+      Effect.andThen(
+        this.generation(id, (lease) => lease.memory.query({ scope: "project", projectKey: this.owner.projectKey })),
+      ),
+      Effect.asVoid,
+    )
+  }
   generation<A, E, R>(id: string, work: (lease: Lease) => Effect.Effect<A, E, R>, manifest?: Manifest) {
     const path = this.generationPath(id)
     return Effect.tryPromise({ try: () => assertTree(this.owner.projectRoot, path), catch: failure }).pipe(

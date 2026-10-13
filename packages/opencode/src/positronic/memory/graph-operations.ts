@@ -362,7 +362,7 @@ export class GraphOperations implements Interface {
                 "invalid-input",
                 "operation source inventory exceeds 10000; narrow scope before rebuilding",
               )
-            if (!candidates.length) {
+            if (!candidates.length && op.action !== "create") {
               op = {
                 ...op,
                 state: "success",
@@ -406,6 +406,8 @@ export class GraphOperations implements Interface {
                 catch: () => error("io", "cannot stage graph update"),
               })
             }
+            // Empty creation still needs a real adapter artifact before the common publication path.
+            if (!op.sources.length) yield* self.storage.initializeGeneration(op.targetGeneration!)
             op = { ...op, phase: "processing" }
             yield* save()
           }

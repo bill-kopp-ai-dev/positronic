@@ -156,7 +156,19 @@ for (const backend of ["graphify", "sqlite"] as const)
             subdir,
           )
           fixture.opencode.expectExit(createGraph, 0, "create graph without sources")
-          expect(JSON.parse(createGraph.stdout)).toMatchObject({ result: "no-sources", analysisCalls: 0 })
+          expect(JSON.parse(createGraph.stdout)).toMatchObject({
+            result: "published",
+            analysisCalls: 0,
+            totalSources: 0,
+            batches: 0,
+          })
+          const emptyStatus = yield* spawn(["memory", "graph", "status"], subdir)
+          fixture.opencode.expectExit(emptyStatus, 0, "published empty graph status")
+          expect(JSON.parse(emptyStatus.stdout)).toMatchObject({ graphState: "published", dreamEnabled: false })
+          expect(JSON.parse(emptyStatus.stdout).graphRevision).not.toBe(JSON.parse(absent.stdout).graphRevision)
+          const emptyQuery = yield* spawn(["memory", "query"], subdir)
+          fixture.opencode.expectExit(emptyQuery, 0, "query published empty graph")
+          expect(JSON.parse(emptyQuery.stdout)).toMatchObject({ items: [] })
           expect(
             yield* Effect.promise(() => Bun.file(join(env.POSITRONIC_HOME, "memory", "memory.sqlite")).exists()),
           ).toBeFalse()

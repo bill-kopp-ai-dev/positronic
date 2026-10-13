@@ -660,6 +660,15 @@ test("Navigator HTTP persists settings, graph operations and idempotent progress
   expect(disabled.status).toBe(200)
   expect(await disabled.json()).toMatchObject({ projectKey: other.projectKey, dreamEnabled: false, auditFailed: false })
   expect((await send("dream/project/settings", settings)).status).toBe(409)
+  expect(
+    (
+      await send("memory/graph/operate", {
+        action: "update",
+        projectKey: other.projectKey,
+        idempotencyKey: crypto.randomUUID(),
+      })
+    ).status,
+  ).toBe(409)
   const create = { action: "create", projectKey: other.projectKey, idempotencyKey: crypto.randomUUID() }
   expect((await send("memory/graph/operate", { ...create, budget: { maxBatches: 11 } })).status).toBe(400)
   expect((await request("memory/graph/operate", create)).status).toBe(403)
@@ -669,13 +678,19 @@ test("Navigator HTTP persists settings, graph operations and idempotent progress
   const done = await completedOperation(admitted.operationID, other.projectRoot)
   expect(done).toMatchObject({
     state: "success",
-    result: "no-sources",
+    result: "published",
     analysisCalls: 0,
     totalSources: 0,
     budget: { maxAnalysisCalls: 200 },
   })
   expect(done).not.toHaveProperty("sources")
   expect(done).not.toHaveProperty("host")
+  const empty = (await (await send("memory/navigator/status")).json()) as NavigatorStatus
+  expect(empty).toMatchObject({ graphState: "published", dreamEnabled: false })
+  expect(empty.graphRevision).not.toBe(initial.graphRevision)
+  expect(await (await send("memory/query", { scope: "project", projectKey: other.projectKey })).json()).toMatchObject({
+    items: [],
+  })
   expect((await send("memory/graph/operate", create)).status).toBe(202)
   expect(await (await send("memory/graph/operate", create)).json()).toEqual(admitted)
   expect((await send("memory/graph/operate", { ...create, action: "update" })).status).toBe(409)
