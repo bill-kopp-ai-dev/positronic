@@ -1,5 +1,5 @@
-import { mkdir, open, rename, rm } from "node:fs/promises"
-import { dirname } from "node:path"
+import { mkdir, open, rename, rm, lstat } from "node:fs/promises"
+import { dirname, isAbsolute, join, parse, relative, resolve } from "node:path"
 import { Effect } from "effect"
 import { MemoryGraphError } from "./schema"
 
@@ -28,3 +28,41 @@ export function writeJSON(path: string, value: unknown) {
   })
 }
 export * as MemoryDurability from "./durability"
+
+/** Validate existing ancestors even when HOME or its memory root does not exist yet. */
+export async function assertPath(anchor: string, target: string, privateRoot = anchor): Promise<void> {
+  const suffix = relative(anchor, target)
+  if (
+    !isAbsolute(anchor) ||
+    resolve(anchor) !== anchor ||
+    !isAbsolute(target) ||
+    resolve(target) !== target ||
+    suffix === ".." ||
+    suffix.startsWith("../") ||
+    isAbsolute(suffix)
+  )
+    throw new MemoryGraphError({ reason: "invalid-input", message: "invalid global memory path" })
+  let current = parse(target).root
+  for (const component of target.slice(current.length).split("/").filter(Boolean)) {
+    current = join(current, component)
+    const entry = await lstat(current).catch((cause: NodeJS.ErrnoException) => {
+      if (cause.code === "ENOENT") return undefined
+      throw cause
+    })
+    if (!entry) return
+    if (entry.isSymbolicLink() || (current !== target && !entry.isDirectory()))
+      throw new MemoryGraphError({ reason: "invalid-input", message: "noncanonical global memory path" })
+    const privateSuffix = relative(privateRoot, current)
+    if (privateSuffix !== ".." && !privateSuffix.startsWith("../") && !isAbsolute(privateSuffix)) {
+      if (
+        (!entry.isDirectory() && !entry.isFile()) ||
+        (entry.mode & 0o077) !== 0 ||
+        (process.getuid && entry.uid !== process.getuid())
+      )
+        throw new MemoryGraphError({
+          reason: "io",
+          message: "global memory requires private owned files and directories",
+        })
+    }
+  }
+}

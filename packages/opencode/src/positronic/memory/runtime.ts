@@ -1,9 +1,10 @@
 import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { MemoryGraph } from "@positronic/memory-graphify"
-import { Projects } from "@positronic/projects"
+import { Paths, Projects } from "@positronic/projects"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { ProjectStorage, resolveOwner, error } from "./project-storage"
+import { GlobalStorage } from "./global-storage"
 import { Config } from "@/config/config"
 
 export interface Settings {
@@ -27,6 +28,7 @@ export interface Settings {
   }
 }
 export interface Authority {
+  readonly global: () => Effect.Effect<GlobalStorage, MemoryGraph.MemoryGraphError>
   readonly project: (keyOrDirectory: string) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
   readonly context: (context: MemoryGraph.MemoryContext) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
 }
@@ -83,6 +85,16 @@ export const layer = Layer.effectContext(
         timeout: input?.recall?.timeout_ms ?? 250,
       },
     }
+    const globalPaths = yield* Effect.try({ try: () => Paths.resolvePositronicPaths(), catch: () => undefined }).pipe(
+      Effect.catch(() => Effect.succeed(undefined)),
+    )
+    const global: Authority["global"] = () =>
+      diagnostic || !globalPaths
+        ? Effect.fail(error("io", diagnostic ?? "invalid server HOME configuration"))
+        : Effect.try({
+            try: () => new GlobalStorage(globalPaths, input ?? {}),
+            catch: () => error("io", "invalid server HOME configuration"),
+          })
     const project: Authority["project"] = (key) =>
       diagnostic
         ? Effect.fail(error("io", diagnostic))
@@ -120,7 +132,7 @@ export const layer = Layer.effectContext(
     }
     return Context.make(MemoryGraph.Service, service).pipe(
       Context.add(Configuration, settings),
-      Context.add(Storage, { project, context }),
+      Context.add(Storage, { global, project, context }),
     )
   }),
 )

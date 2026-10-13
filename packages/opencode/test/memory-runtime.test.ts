@@ -21,8 +21,12 @@ test("global startup config wins over project config and freezes backend until d
         const settings = yield* MemoryRuntime.Configuration
         expect(settings.backend).toBe("sqlite")
         expect(settings.recall.enabled).toBeFalse()
+        const authority = yield* MemoryRuntime.Storage
+        const global = yield* authority.global()
+        expect(global.backend).toBe("sqlite")
         backend = "graphify"
         expect((yield* MemoryRuntime.Configuration).backend).toBe("sqlite")
+        expect((yield* authority.global()).backend).toBe("sqlite")
       }).pipe(
         Effect.provide(
           MemoryRuntime.layer.pipe(
@@ -43,6 +47,8 @@ test("invalid global config disables Memory without silently falling back to a w
         const settings = yield* MemoryRuntime.Configuration
         expect(settings.diagnostic).toContain("invalid global configuration")
         const memory = yield* MemoryGraph.Service
+        const authority = yield* MemoryRuntime.Storage
+        expect((yield* authority.global().pipe(Effect.result))._tag).toBe("Failure")
         expect((yield* memory.query({ scope: "global" }).pipe(Effect.result))._tag).toBe("Failure")
       }).pipe(
         Effect.provide(
