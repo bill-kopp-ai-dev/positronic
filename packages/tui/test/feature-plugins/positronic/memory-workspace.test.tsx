@@ -60,7 +60,14 @@ async function until(predicate: () => boolean) {
 }
 
 async function setup(
-  options: { absent?: boolean; deferredOperation?: boolean; resumable?: boolean; narrow?: boolean } = {},
+  options: {
+    absent?: boolean
+    deferredOperation?: boolean
+    resumable?: boolean
+    narrow?: boolean
+    /** Permite trocar o status retornado por chamadas apos o setup inicial. */
+    swapStatus?: (target: NavigatorStatus) => void
+  } = {},
 ) {
   const calls: {
     path: string
@@ -217,6 +224,10 @@ async function setup(
     setOperationState(value: typeof operationState) {
       operationState = value
     },
+    swapStatus(target: NavigatorStatus) {
+      options.swapStatus?.(target)
+      currentStatus = target
+    },
     get prompt() {
       return promptProps
     },
@@ -318,6 +329,66 @@ test("recreate offers contextual continuation of a resumable partial operation",
     action: "recreate",
     resumeOperationID: "previous-operation",
   })
+  view.app.renderer.destroy()
+})
+
+test("create re-reads the project before sending operate after the status snapshot changes", async () => {
+  const view = await setup()
+  const initial = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
+  // Troca o status no mock e dispara um refresh manual: o signal do Solid
+  // deve refletir o novo projectKey antes que o usuario confirme a operacao.
+  view.swapStatus({ ...status(), projectKey: "server-project-after-swap" })
+  view.app.mockInput.pressKey("R", { shift: true })
+  await until(() => view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > initial)
+  await view.app.renderOnce()
+  await Bun.sleep(10)
+  view.app.mockInput.pressKey("c")
+  await until(() => !!view.confirm)
+  await view.answer(true)
+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
+  const request = view.calls.find((call) => call.path.endsWith("memory/graph/operate"))
+  expect(request?.body).toMatchObject({
+    action: "create",
+    projectKey: "server-project-after-swap",
+    confirmation: {
+      action: "create",
+      projectKey: "server-project-after-swap",
+      revision: "graph-r1",
+    },
+  })
+  view.app.renderer.destroy()
+})
+
+test("Shift+R refreshes Navigator state even while another action is in flight", async () => {
+  const view = await setup({ deferredOperation: true })
+  // Inicia um c que ficara aguardando o polling terminar; enquanto isso
+  // o operador pressiona R para inspecionar o status mais recente.
+  view.app.mockInput.pressKey("c")
+  await until(() => !!view.confirm)
+  await view.answer(true)
+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
+  const beforeRefresh = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
+  view.app.mockInput.pressKey("R", { shift: true })
+  // O R precisa disparar um novo fetch em /status, sem esperar a operacao terminar.
+  await until(() =>
+    view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeRefresh,
+  )
+  view.app.renderer.destroy()
+})
+
+test("operation polling keeps status in sync after the operation reaches a terminal state", async () => {
+  const view = await setup({ deferredOperation: true })
+  view.app.mockInput.pressKey("c")
+  await until(() => !!view.confirm)
+  await view.answer(true)
+  await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
+  const beforeTerminal = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
+  // O polling ainda esta em "running"; forca o termino com sucesso e garante
+  // que o /status foi lido pelo menos mais uma vez apos o termino.
+  view.setOperationState("success")
+  await until(() =>
+    view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length > beforeTerminal,
+  )
   view.app.renderer.destroy()
 })
 

@@ -215,6 +215,8 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
       const value = await recover(memoryApi.operation(api, id))
       if (closed || requests.signal.aborted || !value) return
       setOperation(value)
+      // Sincroniza o status a cada tick: o servidor pode ter avancado mesmo
+      // que a operacao especifica ainda nao tenha refletido o estado terminal.
       await refreshStatus()
       if (closed || requests.signal.aborted) return
       if (
@@ -224,8 +226,12 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
         value.state === "partial"
       ) {
         setOperationID(undefined)
+        // Garante que o snapshot final do status foi absorvido apos o termino.
+        await refreshStatus()
+        if (closed || requests.signal.aborted) return
         if (value.state === "success") {
           await refreshGraph()
+          if (closed || requests.signal.aborted) return
           if (value.auditFailed)
             setError(new Error("The graph operation completed, but its audit record could not be written."))
         }
@@ -253,9 +259,12 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
   }
 
   const perform = (action: OperationAction) => {
-    const current = status()
-    if (!current) return
+    if (!status()) return
     run(async () => {
+      // Releituras imediatas do status garantem coerencia com o projeto
+      // atualmente selecionado caso o operador troque de midia durante o prompt.
+      const current = status()
+      if (!current || requests.signal.aborted) return
       if (current.running) throw new Error("A graph operation is already running for this project.")
 
       let resumeOperationID: string | undefined
@@ -275,19 +284,22 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
           return
         if (choice.trim().toLowerCase() === "continue") resumeOperationID = previous.operationID
       }
+      // Re-le apos o prompt: o operador pode ter trocado de projeto nesse meio.
+      const resolved = status()
+      if (!resolved || requests.signal.aborted) return
 
-      const projectKey = current.projectKey
-      const revision = current.graphRevision
+      const projectKey = resolved.projectKey
+      const revision = resolved.graphRevision
       let confirmationText: string
       if (action === "delete") {
-        confirmationText = `Delete the published graph for ${projectKey}? This removes its graph nodes, including manually written ones. Project settings and source sessions remain. Dream ${current.dreamEnabled ? "is enabled and may create a new graph later" : "is disabled"}. Type the project key to confirm.`
+        confirmationText = `Delete the published graph for ${projectKey}? This removes its graph nodes, including manually written ones. Project settings and source sessions remain. Dream ${resolved.dreamEnabled ? "is enabled and may create a new graph later" : "is disabled"}. Type the project key to confirm.`
         const typed = await prompt(api, `Confirm graph deletion · ${projectKey}`, "", confirmationText)
         if (typed !== projectKey) return
       } else if (action === "recreate") {
-        confirmationText = `Recreate the graph for ${projectKey}. All manually written graph nodes may be lost. The existing graph stays readable until a new graph is published. This may call the configured LLM within ${current.budget.maxBatches} batches, ${current.budget.maxAnalysisCalls} analysis calls, and ${current.budget.maxDurationMs} ms.`
+        confirmationText = `Recreate the graph for ${projectKey}. All manually written graph nodes may be lost. The existing graph stays readable until a new graph is published. This may call the configured LLM within ${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, and ${resolved.budget.maxDurationMs} ms.`
         if (!(await confirm(api, "Confirm graph recreation", confirmationText))) return
       } else {
-        confirmationText = `${action === "create" ? "Create" : "Update"} the graph for ${projectKey}. This may call the configured LLM within ${current.budget.maxBatches} batches, ${current.budget.maxAnalysisCalls} analysis calls, and ${current.budget.maxDurationMs} ms. Opening the Navigator itself never starts this work.`
+        confirmationText = `${action === "create" ? "Create" : "Update"} the graph for ${projectKey}. This may call the configured LLM within ${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, and ${resolved.budget.maxDurationMs} ms. Opening the Navigator itself never starts this work.`
         if (!(await confirm(api, `${action === "create" ? "Create" : "Update"} graph`, confirmationText))) return
       }
 
@@ -307,9 +319,10 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
   }
 
   const toggleDream = () => {
-    const current = status()
-    if (!current) return
+    if (!status()) return
     run(async () => {
+      const current = status()
+      if (!current || requests.signal.aborted) return
       const saved = await memoryApi.settings(api, current.projectKey, !current.dreamEnabled, current.settingsRevision)
       if (requests.signal.aborted) return
       await refreshStatus()
@@ -341,7 +354,16 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
       { name: "memory-navigator.delete", title: "Delete graph", run: () => perform("delete") },
       { name: "memory-navigator.recreate", title: "Delete and recreate graph", run: () => perform("recreate") },
       { name: "memory-navigator.dream", title: "Toggle automatic Dream", run: toggleDream },
-      { name: "memory-navigator.refresh", title: "Refresh Navigator", run: () => run(refresh) },
+      {
+        name: "memory-navigator.refresh",
+        title: "Refresh Navigator",
+        // Refresh eh idempotente: nao compete com operacoes em andamento, apenas
+        // rele status e grafo para que o operador veja o estado mais recente.
+        run: () => {
+          if (requests.signal.aborted) return
+          void refresh()
+        },
+      },
       { name: "memory-navigator.project", title: "Select registered project", run: props.onSelectProject },
       {
         name: "memory-navigator.help",
