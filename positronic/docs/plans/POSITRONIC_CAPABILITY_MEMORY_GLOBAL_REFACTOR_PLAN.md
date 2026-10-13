@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-10-13 |
-| Status | Em execucao; MG0/MG1 implementadas; corte operacional pendente MG2–MG6 |
+| Status | MG0–MG3 implementadas; validacao de aceite e superficies pendentes MG4–MG6 |
 | Capabilities | `experimental.positronic.memory.*`, Dream, recall e `/memory-navigator` |
 | Objetivo | Um unico grafo global do agente, persistido em `$POSITRONIC_HOME/memory`, com proveniencia e autorizacao por evidencia |
 | Caminho padrao | `/home/bill/.positronic/memory`, quando `$POSITRONIC_HOME=/home/bill/.positronic` |
@@ -465,13 +465,15 @@ HTTP/CLI/tools/recall/Navigator completos permanecem nas MG3–MG5.
 
 ### MG3 - Fontes, Dream e operacoes
 
-- [ ] Associar fontes globalmente com identidade/segmentos verificaveis.
-- [ ] Adaptar pipeline e checkpoints sem sobrescrever suporte entre projetos.
-- [ ] Introduzir coordenador global com budget justo e cursor incremental.
-- [ ] Adaptar create/update/delete/recreate e propostas Workshop.
+- [x] Associar fontes globalmente com identidade/segmentos verificaveis.
+- [x] Adaptar pipeline e checkpoints sem sobrescrever suporte entre projetos.
+- [x] Introduzir coordenador global com budget justo e cursor incremental.
+- [x] Adaptar create/update/delete/recreate e propostas Workshop.
 
 Gate: A/B/global processados independentemente do cwd; um coordenador por HOME;
-rebuild nao perde suporte humano ou dados sem autorizacao.
+rebuild nao perde suporte humano ou dados sem autorizacao. A implementacao foi
+conectada; smokes A/B/global e validacao de recuperacao permanecem pendentes da
+matriz MG6. Ver [relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md).
 
 ### MG4 - Superficies e recall
 
@@ -613,8 +615,9 @@ Reutilizar Source/Evidence do Marco A; nao reintroduzir grafos locais.
 | 2026-10-13 | Operador dispensou migracao dos grafos experimentais | Secao 12 substituida por inicializacao limpa; fases, TUI e testes alinhados; nenhum dado excluido |
 | 2026-10-13 | MG0/MG1 executadas por solicitacao do operador | [ADR 0022](../decisions/0022-global-memory-evidence.md) e [inventario/relatorio](../reports/POSITRONIC_MEMORY_GLOBAL_MG0_MG1_2026-10-13.md); schemas globais 3, storage HOME, suportes/projecao nos dois backends e suites focadas; corte pendente MG2–MG6 |
 | 2026-10-13 | MG2 executada por solicitacao do operador | [Relatorio MG2](../reports/POSITRONIC_MEMORY_GLOBAL_MG2_2026-10-13.md); startup global sem importacao, create vazio/CAS, coordenadores locais retirados, contratos antigos bloqueados e fixtures preservadas nos dois backends; continuidade MG3–MG6 |
+| 2026-10-13 | MG3 implementada por solicitacao do operador | [Relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md); inventario global paginado/autorizado, provenance por sessao, pipeline/checkpoints por geracao, coordenador HOME, operacoes globais CAS e propostas Workshop; testes/smokes de aceite continuam pendentes |
 
 Durante execucao, registrar por fase: arquivos/contratos alterados, comando e
 resultado dos testes, limites remanescentes, autorizacoes e commit hash quando
-houver publicacao explicitamente solicitada. Checkboxes marcados referem-se apenas as MG0/MG1/MG2, conforme os relatorios acima;
-as demais fases e o corte operacional permanecem pendentes.
+houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as MG0/MG1/MG2/MG3, conforme os relatorios acima;
+MG4–MG6 e os gates de aceite ainda permanecem pendentes.
