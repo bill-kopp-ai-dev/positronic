@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import { Deferred, Effect, Layer, Schema, Stream } from "effect"
+import { Effect, Layer, Schema, Stream } from "effect"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
@@ -10,7 +10,6 @@ import { SkillWorkshop } from "@positronic/skill-workshop"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Dream } from "../src/dream"
 import { MemoryRuntime } from "../src/positronic/memory/runtime"
-import { GraphOperations } from "../src/positronic/memory/graph-operations"
 import { Config } from "../src/config/config"
 import { Provider } from "../src/provider/provider"
 import { LLM } from "../src/session/llm"
@@ -21,6 +20,7 @@ import { InstanceStore } from "../src/project/instance-store"
 import { InstanceRef } from "../src/effect/instance-ref"
 import { TestConfig } from "./fixture/config"
 import { testEffect } from "./lib/effect"
+import { memorySnapshot, seedLegacyMemory } from "./fixture/memory-legacy"
 const model = Schema.decodeUnknownSync(Provider.Model)({
   id: "fixture",
   providerID: "fixture",
@@ -43,9 +43,7 @@ const model = Schema.decodeUnknownSync(Provider.Model)({
   release_date: "2026-01-01",
 }) as Provider.Model
 for (const backend of ["graphify", "sqlite"] as const) {
-  let calls = 0,
-    hang = false
-  const ready = Effect.runSync(Deferred.make<void>())
+  let calls = 0
   const config = TestConfig.layer({
     getGlobalStrict: () =>
       Effect.succeed({
@@ -56,7 +54,6 @@ for (const backend of ["graphify", "sqlite"] as const) {
     stream: (input) => {
       calls++
       expect(input.tools).toEqual({})
-      if (hang) return Stream.fromEffect(Deferred.succeed(ready, undefined).pipe(Effect.andThen(Effect.never)))
       return Stream.fromIterable([
         LLMEvent.textDelta({
           id: "fixture",
@@ -95,23 +92,22 @@ for (const backend of ["graphify", "sqlite"] as const) {
   )
   const it = testEffect(layer)
   it.live(
-    `${backend}: real sessions consolidate to Memory and staged Workshop; instance disposal cancels worker`,
+    `${backend}: initialization preserves real sessions and old storage, starts no local coordinator and refuses local Dream`,
     () =>
       Effect.gen(function* () {
-        const projects = yield* Projects.Service,
-          instances = yield* InstanceStore.Service,
-          sessions = yield* Session.Service,
-          dream = yield* Dream.Service,
-          memory = yield* MemoryGraph.Service,
-          workshop = yield* SkillWorkshop.Service,
-          status = yield* SessionStatus.Service
+        const projects = yield* Projects.Service
+        const instances = yield* InstanceStore.Service
+        const sessions = yield* Session.Service
+        const dream = yield* Dream.Service
+        const workshop = yield* SkillWorkshop.Service
         const project = yield* projects.create({ name: `dream-runtime-${backend}-${crypto.randomUUID().slice(0, 8)}` })
+        const local = yield* Effect.promise(() => seedLegacyMemory(project.projectRoot, backend))
+        const before = yield* Effect.promise(() => memorySnapshot(local.root))
         const instance = yield* instances.load({ directory: project.projectRoot })
-        const work = Effect.gen(function* () {
+        const chats = yield* Effect.gen(function* () {
           const chats = []
           for (let i = 0; i < 2; i++) {
             const chat = yield* sessions.create({ title: `fixture ${i}` })
-            chats.push(chat)
             const messageID = MessageID.ascending()
             yield* sessions.updateMessage({
               id: messageID,
@@ -128,115 +124,39 @@ for (const backend of ["graphify", "sqlite"] as const) {
               type: "text",
               text: "API deploy cache stale fixture",
             })
-            yield* sessions.setAgentModel({
-              sessionID: chat.id,
-              agent: "build",
-              model: { providerID: model.providerID, id: model.id },
-              time: Date.now() - 7200000,
-            })
+            chats.push({ chat, messages: yield* sessions.messages({ sessionID: chat.id }) })
           }
-          const initialStatus = yield* dream.status()
-          expect(initialStatus.enabled).toBeTrue()
-          expect(initialStatus.eligibility).toMatchObject({ pending: 2, state: "pending" })
-          const disabled = yield* dream.setEnabled(false, initialStatus.settingsRevision!)
-          expect(disabled.enabled).toBeFalse()
-          expect((yield* dream.status()).enabled).toBeFalse()
-          const policyPath = `${project.projectRoot}/.positronic/policy.json`
-          yield* Effect.promise(() =>
-            Bun.write(
-              policyPath,
-              JSON.stringify({
-                trust: "full",
-                default: "allow",
-                rules: [{ permission: "memory_upsert", pattern: "*", action: "deny" }],
-              }),
-            ),
-          )
-          expect((yield* dream.run().pipe(Effect.result))._tag).toBe("Failure")
-          expect(calls).toBe(0)
-          yield* Effect.promise(() =>
-            Bun.write(policyPath, JSON.stringify({ trust: "full", default: "allow", rules: [] })),
-          )
-          yield* Effect.promise(() =>
-            Bun.write(
-              policyPath,
-              JSON.stringify({
-                trust: "default",
-                default: "allow",
-                rules: [
-                  { permission: "dream_run", pattern: "*", action: "ask" },
-                  { permission: "memory_upsert", pattern: "*", action: "ask" },
-                ],
-              }),
-            ),
-          )
-          expect((yield* dream.run().pipe(Effect.result))._tag).toBe("Failure")
-          yield* status.set(chats[0].id, { type: "busy" })
-          yield* dream.run({ operator: true })
-          expect(calls).toBe(1)
-          yield* Effect.promise(() =>
-            Bun.write(policyPath, JSON.stringify({ trust: "full", default: "allow", rules: [] })),
-          )
-          yield* status.set(chats[0].id, { type: "idle" })
-          const done = yield* dream.run()
-          expect(done.sessionsConsolidated).toBe(2)
-          expect(done.workshopSignals).toBe(1)
-          expect(calls).toBe(2)
-          const nodes = yield* memory.retrieve({ scope: "project", projectKey: project.projectKey })
-          expect(nodes.filter((node) => node.kind === "observation")).toHaveLength(2)
-          expect(
-            nodes
-              .filter((node) => node.kind === "observation")
-              .every((node) => node.edges?.[0]?.relation === "mentions"),
-          ).toBeTrue()
-          expect(
-            (yield* workshop.list({ agentID: "dream-system", status: "staged" })).some((item) =>
-              item.name.includes("cache"),
-            ),
-          ).toBeTrue()
-          const audit = yield* Effect.promise(() =>
-            Bun.file(`${project.projectRoot}/.positronic/memory/audit.jsonl`).text(),
-          )
-          expect(audit).toContain('"invoker":"runtime"')
-          expect(audit).not.toContain("API deploy cache corrected")
-          yield* dream.run()
-          const retiredForce = yield* dream.run({ force: true }).pipe(Effect.result)
-          expect(retiredForce._tag).toBe("Failure")
-          if (retiredForce._tag === "Failure") expect(retiredForce.failure.reason).toBe("invalid-input")
-          expect(calls).toBe(2)
-          yield* sessions.setAgentModel({
-            sessionID: chats[0].id,
-            agent: "build",
-            model: { providerID: model.providerID, id: model.id },
-            time: Date.now() - 3600000,
-          })
-          yield* dream.run()
-          expect(calls).toBe(3)
-          // A new revision enters a held analysis; disposing the actual instance must interrupt it.
-          yield* sessions.setAgentModel({
-            sessionID: chats[1].id,
-            agent: "build",
-            model: { providerID: model.providerID, id: model.id },
-            time: Date.now() - 3600000,
-          })
-          hang = true
-          // Ending the caller scope must leave the Navigator worker owned by the instance.
-          const submitted = yield* Effect.scoped(
-            dream.submitOperation({
-              action: "update",
-              projectKey: project.projectKey,
-              idempotencyKey: `cancel-${backend}`,
-            }),
-          )
-          yield* Deferred.await(ready).pipe(Effect.timeout(5000))
-          yield* instances.dispose(instance)
-          const authority = yield* MemoryRuntime.Storage
-          const local = yield* authority.project(project.projectKey)
-          const settings = yield* MemoryRuntime.Configuration
-          expect((yield* new GraphOperations(local, settings.dream).get(submitted.operationID)).state).toBe("cancelled")
-          expect(yield* Effect.promise(() => Bun.file(`${local.root}/.project.lock/owner.json`).exists())).toBeFalse()
-        })
-        yield* work.pipe(Effect.provideService(InstanceRef, instance))
+          yield* dream.init()
+          const requests: readonly Effect.Effect<unknown, MemoryGraph.MemoryGraphError>[] = [
+            dream.status(),
+            dream.navigatorStatus(),
+            dream.run({ operator: true }),
+            dream.submit({ operator: true }),
+            dream.runs(project.projectKey),
+            dream.setEnabled(false, "absent-v1"),
+            dream.submitOperation({ action: "create", projectKey: project.projectKey, idempotencyKey: "old-create" }),
+            dream.operation("old-operation", project.projectKey),
+          ]
+          for (const work of requests) {
+            const result = yield* work.pipe(Effect.result)
+            expect(result._tag).toBe("Failure")
+            if (result._tag === "Failure") expect(result.failure.message).toContain("storage is retired")
+          }
+          return chats
+        }).pipe(Effect.provideService(InstanceRef, instance))
+        expect(calls).toBe(0)
+        expect(yield* workshop.list({ agentID: "dream-system", status: "staged" })).toEqual([])
+        yield* instances.dispose(instance)
+        const reopened = yield* instances.load({ directory: project.projectRoot })
+        yield* Effect.gen(function* () {
+          yield* dream.init()
+          for (const source of chats) {
+            expect(yield* sessions.get(source.chat.id)).toMatchObject({ id: source.chat.id, title: source.chat.title })
+            expect(yield* sessions.messages({ sessionID: source.chat.id })).toEqual(source.messages)
+          }
+        }).pipe(Effect.provideService(InstanceRef, reopened))
+        expect(yield* Effect.promise(() => memorySnapshot(local.root))).toEqual(before)
+        yield* instances.dispose(reopened)
       }),
     30000,
   )

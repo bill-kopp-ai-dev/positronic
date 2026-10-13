@@ -8,8 +8,9 @@ import { MemoryDurability } from "@positronic/memory-graphify/durability"
 import { withLock } from "@positronic/memory-graphify/lock"
 import { Projects } from "@positronic/projects"
 import { DreamStore } from "./dream-store"
+import { StorageID, error } from "./storage"
 
-export const StorageID = Schema.String.check(Schema.isPattern(/^[a-f0-9-]{36}$/))
+export { StorageID, error } from "./storage"
 const Revision = Schema.String.check(Schema.isMinLength(1))
 export const Manifest = Schema.Struct({
   version: Schema.Literal(1),
@@ -40,8 +41,6 @@ export interface Lease {
   readonly store: DreamStore
   readonly manifest: Manifest
 }
-export const error = (reason: MemoryGraph.MemoryGraphError["reason"], message: string) =>
-  new MemoryGraph.MemoryGraphError({ reason, message })
 const missing = (cause: unknown) => !!cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT"
 const failure = (cause: unknown) =>
   cause instanceof MemoryGraph.MemoryGraphError ? cause : error("io", "project memory storage unavailable")

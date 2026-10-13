@@ -1,9 +1,9 @@
 import { Context, Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { MemoryGraph } from "@positronic/memory-graphify"
-import { Paths, Projects } from "@positronic/projects"
-import { FSUtil } from "@opencode-ai/core/fs-util"
-import { ProjectStorage, resolveOwner, error } from "./project-storage"
+import { Paths } from "@positronic/projects"
+import type { ProjectStorage } from "./project-storage"
+import { error } from "./storage"
 import { GlobalStorage } from "./global-storage"
 import { Config } from "@/config/config"
 
@@ -29,7 +29,9 @@ export interface Settings {
 }
 export interface Authority {
   readonly global: () => Effect.Effect<GlobalStorage, MemoryGraph.MemoryGraphError>
+  /** @deprecated Retired storage boundary; callers must adopt the global contracts in MG3/MG4. */
   readonly project: (keyOrDirectory: string) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
+  /** @deprecated Context is provenance, never a storage selector. */
   readonly context: (context: MemoryGraph.MemoryContext) => Effect.Effect<ProjectStorage, MemoryGraph.MemoryGraphError>
 }
 export class Storage extends Context.Service<Storage, Authority>()("@positronic/MemoryStorage") {}
@@ -41,14 +43,12 @@ export class Configuration extends Context.Service<Configuration, Settings>()("@
  * @input none
  * @output Settings (backend, dream, recall, diagnostic?)
  * @example yield* MemoryRuntime.status()
- * @adr 0021
+ * @adr 0022
  */
 export const status = () => Effect.map(Configuration, (settings) => settings)
 export const layer = Layer.effectContext(
   Effect.gen(function* () {
     const config = yield* Config.Service
-    const projects = yield* Projects.Service
-    const fs = yield* FSUtil.Service
     const loaded = yield* config.getGlobalStrict().pipe(
       Effect.map((value) => ({ value, diagnostic: undefined as string | undefined })),
       Effect.catch(() =>
@@ -65,9 +65,21 @@ export const layer = Layer.effectContext(
     }).pipe(Effect.catch(() => Effect.succeed(undefined)))
     const diagnostic =
       loaded.diagnostic ?? (!valid ? "invalid memory configuration; memory disabled until restart" : undefined)
+    const globalPaths = yield* Effect.try({ try: () => Paths.resolvePositronicPaths(), catch: () => undefined }).pipe(
+      Effect.catch(() => Effect.succeed(undefined)),
+    )
+    // Read-only validation at startup never discovers project graphs or initializes absent state.
+    const startup = yield* (
+      diagnostic || !globalPaths
+        ? Effect.fail(error("io", diagnostic ?? "invalid server HOME configuration"))
+        : Effect.try({
+            try: () => new GlobalStorage(globalPaths, input ?? {}),
+            catch: () => error("io", "invalid server HOME configuration"),
+          }).pipe(Effect.flatMap((storage) => storage.read(() => Effect.succeed(storage))))
+    ).pipe(Effect.result)
     const settings: Settings = {
       backend: input?.backend ?? "graphify",
-      diagnostic,
+      diagnostic: startup._tag === "Failure" ? startup.failure.message : undefined,
       dream: {
         intervalHours: input?.dream_interval_hours ?? 6,
         minAgeMinutes: input?.dream?.min_session_age_minutes ?? 60,
@@ -85,49 +97,29 @@ export const layer = Layer.effectContext(
         timeout: input?.recall?.timeout_ms ?? 250,
       },
     }
-    const globalPaths = yield* Effect.try({ try: () => Paths.resolvePositronicPaths(), catch: () => undefined }).pipe(
-      Effect.catch(() => Effect.succeed(undefined)),
-    )
     const global: Authority["global"] = () =>
-      diagnostic || !globalPaths
-        ? Effect.fail(error("io", diagnostic ?? "invalid server HOME configuration"))
-        : Effect.try({
-            try: () => new GlobalStorage(globalPaths, input ?? {}),
-            catch: () => error("io", "invalid server HOME configuration"),
-          })
-    const project: Authority["project"] = (key) =>
-      diagnostic
-        ? Effect.fail(error("io", diagnostic))
-        : resolveOwner(projects, key).pipe(
-            Effect.provideService(FSUtil.Service, fs),
-            Effect.map((owner) => new ProjectStorage(owner, input ?? {})),
-          )
-    const context: Authority["context"] = (ctx) =>
-      ctx.scope === "global"
-        ? Effect.fail(error("invalid-input", "Global Memory is unavailable; select a registered project"))
-        : project(ctx.projectKey)
-    const read = <A>(
-      ctx: MemoryGraph.MemoryContext,
-      work: (memory: MemoryGraph.Interface) => Effect.Effect<A, MemoryGraph.MemoryGraphError>,
-    ) => context(ctx).pipe(Effect.flatMap((storage) => storage.read((lease) => work(lease.memory))))
-    const service: MemoryGraph.Interface = {
-      query: (input) => read(input as MemoryGraph.MemoryContext, (memory) => memory.query(input)),
-      retrieve: (input) => read(input as MemoryGraph.MemoryContext, (memory) => memory.retrieve(input)),
-      get: (ref) => read(ref.context, (memory) => memory.get(ref)),
-      traverse: (ref, options) =>
-        typeof ref === "string"
-          ? Effect.fail(error("invalid-input", "Memory requires a contextual reference"))
-          : read(ref.context, (memory) => memory.traverse(ref, options)),
-      upsert: (node, options) =>
-        context(MemoryGraph.ref(node).context).pipe(
-          Effect.flatMap((storage) => storage.mutate((lease) => lease.memory.upsert(node, options), true)),
-        ),
-      delete: (ref, revision) =>
-        typeof ref === "string"
-          ? Effect.fail(error("invalid-input", "Memory requires a contextual reference"))
-          : context(ref.context).pipe(
-              Effect.flatMap((storage) => storage.mutate((lease) => lease.memory.delete(ref, revision))),
+      startup._tag === "Failure"
+        ? Effect.fail(startup.failure)
+        : startup.success.read(() => Effect.succeed(startup.success))
+    // Legacy requests must not silently become global writes or open experimental local files.
+    const retired = <A>(): Effect.Effect<A, MemoryGraph.MemoryGraphError> =>
+      Effect.fail(
+        startup._tag === "Failure"
+          ? startup.failure
+          : error(
+              "invalid-input",
+              "project memory storage is retired; global Memory is not available through this interface yet",
             ),
+      )
+    const project: Authority["project"] = () => retired()
+    const context: Authority["context"] = () => retired()
+    const service: MemoryGraph.Interface = {
+      query: () => retired(),
+      retrieve: () => retired(),
+      get: () => retired(),
+      traverse: () => retired(),
+      upsert: () => retired(),
+      delete: () => retired(),
       close: () => Effect.void,
     }
     return Context.make(MemoryGraph.Service, service).pipe(
@@ -139,6 +131,6 @@ export const layer = Layer.effectContext(
 export const node = makeGlobalNode({
   service: MemoryGraph.Service,
   layer,
-  deps: [Config.node, Projects.node, FSUtil.node],
+  deps: [Config.node],
 })
 export * as MemoryRuntime from "./runtime"

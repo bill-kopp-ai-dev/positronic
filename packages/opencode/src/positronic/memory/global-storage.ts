@@ -6,7 +6,7 @@ import { GlobalMemoryAdapter, MemoryEvidence, MemoryGraph } from "@positronic/me
 import { MemoryDurability } from "@positronic/memory-graphify/durability"
 import { withLock } from "@positronic/memory-graphify/lock"
 import { Paths } from "@positronic/projects"
-import { StorageID, error } from "./project-storage"
+import { StorageID, error } from "./storage"
 
 const GlobalGenerationID = StorageID.check(
   Schema.isPattern(/^[a-f0-9]{8}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{4}-[a-f0-9]{12}$/),
@@ -240,13 +240,13 @@ export class GlobalStorage {
     )
   }
   lock<A, E, R>(effect: Effect.Effect<A, E, R>) {
-    return this.manifest().pipe(
+    return this.read(() => Effect.void).pipe(
       Effect.andThen(this.guard(this.path(".global.lock"))),
       Effect.andThen(withLock(this.root, ".global.lock", effect, 1)),
     )
   }
   gateLock<A, E, R>(effect: Effect.Effect<A, E, R>) {
-    return this.manifest().pipe(
+    return this.read(() => Effect.void).pipe(
       Effect.andThen(this.guard(this.path(".coordinator.lock"))),
       Effect.andThen(withLock(this.root, ".coordinator.lock", effect)),
     )
@@ -326,19 +326,34 @@ export class GlobalStorage {
   }
   /** CAS publishes only a sealed, readable v3 generation; readers keep retired generations. */
   publish(generation: string, expectedRevision: string) {
+    return this.lock(this.publishLocked(generation, expectedRevision))
+  }
+  /** Explicit first publication only; never import local graphs, preferences or checkpoints. */
+  createEmpty(expectedRevision: string) {
     const self = this
     return self.lock(
       Effect.gen(function* () {
-        const previous = yield* self.manifest()
-        if (previous.revision !== expectedRevision) return yield* error("conflict", "global graph revision changed")
-        yield* self.generation(generation, (lease) => lease.memory.query(emptyPrincipal))
-        yield* self.seal(generation)
-        const next = { ...previous, generation, revision: crypto.randomUUID() }
-        yield* self.guard(self.path("manifest.json"))
-        yield* MemoryDurability.writeJSON(self.path("manifest.json"), next)
-        return next
+        const current = yield* self.manifest()
+        if (current.revision !== expectedRevision) return yield* error("conflict", "global graph revision changed")
+        if (current.generation) return yield* error("conflict", "global memory is already published; use update")
+        const generation = crypto.randomUUID()
+        yield* self.initializeGeneration(generation)
+        return yield* self.publishLocked(generation, expectedRevision)
       }),
     )
+  }
+  private publishLocked(generation: string, expectedRevision: string) {
+    const self = this
+    return Effect.gen(function* () {
+      const previous = yield* self.manifest()
+      if (previous.revision !== expectedRevision) return yield* error("conflict", "global graph revision changed")
+      yield* self.generation(generation, (lease) => lease.memory.query(emptyPrincipal))
+      yield* self.seal(generation)
+      const next = { ...previous, generation, revision: crypto.randomUUID() }
+      yield* self.guard(self.path("manifest.json"))
+      yield* MemoryDurability.writeJSON(self.path("manifest.json"), next)
+      return next
+    })
   }
   /** Conservative revision advance before technical writes preserves invalidation on crash. */
   mutate<A, E, R>(work: (lease: GlobalLease) => Effect.Effect<A, E, R>) {

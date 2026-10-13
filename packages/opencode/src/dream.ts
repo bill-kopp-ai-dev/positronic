@@ -1,6 +1,6 @@
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
-import { Cause, Context, Duration, Effect, Layer, Scope, Stream, Schema } from "effect"
+import { Cause, Context, Effect, Layer, Scope, Stream, Schema } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LLMEvent } from "@opencode-ai/llm"
@@ -75,14 +75,14 @@ export interface Interface {
   readonly submitOperation: (input: Request) => Effect.Effect<{ operationID: string }, MemoryGraph.MemoryGraphError>
   readonly operation: (id: string, projectKey: string) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
   /**
-   * Starts the instance-scoped background coordinator when enabled.
+   * Validates global Memory without starting a project coordinator; global Dream wiring follows in MG3.
    *
    * @capability experimental.positronic.dream.init
    * @invoker runtime
    * @input none
    * @output void
    * @example yield* dream.init()
-   * @adr 0021
+   * @adr 0022
    */
   readonly init: () => Effect.Effect<void>
   /**
@@ -186,7 +186,6 @@ const layer = Layer.effect(
     const workshop = yield* SkillWorkshop.Service
     const policy = yield* Policy.Service
     const authority = yield* MemoryRuntime.Storage
-    const coordinators = new Set<string>()
     const authorize = (projectPath: string, operator = false) =>
       policy.authorize({ permission: "dream_run", pattern: "project", projectPath }).pipe(
         Effect.mapError(() => MemoryProjectStorage.error("forbidden", "Dream policy unavailable")),
@@ -268,7 +267,7 @@ const layer = Layer.effect(
           backend: settings.backend,
           enabled: preferences.dreamEnabled && !settings.diagnostic,
           settingsRevision: preferences.revision,
-          coordinatorActive: coordinators.has(local.owner.projectKey),
+          coordinatorActive: false,
           nextCycleAt: coordinator ? new Date(coordinator.nextAutomaticCheckAt).toISOString() : undefined,
           lastCheckedAt: coordinator?.lastCheckedAt ? new Date(coordinator.lastCheckedAt).toISOString() : undefined,
           lastSuccessfulUpdateAt: [
@@ -487,74 +486,16 @@ const layer = Layer.effect(
               }),
             ),
           )
-        const automaticCheck = Effect.gen(function* () {
-          const local = yield* projectEffect
-          const candidates = yield* local.read((lease) =>
-            lease.store
-              .read()
-              .pipe(
-                Effect.flatMap((state) =>
-                  dependencies(local.owner.projectKey).sources(state.projects[local.owner.projectKey]),
-                ),
-              ),
-          )
-          if (!candidates.length) return false
-          const prepared = yield* prepare()
-          const operation = yield* perform(prepared, false)
-          return operation.state === "success" && operation.result === "published"
-        })
-        if (!settings.diagnostic)
-          yield* projectEffect.pipe(
-            Effect.flatMap((local) =>
-              local.initializeCoordinator(Date.now(), 60000).pipe(
-                Effect.flatMap(() => {
-                  coordinators.add(local.owner.projectKey)
-                  return Effect.addFinalizer(() =>
-                    Effect.sync(() => coordinators.delete(local.owner.projectKey)).pipe(Effect.asVoid),
-                  ).pipe(
-                    Effect.andThen(
-                      Effect.gen(function* () {
-                        const tick = Effect.gen(function* () {
-                          const now = Date.now()
-                          const intervalMs = settings.dream.intervalHours * 3600000
-                          const reservation = yield* local.reserveAutomaticCheck(now, intervalMs)
-                          if (!reservation.reserved) return
-                          let updated = false
-                          yield* automaticCheck.pipe(
-                            Effect.tap((value) => Effect.sync(() => (updated = value))),
-                            Effect.catchCause(() =>
-                              Effect.logWarning("Dream automatic check failed; pending sources retained"),
-                            ),
-                            Effect.ensuring(
-                              local
-                                .finishAutomaticCheck(reservation.reservation, updated, Date.now())
-                                .pipe(Effect.orDie),
-                            ),
-                          )
-                        }).pipe(Effect.catchCause(() => Effect.logWarning("Dream automatic gate unavailable")))
-                        const loop = Effect.gen(function* () {
-                          const coordinator = yield* local
-                            .coordinator()
-                            .pipe(Effect.catch(() => Effect.succeed(undefined)))
-                          const untilDue = (coordinator?.nextAutomaticCheckAt ?? Date.now()) - Date.now()
-                          const delay = untilDue > 0 ? untilDue : settings.dream.intervalHours * 3600000
-                          yield* Effect.sleep(Duration.millis(delay))
-                          yield* tick
-                        }).pipe(Effect.forever)
-                        return loop.pipe(Effect.forkScoped)
-                      }),
-                    ),
-                  )
-                }),
-              ),
-            ),
-            Effect.catch(() => Effect.void),
-          )
         return { run, submit, operate, submitOperation, setEnabled }
       }),
     )
     return Service.of({
-      init: () => InstanceState.get(state).pipe(Effect.asVoid),
+      // MG2 removes per-project automatic discovery. The HOME coordinator is connected in MG3.
+      init: () =>
+        authority.global().pipe(
+          Effect.asVoid,
+          Effect.catch(() => Effect.void),
+        ),
       run: (input) => InstanceState.useEffect(state, (worker) => worker.run(input)),
       submit: (input) => InstanceState.useEffect(state, (worker) => worker.submit(input)),
       operate: (input, operator) => InstanceState.useEffect(state, (worker) => worker.operate(input, operator)),

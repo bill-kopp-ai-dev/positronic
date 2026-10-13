@@ -74,6 +74,8 @@ const sources = [
     slug: "memory",
     owner: "@positronic/memory-graphify",
     title: "Declarative memory graph capabilities",
+    runtimeStatus:
+      "MG2: global storage is validated at startup. Legacy project requests are rejected while global operations and surfaces await MG3/MG4. The technical library contracts below are retained for isolated storage tests.",
   },
   {
     file: "packages/opencode/src/dream.ts",
@@ -81,6 +83,8 @@ const sources = [
     slug: "dream",
     owner: "opencode Dream System",
     title: "Dream System capabilities",
+    runtimeStatus:
+      "MG2: project coordinators are retired; init validates global storage. Legacy Dream and Navigator requests are rejected while global runtime and surfaces await MG3/MG4.",
   },
   {
     file: "packages/positronic-global-agent/src/service.ts",
@@ -197,7 +201,7 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
       ? `ADR: [${adrs[0]}](../decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
       : `ADRs: ${adrs.map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
     `Source: [\`${source.file}\`](${sourcePath})`,
-    "Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.",
+    `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
     "",
     ...capabilities.flatMap((capability) => [
       `## \`${capability.name}\``,
@@ -306,6 +310,7 @@ function adrSlug(adr: string): string {
       "0019": "heartbeat",
       "0020": "schedule-run-authorization",
       "0021": "memory-dream-runtime",
+      "0022": "global-memory-evidence",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)
