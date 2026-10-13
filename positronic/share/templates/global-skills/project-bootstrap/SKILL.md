@@ -333,7 +333,7 @@ Do not ask these by default when they do not help the project:
   `experimental.positronic.project.policy.update`, and
   `experimental.positronic.skill.workshop.propose` to preserve validation
   and audit history.
-- **Never** invoke `/goal`, `/schedule`, `/journal`, or `/memory`.
+- **Never** invoke `/goal`, `/schedule`, `/journal`, or `/memory-navigator`.
   Bootstrap prepares the capsule; those workflows remain separate.
 - Never push, publish, message external parties, purchase, schedule work, or
   perform hazardous physical actions.

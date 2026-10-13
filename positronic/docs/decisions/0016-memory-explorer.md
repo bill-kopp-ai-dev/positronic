@@ -1,6 +1,6 @@
 # ADR 0016 — Memory Explorer (`@positronic/memory-explorer`)
 
-- **Status:** Accepted
+- **Status:** Superseded para a superfície TUI humana pela [ADR 0021](./0021-memory-dream-runtime.md); o serviço de view-model read-only permanece
 - **Date:** 2026-09-19
 - **Phase:** F2.5
 - **Deciders:** operador + agente
@@ -58,5 +58,8 @@ autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.
 
 Os contratos de storage local, retirada do escopo global e operações por
 geração são definidos pela revisão MN0 da [ADR 0021](./0021-memory-dream-runtime.md).
-A superfície Navigator e o gate Dream serão entregues nas fases posteriores
-do plano; esta referência não declara essas fases concluídas.
+A rota `/memory`, as abas de Dream/Sugestões e a leitura local desta TUI foram
+removidas em MN5. `/memory-navigator` é a única entrada humana; usa HTTP do
+servidor para status/grafo e oferece operações de grafo e o toggle Dream. O
+pacote `@positronic/memory-explorer` continua fornecendo o view-model bounded no
+servidor, sem ser dependência da TUI.

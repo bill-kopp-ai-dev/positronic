@@ -1,6 +1,6 @@
-# Plano conjunto Memory + Dream — finalização funcional e TUI
+# Plano histórico — Memory + Dream finalização funcional e TUI
 
-- **Status:** MD0–MD7 implementados e verificados em 2026-10-12; cross-host permanece pendente explícito.
+- **Status:** histórico; substituído nos contratos de storage, superfície humana e verificação integrada pelo [plano Memory Navigator](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
 - **Data:** 2026-10-12.
 - **Fase:** fechamento F2.3/F2.4/F2.5, com integração cognitiva no runtime.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode` e `@opencode-ai/tui`.
@@ -9,6 +9,12 @@
 - **ADRs:** [0003](../decisions/0003-server-mode.md), [0013](../decisions/0013-skill-workshop.md), [0014](../decisions/0014-memory-graphify.md), [0015](../decisions/0015-dream-system.md), [0016](../decisions/0016-memory-explorer.md).
 - **Evidência de execução:** [relatório e capturas](../reports/POSITRONIC_MEMORY_DREAM_EXECUTION_2026-10-12.md), [operação](../MEMORY_DREAM.md).
 - **Referências:** [F2](./POSITRONIC_F2_EXECUTION_PLAN.md), [F3](./POSITRONIC_F3_EXECUTION_PLAN.md), [auditoria de desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md).
+
+> Este documento preserva o histórico MD0–MD7. Requisitos de rota `/memory`,
+> `/dream`, storage em HOME/global e abas de Sugestões descrevem o desenho
+> anterior e não são o comportamento atual. Para contratos atuais, critérios de
+> aceite e evidências finais, consulte o plano Memory Navigator e
+> `MEMORY_DREAM.md`.
 
 ## 1. Objetivo e limite de conclusão
 

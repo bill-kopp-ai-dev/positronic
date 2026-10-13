@@ -1,6 +1,6 @@
 # ADR 0015 — Dream System
 
-- **Status:** Accepted
+- **Status:** Accepted historicamente; persistência e controles atuais complementados por [ADR 0021](./0021-memory-dream-runtime.md)
 - **Date:** 2026-09-19
 - **Phase:** F2.4
 - **Deciders:** operador + agente
@@ -57,5 +57,8 @@ autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.
 
 Os contratos de storage local, retirada do escopo global e operações por
 geração são definidos pela revisão MN0 da [ADR 0021](./0021-memory-dream-runtime.md).
-A superfície Navigator e o gate Dream serão entregues nas fases posteriores
-do plano; esta referência não declara essas fases concluídas.
+O estado/checkpoint em `$POSITRONIC_HOME/dream` descrito acima é legado; o
+estado atual acompanha a geração Memory do projeto em
+`<projectRoot>/.positronic/memory`. A preferência Dream é local ao projeto,
+default true, e o operador altera pelo `/memory-navigator` com CAS. O ciclo
+continua scoped às instâncias abertas e ao intervalo relativo configurado.

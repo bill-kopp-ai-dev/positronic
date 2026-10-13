@@ -1,13 +1,13 @@
 # Plano de execucao - Memory Navigator e Dream por projeto
 
-- **Status:** MN0–MN4 implementados e verificados em 2026-10-12; MN5–MN6 pendentes.
+- **Status:** MN0–MN6 implementados e verificados em 2026-10-12; evidências e limites na [execução MN6](../reports/POSITRONIC_MEMORY_NAVIGATOR_EXECUTION_2026-10-12.md).
 - **Data:** 2026-10-12.
 - **Fase:** refatoracao das capabilities F2.3/F2.4/F2.5.
 - **Owners:** `@positronic/memory-graphify`, `@positronic/memory-explorer`, `packages/opencode`, `@opencode-ai/tui`.
 - **Namespaces:** `experimental.positronic.memory.*`, `experimental.positronic.dream.*`.
 - **Entrada humana unica:** `/memory-navigator`.
 - **Estimativa:** 6-9 dias uteis, preliminar, incluindo testes e documentacao.
-- **Autorizacao:** operador autorizou MN0–MN4, commit e push conforme os branches descritos em `positronic/AGENTS.md`; não autoriza descartar dados existentes.
+- **Autorizacao:** operador autorizou MN0–MN5 e esta execução MN6; não autoriza descartar dados existentes. Publicação de MN6 não foi solicitada.
 
 ## 1. Objetivo
 
@@ -503,26 +503,26 @@ nao sao convertidos em sucesso/vazio e projeto B nao acessa operacoes de A.
 
 ### MN5 - Memory Navigator
 
-- [ ] Registrar somente `/memory-navigator`; remover entradas humanas antigas.
-- [ ] Simplificar workspace para grafo/detalhe/acoes/toggle/status.
-- [ ] Reutilizar layout visual com centro inicial e componentes desconectados.
-- [ ] Implementar confirmacoes claras, progresso e retomada contextual.
-- [ ] Eliminar handlers/requests invisiveis de filtros, CRUD e Suggestions.
-- [ ] Implementar responsive/foco/retorno de rota/cleanup.
-- [ ] Atualizar ajuda, paleta e referencias ao keybind antigo.
+- [x] Registrar somente `/memory-navigator`; remover entradas humanas antigas.
+- [x] Simplificar workspace para grafo/detalhe/acoes/toggle/status.
+- [x] Reutilizar layout visual com centro inicial e componentes desconectados.
+- [x] Implementar confirmacoes claras, progresso e retomada contextual.
+- [x] Eliminar handlers/requests invisiveis de filtros, CRUD e Suggestions.
+- [x] Implementar responsive/foco/retorno de rota/cleanup.
+- [x] Atualizar ajuda, paleta e referencias ao keybind antigo.
 
 **Aceite:** operador realiza as seis possibilidades sem comandos tecnicos;
 abrir a tela nao altera grafo nem chama LLM; nao ha abas ou atalhos residuais.
 
 ### MN6 - Verificacao integrada e documentacao
 
-- [ ] Executar matriz automatizada completa e typecheck focado.
-- [ ] Executar smoke TUI real com Graphify e SQLite.
-- [ ] Revisar concorrencia, falhas e lifecycle com segundo ciclo de auditoria.
-- [ ] Atualizar plano anterior como historico/supersedido nos pontos pertinentes.
-- [ ] Atualizar MEMORY_DREAM.md, TEST-GUIDE.md, indice de planos e ADRs existentes.
-- [ ] Atualizar fontes TSDoc e regenerar capabilities; nao editar gerados a mao.
-- [ ] Registrar evidencias e limites restantes sem promessa de "100% funcional".
+- [x] Executar matriz automatizada completa e typecheck focado.
+- [x] Executar smoke TUI real com Graphify e SQLite.
+- [x] Revisar concorrencia, falhas e lifecycle com segundo ciclo de auditoria.
+- [x] Atualizar plano anterior como historico/supersedido nos pontos pertinentes.
+- [x] Atualizar MEMORY_DREAM.md, TEST-GUIDE.md, indice de planos e ADRs existentes.
+- [x] Atualizar fontes TSDoc e regenerar capabilities; nao editar gerados a mao.
+- [x] Registrar evidencias e limites restantes sem promessa de "100% funcional".
 
 **Aceite:** todos os requisitos MN-R01..MN-R12 tem evidencia; testes e smoke
 demonstram comportamento, inclusive negativos, em ambos os backends.
@@ -715,10 +715,12 @@ em ambos os repos. Manter mudancas alheias intactas.
 | 2026-10-12 | Operador autorizou MN0–MN2; contratos, storage local e operações implementados e verificados. | MN0–MN2 concluídos; MN3–MN6 pendentes. |
 | 2026-10-12 | Operador autorizou MN3; toggle local CAS, reserva por projeto, pré-filtro de novidades e status implementados. | MN0–MN3 concluídos; MN4–MN6 pendentes. |
 | 2026-10-12 | Operador autorizou MN4; HTTP Navigator, progresso, settings, CLI de grafo, clientes e leitura exata das tools implementados e verificados. | MN0–MN4 concluídos; MN5–MN6 pendentes. |
+| 2026-10-12 | Operador autorizou MN5; rota única `/memory-navigator`, workspace do grafo, detalhe e ações Dream implementados; rotas e handlers antigos removidos. | MN0–MN5 concluídos; smoke integrado e documentação pendentes. |
+| 2026-10-12 | Operador autorizou MN6; matriz integrada, typechecks, smokes Graphify/SQLite, segunda auditoria, documentação e capabilities regeneradas. | MN0–MN6 concluídos; evidências e limites no relatório de execução MN6. |
 
 Ao executar, registrar por fase: data, arquivos, contratos alterados, testes,
-resultados, limites e commit quando autorizado. A autorização atual cobre
-MN0–MN4; MN5–MN6 aguardam continuação pelo operador.
+resultados, limites e commit quando autorizado. MN0–MN6 foram concluídos; as
+alterações desta execução permanecem no workspace, sem commit ou push.
 
 ### Gate MN0 — 2026-10-12
 
@@ -792,12 +794,15 @@ storage/candidatos foi repetida após os ajustes de recuperação (31 testes).
 Typecheck de `packages/opencode`, verificação das capabilities e `git diff --check`
 passaram. Os testes usam providers simulados, sem chamadas LLM reais.
 MN4 entregou os novos endpoints/clientes/ações CLI de grafo, conforme os
-contratos da ADR e as evidências da seção 14. MN5 entregará `/memory-navigator`; a TUI existente foi apenas
-verificada por regressão. Smoke humano da nova TUI, matriz integrada completa
-e documentação de produto permanecem em MN6. Não houve migração ou descarte
-de dados do HOME, commit ou push nesta execução.
+contratos da ADR e as evidências da seção 14. MN5 e MN6 estão concluídas; o
+smoke automatizado do Navigator, a matriz, os limites e as evidências finais
+estão no [relatório de execução MN6](../reports/POSITRONIC_MEMORY_NAVIGATOR_EXECUTION_2026-10-12.md).
+Não houve migração ou descarte de dados do HOME, nem commit ou push nesta execução.
 
 ## 14. Execução MN4 — 2026-10-12
+
+> Registro do estado no fechamento de MN4. A sequência pendente descrita
+> abaixo foi concluída em MN5–MN6; consulte a seção 15 e o relatório final.
 
 ### Entrega e contratos
 
@@ -878,3 +883,14 @@ Commits MN4: `db9aadc7c302` no submódulo e `c7f13c6f39cb` no superproject;
 publicados em `fork-tracking-main` e `main`, respectivamente. O primeiro
 pre-push falhou em typecheck de `console-support`/`console-app`, fora do escopo;
 após autorização para bypass desse hook, o typecheck focado de 13 pacotes passou.
+
+## 15. Execução MN5–MN6 — 2026-10-12
+
+MN5 substituiu as rotas humanas Memory/Dream pela entrada única
+`/memory-navigator`, com grafo, detalhe somente leitura, ações de ciclo de vida,
+estado/progresso e toggle de Dream do projeto. MN6 executou a matriz integrada,
+smokes com os backends Graphify e SQLite, auditoria de lifecycle/concorrência,
+atualização dos guias e ADRs, e regeneração das capabilities a partir das fontes
+TSDoc. O relatório registra comandos, resultados, mapeamento MN-R01..MN-R12 e
+limites remanescentes. Nenhuma migração de dados ou chamada a provider pago foi
+realizada. Alterações MN5/MN6 estão no workspace, sem commit ou push.

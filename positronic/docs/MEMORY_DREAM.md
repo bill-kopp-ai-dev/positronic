@@ -39,9 +39,11 @@ recall com limites explícitos:
 }
 ```
 
-Recall vem desligado. Dream mantém o loop habilitado por default nas instâncias
-com cápsula registrada. `memory status` e `/dream` mostram backend, diagnóstico,
-orçamento e estado. Config inválida bloqueia storage; não há failover silencioso.
+Recall vem desligado. Dream inicia habilitado por projeto, com preferência
+persistida em `.positronic/memory/settings.json`; o ciclo continua vinculado às
+instâncias abertas e usa intervalo relativo. `memory status` mostra configuração
+do servidor e `/memory-navigator` mostra estado, elegibilidade, cadência e
+progresso do projeto atual. Config inválida bloqueia storage; não há failover silencioso.
 SQLite é uma escolha explícita (`backend: "sqlite"`), com
 `fallback_sqlite_path` opcional relativo ao POSITRONIC_HOME. Trocar backend não
 migra dados. `graphify_endpoint` legado é aceito, sem efeito no CRUD JSON local.
@@ -83,18 +85,26 @@ edição/exclusão exigem revisão. Um 202 do Dream já possui reserva persistid
 reuse a mesma idempotencyKey e parâmetros se perder a resposta. Histórico lista
 metadados de até 100 runs; detalhe de run contém o ledger.
 
-## TUI, sugestões e proteção humana
+## Memory Navigator e proteção humana
 
-`/memory` e `/dream` abrem o mesmo workspace. `1/2/3` alternam Memórias, Dream e
-Sugestões; Tab troca foco; j/k selecionam ou rolam detalhe; Enter recentraliza;
-Backspace volta ao centro anterior; n pagina; v alterna graph/list/timeline;
-/ busca; f filtra; s muda scope; c/e/d criam/editam/excluem; u restaura uma
-supressão; R atualiza. `?` abre ajuda e Esc cancela o diálogo antes de sair.
+`/memory-navigator` é a única entrada humana da TUI para Memory e Dream; o
+atalho é `Ctrl+Shift+E`. A tela consulta status e o subgrafo inicial pelo
+servidor autenticado e não dispara mutação nem análise LLM ao abrir. O grafo é
+limitado a 15 nós/20 relações, agrupa componentes desconectados e mantém lista e
+detalhe navegáveis em terminais estreitos. A identidade e o backend vêm do
+projeto no servidor, mesmo quando o HOME do cliente é diferente.
 
-O grafo usa no máximo 15 nós/20 relações. Em terminal estreito a lista/detalhe
-conserva as operações. Arestas extras, ciclos e self-loops aparecem no detalhe.
-A TUI usa dados e projectKey do servidor, inclusive com HOME do cliente diferente.
-Edição com 409 conserva o rascunho e exige nova revisão antes de gravar.
+Teclas: `c` criar, `u` atualizar, `d` deletar, `r` deletar e recriar, `Space`
+ligar/desligar Dream, `j/k` selecionar, `Tab` alternar foco, `Shift+R` atualizar
+e `?` abrir ajuda. Criar/atualizar/recriar mostram projeto e budget antes do
+trabalho. Delete exige digitar a chave do projeto e avisa que nós manuais serão
+removidos; se Dream estiver ligado, ele pode criar outro grafo em ciclo futuro.
+Recriar preserva a geração publicada até a nova publicação bem-sucedida. Uma
+operação parcial pode ser retomada ou reiniciada pela mesma ação contextual.
+
+Dream usa a preferência local do projeto com revisão CAS; a alteração se aplica
+às novas reservas. Sugestões e CRUD técnico continuam nas interfaces técnicas
+onde autorizados, mas não aparecem como abas ou atalhos humanos do Navigator.
 
 Sugestão global exige preview de todas as fontes autorizadas, revisões atuais,
 conteúdo editado/revisado e confirmação global. Rejeição persiste. Uma fonte
@@ -116,10 +126,11 @@ os trechos escolhidos. O dialog de execução mostra o orçamento antes de confi
 Uso reportado inclui modelo/tokens/estimativa de custo quando o provider os envia;
 `unmeteredAnalyses` informa análises sem accounting completo, inclusive interrupções.
 
-Force ignora idade e o marcador conservador de legado sem revisão; preserva a
-proteção de sessão ativa, revisão humana e supressão. Planos/análises duráveis
-já existentes são reutilizados, sem repetir efeitos ou chamadas desnecessárias.
-No CLI, use `dream run --force --acknowledge-force` para confirmar o orçamento.
+Execuções automáticas respeitam idade, atividade, watermark, reserva por projeto
+e budgets. No-op sem novidades não chama LLM. Planos e análises duráveis são
+reutilizados após falhas, sem repetir efeitos desnecessários. O Navigator mostra
+o budget da operação manual antes de iniciar; uso real pode ser incompleto quando
+o provider não informa métricas.
 
 Leitura v1 é mantida. Graphify cria `.v1.bak` antes da primeira mutação;
 SQLite preserva um backup antes de adicionar a coluna de revisão, mantendo

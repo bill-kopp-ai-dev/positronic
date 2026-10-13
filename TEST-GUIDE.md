@@ -217,17 +217,17 @@ o runtime para uma revisao que ainda nao foi integrada no repositorio raiz.
 - Nao execute duas TUIs no mesmo projeto durante um teste.
 - A ativacao de MCPs e a aprovacao de skills exigem reiniciar a instancia para
   renovar caches.
-- O Memory Explorer le o armazenamento local da TUI; ele nao mostra memoria de
-  um servidor remoto.
+- Memory Navigator lê status e grafo do servidor autenticado via HTTP; smokes
+  loopback com processos/HOMEs separados não comprovam conectividade cross-host.
 - Nao ha servico systemd nesta fase. A TUI deve ser iniciada no terminal com
   `positronic`.
 
 ## Roteiro de Teste por Feature
 
 Todas as rotas abaixo podem ser abertas pelo slash command indicado ou pelo
-atalho correspondente. Os paineis fecham com `q` ou `Esc`. Com excecao do
-Memory Explorer, as rotas atuais sao paineis de leitura: use a CLI para criar
-ou alterar dados e a TUI para verificar o estado resultante.
+atalho correspondente. Os paineis fecham com `q` ou `Esc`. O Memory Navigator
+permite operações confirmadas de grafo e o toggle Dream; os demais painéis
+continuam usando seus fluxos específicos.
 
 Para cada achado, registre o comando executado, o projeto e sessao usados, o
 resultado esperado, o resultado observado e qualquer arquivo de estado criado
@@ -562,7 +562,7 @@ turno do agente):
      `experimental.positronic.skill.workshop.propose scope: project`).
      Nunca escreve diretamente em `<projectRoot>/.positronic/*` via
      `write` cru, e nunca invoca `/goal`, `/schedule`, `/journal` ou
-     `/memory`.
+     `/memory-navigator`.
    - Ao final, faz verificacao: `info` retorna valores novos; secoes
      esperadas em `PROJECT.md`; proposals de local skills visiveis em
      `/skill-workshop`.
@@ -710,7 +710,7 @@ Slash command `/project-clone $ARGUMENTS`:
      (local skills) e 10 (git state) normalmente.
    - Mesmo contrato da Fase B do `/project-create`: nunca escreve
      em `<projectRoot>/.positronic/*` direto via `write`; nunca
-     invoca `/goal`, `/schedule`, `/journal`, `/memory` deste
+     invoca `/goal`, `/schedule`, `/journal`, `/memory-navigator` deste
      contexto.
 6. Apos a Fase B, o agente sugere `/project-open <name>` ou
    `/journal <name>`.
@@ -1572,44 +1572,35 @@ A TUI abre com a aba `Staging` ativa. A navegação segue o keymap:
   `2`, `3`. Na aba `Global`, selecione uma skill e tecle `e` para abrir
   o overlay de frase.
 
-### Memory Explorer
+### Memory Navigator
 
-**Objetivo:** explorar em modo somente leitura a memoria declarativa local nos
-escopos global, projeto e sessao. Oferece vistas de grafo textual, lista e
-timeline, busca, vizinhos imediatos e contexto para discutir um no com o
-agente.
+**Objetivo:** operar o grafo Memory/Dream do projeto atual sem expor controles
+técnicos. A única entrada humana é `/memory-navigator`, também disponível em
+`Ctrl+Shift+E` e na paleta.
 
-**Estado atual:** implementado. `/memory` e `Ctrl+Shift+E` abrem no escopo do
-projeto atual. O explorer le o armazenamento local da TUI, portanto uma TUI
-remota nao mostra memoria do servidor remoto.
+**Como usar:** status e grafo são lidos do servidor autenticado. Abrir a rota
+não inicia operação nem chama LLM. O overview tem limite de 15 nós/20 relações,
+exibe componentes desconectados e mantém seleção e detalhe em terminal estreito.
 
-**Como usar:** use para inspecionar memoria existente e selecionar um no para
-uma nova conversa. Ele nao cria, altera nem apaga memoria.
+**Ações:** `c` criar, `u` atualizar, `d` deletar, `r` deletar e recriar, `Space`
+alternar Dream. `j/k` selecionam nós; `Tab` alterna foco; `Shift+R` atualiza;
+`?` mostra ajuda; `q`/`Esc` retorna à rota anterior. Criação/atualização/recriação
+mostram projeto e budget antes do trabalho. Delete exige digitar a chave do
+projeto e explica o que será removido; recriação avisa sobre nós manuais e
+mantém o grafo publicado até a troca bem-sucedida. Operações parciais podem ser
+retomadas pela mesma ação.
 
-**Subcomandos:** nao ha subcomando CLI para o Memory Explorer.
+**Validar automatizado:** em `source/opencode/packages/opencode`, rode
+`bun test test/memory-graph-operations.test.ts test/dream-runtime.test.ts` e
+`POSITRONIC_MEMORY_TEST_BACKEND=sqlite bun test test/server/httpapi-positronic-memory.test.ts`.
+Em `source/opencode/packages/tui`, rode typecheck e as suites
+`memory-workspace.test.tsx` e `memory-flows.test.tsx`. Da raiz, os smokes
+`bun tests/integration/memory-dream-smoke/run.ts` e o mesmo comando com
+`--sqlite` exercitam CLI/HTTP, restart e a TUI Navigator em outro processo e
+HOME.
 
-**Controles TUI:** `j`/Seta para baixo e `k`/Seta para cima selecionam nos;
-`v` alterna grafo, lista e timeline; `s` muda o escopo; `/` busca; `l` ou
-`Enter` alterna vizinhos; `a` inicia uma conversa com o no selecionado.
-
-**Comportamento esperado:**
-
-1. A rota carrega os nos locais do escopo selecionado.
-2. A selecao exibe conteudo, metadados e relacoes do no.
-3. Busca, troca de escopo e troca de vista atualizam a lista visivel.
-4. A expansao mostra somente vizinhos diretos dentro do contexto carregado.
-5. `a` retorna a Home com um prompt limitado que demarca a memoria como dado
-   nao confiavel, e nao como instrucao.
-
-**Validar:**
-
-- Popule nos nos tres escopos e confirme isolamento entre global, projeto e
-  sessao.
-- Verifique ordenacao da timeline, busca e persistencia da vista escolhida.
-- Expanda e recolha vizinhos de nos com e sem relacoes.
-- Confira que o prompt de `a` e delimitado e limitado, mesmo para um no longo.
-- Quando houver acesso remoto, confirme explicitamente a limitacao de memoria
-  local da TUI.
+**Limite:** o smoke usa loopback; ele não valida firewall, proxy, distribuição
+cross-host ou conexão entre máquinas.
 
 ### Global Agent
 

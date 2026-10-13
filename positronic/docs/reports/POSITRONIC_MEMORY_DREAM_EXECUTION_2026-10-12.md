@@ -1,5 +1,10 @@
 # Execução Memory + Dream — 2026-10-12
 
+> Relatório histórico da implementação MD0–MD7 e do desenho anterior. A TUI,
+> o storage local e os contratos operacionais foram atualizados depois por
+> MN5–MN6; consulte o [relatório Memory Navigator](./POSITRONIC_MEMORY_NAVIGATOR_EXECUTION_2026-10-12.md)
+> para comportamento e evidências atuais.
+
 - **Estado:** implementação MD0–MD7 entregue; gates locais aprovados.
 - **Plano:** [Memory + Dream](../plans/POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md).
 - **Decisão:** [ADR 0021](../decisions/0021-memory-dream-runtime.md), complementar a 0013/14/15/16.

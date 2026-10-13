@@ -36,7 +36,8 @@ Positronic HTTP      OpenCode V2 runtime
   política de autenticação do servidor: Basic quando configurado, ou bearer
   token quando há tokens ativos.
 - A TUI tem rotas `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`,
-  `/skill-workshop`, `/memory` e `/agent`, com atalhos Ctrl+Shift+P/J/G/S/M/K/E/A.
+  `/skill-workshop`, `/memory-navigator` e `/agent`, com atalhos
+  Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 ## Ownership
 
@@ -50,7 +51,7 @@ Positronic HTTP      OpenCode V2 runtime
 | MCP Docker | `@positronic/mcp-docker` | manifest pinned, ativação por projeto e broker |
 | Workshop | `@positronic/skill-workshop` | staging e publicação humana |
 | Memória/Dream | `@positronic/memory-graphify`, Dream | Graphify/SQLite e consolidação em background |
-| Explorer | `@positronic/memory-explorer` | TUI read-only local |
+| Memory Navigator | `@opencode-ai/tui` + `@positronic/memory-explorer` | TUI via HTTP autenticado; grafo, detalhe e operações contextuais |
 
 ## Storage
 
@@ -129,8 +130,8 @@ usa os ultimos 8 KiB, sem carregar todos os journals, tokens ou logs.
 
 - Ativação/desativação MCP e aprovação de skills não invalidam caches de uma
   instância aberta; recarregue-a para aplicar a alteração.
-- O Memory Explorer instancia o backend local na TUI, portanto clientes TUI
-  remotos não exibem a memória do servidor remoto.
+- A TUI Memory Navigator usa o contexto e o backend do servidor via HTTP;
+  smokes loopback não comprovam firewall, proxy ou distribuição cross-host.
 - `skill.workshop.propose` é exposto pelo serviço e pelo Dream System, mas não
   há ferramenta/CLI genérica para uma proposta de agente comum.
 

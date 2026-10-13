@@ -1,6 +1,6 @@
 # ADR 0014 — Memory Graphify (`@positronic/memory-graphify`)
 
-- **Status:** Accepted
+- **Status:** Accepted historicamente; storage layout superseded in part by [ADR 0021](./0021-memory-dream-runtime.md)
 - **Date:** 2026-09-19
 - **Phase:** F2.3
 - **Deciders:** operador + agente
@@ -65,5 +65,8 @@ autorizados no plano Memory + Dream. Prevalece nos contratos que complementa.
 
 Os contratos de storage local, retirada do escopo global e operações por
 geração são definidos pela revisão MN0 da [ADR 0021](./0021-memory-dream-runtime.md).
-A superfície Navigator e o gate Dream serão entregues nas fases posteriores
-do plano; esta referência não declara essas fases concluídas.
+Os caminhos em `$POSITRONIC_HOME` acima são históricos; o runtime atual persiste
+Memory/Dream em `<projectRoot>/.positronic/memory`, sem armazenamento global ou
+migração automática. Graphify continua default e SQLite continua escolha
+explícita. A TUI humana usa `/memory-navigator` via HTTP, conforme MN5; não abre
+um adapter local no processo cliente.

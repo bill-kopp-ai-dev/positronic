@@ -59,8 +59,8 @@ yield* memory.upsert(node, { ifAbsent: true })
 
 Removes a node and every relation incident to it from its owning context.
 
-- **Quem invoca:** `operator`, `retention runtime`
-- **Schema de input:** `MemoryRef { context, id } + expectedRevision; public operator entry requires contextual confirmation`
+- **Quem invoca:** `operator`, `runtime`
+- **Schema de input:** `MemoryRef | legacy ID + optional expectedRevision; project integrations require a contextual reference and operator deletion requires confirmation`
 - **Schema de output:** `void`
 
 ```ts
@@ -72,7 +72,7 @@ yield* memory.delete(ref, expectedRevision)
 Walks declarative graph relations from one node without crossing memory contexts.
 
 - **Quem invoca:** `agent`, `operator`, `runtime`
-- **Schema de input:** `{ start: string, options: TraversalOptions, MemoryRef, MutationOptions }`
+- **Schema de input:** `{ start: MemoryRef | legacy ID, options: TraversalOptions }; contextual integrations reject ambiguous legacy IDs`
 - **Schema de output:** `readonly MemoryEdge[]`
 
 ```ts

@@ -217,7 +217,7 @@ async function main() {
     (after.value.node as { content: string }).content,
     (before.value.node as { content: string }).content,
   );
-  // A separate process renders the actual TUI against HTTP with a distinct empty HOME.
+// A separate process renders the actual Navigator against HTTP with a distinct empty HOME.
   const tui = resolve(opencode, "../tui");
   await symlink(join(tui, "node_modules"), join(root, "node_modules"), "dir");
   const clientScript = join(root, "remote-client.tsx");
@@ -231,16 +231,17 @@ import {OpencodeKeymapProvider} from "${tui}/src/keymap";
 import {api} from "${tui}/test/feature-plugins/positronic/__fixtures__";
 import assert from "node:assert/strict";
 const calls=[];const values=new Map();
-function Harness(){const renderer=useRenderer();const clientApi={...api,renderer,kv:{get:key=>values.get(key),set:(key,value)=>values.set(key,value)},route:{current:{name:"memory",params:{}},navigate(){}},ui:{...api.ui,dialog:{open:false,depth:0,clear(){}}},request:async(path,init)=>{calls.push(path);return fetch(process.env.SMOKE_URL+path,{...init,headers:{...init?.headers,"x-opencode-directory":process.env.SMOKE_DIRECTORY}})}};return <OpencodeKeymapProvider keymap={createDefaultOpenTuiKeymap(renderer)}><MemoryWorkspace api={clientApi}/></OpencodeKeymapProvider>}
+function Harness(){const renderer=useRenderer();const clientApi={...api,renderer,kv:{get:key=>values.get(key),set:(key,value)=>values.set(key,value)},route:{current:{name:"memory-navigator",params:{returnRoute:{name:"home"}}},navigate(){}},ui:{...api.ui,dialog:{open:false,depth:0,clear(){}}},request:async(path,init)=>{calls.push(path);return fetch(process.env.SMOKE_URL+path,{...init,headers:{...init?.headers,"x-opencode-directory":process.env.SMOKE_DIRECTORY}})}};return <OpencodeKeymapProvider keymap={createDefaultOpenTuiKeymap(renderer)}><MemoryWorkspace api={clientApi}/></OpencodeKeymapProvider>}
 const app=await testRender(()=> <Harness/>,{width:120,height:40});
 await (async()=>{
 for(let i=0;i<200;i++){await app.renderOnce();if(app.captureCharFrame().includes("concurrent"))break;await Bun.sleep(10)}
-assert(app.captureCharFrame().includes("concurrent"));assert(app.captureCharFrame().includes(process.env.SMOKE_BACKEND));
-app.mockInput.pressEnter();for(let i=0;i<200&&!calls.some(path=>path.endsWith("memory/explorer"));i++)await Bun.sleep(10);
-for(let i=0;i<200;i++){await app.renderOnce();if(app.captureCharFrame().includes("concurrent"))break;await Bun.sleep(10)}
-const wide=app.captureCharFrame();assert(wide.includes("concurrent"));assert(!wide.includes("No memory in this context"));await Bun.write(process.env.SMOKE_WIDE,wide);
+const initial=app.captureCharFrame();assert(initial.includes("concurrent"));assert(initial.includes(process.env.SMOKE_BACKEND));assert(initial.includes("Memory Navigator"));
+assert(calls.some(path=>path.endsWith("memory/navigator/status")));assert(calls.some(path=>path.endsWith("memory/explorer")));
+assert(!calls.some(path=>path.includes("suggestions")||path.endsWith("dream/run")),"opening Navigator made an unrelated request");
+const wide=app.captureCharFrame();await Bun.write(process.env.SMOKE_WIDE,wide);
 app.resize(80,24);for(let i=0;i<100;i++){await app.renderOnce();if(app.captureCharFrame().includes("Compact view"))break;await Bun.sleep(5)}const compact=app.captureCharFrame();await Bun.write(process.env.SMOKE_COMPACT,compact);assert(compact.includes("concurrent"),"compact frame lost server content");assert(compact.includes("Compact view"),"compact frame did not use fallback");
-app.mockInput.pressKey("2");await app.renderOnce();assert(app.captureCharFrame().includes("[Dream]"),"Dream tab did not activate");
+app.mockInput.pressKey(" ");for(let i=0;i<100;i++){await app.renderOnce();if(app.captureCharFrame().includes("Dream disabled"))break;await Bun.sleep(5)}
+assert(calls.some(path=>path.endsWith("dream/project/settings")),"Dream toggle did not use the project settings endpoint");assert(app.captureCharFrame().includes("Dream disabled"),"Navigator did not refresh persisted Dream preference");
 })().finally(()=>app.renderer.destroy());console.log(JSON.stringify({httpOnly:true,tuiRendered:true}));`,
   );
   const remote = Bun.spawn(["bun", clientScript], {
@@ -285,7 +286,7 @@ app.mockInput.pressKey("2");await app.renderOnce();assert(app.captureCharFrame()
   const replay = await http("dream/run", { idempotencyKey: "smoke-run" });
   assert.equal(replay.value.runID, run.value.runID);
   const audit = await Bun.file(
-    join(env.POSITRONIC_HOME, "memory/audit.jsonl"),
+    join(a.projectRoot, ".positronic/memory/audit.jsonl"),
   ).text();
   assert.equal(audit.includes("deploy checklist"), false);
   await Bun.write(
@@ -299,6 +300,8 @@ app.mockInput.pressKey("2");await app.renderOnce();assert(app.captureCharFrame()
         clientHomeDifferent: true,
         tuiHttp120x40: true,
         tuiHttp80x24: true,
+        navigatorInitialReadOnly: true,
+        projectDreamToggle: true,
         durable202: true,
         auditMetadataOnly: true,
       },

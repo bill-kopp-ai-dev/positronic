@@ -132,3 +132,16 @@ O contrato do agente mantém retrieve/upsert/traverse e leitura exata técnica
 por MemoryRef + revision, com destinos/proveniência limitados explicitamente.
 Recall consulta apenas sessão/projeto. Conteúdo permanece não confiável.
 As descrições e transportes novos pertencem a MN4, o workflow a SW0.
+
+## Revisão MN5–MN6 — Navigator e verificação integrada (2026-10-12)
+
+MN5 concluiu `/memory-navigator` como única rota humana Memory/Dream. A TUI usa
+somente a API autenticada do servidor, mostra status e overview bounded com
+componentes desconectados, e submete create/update/delete/recreate com confirmação,
+progresso e retomada pela ação original. Filtros, edição de nós, abas Dream e
+Suggestions não são superfície humana. O toggle Dream usa settingsRevision CAS.
+
+MN6 executou a matriz focada de Runtime/HTTP/CLI, Graphify, SQLite, Explorer,
+Workshop e TUI, além do typecheck dos 13 packages e dos smokes loopback por
+backend. Evidências, comandos e limites cross-host ficam no
+[relatório MN6](../reports/POSITRONIC_MEMORY_NAVIGATOR_EXECUTION_2026-10-12.md).

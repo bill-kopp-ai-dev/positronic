@@ -24,7 +24,7 @@ yield* dream.init()
 Runs bounded consolidation in the current registered capsule, preserving durable revision ledgers. Legacy force requests are rejected; recreation requires contextual graph confirmation.
 
 - **Quem invoca:** `operator`, `runtime`
-- **Schema de input:** `{ idempotencyKey?, operator? }; force: true is deprecated and rejected`
+- **Schema de input:** `optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths`
 - **Schema de output:** `DreamStatus`
 
 ```ts
@@ -33,10 +33,10 @@ yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
 
 ## `experimental.positronic.dream.submit`
 
-Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError> /** Persists queued work before returning runID; the worker belongs to the instance scope. Legacy force requests are rejected; use graph.operate for contextual recreation.
+Persists queued work before returning runID; the worker belongs to the instance scope. Legacy force requests are rejected; use graph.operate for contextual recreation.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ idempotencyKey?, operator? }; force: true is deprecated and rejected`
+- **Schema de input:** `optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths`
 - **Schema de output:** `{ runID }`
 
 ```ts
@@ -45,7 +45,7 @@ yield* dream.submit({ idempotencyKey: "reviewed-run" })
 
 ## `experimental.positronic.dream.status`
 
-Set only by the authenticated HTTP or CLI operator path. */ operator?: boolean }) => Effect.Effect<{ runID: string }, MemoryGraph.MemoryGraphError> /** Reads durable authorized project status, budget and bounded run history.
+Reads durable authorized project status, budget and bounded run history.
 
 - **Quem invoca:** `operator`, `agent`, `runtime`
 - **Schema de input:** `{ projectKey? }`

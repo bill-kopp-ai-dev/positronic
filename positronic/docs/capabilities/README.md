@@ -77,7 +77,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.memory.get` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.retrieve` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.delete` | operator, retention runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.delete` | operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.restore` | operator | [memory.md](./memory.md) |
 | `experimental.positronic.memory.suppressions` | operator | [memory.md](./memory.md) |

@@ -15,9 +15,9 @@
 | [0011](./0011-policy-hierarchy.md) | Policy hierarchy (`@positronic/policy-hierarchy`) | Accepted | 2026-09-18 | F1 |
 | [0012](./0012-global-agent.md) | Global Agent skeleton (`@positronic/global-agent`) | Accepted | 2026-09-18 | F1 |
 | [0013](./0013-skill-workshop.md) | Skills Workshop (`@positronic/skill-workshop`) | Accepted | 2026-09-19 | F2 |
-| [0014](./0014-memory-graphify.md) | Memory Graphify (`@positronic/memory-graphify`) | Accepted | 2026-09-19 | F2 |
-| [0015](./0015-dream-system.md) | Dream System | Accepted | 2026-09-19 | F2 |
-| [0016](./0016-memory-explorer.md) | Memory Explorer (`@positronic/memory-explorer`) | Accepted | 2026-09-19 | F2 |
+| [0014](./0014-memory-graphify.md) | Memory Graphify (`@positronic/memory-graphify`) | Accepted; storage layout complemented by 0021 | 2026-09-19 | F2 |
+| [0015](./0015-dream-system.md) | Dream System | Accepted; runtime state complemented by 0021 | 2026-09-19 | F2 |
+| [0016](./0016-memory-explorer.md) | Memory Explorer (`@positronic/memory-explorer`) | Superseded for human TUI by 0021 | 2026-09-19 | F2 |
 | [0017](./0017-global-agent-runtime.md) | Global Agent runtime remoto (`@positronic/global-agent`) | Accepted | 2026-09-19 | F2 |
 | [0018](./0018-skill-management.md) | Skill management | Accepted | 2026-09-22 | F4 |
 | [0019](./0019-heartbeat.md) | Heartbeat de sessão | Accepted | 2026-10-03 | HB0–HB4 |
