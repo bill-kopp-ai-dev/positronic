@@ -592,8 +592,9 @@ for (const backend of ["graphify", "sqlite"] as const)
     const f = fixture(tmp.path, backend)
     const partial = await Effect.runPromise(f.operate("create", { budget: { maxAnalysisCalls: 1 } }))
     expect(partial).toMatchObject({ state: "partial", processed: 1, analysisCalls: 1, resumable: true })
-    expect(partial.maxInputChars).toBe(settings.maxInput)
-    expect(partial.maxOutputTokens).toBe(settings.maxOutput)
+    // Aggregate budget = maxBatches * maxSessions * per-call ceiling.
+    expect(partial.maxInputChars).toBe(partial.budget.maxBatches * settings.maxSessions * settings.maxInput)
+    expect(partial.maxOutputTokens).toBe(partial.budget.maxBatches * settings.maxSessions * settings.maxOutput)
     const resumed = await Effect.runPromise(
       f.operate("create", { resumeOperationID: partial.id, budget: { maxAnalysisCalls: 1 } }),
     )

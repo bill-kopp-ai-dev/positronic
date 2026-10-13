@@ -278,8 +278,10 @@ export class GraphOperations implements Interface {
             unmeteredAnalyses: 0,
             degraded: resume?.degraded ?? false,
             budget,
-            maxInputChars: budget.maxAnalysisCalls * self.settings.maxInput,
-            maxOutputTokens: budget.maxAnalysisCalls * self.settings.maxOutput,
+            // Aggregate budget across the operation, not a per-call ceiling: up to
+            // maxBatches * maxSessions analyses, each bounded by the per-call input/output.
+            maxInputChars: budget.maxBatches * self.settings.maxSessions * self.settings.maxInput,
+            maxOutputTokens: budget.maxBatches * self.settings.maxSessions * self.settings.maxOutput,
             pid: process.pid,
             host: hostname(),
             createdAt: now,
@@ -599,6 +601,8 @@ export class GraphOperations implements Interface {
             }),
           ),
           Effect.onInterrupt(() => {
+            // Success is terminal and must not regress into a cancelled state under interrupt.
+            if (op.state === "success" || op.state === "failed") return Effect.void
             op = {
               ...op,
               state: "cancelled",

@@ -97,13 +97,13 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   const nodes = createMemo(() => graph()?.nodes ?? [])
   const selected = createMemo(() => nodes()[Math.min(selection(), Math.max(0, nodes().length - 1))])
   const operationView = createMemo(() => operation() ?? status()?.operation)
-  const currentOperationID = createMemo(
-    () =>
-      operationID() ??
-      (status()?.operation && ["queued", "running"].includes(status()!.operation!.state)
-        ? status()!.operation!.operationID
-        : undefined),
-  )
+  const currentOperationID = createMemo(() => {
+    const explicit = operationID()
+    if (explicit) return explicit
+    const current = status()?.operation
+    if (!current) return undefined
+    return ["queued", "running"].includes(current.state) ? current.operationID : undefined
+  })
   const diagramHeight = createMemo(() =>
     Math.max(8, Math.floor((viewport().height || dimensions().height - 12) / Math.min(components().length || 1, 3))),
   )
@@ -215,7 +215,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
 
   useBindings(() => ({
     commands: [
-      { name: "memory-navigator.close", title: "Close Memory Navigator", run: () => api.ui.dialog.open ? api.ui.dialog.clear() : undefined },
+      { name: "memory-navigator.close", title: "Close Memory Navigator", run: () => api.ui.dialog.clear() },
       { name: "memory-navigator.next", title: "Next graph node", run: () => move(1) },
       { name: "memory-navigator.previous", title: "Previous graph node", run: () => move(-1) },
       { name: "memory-navigator.focus", title: "Focus graph or detail", run: () => setFocus(focus() === "graph" ? "detail" : "graph") },
