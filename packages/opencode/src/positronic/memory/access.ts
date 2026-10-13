@@ -42,14 +42,41 @@ export interface Interface {
     permission: string,
     actor: Actor,
   ) => Effect.Effect<void, MemoryGraph.MemoryGraphError>
+  /**
+   * Returns a bounded global projection after server-owned grants filter each evidence origin.
+   * @capability experimental.positronic.memory.query
+   * @invoker agent, operator, runtime
+   * @input Global Query, Actor
+   * @output Authorized page, totals, revision and continuation cursor
+   * @example yield* access.query({ scope: "global", filter: { text: "release", limit: 8 } }, actor)
+   * @adr 0022
+   */
   readonly query: (
     query: MemoryContracts.Query,
     actor: Actor,
   ) => Effect.Effect<MemoryContracts.Page, MemoryGraph.MemoryGraphError>
+  /**
+   * Reads an exact global node and evidence after revalidating current grants.
+   * @capability experimental.positronic.memory.get
+   * @invoker agent, operator, runtime
+   * @input Global Ref, Actor
+   * @output Node with authorized evidence and revision
+   * @example yield* access.get({ context: { scope: "global" }, id: "decision-id" }, actor)
+   * @adr 0022
+   */
   readonly get: (
     ref: Schema.Schema.Type<typeof MemoryContracts.Ref>,
     actor: Actor,
   ) => Effect.Effect<{ node: MemoryContracts.Node; revision: string }, MemoryGraph.MemoryGraphError>
+  /**
+   * Saves one manual evidence support with server-resolved provenance and evidence CAS.
+   * @capability experimental.positronic.memory.upsert
+   * @invoker agent, operator, runtime
+   * @input Version 3 global Save, Actor
+   * @output Global node, evidence revision and audit status
+   * @example yield* access.upsert(saveInput, actor)
+   * @adr 0022
+   */
   readonly upsert: (
     input: SaveInput,
     actor: Actor,
@@ -57,6 +84,15 @@ export interface Interface {
     { node: MemoryContracts.Node; revision: string; evidenceRevision: string; auditFailed: boolean },
     MemoryGraph.MemoryGraphError
   >
+  /**
+   * Retracts one global evidence support after permission, exact revision and confirmation checks.
+   * @capability experimental.positronic.memory.delete
+   * @invoker operator, runtime
+   * @input Evidence ID, evidence revision, version 3 global Confirmation, Actor
+   * @output { deleted, auditFailed }
+   * @example yield* access.delete(evidenceID, revision, confirmation, actor)
+   * @adr 0022
+   */
   readonly delete: (
     evidenceID: string,
     revision: string,
@@ -93,6 +129,15 @@ export interface Interface {
     { items: readonly MemoryEvidence.Evidence[]; truncated: boolean; nextCursor?: string; revision: string },
     MemoryGraph.MemoryGraphError
   >
+  /**
+   * Traverses the authorized global projection; denied evidence cannot reveal edges or destinations.
+   * @capability experimental.positronic.memory.traverse
+   * @invoker agent, operator, runtime
+   * @input Global Ref, bounded TraversalOptions, Actor
+   * @output Authorized edges
+   * @example yield* access.traverse({ context: { scope: "global" }, id: "decision-id" }, { depth: 1 }, actor)
+   * @adr 0022
+   */
   readonly traverse: (
     ref: Schema.Schema.Type<typeof MemoryContracts.Ref>,
     options: MemoryGraph.TraversalOptions,

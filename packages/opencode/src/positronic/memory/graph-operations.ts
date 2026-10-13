@@ -101,24 +101,11 @@ export function ownerAlive(op: Pick<Operation, "pid" | "host">) {
 }
 export interface Interface {
   /**
-   * Persists a bounded, idempotent graph operation under project ownership and CAS.
-   * Caller must authorize the project; HTTP and CLI preserve contextual confirmation and CAS.
-   * @capability experimental.positronic.memory.graph.operate
-   * @invoker operator, runtime
-   * @input Request (action/projectKey/idempotencyKey/base revision/confirmation/budget/resume)
-   * @output Operation; submission is durable before execution
-   * @example yield* operations.submit({ action: "create", projectKey, idempotencyKey: "create-1" })
-   * @adr 0021
+   * Retired project-owned operation implementation retained for compatibility tests; operational graph operations target global HOME storage.
    */
   readonly submit: (input: Request) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
   /**
-   * Reads a durable operation only in its owning project; callers authorize the project first.
-   * @capability experimental.positronic.memory.graph.operation.get
-   * @invoker operator, runtime
-   * @input operationID in the authorized project
-   * @output Operation (phase, progress, budgets, degraded, auditFailed, resumable, cleanupPending)
-   * @example yield* operations.get(operationID)
-   * @adr 0021
+   * Reads a legacy project-owned operation; active durable operations belong to global HOME storage.
    */
   readonly get: (id: string) => Effect.Effect<Operation, MemoryGraph.MemoryGraphError>
 }

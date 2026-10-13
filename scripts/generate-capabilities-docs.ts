@@ -64,18 +64,18 @@ const sources = [
     title: "Skills Workshop capabilities",
   },
   {
-    file: "packages/positronic-memory-graphify/src/service.ts",
+    file: "packages/opencode/src/positronic/memory/access.ts",
     companions: [
-      "packages/opencode/src/positronic/memory/access.ts",
+      "packages/positronic-memory-graphify/src/service.ts",
       "packages/opencode/src/positronic/memory/graph-operations.ts",
       "packages/opencode/src/positronic/memory/runtime.ts",
       "packages/opencode/src/positronic/memory/recall.ts",
     ],
     slug: "memory",
-    owner: "@positronic/memory-graphify",
-    title: "Declarative memory graph capabilities",
+    owner: "opencode MemoryAccess",
+    title: "Global Memory capabilities",
     runtimeStatus:
-      "MG2: global storage is validated at startup. Legacy project requests are rejected while global operations and surfaces await MG3/MG4. The technical library contracts below are retained for isolated storage tests.",
+      "MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.",
   },
   {
     file: "packages/opencode/src/dream.ts",
@@ -84,7 +84,7 @@ const sources = [
     owner: "opencode Dream System",
     title: "Dream System capabilities",
     runtimeStatus:
-      "MG2: project coordinators are retired; init validates global storage. Legacy Dream and Navigator requests are rejected while global runtime and surfaces await MG3/MG4.",
+      "MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported. Full validation is recorded in the MG6 report.",
   },
   {
     file: "packages/positronic-global-agent/src/service.ts",
