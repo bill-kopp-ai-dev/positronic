@@ -581,7 +581,12 @@ export type TuiWorkspace = {
 export type TuiPluginApi = {
   app: TuiApp
   attention: TuiAttention
-  /** Performs an authenticated request against the connected OpenCode server. */
+  /**
+   * Performs an authenticated request against the connected OpenCode server.
+   * Defaults to the TUI directory via the encoded `directory` query parameter.
+   * An explicit `directory` query or `x-opencode-directory` header overrides that default.
+   * Preserves request headers, method, body and signal; the server resolves ownership and authorization.
+   */
   request: (path: string, init?: RequestInit) => Promise<Response>
   /**
    * Legacy `api.command` API kept so v1 plugins can initialize. Remove in v2.

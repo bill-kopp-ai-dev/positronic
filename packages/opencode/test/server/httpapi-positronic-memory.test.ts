@@ -1,5 +1,6 @@
 import { afterAll, beforeAll, expect, test } from "bun:test"
 import { join } from "node:path"
+import { mkdir } from "node:fs/promises"
 import { Effect } from "effect"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { Projects } from "@positronic/projects"
@@ -20,6 +21,12 @@ import { pollWithTimeout } from "../lib/effect"
 import type { NavigatorStatus, OperationStatus } from "../../src/positronic/memory/navigator"
 import { GraphOperations } from "../../src/positronic/memory/graph-operations"
 import { MemoryRuntime } from "../../src/positronic/memory/runtime"
+import { createComponent } from "solid-js"
+import { testRender } from "@opentui/solid"
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { SDKProvider, useSDK } from "@opencode-ai/tui/context/sdk"
+import { createWorkerFetch } from "../../src/cli/tui/fetch"
+import { memoryApi } from "../../../tui/src/feature-plugins/positronic/memory/api"
 let listener: Awaited<ReturnType<typeof Server.listen>>
 let project: Projects.ProjectSummary
 const backend = process.env.POSITRONIC_MEMORY_TEST_BACKEND === "sqlite" ? "sqlite" : "graphify"
@@ -51,6 +58,109 @@ beforeAll(async () => {
 afterAll(async () => {
   await listener?.stop(true)
   await disposeAllInstances()
+})
+test("real SDKProvider routes plugin reads to the TUI project through worker serialization and remote HTTP", async () => {
+  const projects = await AppRuntime.runPromise(
+    Projects.Service.use((service) =>
+      Effect.all([
+        service.create({ name: `sdk-a-${crypto.randomUUID().slice(0, 8)}` }),
+        service.create({ name: `sdk-b-${crypto.randomUUID().slice(0, 8)}` }),
+      ]),
+    ),
+  )
+  for (const item of projects) {
+    await mkdir(join(item.projectRoot, "São Paulo"), { recursive: true })
+    await Bun.write(join(item.projectRoot, "sdk-read.txt"), "Synthetic routing fixture")
+    const response = await request(
+      "memory/node/upsert",
+      {
+        ref: { context: { scope: "project", projectKey: item.projectKey }, id: "sdk-context" },
+        kind: "fact",
+        content: `Only ${item.projectKey}`,
+        ifAbsent: true,
+      },
+      undefined,
+      item.projectRoot,
+    )
+    expect(response.status).toBe(200)
+  }
+  const calls: Request[] = []
+  const worker = createWorkerFetch({
+    async call(_method, input) {
+      const incoming = new Request(input.url, { method: input.method, headers: input.headers, body: input.body })
+      calls.push(incoming.clone())
+      const response = await Server.Default().app.fetch(incoming)
+      return {
+        status: response.status,
+        headers: Object.fromEntries(response.headers.entries()),
+        body: await response.text(),
+      }
+    },
+  })
+  for (const transport of [worker, fetch]) {
+    let sdk!: ReturnType<typeof useSDK>
+    function Probe() {
+      sdk = useSDK()
+      return null
+    }
+    const app = await testRender(() =>
+      createComponent(SDKProvider, {
+        url: listener.url.toString(),
+        directory: join(projects[0].projectRoot, "São Paulo"),
+        fetch: transport,
+        headers: { "x-sdk-test": "preserved" },
+        events: { subscribe: async () => () => {} },
+        get children() {
+          return createComponent(Probe, {})
+        },
+      }),
+    )
+    try {
+      const api = { request: sdk.request } as TuiPluginApi
+      for (const path of [
+        `/projects/${projects[0].projectKey}/tree?depth=1`,
+        `/projects/${projects[0].projectKey}/file?path=sdk-read.txt`,
+        "/skill/list?scope=local",
+        "/skill/list?scope=global",
+      ]) {
+        const response = await sdk.request(`/experimental/positronic${path}`)
+        expect({ path, status: response.status }).toEqual({ path, status: 200 })
+      }
+      expect(process.cwd()).not.toBe(projects[0].projectRoot)
+      const status = await memoryApi.navigator(api)
+      expect(status).toMatchObject({
+        projectKey: projects[0].projectKey,
+        projectRoot: projects[0].projectRoot,
+        running: false,
+      })
+      const graph = await memoryApi.graph(api, { scope: "project", projectKey: status.projectKey })
+      expect(graph.nodes.map((node) => node.content)).toEqual([`Only ${projects[0].projectKey}`])
+      const selected = {
+        request: (path: string, init?: RequestInit) =>
+          sdk.request(`${path}?directory=${encodeURIComponent(projects[1].projectRoot)}`, init),
+      } as TuiPluginApi
+      const other = await memoryApi.navigator(selected)
+      expect(other.projectKey).toBe(projects[1].projectKey)
+      expect(
+        (await memoryApi.graph(selected, { scope: "project", projectKey: other.projectKey })).nodes.map(
+          (node) => node.content,
+        ),
+      ).toEqual([`Only ${projects[1].projectKey}`])
+      await expect(
+        memoryApi.operate(api, {
+          action: "delete",
+          projectKey: other.projectKey,
+          expectedRevision: other.graphRevision,
+          idempotencyKey: crypto.randomUUID(),
+          confirmation: { action: "delete", projectKey: other.projectKey, revision: other.graphRevision },
+        }),
+      ).rejects.toMatchObject({ status: 403 })
+    } finally {
+      app.renderer.destroy()
+    }
+  }
+  expect(calls.every((call) => call.headers.get("x-sdk-test") === "preserved")).toBeTrue()
+  expect(calls.map((call) => call.method)).toContain("POST")
 })
 test("real HTTP uses configured server backend, contextual CAS and confirmed delete", async () => {
   const status = await request("memory/status")

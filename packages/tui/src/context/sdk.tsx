@@ -35,7 +35,11 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
     const request = (path: string, init?: RequestInit) => {
       const headers = new Headers(props.headers)
       new Headers(init?.headers).forEach((value, key) => headers.set(key, value))
-      return (props.fetch ?? fetch)(new URL(path, props.url), { ...init, headers })
+      const url = new URL(path, props.url)
+      // Query encoding also supports directories that cannot be represented in HTTP headers.
+      if (props.directory && !url.searchParams.has("directory") && !headers.has("x-opencode-directory"))
+        url.searchParams.set("directory", props.directory)
+      return (props.fetch ?? fetch)(url, { ...init, headers })
     }
 
     const handlers = new Set<(event: GlobalEvent) => void>()

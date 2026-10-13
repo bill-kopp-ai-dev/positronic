@@ -1,5 +1,6 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { MemoryContext, NavigatorStatus, GraphOperation, GraphRequest, Subgraph } from "./types"
+import type { ProjectsResponse } from "../projects/types"
 
 export class RequestError extends Error {
   constructor(
@@ -23,6 +24,7 @@ export async function request<T>(api: TuiPluginApi, path: string, body?: unknown
 }
 
 export const memoryApi = {
+  projects: (api: TuiPluginApi) => request<ProjectsResponse>(api, "projects"),
   navigator: (api: TuiPluginApi) => request<NavigatorStatus>(api, "memory/navigator/status"),
   graph: (api: TuiPluginApi, context: MemoryContext) =>
     request<Subgraph>(api, "memory/explorer", { context, view: "graph", nodeLimit: 15, edgeLimit: 20 }),

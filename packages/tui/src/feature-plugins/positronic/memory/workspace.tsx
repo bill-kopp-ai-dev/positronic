@@ -10,6 +10,7 @@ import { memoryApi } from "./api"
 import { confirm, prompt } from "./dialogs"
 import { layout } from "./layout"
 import { Diagram } from "./diagram"
+import { ProjectPicker } from "./projects"
 import type { GraphOperation, MemoryContext, MemoryNode, Subgraph } from "./types"
 
 type OperationAction = "create" | "update" | "delete" | "recreate"
@@ -56,10 +57,42 @@ function describeOperation(operation: GraphOperation | undefined) {
 }
 
 export function MemoryWorkspace(props: { api: TuiPluginApi }) {
+  const [project, setProject] = createSignal<{ directory?: string }>({})
+  const [choosing, setChoosing] = createSignal(false)
+  return (
+    <Show
+      when={!choosing() && project()}
+      keyed
+      fallback={
+        <ProjectPicker
+          api={props.api}
+          onSelect={(directory) => {
+            setProject({ directory })
+            setChoosing(false)
+          }}
+        />
+      }
+    >
+      {(selected) => (
+        <ProjectWorkspace api={props.api} directory={selected.directory} onSelectProject={() => setChoosing(true)} />
+      )}
+    </Show>
+  )
+}
+
+function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSelectProject: () => void }) {
   const requests = new AbortController()
   const api: TuiPluginApi = {
     ...props.api,
-    request: (path, init) => props.api.request(path, { ...init, signal: requests.signal }),
+    request: (path, init) => {
+      requests.signal.throwIfAborted()
+      const url = new URL(path, "http://navigator")
+      if (props.directory) url.searchParams.set("directory", props.directory)
+      return props.api.request(`${url.pathname}${url.search}`, {
+        ...init,
+        signal: init?.signal ? AbortSignal.any([requests.signal, init.signal]) : requests.signal,
+      })
+    },
   }
   onCleanup(() => requests.abort())
   useCloseRoute(api)
@@ -74,15 +107,14 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   let detailScroll: ScrollBoxRenderable | undefined
   const dimensions = useTerminalDimensions()
 
-  const recover = async <T,>(work: Promise<T>): Promise<T | undefined> => {
-    try {
-      return await work
-    } catch (cause) {
-      if (requests.signal.aborted) return undefined
-      setError(cause instanceof Error ? cause.message : String(cause))
-      return undefined
-    }
-  }
+  const recover = <T,>(work: Promise<T>): Promise<T | undefined> =>
+    work.then(
+      (value) => (requests.signal.aborted ? undefined : value),
+      (cause: unknown) => {
+        if (!requests.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
+        return undefined
+      },
+    )
 
   const [status, { refetch: refreshStatus }] = createResource(() => recover(memoryApi.navigator(api)))
   const context = createMemo<MemoryContext | undefined>(() => {
@@ -111,6 +143,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   async function refresh() {
     setError(undefined)
     await refreshStatus()
+    if (requests.signal.aborted) return
     await refreshGraph()
   }
 
@@ -120,10 +153,16 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
     let closed = false
     const poll = async () => {
       const value = await recover(memoryApi.operation(api, id))
-      if (closed || !value) return
+      if (closed || requests.signal.aborted || !value) return
       setOperation(value)
       await refreshStatus()
-      if (value.state === "success" || value.state === "failed" || value.state === "cancelled" || value.state === "partial") {
+      if (closed || requests.signal.aborted) return
+      if (
+        value.state === "success" ||
+        value.state === "failed" ||
+        value.state === "cancelled" ||
+        value.state === "partial"
+      ) {
         setOperationID(undefined)
         if (value.state === "success") {
           await refreshGraph()
@@ -140,18 +179,22 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   })
 
   const run = (work: () => Promise<void>) => {
-    if (busy()) return
+    if (busy() || requests.signal.aborted) return
     setBusy(true)
     setError(undefined)
     void work()
-      .catch((cause: unknown) => setError(cause instanceof Error ? cause.message : String(cause)))
-      .finally(() => setBusy(false))
+      .catch((cause: unknown) => {
+        if (!requests.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
+      })
+      .finally(() => {
+        if (!requests.signal.aborted) setBusy(false)
+      })
   }
 
-  const perform = (action: OperationAction) =>
+  const perform = (action: OperationAction) => {
+    const current = status()
+    if (!current) return
     run(async () => {
-      const current = status()
-      if (!current) throw new Error("Navigator status is unavailable. Retry after reconnecting.")
       if (current.running) throw new Error("A graph operation is already running for this project.")
 
       let resumeOperationID: string | undefined
@@ -163,7 +206,11 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
           "continue",
           "Type continue to resume this operation, restart to begin from the existing published graph, or cancel.",
         )
-        if (choice === "cancel" || choice === undefined || !["continue", "restart"].includes(choice.trim().toLowerCase()))
+        if (
+          choice === "cancel" ||
+          choice === undefined ||
+          !["continue", "restart"].includes(choice.trim().toLowerCase())
+        )
           return
         if (choice.trim().toLowerCase() === "continue") resumeOperationID = previous.operationID
       }
@@ -191,19 +238,24 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         confirmation: { action, projectKey, revision },
         resumeOperationID,
       })
+      if (requests.signal.aborted) return
       setOperationID(response.operationID)
       setOperation(undefined)
       setError(undefined)
     })
+  }
 
-  const toggleDream = () =>
+  const toggleDream = () => {
+    const current = status()
+    if (!current) return
     run(async () => {
-      const current = status()
-      if (!current) throw new Error("Navigator status is unavailable. Retry after reconnecting.")
       const saved = await memoryApi.settings(api, current.projectKey, !current.dreamEnabled, current.settingsRevision)
+      if (requests.signal.aborted) return
       await refreshStatus()
+      if (requests.signal.aborted) return
       if (saved.auditFailed) setError("Dream setting was saved, but its audit record could not be written.")
     })
+  }
 
   function move(amount: number) {
     if (focus() === "detail") {
@@ -218,13 +270,18 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       { name: "memory-navigator.close", title: "Close Memory Navigator", run: () => api.ui.dialog.clear() },
       { name: "memory-navigator.next", title: "Next graph node", run: () => move(1) },
       { name: "memory-navigator.previous", title: "Previous graph node", run: () => move(-1) },
-      { name: "memory-navigator.focus", title: "Focus graph or detail", run: () => setFocus(focus() === "graph" ? "detail" : "graph") },
+      {
+        name: "memory-navigator.focus",
+        title: "Focus graph or detail",
+        run: () => setFocus(focus() === "graph" ? "detail" : "graph"),
+      },
       { name: "memory-navigator.create", title: "Create graph", run: () => perform("create") },
       { name: "memory-navigator.update", title: "Update graph", run: () => perform("update") },
       { name: "memory-navigator.delete", title: "Delete graph", run: () => perform("delete") },
       { name: "memory-navigator.recreate", title: "Delete and recreate graph", run: () => perform("recreate") },
       { name: "memory-navigator.dream", title: "Toggle automatic Dream", run: toggleDream },
       { name: "memory-navigator.refresh", title: "Refresh Navigator", run: () => run(refresh) },
+      { name: "memory-navigator.project", title: "Select registered project", run: props.onSelectProject },
       {
         name: "memory-navigator.help",
         title: "Memory Navigator help",
@@ -232,7 +289,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
           void confirm(
             api,
             "Memory Navigator actions",
-            "c create · u update · d delete · r delete and recreate · Space toggle automatic Dream. j/k select graph nodes, Tab moves focus between graph and detail, Shift+R refreshes project status and graph. Create, update, and recreate show the configured work budget before starting. Delete requires the exact project key.",
+            "p selects a registered project. c create · u update · d delete · r delete and recreate · Space toggle automatic Dream. j/k select graph nodes, Tab moves focus between graph and detail, Shift+R refreshes project status and graph. Create, update, and recreate show the configured work budget before starting. Delete requires the exact project key.",
           ),
       },
     ].map((command) => ({ ...command, category: "Positronic" })),
@@ -249,6 +306,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
           { key: "r", cmd: "memory-navigator.recreate" },
           { key: "space", cmd: "memory-navigator.dream" },
           { key: "shift+r", cmd: "memory-navigator.refresh" },
+          { key: "p", cmd: "memory-navigator.project" },
           { key: "?", cmd: "memory-navigator.help" },
         ].flatMap((binding) => binding.key.split(",").map((key) => ({ ...binding, key }))),
   }))
@@ -258,8 +316,14 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       api={api}
       title="Memory Navigator"
       headerHint="? shortcuts · esc close"
-      status={busy() ? "Working…" : `${status()?.backend ?? "connecting"} · ${status()?.projectKey ?? "project unavailable"}`}
-      keymap="c create · u update · d delete · r delete & recreate · space Dream · Tab focus · j/k select · R refresh"
+      status={
+        busy() ? "Working…" : status() ? status()!.backend : status.loading ? "Loading project…" : "Select project"
+      }
+      keymap={
+        dimensions().width < 100
+          ? "p project · ? help · R refresh"
+          : "p project · c/u create/update · d/r delete/recreate · Space Dream · R refresh"
+      }
     >
       <box
         flexDirection="column"
@@ -273,13 +337,17 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
           {(value) => (
             <box flexDirection="column" flexShrink={0}>
               <text>
-                Project {value().projectKey} · Dream {value().dreamEnabled ? "enabled" : "disabled"} · next check {value().nextAutomaticCheckAt ?? "not scheduled"}
+                Project {value().projectKey} · Dream {value().dreamEnabled ? "enabled" : "disabled"} · next check{" "}
+                {value().nextAutomaticCheckAt ?? "not scheduled"}
+              </text>
+              <text fg={api.theme.current.textMuted}>{value().projectRoot}</text>
+              <text>
+                {value().eligibility.pending} pending changes · {value().eligibility.recent} recent ·{" "}
+                {value().eligibility.active} active sources · graph {value().graphState}
               </text>
               <text>
-                {value().eligibility.pending} pending changes · {value().eligibility.recent} recent · {value().eligibility.active} active sources · graph {value().graphState}
-              </text>
-              <text>
-                Last checked {value().lastCheckedAt ?? "never"} · last successful update {value().lastSuccessfulUpdateAt ?? "never"}
+                Last checked {value().lastCheckedAt ?? "never"} · last successful update{" "}
+                {value().lastSuccessfulUpdateAt ?? "never"}
               </text>
             </box>
           )}
@@ -292,6 +360,11 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         <Show when={status.loading}>
           <text flexShrink={0}>Loading project Navigator status…</text>
         </Show>
+        <Show when={!status.loading && !status()}>
+          <text flexShrink={0}>
+            Press p to select a registered project. Opening a project in /projects does not select it here.
+          </text>
+        </Show>
         <Show when={status()?.graphState === "absent"}>
           <text flexShrink={0}>No published graph for this project. Use Create to start one.</text>
         </Show>
@@ -301,7 +374,9 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         <Show when={status()?.graphState === "published" && graph()}>
           <box flexDirection="column" flexGrow={1} minHeight={0}>
             <text flexShrink={0}>
-              Graph · {nodes().length} nodes in {components().length} connected {components().length === 1 ? "component" : "components"}{graph()?.truncated ? " · bounded overview" : ""}
+              Graph · {nodes().length} nodes in {components().length} connected{" "}
+              {components().length === 1 ? "component" : "components"}
+              {graph()?.truncated ? " · bounded overview" : ""}
             </text>
             <scrollbox flexGrow={1} minHeight={0} verticalScrollbarOptions={{ visible: false }}>
               <For each={components().slice(0, 3)}>
@@ -309,7 +384,9 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
                   const center = component.nodes[0]?.id ?? ""
                   return (
                     <box flexDirection="column">
-                      <text fg={api.theme.current.textMuted}>Component {index() + 1} · {component.nodes.length} nodes</text>
+                      <text fg={api.theme.current.textMuted}>
+                        Component {index() + 1} · {component.nodes.length} nodes
+                      </text>
                       <Diagram
                         api={api}
                         layout={layout(
@@ -328,12 +405,21 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
                 }}
               </For>
               <Show when={components().length > 3}>
-                <text fg={api.theme.current.textMuted}>{components().length - 3} more disconnected components appear in the node list.</text>
+                <text fg={api.theme.current.textMuted}>
+                  {components().length - 3} more disconnected components appear in the node list.
+                </text>
               </Show>
               <For each={nodes()}>
                 {(node, index) => (
-                  <text fg={index() === selection() && focus() === "graph" ? api.theme.current.primary : api.theme.current.text}>
-                    {index() === selection() && focus() === "graph" ? "▶ " : "  "}[{node.kind}] {clean(node.content).replace(/\s+/g, " ").slice(0, 140)}
+                  <text
+                    fg={
+                      index() === selection() && focus() === "graph"
+                        ? api.theme.current.primary
+                        : api.theme.current.text
+                    }
+                  >
+                    {index() === selection() && focus() === "graph" ? "▶ " : "  "}[{node.kind}]{" "}
+                    {clean(node.content).replace(/\s+/g, " ").slice(0, 140)}
                   </text>
                 )}
               </For>
@@ -348,10 +434,20 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
                   borderColor={focus() === "detail" ? api.theme.current.primary : api.theme.current.border}
                 >
                   <box flexDirection="column">
-                    <text>{node().id} · {node().metadata?.source ?? "source unavailable"} · {node().updatedAt}</text>
+                    <text>
+                      {node().id} · {node().metadata?.source ?? "source unavailable"} · {node().updatedAt}
+                    </text>
                     <text>{clean(node().content)}</text>
-                    <For each={(graph()?.edges ?? []).filter((edge) => edge.sourceID === node().id || edge.targetID === node().id)}>
-                      {(edge) => <text>{edge.sourceID} --{clean(edge.relation)}--&gt; {edge.targetID}</text>}
+                    <For
+                      each={(graph()?.edges ?? []).filter(
+                        (edge) => edge.sourceID === node().id || edge.targetID === node().id,
+                      )}
+                    >
+                      {(edge) => (
+                        <text>
+                          {edge.sourceID} --{clean(edge.relation)}--&gt; {edge.targetID}
+                        </text>
+                      )}
                     </For>
                   </box>
                 </scrollbox>
@@ -363,7 +459,8 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
           <text>Published graph has no visible nodes. Use Update to inspect eligible sources.</text>
         </Show>
         <text flexShrink={0}>
-          {describeOperation(operationView())} · {operationView()?.result ?? ""}{operationView()?.error ? ` · ${operationView()?.error}` : ""}
+          {describeOperation(operationView())} · {operationView()?.result ?? ""}
+          {operationView()?.error ? ` · ${operationView()?.error}` : ""}
         </text>
       </box>
     </Frame>
