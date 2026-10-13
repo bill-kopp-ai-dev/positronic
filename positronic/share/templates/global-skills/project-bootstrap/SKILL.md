@@ -76,20 +76,17 @@ as suggestions, not facts. Confirm them before persistence. A repository's
 technology does not reveal its research purpose, intended outcome, or
 governance requirements.
 
-When the analysis reports `hasAgents: true`, read the file indicated by
-`agentsFilename` (`AGENTS.md` for the canonical name, `agents.md` for the
-upstream lowercase variant). Use it as the project-scoped instruction set
-the operator or maintainer has already authored; surface gaps as suggestions
-rather than re-asking covered questions. When `hasAgents: false` after a
-`/projects-clone` flow, the registry already seeded
-`<projectRoot>/AGENTS.md` with a minimum template; extend each section as
-the operator confirms facts. When `hasAgents: false` after a `/project-create`
-flow, the file is genuinely absent — create the canonical `AGENTS.md` with
-the same minimum template the registry would have seeded (Working
-conventions, Verification, Open questions placeholders) before extending.
-When `hasAgents: false` and the registry's seeding failed silently
-(reported via a stderr warning), treat the situation the same as a
-`/project-create` flow and write the canonical `AGENTS.md` yourself.
+Inspect `<projectRoot>/AGENTS.md` and the upstream lowercase `agents.md`
+directly. The registry seeds the canonical file from the versioned project
+template on create or clone only when neither file exists. Preserve an
+existing file and offer a small, opt-in addition: for historical decisions or
+durable facts, load the global `memory-navigation-workflow` skill when
+available, consult this project's authorized memory and journal, and verify
+current evidence. Do not duplicate the skill body locally. If neither file
+exists because the template was unavailable, create canonical `AGENTS.md`
+with Working conventions, Verification and Open questions sections and that
+same short memory rule. Never create a competing canonical file alongside
+an existing lowercase file.
 
 ### When the capsule came from a clone
 
@@ -114,12 +111,9 @@ with:
 - `inferredVerify[]` (e.g. `["bun run test", "npm run typecheck"]`, `["make
   test", "go test ./..."]`) — derived from `package.json` scripts and
   `Makefile`/`tox.ini`/`noxfile.py`/`go.mod`/`Cargo.toml`;
-- `hasGitignore`, `hasReadme`, `hasLicense`, `hasAgents`, `agentsFilename` —
-  surface these to keep the conversation about substance, not bookkeeping.
-  `agentsFilename` is the canonical `AGENTS.md` when the registry seeded it
-  during the clone, the upstream lowercase `agents.md` when the maintainer
-  shipped that variant, or `null` when neither was present (in which case
-  the project-bootstrap skill creates the canonical `AGENTS.md` itself).
+- `hasGitignore`, `hasReadme`, `hasLicense` — surface these to keep the
+  conversation about substance, not bookkeeping. Inspect instruction files
+  directly; `CloneAnalysis` does not report `hasAgents` or `agentsFilename`.
 
 Treat the analysis as suggestions, not facts. Confirm with the operator
 before persisting. Suggested pre-fill:

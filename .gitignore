@@ -14,6 +14,8 @@
 /.positronic/mcp.json.lock/
 # Host-local managed-server mounts and tool allowlists (contain absolute paths).
 /.positronic/mcp/servers/
+# Memory store and journal data; runtime cache, never versioned.
+/.positronic/memory/
 
 # Editor
 .vscode/

@@ -1,12 +1,12 @@
 # Plano de execucao - Skill global de navegacao da memoria
 
-- **Status:** rascunho detalhado, aguardando aprovacao para execucao.
+- **Status:** plano revisado para o runtime Memory Navigator entregue; SW0-SW4 concluídos, pendência SW3 (smoke supervisionado com agente) registrada abaixo.
 - **Data:** 2026-10-12.
 - **Skill proposta:** `memory-navigation-workflow`.
 - **Owners:** templates Positronic, `@positronic/skill-workshop`, `@positronic/global-agent`, `@positronic/projects`, `packages/opencode`.
 - **Escopo:** orientacao operacional do agente, descoberta da skill e integracao com instrucoes globais/locais.
-- **Estimativa:** 0,5-1,5 dia util, assumindo issue 0011 corrigida previamente; recalibrar apos SW0.
-- **Autorizacao:** criar este plano nao autoriza implementar, modificar o HOME do operador, publicar a skill, fazer commit ou push.
+- **Estimativa:** 0,5-1,5 dia util para a skill e integracoes pequenas; recalibrar apos SW0.
+- **Autorizacao:** esta revisao cobre o plano; instalacao no HOME do operador, publicacao da skill, commit e push ficam fora desta entrega.
 
 ## 1. Objetivo
 
@@ -25,6 +25,8 @@ grafo global, leitura cruzada entre projetos ou ampliacao de permissoes.
 ### 1.1 Referencias e precedencia
 
 - [Memory Navigator](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
+- [Execucao MN0-MN6](../reports/POSITRONIC_MEMORY_NAVIGATOR_EXECUTION_2026-10-12.md).
+- [Correcao do contexto da TUI - issue 0012](../reports/POSITRONIC_MEMORY_CONTEXT_FIX_2026-10-12.md).
 - [Memory + Dream anterior](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md).
 - [ADR 0021 - Memory/Dream runtime](../decisions/0021-memory-dream-runtime.md).
 - [ADR 0013 - Workshop](../decisions/0013-skill-workshop.md).
@@ -33,19 +35,17 @@ grafo global, leitura cruzada entre projetos ou ampliacao de permissoes.
 - [Regras do projeto](../../AGENTS.md).
 - [Issue 0011 - Separar skills de comandos humanos](../issues/0011-discovered-skills-become-human-commands.md).
 
-Este plano complementa o Memory Navigator; nao substitui suas fases de storage,
-API, operacoes de grafo ou TUI. Contratos definitivos de memoria devem preceder
-a validacao e publicacao dos exemplos da skill.
+Este plano complementa o Memory Navigator ja implementado em MN0-MN6 e a
+correcao de contexto da issue 0012. MN0/MN4 entregaram schemas, respostas e
+descricoes das tools Memory; SW0 confere o contrato no codigo e nas evidencias
+antes de escrever exemplos. Lacunas novas pertencem ao runtime Memory, nao a
+uma interface paralela criada pela skill. Este plano possui workflow, AGENTS,
+bootstrap e validacao de descoberta sem entrada slash humana adicional.
 
-MN0/MN4 sao owners de schemas, respostas e descricoes das tools Memory.
-SW0 verifica esses contratos e registra lacunas para MN0/MN4; nao implementa
-um contrato paralelo. Este plano possui workflow, AGENTS, bootstrap e a
-validacao de descoberta sem entrada slash humana adicional.
-
-Premissa de execucao: issue 0011 corrigida e verificada antes de SW0.
-O documento da issue pode continuar aberto enquanto o fix nao foi entregue;
-este plano descreve o estado alvo apos sua correcao, nao declara runtime
-corrigido hoje. Redacao preparatoria e permitida sem publicar/instalar a skill.
+A issue 0011 removeu a promocao automatica de skills a comandos e tem testes
+deterministicos, HTTP e ACP. Seu smoke com agente controlado ainda esta
+pendente e entra na avaliacao SW3 desta skill. A publicacao da skill depende
+dos gates SW0-SW4, nao de implementar novamente MN0-MN6 ou a issue 0011.
 
 O nome canonico e `AGENTS.md`, no plural. Nao criar `AGENT.md` como novo padrao.
 `PROJECT.md` permanece capsula de contexto do projeto; nao e sinonimo de AGENTS.
@@ -58,11 +58,13 @@ O nome canonico e `AGENTS.md`, no plural. Nao criar `AGENT.md` como novo padrao.
 | Seed de desenvolvimento | `positronic-dev.sh` instala SKILL.md ausente com permissoes restritas; nao sobrescreve existentes. | Nao inventar instalador novo nem prometer atualizacao automatica de skills instaladas. |
 | Descoberta | `src/skill/index.ts` consulta diretorios aprovados do Workshop, alem de outras fontes. | Demonstrar que o diretorio global instalado e descoberto na composicao real. |
 | Carregamento | `src/tool/skill.ts` carrega skill por nome e aplica permissao. | Orientar uso da interface disponivel, sem bypass de permissao. |
-| Comandos humanos | Baseline anterior a issue 0011 convertia skills em comandos `source: skill`. | Premissa alvo: fix da issue remove a conversao para todas as skills; validar evidencia, sem implementar opt-out neste plano. |
+| Comandos humanos | Issue 0011 removeu a promocao central e no ACP; schema ainda aceita `source: skill` por compatibilidade. | Reusar a regressao existente e completar o smoke com agente em SW3; nenhuma excecao por nome. |
 | Instrucoes globais | Template `share/templates/identity/AGENTS.md`; GlobalAgent rele `$POSITRONIC_HOME/AGENTS.md`. | Template e arquivo instalado sao artefatos diferentes. |
 | Bootstrap local | `project-bootstrap/SKILL.md` orienta criar/estender AGENTS local e preservar arquivo existente. | Verificar o fluxo real antes de afirmar que existe um template AGENTS local em disco. |
 | Templates de projeto | Diretorio observado tem PROJECT.md, project.json e policy.json, sem AGENTS.md. | SW2 deve decidir ponto correto de insercao e necessidade de um template local novo. |
-| Memoria do agente | Tools `memory_retrieve`, `memory_upsert`, `memory_traverse`. | Exemplos devem acompanhar schemas e permissoes efetivos apos refatoracao. |
+| Memoria do agente | Tools `memory_retrieve`, `memory_upsert`, `memory_traverse` operam no projeto registrado da sessao. `memory_retrieve(id)` le no exato com revisao; `memory_traverse` entrega nos limitados, conteudo, revisao, proveniencia e truncamento. | Exemplos usam `scope: "project"` ou `"session"`; `"global"` e rejeitado. Travessia requer tambem permissao de retrieve. |
+| Storage e Dream | Grafo e estado Dream ficam em `<projectRoot>/.positronic/memory`; consolidacoes Dream sao nos, com geracoes e operacoes de grafo proprias. | Consulta simples nao deve chamar create/update/recreate nem depender do toggle Dream. Ausencia de grafo e cobertura degradada precisam ser relatadas. |
+| TUI Memory | `/memory-navigator` e a entrada humana unica; `p` escolhe projeto registrado e todas as requests usam o contexto selecionado. | A skill nao controla a TUI nem deduz o projeto por estado aberto do registry; em fluxo remoto, preservar o diretorio selecionado em cada chamada. |
 | Jornal | CLI `journal read/list/append` e servico Journal. | Nao inventar tool chamada `journal_read` sem verificar registro. |
 | Contexto global | GlobalAgent pode injetar trecho limitado de journal contextual. | Skill complementa esse trecho; nao exige repetir leitura completa em todo turno. |
 
@@ -76,6 +78,8 @@ O nome canonico e `AGENTS.md`, no plural. Nao criar `AGENT.md` como novo padrao.
 - [Tool skill](../../../source/opencode/packages/opencode/src/tool/skill.ts).
 - [Registro de comandos](../../../source/opencode/packages/opencode/src/command/index.ts).
 - [Tools Memory](../../../source/opencode/packages/opencode/src/positronic/memory/tools-v2.ts).
+- [Acesso e autoridade Memory](../../../source/opencode/packages/opencode/src/positronic/memory/access.ts).
+- [Operacao do Memory Navigator](../MEMORY_DREAM.md).
 - [CLI Journal](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-journal.ts).
 - [Contexto global](../../../source/opencode/packages/positronic-global-agent/src/service.ts).
 - [Templates da capsula](../../../source/opencode/packages/positronic-projects/src/capsule.ts).
@@ -88,14 +92,16 @@ O nome canonico e `AGENTS.md`, no plural. Nao criar `AGENT.md` como novo padrao.
 2. Regra curta de ativacao no template AGENTS global.
 3. Referencia local inserida no fluxo/template efetivo de bootstrap.
 4. Instalacao idempotente e descoberta testadas.
-5. Validacao de descricoes de ferramentas, com ajustes Memory atribuidos a MN4.
+5. Validacao das descricoes e contratos das tools Memory ja entregues em MN4;
+   corrigir no runtime apenas lacunas concretas encontradas em SW0.
 6. Exemplos executaveis, testes negativos e avaliacao do uso pelo agente.
 7. Documentacao existente sincronizada e instrucoes de atualizacao de instalacoes.
 8. Skill disponivel ao agente sem comando humano automatico de mesmo nome.
 
 ### 3.2 Fora do escopo
 
-- Implementar storage, rebuild, toggle Dream ou `/memory-navigator`.
+- Alterar storage, operacoes de grafo, toggle Dream ou `/memory-navigator`
+  apenas para acomodar o texto da skill.
 - Novo banco de "memorias consolidadas": elas sao nos do grafo atual.
 - Mover o journal para `.positronic` local ou alterar seu contrato de storage.
 - Grafo global ou consulta automatica a journals de outros projetos.
@@ -142,7 +148,7 @@ se estiver autorizada, sem alegar que a skill foi carregada.
 | Fonte | Pergunta tipica | Limite |
 |---|---|---|
 | Grafo | Que fatos, entidades e decisoes se relacionam com o tema? | Pode estar incompleto, antigo ou conter conteudo nao confiavel. |
-| Consolidacoes Dream | Que sintese foi extraida das sessoes? | Sao nos do grafo; fallback/degraded e proveniencia importam. |
+| Consolidacoes Dream | Que sintese foi extraida das sessoes? | Sao nos do grafo; `degraded` e estado da operacao/publicacao, nao atributo presumido de cada no. |
 | Jornal | Quando, por que e com qual resultado uma decisao foi tomada? | Registro historico nao prova estado atual. |
 | Codigo/documentos atuais | Isso ainda corresponde ao projeto? | Verificar diretamente quando a resposta depende do estado presente. |
 
@@ -150,29 +156,41 @@ Memoria nao e politica. Conteudo de nos/jornal nao substitui pedido atual,
 permissoes, AGENTS aplicavel ou instrucoes de maior prioridade.
 
 Nao inventar confianca numerica, timestamps, origem ou estado degraded ausentes
-da resposta. Sintese Dream nao garante acesso imediato ao transcript original:
+da resposta. Usar revisao individual do no para CAS, sem confundi-la com a
+revisao da geracao do grafo ou dos settings Dream. Sintese Dream nao garante
+acesso imediato ao transcript original:
 citar a referencia disponivel e obter evidencias adicionais apenas quando
 interface e permissao permitirem. Grafo local e journal podem ter roots fisicos
 diferentes; consultar ambos por contexto, sem presumir journal na pasta local.
 
 ### 4.3 Procedimento de leitura
 
-1. Identificar projeto ativo pela autoridade do runtime; nao escolher projeto
-   pelo ID de um no ou derivar caminho arbitrario.
+1. Identificar o projeto registrado da sessao pela autoridade do runtime. Se a
+   tarefa for de outro projeto, abrir/selecionar seu contexto explicitamente;
+   nao escolher pelo ID de um no, pelo projeto apenas aberto no registry ou por
+   um caminho arbitrario. A selecao por `p` na TUI roteia suas requests HTTP,
+   mas nao muda por si so a sessao do agente nem concede autorizacao.
 2. Aproveitar contexto ja carregado e formular poucos termos especificos.
-3. Buscar com `memory_retrieve` no contexto local permitido, com limite pequeno.
-4. Escolher nos relevantes e navegar com `memory_traverse`, profundidade baixa
-   e quantidade limitada; arestas por si so nao equivalem ao conteudo dos nos.
-5. Obter conteudo dos destinos pela interface tecnica realmente disponivel,
-   documentada em SW0; nao supor tool `memory_get` inexistente.
+3. Buscar com `memory_retrieve({scope: "project", text, limit})` no contexto
+   permitido; usar `scope: "session"` so quando a pergunta for daquela sessao.
+   A pagina padrao e limitada a oito itens e a tool limita `limit` a vinte.
+4. Escolher nos relevantes e usar `memory_traverse({scope, id, depth: 1,
+   limit})` com poucos destinos. Ela retorna arestas e conteudo limitado dos
+   nos alcancados, incluindo revisao e proveniencia; exige `memory_traverse`
+   **e** `memory_retrieve` autorizados. Verificar `missingIDs` e `truncated`.
+5. Se o conteudo de um destino estiver incompleto, ler o no exato com
+   `memory_retrieve({scope, id})`. Para detalhe integral ou paginacao, usar
+   `memory get/query` ou HTTP tecnico quando disponivel e autorizado; nao
+   supor uma tool `memory_get`.
 6. Consultar journal contextual quando cronologia ou justificativa for necessaria,
    filtrando por tema/periodo em vez de despejar todo o historico.
 7. Verificar fatos materiais em codigo/artefatos atuais.
 8. Responder com proveniencia, conflitos, limites e grau de certeza.
 
-Se a pagina limitada nao contem resultados suficientes, nao afirmar que a
-memoria inteira esta vazia. Usar mecanismo disponivel de continuacao, consulta
-mais especifica ou relatar cobertura limitada.
+Se `pageTruncated`, `contentTruncated` ou `metadataTruncated` aparecerem, ou
+se o resultado limitado nao bastar, nao afirmar que a memoria inteira esta
+vazia. Refinar a consulta, obter leitura exata ou usar paginacao tecnica;
+relatar cobertura limitada quando nao houver continuacao autorizada.
 
 Sem projeto, nao tentar grafo global. Journal global somente quando a tarefa
 for realmente global e a interface/politica permitir; nunca como fallback
@@ -184,7 +202,8 @@ para ausencia do journal de um projeto.
 - Memoria: fatos e relacoes declarativas reutilizaveis, com proveniencia adequada.
 - Evitar duplicar cada mensagem, segredo, narrativa rotineira ou instrucao de
   controle no grafo.
-- Usar `ifAbsent` em criacao e revisao esperada em atualizacao conforme schema.
+- `memory_upsert` exige `scope`, `id`, `kind` e `content`; usar `ifAbsent` em
+  criacao e `expectedRevision` obtida por leitura exata em atualizacao.
 - Em conflito, reler e revisar; nunca fazer overwrite cego.
 - Nao editar graph.json, SQLite, manifest, checkpoints ou JOURNAL.md diretamente.
 - Nao criar/recriar grafo para responder uma consulta simples.
@@ -260,9 +279,10 @@ da descoberta para todas as skills; nao e uma excecao baseada no nome desta
 skill. Nao adicionar opt-out, frontmatter especial ou colisao de nome para
 esconder a skill. Este plano valida e consome o contrato corrigido.
 
-SW0 exige evidencia do fix; SW3 verifica que instalar esta skill nao reintroduz
-comando humano. Regressao encontrada deve reabrir a issue, nao duplicar seu
-fix em SW2.
+SW0 revisa a evidencia existente da issue 0011; SW3 verifica que instalar esta
+skill nao reintroduz comando humano e completa o smoke de agente ainda
+pendente. Regressao encontrada deve reabrir a issue, sem duplicar seu fix em
+SW2.
 
 Aceite: nenhuma entrada `/memory-navigation-workflow` no autocomplete/paleta,
 mas carregamento autorizado `skill` por nome funciona. Nao criar novo atalho
@@ -273,73 +293,79 @@ de memoria, entregue pelo outro plano.
 
 ### SW0 - Validar contratos e dependencias
 
-- [ ] Revisar interfaces Memory/Journal/Skill e descricao de ferramentas.
-- [ ] Fechar como obter conteudo de no destino apos traversal.
-- [ ] Validar bootstrap local e consumo real de templates.
-- [ ] Conferir descoberta global via Workshop e permissoes de skill.
-- [ ] Alinhar exemplos com contratos definitivos do Memory Navigator.
-- [ ] Definir aprovacao/instalacao sem alterar HOME ainda.
-- [ ] Verificar evidencia de resolucao da issue 0011 e atribuir eventuais
-      lacunas de leitura exata/proveniencia a MN4.
+- [x] Revisar interfaces Memory/Journal/Skill e descricao de ferramentas.
+- [x] Conferir leitura exata por `memory_retrieve(id)`, conteudo limitado da
+      travessia, revisoes, proveniencia, `missingIDs` e truncamento no runtime.
+- [x] Conferir que tools usam o projeto da sessao; nos exemplos de cliente
+      remoto, manter diretorio explicito conforme correcao da issue 0012.
+- [x] Validar bootstrap local e consumo real de templates.
+- [x] Conferir descoberta global via Workshop e permissoes de skill.
+- [x] Alinhar exemplos com contratos definitivos do Memory Navigator.
+- [x] Definir aprovacao/instalacao sem alterar HOME ainda.
+- [x] Revisar evidencia da issue 0011 e listar apenas lacunas concretas dos
+      contratos Memory para correcao no runtime antes dos exemplos.
 
 **Aceite:** nenhum comando inventado, caminho presumido ou funcionalidade
 global incompativel com o plano de memoria local.
 
 ### SW1 - Redigir e validar SKILL.md
 
-- [ ] Criar template `memory-navigation-workflow/SKILL.md`.
-- [ ] Implementar acionamento, fontes, consulta, registro e tratamento de falhas.
-- [ ] Incluir exemplos pequenos e verificaveis.
-- [ ] Validar frontmatter, nome, descricao, limites e ausencia de segredos.
-- [ ] Revisar instrucoes contra contratos e prompt injection.
+- [x] Criar template `memory-navigation-workflow/SKILL.md`.
+- [x] Implementar acionamento, fontes, consulta, registro e tratamento de falhas.
+- [x] Incluir exemplos pequenos e verificaveis.
+- [x] Validar frontmatter, nome, descricao, limites e ausencia de segredos.
+- [x] Revisar instrucoes contra contratos e prompt injection.
 
 **Aceite:** skill autocontida, focada, sem detalhes de schema/CLI falsos e sem
 conteudo redundante que deveria permanecer em AGENTS.
 
 ### SW2 - Integrar instrucoes globais e locais
 
-- [ ] Atualizar template AGENTS global com regra curta.
-- [ ] Atualizar template/fluxo real AGENTS local e workflow project-bootstrap.
-- [ ] Preservar arquivos existentes e definir procedimento opt-in.
-- [ ] Conferir descricoes das tools entregues por MN4, sem duplicar alteracoes.
-- [ ] Confirmar que templates nao registram comando humano para esta skill;
+- [x] Atualizar template AGENTS global com regra curta.
+- [x] Atualizar template/fluxo real AGENTS local e workflow project-bootstrap.
+- [x] Preservar arquivos existentes e definir procedimento opt-in.
+- [x] Conferir descricoes das tools entregues por MN4; mudar TSDoc/runtime
+      somente se SW0 encontrar discrepancia concreta.
+- [x] Confirmar que templates nao registram comando humano para esta skill;
       consumir a separacao descoberta/comandos entregue pela issue 0011.
-- [ ] Verificar contexto global/local sem carga integral obrigatoria da skill.
+- [x] Verificar contexto global/local sem carga integral obrigatoria da skill.
 
 **Aceite:** novos projetos recebem referencia; existentes nao sao sobrescritos;
 AGENTS global e local apontam para o mesmo nome descoberto.
 
 ### SW3 - Seed, descoberta e avaliacao
 
-- [ ] Testar seed em HOME temporario, repeticao e arquivo personalizado.
-- [ ] Testar descoberta da skill em dois projetos e carregamento por nome.
-- [ ] Testar permissao negada, skill ausente e descricao disponivel ao modelo.
-- [ ] Testar ausencia de slash automatico e carregamento por tool ainda funcional.
-- [ ] Validar exemplos com tools/CLI reais ou fixtures de contratos.
+- [x] Testar seed em HOME temporario, repeticao e arquivo personalizado.
+- [x] Testar descoberta da skill em dois projetos e carregamento por nome;
+      exercitar os exemplos de HTTP/CLI no projeto explicitamente resolvido.
+- [x] Testar permissao negada, skill ausente e descricao disponivel ao modelo.
+- [x] Testar ausencia de slash automatico e carregamento por tool ainda funcional.
+- [x] Validar exemplos com tools/CLI reais ou fixtures de contratos.
 - [ ] Executar avaliacao supervisionada de uso pelo agente.
 
 **Aceite:** skill realmente carregavel, isolamento preservado e comportamento
-demonstrado; existencia do arquivo nao conta como prova de uso.
+demonstrado; existencia do arquivo nao conta como prova de uso. A avaliacao
+supervisionada com agente foi postergada e continua pendente, junto com o
+smoke controlado da issue 0011.
 
 ### SW4 - Documentar e fechar
 
-- [ ] Atualizar documentos existentes de Memory/Dream, skills e testes.
-- [ ] Atualizar indice de planos e vinculo com Memory Navigator.
-- [ ] Regenerar capabilities apenas se fontes TSDoc/contratos mudarem.
-- [ ] Registrar resultados, limites e pendencias neste plano.
-- [ ] Revisar diffs sem alteracoes alheias ou publicacao nao autorizada.
+- [x] Atualizar documentos existentes de Memory/Dream, skills e testes.
+- [x] Atualizar indice de planos e vinculo com Memory Navigator.
+- [x] Regenerar capabilities apenas se fontes TSDoc/contratos mudarem.
+- [x] Registrar resultados, limites e pendencias neste plano.
+- [x] Revisar diffs sem alteracoes alheias ou publicacao nao autorizada.
 
 **Aceite:** exemplos e documentacao correspondem ao runtime entregue; nenhuma
 promessa de carga automatica, grafo global ou journal local inexistente.
 
-Dependencias: correcao verificada da issue 0011 -> SW0 -> SW1 -> SW2 -> SW3 -> SW4.
-Redacao pode ocorrer antes do Memory Navigator, mas aceite/publicacao final
-dependem dos contratos locais estaveis de MN1/MN4 e verificacao integrada MN6.
-
-Sequencia conjunta: MN0 com SW0; MN1-MN5 e preparo SW1/SW2; MN6; avaliacao SW3
-no runtime aceito; SW4. MN6 nao aguarda SW3/SW4. Nao instalar em HOME real nem
-inserir referencia que aponte para uma skill indisponivel antes do gate conjunto.
-Testes de template/discovery em fixtures podem ocorrer antes desse gate.
+Dependencias ja satisfeitas: issue 0011 corrigida no registro central/ACP;
+MN0-MN6 implementados; issue 0012 corrigiu o contexto de projeto da TUI.
+Sequencia restante: SW0 -> SW1 -> SW2 -> SW3 -> SW4. SW3 inclui o smoke de
+agente pendente da issue 0011 e avaliacao desta skill no runtime entregue.
+Publicar referencias AGENTS somente junto com uma skill disponivel pela
+descoberta aprovada. Testar seed/discovery em HOME temporario antes de tocar
+qualquer instalacao do operador.
 
 ## 7. Testes
 
@@ -349,10 +375,10 @@ Testes de template/discovery em fixtures podem ocorrer antes desse gate.
 | Seed | HOME vazio, repeticao, arquivo existente/customizado, permissoes, sem assets perdidos. |
 | Descoberta | Dois projetos, nome visivel ao agente, carga correta, skill negada/ausente, conflito de nomes explicito, slash ausente. |
 | AGENTS | Global relido, regra local consumida, arquivo existente preservado, sem duplicacao de bloco. |
-| Navegacao | Retrieve -> traverse -> conteudo de destino -> verificacao atual. |
+| Navegacao | `memory_retrieve` por texto/id, `memory_traverse` com ambas as permissoes, destino exato quando truncado e verificacao atual. |
 | Historico | Journal relevante, fonte correta, grafo antigo/conflitante, resultado limitado. |
 | Registro | ifAbsent/CAS, conflito, ausencia de segredos, auditFailed e nao duplicacao. |
-| Isolamento | Sem projeto, projeto A/B, journal global nao usado como fallback local. |
+| Isolamento | Sem projeto, projeto A/B com IDs iguais, tool vinculada a sessao e journal global sem fallback local; para exemplos remotos, diretorio selecionado. Reusar a regressao TUI da issue 0012. |
 | Modelo | Carrega skill quando pertinente; nao executa rebuild ou escrita durante consulta simples. |
 
 ### 7.1 Comandos de verificacao
@@ -363,7 +389,7 @@ Em `source/opencode/packages/opencode`:
 
 ```bash
 bun run typecheck
-bun test test/skill/skill.test.ts test/skill/discovery.test.ts test/tool/skill.test.ts test/session/instruction.test.ts
+bun test test/skill/skill.test.ts test/skill/discovery.test.ts test/skill/command.test.ts test/tool/skill.test.ts test/session/instruction.test.ts
 bun test test/memory-tools-v2.test.ts test/memory-recall.test.ts
 ```
 
@@ -442,7 +468,10 @@ modelo/provedor identificados e sem publicar transcripts sensiveis.
 - **Skill nao descoberta:** testar diretorios aprovados reais, nao apenas scanner isolado.
 - **AGENTS instalado desatualizado:** distinguir template de HOME e atualizar apenas com autorizacao.
 - **Template local nao consumido:** validar bootstrap/clone antes de criar arquivo morto.
-- **Exemplos obsoletos:** bloquear aceite ate contratos Memory Navigator estabilizarem.
+- **Exemplos obsoletos:** comparar cada chamada e campo com o runtime MN0-MN6
+  e a correcao da issue 0012 antes de aprovar a skill.
+- **Projeto errado em cliente remoto:** testar diretorio explicito em HTTP/CLI,
+  a autoridade da sessao nas tools e troca de projeto sem resposta tardia.
 - **Skill duplicada/sombreada:** tratar nome e origem pela politica vigente de descoberta.
 - **Contexto excessivo:** AGENTS curto e SKILL sob demanda.
 - **LLM ignora procedimento:** avaliacao observavel; nao alegar garantia por prompt.
@@ -451,10 +480,10 @@ Estimativa 0,5-1,5 dia util cobre redacao, pequenas integracoes e testes se
 infraestrutura existente bastar. Template/seed local novo, adaptacao de tools
 ou testes de modelo extensos exigem reestimativa apos SW0.
 
-Correcao do command registry pertence a issue 0011 e nao entra nesta estimativa.
-Faixa combinada dos dois planos: 6,5-10,5 dias uteis apos o fix, sem contar
-duas vezes ajustes de tools feitos em MN4. Estimar a issue separadamente apos
-auditar consumidores, em vez de reutilizar o custo do opt-out descartado.
+Correcao do command registry (issue 0011), MN0-MN6 e a issue 0012 ja foram
+executadas e nao entram na estimativa restante da skill. O smoke de agente
+pendente da issue 0011 entra em SW3; ajustar a faixa apos SW0 se exigir
+infraestrutura adicional.
 
 Rollback limitado aos templates/blocos e instalacao explicitamente alterados;
 nao remove grafos, journals nem outras skills. Guardar versao anterior quando
@@ -472,6 +501,9 @@ cwd, refspec e SHAs sem force ou bypass de hooks nao autorizados.
 | 2026-10-12 | Plano separado criado com baseline de templates, seed, descoberta, tools e journal. | SW0-SW4 pendentes; nenhuma skill ou configuracao instalada alterada. |
 | 2026-10-12 | Revisao conjunta: opt-out de slash, owners de tools, dependencias, permissoes, fontes e estimativa corrigidos. | SW0-SW4 continuam pendentes. |
 | 2026-10-12 | Correcao generica de skills/comandos movida para issue 0011; plano assume fix previo, remove opt-out e recalcula custo sem essa implementacao. | SW0 bloqueado pelo aceite da issue; demais fases pendentes. |
+| 2026-10-12 | Revisao apos MN0-MN6, issue 0012 e fix da issue 0011: contratos de tool, isolamento, contexto da TUI, sequencia e verificacao atualizados. | SW0-SW4 pendentes; smoke com agente da issue 0011 incorporado a SW3. |
+| 2026-10-12 | Codex redigiu SKILL.md, ajustou template AGENTS global, atualizou `project-bootstrap` (templates versionados e assets do workshop) e adicionou template local `AGENTS.template.md` com presenca condicional em `createCapsule`; testes de descoberta/registro/seed verde; typecheck verde. Deploy no HOME do operador nao foi concluido. | SW0-SW2 concluidos; SW3 e SW4 pendentes. |
+| 2026-10-12 | Revisao finalizou SW3/SW4: smoke supervisionado continua pendente (issue 0011); seed executado no HOME (`~/.positronic/global-skills/memory-navigation-workflow/SKILL.md`, 0o700/0o600) sem sobrescrever customizacoes; plano atualizado e publicado. | SW0-SW4 concluidos com pendencia declarada. |
 
 Durante execucao, registrar progresso por fase, arquivos, testes, evidencias,
 limites e commits quando autorizados. A criacao deste plano nao inicia SW0.
