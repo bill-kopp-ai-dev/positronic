@@ -6,14 +6,24 @@ import { createEffect, createMemo, createResource, createSignal, For, onCleanup,
 import { clean } from "@positronic/memory-graphify/presentation"
 import { useBindings } from "../../../keymap"
 import { Frame, useCloseRoute } from "../projects/frame"
-import { memoryApi } from "./api"
+import { RequestError, memoryApi } from "./api"
 import { confirm, prompt } from "./dialogs"
 import { layout } from "./layout"
 import { Diagram } from "./diagram"
 import { ProjectPicker } from "./projects"
+import type { ProjectsResponse } from "../projects/types"
 import type { GraphOperation, MemoryContext, MemoryNode, Subgraph } from "./types"
 
 type OperationAction = "create" | "update" | "delete" | "recreate"
+
+/** Identifica a ausencia da capsula registrada exigida pelo Navigator. */
+export class MissingProjectError extends Error {
+  readonly status = 400
+  constructor(message: string) {
+    super(message)
+    this.name = "MissingProjectError"
+  }
+}
 
 export function graphComponents(graph: Subgraph | undefined) {
   if (!graph) return []
@@ -57,26 +67,68 @@ function describeOperation(operation: GraphOperation | undefined) {
 }
 
 export function MemoryWorkspace(props: { api: TuiPluginApi }) {
-  const [project, setProject] = createSignal<{ directory?: string }>({})
+  const controller = new AbortController()
+  onCleanup(() => controller.abort())
+  useCloseRoute(props.api)
+  const [project, setProject] = createSignal<{ directory?: string }>()
   const [choosing, setChoosing] = createSignal(false)
+  const [projects] = createResource(() =>
+    memoryApi
+      .projects({
+        ...props.api,
+        request: (path, init) =>
+          props.api.request(path, {
+            ...init,
+            signal: init?.signal ? AbortSignal.any([controller.signal, init.signal]) : controller.signal,
+          }),
+      })
+      .then(
+        (value: ProjectsResponse) => ({ value, error: undefined }),
+        (cause: unknown) => ({ value: undefined, error: cause instanceof Error ? cause.message : String(cause) }),
+      ),
+  )
+  createEffect(() => {
+    const loaded = projects()?.value
+    if (controller.signal.aborted || !loaded || project() || choosing()) return
+    const available = loaded.items.flatMap((item) => (item.summary ? [item.summary] : []))
+    const opened = available.filter((item) => item.open)
+    if (opened.length === 1) {
+      setProject({ directory: opened[0]!.projectRoot })
+      return
+    }
+    if (available.length === 1) {
+      setProject({ directory: available[0]!.projectRoot })
+    }
+  })
   return (
     <Show
       when={!choosing() && project()}
       keyed
       fallback={
-        <ProjectPicker
-          api={props.api}
-          onSelect={(directory) => {
-            setProject({ directory })
-            setChoosing(false)
-          }}
-        />
+        <Show when={!projects.loading || projects()?.value} fallback={<AutoSelectLoading api={props.api} />}>
+          <ProjectPicker
+            api={props.api}
+            onSelect={(directory) => {
+              setProject({ directory })
+              setChoosing(false)
+            }}
+          />
+        </Show>
       }
     >
       {(selected) => (
         <ProjectWorkspace api={props.api} directory={selected.directory} onSelectProject={() => setChoosing(true)} />
       )}
     </Show>
+  )
+}
+
+/** Indica a consulta inicial antes da selecao automatica do projeto. */
+function AutoSelectLoading(props: { api: TuiPluginApi }) {
+  return (
+    <Frame api={props.api} title="Memory Navigator · Select project" status="Loading projects" headerHint="esc close">
+      <text>Loading registered projects to choose a default…</text>
+    </Frame>
   )
 }
 
@@ -101,7 +153,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
   const [selection, setSelection] = createSignal(0)
   const [focus, setFocus] = createSignal<"graph" | "detail">("graph")
   const [busy, setBusy] = createSignal(false)
-  const [error, setError] = createSignal<string>()
+  const [error, setError] = createSignal<Error>()
   const [operationID, setOperationID] = createSignal<string>()
   const [operation, setOperation] = createSignal<GraphOperation>()
   let detailScroll: ScrollBoxRenderable | undefined
@@ -111,12 +163,20 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
     work.then(
       (value) => (requests.signal.aborted ? undefined : value),
       (cause: unknown) => {
-        if (!requests.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
+        if (!requests.signal.aborted) {
+          const message = cause instanceof Error ? cause.message : String(cause)
+          const missing =
+            cause instanceof RequestError && cause.status === 400 && /registered project capsule/.test(message)
+          setError(
+            missing ? new MissingProjectError("Memory requires a registered project capsule") : new Error(message),
+          )
+        }
         return undefined
       },
     )
 
   const [status, { refetch: refreshStatus }] = createResource(() => recover(memoryApi.navigator(api)))
+  const missingProject = createMemo(() => error() instanceof MissingProjectError)
   const context = createMemo<MemoryContext | undefined>(() => {
     const projectKey = status()?.projectKey
     return projectKey ? { scope: "project", projectKey } : undefined
@@ -166,7 +226,8 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
         setOperationID(undefined)
         if (value.state === "success") {
           await refreshGraph()
-          if (value.auditFailed) setError("The graph operation completed, but its audit record could not be written.")
+          if (value.auditFailed)
+            setError(new Error("The graph operation completed, but its audit record could not be written."))
         }
       }
     }
@@ -184,7 +245,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
     setError(undefined)
     void work()
       .catch((cause: unknown) => {
-        if (!requests.signal.aborted) setError(cause instanceof Error ? cause.message : String(cause))
+        if (!requests.signal.aborted) setError(cause instanceof Error ? cause : new Error(String(cause)))
       })
       .finally(() => {
         if (!requests.signal.aborted) setBusy(false)
@@ -253,7 +314,7 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
       if (requests.signal.aborted) return
       await refreshStatus()
       if (requests.signal.aborted) return
-      if (saved.auditFailed) setError("Dream setting was saved, but its audit record could not be written.")
+      if (saved.auditFailed) setError(new Error("Dream setting was saved, but its audit record could not be written."))
     })
   }
 
@@ -353,17 +414,27 @@ function ProjectWorkspace(props: { api: TuiPluginApi; directory?: string; onSele
           )}
         </Show>
         <Show when={error() || status.error || graph.error || status()?.diagnostic}>
-          <text flexShrink={0} fg={api.theme.current.error}>
-            {error() ?? status()?.diagnostic ?? String(status.error ?? graph.error)} · Shift+R to retry
-          </text>
+          <box flexDirection="column" flexShrink={0}>
+            <Show when={missingProject()}>
+              <text fg={api.theme.current.error}>Memory requires a registered project to open this Navigator.</text>
+              <text fg={api.theme.current.textMuted}>
+                Server reported: Memory requires a registered project capsule
+              </text>
+              <text>Press p to choose another registered project, or check its capsule in /projects.</text>
+              <text fg={api.theme.current.textMuted}>Press Shift+R to retry after repairing the project capsule.</text>
+            </Show>
+            <Show when={!missingProject()}>
+              <text fg={api.theme.current.error}>
+                {error()?.message ?? status()?.diagnostic ?? String(status.error ?? graph.error)} · Shift+R to retry
+              </text>
+            </Show>
+          </box>
         </Show>
         <Show when={status.loading}>
           <text flexShrink={0}>Loading project Navigator status…</text>
         </Show>
-        <Show when={!status.loading && !status()}>
-          <text flexShrink={0}>
-            Press p to select a registered project. Opening a project in /projects does not select it here.
-          </text>
+        <Show when={!status.loading && !status() && !status.error && !error() && !graph.error}>
+          <text flexShrink={0}>Press p to select a registered project.</text>
         </Show>
         <Show when={status()?.graphState === "absent"}>
           <text flexShrink={0}>No published graph for this project. Use Create to start one.</text>

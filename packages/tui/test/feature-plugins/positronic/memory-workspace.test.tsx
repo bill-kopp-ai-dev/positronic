@@ -7,7 +7,12 @@ import { createSignal, Show, type JSX } from "solid-js"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { MemoryWorkspace } from "../../../src/feature-plugins/positronic/memory/workspace"
 import { layout } from "../../../src/feature-plugins/positronic/memory/layout"
-import type { MemoryNode, MemoryEdge, NavigatorStatus, Subgraph } from "../../../src/feature-plugins/positronic/memory/types"
+import type {
+  MemoryNode,
+  MemoryEdge,
+  NavigatorStatus,
+  Subgraph,
+} from "../../../src/feature-plugins/positronic/memory/types"
 import { Fixtures } from "./__fixtures__"
 
 type PromptProps = Parameters<TuiPluginApi["ui"]["DialogPrompt"]>[0]
@@ -54,8 +59,15 @@ async function until(predicate: () => boolean) {
   throw new Error("observable condition not reached")
 }
 
-async function setup(options: { absent?: boolean; deferredOperation?: boolean; resumable?: boolean; narrow?: boolean } = {}) {
-  const calls: { path: string; body?: Record<string, unknown>; signal?: AbortSignal | null }[] = []
+async function setup(
+  options: { absent?: boolean; deferredOperation?: boolean; resumable?: boolean; narrow?: boolean } = {},
+) {
+  const calls: {
+    path: string
+    directory: string | null
+    body?: Record<string, unknown>
+    signal?: AbortSignal | null
+  }[] = []
   let currentStatus = status(options.absent ? "absent" : "published")
   if (options.resumable) {
     currentStatus = {
@@ -106,8 +118,12 @@ async function setup(options: { absent?: boolean; deferredOperation?: boolean; r
       ui: {
         ...Fixtures.api.ui,
         dialog: {
-          get open() { return !!dialog() },
-          get depth() { return dialog() ? 1 : 0 },
+          get open() {
+            return !!dialog()
+          },
+          get depth() {
+            return dialog() ? 1 : 0
+          },
           clear: close,
           replace: (render: () => JSX.Element) => setDialog(() => render),
         },
@@ -121,26 +137,64 @@ async function setup(options: { absent?: boolean; deferredOperation?: boolean; r
         },
       },
       request: async (path: string, init?: RequestInit) => {
+        const url = new URL(path, "http://navigator")
+        path = url.pathname
         const body = init?.body ? (JSON.parse(String(init.body)) as Record<string, unknown>) : undefined
-        calls.push({ path, body, signal: init?.signal })
+        calls.push({ path, directory: url.searchParams.get("directory"), body, signal: init?.signal })
+        if (path.endsWith("/projects"))
+          return Response.json({
+            items: Fixtures.makeItems([
+              {
+                displayName: "Server project",
+                projectKey: "server-project",
+                projectRoot: "/tmp/server-project",
+                open: true,
+              },
+            ]),
+          })
         if (path.endsWith("memory/navigator/status")) return Response.json(currentStatus)
         if (path.endsWith("memory/explorer")) return Response.json(graph)
         if (path.endsWith("memory/graph/operate")) return Response.json({ operationID: "operation-1" })
         if (path.endsWith("memory/graph/operations/operation-1"))
           return Response.json({
-            operationID: "operation-1", projectKey: "server-project", action: "create",
-            base: { version: 1, revision: "graph-r1" }, state: operationState, phase: operationState === "success" ? "complete" : "processing",
-            totalSources: 3, processed: operationState === "success" ? 3 : 1, batches: 1, analysisCalls: 1,
-            tokens: 0, cost: 0, unmeteredAnalyses: 0, degraded: false,
-            budget: currentStatus.budget, maxInputChars: 1000, maxOutputTokens: 1000,
-            createdAt: "now", resumable: operationState === "partial", discarded: false,
-            result: operationState === "success" ? "published" : undefined, auditFailed: false, cleanupPending: false,
+            operationID: "operation-1",
+            projectKey: "server-project",
+            action: "create",
+            base: { version: 1, revision: "graph-r1" },
+            state: operationState,
+            phase: operationState === "success" ? "complete" : "processing",
+            totalSources: 3,
+            processed: operationState === "success" ? 3 : 1,
+            batches: 1,
+            analysisCalls: 1,
+            tokens: 0,
+            cost: 0,
+            unmeteredAnalyses: 0,
+            degraded: false,
+            budget: currentStatus.budget,
+            maxInputChars: 1000,
+            maxOutputTokens: 1000,
+            createdAt: "now",
+            resumable: operationState === "partial",
+            discarded: false,
+            result: operationState === "success" ? "published" : undefined,
+            auditFailed: false,
+            cleanupPending: false,
           })
         if (path.endsWith("dream/project/settings")) {
-          currentStatus = { ...currentStatus, dreamEnabled: body?.dreamEnabled as boolean, settingsRevision: "settings-r2" }
-          return Response.json({ projectKey: "server-project", dreamEnabled: currentStatus.dreamEnabled, settingsRevision: "settings-r2", auditFailed: false })
+          currentStatus = {
+            ...currentStatus,
+            dreamEnabled: body?.dreamEnabled as boolean,
+            settingsRevision: "settings-r2",
+          }
+          return Response.json({
+            projectKey: "server-project",
+            dreamEnabled: currentStatus.dreamEnabled,
+            settingsRevision: "settings-r2",
+            auditFailed: false,
+          })
         }
-        return Response.json({})
+        throw new Error(`Unexpected request: ${url}`)
       },
     } as unknown as TuiPluginApi
     return (
@@ -150,16 +204,25 @@ async function setup(options: { absent?: boolean; deferredOperation?: boolean; r
       </OpencodeKeymapProvider>
     )
   }
-  const app = await testRender(() => <Harness />, options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 })
+  const app = await testRender(
+    () => <Harness />,
+    options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 },
+  )
   await until(() => calls.some((call) => call.path.endsWith("memory/navigator/status")))
   await until(() => app.captureCharFrame().includes(options.absent ? "No published graph" : "Project server-project"))
   await app.renderOnce()
   return {
     app,
     calls,
-    setOperationState(value: typeof operationState) { operationState = value },
-    get prompt() { return promptProps },
-    get confirm() { return confirmProps },
+    setOperationState(value: typeof operationState) {
+      operationState = value
+    },
+    get prompt() {
+      return promptProps
+    },
+    get confirm() {
+      return confirmProps
+    },
     async answer(value: string | boolean) {
       await until(() => !!promptProps || !!confirmProps)
       if (typeof value === "string") promptProps?.onConfirm?.(value)
@@ -182,6 +245,11 @@ test("opening Navigator reads status and the published graph without starting an
   expect(paths.some((path) => path.includes("dream/run") || path.includes("suggestions"))).toBeFalse()
   expect(view.app.captureCharFrame()).toContain("2 connected components")
   expect(view.app.captureCharFrame()).toContain("Isolated")
+  expect(
+    view.calls
+      .filter((call) => !call.path.endsWith("/projects"))
+      .every((call) => call.directory === "/tmp/server-project"),
+  ).toBeTrue()
   view.app.renderer.destroy()
   expect(view.calls.every((call) => call.signal?.aborted)).toBeTrue()
 })
@@ -193,7 +261,9 @@ test("absent graph stays read-only and Dream toggle uses settings revision CAS",
   view.app.mockInput.pressKey(" ")
   await until(() => view.calls.some((call) => call.path.endsWith("dream/project/settings")))
   expect(view.calls.find((call) => call.path.endsWith("dream/project/settings"))?.body).toEqual({
-    projectKey: "server-project", dreamEnabled: false, expectedRevision: "settings-r1",
+    projectKey: "server-project",
+    dreamEnabled: false,
+    expectedRevision: "settings-r1",
   })
   view.app.renderer.destroy()
 })
@@ -208,7 +278,9 @@ test("create action confirms project and budget then polls operation progress", 
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
   const request = view.calls.find((call) => call.path.endsWith("memory/graph/operate"))
   expect(request?.body).toMatchObject({
-    action: "create", projectKey: "server-project", expectedRevision: "graph-r1",
+    action: "create",
+    projectKey: "server-project",
+    expectedRevision: "graph-r1",
     confirmation: { action: "create", projectKey: "server-project", revision: "graph-r1" },
   })
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operations/operation-1")))
@@ -226,7 +298,8 @@ test("delete requires the exact project key and sends a graph revision confirmat
   await view.answer("server-project")
   await until(() => view.calls.some((call) => call.path.endsWith("memory/graph/operate")))
   expect(view.calls.find((call) => call.path.endsWith("memory/graph/operate"))?.body).toMatchObject({
-    action: "delete", confirmation: { action: "delete", projectKey: "server-project", revision: "graph-r1" },
+    action: "delete",
+    confirmation: { action: "delete", projectKey: "server-project", revision: "graph-r1" },
   })
   view.app.renderer.destroy()
 })

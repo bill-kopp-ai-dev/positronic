@@ -63,15 +63,17 @@ export function ProjectPicker(props: { api: TuiPluginApi; onSelect: (directory: 
       }
       headerHint="esc close"
     >
-      <text>Select a project registered on this server. Selection only reads memory.</text>
+      <text flexShrink={0}>Select a project registered on this server. Selection only reads memory.</text>
       <Show when={projects.loading}>
-        <text>Loading registered projects…</text>
+        <text flexShrink={0}>Loading registered projects…</text>
       </Show>
       <Show when={projects()?.error}>
-        <text fg={props.api.theme.current.error}>{projects()?.error} · Shift+R to retry</text>
+        <text flexShrink={0} fg={props.api.theme.current.error}>
+          {projects()?.error} · Shift+R to retry
+        </text>
       </Show>
       <Show when={!projects.loading && projects()?.value && !items().length}>
-        <text>No registered projects available.</text>
+        <text flexShrink={0}>No registered projects available.</text>
       </Show>
       <scrollbox flexGrow={1} minHeight={0}>
         <For each={items()}>

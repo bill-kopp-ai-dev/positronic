@@ -70,6 +70,10 @@ async function setup(
     failure?: { status: number; message: string }
     override?: (url: URL, init?: RequestInit) => Promise<Response> | undefined
     polling?: boolean
+    /** Indice do projeto aberto no registro; omitido quando nenhum esta aberto. */
+    openIndex?: number
+    openIndices?: number[]
+    projectCount?: number
   } = {},
 ) {
   const calls: { url: URL; init?: RequestInit }[] = []
@@ -82,11 +86,11 @@ async function setup(
     if (url.pathname.endsWith("/projects"))
       return Response.json({
         items: Fixtures.makeItems(
-          roots.map((root, index) => ({
+          roots.slice(0, options.projectCount ?? roots.length).map((root, index) => ({
             displayName: `Project ${index}`,
             projectKey: `project-${index}`,
             projectRoot: root,
-            open: index === 1,
+            open: options.openIndices?.includes(index) ?? options.openIndex === index,
           })),
         ),
       })
@@ -189,16 +193,12 @@ async function setup(
   }
 }
 
-test("global TUI selects registered memory explicitly; open registry state does not choose a project", async () => {
+test("global TUI lets the operator pick a registered project when none is open", async () => {
   const view = await setup()
   try {
-    await until(() => view.app.captureCharFrame().includes("registered project capsule"))
-    expect(view.calls).toHaveLength(1)
-    view.app.mockInput.pressKey("c")
-    view.app.mockInput.pressKey(" ")
-    await view.app.renderOnce()
-    expect(view.app.captureCharFrame()).toContain("registered project capsule")
-    expect(view.calls).toHaveLength(1)
+    await until(() => view.app.captureCharFrame().includes("Select a project registered on this server"))
+    expect(view.calls.some((call) => call.url.pathname.endsWith("/projects"))).toBeTrue()
+    expect(view.calls.some((call) => call.url.pathname.endsWith("/status"))).toBeFalse()
     await view.choose(0)
     await until(() => view.app.captureCharFrame().includes("Only project 0"))
     expect(view.app.captureCharFrame()).toContain(roots[0])
@@ -213,7 +213,7 @@ test("global TUI selects registered memory explicitly; open registry state does 
     await until(() => !!view.confirm)
     view.confirm?.onConfirm?.()
     await until(() => view.calls.some((call) => call.url.pathname.includes("/operations/")))
-    const memory = view.calls.filter((call) => !call.url.pathname.endsWith("/projects")).slice(1)
+    const memory = view.calls.filter((call) => !call.url.pathname.endsWith("/projects"))
     expect(memory.every((call) => call.url.searchParams.get("directory") === roots[0])).toBeTrue()
     expect(
       view.calls.every((call) => new Headers(call.init?.headers).get("authorization") === "Bearer test"),
@@ -238,6 +238,7 @@ test("late graph and polling responses from the previous project cannot replace 
   const poll = deferred()
   const view = await setup({
     directory: roots[0],
+    openIndex: 0,
     polling: true,
     override: (url) => {
       if (url.searchParams.get("directory") !== roots[0]) return
@@ -261,7 +262,9 @@ test("late graph and polling responses from the previous project cannot replace 
     expect(screen).toContain("Project project-1")
     expect(screen).toContain("Only project 1")
     expect(screen).not.toContain("Stale")
-    expect(previous.every((call) => call.init?.signal?.aborted)).toBeTrue()
+    expect(
+      previous.filter((call) => !call.url.pathname.endsWith("/projects")).every((call) => call.init?.signal?.aborted),
+    ).toBeTrue()
     expect(view.calls.slice(count).every((call) => call.url.searchParams.get("directory") === roots[1])).toBeTrue()
     expect(
       view.calls.some((call) => call.url.pathname.endsWith("/operate") || call.url.pathname.endsWith("/settings")),
@@ -275,11 +278,12 @@ test("late status errors after switching cannot overwrite current project diagno
   const pending = deferred()
   const view = await setup({
     directory: roots[0],
+    openIndex: 0,
     override: (url) =>
       url.pathname.endsWith("/status") && url.searchParams.get("directory") === roots[0] ? pending.promise : undefined,
   })
   try {
-    await until(() => view.calls.length === 1)
+    await until(() => view.calls.some((call) => call.url.pathname.endsWith("/status")))
     await view.choose(1)
     await until(() => view.app.captureCharFrame().includes("Only project 1"))
     pending.resolve(Response.json({ message: "Stale status error" }, { status: 503 }))
@@ -298,14 +302,14 @@ test("missing status keeps distinct server and network errors visible when actio
     { status: 400, message: "Project is not registered" },
     { status: 503, message: "Storage unavailable" },
   ]) {
-    const view = await setup({ directory: roots[0], failure })
+    const view = await setup({ directory: roots[0], openIndex: 0, failure })
     try {
       await until(() => view.app.captureCharFrame().includes(failure.message))
       for (const key of ["c", "u", "d", "r", " "]) view.app.mockInput.pressKey(key)
       await view.app.renderOnce()
       expect(view.app.captureCharFrame()).toContain(`${failure.status}: ${failure.message}`)
       expect(view.app.captureCharFrame()).not.toContain("Retry after reconnecting")
-      expect(view.calls).toHaveLength(1)
+      expect(view.calls.filter((call) => call.url.pathname.endsWith("/status"))).toHaveLength(1)
     } finally {
       view.app.renderer.destroy()
     }
@@ -319,4 +323,131 @@ test("missing status keeps distinct server and network errors visible when actio
   } finally {
     view.app.renderer.destroy()
   }
+})
+
+test("Navigator explains when the auto-selected project has no capsule instead of leaking raw status", async () => {
+  const view = await setup({
+    openIndex: 0,
+    failure: { status: 400, message: "Memory requires a registered project capsule" },
+  })
+  try {
+    await until(() =>
+      view.app.captureCharFrame().includes("Memory requires a registered project to open this Navigator"),
+    )
+    const screen = view.app.captureCharFrame()
+    expect(screen).toContain("Memory requires a registered project to open this Navigator")
+    expect(screen).toContain("Memory requires a registered project capsule")
+    expect(screen).toContain("Press p to choose another registered project")
+    expect(screen).not.toContain("Opening a project in /projects does not select it here")
+    expect(screen).not.toContain("400: Memory requires a registered project capsule")
+    expect(view.calls.some((call) => call.url.pathname.endsWith("/projects"))).toBeTrue()
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("Navigator falls back to the picker when no project is open and more than one is registered", async () => {
+  const view = await setup()
+  try {
+    await until(() => view.app.captureCharFrame().includes("Select a project registered on this server"))
+    expect(view.app.captureCharFrame()).toContain("Project 0")
+    expect(view.app.captureCharFrame()).toContain("Project 1")
+    await view.choose(1)
+    await until(() => view.app.captureCharFrame().includes("Only project 1"))
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("Navigator auto-selects the open project among multiple registered projects", async () => {
+  const view = await setup({ openIndex: 0 })
+  try {
+    await until(() => view.app.captureCharFrame().includes(roots[0]))
+    expect(view.app.captureCharFrame()).toContain("Project project-0")
+    expect(view.app.captureCharFrame()).not.toContain("Select a project registered")
+    expect(view.calls.some((call) => call.url.pathname.endsWith("/projects"))).toBeTrue()
+    expect(view.calls.some((call) => call.url.pathname.endsWith("/status"))).toBeTrue()
+    expect(
+      view.calls
+        .filter((call) => !call.url.pathname.endsWith("/projects"))
+        .every((call) => call.url.searchParams.get("directory") === roots[0]),
+    ).toBeTrue()
+    expect(
+      view.calls.some((call) => call.url.pathname.endsWith("/operate") || call.url.pathname.endsWith("/settings")),
+    ).toBeFalse()
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("Navigator auto-selects the only registered project even when it is closed", async () => {
+  const view = await setup({ projectCount: 1 })
+  try {
+    await until(() => view.app.captureCharFrame().includes("Only project 0"))
+    expect(view.app.captureCharFrame()).not.toContain("Select a project registered")
+    expect(view.calls.filter((call) => call.url.pathname.endsWith("/status"))).toHaveLength(1)
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("Navigator requires selection when multiple projects are marked open", async () => {
+  const view = await setup({ openIndices: [0, 1] })
+  try {
+    await until(() => view.app.captureCharFrame().includes("Select a project registered"))
+    expect(view.calls.some((call) => call.url.pathname.endsWith("/status"))).toBeFalse()
+    await view.choose(1)
+    await until(() => view.app.captureCharFrame().includes("Only project 1"))
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("Navigator explains an empty registry without requesting memory status", async () => {
+  const view = await setup({ projectCount: 0 })
+  try {
+    await until(() => view.app.captureCharFrame().includes("No registered projects available"))
+    expect(view.calls.some((call) => !call.url.pathname.endsWith("/projects"))).toBeFalse()
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("Navigator retries project discovery after a server error", async () => {
+  let fail = true
+  const view = await setup({
+    openIndex: 1,
+    override: (url) =>
+      fail && url.pathname.endsWith("/projects")
+        ? Promise.resolve(Response.json({ message: "Registry unavailable" }, { status: 503 }))
+        : undefined,
+  })
+  try {
+    await until(() => view.app.captureCharFrame().includes("Registry unavailable"))
+    fail = false
+    view.app.mockInput.pressKey("R", { shift: true })
+    await until(() => view.app.captureCharFrame().includes("Project 1"))
+    view.app.mockInput.pressKey("j")
+    view.app.mockInput.pressEnter()
+    await until(() => view.app.captureCharFrame().includes("Only project 1"))
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("closing Navigator aborts project discovery and ignores its late response", async () => {
+  const pending = deferred()
+  const view = await setup({ override: () => pending.promise })
+  await until(() => view.calls.length === 1)
+  view.app.renderer.destroy()
+  expect(view.calls[0]!.init?.signal?.aborted).toBeTrue()
+  pending.resolve(
+    Response.json({
+      items: Fixtures.makeItems([
+        { displayName: "Project 0", projectRoot: roots[0], projectKey: "project-0", open: true },
+      ]),
+    }),
+  )
+  await Bun.sleep(10)
+  expect(view.calls).toHaveLength(1)
 })
