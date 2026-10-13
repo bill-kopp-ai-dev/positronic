@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-10-13 |
-| Status | MG0–MG4 implementadas; refinamentos do Navigator e validacao de aceite pendentes MG5–MG6 |
+| Status | MG0–MG5 implementadas; validacao de aceite e corte do runtime pendentes MG6 |
 | Capabilities | `experimental.positronic.memory.*`, Dream, recall e `/memory-navigator` |
 | Objetivo | Um unico grafo global do agente, persistido em `$POSITRONIC_HOME/memory`, com proveniencia e autorizacao por evidencia |
 | Caminho padrao | `/home/bill/.positronic/memory`, quando `$POSITRONIC_HOME=/home/bill/.positronic` |
@@ -493,13 +493,19 @@ A matriz completa de coleta/recovery/Docker e o corte do runtime seguem na MG6.
 ### MG5 - TUI
 
 - [x] Abrir Navigator global sem discovery obrigatoria de projeto (conexao do consumidor na MG4).
-- [ ] Converter `p` em filtro; implementar busca/paginacao/proveniencia.
-- [ ] Separar cobertura/total filtrado/subgrafo visivel.
-- [ ] Globalizar toggle/confirmacoes; preservar lifecycle e polling single-flight.
-- [ ] Implementar estados vazio, filtrado, limitado e storage incompatível.
+- [x] Converter `p` em filtro; implementar busca/paginacao/proveniencia.
+- [x] Separar cobertura/total filtrado/subgrafo visivel.
+- [x] Globalizar toggle/confirmacoes; preservar lifecycle e polling single-flight.
+- [x] Implementar estados vazio, filtrado, limitado e storage incompatível.
 
 Gate: smokes em terminal estreito e cliente remoto; atalhos, foco e dialogs
 corretos; filtro nao altera alvo de delete/recreate.
+Validado por renderizacao OpenTUI e cliente autenticado em processo separado,
+via HTTP real, nos backends Graphify/SQLite e em 80x24. Confirmacoes globais,
+CAS, cancelamento, respostas tardias e polling/refresh sem concorrencia cobertos.
+A suite ampla TUI tem uma falha preexistente de Schedule, reproduzida no HEAD
+anterior e registrada no [relatorio MG5](../reports/POSITRONIC_MEMORY_GLOBAL_MG5_2026-10-13.md).
+A matriz final e o corte do runtime permanecem na MG6.
 
 ### MG6 - Validacao e corte
 
@@ -623,8 +629,9 @@ Reutilizar Source/Evidence do Marco A; nao reintroduzir grafos locais.
 | 2026-10-13 | MG2 executada por solicitacao do operador | [Relatorio MG2](../reports/POSITRONIC_MEMORY_GLOBAL_MG2_2026-10-13.md); startup global sem importacao, create vazio/CAS, coordenadores locais retirados, contratos antigos bloqueados e fixtures preservadas nos dois backends; continuidade MG3–MG6 |
 | 2026-10-13 | MG3 implementada por solicitacao do operador | [Relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md); inventario global paginado/autorizado, provenance por sessao, pipeline/checkpoints por geracao, coordenador HOME, operacoes globais CAS e propostas Workshop; testes/smokes de aceite continuam pendentes |
 | 2026-10-13 | MG4 implementada por solicitacao do operador | [Relatorio MG4](../reports/POSITRONIC_MEMORY_GLOBAL_MG4_2026-10-13.md); contratos e superficies globais de HTTP/CLI/tools/recall conectados, autorizacao por principal antes da projecao e escrita, Dream/status/Explorer e consumidor minimo TUI; suites focadas e typecheck registrados; MG5/MG6 e gates finais continuam pendentes |
+| 2026-10-13 | MG5 implementada e publicada por solicitacao do operador | [Relatorio MG5](../reports/POSITRONIC_MEMORY_GLOBAL_MG5_2026-10-13.md); filtro por origens autorizadas, busca/paginacao/proveniencia, cobertura e contagens distintas, confirmacoes globais e lifecycle sem polls concorrentes; smokes remotos autenticados Graphify/SQLite em 80x24; falha ampla preexistente de Schedule documentada; submodulo `source/opencode` em `b866c6712` |
 
 Durante execucao, registrar por fase: arquivos/contratos alterados, comando e
 resultado dos testes, limites remanescentes, autorizacoes e commit hash quando
-houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as MG0/MG1/MG2/MG3/MG4, conforme os relatorios acima;
-MG5/MG6 e os gates finais de aceite ainda permanecem pendentes.
+houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as MG0/MG1/MG2/MG3/MG4/MG5, conforme os relatorios acima;
+MG6 e os gates finais de aceite ainda permanecem pendentes.
