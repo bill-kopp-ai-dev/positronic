@@ -1,4 +1,4 @@
-import { cp, lstat, mkdir, open, readdir } from "node:fs/promises"
+import { appendFile, cp, lstat, mkdir, open, readdir } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { hostname } from "node:os"
 import { Effect, Schema } from "effect"
@@ -80,6 +80,20 @@ export class GlobalStorage {
   path(...parts: string[]) {
     return join(this.root, ...parts)
   }
+  audit(value: Record<string, unknown>) {
+    const path = this.path("audit.jsonl")
+    return this.guard(path).pipe(
+      Effect.andThen(Effect.tryPromise({
+        try: async () => {
+          await mkdir(this.root, { recursive: true, mode: 0o700 })
+          await appendFile(path, JSON.stringify({ ts: new Date().toISOString(), ...value }) + "\n", { mode: 0o600 })
+          return false
+        },
+        catch: () => true,
+      })),
+      Effect.catch(() => Effect.succeed(true)),
+    )
+  }
   guard(target = this.root) {
     return Effect.tryPromise({ try: () => MemoryDurability.assertPath(this.home, target, this.root), catch: failure })
   }
@@ -155,6 +169,8 @@ export class GlobalStorage {
               "audit.jsonl",
               ".global.lock",
               ".coordinator.lock",
+              ".operations.lock",
+              ".global-operation.lock",
             ])
             if (entries.some((name) => !allowed.has(name) && !/\.[a-f0-9-]{36}\.tmp$/.test(name)))
               throw error("io", "incompatible global memory artifacts; explicit reset required")
@@ -327,6 +343,19 @@ export class GlobalStorage {
   /** CAS publishes only a sealed, readable v3 generation; readers keep retired generations. */
   publish(generation: string, expectedRevision: string) {
     return this.lock(this.publishLocked(generation, expectedRevision))
+  }
+  /** Explicit global delete is a manifest CAS; retired generations remain available to existing readers. */
+  delete(expectedRevision: string) {
+    const self = this
+    return self.lock(Effect.gen(function* () {
+      const current = yield* self.manifest()
+      if (current.revision !== expectedRevision) return yield* error("conflict", "global graph revision changed")
+      if (!current.generation) return yield* error("conflict", "global memory is already absent")
+      const next = { ...current, generation: undefined, revision: crypto.randomUUID() }
+      yield* self.guard(self.path("manifest.json"))
+      yield* MemoryDurability.writeJSON(self.path("manifest.json"), next)
+      return next
+    }))
   }
   /** Explicit first publication only; never import local graphs, preferences or checkpoints. */
   createEmpty(expectedRevision: string) {

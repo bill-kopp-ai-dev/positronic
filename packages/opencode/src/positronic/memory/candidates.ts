@@ -17,6 +17,152 @@ export interface Eligibility {
   readonly limited: boolean
 }
 
+export interface GlobalSourceIdentity {
+  /** Missing only for a verified global session. Never infer this from the active instance. */
+  readonly projectKey?: string
+  readonly resolution: "verified" | "unresolved"
+}
+
+export interface GlobalInventory {
+  readonly candidates: readonly Candidate[]
+  /** Opaque group/session pair after which the next bounded run should begin. */
+  readonly nextCursor?: string
+  readonly inspected: number
+  readonly unresolved: number
+  readonly denied: number
+  readonly recent: number
+  readonly active: number
+  readonly limited: boolean
+}
+
+/** Stable checkpoint namespace that cannot alias the same source in different projects. */
+export function sourceKey(origin: GlobalSourceIdentity, sessionID: string) {
+  return `${origin.projectKey ?? "global"}:${sessionID}`
+}
+
+/**
+ * Collects the global session inventory independently of cwd. The resolver must use
+ * server-owned Projects identity; unresolved historical sessions are reported but
+ * never assigned to the current project. A round-robin by project keeps a large
+ * project from consuming the entire per-run budget.
+ */
+export function collectGlobal(input: {
+  readonly resolve: (directory: string) => Effect.Effect<GlobalSourceIdentity, MemoryGraph.MemoryGraphError>
+  readonly authorize: (source: { readonly id: string; readonly title: string; readonly directory: string; readonly origin: GlobalSourceIdentity }) => Effect.Effect<boolean, MemoryGraph.MemoryGraphError>
+  readonly includeProjectKeys?: readonly string[]
+  readonly excludeProjectKeys?: readonly string[]
+  readonly includeGlobal: boolean
+  readonly cursor?: string
+  readonly maxSessions: number
+  readonly maxInspected?: number
+  readonly minAgeMinutes: number
+  readonly now?: number
+  readonly prior?: Pick<Project, "checkpoints" | "ledgers">
+  readonly list: (offset: number, limit: number) => Effect.Effect<readonly SessionRecord[], MemoryGraph.MemoryGraphError>
+  readonly idle: (id: string) => Effect.Effect<boolean>
+  readonly transcript: (id: string) => Effect.Effect<string, MemoryGraph.MemoryGraphError>
+}): Effect.Effect<GlobalInventory, MemoryGraph.MemoryGraphError> {
+  return Effect.gen(function* () {
+    const groups = new Map<string, Candidate[]>()
+    const now = input.now ?? Date.now()
+    const maxInspected = input.maxInspected ?? 10000
+    let inspected = 0
+    let unresolved = 0
+    let denied = 0
+    let recent = 0
+    let active = 0
+    let offset = 0
+    while (inspected < maxInspected) {
+      const limit = Math.min(100, maxInspected - inspected)
+      const page = yield* input.list(offset, limit)
+      inspected += page.length
+      for (const session of page) {
+        const origin = yield* input.resolve(session.directory)
+        if (origin.resolution !== "verified") {
+          unresolved++
+          continue
+        }
+        if (origin.projectKey) {
+          if (input.excludeProjectKeys?.includes(origin.projectKey)) continue
+          if (input.includeProjectKeys && !input.includeProjectKeys.includes(origin.projectKey)) continue
+        } else if (!input.includeGlobal) continue
+        if (!(yield* input.authorize({ id: session.id, title: session.title, directory: session.directory, origin }))) {
+          denied++
+          continue
+        }
+        if (session.time.updated > now - input.minAgeMinutes * 60000) {
+          recent++
+          continue
+        }
+        if (!(yield* input.idle(session.id))) {
+          active++
+          continue
+        }
+        const key = sourceKey(origin, session.id)
+        const checkpoint = input.prior?.checkpoints[key]
+        if (
+          checkpoint !== undefined &&
+          input.prior?.ledgers[`${key}:${checkpoint}`]?.updatedAt === session.time.updated
+        )
+          continue
+        const transcript = yield* input.transcript(session.id)
+        if (!transcript.trim()) continue
+        const revision = MemoryGraph.fingerprint([session.time.updated, transcript])
+        if (revision === checkpoint) continue
+        const group = origin.projectKey ?? "global"
+        const values = groups.get(group) ?? []
+        values.push({
+          id: session.id,
+          title: session.title,
+          transcript,
+          updatedAt: session.time.updated,
+          revision,
+          origin,
+        })
+        groups.set(group, values)
+      }
+      if (page.length < limit) break
+      offset += page.length
+    }
+
+    const projectKeys = [...groups.keys()].toSorted()
+    const queues = new Map(projectKeys.map((key) => [key, [...(groups.get(key) ?? [])]]))
+    let orderedKeys = projectKeys
+    if (input.cursor) {
+      const separator = input.cursor.indexOf("|")
+      const cursorGroup = separator < 0 ? undefined : input.cursor.slice(0, separator)
+      const cursorID = separator < 0 ? input.cursor : input.cursor.slice(separator + 1)
+      if (cursorGroup && queues.has(cursorGroup)) {
+        const queue = queues.get(cursorGroup)!
+        const index = queue.findIndex((candidate) => candidate.id === cursorID)
+        if (index >= 0) queues.set(cursorGroup, [...queue.slice(index + 1), ...queue.slice(0, index + 1)])
+        const groupIndex = projectKeys.indexOf(cursorGroup)
+        orderedKeys = [...projectKeys.slice(groupIndex + 1), ...projectKeys.slice(0, groupIndex + 1)]
+      }
+    }
+
+    const candidates: Candidate[] = []
+    while (candidates.length < input.maxSessions && orderedKeys.some((key) => queues.get(key)?.length)) {
+      for (const key of orderedKeys) {
+        const candidate = queues.get(key)?.shift()
+        if (candidate) candidates.push(candidate)
+        if (candidates.length >= input.maxSessions) break
+      }
+    }
+    const last = candidates.at(-1)
+    return {
+      candidates,
+      nextCursor: last ? `${last.origin?.projectKey ?? "global"}|${last.id}` : input.cursor,
+      inspected,
+      unresolved,
+      denied,
+      recent,
+      active,
+      limited: inspected >= maxInspected,
+    }
+  })
+}
+
 /** Counts eligible changes without reading transcripts for sessions at their checkpoint revision. */
 export function inspect(input: {
   readonly directory: string

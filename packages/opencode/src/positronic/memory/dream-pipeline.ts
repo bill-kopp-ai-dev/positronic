@@ -10,6 +10,11 @@ export interface Candidate {
   readonly revision: string
   readonly transcript: string
   readonly updatedAt?: number
+  /** Server-resolved provenance; absent on legacy callers until they adopt global collection. */
+  readonly origin?: {
+    readonly projectKey?: string
+    readonly resolution: "verified" | "unresolved"
+  }
 }
 export interface Dependencies {
   readonly store: DreamStore

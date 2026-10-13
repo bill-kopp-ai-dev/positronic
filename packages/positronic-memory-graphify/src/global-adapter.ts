@@ -100,6 +100,22 @@ export class GlobalAdapter {
       return GlobalOperations.bindNode(node, this.generation)
     })
   }
+  evidence(id: string, principal: MemoryEvidence.Principal) {
+    return this.read((doc) => {
+      const item = doc.evidence.find((entry) => entry.id === id)
+      if (!item || !MemoryEvidence.permits(item, item.access, principal, "write"))
+        throw new MemoryGraphError({ reason: "not-found", message: "memory evidence unavailable" })
+      return { ...item, revision: this.bindRevision(item.revision) }
+    })
+  }
+  evidenceForOrigin(origin: MemoryEvidence.Origin, principal: MemoryEvidence.Principal) {
+    return this.read((doc) => doc.evidence
+      .filter((item) =>
+        MemoryEvidence.originID(item.origin) === MemoryEvidence.originID(origin) &&
+        MemoryEvidence.permits(item, item.access, principal, "write"),
+      )
+      .map((item) => ({ ...item, revision: this.bindRevision(item.revision) })))
+  }
   traverse(id: string, principal: MemoryEvidence.Principal, options: TraversalOptions = {}) {
     const invalid = validateTraversal(options)
     if (invalid) return Effect.fail(invalid)

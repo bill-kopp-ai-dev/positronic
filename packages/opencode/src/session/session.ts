@@ -312,6 +312,7 @@ export type ListInput = {
 }
 
 export type GlobalListInput = {
+  offset?: number
   directory?: string
   roots?: boolean
   start?: number
@@ -571,6 +572,7 @@ const layer: Layer.Layer<
           : db.select().from(SessionTable)
       const rows = yield* query
         .orderBy(desc(SessionTable.time_updated), desc(SessionTable.id))
+        .offset(input?.offset ?? 0)
         .limit(input?.limit ?? 100)
         .all()
         .pipe(Effect.orDie)

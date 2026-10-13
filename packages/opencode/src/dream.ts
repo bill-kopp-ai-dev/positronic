@@ -1,6 +1,8 @@
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
 import { Cause, Context, Effect, Layer, Scope, Stream, Schema } from "effect"
+import { realpath } from "node:fs/promises"
+import { resolve } from "node:path"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LLMEvent } from "@opencode-ai/llm"
@@ -29,6 +31,10 @@ import { MemoryProjectStorage } from "@/positronic/memory/project-storage"
 import { DreamCandidates, type Eligibility } from "@/positronic/memory/candidates"
 import { type Candidate } from "@/positronic/memory/dream-pipeline"
 import { operationStatus, type NavigatorStatus } from "@/positronic/memory/navigator"
+import { GlobalGraphOperations, type Operation as GlobalOperation } from "@/positronic/memory/global-graph-operations"
+import { GlobalDream } from "@/positronic/memory/global-dream"
+import type { GlobalSourceIdentity } from "@/positronic/memory/candidates"
+
 
 const DREAM_AGENT: Agent.Info = {
   name: "dream",
@@ -185,6 +191,8 @@ const layer = Layer.effect(
     const activity = yield* SessionStatus.Service
     const workshop = yield* SkillWorkshop.Service
     const policy = yield* Policy.Service
+    const projects = yield* Projects.Service
+    const fs = yield* FSUtil.Service
     const authority = yield* MemoryRuntime.Storage
     const authorize = (projectPath: string, operator = false) =>
       policy.authorize({ permission: "dream_run", pattern: "project", projectPath }).pipe(
@@ -193,6 +201,155 @@ const layer = Layer.effect(
           decision.action === "allow" || (decision.action === "ask" && operator)
             ? Effect.void
             : Effect.fail(MemoryProjectStorage.error("forbidden", "Dream run requires policy authorization")),
+        ),
+      )
+    const globalDependencies = (storage: import("@/positronic/memory/global-storage").GlobalStorage) => {
+      const resolveOrigin = (directory: string): Effect.Effect<GlobalSourceIdentity, MemoryGraph.MemoryGraphError> =>
+        MemoryProjectStorage.resolveOwner(projects, directory).pipe(
+          Effect.provideService(FSUtil.Service, fs),
+          Effect.map((owner) => ({ projectKey: owner.projectKey, resolution: "verified" as const })),
+          Effect.catch(() =>
+            Effect.tryPromise({
+              try: () => realpath(resolve(directory)),
+              catch: () => new MemoryGraph.MemoryGraphError({ reason: "io", message: "session directory unavailable" }),
+            }).pipe(
+              Effect.map((canonical) =>
+                canonical === storage.home
+                  ? { resolution: "verified" as const }
+                  : { resolution: "unresolved" as const },
+              ),
+              Effect.catch(() => Effect.succeed({ resolution: "unresolved" as const })),
+            ),
+          ),
+        )
+      const sourcePermission = (permission: string, candidate?: Pick<Candidate, "origin">) =>
+        Effect.gen(function* () {
+          const owner = candidate?.origin?.projectKey
+            ? yield* projects.owner(candidate.origin.projectKey).pipe(
+                Effect.provideService(FSUtil.Service, fs),
+                Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "forbidden", message: "Dream source project unavailable" })),
+              )
+            : undefined
+          const decision = yield* policy.authorize({
+            permission,
+            pattern: owner ? "project" : "global",
+            projectPath: owner?.projectRoot ?? storage.home,
+          }).pipe(
+            Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "forbidden", message: "Dream source policy unavailable" })),
+          )
+          if (decision.action !== "allow")
+            return yield* new MemoryGraph.MemoryGraphError({ reason: "forbidden", message: "Dream source is not authorized" })
+        })
+      return {
+        sources: (lease: import("@/positronic/memory/global-storage").GlobalLease) =>
+          Effect.gen(function* () {
+            const configuration = yield* storage.settings()
+            const prior = yield* GlobalDream.readState(storage, lease)
+            const inventory = yield* DreamCandidates.collectGlobal({
+              resolve: (directory) => resolveOrigin(directory).pipe(
+                Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "io", message: "session origin resolution failed" })),
+              ),
+              authorize: (source) => sourcePermission("dream_run", source).pipe(
+                Effect.andThen(sourcePermission("memory_upsert", source)),
+                Effect.as(true),
+                Effect.catch(() => Effect.succeed(false)),
+              ),
+              includeProjectKeys: configuration.sources.includeProjectKeys,
+              excludeProjectKeys: configuration.sources.excludeProjectKeys,
+              includeGlobal: configuration.sources.includeGlobal,
+              cursor: prior.cursor,
+              maxSessions: configuration.budget.maxAnalysisCalls,
+              maxInspected: 10000,
+              minAgeMinutes: settings.dream.minAgeMinutes,
+              prior: { checkpoints: prior.checkpoints, ledgers: {} },
+              list: (offset, limit) => sessions.listGlobal({ offset, limit, archived: false }).pipe(
+                Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "io", message: "global session inventory unavailable" })),
+              ),
+              idle: (id) => activity.get(SessionID.make(id)).pipe(Effect.map((value) => value.type === "idle")),
+              transcript: (id) => transcript(SessionID.make(id)),
+            })
+            return inventory.candidates
+          }),
+        load: (source: GlobalOperation["sources"][number]) =>
+          Effect.gen(function* () {
+            const session = yield* sessions.get(SessionID.make(source.id)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+            if (!session) return undefined
+            const origin = yield* resolveOrigin(session.directory)
+            if (origin.resolution !== "verified" || origin.projectKey !== source.projectKey) return undefined
+            const text = yield* transcript(SessionID.make(source.id))
+            return {
+              id: session.id,
+              title: session.title,
+              transcript: text,
+              updatedAt: session.time.updated,
+              revision: MemoryGraph.fingerprint([session.time.updated, text]),
+              origin,
+            }
+          }),
+        current: (candidate: Candidate) =>
+          Effect.gen(function* () {
+            if ((yield* activity.get(SessionID.make(candidate.id))).type !== "idle") return false
+            const session = yield* sessions.get(SessionID.make(candidate.id)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+            if (!session) return false
+            const origin = yield* resolveOrigin(session.directory)
+            if (origin.resolution !== "verified" || origin.projectKey !== candidate.origin?.projectKey) return false
+            const text = yield* transcript(SessionID.make(candidate.id))
+            return (
+              MemoryGraph.fingerprint([session.time.updated, text]) === candidate.revision &&
+              session.time.updated <= Date.now() - settings.dream.minAgeMinutes * 60000
+            )
+          }).pipe(Effect.catch(() => Effect.succeed(false))),
+        process: (lease: import("@/positronic/memory/global-storage").GlobalLease, candidate: Candidate, operationID: string) =>
+          Effect.gen(function* () {
+            const analysis = yield* analyze({ llm, provider, candidate, settings: settings.dream })
+            yield* GlobalDream.commit({ storage, lease, candidate, analysis, runID: operationID })
+            const proposals = yield* GlobalDream.recordAnalysis({ storage, lease, candidate, analysis })
+            for (const proposal of proposals) {
+              yield* workshop.propose({
+                agentID: "dream-system",
+                name: `dream-${slug(proposal.friction)}`,
+                description: `Repeated friction across authorized sources: ${proposal.friction}`,
+                scope: "global",
+                content: `${skillProposal(proposal.friction)}\nEvidence source IDs: ${proposal.sources.join(", ")}\n`,
+                idempotencyKey: proposal.key,
+              }).pipe(
+                Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "io", message: "global Workshop staging failed" })),
+                Effect.catch((error) => Effect.logWarning("Global Dream Workshop proposal failed", { reason: error.reason })),
+              )
+            }
+          }),
+        authorize: (permission: "memory_upsert" | "memory_delete", candidate?: Pick<Candidate, "origin">) =>
+          permission === "memory_upsert"
+            ? sourcePermission("dream_run", candidate).pipe(Effect.andThen(sourcePermission(permission, candidate)))
+            : sourcePermission(permission, candidate),
+      }
+    }
+    const coordinator = (storage: import("@/positronic/memory/global-storage").GlobalStorage) =>
+      Effect.forever(
+        Effect.sleep(60000).pipe(
+          Effect.andThen(storage.reserveAutomaticCheck(Date.now())),
+          Effect.flatMap((reservation) => {
+            if (!reservation.reserved) return Effect.void
+            const operations = new GlobalGraphOperations(storage)
+            return Effect.gen(function* () {
+              yield* operations.recover()
+              const manifest = yield* storage.manifest()
+              const op = yield* operations.submit({
+                action: manifest.generation ? "update" : "create",
+                idempotencyKey: `dream-auto-${reservation.reservation}`,
+                expectedRevision: manifest.revision,
+              })
+              const result = yield* operations.execute(op.id, globalDependencies(storage)).pipe(Effect.result)
+              const updated = result._tag === "Success" && result.success.state === "success" && result.success.result === "published"
+              if (result._tag === "Failure")
+                yield* Effect.logWarning("Global Dream cycle failed", { reason: result.failure.reason })
+              yield* storage.finishAutomaticCheck(reservation.reservation, updated, Date.now())
+            }).pipe(Effect.catchCause((cause) =>
+              storage.finishAutomaticCheck(reservation.reservation, false, Date.now()).pipe(
+                Effect.andThen(Effect.logWarning("Global Dream coordinator failed", { cause })),
+              ),
+            ))
+          }),
         ),
       )
     const status = (projectKey?: string) =>
@@ -489,13 +646,12 @@ const layer = Layer.effect(
         return { run, submit, operate, submitOperation, setEnabled }
       }),
     )
+    yield* authority.global().pipe(
+      Effect.flatMap((storage) => coordinator(storage).pipe(Effect.forkScoped)),
+      Effect.catchCause((cause) => Effect.logWarning("Global Dream coordinator unavailable", { cause })),
+    )
     return Service.of({
-      // MG2 removes per-project automatic discovery. The HOME coordinator is connected in MG3.
-      init: () =>
-        authority.global().pipe(
-          Effect.asVoid,
-          Effect.catch(() => Effect.void),
-        ),
+      init: () => authority.global().pipe(Effect.asVoid, Effect.catch(() => Effect.void)),
       run: (input) => InstanceState.useEffect(state, (worker) => worker.run(input)),
       submit: (input) => InstanceState.useEffect(state, (worker) => worker.submit(input)),
       operate: (input, operator) => InstanceState.useEffect(state, (worker) => worker.operate(input, operator)),
