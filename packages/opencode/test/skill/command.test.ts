@@ -37,15 +37,24 @@ describe("skills and human commands", () => {
           [".opencode/skills", "local-workflow"],
           [".claude/skills", "external-workflow"],
           [".agents/skills", "global-workflow"],
+          [".agents/skills", "memory-navigation-workflow"],
           [".positronic/skills", "approved-workflow"],
           [".opencode/skills", "explicit-workflow"],
         ]
         for (const [root, name] of fixtures) {
+          const content =
+            name === "memory-navigation-workflow"
+              ? yield* Effect.promise(() =>
+                  Bun.file(
+                    path.resolve(
+                      import.meta.dir,
+                      "../../../../../../positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md",
+                    ),
+                  ).text(),
+                )
+              : `---\nname: ${name}\ndescription: Workflow ${name}.\n---\n\nInstructions for ${name}.\n`
           yield* Effect.promise(() =>
-            Bun.write(
-              path.join(dir, root, name, "SKILL.md"),
-              `---\nname: ${name}\ndescription: Workflow ${name}.\n---\n\nInstructions for ${name}.\n`,
-            ),
+            Bun.write(path.join(dir, root, name, "SKILL.md"), content),
           )
         }
 
@@ -74,12 +83,15 @@ describe("skills and human commands", () => {
         for (const [, name] of fixtures) {
           expect(discovered.some((item) => item.name === name)).toBe(true)
           expect(available).toContain(`<name>${name}</name>`)
-          expect((yield* tool.execute({ name }, ctx)).output).toContain(`Instructions for ${name}.`)
+          expect((yield* tool.execute({ name }, ctx)).output).toContain(
+            name === "memory-navigation-workflow" ? "# Navigate project memory" : `Instructions for ${name}.`,
+          )
           if (name === "explicit-workflow") continue
           expect(yield* command.get(name)).toBeUndefined()
           expect(commands.some((item) => item.name === name)).toBe(false)
         }
         expect(requests).toEqual(fixtures.map(() => "skill"))
+        expect(available).toContain("<name>memory-navigation-workflow</name>")
         expect(commands.some((item) => item.source === "skill")).toBe(false)
         expect(yield* command.get("customize-opencode")).toBeUndefined()
         expect(yield* command.get("explicit-workflow")).toMatchObject({

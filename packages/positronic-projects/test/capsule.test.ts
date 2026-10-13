@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Effect, Layer } from "effect"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join, resolve } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -51,7 +51,28 @@ describe("capsule", () => {
 
       const instructions = await readFile(join(projectRoot, ".positronic", "PROJECT.md"), "utf8")
       expect(instructions.startsWith("# demo\n")).toBe(true)
+      const agents = await readFile(join(projectRoot, "AGENTS.md"), "utf8")
+      expect(agents).toContain("memory-navigation-workflow")
+      expect(agents).toContain(projectRoot)
     })
+  })
+
+  test("preserves canonical and lowercase instructions already present in cloned trees", async () => {
+    for (const filename of ["AGENTS.md", "agents.md"]) {
+      const root = await mkdtemp(join(tmpdir(), "positronic-projects-agents-"))
+      const projectRoot = join(root, "demo")
+      try {
+        await mkdir(projectRoot)
+        await Bun.write(join(projectRoot, filename), "# Maintainer rules\n")
+        await run(createCapsule({ projectRoot }))
+        expect(await readFile(join(projectRoot, filename), "utf8")).toBe("# Maintainer rules\n")
+        if (filename === "agents.md") {
+          expect(await Bun.file(join(projectRoot, "AGENTS.md")).exists()).toBe(false)
+        }
+      } finally {
+        await rm(root, { recursive: true, force: true })
+      }
+    }
   })
 
   test("projectTemplatesDir() resolves to <repo>/positronic/share/templates/project", () => {

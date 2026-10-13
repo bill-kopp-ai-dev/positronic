@@ -280,6 +280,20 @@ export const createCapsule = Effect.fn("Projects.createCapsule")(function* (inpu
   yield* fs.writeWithDirs(join(projectRoot, ".positronic", "project.json"), JSON.stringify(config, null, 2) + "\n", 0o600)
   yield* fs.writeWithDirs(join(projectRoot, ".positronic", "PROJECT.md"), instructions, 0o600)
   yield* fs.writeWithDirs(join(projectRoot, ".positronic", "policy.json"), JSON.stringify(policy, null, 2) + "\n", 0o600)
+  // Cloned repositories may already provide either canonical or upstream
+  // lowercase instructions. Preserve them; seed only a missing local file.
+  if (!(yield* fs.existsSafe(join(projectRoot, "AGENTS.md"))) && !(yield* fs.existsSafe(join(projectRoot, "agents.md")))) {
+    const agents = yield* Effect.tryPromise({
+      try: () => loadProjectTemplate("AGENTS.template.md", substitutions),
+      catch: (cause) =>
+        new CapsuleError({
+          reason: "io",
+          path: join(projectRoot, "AGENTS.md"),
+          message: cause instanceof Error ? cause.message : String(cause),
+        }),
+    })
+    if (agents) yield* fs.writeWithDirs(join(projectRoot, "AGENTS.md"), agents, 0o600)
+  }
   return { projectRoot, config, instructions, policy } satisfies Capsule
 })
 
