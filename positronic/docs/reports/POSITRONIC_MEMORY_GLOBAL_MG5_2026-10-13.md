@@ -3,7 +3,8 @@
 MG5 do [plano global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 implementada. O gate foi exercitado com renderizacao OpenTUI, transporte SDK
 remoto autenticado, servidor HTTP real e fixtures isoladas Graphify/SQLite.
-O corte do runtime e a matriz completa de fontes/recovery/Docker seguem na MG6.
+O corte do runtime e a matriz de fontes/recovery nos dois backends seguem na MG6.
+Docker com volume persistente foi adiado para depois da primeira versao estavel.
 
 ## Entrega
 
@@ -128,8 +129,9 @@ e retornou 1 fail. Nao declarar a suite ampla integralmente verde.
 
 ## Limites e continuidade
 
-MG6 conserva a matriz completa, workflow skill, capabilities/guia, Docker,
-recuperacao e corte do runtime. O runtime do operador nao foi reiniciado;
+MG6 conserva a matriz dos dois backends, workflow skill, capabilities/guia,
+recuperacao e corte do runtime. Docker com volume fica adiado ate a primeira
+versao estavel do agente. O runtime do operador nao foi reiniciado;
 nenhum storage real foi limpo/importado. Mutacoes e tokens usados na verificacao
 pertencem a fixtures temporarias. MG5 nao implementa fontes de arquivo nem
 importacao de grafos antigos.

@@ -2,19 +2,18 @@
 # Dream System capabilities
 
 Owner: `opencode Dream System`
-Registry namespace: `experimental.positronic.*`
-ADRs: [0022](../decisions/0022-global-memory-evidence.md), [0021](../decisions/0021-memory-dream-runtime.md)
+Registry namespace: `experimental.positronic.dream.*`
+ADR: [0022](../decisions/0022-global-memory-evidence.md)
 Source: [`packages/opencode/src/dream.ts`](../../../source/opencode/packages/opencode/src/dream.ts)
-Runtime status: MG2: project coordinators are retired; init validates global storage. Legacy Dream and Navigator requests are rejected while global runtime and surfaces await MG3/MG4.
+Runtime status: MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported. Full validation is recorded in the MG6 report.
 
 ## `experimental.positronic.dream.init`
 
-Validates global Memory without starting a project coordinator; global Dream wiring follows in MG3.
+Validates global storage; the coordinator belongs to server HOME.
 
 - **Quem invoca:** `runtime`
 - **Schema de input:** `none`
 - **Schema de output:** `void`
-- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* dream.init()
@@ -22,91 +21,84 @@ yield* dream.init()
 
 ## `experimental.positronic.dream.run`
 
-Runs bounded consolidation in the current registered capsule, preserving durable revision ledgers. Legacy force requests are rejected; recreation requires contextual graph confirmation.
+Executes a reviewed global operation within its confirmed source selection and budget.
 
-- **Quem invoca:** `operator`, `runtime`
-- **Schema de input:** `optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths`
-- **Schema de output:** `DreamStatus`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
+- **Quem invoca:** `operator`
+- **Schema de input:** `version 3 global Request, Actor`
+- **Schema de output:** `GlobalOperation`
 
 ```ts
-yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
+yield* dream.operate(request, actor)
 ```
 
 ## `experimental.positronic.dream.submit`
 
-Persists queued work before returning runID; the worker belongs to the instance scope. Legacy force requests are rejected; use graph.operate for contextual recreation.
+Persists global work before starting a worker in the server scope.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths`
-- **Schema de output:** `{ runID }`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
+- **Schema de input:** `version 3 global Request, Actor`
+- **Schema de output:** `{ operationID }`
 
 ```ts
-yield* dream.submit({ idempotencyKey: "reviewed-run" })
-```
-
-## `experimental.positronic.dream.status`
-
-Reads durable authorized project status, budget and bounded run history.
-
-- **Quem invoca:** `operator`, `agent`, `runtime`
-- **Schema de input:** `{ projectKey? }`
-- **Schema de output:** `DreamStatus`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
-
-```ts
-yield* dream.status(projectKey)
-```
-
-## `experimental.positronic.dream.settings`
-
-Persists the project-local automatic Dream preference using revision CAS.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ enabled, expectedRevision }`
-- **Schema de output:** `{ enabled, revision, auditFailed }`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
-
-```ts
-yield* dream.setEnabled(false, status.settingsRevision!)
+yield* dream.submitOperation(request, actor)
 ```
 
 ## `experimental.positronic.memory.navigator.status`
 
-Reads the project Navigator graph, local preference, eligibility, cadence and bounded durable progress. The transport authorizes memory_retrieve in the current registered server project first.
+Reads global graph, settings CAS, coverage and authorized durable progress.
 
 - **Quem invoca:** `operator`, `agent`
-- **Schema de input:** `current authorized project context; no arbitrary storage path`
-- **Schema de output:** `NavigatorStatus; graphRevision and settingsRevision are independent CAS tokens`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
+- **Schema de input:** `Actor`
+- **Schema de output:** `global NavigatorStatus, authorized coverage`
 
 ```ts
-yield* dream.navigatorStatus()
+yield* dream.navigatorStatus(actor)
+```
+
+## `experimental.positronic.dream.status`
+
+Reads global cadence and authorized history without changing active project.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `Actor`
+- **Schema de output:** `global DreamStatus`
+
+```ts
+yield* dream.status(actor)
+```
+
+## `experimental.positronic.dream.settings`
+
+Changes the single global Dream preference with settings CAS.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `enabled, expectedRevision, Actor`
+- **Schema de output:** `{ enabled, revision, auditFailed }`
+
+```ts
+yield* dream.setEnabled(false, revision, actor)
 ```
 
 ## `experimental.positronic.dream.run.get`
 
-Reads an authorized local run, including retained staging after interruption.
+Reads global durable progress after revalidating the operation's source permissions.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `runID, Actor`
-- **Schema de output:** `Run`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
+- **Schema de input:** `operationID, Actor`
+- **Schema de output:** `global OperationStatus (without inventory or worker identity)`
 
 ```ts
-yield* review.get(runID, operator)
+yield* review.get(operationID, actor)
 ```
 
 ## `experimental.positronic.dream.runs`
 
-Lists bounded durable operations in the current authorized project.
+Lists bounded global history; private source inventories remain internal.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ actor, projectKey? }`
-- **Schema de output:** `readonly Run[]`
-- **ADR:** [0021](../decisions/0021-memory-dream-runtime.md)
+- **Schema de input:** `Actor`
+- **Schema de output:** `readonly global OperationStatus[]`
 
 ```ts
-yield* review.runs(actor, projectKey)
+yield* review.runs(actor)
 ```

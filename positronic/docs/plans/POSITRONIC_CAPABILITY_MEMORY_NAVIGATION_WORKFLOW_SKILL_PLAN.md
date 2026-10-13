@@ -8,6 +8,12 @@
 - **Estimativa:** 0,5-1,5 dia util para a skill e integracoes pequenas; recalibrar apos SW0.
 - **Autorizacao:** esta revisao cobre o plano; instalacao no HOME do operador, publicacao da skill, commit e push ficam fora desta entrega.
 
+> Este plano preserva a concepção inicial da skill, anterior à memória global.
+> A workflow skill versionada foi alinhada à [ADR 0022](../decisions/0022-global-memory-evidence.md)
+> na MG6; premissas abaixo que restringem Memory a um projeto/cápsula são
+> históricas. O contrato atual está no template
+> [`memory-navigation-workflow/SKILL.md`](../../share/templates/global-skills/memory-navigation-workflow/SKILL.md).
+
 ## 1. Objetivo
 
 Ensinar ao agente como consultar e combinar conhecimento persistido do projeto
@@ -19,8 +25,9 @@ grafo, quando consultar o jornal, como verificar informacoes e quando registrar
 resultados. Instrucoes curtas em `AGENTS.md` global e no bootstrap local apontam
 para a skill, sem copiar todo o procedimento para o contexto permanente.
 
-"Global" descreve a disponibilidade da skill em todos os projetos. Nao autoriza
-grafo global, leitura cruzada entre projetos ou ampliacao de permissoes.
+"Global" descreve a disponibilidade da skill em todos os projetos. A memória
+atual possui grafo global conforme ADR 0022, mas a skill não amplia permissões:
+cada origem continua sujeita à autorização do servidor.
 
 ### 1.1 Referencias e precedencia
 

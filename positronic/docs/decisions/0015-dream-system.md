@@ -1,6 +1,6 @@
 # ADR 0015 — Dream System
 
-- **Status:** Accepted historicamente; persistência e controles atuais complementados por [ADR 0021](./0021-memory-dream-runtime.md)
+- **Status:** Accepted historicamente; global storage and coordinator contract superseded in part by [ADR 0022](./0022-global-memory-evidence.md)
 - **Date:** 2026-09-19
 - **Phase:** F2.4
 - **Deciders:** operador + agente
@@ -65,7 +65,8 @@ continua scoped às instâncias abertas e ao intervalo relativo configurado.
 
 ## Contrato global aprovado — MG0 (2026-10-13)
 
-A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
-particionamento por projeto, autoridade, proveniencia e defaults para a nova
-memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
-preservam a descricao e as evidencias do runtime anterior.
+A [ADR 0022](./0022-global-memory-evidence.md) substitui o contrato de
+particionamento, autoridade, proveniencia e storage. Dream usa um coordenador
+por HOME e fontes autorizadas; os registros acima preservam a descricao e as
+evidencias do runtime anterior. O corte e a matriz de validacao MG6 estao
+concluidos.

@@ -132,12 +132,13 @@ O lancador dev versionado e `scripts/positronic-dev.sh`; o comando local
 deve delegar a ele. Estado upstream fica em `$POSITRONIC_HOME/runtime/`.
 Capsulas continuam nos projetos. Memoria segue a ADR 0022: storage global em
 `$POSITRONIC_HOME/memory`, sem discovery/importacao dos grafos experimentais locais.
-MG4 conecta HTTP, CLI, tools e recall ao contrato global com autorizacao por
-evidencia; requests mutantes antigos sao recusados. O Navigator global tem
-filtro por origens autorizadas, busca/paginacao, proveniencia e polling/refresh
-sem requests concorrentes (MG5). A validacao final e o corte do runtime seguem
-na MG6. Dream usa um coordenador por HOME. Nao mover bancos ou identidade
-existentes automaticamente. Contexto global e relido mesmo sem projeto ativo.
+HTTP, CLI, tools, recall e Navigator usam o contrato global com autorizacao por
+evidencia; requests mutantes antigos sao recusados. Dream usa um coordenador por
+HOME. MG6 validou Graphify/SQLite, inicializacao limpa, restart e superficies;
+resultados e a falha TUI preexistente estao no relatorio MG6. Validacao Docker
+com volume fica para depois da primeira versao estavel. Nao mover bancos ou
+identidade existentes automaticamente. Contexto global e relido mesmo sem
+projeto ativo.
 
 ## Comandos úteis
 

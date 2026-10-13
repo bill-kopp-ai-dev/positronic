@@ -9,6 +9,12 @@
 - **Estimativa:** 6-9 dias uteis, preliminar, incluindo testes e documentacao.
 - **Autorizacao:** operador autorizou MN0–MN5 e esta execução MN6; não autoriza descartar dados existentes. Publicação de MN6 não foi solicitada.
 
+> Este plano registra o Navigator contextual por projeto implementado em MN0–MN6.
+> A autoridade, storage, proveniência e filtro atuais são globais e seguem a
+> [ADR 0022](../decisions/0022-global-memory-evidence.md) e o [plano de
+> refatoração global](./POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md).
+> Requisitos deste documento que dizem que não há grafo global são históricos.
+
 ## 1. Objetivo
 
 Substituir a TUI Memory + Dream por um navegador de conhecimento simples,

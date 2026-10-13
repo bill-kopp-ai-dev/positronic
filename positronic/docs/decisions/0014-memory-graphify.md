@@ -1,6 +1,6 @@
 # ADR 0014 — Memory Graphify (`@positronic/memory-graphify`)
 
-- **Status:** Accepted historicamente; storage layout superseded in part by [ADR 0021](./0021-memory-dream-runtime.md)
+- **Status:** Accepted historicamente; storage/authority contract superseded in part by [ADR 0022](./0022-global-memory-evidence.md)
 - **Date:** 2026-09-19
 - **Phase:** F2.3
 - **Deciders:** operador + agente
@@ -73,7 +73,7 @@ um adapter local no processo cliente.
 
 ## Contrato global aprovado — MG0 (2026-10-13)
 
-A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
-particionamento por projeto, autoridade, proveniencia e defaults para a nova
-memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
-preservam a descricao e as evidencias do runtime anterior.
+A [ADR 0022](./0022-global-memory-evidence.md) substitui o contrato de
+particionamento, autoridade, proveniencia e storage. O runtime atual usa storage
+global por HOME; os registros acima preservam a descricao e as evidencias do
+runtime anterior. O corte e a matriz de validacao MG6 estao concluidos.

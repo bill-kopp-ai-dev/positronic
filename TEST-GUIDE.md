@@ -1574,41 +1574,56 @@ A TUI abre com a aba `Staging` ativa. A navegação segue o keymap:
 
 ### Memory Navigator
 
-**Objetivo:** operar o grafo Memory/Dream do projeto atual sem expor controles
-técnicos. A única entrada humana é `/memory-navigator`, também disponível em
-`Ctrl+Shift+E` e na paleta.
+**Objetivo:** operar o único grafo global do agente sem expor controles
+técnicos. A entrada humana é `/memory-navigator`, também disponível em
+`Ctrl+Shift+E` e na paleta. O storage pertence ao HOME do servidor. A seleção
+`p` filtra origens autorizadas para leitura; não troca o alvo global das
+operações. O cliente pode ter HOME vazio e não precisa descobrir um projeto.
 
-**Como usar:** status e grafo são lidos do servidor autenticado. Abrir a rota
-não inicia operação nem chama LLM. O overview tem limite de 15 nós/20 relações,
-exibe componentes desconectados e mantém seleção e detalhe em terminal estreito.
-Na abertura, o Navigator seleciona o único projeto aberto no registry do
-servidor; se não houver aberto, seleciona o único projeto registrado. Em caso
-de ambiguidade, mostra o seletor. `p` permite trocar o projeto inspecionado
-sem alterar o projeto aberto no registry. As requisições usam a raiz registrada,
-não o diretório `.positronic`. `Last checked never` indica que o Dream ainda
-não registrou uma verificação; não significa que o grafo nunca foi acessado.
+**Como usar:** status, grafo, cobertura e proveniência vêm do servidor
+autenticado. Abrir a rota é read-only e não chama LLM. O overview exibe no
+máximo 15 nós/20 relações; cobertura autorizada, total filtrado e subgrafo
+visível são contagens diferentes. Paginação, busca e filtro mostram apenas
+evidências autorizadas. `Last checked never` indica que Dream ainda não
+registrou uma verificação, não que o grafo nunca foi acessado.
 
-**Ações:** `c` criar, `u` atualizar, `d` deletar, `r` deletar e recriar, `Space`
-alternar Dream. `j/k` selecionam nós; `Tab` alterna foco; `Shift+R` atualiza;
-`?` mostra ajuda; `q`/`Esc` retorna à rota anterior. Criação/atualização/recriação
-mostram projeto e budget antes do trabalho. Delete exige digitar a chave do
-projeto e explica o que será removido; recriação avisa sobre nós manuais e
-mantém o grafo publicado até a troca bem-sucedida. Operações parciais podem ser
-retomadas pela mesma ação.
+**Ações:** `p` filtrar origens, `/` buscar, `c` criar, `u` atualizar, `d`
+deletar, `r` deletar e recriar, `Space` alternar Dream; `j/k` selecionam nós,
+`Tab` alterna foco, `Shift+R` atualiza, `?` mostra ajuda, `q`/`Esc` retorna.
+O preview exibe fontes autorizadas, revisão e budget. Delete/recreate exigem
+confirmação global; o filtro visual não reduz o alvo. Operações duráveis podem
+ser retomadas. A preferência Dream usa CAS e é única por HOME.
 
-**Validar automatizado:** em `source/opencode/packages/opencode`, rode
-`bun test test/memory-graph-operations.test.ts test/dream-runtime.test.ts` e
-`POSITRONIC_MEMORY_TEST_BACKEND=sqlite bun test test/server/httpapi-positronic-memory.test.ts`.
-Em `source/opencode/packages/tui`, rode typecheck e as suites
-`memory-context.test.tsx`, `memory-workspace.test.tsx` e `memory-flows.test.tsx`.
-Verifique seleção automática, fallback manual, registro vazio, retry de erro
-e cancelamento ao trocar/fechar. Da raiz, os smokes
-`bun tests/integration/memory-dream-smoke/run.ts` e o mesmo comando com
-`--sqlite` exercitam CLI/HTTP, restart e a TUI Navigator em outro processo e
-HOME.
+**Validar automatizado:** execute os comandos nos diretórios indicados, nunca
+rode a suite da raiz:
 
-**Limite:** o smoke usa loopback; ele não valida firewall, proxy, distribuição
-cross-host ou conexão entre máquinas.
+```bash
+# cwd: source/opencode/packages/positronic-memory-graphify
+bun test test/
+# cwd: source/opencode/packages/positronic-memory-explorer
+bun test test/
+# cwd: source/opencode/packages/opencode
+bun test test/memory-runtime.test.ts test/memory-clean-initialization.test.ts test/memory-global-storage.test.ts test/memory-global-operations.test.ts
+bun test test/memory-graph-operations.test.ts test/memory-tools-v2.test.ts test/memory-recall.test.ts
+bun test test/dream-runtime.test.ts test/dream-candidates.test.ts test/dream-analysis.test.ts test/dream-pipeline.test.ts
+bun test test/server/httpapi-positronic-memory.test.ts test/cli/positronic-memory-cli.test.ts
+POSITRONIC_MEMORY_TEST_BACKEND=sqlite bun test test/server/httpapi-positronic-memory.test.ts test/cli/positronic-memory-cli.test.ts
+# cwd: source/opencode/packages/tui
+bun test test/feature-plugins/positronic/memory-*.test.ts*
+bun test
+bun run typecheck
+# cwd: alternative-positronic
+./positronic/scripts/positronic-typecheck.sh
+bun tests/integration/memory-dream-smoke/run.ts
+bun tests/integration/memory-dream-smoke/run.ts --sqlite
+```
+
+As fixtures de inicialização geram grafos locais antigos e verificam que o
+runtime global não os abre, importa ou altera. O smoke testa CLI/HTTP, restart
+do servidor e Navigator em outro processo com HOME separado. Docker/volume
+persistente será validado depois da primeira versão estável do agente. A suíte
+ampla TUI pode reportar a falha preexistente de Schedule registrada no relatório
+MG5; preserve essa falha no resultado e confira as suítes Memory focadas.
 
 ### Global Agent
 

@@ -75,22 +75,19 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.skill.workshop.reject` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.memory.query` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.get` | agent, operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.retrieve` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.delete` | operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.restore` | operator | [memory.md](./memory.md) |
 | `experimental.positronic.memory.suppressions` | operator | [memory.md](./memory.md) |
-| `experimental.positronic.memory.explorer` | operator | [memory.md](./memory.md) |
-| `experimental.positronic.memory.graph.operate` | operator, runtime | [memory.md](./memory.md) |
-| `experimental.positronic.memory.graph.operation.get` | operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.traverse` | agent, operator, runtime | [memory.md](./memory.md) |
+| `experimental.positronic.memory.explorer` | operator, agent | [memory.md](./memory.md) |
 | `experimental.positronic.memory.recall` | runtime | [memory.md](./memory.md) |
 | `experimental.positronic.dream.init` | runtime | [dream.md](./dream.md) |
-| `experimental.positronic.dream.run` | operator, runtime | [dream.md](./dream.md) |
+| `experimental.positronic.dream.run` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.dream.submit` | operator | [dream.md](./dream.md) |
-| `experimental.positronic.dream.status` | operator, agent, runtime | [dream.md](./dream.md) |
-| `experimental.positronic.dream.settings` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.memory.navigator.status` | operator, agent | [memory.md](./memory.md) |
+| `experimental.positronic.dream.status` | operator, agent | [dream.md](./dream.md) |
+| `experimental.positronic.dream.settings` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.dream.run.get` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.dream.runs` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.agent.identity.read` | system, operator | [agent.md](./agent.md) |

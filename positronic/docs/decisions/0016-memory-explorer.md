@@ -1,6 +1,6 @@
 # ADR 0016 — Memory Explorer (`@positronic/memory-explorer`)
 
-- **Status:** Superseded para a superfície TUI humana pela [ADR 0021](./0021-memory-dream-runtime.md); o serviço de view-model read-only permanece
+- **Status:** Superseded para a superfície TUI humana pela ADR 0021 e para autorização/projeção global pela ADR 0022; o serviço read-only permanece
 - **Date:** 2026-09-19
 - **Phase:** F2.5
 - **Deciders:** operador + agente
@@ -79,7 +79,8 @@ Implementação e evidências: seção 17 do
 
 ## Contrato global aprovado — MG0 (2026-10-13)
 
-A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
-particionamento por projeto, autoridade, proveniencia e defaults para a nova
-memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
-preservam a descricao e as evidencias do runtime anterior.
+A [ADR 0022](./0022-global-memory-evidence.md) define a autoridade e a
+proveniencia globais. O service read-only permanece; Navigator consulta e filtra
+o grafo global por evidencias autorizadas. Os registros acima preservam a
+descricao e as evidencias do runtime anterior. O corte e a matriz de validacao
+MG6 estao concluidos.

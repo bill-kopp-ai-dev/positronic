@@ -1,6 +1,6 @@
 # ADR 0021 — Memory contextual, Dream durável e recall opcional
 
-- **Status:** Accepted
+- **Status:** Accepted historically; global storage, authority and surfaces superseded in part by [ADR 0022](./0022-global-memory-evidence.md)
 - **Date:** 2026-10-12
 - **Phase:** fechamento F2.3/F2.4/F2.5
 - **Deciders:** operador (solicitação de execução do plano) + agente
@@ -175,7 +175,7 @@ Leituras em projeto sem grafo continuam sem efeitos de inicialização.
 
 ## Contrato global aprovado — MG0 (2026-10-13)
 
-A [ADR 0022](./0022-global-memory-evidence.md) substitui os pontos de
-particionamento por projeto, autoridade, proveniencia e defaults para a nova
-memoria global. O corte dos consumidores ocorre nas MG2–MG6; os registros acima
-preservam a descricao e as evidencias do runtime anterior.
+A [ADR 0022](./0022-global-memory-evidence.md) substitui o contrato de
+particionamento, autoridade, proveniencia e storage. Os registros acima
+preservam a descricao e as evidencias do runtime contextual anterior. O corte
+global e a matriz de validacao MG6 estao concluidos.

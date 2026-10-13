@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-10-13 |
-| Status | MG0–MG5 implementadas; validacao de aceite e corte do runtime pendentes MG6 |
+| Status | MG0–MG6 implementadas; validacao, corte e limitacoes finais registrados no relatorio MG6 |
 | Capabilities | `experimental.positronic.memory.*`, Dream, recall e `/memory-navigator` |
 | Objetivo | Um unico grafo global do agente, persistido em `$POSITRONIC_HOME/memory`, com proveniencia e autorizacao por evidencia |
 | Caminho padrao | `/home/bill/.positronic/memory`, quando `$POSITRONIC_HOME=/home/bill/.positronic` |
@@ -471,9 +471,9 @@ HTTP/CLI/tools/recall/Navigator completos permanecem nas MG3–MG5.
 - [x] Adaptar create/update/delete/recreate e propostas Workshop.
 
 Gate: A/B/global processados independentemente do cwd; um coordenador por HOME;
-rebuild nao perde suporte humano ou dados sem autorizacao. A implementacao foi
-conectada; smokes A/B/global e validacao de recuperacao permanecem pendentes da
-matriz MG6. Ver [relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md).
+rebuild nao perde suporte humano ou dados sem autorizacao. Matriz, recuperacao,
+CAS e fontes autorizadas foram verificadas na MG6. Ver [relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md)
+e [relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
 
 ### MG4 - Superficies e recall
 
@@ -487,7 +487,9 @@ Validado em fixtures Graphify/SQLite por HTTP, CLI, tools e recall; contratos
 mutantes antigos e campos de autoridade enviados pelo cliente sao recusados.
 SDK regenerado e consumidor TUI conectado ao contrato global. Ver
 [relatorio MG4](../reports/POSITRONIC_MEMORY_GLOBAL_MG4_2026-10-13.md).
-A matriz completa de coleta/recovery/Docker e o corte do runtime seguem na MG6.
+A matriz completa de coleta/recovery nos dois backends e o corte do runtime
+foram validados na MG6. A validacao em Docker com volume fica para depois da
+primeira versao estavel do agente.
 
 
 ### MG5 - TUI
@@ -505,16 +507,19 @@ via HTTP real, nos backends Graphify/SQLite e em 80x24. Confirmacoes globais,
 CAS, cancelamento, respostas tardias e polling/refresh sem concorrencia cobertos.
 A suite ampla TUI tem uma falha preexistente de Schedule, reproduzida no HEAD
 anterior e registrada no [relatorio MG5](../reports/POSITRONIC_MEMORY_GLOBAL_MG5_2026-10-13.md).
-A matriz final e o corte do runtime permanecem na MG6.
+A matriz final e o corte do runtime foram validados na [MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
 
 ### MG6 - Validacao e corte
 
-- [ ] Executar matriz completa nos dois backends e em Docker com volume.
-- [ ] Atualizar workflow skill, guia de testes, ADRs e capabilities.
-- [ ] Reiniciar o runtime atualizado com storage global novo.
-- [ ] Validar coleta das fontes existentes sem importar seus checkpoints antigos.
-- [ ] Confirmar ausencia de uso operacional dos grafos locais.
-- [ ] Registrar resultados, hashes e limitacoes; somente entao fechar plano.
+- [x] Executar matriz completa nos dois backends (Graphify/SQLite).
+- [x] Atualizar workflow skill, guia de testes, ADRs e capabilities.
+- [x] Validar restart/publicacao do runtime com storage global novo em testes de storage, CLI e HTTP.
+- [x] Validar coleta das fontes existentes sem importar seus checkpoints antigos.
+- [x] Confirmar ausencia de uso operacional dos grafos locais.
+- [x] Registrar resultados, hashes e limitacoes; somente entao fechar plano.
+
+A validacao em Docker com volume persistente fica fora desta etapa e sera
+realizada depois que a primeira versao estavel do agente estiver concluida.
 
 ## 15. Plano de testes
 
@@ -531,7 +536,7 @@ A matriz final e o corte do runtime permanecem na MG6.
 | Inicializacao | Storage novo, grafos locais ignorados, artifacts incompatíveis, restart sem reset |
 | Recall | Projeto ativo prioritario, complemento externo, nenhuma origem negada, limite e indisponibilidade |
 | TUI | Sem projeto, p como filtro, / busca, pagina parcial, refresh concorrente, fechar, late response e dialogs |
-| Docker/remoto | HOME do servidor, volume persistente, cwd fixo, troca de projetos, restart e autenticacao |
+| Cliente remoto | Processo separado, autenticacao, cwd fixo e troca de projetos |
 
 Ampliar suites existentes, incluindo:
 
@@ -584,8 +589,7 @@ Registrar baseline, novas falhas, duracao e resultado por suite.
 8. Toggle Dream global; abrir outro cliente/projeto nao duplica coordenador.
 9. Grafos locais antigos em fixtures sao ignorados; restart durante e apos publish conserva o global.
 10. Delete/recreate com filtro A continuam explicitamente globais e protegidos.
-11. Reiniciar container; dados, settings, checkpoints e operacoes preservados.
-12. Repetir suites/smokes nos dois backends.
+11. Repetir suites/smokes nos dois backends.
 
 ## 16. Extensao planejada para arquivos - Marco B
 
@@ -607,17 +611,17 @@ Reutilizar Source/Evidence do Marco A; nao reintroduzir grafos locais.
 
 ## 17. Documentacao e Definition of Done
 
-- [ ] Contrato global e inicializacao limpa documentados em ADR aceita antes do corte.
-- [ ] Plano anterior marcado historico apenas nos pontos efetivamente substituidos.
-- [ ] Capabilities regeneradas; HTTP/SDK/CLI/tools e skill coerentes.
-- [ ] `TEST-GUIDE.md` inclui smokes globais, filtros, cobertura e inicializacao.
-- [ ] MG01-MG15 cobertos por evidencias verificaveis.
-- [ ] Um storage e coordenador por HOME; nenhum fallback operacional por projeto.
-- [ ] Proveniencia e autorizacao preservadas inclusive em conceitos compartilhados.
-- [ ] Nenhum importador ou fluxo de migracao; fontes e demais dados preservados.
-- [ ] Suites/typechecks e smokes registrados sem ocultar falhas ou limites.
-- [ ] TUI nao confunde grafo publicado, conteudo disponivel e subgrafo visivel.
-- [ ] Marco B permanece explicitamente separado enquanto nao implementado.
+- [x] Contrato global e inicializacao limpa documentados em ADR aceita antes do corte.
+- [x] Planos anteriores marcados historicos nos contratos efetivamente substituidos.
+- [x] Capabilities regeneradas; HTTP/SDK/CLI/tools e skill coerentes.
+- [x] `TEST-GUIDE.md` inclui smokes globais, filtros, cobertura e inicializacao.
+- [x] MG01-MG15 cobertos por evidencias verificaveis.
+- [x] Um storage e coordenador por HOME; nenhum fallback operacional por projeto.
+- [x] Proveniencia e autorizacao preservadas inclusive em conceitos compartilhados.
+- [x] Nenhum importador ou fluxo de migracao; fontes e demais dados preservados.
+- [x] Suites/typechecks e smokes registrados sem ocultar falhas ou limites.
+- [x] TUI nao confunde grafo publicado, conteudo disponivel e subgrafo visivel.
+- [x] Marco B permanece explicitamente separado enquanto nao implementado.
 
 ## 18. Historico e registro de execucao
 
@@ -630,8 +634,15 @@ Reutilizar Source/Evidence do Marco A; nao reintroduzir grafos locais.
 | 2026-10-13 | MG3 implementada por solicitacao do operador | [Relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md); inventario global paginado/autorizado, provenance por sessao, pipeline/checkpoints por geracao, coordenador HOME, operacoes globais CAS e propostas Workshop; testes/smokes de aceite continuam pendentes |
 | 2026-10-13 | MG4 implementada por solicitacao do operador | [Relatorio MG4](../reports/POSITRONIC_MEMORY_GLOBAL_MG4_2026-10-13.md); contratos e superficies globais de HTTP/CLI/tools/recall conectados, autorizacao por principal antes da projecao e escrita, Dream/status/Explorer e consumidor minimo TUI; suites focadas e typecheck registrados; MG5/MG6 e gates finais continuam pendentes |
 | 2026-10-13 | MG5 implementada e publicada por solicitacao do operador | [Relatorio MG5](../reports/POSITRONIC_MEMORY_GLOBAL_MG5_2026-10-13.md); filtro por origens autorizadas, busca/paginacao/proveniencia, cobertura e contagens distintas, confirmacoes globais e lifecycle sem polls concorrentes; smokes remotos autenticados Graphify/SQLite em 80x24; falha ampla preexistente de Schedule documentada; submodulo `source/opencode` em `b866c6712` |
+| 2026-10-13 | Escopo MG6 ajustado por solicitacao do operador | Matriz e smoke de Docker/volume retirados da validacao atual; testes nos backends Graphify/SQLite permanecem na MG6; validacao Docker adiada para depois da primeira versao estavel do agente |
+| 2026-10-13 | MG6 validada e corte global concluido | [Relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md); matriz Graphify/SQLite, inicializacao limpa, sources/Dream, CAS, autorização, HTTP/CLI/TUI e typechecks; suite ampla TUI conserva falha preexistente de Schedule; smoke integrado aguarda Bun 1.3.14; Docker/volume adiado após versao estavel |
 
 Durante execucao, registrar por fase: arquivos/contratos alterados, comando e
 resultado dos testes, limites remanescentes, autorizacoes e commit hash quando
-houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as MG0/MG1/MG2/MG3/MG4/MG5, conforme os relatorios acima;
-MG6 e os gates finais de aceite ainda permanecem pendentes.
+houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as
+fases executadas e seus relatorios; MG0–MG6 e os gates finais de aceite estao
+concluidos conforme o
+[relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md). A suite
+ampla TUI conserva a falha preexistente de Schedule; o smoke integrado deve ser
+repetido com Bun 1.3.14. Validacao Docker/volume permanece explicitamente
+adiada para depois da primeira versao estavel do agente.

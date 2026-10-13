@@ -15,16 +15,16 @@
 | [0011](./0011-policy-hierarchy.md) | Policy hierarchy (`@positronic/policy-hierarchy`) | Accepted | 2026-09-18 | F1 |
 | [0012](./0012-global-agent.md) | Global Agent skeleton (`@positronic/global-agent`) | Accepted | 2026-09-18 | F1 |
 | [0013](./0013-skill-workshop.md) | Skills Workshop (`@positronic/skill-workshop`) | Accepted | 2026-09-19 | F2 |
-| [0014](./0014-memory-graphify.md) | Memory Graphify (`@positronic/memory-graphify`) | Accepted; storage layout complemented by 0021 | 2026-09-19 | F2 |
-| [0015](./0015-dream-system.md) | Dream System | Accepted; runtime state complemented by 0021 | 2026-09-19 | F2 |
-| [0016](./0016-memory-explorer.md) | Memory Explorer (`@positronic/memory-explorer`) | Superseded for human TUI by 0021 | 2026-09-19 | F2 |
+| [0014](./0014-memory-graphify.md) | Memory Graphify (`@positronic/memory-graphify`) | Accepted historically; global storage contract in 0022 | 2026-09-19 | F2 |
+| [0015](./0015-dream-system.md) | Dream System | Accepted historically; global runtime contract in 0022 | 2026-09-19 | F2 |
+| [0016](./0016-memory-explorer.md) | Memory Explorer (`@positronic/memory-explorer`) | Service retained; global human TUI contract in 0022 | 2026-09-19 | F2 |
 | [0017](./0017-global-agent-runtime.md) | Global Agent runtime remoto (`@positronic/global-agent`) | Accepted | 2026-09-19 | F2 |
 | [0018](./0018-skill-management.md) | Skill management | Accepted | 2026-09-22 | F4 |
 | [0019](./0019-heartbeat.md) | Heartbeat de sessão | Accepted | 2026-10-03 | HB0–HB4 |
 | [0020](./0020-schedule-run-authorization.md) | Autorização limitada ao run de schedule | Accepted | 2026-10-04 | F1 follow-up |
 
-| [0021](./0021-memory-dream-runtime.md) | Memory contextual, Dream durável e recall opcional | Accepted; contrato global substituido por 0022 | 2026-10-12 | F2 follow-up |
-| [0022](./0022-global-memory-evidence.md) | Memoria global com evidencias e suportes autorizados | Accepted; MG0/MG1 | 2026-10-13 | F2 follow-up |
+| [0021](./0021-memory-dream-runtime.md) | Memory contextual, Dream durável e recall opcional | Historical contract; global storage/surfaces superseded by 0022 | 2026-10-12 | F2 follow-up |
+| [0022](./0022-global-memory-evidence.md) | Memoria global com evidencias e suportes autorizados | Accepted; MG0–MG6 cut validated | 2026-10-13 | F2 follow-up |
 
 ## Convenções
 

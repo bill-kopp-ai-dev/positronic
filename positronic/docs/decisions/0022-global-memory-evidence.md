@@ -1,6 +1,6 @@
 # ADR 0022 — Memoria global com evidencias e suportes autorizados
 
-- **Status:** Accepted; MG0/MG1/MG2 autorizadas pelo operador em 2026-10-13
+- **Status:** Accepted; corte MG6 validado em 2026-10-13
 - **Date:** 2026-10-13
 - **Deciders:** operador + agente
 - **Supersedes parcialmente:** ADRs 0014, 0015, 0016 e 0021 quanto a particionamento, autoridade, proveniencia e defaults
@@ -63,8 +63,10 @@ reinterpretar esses requests como mutacoes globais. Settings/checkpoints locais
 nao sao descobertos; fontes de sessao continuam preservadas. Artifacts globais
 incompatíveis bloqueiam inicializacao e escrita, sem reparo/reset automatico.
 
-Nesta etapa intermediaria, as superficies antigas de Memory/Dream ficam
-bloqueadas. MG3–MG5 conectarao fontes, operacoes e superficies globais; MG6
-realizara o corte/restart e a validacao completa. A disponibilidade global em
-HTTP/CLI/tools/recall/Navigator nao e declarada pela MG2. Aceitar esta ADR nao
-declara suites/smokes completos, nem autoriza commit/push ou exclusao de dados.
+O corte global foi concluido na MG6. HTTP, CLI, tools, recall, Dream e Navigator
+usam o contrato global; fixtures confirmam que grafos e checkpoints locais
+antigos nao sao descobertos, importados nem alterados. A matriz Graphify/SQLite,
+o smoke remoto local autenticado, os typechecks e seus limites estao registrados
+no [relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
+Validacao em Docker com volume persistente permanece adiada para depois da
+primeira versao estavel do agente.
