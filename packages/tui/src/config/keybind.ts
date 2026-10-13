@@ -233,7 +233,7 @@ export const Definitions = {
   positronic_heartbeat: keybind("ctrl+shift+h", "Open Positronic heartbeat monitor"),
   positronic_mcp: keybind("ctrl+shift+m", "Open Positronic MCP Docker"),
   positronic_workshop: keybind("ctrl+shift+k", "Open Positronic skill workshop"),
-  positronic_memory: keybind("ctrl+shift+e", "Open Positronic Memory Explorer"),
+  positronic_memory_navigator: keybind("ctrl+shift+e", "Open Positronic Memory Navigator"),
   positronic_agent: keybind("ctrl+shift+a", "Open Positronic global agent"),
 
   which_key_toggle: keybind("ctrl+alt+k", "Toggle which-key panel"),
@@ -423,7 +423,7 @@ export const CommandMap = {
   positronic_heartbeat: "positronic.heartbeat-monitor.open",
   positronic_mcp: "positronic.mcp.open",
   positronic_workshop: "positronic.skill-workshop.open",
-  positronic_memory: "positronic.memory.open",
+  positronic_memory_navigator: "positronic.memory-navigator.open",
   positronic_agent: "positronic.agent.open",
   which_key_toggle: "which-key.toggle",
   which_key_layout_toggle: "which-key.layout.toggle",

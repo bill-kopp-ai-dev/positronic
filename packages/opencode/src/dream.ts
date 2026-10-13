@@ -91,7 +91,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.dream.run
    * @invoker operator, runtime
-   * @input { idempotencyKey?, operator? }; force: true is deprecated and rejected
+   * @input optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths
    * @output DreamStatus
    * @example yield* dream.run({ force: false, idempotencyKey: "reviewed-run" })
    * @adr 0021
@@ -99,7 +99,6 @@ export interface Interface {
   readonly run: (input?: {
     force?: boolean
     idempotencyKey?: string
-    /** Set only by the authenticated HTTP or CLI operator path. */
     operator?: boolean
   }) => Effect.Effect<DreamStatus, MemoryGraph.MemoryGraphError>
   /**
@@ -108,7 +107,7 @@ export interface Interface {
    *
    * @capability experimental.positronic.dream.submit
    * @invoker operator
-   * @input { idempotencyKey?, operator? }; force: true is deprecated and rejected
+   * @input optional { idempotencyKey?, operator?, force? }; force: true is rejected, operator is trusted only from authenticated CLI/HTTP paths
    * @output { runID }
    * @example yield* dream.submit({ idempotencyKey: "reviewed-run" })
    * @adr 0021
@@ -116,7 +115,6 @@ export interface Interface {
   readonly submit: (input?: {
     force?: boolean
     idempotencyKey?: string
-    /** Set only by the authenticated HTTP or CLI operator path. */
     operator?: boolean
   }) => Effect.Effect<{ runID: string }, MemoryGraph.MemoryGraphError>
   /**

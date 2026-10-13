@@ -52,7 +52,6 @@
     "@opencode-ai/plugin": "workspace:*",
     "@opencode-ai/sdk": "workspace:*",
     "@opencode-ai/ui": "workspace:*",
-    "@positronic/memory-explorer": "workspace:*",
     "@positronic/memory-graphify": "workspace:*",
     "@positronic/projects": "workspace:*",
     "@opentui/core": "catalog:",

@@ -65,8 +65,8 @@ export interface Interface extends MemoryGraph {
    * Removes a node and every relation incident to it from its owning context.
    *
    * @capability experimental.positronic.memory.delete
-   * @invoker operator, retention runtime
-   * @input MemoryRef { context, id } + expectedRevision; public operator entry requires contextual confirmation
+   * @invoker operator, runtime
+   * @input MemoryRef | legacy ID + optional expectedRevision; project integrations require a contextual reference and operator deletion requires confirmation
    * @output void
    * @example yield* memory.delete(ref, expectedRevision)
    * @adr 0021
@@ -77,7 +77,7 @@ export interface Interface extends MemoryGraph {
    *
    * @capability experimental.positronic.memory.traverse
    * @invoker agent, operator, runtime
-   * @input { start: string, options: TraversalOptions, MemoryRef, MutationOptions }
+   * @input { start: MemoryRef | legacy ID, options: TraversalOptions }; contextual integrations reject ambiguous legacy IDs
    * @output readonly MemoryEdge[]
    * @example const edges = yield* memory.traverse(nodeID, { depth: 2 })
    * @adr 0021
