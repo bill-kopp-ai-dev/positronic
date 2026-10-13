@@ -1581,6 +1581,12 @@ técnicos. A única entrada humana é `/memory-navigator`, também disponível e
 **Como usar:** status e grafo são lidos do servidor autenticado. Abrir a rota
 não inicia operação nem chama LLM. O overview tem limite de 15 nós/20 relações,
 exibe componentes desconectados e mantém seleção e detalhe em terminal estreito.
+Na abertura, o Navigator seleciona o único projeto aberto no registry do
+servidor; se não houver aberto, seleciona o único projeto registrado. Em caso
+de ambiguidade, mostra o seletor. `p` permite trocar o projeto inspecionado
+sem alterar o projeto aberto no registry. As requisições usam a raiz registrada,
+não o diretório `.positronic`. `Last checked never` indica que o Dream ainda
+não registrou uma verificação; não significa que o grafo nunca foi acessado.
 
 **Ações:** `c` criar, `u` atualizar, `d` deletar, `r` deletar e recriar, `Space`
 alternar Dream. `j/k` selecionam nós; `Tab` alterna foco; `Shift+R` atualiza;
@@ -1594,7 +1600,9 @@ retomadas pela mesma ação.
 `bun test test/memory-graph-operations.test.ts test/dream-runtime.test.ts` e
 `POSITRONIC_MEMORY_TEST_BACKEND=sqlite bun test test/server/httpapi-positronic-memory.test.ts`.
 Em `source/opencode/packages/tui`, rode typecheck e as suites
-`memory-workspace.test.tsx` e `memory-flows.test.tsx`. Da raiz, os smokes
+`memory-context.test.tsx`, `memory-workspace.test.tsx` e `memory-flows.test.tsx`.
+Verifique seleção automática, fallback manual, registro vazio, retry de erro
+e cancelamento ao trocar/fechar. Da raiz, os smokes
 `bun tests/integration/memory-dream-smoke/run.ts` e o mesmo comando com
 `--sqlite` exercitam CLI/HTTP, restart e a TUI Navigator em outro processo e
 HOME.

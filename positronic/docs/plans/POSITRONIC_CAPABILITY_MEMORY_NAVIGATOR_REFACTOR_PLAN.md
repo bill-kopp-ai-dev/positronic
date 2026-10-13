@@ -919,3 +919,52 @@ disponível. O estado aberto do registry não define contexto ativo.
 Evidências e comandos: [relatório da correção](../reports/POSITRONIC_MEMORY_CONTEXT_FIX_2026-10-12.md).
 Implementação no workspace, sem commit ou push. O smoke usou dados sintéticos
 temporários e não chamou provider LLM.
+
+## 17. Plano e execução: seleção inicial do Navigator (2026-10-13)
+
+### Diagnóstico reavaliado
+
+- O Navigator iniciava com seleção vazia e consultava status usando o contexto
+  do cliente, mesmo quando o registry possuía um projeto aberto. Selecionar
+  novamente com `p` corrigia o contexto porque enviava a raiz registrada.
+- `summary.open` identifica o projeto aberto no servidor; a TUI deve usar
+  `summary.projectRoot`, não o caminho da cápsula `.positronic`, como
+  `directory` em status, grafo, operações, polling e settings.
+- As seis falhas durante a primeira tentativa de correção não demonstravam
+  race no Solid `Show`: o mock comparava a URL inteira com `endsWith`, ignorava
+  rotas com `?directory=...` e respondia `{}`. O acesso a `eligibility.pending`
+  falhava por payload incompleto. A renderização original foi restaurada.
+- `Last checked never` representa ausência de verificação Dream, não ausência
+  de acesso humano ao grafo. Abrir o Navigator não altera esse checkpoint.
+
+### Plano de ação executado
+
+| Etapa | Ação | Resultado |
+|---|---|---|
+| AS1 | Confirmar contratos do registry e reproduzir falhas dos mocks. | Concluído; causa identificada por inspeção e teste. |
+| AS2 | Consultar projetos antes do status e selecionar o único aberto; usar projeto único como fallback. | Concluído; múltiplos candidatos sem escolha inequívoca exigem picker. |
+| AS3 | Preservar workspace keyed por seleção, autenticação e cancelamento inicial/por projeto. | Concluído; fechamento e troca ignoram respostas antigas. |
+| AS4 | Corrigir mensagens, sobreposição de linhas no picker e testes por pathname/query. | Concluído; mocks rejeitam rotas inesperadas em vez de retornar `{}`. |
+| AS5 | Executar regressões, typecheck, suíte ampliada e atualizar documentação existente. | Concluído; resultados abaixo. |
+
+### Verificação e limites
+
+- `bun test test/feature-plugins/positronic/memory-context.test.tsx test/feature-plugins/positronic/memory-workspace.test.tsx`:
+  19 testes passaram, incluindo projeto aberto entre vários, projeto único
+  fechado, ambiguidade, registro vazio, retry, fechamento e respostas tardias.
+- Verificação final incluindo `memory-flows.test.tsx`: 21 testes passaram;
+  a asserção de erro de conexão voltou a exigir a mensagem completa.
+- `bun run typecheck` em `packages/tui`: passou.
+- `bun run test` em `packages/tui`: 531 passaram, 1 skip e 1 falha já conhecida
+  em `schedule detail shows stale approval and the reauthorization step`,
+  fora dos arquivos alterados. A suíte completa não está verde.
+- `bun run docs:capabilities:check`: passou; os contratos técnicos gerados
+  não mudaram. `git diff --check`: passou.
+- Validação realizada com renderizador OpenTUI e SDKProvider nos testes; esta
+  execução não incluiu smoke humano no terminal ou servidor real.
+- Não houve alteração de storage, migração, chamada LLM, commit ou push.
+
+Esta revisão substitui a frase da seção 16 de que o estado aberto não define
+contexto ativo: ele agora orienta a seleção inicial da TUI, sem substituir a
+autorização do servidor nem modificar o projeto aberto quando `p` escolhe
+outro grafo para inspeção.

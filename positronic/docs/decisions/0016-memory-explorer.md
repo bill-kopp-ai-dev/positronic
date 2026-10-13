@@ -63,3 +63,16 @@ removidas em MN5. `/memory-navigator` é a única entrada humana; usa HTTP do
 servidor para status/grafo e oferece operações de grafo e o toggle Dream. O
 pacote `@positronic/memory-explorer` continua fornecendo o view-model bounded no
 servidor, sem ser dependência da TUI.
+
+### Seleção inicial do Navigator (2026-10-13)
+
+O Navigator consulta o registry autenticado antes de buscar status/grafo.
+Seleciona o único projeto aberto; na ausência de aberto, usa o único projeto
+registrado. Sem candidato inequívoco, solicita seleção humana. `p` continua
+disponível e não altera o projeto aberto no registry. Cada seleção usa a raiz
+registrada como `directory` e possui lifecycle próprio para cancelar status,
+grafo e polling anteriores. O servidor mantém a autoridade sobre isolamento
+e permissões; abrir a tela não cria grafo nem inicia análise LLM.
+
+Implementação e evidências: seção 17 do
+[plano do Navigator](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
