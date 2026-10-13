@@ -3,7 +3,7 @@
 | Campo | Valor |
 | --- | --- |
 | Data | 2026-10-13 |
-| Status | MG0–MG3 implementadas; validacao de aceite e superficies pendentes MG4–MG6 |
+| Status | MG0–MG4 implementadas; refinamentos do Navigator e validacao de aceite pendentes MG5–MG6 |
 | Capabilities | `experimental.positronic.memory.*`, Dream, recall e `/memory-navigator` |
 | Objetivo | Um unico grafo global do agente, persistido em `$POSITRONIC_HOME/memory`, com proveniencia e autorizacao por evidencia |
 | Caminho padrao | `/home/bill/.positronic/memory`, quando `$POSITRONIC_HOME=/home/bill/.positronic` |
@@ -477,16 +477,22 @@ matriz MG6. Ver [relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-
 
 ### MG4 - Superficies e recall
 
-- [ ] Adaptar HTTP/CLI/tools e erros estruturados.
-- [ ] Regenerar SDK e atualizar consumidores.
-- [ ] Implementar recall contextual com complemento cross-project autorizado.
-- [ ] Recusar requests mutantes antigos; atualizar todos os consumidores juntos.
+- [x] Adaptar HTTP/CLI/tools e erros estruturados.
+- [x] Regenerar SDK e atualizar consumidores.
+- [x] Implementar recall contextual com complemento cross-project autorizado.
+- [x] Recusar requests mutantes antigos; atualizar todos os consumidores juntos.
 
 Gate: principal nao amplia acesso pelo request; nenhum fallback local.
+Validado em fixtures Graphify/SQLite por HTTP, CLI, tools e recall; contratos
+mutantes antigos e campos de autoridade enviados pelo cliente sao recusados.
+SDK regenerado e consumidor TUI conectado ao contrato global. Ver
+[relatorio MG4](../reports/POSITRONIC_MEMORY_GLOBAL_MG4_2026-10-13.md).
+A matriz completa de coleta/recovery/Docker e o corte do runtime seguem na MG6.
+
 
 ### MG5 - TUI
 
-- [ ] Abrir Navigator global sem discovery obrigatoria de projeto.
+- [x] Abrir Navigator global sem discovery obrigatoria de projeto (conexao do consumidor na MG4).
 - [ ] Converter `p` em filtro; implementar busca/paginacao/proveniencia.
 - [ ] Separar cobertura/total filtrado/subgrafo visivel.
 - [ ] Globalizar toggle/confirmacoes; preservar lifecycle e polling single-flight.
@@ -616,8 +622,9 @@ Reutilizar Source/Evidence do Marco A; nao reintroduzir grafos locais.
 | 2026-10-13 | MG0/MG1 executadas por solicitacao do operador | [ADR 0022](../decisions/0022-global-memory-evidence.md) e [inventario/relatorio](../reports/POSITRONIC_MEMORY_GLOBAL_MG0_MG1_2026-10-13.md); schemas globais 3, storage HOME, suportes/projecao nos dois backends e suites focadas; corte pendente MG2–MG6 |
 | 2026-10-13 | MG2 executada por solicitacao do operador | [Relatorio MG2](../reports/POSITRONIC_MEMORY_GLOBAL_MG2_2026-10-13.md); startup global sem importacao, create vazio/CAS, coordenadores locais retirados, contratos antigos bloqueados e fixtures preservadas nos dois backends; continuidade MG3–MG6 |
 | 2026-10-13 | MG3 implementada por solicitacao do operador | [Relatorio MG3](../reports/POSITRONIC_MEMORY_GLOBAL_MG3_2026-10-13.md); inventario global paginado/autorizado, provenance por sessao, pipeline/checkpoints por geracao, coordenador HOME, operacoes globais CAS e propostas Workshop; testes/smokes de aceite continuam pendentes |
+| 2026-10-13 | MG4 implementada por solicitacao do operador | [Relatorio MG4](../reports/POSITRONIC_MEMORY_GLOBAL_MG4_2026-10-13.md); contratos e superficies globais de HTTP/CLI/tools/recall conectados, autorizacao por principal antes da projecao e escrita, Dream/status/Explorer e consumidor minimo TUI; suites focadas e typecheck registrados; MG5/MG6 e gates finais continuam pendentes |
 
 Durante execucao, registrar por fase: arquivos/contratos alterados, comando e
 resultado dos testes, limites remanescentes, autorizacoes e commit hash quando
-houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as MG0/MG1/MG2/MG3, conforme os relatorios acima;
-MG4–MG6 e os gates de aceite ainda permanecem pendentes.
+houver publicacao explicitamente solicitada. Checkboxes marcados referem-se as MG0/MG1/MG2/MG3/MG4, conforme os relatorios acima;
+MG5/MG6 e os gates finais de aceite ainda permanecem pendentes.

@@ -132,8 +132,9 @@ O lancador dev versionado e `scripts/positronic-dev.sh`; o comando local
 deve delegar a ele. Estado upstream fica em `$POSITRONIC_HOME/runtime/`.
 Capsulas continuam nos projetos. Memoria segue a ADR 0022: storage global em
 `$POSITRONIC_HOME/memory`, sem discovery/importacao dos grafos experimentais locais.
-MG2 bloqueia as superficies antigas ate sua conexao global nas MG3–MG5; Dream
-nao inicia coordenadores por projeto. Nao mover bancos ou identidade
+MG4 conecta HTTP, CLI, tools e recall ao contrato global com autorizacao por
+evidencia; requests mutantes antigos sao recusados. O Navigator ja abre global,
+com refinamentos de view/polling pendentes na MG5. Dream usa um coordenador por HOME. Nao mover bancos ou identidade
 existentes automaticamente. Contexto global e relido mesmo sem projeto ativo.
 
 ## Comandos úteis
