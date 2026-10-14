@@ -771,7 +771,7 @@ function describeError(error: Error | undefined) {
       : error.status === 403
         ? "Memory access denied"
         : error.status === 503
-          ? "Memory configuration, backend or storage unavailable/incompatible; files preserved"
+          ? "Memory configuration, backend or storage unavailable/incompatible; run `positronic memory admin archive` then Shift+R to retry; original files preserved"
           : error.message
   return `${explanation}${error.code ? ` · ${error.code}` : ""}${error.reason ? ` · ${error.reason}` : ""}`
 }

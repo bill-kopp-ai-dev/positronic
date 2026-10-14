@@ -136,6 +136,29 @@ const evidenceCommand = (action: "delete" | "restore") =>
 
 const commands = [
   effectCmd({
+    command: "admin",
+    describe: "operator-only commands that manage global storage outside the graph protocol",
+    instance: false,
+    builder: (yargs) =>
+      yargs
+        .command(
+          effectCmd({
+            command: "archive",
+            describe:
+              "move the legacy/non-canonical root away so a fresh global graph can be published; original files preserved as $POSITRONIC_HOME/memory.<timestamp>.bak",
+            instance: false,
+            handler: Effect.fn("Cli.memory.admin.archive")(function* () {
+              const authority = yield* MemoryRuntime.Storage
+              const storage = yield* scoped(authority.global())
+              const result = yield* scoped(storage.archiveLegacy())
+              console.log(JSON.stringify(result, null, 2))
+            }),
+          }),
+        )
+        .demandCommand(),
+    handler: () => Effect.void,
+  }),
+  effectCmd({
     command: "query",
     describe: "query authorized global memory; project-key is a read filter",
     builder: (yargs) =>
@@ -289,6 +312,7 @@ export const PositronicMemoryCommand = cmd({
       .command(commands[5])
       .command(commands[6])
       .command(commands[7])
+      .command(commands[8])
       .command(graph)
       .demandCommand(),
   async handler() {},

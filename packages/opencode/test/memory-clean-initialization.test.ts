@@ -157,7 +157,7 @@ for (const backend of ["graphify", "sqlite"] as const) {
           )
           yield* Effect.gen(function* () {
             const settings = yield* MemoryRuntime.Configuration
-            expect(settings.diagnostic).toContain("explicit reset required")
+            expect(settings.diagnostic).toContain("incompatible global memory artifacts")
             const authority = yield* MemoryRuntime.Storage
             expect((yield* authority.global().pipe(Effect.result))._tag).toBe("Failure")
             expect((yield* authority.project("any-project").pipe(Effect.result))._tag).toBe("Failure")

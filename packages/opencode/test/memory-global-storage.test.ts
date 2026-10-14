@@ -154,6 +154,31 @@ test("global authority rejects noncanonical HOME, symlinks, insecure paths and i
     }),
   )
 })
+test("archiveLegacy moves unrecognized entries out of the way and unblocks fresh publication", async () => {
+  await using tmp = await tmpdir()
+  const home = join(tmp.path, "home")
+  const storage = new GlobalStorage({ home })
+  await Effect.runPromise(
+    Effect.gen(function* () {
+      yield* Effect.promise(() => mkdir(storage.root, { recursive: true, mode: 0o700 }))
+      yield* Effect.promise(() => Bun.write(storage.path("graph.json"), '{"legacy":"preserve"}'))
+      yield* Effect.promise(() => Bun.write(storage.path("audit.jsonl"), '{"ts":"legacy"}\n'))
+      expect((yield* storage.manifest().pipe(Effect.result))._tag).toBe("Failure")
+      const result = yield* storage.archiveLegacy()
+      expect(result.renamed.toSorted()).toEqual(["audit.jsonl", "graph.json"])
+      expect(result.archive).toContain(`${home}/memory.`)
+      expect(result.archive.endsWith(".bak")).toBeTrue()
+      expect((yield* Effect.promise(() => stat(join(result.archive, "graph.json")))).isFile()).toBeTrue()
+      const absent = yield* storage.manifest()
+      expect(absent.generation).toBeUndefined()
+      const created = yield* storage.createEmpty(absent.revision)
+      expect(created.generation).toBeDefined()
+    }),
+  )
+  const follow = new GlobalStorage({ home })
+  const followManifest = await Effect.runPromise(follow.manifest())
+  expect(followManifest.generation).toBeDefined()
+})
 test("corrupt versioned global settings and lost published artifact block reads and preserve state", async () => {
   await using tmp = await tmpdir()
   const storage = new GlobalStorage({ home: join(tmp.path, "home") })

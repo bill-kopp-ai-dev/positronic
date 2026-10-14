@@ -1,4 +1,4 @@
-import { appendFile, cp, lstat, mkdir, open, readdir } from "node:fs/promises"
+import { appendFile, cp, lstat, mkdir, open, readdir, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { hostname } from "node:os"
 import { Effect, Schema } from "effect"
@@ -173,7 +173,10 @@ export class GlobalStorage {
               ".global-operation.lock",
             ])
             if (entries.some((name) => !allowed.has(name) && !/\.[a-f0-9-]{36}\.tmp$/.test(name)))
-              throw error("io", "incompatible global memory artifacts; explicit reset required")
+              throw error(
+                "io",
+                "incompatible global memory artifacts; run `positronic memory admin archive` to free storage; original files preserved",
+              )
           },
           catch: failure,
         }),
@@ -428,6 +431,50 @@ export class GlobalStorage {
         ),
       ),
     )
+  }
+  /**
+   * Operator command: move a previous-format root out of the way so a fresh global
+   * graph may be published. The move is non-destructive; legacy files stay available
+   * beside $POSITRONIC_HOME under a timestamped sibling. The next startup will refuse
+   * the same shape unless the operator removes or archives the directory again.
+   */
+  archiveLegacy(): Effect.Effect<
+    { archive: string; renamed: readonly string[] },
+    MemoryGraph.MemoryGraphError
+  > {
+    const self = this
+    return Effect.gen(function* () {
+      yield* self.guard()
+      const exists = yield* Effect.tryPromise({
+        try: async () => {
+          const entries = await readdir(self.root)
+          return entries
+        },
+        catch: failure,
+      })
+      if (exists.length === 0)
+        return yield* error("not-found", "global memory directory is empty; nothing to archive")
+      const stamp = new Date().toISOString().replace(/[:.]/g, "-")
+      const archive = join(self.home, `memory.${stamp}.bak`)
+      const renamed: string[] = []
+      yield* self.guard(archive)
+      yield* Effect.tryPromise({
+        try: async () => {
+          for (const entry of exists) {
+            await mkdir(archive, { recursive: true, mode: 0o700 })
+            await cp(join(self.root, entry), join(archive, entry), {
+              recursive: true,
+              errorOnExist: true,
+              force: false,
+            })
+            renamed.push(entry)
+          }
+          await rm(self.root, { recursive: true, force: true })
+        },
+        catch: failure,
+      })
+      return { archive, renamed }
+    }).pipe(Effect.withSpan("positronic.memory.archiveLegacy"))
   }
 }
 const emptyGrant: MemoryEvidence.Grant = { projectKeys: [], sessionIDs: [], global: false }

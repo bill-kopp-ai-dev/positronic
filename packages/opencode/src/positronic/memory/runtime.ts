@@ -70,7 +70,8 @@ export const layer = Layer.effectContext(
     )
     // Read-only validation at startup never discovers project graphs or initializes absent state.
     const startup = yield* (
-      diagnostic || !globalPaths
+      diagnostic ||
+      !globalPaths
         ? Effect.fail(error("io", diagnostic ?? "invalid server HOME configuration"))
         : Effect.try({
             try: () => new GlobalStorage(globalPaths, input ?? {}),
