@@ -8,6 +8,125 @@ import { MemoryEvidence } from "../src/evidence"
 import { admin, readerA, sharedID, entry, corpus } from "./fixture/global-corpus"
 
 for (const backend of ["graphify", "sqlite"] as const) {
+  test(`${backend}: journal file evidence commits and retracts only its own support`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "memory-global-journal-"))
+    const memory = new GlobalAdapter(root, backend, "g1")
+    const now = "2026-10-14T00:00:00.000Z"
+    const origin: MemoryEvidence.Origin = {
+      version: 1,
+      kind: "file",
+      id: "bundle-a-note-a",
+      projectKey: "A",
+      sessionID: "session-shared",
+      resolution: "verified",
+    }
+    const evidenceId = MemoryEvidence.evidenceID(origin, "journal-revision-a", "journal-source-v1")
+    const nodeId = MemoryEvidence.entityID("journal/shared", "entity", "shared-reference")
+    const target = { type: "node" as const, nodeID: nodeId }
+    const access = { visibility: "project" as const }
+    const journalSupport = {
+      version: 1 as const,
+      id: MemoryEvidence.supportID(evidenceId, target),
+      evidenceID: evidenceId,
+      target,
+      access,
+      content: "Journal support",
+      metadata: { "journal.entry": "true" },
+    }
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* memory.initialize()
+        const independentOrigin: MemoryEvidence.Origin = {
+          version: 1,
+          kind: "session",
+          id: "independent-support",
+          projectKey: "A",
+          sessionID: "session-shared",
+          resolution: "verified",
+        }
+        const independentEvidenceID = MemoryEvidence.evidenceID(
+          independentOrigin,
+          "independent-revision",
+          "fixture-v1",
+        )
+        const independentTarget = { type: "node" as const, nodeID: nodeId }
+        yield* memory.commit(
+          {
+            ifAbsent: true,
+            evidence: {
+              version: 1,
+              id: independentEvidenceID,
+              revision: "server-owned",
+              origin: independentOrigin,
+              sourceRevision: "independent-revision",
+              fingerprint: "independent-fingerprint",
+              extractorVersion: "fixture-v1",
+              observedAt: now,
+              validity: "valid",
+              access,
+            },
+            nodes: [
+              {
+                id: nodeId,
+                domain: "journal/shared",
+                semanticKey: "shared-reference",
+                kind: "entity",
+                revision: "server-owned",
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+            supports: [
+              {
+                version: 1,
+                id: MemoryEvidence.supportID(independentEvidenceID, independentTarget),
+                evidenceID: independentEvidenceID,
+                target: independentTarget,
+                access,
+                content: "Independent support",
+              },
+            ],
+          },
+          admin,
+        )
+        const written = yield* memory.commit(
+          {
+            ifAbsent: true,
+            evidence: {
+              version: 1,
+              id: evidenceId,
+              revision: "server-owned",
+              origin,
+              sourceRevision: "journal-revision-a",
+              fingerprint: "journal-fingerprint-a",
+              extractorVersion: "journal-source-v1",
+              observedAt: now,
+              validity: "valid",
+              access,
+            },
+            nodes: [
+              {
+                id: nodeId,
+                domain: "journal/shared",
+                semanticKey: "shared-reference",
+                kind: "entity",
+                revision: "server-owned",
+                createdAt: now,
+                updatedAt: now,
+              },
+            ],
+            supports: [journalSupport],
+          },
+          admin,
+        )
+        expect((yield* memory.get(nodeId, readerA)).contributions.length).toBe(2)
+        yield* memory.retract(evidenceId, written.evidenceRevision, readerA)
+        const remaining = yield* memory.get(nodeId, readerA)
+        expect(remaining.contributions.length).toBe(1)
+        expect(remaining.content).toBe("Independent support")
+      }).pipe(Effect.ensuring(Effect.promise(() => rm(root, { recursive: true, force: true }))),),
+    )
+  })
   test(`${backend}: shared A/B/global corpus projects content, search, counts, provenance and revisions before pagination`, async () => {
     const root = await mkdtemp(join(tmpdir(), "memory-global-"))
     const memory = new GlobalAdapter(root, backend, "generation-one")

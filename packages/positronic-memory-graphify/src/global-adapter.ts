@@ -127,7 +127,6 @@ export class GlobalAdapter {
   commit(input: Commit, principal: MemoryEvidence.Principal) {
     return this.change((doc) => {
       const evidence = Schema.decodeUnknownSync(MemoryEvidence.Evidence)(input.evidence)
-      if (evidence.origin.kind === "file") throw invalid("file sources are reserved for Marco B")
       if (
         evidence.id !== MemoryEvidence.evidenceID(evidence.origin, evidence.sourceRevision, evidence.extractorVersion)
       )

@@ -28,7 +28,7 @@ const sources = [
     title: "Project journal capabilities",
     namespace: "experimental.positronic.project.journal",
     runtimeStatus:
-      "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADR 0023. JournalAccess owns actor/session/target/policy resolution for HTTP, CLI and V1/V2 tools; trusted storage principals are never request inputs. Content append/update are agent-only. Memory projection remains pending until J-7; production cutover remains gated by G2. The five legacy service methods and local CLI commands were removed in J-6; legacy files require manual conversion, with no fallback. The HTTP legacy composite is a separate authorized read adapter, capped at 256 KiB. Maintenance endpoints remain planned in J-15.",
+      "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023/0024. JournalAccess owns actor/session/target/policy resolution for HTTP, CLI and V1/V2 tools; trusted storage principals are never request inputs. Content append/update are agent-only. J-7 adds a bounded pure source descriptor and stable file-origin identity; authorized server adapter, outbox/replay and current-ACL read barrier remain pending, so Memory stays pending. Production cutover remains gated by G2. J-8 provides deterministic conversion helpers and a manual rollback playbook; no HOME has been converted. Legacy files require manual conversion, with no fallback. The HTTP legacy composite is a separate authorized read adapter, capped at 256 KiB. Maintenance endpoints remain planned in J-15.",
   },
   {
     file: "packages/positronic-goal/src/service.ts",

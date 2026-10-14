@@ -133,6 +133,7 @@ export function permits(evidence: Evidence, access: Access, principal: Principal
   })
 }
 export function originID(origin: Origin): string {
+  if (origin.kind === "file") return `origin-${fingerprint([2, "file", origin.id])}`
   return `origin-${fingerprint([1, origin.kind, origin.id, origin.projectKey ?? null, origin.sessionID ?? null, origin.messageID ?? null, origin.resolution])}`
 }
 export function observationID(origin: Origin, domain: string, key: string): string {

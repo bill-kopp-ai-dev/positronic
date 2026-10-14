@@ -193,3 +193,51 @@ Projects cannot infer authorized counts from legacy NDJSON; its optional
 
 No production cutover, automatic conversion, Memory bridge, purge or automatic
 writer is enabled by J-6. Release remains gated by G2/J-7/J-8/J-9/J-P4.
+
+## Legacy conversion and rollback playbook — J-8
+
+This is a manual, per-HOME procedure. Do not point the OKF release at an
+existing HOME until the operator has reviewed the inventory and G2 is accepted.
+The old release remains the reader/exporter for `JOURNAL.md` and its legacy
+index; the new release deliberately returns `legacy-conversion-required`.
+
+1. While the old release is available, inventory each legacy journal by project
+   and global scope. Export entries in source order and record the source file
+   hash, entry position, timestamp, author and references. Duplicate bodies at
+   different positions are distinct entries and must remain distinct.
+2. Stop journal writers and wait for in-flight requests to finish. Record the
+   final source hash and entry count after the pause. Copy the source files and
+   relevant legacy state to `$POSITRONIC_HOME/journal-backups/<conversion-id>/`,
+   outside every bundle. Keep the backup private (0600 files, 0700 directories)
+   and verify its hashes before proceeding. Do not delete or rewrite it.
+3. Convert into a staging directory. Preserve legacy author and timestamp as
+   source data, preserve references verbatim, and assign one unique `noteId` per
+   manifest row. Never create `verified` metadata from legacy authorship. Keep
+   ambiguous dates as diagnostics/source data instead of guessing a date.
+   `JournalMigration.convertLegacyEntries` is a pure fixture/conversion helper;
+   it writes no files, registers no ACL and does not publish a bundle.
+4. Review the manifest against source and output counts, inspect every
+   conformance diagnostic, and compare the staged notes with the inventory.
+   Stop on missing, extra or colliding entries. Do not publish partial files to
+   the canonical bundle.
+5. After explicit operator review and G2 acceptance, register the bundle/ACL
+   through the authorized reconciliation path. Reconciliation indexes accepted
+   files and enqueues projections; it must not append a second note. Run it in
+   dry-run first and retain the reviewed manifest and backup.
+6. Enable the new readers/writers only after conformance, ACL, index and Memory
+   replay checks pass on the converted fixture. Keep the old source and backup
+   intact through the rollback window.
+
+For rollback, stop writers again and capture a second inventory of every OKF
+note created after conversion. Restore the old release against its preserved
+legacy source only after verifying that source's backup hash. Keep the OKF
+bundle, state, manifest and post-conversion note inventory untouched and
+separate; the old release must not write into or overwrite them. Before
+re-enabling the OKF release, reconcile the preserved post-conversion notes by
+their original `(bundleId, noteId)` identities and verify there are no duplicate
+manifest rows. Re-running conversion is never a repair strategy.
+
+The authorized reconciliation path and its idempotence/recovery tests remain
+part of J-7/J-8 implementation. The pure converter and manifest validator do
+not authorize conversion of a production HOME. Conversion of each real HOME
+remains an operator-reviewed G2 action.
