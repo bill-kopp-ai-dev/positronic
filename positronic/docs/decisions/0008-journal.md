@@ -1,6 +1,6 @@
 # ADR 0008 — Journal (`@positronic/journal`)
 
-- **Status:** Accepted (F1)
+- **Status:** Accepted para o legado F1; parcialmente superseded pela [ADR 0023](./0023-journal-okf-foundation.md) na fundação privada OKF. Corte de produção depende de G2.
 - **Date:** 2026-09-18
 - **Phase:** F1.2
 - **Deciders:** operador + agente

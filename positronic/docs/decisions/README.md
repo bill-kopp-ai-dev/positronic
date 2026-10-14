@@ -25,6 +25,7 @@
 
 | [0021](./0021-memory-dream-runtime.md) | Memory contextual, Dream durável e recall opcional | Historical contract; global storage/surfaces superseded by 0022 | 2026-10-12 | F2 follow-up |
 | [0022](./0022-global-memory-evidence.md) | Memoria global com evidencias e suportes autorizados | Accepted; MG0–MG6 cut validated | 2026-10-13 | F2 follow-up |
+| [0023](./0023-journal-okf-foundation.md) | Fundação privada Journal OKF: contratos, ACL e recovery | Accepted para G0/E1 e J-1; corte em G2 | 2026-10-14 | Journal G0/G1 |
 
 ## Convenções
 

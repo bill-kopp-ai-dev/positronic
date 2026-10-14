@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** rascunho expandido e revisado, v8. Escopo discutido; implementação não iniciada por este plano. O detalhamento não constitui aprovação das decisões técnicas pendentes.
+- **Status:** execução iniciada, v10. G0/E1 e J-1 implementados e verificados em ambiente privado, autorizados pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -24,14 +24,14 @@ Este é um plano de evolução estrutural, não uma mudança inteiramente aditiv
 | Conteúdo | Criação e atualização pelo agente; snapshots por processo autorizado. Operador solicita escrita ao agente, não edita pela TUI/HTTP/CLI |
 | Manutenção | Operador administra proteção/revisões/arquivo; agente aplica política explicitamente autorizada |
 | Automação | Opt-in, único Heartbeat por HOME; tarefas internas com cadências e checkpoints distintos |
-| Compatibilidade | Remoção dos métodos legados; adaptador HTTP composto de leitura pode sobreviver temporariamente |
+| Compatibilidade | Remoção dos métodos legados; adaptador HTTP composto de leitura preservado temporariamente, com limite explícito de resposta |
 | Migração | Manual, com backup e reconciliação; sem conversor automático e sem re-appendar notas já convertidas |
 | Limites | Orçamento de contexto separado de orçamento de disco; arquivar não equivale a liberar espaço |
 | TUI | Lista paginada no servidor e renderização limitada no cliente; conteúdo somente leitura |
 
-## 1. Estado Atual Conferido
+## 1. Baseline Conferido Antes da Execução de G0
 
-Referências de código abaixo são relativas à raiz do repositório, alcançada por `../../../` a partir deste diretório.
+Referências de código abaixo são relativas à raiz do repositório, alcançada por `../../../` a partir deste diretório. A tabela registra o baseline anterior à implementação; as entregas de G0/E1/J-1 estão no registro da seção 8.1.1.
 
 | Camada | Implementação atual | Lacuna real |
 |---|---|---|
@@ -44,7 +44,8 @@ Referências de código abaixo são relativas à raiz do repositório, alcançad
 | TUI | [routes.tsx](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx): `JournalView` e abertura de `journal` | Preview simples, sem manutenção |
 | Contexto | [global-agent/service.ts](../../../source/opencode/packages/positronic-global-agent/src/service.ts) lê até 8 KiB finais de `JOURNAL.md`, de projeto ou global | Consumidor direto precisa migrar; removê-lo do plano quebraria a injeção de contexto |
 | Memory | [contracts.ts](../../../source/opencode/packages/opencode/src/positronic/memory/contracts.ts), [access.ts](../../../source/opencode/packages/opencode/src/positronic/memory/access.ts), [evidence.ts](../../../source/opencode/packages/positronic-memory-graphify/src/evidence.ts) | Há upsert manual, retratação/restauração de evidências e gerações; não há a política journal de reforço/aging/compactação |
-| Dream | [dream-store.ts](../../../source/opencode/packages/opencode/src/positronic/memory/dream-store.ts), [dream-pipeline.ts](../../../source/opencode/packages/opencode/src/positronic/memory/dream-pipeline.ts), [global-dream.ts](../../../source/opencode/packages/opencode/src/positronic/memory/global-dream.ts) | Consolida sessões e suporta outros efeitos; não é apenas observador, mas não materializa os snapshots journal propostos |
+| Dream ativo | [dream.ts](../../../source/opencode/packages/opencode/src/dream.ts), [global-graph-operations.ts](../../../source/opencode/packages/opencode/src/positronic/memory/global-graph-operations.ts), [global-dream.ts](../../../source/opencode/packages/opencode/src/positronic/memory/global-dream.ts), [navigator.ts](../../../source/opencode/packages/opencode/src/positronic/memory/navigator.ts) | Usa `Operation` interna e `OperationStatus` pública; não materializa os snapshots journal propostos. `Run`/ledgers de `dream-store.ts` e `dream-pipeline.ts` são contratos legados, não a fonte ativa |
+| Histórico Dream | `Dream.Service.runs` limita a resposta às últimas 100 operações; registros internos ficam em `memory/operations/`. Resume reutiliza o ID da operação e regrava estado/datas | Histórico público não é fila; é necessário handoff durável por conclusão de tentativa, preservado antes de resume ou futura retenção |
 | Heartbeat | [schema.ts](../../../source/opencode/packages/positronic-heartbeat/src/schema.ts), [CLI](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-heartbeat.ts) | Única definição opt-in, mínimo 60 s, aceita dias; CLI usa `--every`, não `--everyMs` nem `--preset` |
 | Skills | [positronic-dev.sh](../../scripts/positronic-dev.sh) instala templates ausentes em `$POSITRONIC_HOME/global-skills/<name>/SKILL.md` | Não há necessidade de registrar individualmente cada template; atualizações de arquivos instalados exigem ação explícita |
 
@@ -55,9 +56,11 @@ A ADR 0008 inclui `coordinate` apenas como operação futura e não promete cinc
 Referências conceituais, sem importação literal nem dependência Python:
 
 - [Spec Google OKF v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/blob/main/okf/SPEC.md), conferida nesta revisão.
-- [okf-bundle-core/schema.py](file:///home/bill/Projects/okf-bundle-core/src/okf_bundle_core/schema.py) e [storage.py](file:///home/bill/Projects/okf-bundle-core/src/okf_bundle_core/storage.py).
-- [percival-collective-memory/tools.py](file:///home/bill/Projects/percival-collective-memory/src/percival_collective_memory/tools.py).
-- [SPA ReviewCard](file:///home/bill/Projects/spa/src/components/kg/ReviewCard.tsx) e [StatsView](file:///home/bill/Projects/spa/src/components/kg/StatsView.tsx).
+- [okf-bundle-core/schema.py](/home/bill/Projects/okf-bundle-core/src/okf_bundle_core/schema.py) e [storage.py](/home/bill/Projects/okf-bundle-core/src/okf_bundle_core/storage.py).
+- [percival-collective-memory/tools.py](/home/bill/Projects/percival-collective-memory/src/percival_collective_memory/tools.py).
+- [SPA ReviewCard](/home/bill/Projects/spa/src/components/kg/ReviewCard.tsx) e [StatsView](/home/bill/Projects/spa/src/components/kg/StatsView.tsx).
+
+Os caminhos absolutos são referências locais conferidas nesta máquina, não dependências portáveis do repositório. A conformidade é definida pela spec; os projetos locais são apenas referências de implementação.
 
 ### 2.1 Contrato Canônico
 
@@ -67,7 +70,7 @@ Referências conceituais, sem importação literal nem dependência Python:
 4. `generated.by` segue `<producer>/<version>`, `human:<id>` ou `process:<id>`. Não usar a constante `agent:positronic` para todas as origens.
 5. `sources` registra proveniência; referências externas não viram tags automaticamente. Citações usam footnotes com chave `sources[].id`, não uma seção obrigatória `# Citations`.
 6. Links são Markdown padrão, preferencialmente `/notes/<noteId>.md`. Wikilinks são extensão opcional, não substituem o contrato OKF.
-7. `index.md` segue §8; `log.md` segue §9; conformidade é §11 e versão §12. `okf_version` é opcional no frontmatter do índice raiz.
+7. `index.md` segue §8, sem frontmatter salvo `okf_version` opcional no índice raiz; `log.md` segue §9, com datas `YYYY-MM-DD`. Conformidade é §11 e versão §12. API nunca entrega esses arquivos brutos se contiverem metadados de notas não autorizadas.
 8. `resource` é omitido para conceitos abstratos; não precisa de string vazia. `status` aceita `draft|stable|deprecated`, separado da temperatura `active|cold`.
 9. A localização do bundle sob HOME é conforme à spec, que não prescreve diretório físico.
 10. Todo `.md` não reservado dentro do bundle precisa de frontmatter, inclusive arquivados. Backup bruto `JOURNAL.md` fica fora do bundle OKF.
@@ -134,13 +137,13 @@ Sete operações de conteúdo/leitura:
 
 | Método do serviço / capability | Invocadores autorizáveis | Comportamento |
 |---|---|---|
-| `note.read` | operator, agent, runtime | Nota exata, conteúdo completo dentro do limite, revisão e estado de sincronização |
+| `note.read` | operator, agent, runtime | Nota exata, conteúdo completo dentro do limite, revisão e estado de sincronização; exige acesso a todo o documento, inclusive proveniência embutida |
 | `note.append` | agent, runtime | Criar nota; operador solicita ao agente via `/journal-add` |
 | `note.update` | agent | Alterar conteúdo com CAS; não altera proteção ou campos de manutenção por bypass |
 | `note.delete` | operator, runtime delegado | Nome técnico mantido; efeito de arquivamento reversível, não purge |
 | `note.list` | operator, agent, runtime | Página de summaries sem body, filtros e contagens autorizadas |
-| `note.search` | operator, agent, runtime | Busca paginada sobre o índice local canônico; não depende do grafo estar sincronizado |
-| `note.index` | operator, agent, runtime | Markdown do índice, sem escrita oculta |
+| `note.search` | operator, agent, runtime | Busca paginada sobre o índice local derivado do bundle; não depende do grafo estar sincronizado e informa atraso de indexação |
+| `note.index` | operator, agent, runtime | Markdown sintetizado da projeção autorizada do índice, bounded/paginado, sem escrita oculta |
 
 Métodos `noteRead`, `noteAppend` etc. no TypeScript podem receber esses identificadores de capability nas anotações. Não é necessário criar outro serviço denominado `JournalNoteService`: a autoridade continua `Journal.Service`.
 
@@ -158,6 +161,8 @@ Sete operações iniciais de manutenção:
 
 Para completar o escopo de reforço/compactação/recuperação, J-15 também especificará operações adicionais `note.reinforce`, `note.compact`, `note.restore` e `note.purge`. Elas não fazem parte das sete operações iniciais e não devem ser contadas como já implementadas. `compact` é agent-only; `restore` é operator/runtime delegado; `purge` exige autorização administrativa explícita e política ainda pendente.
 
+`compact` não concede ao agente acesso direto a `note.delete`. Seu plano fixa grants separados por etapa: síntese/atualização factual pela sessão de agente autorizada e arquivamento pelo executor runtime delegado, com os mesmos guards de proteção/CAS de `note.delete`. Sem delegação de arquivo, publicar síntese não autoriza retirar originais; a operação fica pendente ou conclui apenas o escopo expressamente aprovado.
+
 `protected` veta alteração de conteúdo, esfriamento, compactação substitutiva, arquivamento e purge até desproteção pelo operador. Leitura, inspeção e registro/resolução de revisão continuam permitidos: proteção não torna uma nota invisível nem impede alertar sobre uma contradição. Reforço factual exige evidência e pode ser registrado sem mudar a nota protegida.
 
 ### 3.2 Superfície HTTP/CLI
@@ -166,13 +171,14 @@ Base proposta `B = /experimental/positronic/journal/:keyOrName`. Em notas de pro
 
 | Método HTTP / rota proposta | Operação |
 |---|---|
+| `POST B/requests` | Emitir handle de requestId assinado, com expiração e vínculo ao principal/alvo; não concede permissão de mutação |
 | `GET B/notes` | list, `limit`, `cursor`, `text`, `lifecycle`, `protected`, `reviewStatus`, `archive` |
 | `GET B/notes/search` | search, mesmos limites e paginação |
 | `GET B/notes/:noteId` | read |
 | `POST B/notes` | append, agent/runtime autenticado |
 | `PATCH B/notes/:noteId` | update, agent-only |
 | `POST B/notes/:noteId/archive` | delete/arquivar |
-| `GET B/index` | index Markdown |
+| `GET B/index` | index Markdown autorizado, `limit`/`cursor` e continuação explícita |
 | `POST B/notes/:noteId/protection` | setProtected |
 | `POST B/notes/:noteId/lifecycle` | setLifecycle |
 | `POST B/notes/:noteId/reviews` | flagForReview |
@@ -192,7 +198,7 @@ Registrar rotas estáticas antes do parâmetro `:noteId` quando necessário. As 
 
 CLI final: `opencode journal note <operação>`, usando `append` como nome canônico, nunca alternando silenciosamente com `add`. Subcomandos de manutenção em kebab-case, por exemplo `set-protected`, `set-lifecycle`, `storage-stats`, `aging-candidates`, `repo-maintenance`. CLI não fornece `--invoker agent` ou outra forma de se autodeclarar agente. Mutação de conteúdo exige canal de sessão autenticada; no terminal humano, a solicitação vai ao agente.
 
-O `GET B` composto atual pode permanecer temporariamente deprecado como adaptador HTTP de leitura calculado a partir de `note.*`, com schema antigo preservado e teste de compatibilidade. Isso não reintroduz wrappers no `Journal.Service`. Metadados legados necessários ao adaptador devem ser preservados no corte; remoção futura precisa de janela de compatibilidade declarada.
+O `GET B` composto atual será preservado temporariamente deprecado como adaptador HTTP de leitura calculado a partir de `note.*`, conforme J-1.3/G2, com schema antigo preservado e teste de compatibilidade. Isso não reintroduz wrappers no `Journal.Service`. Metadados legados necessários ao adaptador devem ser preservados no corte; remoção futura precisa de janela de compatibilidade declarada. Como o schema antigo não tem cursor, o adaptador agrega páginas autorizadas somente até o teto de resposta definido em J-P1; acima dele retorna `409 legacy-response-limit` com orientação para `GET B/notes`, sem truncar silenciosamente nem carregar corpus ilimitado.
 
 Erros com tipos efetivamente usados pelo servidor (`HttpApiError` ou schema específico registrado):
 
@@ -220,7 +226,9 @@ Criar autoridade de acesso journal no servidor, análoga a `MemoryAccess`, compa
 - `/journal-add` pede ao agente para compor e persistir a nota; texto fornecido pelo operador é uma fonte, não um grant de escrita nem falsa verificação humana.
 - Automação não herda permissões administrativas pela disponibilidade do Heartbeat. Cada tarefa recebe delegação limitada e revalida autorização na execução.
 - Contagens, snippets, links, candidatos e cursores são calculados após autorização. Filtros nunca ampliam grants.
-- Dono Linux continua capaz de editar arquivos fora da aplicação; reconciliação detecta isso, mas não transforma conteúdo manual em evidência autorizada automaticamente.
+- `note.read` entrega o documento canônico somente se o principal puder ler também as fontes/links nele expostos. Grant de conteúdo não implica provenance: quando insuficiente, não devolver YAML/body bruto nem prometer redação segura de prosa arbitrária. Summaries e suportes Memory podem ter projeções autorizadas mais restritas.
+- `generated.by` e eventos `verified` não são atestados por serem YAML válido. O servidor valida a identidade do produtor/verificador e a fonte do evento; agente não pode fabricar confirmação `human:`. Confirmação humana autenticada pode ser registrada operacionalmente sem edição humana do conteúdo; projeção em `verified` exige operação agêntica autorizada e respeita proteção.
+- Dono Linux continua capaz de editar arquivos fora da aplicação. Reconciliação compara o arquivo ao último commit aceito no estado durável; mudança sem intenção autorizada fica divergente, fora das projeções/contexto até reconhecimento explícito. Não aceitar edição externa como atualização factual nem permitir que remover `protected` no YAML desproteja uma nota. O estado conserva a revisão aceita e proteção anterior; recuperação nunca sobrescreve o arquivo divergente silenciosamente.
 
 ### 3.4 CAS, Durabilidade e Integração Memory
 
@@ -252,17 +260,21 @@ Consistência proposta:
 - `bundleId` é identidade persistida com ownership, não hash de um caminho que muda ao mover projeto/HOME. Importação de cópia exige resolução explícita de identidade e autorização; não unir bundles clonados automaticamente.
 - Arquivar altera Concept ID físico e remove a nota do índice ativo. Mapping lógico permite lookup no histórico/restauração; referências `notes/<noteId>` preservadas como origem não autorizam ressuscitar o conteúdo nem seguir alias sem verificar acesso.
 
+Sincronização pendente não permite servir uma projeção antiga como atual. J-7 deve manter versão desejada monotônica por origem, abrangendo revisão material, ACL e elegibilidade para recall. Antes de aplicar/publicar replay, comparar essa versão com o estado canônico sob CAS/coordenação; evento antigo não substitui revisão nova nem restaura nota arquivada. Recall, busca/traversal Memory e Global Agent verificam autorização e elegibilidade atuais antes de expor suportes journal. Se essa checagem estiver indisponível, omitem a contribuição journal; suportes independentes continuam sujeitos às próprias regras. `cold`/`deprecated` e review de contradição bloqueadora ficam fora do contexto padrão imediatamente, mesmo com grafo pending, mas continuam acessíveis por seleção explícita autorizada. Arquivo/purge/divergência externa bloqueiam a contribuição até a transição apropriada. Cache e geração em rebuild precisam respeitar a mesma barreira.
+
 ## 4. Épicos J-1 a J-13
 
-Cada checklist é de trabalho futuro. Preservam-se os IDs originais; conteúdo obsoleto de versões anteriores não determina a implementação.
+Itens desmarcados são trabalho futuro. Itens concluídos têm evidências no registro de execução da seção 8.1.1. Preservam-se os IDs originais; conteúdo obsoleto de versões anteriores não determina a implementação.
 
 ### J-1 — HTTP Final e Autoridade de Acesso
 
-- [ ] **J-1.1** Implementar schemas/rotas da seção 3.2 nos grupos/handlers HTTP atuais.
-- [ ] **J-1.2** Implementar acesso journal com ator server-owned, policy, resolução de projeto/global e erros tipados.
-- [ ] **J-1.3** Preservar o composto de leitura deprecado por adaptador HTTP, sem wrapper de serviço legado.
-- [ ] **J-1.4** Conectar a nova CLI autenticada, tools journal e serialização consistente; não confundir metadata OpenAPI com uma tool invocável.
-- [ ] **J-1.5** Testar autenticação remota, schemas, ausência de vazamento e CAS.
+- [x] **J-1.1** Implementar schemas/rotas base da seção 3.2 nos grupos/handlers HTTP atuais, incluindo consulta de operações; manutenção e compactação são conectadas por J-15, sem habilitar stubs como operações entregues.
+- [x] **J-1.2** Implementar acesso journal com ator server-owned, policy, resolução de projeto/global e erros tipados.
+- [x] **J-1.3** Preservar o composto de leitura deprecado por adaptador HTTP, sem wrapper de serviço legado.
+- [x] **J-1.4** Conectar a nova CLI autenticada, tools journal e serialização consistente; não confundir metadata OpenAPI com uma tool invocável.
+- [x] **J-1.5** Testar autenticação remota, schemas, ausência de vazamento e CAS.
+
+Conclusão de J-1 é privada/opt-in (`POSITRONIC_JOURNAL_OKF=1`), conforme ADR 0023. A permanência temporária dos métodos v1 durante esta execução não é o contrato final de G2: writers legados recusam bundles novos e sua remoção depende da migração dos demais consumidores.
 
 ### J-2 — Comandos Humanos e Conversacionais
 
@@ -273,23 +285,23 @@ Cada checklist é de trabalho futuro. Preservam-se os IDs originais; conteúdo o
 
 ### J-3 — Testes do Serviço
 
-- [ ] **J-3.1** Adicionar `service.test.ts` com resolução por nome/key/path, delegação, leitura exata, append e falhas do registry.
+- [x] **J-3.1** Adicionar `service.test.ts` com resolução por nome/key/path, delegação, leitura exata, append e falhas do registry.
 - [ ] **J-3.2** Cobrir contrato legado antes do corte e substituir/adaptar os testes para `note.*` na mesma release.
-- [ ] **J-3.3** Separar testes unitários da store de testes da autoridade: operator não escreve conteúdo, agent autorizado escreve, ator forjado é recusado.
-- [ ] **J-3.4** Testar limites em bytes UTF-8, clocks determinísticos e erro/commit parcial declarado.
+- [x] **J-3.3** Separar testes unitários da store de testes da autoridade: operator não escreve conteúdo, agent autorizado escreve, ator forjado é recusado.
+- [x] **J-3.4** Testar limites em bytes UTF-8, clocks determinísticos e erro/commit parcial declarado.
 
 ### J-4 — Decisões e Documentação de Contratos
 
-- [ ] **J-4.1** Atualizar ADR 0008 com supersessão parcial de formato/API, não afirmar que uma mudança de decisão é simples implementation note.
+- [x] **J-4.1** Atualizar ADR 0008 com supersessão parcial de formato/API, não afirmar que uma mudança de decisão é simples implementation note.
 - [ ] **J-4.2** Redigir decisões com IDs livres; rever ADRs 0005/0022 onde storage operacional/origem file/policy exigirem.
 - [ ] **J-4.3** Regenerar capabilities pelo comando realmente disponível após implementação; não assumir um script inexistente.
-- [ ] **J-4.4** Atualizar o índice de planos somente para status efetivamente iniciado/aprovado, não marcar execução automaticamente.
+- [x] **J-4.4** Atualizar o índice de planos somente para status efetivamente iniciado/aprovado, não marcar execução automaticamente.
 
 ### J-5 — Integração das Superfícies
 
 - [ ] **J-5.1** Fixture isolada com HOME e projeto temporários; não gravar smoke em `~/.positronic` real.
 - [ ] **J-5.2** Exercitar HTTP com porta efetiva publicada pelo servidor; não usar `localhost:0` como URL de cliente.
-- [ ] **J-5.3** Verificar escrita pela tool do agente, leitura por HTTP/CLI/TUI e adapter composto. CLI Effect local não prova execução HTTP.
+- [ ] **J-5.3** Verificar escrita pela tool do agente, leitura por HTTP/CLI e adapter composto; em G2, conferir o preview `JournalView` existente pelo adapter. A leitura completa na nova TUI é verificada em G5, após J-18, sem dependência circular. CLI Effect local não prova execução HTTP.
 - [ ] **J-5.4** Validar fingerprints no índice/reconciliação; fingerprint não é campo visível garantido do Markdown.
 
 ### J-6 — Bundle OKF e Corte do Legado
@@ -299,7 +311,7 @@ Cada checklist é de trabalho futuro. Preservam-se os IDs originais; conteúdo o
 - [ ] **J-6.3** Substituir `MarkdownJournalStore` por `BundleJournalStore`, remover os cinco métodos legados e migrar consumidores.
 - [ ] **J-6.4** Schema journal versionado separadamente de OKF: `type` string não vazia; reconhecer Operator/Agent/DreamSystem/GlobalAgent/AgentVerification/AgentInsight sem rejeitar tipos desconhecidos.
 - [ ] **J-6.5** Implementar índice por arquivo, revisão/hash completos, remoções e migração apenas das tabelas journal.
-- [ ] **J-6.6** Atualizar Global Agent: ler summaries/notas autorizadas com budget em vez de tail de `JOURNAL.md`; migrar ponteiros em Projects/templates/CLI.
+- [ ] **J-6.6** Atualizar Global Agent: ler summaries/notas autorizadas com budget em vez de tail de `JOURNAL.md`; migrar ponteiros em Projects/templates/CLI. Injetar um provider autorizado da camada servidor por interface neutra; o pacote global-agent não importa `MemoryAccess`/runtime `opencode` nem cria ciclo de dependências.
 - [ ] **J-6.7** Testar conformidade recursiva, campos desconhecidos, `verified` mapa/lista, Unicode, YAML inseguro, symlink/path traversal, colisões e locks entre processos.
 - [ ] **J-6.8** Índice raiz pode declarar `okf_version: "0.2"`; links quebrados são diagnósticos, não falha de conformidade.
 
@@ -310,7 +322,7 @@ Cada checklist é de trabalho futuro. Preservam-se os IDs originais; conteúdo o
 - [ ] **J-7.3** Arquivar/restaurar retrata/restaura evidências próprias; preservar suportes independentes e supressões em rebuild.
 - [ ] **J-7.4** Extrair links Markdown em suportes de edges; impedir união de fatos por mero título ou tag.
 - [ ] **J-7.5** Testar identidade estável entre sessões/processos e distinção de notas iguais em projetos diferentes.
-- [ ] **J-7.6** Testar Graphify e SQLite explicitamente, incluindo ausência, indisponibilidade, crash, restart e revogação entre enqueue/replay.
+- [ ] **J-7.6** Testar Graphify e SQLite explicitamente, incluindo ausência, indisponibilidade, crash, restart, replay fora de ordem, archive/cold durante pending, rebuild concorrente e revogação entre enqueue/replay.
 - [ ] **J-7.7** Search local permanece disponível com grafo pending; navegação em Memory mostra somente contribuições autorizadas.
 
 ### J-8 — Conversão Manual e Reconciliação
@@ -333,10 +345,10 @@ Cada checklist é de trabalho futuro. Preservam-se os IDs originais; conteúdo o
 Heartbeat é singleton global e executa com contexto global explícito; não possui um "projeto ativo" herdado do operador. A configuração não será substituída silenciosamente por um preset journal.
 
 - [ ] **J-10.1** Criar tarefa `journalize-dream` e skill `journaling-dream-worker`, autorizadas explicitamente, reaproveitando a sessão interna Heartbeat.
-- [ ] **J-10.2** Criar checkpoints por tarefa/fonte e claim atômico; ler todos os runs terminais novos, em lotes limitados, não somente o último.
-- [ ] **J-10.3** Estados Dream reais: `success|partial|failed|cancelled`, não `succeeded|blocked`. `queued|running` nunca geram snapshot final.
-- [ ] **J-10.4** Publicação durável do resultado Dream/outbox; evento local pode acelerar detecção, mas não é requisito único de entrega após restart.
-- [ ] **J-10.5** Snapshot passa por `note.append` com chave idempotente derivada de run + destino. Garantir unicidade na store; regra textual da skill não garante exactly-once.
+- [ ] **J-10.2** Criar checkpoints por tarefa/fonte e claim atômico; consumir todos os resultados terminais admitidos no handoff durável, em lotes limitados, não somente o último. Ordenação usa sequência de publicação e identidade, sem depender apenas de `finishedAt` ou da ordem de `createdAt`, regravada em resume.
+- [ ] **J-10.3** Estados do Dream global: `queued|running|success|partial|failed`; não existe `cancelled` nesse schema. Interrupção pode gerar `partial` com `errorCode: interrupted`. Apenas `success|partial|failed` com conclusão válida geram snapshot de tentativa; `partial` não significa publicação no grafo nem encerramento definitivo da operação.
+- [ ] **J-10.4** Publicar resultado terminal em handoff durável ligado à persistência de `GlobalGraphOperations`, antes de resume sobrescrever o resultado ou futura retenção remover o registro. Evento local apenas acelera detecção. Definir sequência/ID de conclusão de tentativa, ack, reserva/backpressure e recovery entre stores. Ativação fixa marco inicial e backfill explícito das conclusões ainda disponíveis, sem prometer reconstruir tentativas já sobrescritas.
+- [ ] **J-10.5** Snapshot passa por `note.append` com chave idempotente derivada de completionId + destino, onde completionId identifica operação/tentativa de forma server-owned. Retry da mesma conclusão não duplica; nova tentativa após resume tem nova conclusão. Garantir unicidade na store; regra textual da skill não garante exactly-once.
 - [ ] **J-10.6** Para run multifonte, emitir projeções por projeto/sessão autorizado, ou snapshot global explicitamente aprovado sem conteúdo privado. Definir destino a partir de origens verificadas, não filtro da TUI.
 - [ ] **J-10.7** Não habilitar/executar Dream implicitamente para escrever journal. Dream mantém configuração opt-in; Heartbeat apenas observa runs concluídos nesta integração.
 - [ ] **J-10.8** Estados Heartbeat seguem `succeeded|failed|skipped`, distintos dos estados Dream. Dispatcher é dono de `completeRun`; skill não recebe acesso irrestrito ao controle do Heartbeat.
@@ -358,11 +370,11 @@ Heartbeat é singleton global e executa com contexto global explícito; não pos
 
 ### J-13 — Formato do Snapshot Dream
 
-- [ ] **J-13.1** Função pura `toDreamSnapshotNote` recebe projeção autorizada do Run real, não gera payload Memory diretamente.
-- [ ] **J-13.2** Usar `id`, `state`, `createdAt`, `finishedAt` e contadores reais `sessions`, `writes`, `skipped`, `fallback`, `proposalFailures`; opcionais explicitamente ausentes, não inventados.
+- [ ] **J-13.1** Função pura `toDreamSnapshotNote` recebe projeção autorizada da conclusão de uma `Operation` global, não `Run` legado nem payload Memory. `completionId`/sequência são novos campos do handoff de J-10, explicitamente propostos.
+- [ ] **J-13.2** Usar campos reais `id` (interno) / `operationID` (público), `action`, `state`, `phase`, `createdAt`, `finishedAt`, `processed`, `batches`, `analysisCalls`, `result`, `resumable` e diagnósticos sanitizados. `totalSources` é público, derivado de `sources.length`. Não existem `sessions`, `writes`, `skipped`, `fallback` ou `proposalFailures` em `OperationStatus`; não inventar esses contadores nem tratá-los como zero. Totais globais só aparecem onde autorizados; parciais exigem instrumentação própria ou cobertura indisponível explícita.
 - [ ] **J-13.3** Nota `JournalEntry:DreamSystem`, `generated.by: process:positronic-dream-journal`, tags `dream`, `dream:<state>`, `auto:heartbeat`.
 - [ ] **J-13.4** `occurred_at` deriva de `finishedAt`; snapshot bounded, sem transcrições integrais ou erros com segredos. Runs sem fim válido ficam em diagnóstico, não convertem `undefined` em data.
-- [ ] **J-13.5** Idempotência pelo run/destino, clock estável e ausência de auto-feedback: snapshots não viram nova fonte de Dream automaticamente.
+- [ ] **J-13.5** Idempotência por conclusão/destino, clock estável e ausência de auto-feedback: snapshots não viram nova fonte de Dream automaticamente. Default proposto cobre `create|update|recreate`; `delete` é evento administrativo separado, excluído deste writer até delegação específica. `result: published|no-op|no-sources` é preservado, sem confundir sucesso da operação com fatos gravados.
 
 ## 5. Gestão de Memória — J-14 a J-17
 
@@ -401,7 +413,7 @@ Proteção é veto a descarte, não inclusão obrigatória de todo conteúdo pro
 - [ ] **J-14.1** Adicionar extensões opcionais `protected`, `lifecycle`, `cooled_at`, `review` e metadados de revisão/acontecimento.
 - [ ] **J-14.2** Parser puro: sem clock implícito nem gravação em reads. `cold` sem data é diagnóstico/reparo explícito persistido uma vez; não renovar TTL em cada parse.
 - [ ] **J-14.3** Transição para cold grava `cooled_at`; retornar active limpa. Datas ISO com offset, validadas; nunca usar `mtime` ou sufixo do arquivo para idade.
-- [ ] **J-14.4** Review com ID estável, kind, status, confidence, reason, origem, datas e related_actions. Deduplicar por nota/kind/fonte/versão da regra, não por novo timestamp.
+- [ ] **J-14.4** Review com ID estável, kind, status, confidence, reason, origem, datas e related_actions. Deduplicar por nota/kind/fonte/versão da regra, não por novo timestamp. Definir taxonomia própria com sinal de contradição e efeito explícito na elegibilidade do recall; os nove kinds Percival são referência, não enum final obrigatório.
 - [ ] **J-14.5** `reopen` preserva flagged_at e registra reopened_at. Recomendações são dados, não comandos executáveis.
 - [ ] **J-14.6** Definir estado de reforço/uso limitado e revisão da política. Ausência de campo novo usa default lógico sem poluir round-trip.
 - [ ] **J-14.7** Não serializar `protected_writer_only` como falsa autorização; direitos efetivos são projeção calculada pelo servidor.
@@ -422,6 +434,7 @@ Proteção é veto a descarte, não inclusão obrigatória de todo conteúdo pro
 Preservar único Heartbeat. Um orquestrador interno journal/maintenance, dentro do servidor existente, verifica tarefas com `nextDueAt`, claims e orçamento próprios. Novo preset só pode ajudar a compor o prompt/configuração, nunca criar um segundo Heartbeat ou substituir a definição atual sem consentimento.
 
 - [ ] **J-16.1** Settings opt-in por tarefa, cadências independentes e checkpoints persistentes. Proposta inicial: journal verifica runs a cada 30 min; manutenção diária examina candidatos, compactação mais cara semanal. Cadência maintenance configurável e maior que journal.
+- [ ] **J-16.1a** Definir cadência efetiva: tarefas são verificadas no dispatch devido do Heartbeat existente e executam na primeira oportunidade após `nextDueAt`. Se o Heartbeat roda a cada 6 h, uma tarefa de 30 min não roda a cada 30 min. Exibir essa limitação; reduzir `everyMs` exige alteração explícita da definição. Não adicionar timer que invoque a sessão fora do Heartbeat sob o nome de reuso.
 - [ ] **J-16.2** Tick pula tarefas não devidas e não chama LLM nessas tarefas. A skill orienta julgamento; clocks, quotas, CAS e idempotência são código determinístico.
 - [ ] **J-16.3** Consentimento/delegação específicos para esfriar/arquivar/compactar; policy original `operator-only` não pode ser ultrapassada por skill.
 - [ ] **J-16.4** Worker faz stats -> candidatos -> dry-run -> ações permitidas -> reconciliação -> relatório. Falhas não bloqueiam permanentemente outras tarefas; checkpoints avançam por resultado durável.
@@ -430,6 +443,7 @@ Preservar único Heartbeat. Um orquestrador interno journal/maintenance, dentro 
 - [ ] **J-16.7** Validar overrides numéricos e `warn < critical <= hard`; limites finais dependem de decisão. Não elevar o teto atual de 16 MiB silenciosamente para 750 MiB.
 - [ ] **J-16.8** Medir bytes aparentes e alocados, espaço livre, archive/backups/estado/índices/gerações Memory; evitar dupla contagem de banco compartilhado e declarar cobertura parcial. Estatística privada só para administrador autorizado.
 - [ ] **J-16.9** Quota de admissão soma escrita, outbox e temporários sob lock/coordenação; hard limit recusa crescimento, reserva espaço para recovery e alerta. Não é garantia sobre toda a VPS nem sobre writes externos.
+- [ ] **J-16.9a** Quota conjunta journal/Memory exige reserva compartilhada por todos os writers gerenciados, inclusive Dream, rebuild e backups. Até essa integração, declarar separadamente quota journal aplicada e uso Memory observado; uma medição de Memory não impõe hard limit aos seus writers.
 - [ ] **J-16.10** Retenção de arquivos, logs, backups e gerações antigas respeita leases e política global. Coleta física de gerações é tarefa Memory, não remoção arbitrária pela store journal.
 - [ ] **J-16.11** `VACUUM` precisa de espaço temporário e coordenação do DB compartilhado; `.git` não é criado automaticamente. `git gc` não deve prometer preservar tudo sem revisar prune/reflog/configuração; housekeeping nunca purga história por surpresa.
 - [ ] **J-16.12** Testar clocks simulados, restart, concorrência Dream/Heartbeat/CLI, budgets e retenção; smoke real usa intervalo >= 60 s.
@@ -529,13 +543,15 @@ Escolhas preservadas: OKF; `journal.note.*`; remoção dos cinco métodos legado
 
 Pendências não aprovadas por esta revisão:
 
-| ID | Decisão necessária antes da implementação correspondente |
+| ID | Decisão necessária para liberar o comportamento correspondente |
 |---|---|
 | J-P1 | Quotas finais por bundle e total journal/Memory/backups; reserva de recovery e limites de contexto. Defaults Percival são referência, não aumento já aprovado |
 | J-P2 | Retenção de archive/backups/logs/gerações, destino de backup externo e critérios de purge físico. Sem aprovação: dry-run/revisão e bloqueio de crescimento, não exclusão automática |
-| J-P3 | Delegação de manutenção automática, origens elegíveis e scope de snapshots multifonte. Reuso do Heartbeat não concede grants |
+| J-P3 | Delegação de manutenção automática, origens elegíveis, scope de snapshots multifonte, ações Dream elegíveis e política de conclusões após resume/backfill. Reuso do Heartbeat não concede grants |
 | J-P4 | Formalização da fonte journal/file, preservação de grants de sessão/principal, CAS e integração ao rebuild Memory |
 | J-P5 | Política inicial de importance/decay/reinforcement e limites de síntese, calibrados em piloto; sem promessa de ranking universal |
+
+As pendências têm entregas parciais com prazos diferentes: G1 exige limites de nota/admissão/reserva e resposta legada de J-P1, além da janela/expiração de requestId e retenção mínima de recovery de J-P2. G2 exige J-P4 e elegibilidade básica do recall; G3 exige J-P3 e retenção/handoff Dream. G4 fecha calibração e coordenação das quotas ampliadas de J-P1/J-P5; G6 depende da decisão de archive/backups/purge de J-P2. Adiar purge não adia a deduplicação nem os limites necessários ao primeiro append.
 
 Ordem de execução:
 
@@ -556,27 +572,49 @@ Fora do escopo: `journal.coordinate` genérico entre projetos, MCP Docker dedica
 
 Esta seção desdobra os checklists J-1 a J-21; não cria novos épicos nem substitui seus critérios. Arquivos, tabelas e DTOs novos mencionados aqui são entregáveis propostos, não afirmações de existência. Reusar um módulo existente quando adequado e confirmar ownership antes de criar outro.
 
-### 8.1 Fases e Gates de Liberação
+### 8.1 Etapas e Gates de Liberação
+
+E0–E6 são etapas locais deste plano; não redefinem as fases F0–F5 do roadmap do repositório.
 
 | Fase / gate | Trabalho e dependências | Evidência necessária para avançar |
 |---|---|---|
-| F0 / G0 — baseline | J-3 e desenho J-4/J-17; inventário de consumidores, limites e permissões | Suites atuais registradas, alterações preexistentes preservadas e decisões bloqueadoras da próxima fase resolvidas |
-| F1 / G1 — fundação privada | J-6 storage, J-1 acesso/DTOs, contratos J-7/J-14; sem ativação em HOME real | Round-trip OKF, CAS/locks, ACL persistida, migração de tabelas e recovery local verificados em fixture |
-| F2 / G2 — corte coordenado | J-1/J-2/J-5/J-6/J-7/J-8/J-9; readers e tools da nova release alinhados | Conversão manual piloto, replay/rebuild, adapter compatível e ensaio de rollback; só então suspender legado e liberar versão OKF |
-| F3 / G3 — writers opt-in | J-10/J-11/J-12/J-13 e infraestrutura mínima de cadências J-16 | Grants/delegação de J-P3, deduplicação e restart, discovery e ausência de auto-feedback |
-| F4 / G4 — gestão opt-in | J-14/J-15/J-16/J-17 completos, após J-P1/J-P4/J-P5 e delegações pertinentes | Reforço/decay reproduzíveis, síntese validada, quota e arquivo/restauração sem perda de suporte |
-| F5 / G5 — navigator | J-18 pode ser desenvolvido após G1; J-19/J-20/J-21 após contratos de gestão | HTTP já estável, interação/renderização/CAS testados; exposição somente após as operações correspondentes serem liberadas |
-| F6 / G6 — retenção e encerramento | J-P2 resolvida; execução administrativa de purge, quando aprovada | Ganho físico medido, dependentes/leases respeitados, recuperação de backup ensaiada e critérios da seção 9 completos |
+| E0 / G0 — baseline | J-3 e desenho J-4/J-17; inventário de consumidores, limites e permissões | Suites atuais registradas, alterações preexistentes preservadas e decisões bloqueadoras da próxima etapa resolvidas |
+| E1 / G1 — fundação privada | J-6 storage, J-1 acesso/DTOs, contratos J-7/J-14 e partes iniciais de J-P1/J-P2; sem ativação em HOME real | Round-trip OKF, CAS/locks, ACL persistida, limites/reserva, expiração de requestId, migração de tabelas e recovery local verificados em fixture |
+| E2 / G2 — corte coordenado | J-1/J-2/J-5/J-6/J-7/J-8/J-9, J-P4 e elegibilidade básica; readers e tools alinhados | Conversão manual piloto, replay/rebuild ordenado, adapter compatível e ensaio de rollback; só então liberar versão OKF. Cada HOME existente exige suspensão de writers e conversão verificada antes de seu próprio corte |
+| E3 / G3 — writers opt-in | J-10/J-11/J-12/J-13 e infraestrutura mínima de cadências J-16 | Grants/delegação de J-P3, handoff antes de resume/retenção Dream, deduplicação e restart, discovery e ausência de auto-feedback |
+| E4 / G4 — gestão opt-in | J-14/J-15/J-16/J-17, exceto execução de purge/retenção final de E6, após J-P1/J-P4/J-P5 e delegações pertinentes | Reforço/decay reproduzíveis, síntese validada, quota e arquivo/restauração sem perda de suporte |
+| E5 / G5 — navigator | J-18 pode ser desenvolvido após G1; J-19/J-20/J-21 após contratos de gestão | HTTP já estável, interação/renderização/CAS testados; exposição somente após as operações correspondentes serem liberadas |
+| E6 / G6 — retenção e encerramento | Fechamento de J-P2 e dos itens de J-15/J-16/J-17 relativos à retenção final; execução administrativa de purge, quando aprovada | Ganho físico medido quando houver remoção, dependentes/leases respeitados, recuperação de backup ensaiada e critérios da seção 9 completos |
 
 Gate exige evidência registrada no ambiente de trabalho/testes e resumo no próprio plano ou índice existente; não pressupõe criar relatórios Markdown adicionais. Itens de execução continuam desmarcados enquanto apenas planejados.
 
 Se J-P2 não autorizar purge, a decisão deve dizer expressamente que o produto bloqueia novas admissões ao atingir quota e retém arquivo. Não declarar esquecimento físico executado nem encerrar um escopo de purge ainda indeciso; revisão de escopo requer consentimento.
 
+### 8.1.1 Registro de Execução — G0/E1 e J-1 (2026-10-14)
+
+Autorização do operador: executar G0/E1 como pré-requisitos e concluir J-1. [ADR 0023](../decisions/0023-journal-okf-foundation.md) registra decisões de ownership, permissões, limites iniciais e janela de requestId; ADR 0008 recebeu supersessão parcial. Spec OKF v0.2 fixada no commit `30d3228e1997f6626a5f160e74d1a8b346cd2d7b`.
+
+**G0:** baseline sem falhas: 47 testes do pacote journal e 17 de integração F1/autenticação HTTP. Alterações documentais preexistentes foram preservadas. O novo baseline dedicado registra resolução por nome/key/path e a perda preexistente de motivos do registry no serviço v1; a nova autoridade conserva a distinção 404/500.
+
+**E1/G1:** fundação privada em `note.ts`, `okf.ts`, `bundle-store.ts` e `note-index.ts`, com schema operacional separado de OKF, ACL/revisão aceita fora do YAML, identificação persistida, tabelas exclusivas do journal e nenhuma conversão automática. Lock por HOME coordena writers/requestId/quota; owner vivo nunca é substituído por idade. Intenção precede publicação com fsync/rename; recovery reconhece commit ou interrupção sem publicar conteúdo antigo. Cancelamento de cliente não libera o lock enquanto a Promise de escrita continua. Revisões e grants são revalidados antes da publicação. Falha de índice mantém commit visível e recuperável.
+
+Decisões iniciais J-P1/J-P2: 8 KiB por documento UTF-8, 512 notas, 100 itens/página, 256 KiB no composto/índice, 16 MiB por bundle/estado, 64 MiB nas raízes journal/estado/backups e reserva mínima de 64 KiB. Admissão inclui temporários e reconstrução do índice. Footprint total do SQLite compartilhado de projeto e Memory ficam fora da cobertura inicial desse hard limit; quota conjunta continua em J-16. Handles HMAC duram 30 dias, são vinculados ao principal/alvo e expirados não recriam notas. Limite de 4096 operações; apenas resultados terminais expirados são coletáveis. Purge/limpeza de backups não foram autorizados nem implementados.
+
+**J-1:** sete operações base, emissão de handle e duas consultas de operação usam schemas fechados e erros públicos sanitizados. `JournalAccess` é a entrada comum dos handlers e tools. HTTP representa o operador do HOME; tokens atuais não são credenciais de agente. Tools derivam sessão/regras do runtime e restringem notas à classe da própria sessão; operador precisa de grants de leitura/proveniência. Sessão inexistente, projeto incompatível e runtime sem delegação falham fechados. Summaries, contagens, datas, cursores e revisões operacionais não revelam notas de outras sessões. Atualização/arquivo respeitam CAS e proteção; divergência externa permanece bloqueada.
+
+O composto deprecado mantém o schema `header + entries` por adaptador HTTP paginado, com erro `legacy-response-limit` e orientação para `GET B/notes`. A CLI `journal note` usa HTTP autenticado, não aceita `invoker` e envia append/update como mensagem de usuário a uma sessão existente no diretório obtido do servidor. `submitted: true` não significa commit de nota. As cinco tools foram registradas nos runtimes V1/V2; não são apenas anotações OpenAPI.
+
+Evidências ficam nas suítes `packages/positronic-journal/test/{service,okf,bundle-store}.test.ts` e `packages/opencode/test/{journal-tools-v2,server/httpapi-positronic-journal,cli/positronic-journal}.test.ts`: publicação, CAS, proteção, quota, duas instâncias/processos, morte real do writer antes/depois do rename, revogação, cancelamento, divergência externa, privacidade, autenticação, CLI real e compatibilidade. O servidor real usa HOME temporário e porta publicada pelo sistema. Typecheck focado dos 13 pacotes e geração do Client foram executados.
+
+**Limite desta entrega:** G2 permanece pendente. Não houve corte de produção, conversão de HOME existente, remoção dos cinco métodos v1, provider de contexto Global Agent, bridge/replay Memory ou endpoints de manutenção. Memory permanece explicitamente `pending`. J-6 foi antecipado somente na fundação necessária a G1/J-1; os itens restantes de J-6/J-7/J-8 e decisões posteriores continuam desmarcados.
+
+**Resultado final da verificação:** 75 testes no pacote journal e 28 no host opencode, todos aprovados; typecheck dos 13 pacotes focados aprovado; `packages/client: bun run generate` concluído sem mudanças geradas; links locais e `git diff --check` dos dois repositórios aprovados. Testes incluem reserva durável entre bundles e cancelamento sem liberação prematura do lock.
+
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
 #### Execução de J-1 — Transporte e Autorização
 
-**Entrada:** schemas/ownership aprovados em G0; service/storage preparado em F1. Pontos de integração: grupos/handlers HTTP atuais, CLI journal e tools na camada `opencode`.
+**Entrada:** schemas/ownership aprovados em G0; service/storage preparado em E1. Pontos de integração: grupos/handlers HTTP atuais, CLI journal e tools na camada `opencode`.
 
 1. Criar DTOs compartilhados de target, summaries, nota, revisão, direitos efetivos e erros. `noteId` é um segmento lógico validado; percent-encoding não pode habilitar barra, `..`, NUL ou resolução fora do bundle.
 2. Resolver principal/sessão antes de target e leitura; separar alvo global de registry. Definir explicitamente se a resolução por path da API interna antiga será retirada ou mantida apenas como conveniência confiável local.
@@ -615,11 +653,11 @@ Se J-P2 não autorizar purge, a decisão deve dizer expressamente que o produto 
 
 **Entrada:** opções J-P1 a J-P5, spec OKF e contratos Memory/Policy atuais.
 
-1. Registrar revisão/commit da spec usado nos testes de conformidade para evitar mudança silenciosa do alvo normativo.
+1. Registrar revisão/commit da spec usado nos testes de conformidade para evitar mudança silenciosa do alvo normativo; referências locais não substituem esse contrato.
 2. Escolher ownership de `journal-state`, formato de ACL/identidade e transação de recovery; atribuir autoridade de migração por tabela.
 3. Desenhar permissions com negações obrigatórias de conteúdo humano, independentemente do default permissivo da aplicação.
 4. Alocar IDs de ADR livres somente na criação; atualizar ADR 0008 com os pontos efetivamente superados.
-5. Resolver J-P4 antes da publicação do bridge; registrar J-P1/J-P3/J-P5 antes de ativar os comportamentos correspondentes.
+5. Resolver J-P4 antes da publicação do bridge; registrar partes iniciais de J-P1/J-P2 antes de G1 e J-P3/J-P5 antes de ativar os comportamentos correspondentes, conforme seção 7.
 
 **Saída/aceite:** nenhuma fase depende de um contrato escondido no código ou de ADR numericamente inexistente. Documentação gerada continua posterior à implementação.
 
@@ -629,7 +667,7 @@ Se J-P2 não autorizar purge, a decisão deve dizer expressamente que o produto 
 
 1. Inicializar servidor autenticado e capturar porta/URL reais; abrir sessão de agente com grants mínimos.
 2. Criar nota via tool; conferir resposta, arquivo, revisão no índice e suporte no Memory.
-3. Ler pela CLI/HTTP e pelo cliente TUI sem permitir body write humano; conferir schema composto legado.
+3. Ler pela CLI/HTTP e pelo preview TUI existente via adapter em G2; conferir schema composto legado e limite de resposta. Repetir leitura completa pela nova TUI em G5, sem permitir body write humano.
 4. Repetir com Memory indisponível: append retorna committed/pending, read local funciona e replay produz uma única projeção.
 5. Reiniciar servidor, invalidar grants e repetir consulta com cursor antigo; negar ou resetar sem expor nota privada.
 6. Conferir leitura Global Agent com orçamento e sem tail de arquivo legado.
@@ -655,9 +693,9 @@ Se J-P2 não autorizar purge, a decisão deve dizer expressamente que o produto 
 
 1. Mapear identidade lógica de nota para Origin estável, Evidence por revisão material e Support por alvo usando funções da ADR 0022.
 2. Fixar restrições de origem; sessão do writer não substitui sessão da fonte. Revogação bloqueia leitura/replay, sem reclassificar a nota como pública.
-3. Gerar observação de conteúdo bounded e suportes de links explícitos. Documento maior que suporte do grafo recebe representação bounded sinalizada; leitura exata continua no journal.
+3. Gerar observação de conteúdo bounded e suportes de links explícitos. Documento maior que suporte do grafo recebe representação bounded sinalizada; leitura exata continua no journal, conforme grants. Não incluir fontes privadas na prosa de um suporte mais amplo; se não houver representação segura, conservar a restrição integral da nota.
 4. Processar supersessão por revisão e retratar apenas evidências próprias; não remover support independente de um fato partilhado.
-5. Integrar replay/rebuild para fontes journal registradas; rejeitar arquivo desconhecido até reconhecimento autorizado.
+5. Integrar replay/rebuild para fontes journal registradas; rejeitar arquivo desconhecido ou revisão externa divergente até reconhecimento autorizado. Aplicar versão desejada por origem e barreira de leitura da seção 3.4, inclusive em cache/geração antiga.
 6. Verificar ambas as configurações de backend e seus limites reais; não chamar o backend SQLite de equivalente sem testar a operação.
 
 **Saída/aceite:** mover projeto/HOME ou arquivar não cria nova observação; restaurar recupera a mesma identidade com uma revisão válida. Revogação, arquivo e rebuild não ressuscitam suporte proibido.
@@ -690,14 +728,14 @@ Se J-P2 não autorizar purge, a decisão deve dizer expressamente que o produto 
 
 **Entrada:** append idempotente, delegação aprovada e checkpoints compartilhados com J-16.
 
-1. Implementar consumidor de runs terminais persistidos; enumerar por ordem estável de conclusão, incluindo runs que terminaram após uma leitura anterior.
-2. Claim de trabalho por `(runID, destino)`; versão da tarefa é metadata de processamento, não parte da unicidade da nota. Controlar backlog por batch e tempo, sem pular destino privado com base em um cursor global.
-3. Projetar resultado por classe de acesso e destino autorizado; manter run global sem detalhes privados quando nenhuma projeção segura é possível.
+1. Implementar handoff durável das conclusões de tentativas de `GlobalGraphOperations` com sequência estável; manter payload recuperável antes de resume ou retenção. O histórico público de 100 operações não é fila de entrega. Backlog cheio pausa admissão conforme política, sem descarte silencioso; coordenador Dream permanece independente e opt-in.
+2. Claim de trabalho por `(completionId, destino)`, com completionId estável por operação/tentativa; versão da tarefa é metadata de processamento, não parte da unicidade da nota. Controlar backlog por batch e tempo, sem pular destino privado com base em um cursor global. Persistência repetida/recovery da mesma conclusão não emite novo completionId.
+3. Projetar resultado por classe de acesso e destino autorizado, incluindo contadores; agregados globais não podem vazar por um snapshot parcial. Snapshot global sanitizado exige aprovação explícita; na ausência de destino/projeção autorizada, registrar item suspenso/skip fundamentado, sem publicar fallback global.
 4. Converter com J-13 e append com requestId estável. Avançar checkpoint após commit canônico ou decisão terminal de skip registrada, não após simples retorno da skill.
 5. Em crash após append, recuperar pelo requestId; em revogação, suspender item sem apagar o motivo nem reapresentá-lo a outro principal.
 6. Agendar execução na infraestrutura Heartbeat existente e completar run apenas pelo dispatcher.
 
-Troca de skill/policy version não gera um segundo snapshot do mesmo run/destino. Consultar commit anterior antes de recompor; mudança retroativa de formato é atualização explícita autorizada, não replay com novo ID.
+Troca de skill/policy version não gera um segundo snapshot da mesma conclusão/destino. Consultar commit anterior antes de recompor; mudança retroativa de formato é atualização explícita autorizada, não replay com novo ID. Resume cria nova tentativa rastreável da mesma operação; seu snapshot não afirma que o resultado parcial anterior nunca existiu.
 
 **Saída/aceite:** vários runs entre ticks, crash, restart e destino multifonte não geram snapshots perdidos ou duplicados. Garantia é processamento ao menos uma vez com commit idempotente, não execução física exatamente uma vez.
 
@@ -726,13 +764,13 @@ Troca de skill/policy version não gera um segundo snapshot do mesmo run/destino
 
 #### Execução de J-13 — DTO e Conteúdo Dream
 
-**Entrada:** Run real e projeção autorizada criada por J-10.
+**Entrada:** conclusão persistida de `Operation` global e projeção autorizada criada por J-10; schema público `OperationStatus` usado como referência, sem conceder automaticamente ao runtime acesso à API operator-only de histórico.
 
-1. DTO de snapshot separa run, destino, contadores, fontes visíveis e diagnósticos sanitizados.
-2. Validar estados/data/conclusão e resumo determinístico; manter opcionalidade dos contadores ausentes.
-3. Produzir note draft bounded com type/tags/generated/occurred_at apropriados e requestId derivado da fonte.
+1. DTO de snapshot separa operationID/completionId, tentativa, destino, contadores autorizados, fontes visíveis e diagnósticos sanitizados. Campos de tentativa são propostos pelo handoff, não existentes no DTO público atual.
+2. Validar estados/data/conclusão, action/result/resumable e resumo determinístico; não usar contadores/ledgers do `Run` legado. `processed` mede fontes processadas, não fatos publicados nem writes.
+3. Produzir note draft bounded com type/tags/generated/occurred_at apropriados e requestId derivado de conclusão/destino.
 4. Não incluir prompt integral, transcript nem detalhes de uma sessão que o destino não pode ler.
-5. Comparar snapshots de success/partial/failed/cancelled e zero fontes; snapshot não retorna ao extractor Dream como novo episódio de execução.
+5. Comparar snapshots de success/partial/failed, interrupção parcial, resume e zero fontes; snapshot não retorna ao extractor Dream como novo episódio de execução. Repetir conclusão gera a mesma nota; concluir nova tentativa gera evento distinto autorizado.
 
 **Saída/aceite:** função pura, replay estável, campos reais e nenhuma projeção pública acidental.
 
@@ -768,7 +806,7 @@ Workers de compactação entram como sessão de agente com delegação limitada;
 **Entrada:** tarefas opt-in aprovadas, limites/regras J-P1/J-P2/J-P3/J-P5 pertinentes.
 
 1. Implementar settings por tarefa com enabled, intervalo, nextDueAt, policyVersion, delegação e budgets; alterações têm revisão.
-2. Integrar verificações no dispatcher existente: tarefa não devida não adiciona chamada LLM. Não prometer eliminar a execução LLM do próprio prompt Heartbeat original.
+2. Integrar verificações no dispatcher existente, respeitando a cadência efetiva de J-16.1a: tarefa não devida não adiciona chamada LLM. Não prometer eliminar a execução LLM do próprio prompt Heartbeat original. Atraso/busy mantém tarefa devida; não avançar checkpoint por ausência de oportunidade.
 3. Medir armazenamento por categoria e coverage; realizar admission check incluindo temporários/reserva, não só tamanho final da nota.
 4. Listar candidatos com motivos/dados disponíveis; unknown não é eligibilidade de descarte.
 5. Executar apenas plano autorizado e bounded, revalidando revisions/lease/ACL. Limitar ações, bytes, fontes e custo por run.
@@ -844,8 +882,8 @@ As estruturas abaixo são contratos a fechar no desenho, não schemas serializad
 | Summary | noteId, Concept ID atual, type/title/data, lifecycle/status/protected, pendingReview, documentRevision | Índice derivado, limitado e filtrado por acesso |
 | Detail | summary, documento/body, sources, effectiveRights, syncStatus | Leitura autorizada; direitos não são credencial retransmissível |
 | Mutation request | requestId, expectedRevision ou ifAbsent, input específico | Campos factuais separados de lifecycle/protection; ator não editável |
-| Mutation result | operationId, noteId, committed, documentRevision, syncStatus, projectionStatus | Resultado estável de commit; status separados de índice/Memory, sem prometer conclusão de todas as projeções |
-| Registro de origem/ACL | bundleId/noteId, origin fixa, restrições, autorização/revisão, responsável pelo reconhecimento | Estado server-owned durável; ausência implica unresolved |
+| Mutation result | operationId, noteId quando aplicável, committed, documentRevision quando aplicável, operationalRevision, syncStatus, projectionStatus | Resultado estável de commit; plano/reinforce/purge têm estados próprios, sem revisão de documento fictícia nem promessa de conclusão de todas as projeções |
+| Registro de origem/ACL | bundleId/noteId, origin fixa, restrições, autorização/revisão, revisão aceita/proteção e versão desejada da projeção, responsável pelo reconhecimento | Estado server-owned durável; ausência implica unresolved; divergência externa não promove nova revisão aceita |
 | Intenção/outbox | operationId/requestId, before/after revision, plano de arquivo, destino, autorização, progress, retry | Estado operacional; suficiente para recuperar antes de publicar nota |
 | Índice por arquivo | logicalId, path atual, bytes/hash, summary, generation | Rebuild não altera ACL, requestId, origem nem checkpoint |
 | Claim de tarefa | taskId/sourceId/destino, token de lease, política, progresso, nextDueAt | Exclusividade e fencing; timestamp sozinho não demonstra ownership |
@@ -868,12 +906,12 @@ Implementar primeiro em fixtures e injetar falha após cada passo:
 
 1. Resolver principal, target e permission; validar schema e tamanho antes de reservar capacidade.
 2. Procurar requestId no namespace da operação/target/identidade lógica server-owned do emissor. Para tarefa periódica, usar identidade estável da tarefa, não sessão efêmera Heartbeat; leitura do resultado ainda exige principal/delegação atuais. Se já existir, conferir fingerprint do request: mesmo ID com payload diferente retorna conflict; mesmo payload retorna resultado existente apenas se ainda autorizado.
-3. Adquirir lock/claim com fencing e ler documento/ACL/revision atuais; revalidar expectedRevision e protection dentro da região protegida.
+3. Adquirir lock/claim com fencing; repetir consulta/reserva única de requestId dentro da região protegida e só então ler documento/ACL/revision atuais. Mesmo request concorrente observa uma única intenção/resultado; payload diferente conflita. Revalidar expectedRevision e protection. O lookup externo do passo 2 é apenas atalho, não exclusão de concorrência.
 4. Reservar capacidade total e gravar intenção durável com dados/temporários suficientes para recovery. Antes desse ponto, falha não produz nota committed.
-5. Escrever/sync temporário, publicar por rename e sync de diretório, conforme suporte do filesystem. Commit canônico é documentado nesse ponto; perda posterior de resposta não desfaz o arquivo.
+5. Para mutação de documento, escrever/sync temporário, publicar por rename e sync de diretório, conforme suporte do filesystem. Commit canônico é documentado nesse ponto; perda posterior de resposta não desfaz o arquivo. Archive/restore têm commit pelo rename de origem para destino com conteúdo/revisão verificados. Reforço somente operacional commita no storage durável correspondente, sem rename fictício de nota. Purge commita tombstone durável autorizado antes de unlink; remoção física tem progresso próprio e bytes só são descontados após verificação. Falha posterior não ressuscita a nota.
 6. Atualizar progresso da intenção e índice derivado; gerar index/log de forma recuperável, sem afirmar atomicidade entre arquivo e bancos.
 7. Liberar lock local de escrita; processar/propor replay Memory sem manter lock durante I/O remoto/LLM. Sync status fica pending até projeção válida.
-8. Retornar resultado canônico. Se timeout do transporte impedir entrega, consulta autorizada por operationId/requestId permite descobrir se houve commit.
+8. Retornar resultado canônico. Se timeout do transporte impedir entrega, consulta autorizada por operationId/requestId permite descobrir se houve commit. Operação composta longa pode responder `202` com operationId e progresso; `committed` de um passo não significa compactação ou purge físico concluídos. Erro após commit não pode apagar essa informação.
 
 Append requer ifAbsent/identidade reservada; mutações de documento requerem expectedRevision. Reforço compara a revisão material/operacional pertinente, sem incrementar revisão de conteúdo por simples uso. Consulta de operação passa pelas mesmas regras de acesso atuais e não retorna payload antigo após revogação.
 
@@ -886,6 +924,9 @@ Para archive/restore, o plano descreve origem/destino, mapping lógico e revisã
 | Após rename, antes de progresso/índice | Detectar afterRevision no arquivo, marcar committed e reconstruir projeções |
 | Após índice, antes de Memory | Read local válido, sync pending e replay idempotente |
 | Após Memory, antes de ack | Replay confirma mesma identidade/revision e entrega resultado original |
+| Replay antigo após update/archive, ou worker vencido após novo owner | CAS/fencing na projeção rejeita a versão antiga; barreira de leitura omite suporte obsoleto, inclusive em gerações/cache anteriores |
+| Duas requisições simultâneas com mesmo requestId | Reserva única dentro da região protegida; uma intenção/commit e mesmo resultado, ou conflict se payload divergir |
+| Após tombstone de purge, antes de unlink | Nota permanece indisponível; remover somente o arquivo/revisão previstos e medir bytes após remoção |
 | Após revoke durante recovery | Conservar arquivo/estado privado, bloquear publicação/leitura não autorizada e exigir resolução responsável |
 | Disco cheio no temporário | Não alterar arquivo anterior; liberar reserva e sinalizar capacidade |
 | Lock/lease expirado | Novo owner usa fencing; worker antigo não pode publicar escrita tardia |
@@ -985,11 +1026,11 @@ Não executar testes da raiz upstream. Não usar `yq .type` sobre arquivo Markdo
 Matriz obrigatória:
 
 - [ ] **Contratos:** schemas, paths reais, identificação global/projeto, sete operações base, sete de manutenção e operações adicionais documentadas separadamente.
-- [ ] **Autorização:** ator forjado, operator-content-write negado, agent autorizado, grants por origem, proteção e revogação em cursores/outbox.
+- [ ] **Autorização:** ator/verificador forjado, operator-content-write negado, agent autorizado, grants por origem/proveniência, índice filtrado, alteração externa de proteção e revogação em cursores/outbox.
 - [ ] **Storage:** UTF-8, tamanhos, campos desconhecidos, backup fora do bundle, colisão e multiprocess lock; arquivos inválidos diagnosticados sem descarte.
-- [ ] **Recovery:** crashes antes/depois de intenção/rename/índice/commit Memory; replay idempotente e resposta committed/pending.
+- [ ] **Recovery:** crashes antes/depois de intenção/rename/índice/commit Memory; requestId simultâneo, replay fora de ordem, fencing de worker antigo, reforço operacional e tombstone antes de unlink; resposta committed/pending.
 - [ ] **Memory:** Graphify e SQLite, identidade estável, edges suportadas, retratação seletiva, restauração, rebuild sem ressurreição.
-- [ ] **Writers:** run novo/terminal/multifonte, vários runs entre ticks, clock simulado, restart, checkpoint por tarefa e ausência de loops de auto-reforço.
+- [ ] **Writers:** conclusões de `Operation` global, parcial/interrupção/resume, multifonte e contadores parciais indisponíveis; mais de 100 conclusões entre ticks, handoff/restart, checkpoint por tarefa, cadência Heartbeat maior que tarefa e ausência de loops de auto-reforço.
 - [ ] **Gestão:** revisão deduplicada, reforço útil, decaimento separado de confiança, síntese sem perder fontes/contradições, quota/retention/leases.
 - [ ] **Migração:** amostra manual uma vez por entrada, contagens/backup/reconciliação sem duplicação e legado bloqueado claramente.
 - [ ] **Contexto:** Global Agent/recall sem paths `JOURNAL.md` obsoletos, budgets preservados, cold/archive/deprecated fora do contexto padrão.
@@ -1025,6 +1066,8 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | v6 | TUI `/jornal-navigator` sem edição humana |
 | **v7 — 2026-10-14** | Revisão do plano contra código/spec; consolidação dos 21 épicos, sem mudança automática de aprovação |
 | **v8 — 2026-10-14** | Detalhamento de execução dos 21 épicos, gates, DTOs/ownership, recovery, compactação, reforço, paginação e evidências; nova revisão interna sem ativar features |
+| **v9 — 2026-10-14** | Revisão contra o Dream global ativo: Operation/OperationStatus, conclusões por tentativa e resume; correção de gates, cadências, autorização, concorrência de requestId, replay ordenado e commits de operações sem escrita de documento |
+| **v10 — 2026-10-14** | Execução autorizada de G0/E1 e J-1 em ambiente privado: ADR 0023, fundação OKF/ACL/CAS/recovery, transportes autenticados, tools V1/V2 e evidências de verificação. G2 e corte de produção pendentes |
 
 Problemas corrigidos:
 
@@ -1057,4 +1100,16 @@ Achados adicionais corrigidos na revisão v8:
 - Runtime de manutenção não recebeu bypass de atualização factual: compactação/depreciação exige sessão de agente autorizada.
 - Upgrade de skill ou nova sessão Heartbeat não muda chave de unicidade de um snapshot; query de commit fica pronta antes do corte, não só junto à manutenção.
 
-As correções especificam trabalho futuro onde não há primitiva pronta. Nenhuma alteração de runtime ou migração de dados foi realizada nesta revisão.
+Achados adicionais corrigidos na revisão v9 (prevalecem sobre descrições históricas acima):
+
+- O Dream global ativo não usa `Run`/ledgers legados: estados, contadores, IDs e snapshots foram alinhados a `Operation`/`OperationStatus`. `cancelled` não existe nesse contrato, e `processed` não mede fatos publicados.
+- O limite de 100 na API de histórico limita a resposta, sem cursor de continuação; não é retenção física das operações globais. Polling desse histórico perde conclusões; resume regrava o mesmo registro. Handoff e identidade por conclusão/tentativa passam a ser requisitos antes do writer.
+- Snapshot global sem projeção segura não é fallback autorizado. Contadores agregados também exigem grants; dados parciais ausentes não viram zeros ou contadores inventados.
+- `nextDueAt` não torna a tarefa mais frequente que o Heartbeat que a despacha; alterar a cadência global permanece ação explícita. Quota conjunta exige coordenação dos writers Memory, além de medição.
+- J-P1/J-P2 têm partes necessárias antes do primeiro append; purge pode ser decidido depois. Etapas E0–E6 não redefinem o roadmap F0–F5; TUI completa não bloqueia circularmente G2.
+- Documento/índice bruto pode revelar proveniência negada. Leituras exatas, projeções, verificação de autoria e reconhecimento de alteração externa receberam regras explícitas, sem confiar em YAML como autorização.
+- Lookup de requestId antes do lock não impede duas intenções concorrentes. Reserva única é revalidada sob exclusão; replay antigo não pode sobrescrever revisão nova nem expor contribuição suprimida enquanto Memory está pending.
+- Reforço operacional e purge não têm o mesmo ponto de commit que rename de documento. Tombstone precede remoção física; operação composta informa progresso sem apresentar commit parcial como conclusão total.
+- Adapter legado tem janela/limite explícitos; compactação separa grants de escrita agêntica e arquivo delegado; Global Agent recebe provider autorizado sem importar o runtime para seu pacote.
+
+As revisões v7–v9 especificaram trabalho futuro onde não havia primitiva pronta, sem alterar runtime ou migrar dados. A execução autorizada posterior está registrada na v10 e na seção 8.1.1.
