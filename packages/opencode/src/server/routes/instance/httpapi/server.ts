@@ -47,6 +47,7 @@ import { ShareNext } from "@/share/share-next"
 import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { JournalAccess } from "@/positronic/journal/access"
+import { DreamJournal } from "@/positronic/journal/dream-journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
@@ -292,6 +293,7 @@ const app = LayerNode.group([
   Projects.node,
   Journal.node,
   JournalAccess.node,
+  DreamJournal.node,
   Goal.node,
   Schedule.node,
   Heartbeat.node,

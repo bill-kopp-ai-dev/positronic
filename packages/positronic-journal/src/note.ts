@@ -155,6 +155,13 @@ export interface Principal {
   readonly archive: boolean
   readonly authorizationRevision: string
   readonly revalidate?: () => Promise<boolean>
+  /** Server-only, bounded delegation; never decoded from a transport or a skill. */
+  readonly delegation?: {
+    readonly task: "journalize-dream"
+    readonly key: string
+    readonly completionID: string
+    readonly executionSessionID: string
+  }
 }
 
 export * as Note from "./note"

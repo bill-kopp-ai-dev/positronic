@@ -171,6 +171,7 @@ export class GlobalStorage {
               ".coordinator.lock",
               ".operations.lock",
               ".global-operation.lock",
+              ".terminal.lock",
             ])
             if (entries.some((name) => !allowed.has(name) && !/\.[a-f0-9-]{36}\.tmp$/.test(name)))
               throw error(

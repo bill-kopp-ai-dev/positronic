@@ -7,6 +7,7 @@ import { withLock } from "@positronic/memory-graphify/lock"
 import { GlobalManifest, GlobalBudget, GlobalStorage, type GlobalLease } from "./global-storage"
 import { error } from "./storage"
 import type { Candidate } from "./dream-pipeline"
+import { TaskStore, LIMITS } from "@/heartbeat/task-store"
 
 export const Action = Schema.Literals(["create", "update", "delete", "recreate"])
 const Source = Schema.Struct({
@@ -41,8 +42,22 @@ export const Operation = Schema.Struct({
   error: Schema.optional(Schema.String),
   errorCode: Schema.optional(Schema.String),
   resumable: Schema.Boolean,
+  attempt: Schema.optional(Schema.Int.check(Schema.isGreaterThanOrEqualTo(1))),
+  completionID: Schema.optional(Schema.String),
 })
 export type Operation = Schema.Schema.Type<typeof Operation>
+export interface Completion {
+  readonly id: string
+  readonly sequence: number
+  readonly operationID: string
+  readonly attempt: number
+  readonly state: "committed"
+  readonly operation: Operation
+  readonly publishedAt: string
+}
+export const JOURNAL_TASK = "journalize-dream"
+export const completionID = (id: string, attempt: number) =>
+  MemoryGraph.fingerprint(["dream-completion-v1", id, attempt])
 export const Request = Schema.Struct({
   version: Schema.Literal(3),
   target: Schema.Literal("global"),
@@ -83,10 +98,15 @@ const pathFor = (storage: GlobalStorage, id: string) => {
   if (!/^[a-f0-9-]{36}$/.test(id)) throw error("invalid-input", "invalid operation ID")
   return storage.path("operations", `${id}.json`)
 }
+const terminal = (operation: Operation) => ["success", "partial", "failed"].includes(operation.state)
 
 /** Global generation staging, source pinning, durable progress and manifest CAS. */
 export class GlobalGraphOperations {
-  constructor(readonly storage: GlobalStorage) {}
+  constructor(
+    readonly storage: GlobalStorage,
+    readonly tasks = new TaskStore(storage.home),
+    readonly options: { fault?: (point: "reserved" | "terminal" | "handoff") => void } = {},
+  ) {}
 
   read(id: string) {
     return Effect.try({ try: () => pathFor(this.storage, id), catch: MemoryGraph.failure }).pipe(
@@ -135,8 +155,91 @@ export class GlobalGraphOperations {
   }
 
   private save(op: Operation) {
+    if (op.completionID && Buffer.byteLength(JSON.stringify(op)) > LIMITS.payload)
+      return Effect.fail(error("invalid-input", "operation exceeds its completion reservation"))
     const path = pathFor(this.storage, op.id)
     return this.storage.guard(path).pipe(Effect.andThen(MemoryDurability.writeJSON(path, op)))
+  }
+
+  private publishCompletion(op: Operation) {
+    if (!terminal(op) || !op.completionID) return Effect.void
+    return this.tasks
+      .publish(JOURNAL_TASK, {
+        id: op.completionID,
+        operationID: op.id,
+        attempt: op.attempt ?? 1,
+        payload: JSON.stringify(op),
+      })
+      .pipe(Effect.mapError((cause) => error(cause.reason === "busy" ? "busy" : "io", cause.message)))
+  }
+
+  /** Terminal file precedes handoff. Its admitted reservation and stable ID survive crashes and resume. */
+  private finish(op: Operation) {
+    const self = this
+    return self.storage.guard(self.storage.path(".terminal.lock")).pipe(
+      Effect.andThen(
+        withLock(
+          self.storage.root,
+          ".terminal.lock",
+          Effect.gen(function* () {
+            const current = yield* self.read(op.id)
+            if ((current.attempt ?? 1) !== (op.attempt ?? 1)) return yield* error("conflict", "stale operation attempt")
+            if (terminal(current)) {
+              yield* self.publishCompletion(current)
+              return current
+            }
+            yield* self.save(op)
+            yield* Effect.sync(() => self.options.fault?.("terminal"))
+            yield* self.publishCompletion(op)
+            yield* Effect.sync(() => self.options.fault?.("handoff"))
+            return op
+          }),
+          2,
+        ),
+      ),
+    )
+  }
+
+  recoverCompletions() {
+    const self = this
+    return self
+      .list()
+      .pipe(
+        Effect.flatMap((items) =>
+          Effect.forEach(items, (op) => self.publishCompletion(op), { concurrency: 1, discard: true }),
+        ),
+      )
+  }
+
+  completions(input: { afterSequence?: number; limit?: number; due?: boolean } = {}) {
+    return this.recoverCompletions().pipe(
+      Effect.andThen(this.tasks.sources(JOURNAL_TASK, { ...input, limit: input.limit ?? 100 })),
+      Effect.flatMap((items) =>
+        Effect.forEach(items, (item) =>
+          Schema.decodeUnknownEffect(Schema.UnknownFromJsonString.pipe(Schema.decodeTo(Operation)))(item.payload).pipe(
+            Effect.mapError(() => error("io", "completion payload is corrupt")),
+            Effect.map(
+              (operation): Completion => ({
+                id: item.id,
+                sequence: item.sequence,
+                operationID: item.operation_id,
+                attempt: item.attempt,
+                state: "committed",
+                operation,
+                publishedAt: item.published_at!,
+              }),
+            ),
+          ),
+        ),
+      ),
+      Effect.mapError((cause) => (cause instanceof MemoryGraph.MemoryGraphError ? cause : error("io", cause.message))),
+    )
+  }
+
+  acknowledgeCompletion(id: string, destinations: number) {
+    return this.tasks
+      .acknowledge(JOURNAL_TASK, id, destinations)
+      .pipe(Effect.mapError((cause) => error("conflict", cause.message)))
   }
 
   recover() {
@@ -144,6 +247,13 @@ export class GlobalGraphOperations {
     const work = Effect.gen(function* () {
       const manifest = yield* self.storage.manifest()
       const operations = yield* self.list()
+      yield* self.recoverCompletions()
+      yield* self.tasks
+        .releaseReservations(
+          JOURNAL_TASK,
+          operations.flatMap((op) => (op.completionID ? [op.completionID] : [])),
+        )
+        .pipe(Effect.mapError((cause) => error("io", cause.message)))
       for (const op of operations) {
         if (!active(op)) continue
         const published =
@@ -157,7 +267,7 @@ export class GlobalGraphOperations {
             result: op.action === "delete" ? "deleted; recovered" : "published; recovered",
             origins: op.sources.map(({ id, projectKey }) => ({ sessionID: id, projectKey })),
           })
-          yield* self.save({
+          yield* self.finish({
             ...op,
             auditFailed: op.auditFailed || auditFailed,
             state: "success",
@@ -182,121 +292,152 @@ export class GlobalGraphOperations {
             }).pipe(Effect.catch((value) => Effect.succeed(value))),
           )
         if (!alive)
-          yield* self.save({
+          yield* self.finish({
             ...op,
             state: "partial",
             resumable: op.action !== "delete",
             error: "abandoned global operation recovered",
+            errorCode: "interrupted",
             finishedAt: new Date().toISOString(),
           })
       }
     })
     return self.storage
       .guard(self.storage.path(".operations.lock"))
-      .pipe(Effect.andThen(withLock(self.storage.root, ".operations.lock", work, 1)))
+      .pipe(Effect.andThen(withLock(self.storage.root, ".operations.lock", work, 2)))
   }
 
   submit(input: Request) {
     const self = this
     return self.storage.guard(self.storage.path(".operations.lock")).pipe(
+      Effect.andThen(self.storage.guard(self.storage.path(".terminal.lock"))),
       Effect.andThen(
         withLock(
           self.storage.root,
           ".operations.lock",
-          Effect.gen(function* () {
-            yield* Schema.decodeUnknownEffect(Request)(input, { onExcessProperty: "error" }).pipe(
-              Effect.mapError(() => error("invalid-input", "version 3 global operation contract required")),
-            )
-            const repeated = (yield* self.list()).find((op) => op.idempotencyKey === input.idempotencyKey)
-            if (repeated) {
-              const requestHash = MemoryGraph.fingerprint(input)
-              if (repeated.requestHash !== requestHash)
-                return yield* error("conflict", "operation key has different parameters")
-              return repeated
-            }
-            const configuration = yield* self.storage.settings()
-            if (input.sourceFingerprint !== MemoryGraph.fingerprint(configuration.sources))
-              return yield* error("conflict", "global source selection changed")
-            if (
-              Object.entries(input.budget).some(
-                ([key, value]) => value > configuration.budget[key as keyof typeof configuration.budget],
+          withLock(
+            self.storage.root,
+            ".terminal.lock",
+            Effect.gen(function* () {
+              yield* Schema.decodeUnknownEffect(Request)(input, { onExcessProperty: "error" }).pipe(
+                Effect.mapError(() => error("invalid-input", "version 3 global operation contract required")),
               )
-            )
-              return yield* error("invalid-input", "operation budget exceeds global settings")
-            const base = yield* self.storage.manifest()
-            if (input.expectedRevision !== undefined && input.expectedRevision !== base.revision)
-              return yield* error("conflict", "global graph revision changed")
-            yield* input.action === "delete" || input.action === "recreate"
-              ? input.confirmation?.action === input.action &&
-                input.confirmation.acknowledgement ===
-                  (input.action === "delete" ? "DELETE GLOBAL MEMORY" : "RECREATE GLOBAL MEMORY")
-                ? Effect.void
-                : error("forbidden", "global destructive confirmation required")
-              : Effect.void
-            const ops = yield* self.list()
-            if (input.confirmation && input.confirmation.revision !== base.revision)
-              return yield* error("conflict", "global destructive confirmation is stale")
-            if (input.resumeOperationID) {
-              const previous = ops.find((op) => op.id === input.resumeOperationID)
+              yield* self.recoverCompletions()
+              const admitted = yield* self.list()
+              yield* self.tasks
+                .releaseReservations(
+                  JOURNAL_TASK,
+                  admitted.flatMap((op) => (op.completionID ? [op.completionID] : [])),
+                )
+                .pipe(Effect.mapError((cause) => error("io", cause.message)))
+              const repeated = admitted.find((op) => op.idempotencyKey === input.idempotencyKey)
+              if (repeated) {
+                const requestHash = MemoryGraph.fingerprint(input)
+                if (repeated.requestHash !== requestHash)
+                  return yield* error("conflict", "operation key has different parameters")
+                return repeated
+              }
+              const configuration = yield* self.storage.settings()
+              if (input.sourceFingerprint !== MemoryGraph.fingerprint(configuration.sources))
+                return yield* error("conflict", "global source selection changed")
               if (
-                !previous ||
-                previous.action !== input.action ||
-                previous.state !== "partial" ||
-                !previous.resumable ||
-                previous.base.revision !== base.revision ||
-                previous.base.generation !== base.generation ||
-                previous.action === "delete"
+                Object.entries(input.budget).some(
+                  ([key, value]) => value > configuration.budget[key as keyof typeof configuration.budget],
+                )
               )
-                return yield* error("conflict", "global operation cannot resume against the current graph")
-              if (ops.some((op) => active(op))) return yield* error("busy", "global Memory already has an operation")
-              const resumed: Operation = {
-                ...previous,
+                return yield* error("invalid-input", "operation budget exceeds global settings")
+              const base = yield* self.storage.manifest()
+              if (input.expectedRevision !== undefined && input.expectedRevision !== base.revision)
+                return yield* error("conflict", "global graph revision changed")
+              yield* input.action === "delete" || input.action === "recreate"
+                ? input.confirmation?.action === input.action &&
+                  input.confirmation.acknowledgement ===
+                    (input.action === "delete" ? "DELETE GLOBAL MEMORY" : "RECREATE GLOBAL MEMORY")
+                  ? Effect.void
+                  : error("forbidden", "global destructive confirmation required")
+                : Effect.void
+              const ops = yield* self.list()
+              if (input.confirmation && input.confirmation.revision !== base.revision)
+                return yield* error("conflict", "global destructive confirmation is stale")
+              if (input.resumeOperationID) {
+                const previous = ops.find((op) => op.id === input.resumeOperationID)
+                if (
+                  !previous ||
+                  previous.action !== input.action ||
+                  previous.state !== "partial" ||
+                  !previous.resumable ||
+                  previous.base.revision !== base.revision ||
+                  previous.base.generation !== base.generation ||
+                  previous.action === "delete"
+                )
+                  return yield* error("conflict", "global operation cannot resume against the current graph")
+                if (ops.some((op) => active(op))) return yield* error("busy", "global Memory already has an operation")
+                const attempt = (previous.attempt ?? 1) + 1
+                const completion = completionID(previous.id, attempt)
+                const captured = yield* self.tasks
+                  .reserve(JOURNAL_TASK, completion, previous.id, attempt)
+                  .pipe(Effect.mapError((cause) => error(cause.reason === "busy" ? "busy" : "io", cause.message)))
+                const resumed: Operation = {
+                  ...previous,
+                  idempotencyKey: input.idempotencyKey,
+                  requestHash: MemoryGraph.fingerprint(input),
+                  state: "queued",
+                  pid: process.pid,
+                  host: hostname(),
+                  createdAt: new Date().toISOString(),
+                  finishedAt: undefined,
+                  error: undefined,
+                  errorCode: undefined,
+                  resumable: false,
+                  attempt,
+                  completionID: captured ? completion : undefined,
+                  budget: input.budget,
+                  sourceFingerprint: input.sourceFingerprint,
+                }
+                yield* Effect.sync(() => self.options.fault?.("reserved"))
+                yield* self.save(resumed)
+                return resumed
+              }
+              if (ops.some(active)) return yield* error("busy", "global Memory already has an operation")
+              if (input.action === "create" && base.generation)
+                return yield* error("conflict", "global graph already exists")
+              if ((input.action === "update" || input.action === "delete") && !base.generation)
+                return yield* error("conflict", "global graph is absent")
+              const id = crypto.randomUUID()
+              const completion = completionID(id, 1)
+              const captured = yield* self.tasks
+                .reserve(JOURNAL_TASK, completion, id, 1)
+                .pipe(Effect.mapError((cause) => error(cause.reason === "busy" ? "busy" : "io", cause.message)))
+              const op: Operation = {
+                version: 2,
+                id,
+                action: input.action,
                 idempotencyKey: input.idempotencyKey,
                 requestHash: MemoryGraph.fingerprint(input),
+                base,
+                targetGeneration: input.action === "delete" ? undefined : crypto.randomUUID(),
                 state: "queued",
+                phase: "inventory",
+                sources: [],
+                processed: 0,
+                batches: 0,
+                analysisCalls: 0,
+                budget: input.budget,
+                sourceFingerprint: input.sourceFingerprint,
                 pid: process.pid,
                 host: hostname(),
                 createdAt: new Date().toISOString(),
-                finishedAt: undefined,
-                error: undefined,
-                errorCode: undefined,
                 resumable: false,
-                budget: input.budget,
-                sourceFingerprint: input.sourceFingerprint,
+                attempt: 1,
+                completionID: captured ? completion : undefined,
               }
-              yield* self.save(resumed)
-              return resumed
-            }
-            if (ops.some(active)) return yield* error("busy", "global Memory already has an operation")
-            if (input.action === "create" && base.generation)
-              return yield* error("conflict", "global graph already exists")
-            if ((input.action === "update" || input.action === "delete") && !base.generation)
-              return yield* error("conflict", "global graph is absent")
-            const op: Operation = {
-              version: 2,
-              id: crypto.randomUUID(),
-              action: input.action,
-              idempotencyKey: input.idempotencyKey,
-              requestHash: MemoryGraph.fingerprint(input),
-              base,
-              targetGeneration: input.action === "delete" ? undefined : crypto.randomUUID(),
-              state: "queued",
-              phase: "inventory",
-              sources: [],
-              processed: 0,
-              batches: 0,
-              analysisCalls: 0,
-              budget: input.budget,
-              sourceFingerprint: input.sourceFingerprint,
-              pid: process.pid,
-              host: hostname(),
-              createdAt: new Date().toISOString(),
-              resumable: false,
-            }
-            yield* self.save(op)
-            return op
-          }),
-          1,
+              yield* Effect.sync(() => self.options.fault?.("reserved"))
+              yield* self.save(op)
+              return op
+            }),
+            2,
+          ),
+          2,
         ),
       ),
     )
@@ -343,7 +484,7 @@ export class GlobalGraphOperations {
                 result: "deleted",
                 finishedAt: new Date().toISOString(),
               }
-              yield* self.save(op)
+              yield* self.finish(op)
               return op
             }
             if (op.phase === "inventory") {
@@ -364,7 +505,7 @@ export class GlobalGraphOperations {
                   result: "no-sources",
                   finishedAt: new Date().toISOString(),
                 }
-                yield* self.save(op)
+                yield* self.finish(op)
                 return op
               }
               // Preserve human supports; rebuild only session evidence with full administrative authority.
@@ -378,7 +519,7 @@ export class GlobalGraphOperations {
                   result: "no-op",
                   finishedAt: new Date().toISOString(),
                 }
-                yield* self.save(op)
+                yield* self.finish(op)
                 return op
               }
               if (candidates.length > 10000)
@@ -413,7 +554,7 @@ export class GlobalGraphOperations {
                   errorCode: "source-changed",
                   finishedAt: new Date().toISOString(),
                 }
-                yield* self.save(op)
+                yield* self.finish(op)
                 return op
               }
             }
@@ -434,7 +575,7 @@ export class GlobalGraphOperations {
                   errorCode: "budget-exhausted",
                   finishedAt: new Date().toISOString(),
                 }
-                yield* self.save(op)
+                yield* self.finish(op)
                 return op
               }
               const end = Math.min(
@@ -494,10 +635,10 @@ export class GlobalGraphOperations {
               result: "published",
               finishedAt: new Date().toISOString(),
             }
-            yield* self.save(op)
+            yield* self.finish(op)
             return op
           }),
-          1,
+          2,
         ),
       ),
     )
@@ -522,7 +663,7 @@ export class GlobalGraphOperations {
         return self.read(id).pipe(
           Effect.flatMap((op) =>
             active(op)
-              ? self.save({
+              ? self.finish({
                   ...op,
                   state: "partial",
                   resumable: errorCode === "interrupted",

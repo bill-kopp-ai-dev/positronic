@@ -82,6 +82,7 @@ for (const backend of ["graphify", "sqlite"] as const) {
         expect((yield* operations.submit(request)).id).toBe(submitted.id)
         const result = yield* operations.execute(submitted.id, deps)
         expect(result.result).toBe("published")
+        expect(yield* operations.completions()).toEqual([]) // Capture remains opt-in.
         const page = yield* storage.read((lease) => lease!.memory.query(grants))
         expect(page.nodes.some((node) => node.content === "preserve HUMAN SUPPORT")).toBeTrue()
         expect(
@@ -101,6 +102,7 @@ for (const backend of ["graphify", "sqlite"] as const) {
           "no-sources",
         )
         expect(yield* storage.manifest()).toEqual(published)
+
       }),
   )
   it.live(

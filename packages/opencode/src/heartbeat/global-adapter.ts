@@ -9,6 +9,7 @@ import { SessionID } from "@/session/schema"
 import { SessionStatus } from "@/session/status"
 import { SessionPrompt } from "@/session/prompt"
 import { SessionRunState } from "@/session/run-state"
+import { DreamJournal } from "@/positronic/journal/dream-journal"
 
 const home = Paths.resolvePositronicPaths().home
 const marker = "global"
@@ -16,6 +17,7 @@ const marker = "global"
 export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definition: Definition) {
   const heartbeat = yield* Heartbeat.Service
   const instances = yield* InstanceStore.Service
+  const journal = yield* DreamJournal.Service
   const now = Date.now()
   const prepared = yield* Effect.exit(Effect.try({ try: () => mkdirSync(home, { recursive: true, mode: 0o700 }),
     catch: () => new Error("invalid-global-home") }))
@@ -26,6 +28,7 @@ export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definit
 
   let claimedRunID: string | undefined
   let enteredRun = false
+  let taskFailed = false
   const attempt = instances.provide({ directory: home }, Effect.gen(function* () {
     const sessions = yield* Session.Service
     const status = yield* SessionStatus.Service
@@ -63,12 +66,15 @@ export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definit
         type: "text", synthetic: true,
         text: `[Positronic global heartbeat — recurring instruction, every ${definition.everyMs}ms]\n` +
           `This is the internal global agent session. Work on global priorities; do not assume an open project is the target. ` +
+          `The optional journaling-dream-worker task is server managed; do not start Dream or append snapshots on its behalf. ` +
           `Do not send a response to another conversation or external channel automatically.\n${definition.prompt}`,
         metadata: { positronicSource: "heartbeat", heartbeatRunID: run.id },
       }],
     }, Effect.gen(function* () {
       enteredRun = yield* heartbeat.markEntered(run.id).pipe(Effect.orDie)
       if (!enteredRun) return yield* Effect.die(new Error("stale heartbeat definition"))
+      const result = yield* journal.dispatch(sessionID).pipe(Effect.orDie)
+      taskFailed = result.state === "failed"
     })).pipe(Effect.timeoutOption("10 minutes"), Effect.exit)
 
     if (!enteredRun) {
@@ -76,7 +82,7 @@ export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definit
       return
     }
     if (Exit.isSuccess(result) && Option.isSome(result.value)) {
-      yield* heartbeat.completeRun(run.id, "succeeded")
+      yield* heartbeat.completeRun(run.id, taskFailed ? "failed" : "succeeded", taskFailed ? "journalize-dream-suspended" : undefined)
       return
     }
     if (Exit.isSuccess(result) && Option.isNone(result.value)) yield* prompt.cancel(sessionID)

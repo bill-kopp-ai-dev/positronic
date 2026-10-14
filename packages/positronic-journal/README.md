@@ -70,11 +70,25 @@ Managed quota covers canonical bundles, operational state and journal backups:
 16 MiB per bundle and 64 MiB across those HOME roots, reserving admission/recovery
 space. Shared project database footprint and Memory are outside this initial
 hard-limit coverage; integrated quotas remain in J-16. No purge/backup cleanup
-is enabled. Signed handles expire after 30 days, so a collected result cannot
+is enabled. Normal signed handles expire after 30 days, so a collected result cannot
 turn an old retry into a new append. Crash recovery recognizes published revisions
 or records an interrupted non-commit; it does not replay unpublished content
 under old grants. Index failures after publication retain `committed: true`.
 `syncStatus: pending` explicitly includes the Memory integration still due in J-7.
+
+J-10 adds a server-only `journalize-dream` runtime delegation. It can append only
+`JournalEntry:DreamSystem` notes for a currently authorized original source
+session, and cannot update/archive notes. The server sets producer
+`process:positronic-dream-journal` and verified provenance references; content
+never supplies grants, `generated` or `verified`. The signed request is stable
+for `(completionID, destination)` and does not expire for this delegation; its
+durable bounded intent is retained so late retries cannot create a second note.
+It cannot be used by normal agent tools/HTTP actors. Claims, current policies,
+source ownership and the internal Heartbeat session are revalidated immediately
+before publication. The deterministic `DreamSnapshot.toDreamSnapshotNote`
+accepts an authorized one-source projection, never a raw global operation.
+See the [Heartbeat task contract](../positronic-heartbeat/README.md#dream-journaling-task--j-10)
+and [ADR 0025](../../../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
 
 Verification runs with temporary HOME/projects:
 

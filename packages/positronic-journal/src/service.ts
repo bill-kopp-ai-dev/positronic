@@ -41,11 +41,11 @@ export interface Interface {
    */
   readonly noteSearch: BundleJournalStore["noteSearch"]
   /**
-   * Commits one agent-authored OKF note with a signed request handle. Origin and generated metadata are server-owned; Memory remains pending.
-   * Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+   * Commits one OKF note with a signed request handle. Origin and generated metadata are server-owned; Memory remains pending.
+   * Agents resolve through JournalAccess. Runtime append is limited to server-owned journalize-dream delegation under ADR 0025; HTTP/tools cannot supply it.
    *
    * @capability experimental.positronic.project.journal.note.append
-   * @invoker agent
+   * @invoker agent, runtime with journalize-dream delegation
    * @input { target: Note.Target, input: Note.Append, principal: Note.Principal }
    * @output Note.Mutation
    * @example const result = yield* journal.noteAppend(target, { requestId, ifAbsent: true, input }, principal)
@@ -89,11 +89,11 @@ export interface Interface {
    */
   readonly noteIndex: BundleJournalStore["noteIndex"]
   /**
-   * Issues a signed handle bound to target and principal with a 30-day lifetime. Reuse the same handle after uncertain commits.
+   * Issues a signed handle bound to target and principal with a 30-day lifetime. The private journalize-dream delegation issues a deterministic non-expiring handle; its bounded durable intent cannot be collected into a new append.
    * Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
    *
    * @capability experimental.positronic.project.journal.note.request
-   * @invoker operator, agent
+   * @invoker operator, agent, runtime with journalize-dream delegation
    * @input { target: Note.Target, principal: Note.Principal }
    * @output Note.Handle
    * @example const handle = yield* journal.request(target, principal)
@@ -105,7 +105,7 @@ export interface Interface {
    * Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
    *
    * @capability experimental.positronic.project.journal.note.operation
-   * @invoker operator, agent
+   * @invoker operator, agent, runtime with journalize-dream delegation
    * @input { target: Note.Target, query: { operationId?: string, requestId?: string }, principal: Note.Principal }
    * @output Note.Mutation
    * @example const result = yield* journal.operation(target, { requestId }, principal)

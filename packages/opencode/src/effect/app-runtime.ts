@@ -61,6 +61,7 @@ import { SessionProjector } from "@opencode-ai/core/session/projector"
 import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { JournalAccess } from "@/positronic/journal/access"
+import { DreamJournal } from "@/positronic/journal/dream-journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
@@ -124,6 +125,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     Projects.node,
     Journal.node,
     JournalAccess.node,
+    DreamJournal.node,
     Goal.node,
     Schedule.node,
     Heartbeat.node,

@@ -228,6 +228,9 @@ export class BundleJournalStore {
   }
 
   private async revalidate(principal: Note.Principal): Promise<void> {
+    if (principal.invoker === "runtime" && (!principal.delegation || !principal.revalidate))
+      throw Note.fail("forbidden", "delegation-required")
+    if (principal.delegation && principal.invoker !== "runtime") throw Note.fail("forbidden", "runtime-delegation-only")
     if (principal.revalidate && !(await principal.revalidate())) throw Note.fail("forbidden", "authorization-changed")
   }
 
@@ -456,13 +459,17 @@ export class BundleJournalStore {
       if (!principal.append && !principal.update && !principal.archive) throw Note.fail("forbidden")
       const at = this.now()
       const value = Buffer.from(
-        JSON.stringify({ key: target.key, principal: principal.id, at, nonce: crypto.randomUUID() }),
+        JSON.stringify(
+          principal.delegation
+            ? { key: target.key, principal: principal.id, taskKey: principal.delegation.key }
+            : { key: target.key, principal: principal.id, at, nonce: crypto.randomUUID() },
+        ),
       ).toString("base64url")
       return {
         requestId: `${value}.${createHmac("sha256", await this.secret())
           .update(value)
           .digest("base64url")}`,
-        expiresAt: at + Note.LIMITS.requestLifetimeMs,
+        expiresAt: principal.delegation ? Number.MAX_SAFE_INTEGER : at + Note.LIMITS.requestLifetimeMs,
       }
     }, principal)
   }
@@ -499,8 +506,15 @@ export class BundleJournalStore {
       key: string
       principal: string
       at: number
+      taskKey?: string
     }
     if (value.key !== target.key || value.principal !== principal.id) throw Note.fail("forbidden", "request-owner")
+    if (value.taskKey !== undefined) {
+      if (!principal.delegation || value.taskKey !== principal.delegation.key)
+        throw Note.fail("forbidden", "request-delegation")
+      return Number.MAX_SAFE_INTEGER
+    }
+    if (principal.delegation) throw Note.fail("forbidden", "request-delegation")
     if (!Number.isFinite(value.at) || value.at > this.now() || this.now() >= value.at + Note.LIMITS.requestLifetimeMs)
       throw Note.fail("conflict", "request-expired")
     return value.at + Note.LIMITS.requestLifetimeMs
@@ -709,6 +723,12 @@ export class BundleJournalStore {
     principal: Note.Principal,
   ) {
     return this.run(async () => {
+      if (principal.invoker === "operator" && kind !== "archive") throw Note.fail("forbidden", "agent-content-only")
+      if (
+        principal.delegation &&
+        (kind !== "append" || !("input" in raw) || raw.input.type !== "JournalEntry:DreamSystem")
+      )
+        throw Note.fail("forbidden", "delegation-append-only")
       if (!(kind === "append" ? principal.append : kind === "update" ? principal.update : principal.archive))
         throw Note.fail("forbidden")
       await this.revalidate(principal)
@@ -732,7 +752,11 @@ export class BundleJournalStore {
       if (previous) {
         if (previous.fingerprint !== hash) throw Note.fail("conflict", "idempotency-conflict")
         if (previous.result.committed) this.record(state, previous.after.noteId, principal)
-        return previous.result
+        if (!principal.delegation || previous.result.state !== "interrupted") return previous.result
+        // A fresh, revalidated task claim may retry a proven non-commit. Loading
+        // state itself never replays content; the same request, draft and note ID
+        // still pass quota, collision and pre-publication authorization barriers.
+        state.operations = state.operations.filter((operation) => operation.id !== previous.id)
       }
       state.operations = state.operations.filter(
         (item) => item.result.state === "prepared" || item.expiresAt > this.now(),
@@ -764,6 +788,7 @@ export class BundleJournalStore {
           .replace(/^-+|-+$/g, "") || "note"
       const id =
         noteId ??
+        previous?.after.noteId ??
         `${at.slice(0, 10).replace(/-/g, "")}-${at.slice(11, 19).replace(/:/g, "")}-${slug}-${crypto.randomUUID().slice(0, 12)}`
       if (content?.occurred_at && !Okf.validDate(content.occurred_at)) throw Note.fail("invalid-input", "journal-date")
       const document = content
@@ -771,10 +796,18 @@ export class BundleJournalStore {
             {
               ...accepted?.metadata,
               ...Object.fromEntries(Object.entries(content).filter(([key]) => key !== "body")),
-              generated: { by: "positronic/journal-v1", at },
-              sources: accepted?.metadata.sources ?? [
-                { id: "writer-session", resource: `session:${principal.sessionID}` },
-              ],
+              generated: {
+                by: principal.delegation ? "process:positronic-dream-journal" : "positronic/journal-v1",
+                at,
+              },
+              sources: principal.delegation
+                ? [
+                    { id: "dream-completion", resource: `dream-completion:${principal.delegation.completionID}` },
+                    { id: "source-session", resource: `session:${principal.sessionID}` },
+                  ]
+                : (accepted?.metadata.sources ?? [
+                    { id: "writer-session", resource: `session:${principal.sessionID}` },
+                  ]),
             },
             content.body,
           )
@@ -793,7 +826,7 @@ export class BundleJournalStore {
       if (kind === "append" && (await optional(this.file(target, after.path))))
         throw Note.fail("conflict", "note-collision")
       const operation: Operation = {
-        id: `op-${crypto.randomUUID()}`,
+        id: previous?.id ?? `op-${crypto.randomUUID()}`,
         requestId: input.requestId,
         fingerprint: hash,
         principalID: principal.id,

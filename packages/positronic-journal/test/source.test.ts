@@ -78,3 +78,33 @@ describe("journal source description", () => {
     expect(Buffer.byteLength(source.content, "utf8")).toBeLessThanOrEqual(8000)
   })
 })
+
+describe("journal source markdown link extraction", () => {
+  test("preserves fragment anchors and deduplicates repeated note links", () => {
+    const links = JournalSource.markdownNoteLinks(
+      "see [a](notes/foo.md) and again [b](notes/foo.md#section-2); also [c](notes/bar.md).",
+    )
+    expect(links).toEqual(["foo", "bar"])
+  })
+
+  test("ignores urls, relative paths, and parent path traversals", () => {
+    const body = [
+      "[external](https://example.com/notes/x.md)",
+      "[rooted](/notes/x.md)",
+      "[sibling](../notes/x.md)",
+      "[crapty-typo]notes/oops.md)",
+      "[anchored](#frag)",
+    ].join("\n")
+    expect(JournalSource.markdownNoteLinks(body)).toEqual([])
+  })
+
+  test("rejects IDs outside the canonical character class", () => {
+    const body = "[bad](notes/a..b.md)\n[ok](notes/a-b_c.md)\n[bad2](notes/.dot.md)"
+    expect(JournalSource.markdownNoteLinks(body)).toEqual(["a-b_c"])
+  })
+
+  test("does not create graph edges by title or tag", () => {
+    const body = "#decision #release same idea expressed differently without a notes/ link"
+    expect(JournalSource.markdownNoteLinks(body)).toEqual([])
+  })
+})

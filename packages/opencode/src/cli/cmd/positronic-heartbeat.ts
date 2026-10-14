@@ -1,6 +1,8 @@
 import type { Argv } from "yargs"
 import { Effect } from "effect"
 import { Heartbeat } from "@positronic/heartbeat"
+import { DreamJournal } from "@/positronic/journal/dream-journal"
+import { DreamJournalDispatcher } from "@/positronic/journal/dream-dispatcher"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
 
@@ -35,7 +37,7 @@ export const PositronicHeartbeatCommand = cmd({
   describe: "manage the global agent heartbeat on this host",
   builder: (yargs: Argv) => yargs
     .command(SetCommand).command(StatusCommand).command(PauseCommand)
-    .command(ResumeCommand).command(ClearCommand).command(HistoryCommand).demandCommand(),
+    .command(ResumeCommand).command(ClearCommand).command(HistoryCommand).command(JournalizeDreamCommand).demandCommand(),
   async handler() {},
 })
 
@@ -96,5 +98,36 @@ const HistoryCommand = effectCmd({
     if (args.format === "json") return output({ runs }, "json")
     if (runs.length === 0) return console.log("no recorded runs")
     for (const run of runs) console.log(`${new Date(run.reservedAt).toISOString()} ${run.status} ${run.detail ?? ""}`)
+  }),
+})
+
+const JournalizeDreamCommand = effectCmd({
+  command: "journalize-dream <action>",
+  describe: "configure the opt-in Dream journaling task on the existing heartbeat",
+  instance: false,
+  builder: (yargs) => yargs.positional("action",{choices:["status","enable","pause"] as const,demandOption:true})
+    .option("session",{type:"array",string:true,description:"Explicit source session delegation (repeatable)"})
+    .option("every",{type:"string",default:"30m"})
+    .option("batch-size",{type:"number",default:20})
+    .option("backfill",{choices:["none","available"] as const,description:"Required on enable: capture only new attempts or all still-available terminal results"})
+    .option("acknowledge",{type:"string",description:"Enable requires JOURNALIZE DREAM"}),
+  handler: Effect.fn("Cli.heartbeat.journalizeDream")(function* (args) {
+    const journal = yield* DreamJournal.Service
+    const current = yield* journal.status().pipe(Effect.mapError(error))
+    if (args.action === "status") return output(current,"json")
+    if (args.action === "pause") {
+      if (!current.task) return yield* new CliError({message:"journalize-dream is not configured"})
+      yield* journal.configure({expectedRevision:current.task.revision,enabled:false,config:current.task.config,backfill:"none"}).pipe(Effect.mapError(error))
+      return output(yield* journal.status().pipe(Effect.mapError(error)),"json")
+    }
+    const heartbeat = yield* Heartbeat.Service
+    if (!(yield* heartbeat.get().pipe(Effect.mapError(error)))) return yield* new CliError({message:"Configure the global heartbeat first; journalize-dream preserves its prompt and cadence."})
+    if (!args.session?.length || !args.backfill) return yield* new CliError({message:"enable requires --session and an explicit --backfill none|available"})
+    const everyMs = yield* Effect.try({try:() => parseInterval(args.every),catch:error})
+    yield* journal.configure({
+      expectedRevision:current.task?.revision ?? 0,enabled:true,backfill:args.backfill,acknowledgement:args.acknowledge,
+      config:{...DreamJournalDispatcher.defaults,everyMs,batchSize:args.batchSize,sessionIDs:args.session.map(String)},
+    }).pipe(Effect.mapError(error))
+    output(yield* journal.status().pipe(Effect.mapError(error)),"json")
   }),
 })
