@@ -46,6 +46,7 @@ import { SessionShare } from "@/share/session"
 import { ShareNext } from "@/share/share-next"
 import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
+import { JournalAccess } from "@/positronic/journal/access"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
@@ -87,6 +88,7 @@ import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/
 import { serveUIEffect } from "@/server/shared/ui"
 import { ServerAuth } from "@/server/auth"
 import { MemoryToolsV2 } from "@/positronic/memory/tools-v2"
+import { JournalToolsV2 } from "@/positronic/journal/tools-v2"
 import { PositronicSystemContext } from "@/system-context/positronic"
 import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { InstanceHttpApi, RootHttpApi } from "./api"
@@ -289,6 +291,7 @@ const app = LayerNode.group([
   PtyTicket.node,
   Projects.node,
   Journal.node,
+  JournalAccess.node,
   Goal.node,
   Schedule.node,
   Heartbeat.node,
@@ -309,7 +312,7 @@ export function createRoutes(
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
   const locationServiceMapV2 = buildLocationServiceMap([
     [SystemContextExtension.node, PositronicSystemContext.node],
-    [SystemContextExtension.installNode, MemoryToolsV2.node],
+    [SystemContextExtension.installNode, LayerNode.group([MemoryToolsV2.node, JournalToolsV2.node])],
   ])
 
   return Layer.mergeAll(

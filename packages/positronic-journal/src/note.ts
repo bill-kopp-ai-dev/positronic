@@ -1,0 +1,154 @@
+import { Schema } from "effect"
+
+export const API_VERSION = 1
+export const LIMITS = {
+  documentBytes: 8 * 1024,
+  bundleBytes: 16 * 1024 * 1024,
+  totalBytes: 64 * 1024 * 1024,
+  responseBytes: 256 * 1024,
+  recoveryBytes: 64 * 1024,
+  notes: 512,
+  operations: 4096,
+  page: 100,
+  requestLifetimeMs: 30 * 24 * 60 * 60 * 1000,
+} as const
+
+export const ID = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/))
+const targetPattern = /^(?!\.{1,2}$)[^/\\%\u0000-\u001f\u007f]{1,255}$/
+export const TargetName = Schema.String.check(Schema.isPattern(targetPattern))
+export const isTargetName = (value: string) => targetPattern.test(value)
+export const Text = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
+export const Revision = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
+export const RequestID = Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024))
+export const Status = Schema.Literals(["draft", "stable", "deprecated"])
+export const Lifecycle = Schema.Literals(["active", "cold"])
+export const DateTime = Schema.String.check(
+  Schema.isPattern(/^\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d(?:\.\d+)?(?:Z|[+-]\d\d:\d\d)$/),
+)
+export const Content = Schema.Struct({
+  type: Text,
+  title: Schema.optional(Text),
+  description: Schema.optional(Text),
+  tags: Schema.optional(Schema.Array(Text).check(Schema.isMaxLength(32))),
+  status: Schema.optional(Status),
+  occurred_at: Schema.optional(DateTime),
+  body: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(LIMITS.documentBytes)),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type Content = Schema.Schema.Type<typeof Content>
+export const Append = Schema.Struct({ requestId: RequestID, ifAbsent: Schema.Literal(true), input: Content }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export type Append = Schema.Schema.Type<typeof Append>
+export const Update = Schema.Struct({ requestId: RequestID, expectedRevision: Revision, input: Content }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export type Update = Schema.Schema.Type<typeof Update>
+export const Archive = Schema.Struct({ requestId: RequestID, expectedRevision: Revision, reason: Text }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export type Archive = Schema.Schema.Type<typeof Archive>
+export const Filter = Schema.Struct({
+  limit: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: LIMITS.page }))),
+  cursor: Schema.optional(RequestID),
+  text: Schema.optional(Text),
+  lifecycle: Schema.optional(Lifecycle),
+  protected: Schema.optional(Schema.Boolean),
+  reviewStatus: Schema.optional(Schema.Literals(["pending", "acknowledged", "resolved"])),
+  archive: Schema.optional(Schema.Boolean),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type Filter = Schema.Schema.Type<typeof Filter>
+export const Summary = Schema.Struct({
+  noteId: ID,
+  conceptId: Schema.String,
+  type: Schema.String,
+  title: Schema.String,
+  description: Schema.String,
+  tags: Schema.Array(Schema.String),
+  generatedAt: Schema.String,
+  status: Status,
+  lifecycle: Lifecycle,
+  protected: Schema.Boolean,
+  archived: Schema.Boolean,
+  pendingReview: Schema.Boolean,
+  documentRevision: Revision,
+})
+export type Summary = Schema.Schema.Type<typeof Summary>
+export const ProjectionStatus = Schema.Struct({
+  index: Schema.Literals(["current", "pending"]),
+  memory: Schema.Literal("pending"),
+})
+export const Rights = Schema.Struct({ read: Schema.Boolean, update: Schema.Boolean, archive: Schema.Boolean })
+export const Detail = Schema.Struct({
+  summary: Summary,
+  document: Schema.String,
+  body: Schema.String,
+  effectiveRights: Rights,
+  syncStatus: Schema.Literal("pending"),
+  projectionStatus: ProjectionStatus,
+})
+export const Page = Schema.Struct({
+  bundle: Schema.Struct({ id: Schema.NullOr(Schema.String), createdAt: Schema.Number, lastEntryAt: Schema.Number }),
+  items: Schema.Array(Summary),
+  total: Schema.Number,
+  generation: Schema.String,
+  nextCursor: Schema.optional(Schema.String),
+  projectionStatus: ProjectionStatus,
+})
+export type Page = Schema.Schema.Type<typeof Page>
+export const Index = Schema.Struct({
+  markdown: Schema.String,
+  total: Schema.Number,
+  generation: Schema.String,
+  nextCursor: Schema.optional(Schema.String),
+  projectionStatus: ProjectionStatus,
+})
+export const Mutation = Schema.Struct({
+  operationId: ID,
+  noteId: ID,
+  committed: Schema.Boolean,
+  state: Schema.Literals(["prepared", "committed", "interrupted"]),
+  documentRevision: Revision,
+  operationalRevision: Schema.Number,
+  syncStatus: Schema.Literal("pending"),
+  projectionStatus: ProjectionStatus,
+})
+export type Mutation = Schema.Schema.Type<typeof Mutation>
+export const Handle = Schema.Struct({ requestId: RequestID, expiresAt: Schema.Number })
+export class Error extends Schema.TaggedErrorClass<Error>()("JournalNoteError", {
+  reason: Schema.Literals([
+    "invalid-input",
+    "forbidden",
+    "not-found",
+    "conflict",
+    "payload-too-large",
+    "journal-full",
+    "io",
+    "corrupt",
+    "legacy-journal",
+    "disabled",
+  ]),
+  code: Schema.String,
+}) {}
+export const fail = (reason: Error["reason"], code: string = reason): Error => new Error({ reason, code })
+
+/** Trusted values supplied by the server authority, never decoded from HTTP or YAML. */
+export interface Target {
+  readonly key: string
+  readonly projectKey?: string
+  readonly projectRoot?: string
+  readonly displayName: string
+}
+export interface Principal {
+  readonly id: string
+  readonly invoker: "operator" | "agent" | "runtime"
+  readonly sessionID?: string
+  readonly read: boolean
+  readonly provenance: boolean
+  readonly append: boolean
+  readonly update: boolean
+  readonly archive: boolean
+  readonly authorizationRevision: string
+  readonly revalidate?: () => Promise<boolean>
+}
+
+export * as Note from "./note"

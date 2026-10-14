@@ -1,6 +1,7 @@
 import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 import { Authorization } from "../middleware/authorization"
 import { memoryEndpoints, MemoryErrors } from "./memory"
+import { journalEndpoints, JournalErrors, LegacyJournal } from "./journal"
 import { Run } from "@/positronic/memory/dream-store"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
@@ -170,25 +171,7 @@ const IdentityUpdateRequest = Schema.Struct({
   soul: Schema.String,
 }).annotate({ identifier: "PositronicAgentIdentityUpdate" })
 
-const JournalListResponse = Schema.Struct({
-  header: Schema.Struct({
-    schemaVersion: Schema.Literal(1),
-    projectKey: Schema.String,
-    journalPointer: Schema.String,
-    projectPath: Schema.String,
-    displayName: Schema.String,
-    createdAt: Schema.Number,
-    lastEntryAt: Schema.Number,
-  }),
-  entries: Schema.Array(
-    Schema.Struct({
-      timestamp: Schema.Number,
-      author: Schema.String,
-      body: Schema.String,
-      preview: Schema.String,
-    }),
-  ),
-}).annotate({ identifier: "PositronicJournalList" })
+const JournalListResponse = LegacyJournal
 
 const GoalSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
@@ -719,6 +702,7 @@ export const PositronicApi = HttpApi.make("positronic")
     HttpApiGroup.make("positronic")
       .add(
         ...memoryEndpoints,
+        ...journalEndpoints,
         HttpApiEndpoint.get("listProjects", PositronicPaths.projects, {
           success: described(ProjectListResponse, "Discovered Positronic projects"),
           error: HttpApiError.InternalServerError,
@@ -859,12 +843,14 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.get("journalEntries", PositronicPaths.journal, {
           params: ProjectKeyOrNamePath,
           success: described(JournalListResponse, "Positronic journal entries"),
-          error: HttpApiError.InternalServerError,
+          error: JournalErrors,
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.journal.list",
+            deprecated: true,
             summary: "List journal entries",
-            description: "Return the project's journal header and lightweight entry summaries.",
+            description:
+              "Deprecated composite reader; use journal note list/read. Preserved during the coordinated OKF cutover with a bounded authorized adapter.",
           }),
         ),
         HttpApiEndpoint.get("goalStatus", PositronicPaths.goal, {

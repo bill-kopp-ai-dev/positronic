@@ -23,6 +23,13 @@ export class SchemaErrorMiddleware extends HttpApiMiddleware.Service<SchemaError
 ) {}
 
 export const schemaErrorLayer = HttpApiMiddleware.layerSchemaErrorTransform(SchemaErrorMiddleware, (error, context) => {
+  if (context.endpoint.path.startsWith("/experimental/positronic/journal/"))
+    return Effect.succeed(
+      HttpServerResponse.jsonUnsafe(
+        { reason: "invalid-input", code: "invalid-contract", message: "Invalid journal request" },
+        { status: 400 },
+      ),
+    )
   const reason = truncateReason(error.cause.message)
   const response = context.endpoint.path.startsWith("/api/")
     ? Effect.fail(

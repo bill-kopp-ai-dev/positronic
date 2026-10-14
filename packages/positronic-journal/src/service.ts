@@ -3,17 +3,24 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { Paths, Projects } from "@positronic/projects"
 import * as JournalPaths from "./paths"
-import {
-  AppendInput,
-  JournalEntry,
-  JournalError,
-  JournalFilter,
-  JournalHeader,
-  JournalSummary,
-} from "./schema"
+import { AppendInput, JournalEntry, JournalError, JournalFilter, JournalHeader, JournalSummary } from "./schema"
 import { MarkdownJournalStore } from "./markdown-store"
+import { BundleJournalStore } from "./bundle-store"
+import { join } from "node:path"
 
-export interface Interface {
+export interface Interface
+  extends Pick<
+    BundleJournalStore,
+    | "request"
+    | "noteRead"
+    | "noteList"
+    | "noteSearch"
+    | "noteIndex"
+    | "noteAppend"
+    | "noteUpdate"
+    | "noteDelete"
+    | "operation"
+  > {
   /**
    * Reads journal entries for a project, optionally filtering by time, author, or topic.
    *
@@ -85,8 +92,9 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Journal") {}
 
-export const make = (paths: Paths.PositronicPaths): MarkdownJournalStore =>
-  new MarkdownJournalStore({
+export const make = (paths: Paths.PositronicPaths) => {
+  const notes = new BundleJournalStore({ home: paths.home })
+  const legacy = new MarkdownJournalStore({
     paths,
     projectResolver: (projectKeyOrName) =>
       Effect.gen(function* () {
@@ -100,6 +108,15 @@ export const make = (paths: Paths.PositronicPaths): MarkdownJournalStore =>
               }),
           ),
         )
+        if (
+          yield* Effect.promise(() =>
+            Bun.file(join(JournalPaths.operationalPath(paths.home, summary.projectKey), "state.json")).exists(),
+          )
+        )
+          return yield* new JournalError({
+            reason: "invalid-input",
+            message: "OKF bundle active; use journal note commands",
+          })
         return {
           projectRoot: summary.projectRoot,
           displayName: summary.displayName,
@@ -107,6 +124,18 @@ export const make = (paths: Paths.PositronicPaths): MarkdownJournalStore =>
         }
       }),
   })
+  return Object.assign(legacy, {
+    request: notes.request.bind(notes),
+    noteRead: notes.noteRead.bind(notes),
+    noteList: notes.noteList.bind(notes),
+    noteSearch: notes.noteSearch.bind(notes),
+    noteIndex: notes.noteIndex.bind(notes),
+    noteAppend: notes.noteAppend.bind(notes),
+    noteUpdate: notes.noteUpdate.bind(notes),
+    noteDelete: notes.noteDelete.bind(notes),
+    operation: notes.operation.bind(notes),
+  })
+}
 
 export const makeLayer = (
   paths: Paths.PositronicPaths,

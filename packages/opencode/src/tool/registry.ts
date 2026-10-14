@@ -1,4 +1,12 @@
 import { MemoryRetrieveTool, MemoryUpsertTool, MemoryTraverseTool } from "./memory"
+import {
+  JournalReadTool,
+  JournalRequestTool,
+  JournalAppendTool,
+  JournalUpdateTool,
+  JournalOperationTool,
+} from "./journal"
+import { JournalAccess } from "@/positronic/journal/access"
 import { MemoryAccess } from "@/positronic/memory/access"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
@@ -123,6 +131,11 @@ const layer = Layer.effect(
     const memoryRetrieve = yield* MemoryRetrieveTool
     const memoryUpsert = yield* MemoryUpsertTool
     const memoryTraverse = yield* MemoryTraverseTool
+    const journalRead = yield* JournalReadTool
+    const journalRequest = yield* JournalRequestTool
+    const journalAppend = yield* JournalAppendTool
+    const journalUpdate = yield* JournalUpdateTool
+    const journalOperation = yield* JournalOperationTool
     const skilltool = yield* SkillTool
     const goalCompleteTool = yield* GoalCompleteTool
     const goalBlockTool = yield* GoalBlockTool
@@ -235,6 +248,11 @@ const layer = Layer.effect(
           memory_retrieve: Tool.init(memoryRetrieve),
           memory_upsert: Tool.init(memoryUpsert),
           memory_traverse: Tool.init(memoryTraverse),
+          journal_read: Tool.init(journalRead),
+          journal_request: Tool.init(journalRequest),
+          journal_append: Tool.init(journalAppend),
+          journal_update: Tool.init(journalUpdate),
+          journal_operation: Tool.init(journalOperation),
           goal_complete: Tool.init(goalCompleteTool),
           goal_block: Tool.init(goalBlockTool),
           heartbeat_inspect: Tool.init(heartbeatInspectTool),
@@ -264,6 +282,15 @@ const layer = Layer.effect(
             tool.memory_retrieve,
             tool.memory_upsert,
             tool.memory_traverse,
+            ...(process.env.POSITRONIC_JOURNAL_OKF === "1"
+              ? [
+                  tool.journal_read,
+                  tool.journal_request,
+                  tool.journal_append,
+                  tool.journal_update,
+                  tool.journal_operation,
+                ]
+              : []),
             tool.goal_complete,
             tool.goal_block,
             tool.heartbeat_inspect,
@@ -454,6 +481,7 @@ export const node = LayerNode.make({
   layer,
   deps: [
     MemoryAccess.node,
+    JournalAccess.node,
     Config.node,
     Plugin.node,
     Question.node,

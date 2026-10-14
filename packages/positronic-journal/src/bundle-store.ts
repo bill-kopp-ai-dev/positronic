@@ -1,0 +1,892 @@
+import { createHmac, randomBytes, timingSafeEqual } from "node:crypto"
+import { lstat, mkdir, open, readFile, readdir, rename, statfs, unlink } from "node:fs/promises"
+import { dirname, join, relative, resolve, sep } from "node:path"
+import { Effect, Schema, Semaphore } from "effect"
+import { FileLock } from "@opencode-ai/core/file-lock"
+import { Note } from "./note"
+import { Okf } from "./okf"
+import { NoteIndex } from "./note-index"
+import { Paths } from "./paths"
+import { fingerprint } from "./schema"
+
+interface Record {
+  noteId: string
+  path: string
+  revision: string
+  sessionID: string
+  principalID: string
+  protected: boolean
+  archived: boolean
+  createdAt: number
+  version: number
+}
+interface Operation {
+  id: string
+  requestId: string
+  fingerprint: string
+  principalID: string
+  expiresAt: number
+  kind: "append" | "update" | "archive"
+  before?: Record
+  after: Record
+  document?: string
+  reason: string
+  reservedBytes: number
+  result: Note.Mutation
+}
+interface State {
+  version: 1
+  bundleId: string
+  key: string
+  createdAt: number
+  lastEntryAt: number
+  generation: number
+  notes: Record[]
+  operations: Operation[]
+}
+export interface Options {
+  readonly home: string
+  readonly enabled?: () => boolean
+  readonly now?: () => number
+  readonly fault?: (point: "intent" | "publish" | "state" | "index") => void
+}
+const missing = (cause: unknown) => !!cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT"
+const status = { index: "pending", memory: "pending" } as const
+const StoredRecord = Schema.Struct({
+  noteId: Note.ID,
+  path: Schema.String,
+  revision: Note.Revision,
+  sessionID: Note.Text,
+  principalID: Note.Text,
+  protected: Schema.Boolean,
+  archived: Schema.Boolean,
+  createdAt: Schema.Number,
+  version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+})
+const StoredOperation = Schema.Struct({
+  id: Note.ID,
+  requestId: Note.RequestID,
+  fingerprint: Note.Revision,
+  principalID: Note.Text,
+  expiresAt: Schema.Number,
+  kind: Schema.Literals(["append", "update", "archive"]),
+  before: Schema.optional(StoredRecord),
+  after: StoredRecord,
+  document: Schema.optional(Schema.String),
+  reason: Note.Text,
+  reservedBytes: Schema.Number.check(
+    Schema.isGreaterThanOrEqualTo(0),
+    Schema.isLessThanOrEqualTo(Note.LIMITS.totalBytes),
+  ),
+  result: Note.Mutation,
+})
+const StoredState = Schema.Struct({
+  version: Schema.Literal(1),
+  bundleId: Note.Text,
+  key: Note.ID,
+  createdAt: Schema.Number,
+  lastEntryAt: Schema.Number,
+  generation: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  notes: Schema.Array(StoredRecord).check(Schema.isMaxLength(Note.LIMITS.notes)),
+  operations: Schema.Array(StoredOperation).check(Schema.isMaxLength(Note.LIMITS.operations)),
+})
+
+async function optional(path: string): Promise<Buffer | undefined> {
+  return readFile(path).catch((cause: unknown) => {
+    if (missing(cause)) return undefined
+    throw cause
+  })
+}
+
+// No symlink component is accepted, including parent directories of configured HOME.
+async function confined(path: string, directory = false): Promise<void> {
+  const absolute = resolve(path)
+  const parts = absolute.split(sep).filter(Boolean)
+  for (let i = 0; i < parts.length; i++) {
+    const current = sep + parts.slice(0, i + 1).join(sep)
+    const info = await lstat(current).catch((cause: unknown) => {
+      if (missing(cause)) return undefined
+      throw cause
+    })
+    if (info?.isSymbolicLink() || (info && i < parts.length - 1 && !info.isDirectory()))
+      throw Note.fail("conflict", "unsafe-path")
+    if (!info && (i < parts.length - 1 || directory))
+      await mkdir(current, { mode: 0o700 }).catch(async (cause: unknown) => {
+        if (
+          !(
+            cause &&
+            typeof cause === "object" &&
+            "code" in cause &&
+            cause.code === "EEXIST" &&
+            (await lstat(current)).isDirectory()
+          )
+        )
+          throw cause
+      })
+    if (info && i === parts.length - 1 && directory && !info.isDirectory()) throw Note.fail("conflict", "unsafe-path")
+  }
+}
+
+async function syncDirectory(path: string): Promise<void> {
+  const file = await open(path, "r")
+  await file.sync().finally(() => file.close())
+}
+
+async function atomic(
+  path: string,
+  contents: string,
+  token: string = crypto.randomUUID(),
+  published?: () => void,
+  authorize?: () => Promise<void>,
+): Promise<void> {
+  await confined(dirname(path), true)
+  await confined(path)
+  const temporary = `${path}.${token}.tmp`
+  const file = await open(temporary, "wx", 0o600)
+  await file
+    .writeFile(contents, "utf8")
+    .then(() => file.sync())
+    .finally(() => file.close())
+  await authorize?.()
+  await rename(temporary, path)
+  published?.()
+  await syncDirectory(dirname(path))
+}
+
+async function bytes(path: string, budget = { remaining: 16384 }): Promise<number> {
+  if (--budget.remaining < 0) throw Note.fail("journal-full", "inventory-limit")
+  const info = await lstat(path).catch((cause: unknown) => {
+    if (missing(cause)) return undefined
+    throw cause
+  })
+  if (!info) return 0
+  if (info.isSymbolicLink()) throw Note.fail("conflict", "unsafe-path")
+  if (!info.isDirectory()) return info.size
+  const sizes = []
+  for (const name of await readdir(path)) sizes.push(await bytes(join(path, name), budget))
+  return sizes.reduce((a, b) => a + b, 0)
+}
+
+export class BundleJournalStore {
+  private readonly semaphore = Semaphore.makeUnsafe(1)
+  private readonly now: () => number
+  private readonly home: string
+  constructor(private readonly options: Options) {
+    this.home = resolve(options.home)
+    this.now = options.now ?? Date.now
+  }
+
+  private run<A>(work: () => Promise<A>, principal?: Note.Principal): Effect.Effect<A, Note.Error> {
+    if (!(this.options.enabled?.() ?? process.env.POSITRONIC_JOURNAL_OKF === "1"))
+      return Effect.fail(Note.fail("disabled", "journal-disabled"))
+    return this.semaphore.withPermits(1)(
+      Effect.tryPromise({
+        try: () => confined(join(this.home, "journal-state"), true),
+        catch: () => Note.fail("io"),
+      }).pipe(
+        Effect.andThen(
+          Effect.tryPromise({
+            try: async () => {
+              const info = await lstat(join(this.home, "journal-state"))
+              if ((info.mode & 0o077) !== 0 || info.uid !== process.getuid?.())
+                throw Note.fail("corrupt", "state-ownership")
+            },
+            catch: (cause) => (cause instanceof Note.Error ? cause : Note.fail("io")),
+          }),
+        ),
+        Effect.andThen(
+          FileLock.withLock(
+            join(this.home, "journal-state"),
+            ".write-lock",
+            // Promise filesystem work continues after HTTP cancellation. Keep the
+            // lock until it settles so another writer cannot race its publication.
+            Effect.tryPromise({
+              try: async () => {
+                if (principal) await this.revalidate(principal)
+                const result = await work()
+                if (principal) await this.revalidate(principal)
+                return result
+              },
+              catch: (cause) =>
+                cause instanceof Note.Error
+                  ? cause
+                  : cause && typeof cause === "object" && "_tag" in cause && cause._tag === "SchemaError"
+                    ? Note.fail("invalid-input")
+                    : Note.fail("io"),
+            }).pipe(Effect.uninterruptible),
+          ),
+        ),
+        Effect.mapError((cause) =>
+          cause instanceof Note.Error
+            ? cause
+            : cause.reason === "busy"
+              ? Note.fail("conflict", "journal-busy")
+              : Note.fail("io", "storage-lock-unavailable"),
+        ),
+      ),
+    )
+  }
+
+  private async revalidate(principal: Note.Principal): Promise<void> {
+    if (principal.revalidate && !(await principal.revalidate())) throw Note.fail("forbidden", "authorization-changed")
+  }
+
+  private async reserved(): Promise<number> {
+    const root = join(this.home, "journal-state")
+    let total = 0
+    for (const entry of await readdir(root, { withFileTypes: true })) {
+      if (!entry.isDirectory() || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(entry.name)) continue
+      const path = join(root, entry.name, "state.json")
+      await confined(path)
+      const info = await lstat(path).catch((cause: unknown) => {
+        if (!missing(cause)) throw cause
+      })
+      if (!info) continue
+      if (
+        !info.isFile() ||
+        info.size > Note.LIMITS.bundleBytes ||
+        (info.mode & 0o077) !== 0 ||
+        info.uid !== process.getuid?.()
+      )
+        throw Note.fail("corrupt", "state-ownership")
+      const state = await Promise.resolve()
+        .then(async () => Schema.decodeUnknownSync(StoredState)(JSON.parse(await readFile(path, "utf8"))))
+        .catch(() => {
+          throw Note.fail("corrupt", "state-invalid")
+        })
+      if (state.key !== entry.name) throw Note.fail("corrupt", "state-invalid")
+      total += state.operations.reduce((sum, operation) => sum + operation.reservedBytes, 0)
+    }
+    return total
+  }
+
+  private statePath(target: Note.Target) {
+    return join(Paths.operationalPath(this.home, target.key), "state.json")
+  }
+  private indexPath(target: Note.Target) {
+    return target.projectRoot
+      ? Paths.journalIndexPathForProject(target.projectRoot)
+      : join(Paths.operationalPath(this.home, target.key), "state.sqlite")
+  }
+  private file(target: Note.Target, path: string) {
+    const root = Paths.bundlePath(this.home, target.key)
+    const result = resolve(root, path)
+    if (
+      relative(root, result).startsWith("..") ||
+      !/^(?:notes|_archive\/\d{6})\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.md$/.test(path)
+    )
+      throw Note.fail("corrupt", "note-mapping")
+    return result
+  }
+  private async persist(target: Note.Target, state: State) {
+    await atomic(this.statePath(target), JSON.stringify(state))
+  }
+  private async load(target: Note.Target): Promise<State> {
+    Schema.decodeUnknownSync(Note.ID)(target.key)
+    await confined(Paths.bundlePath(this.home, target.key), true)
+    await confined(this.statePath(target))
+    if (await optional(join(Paths.bundlePath(this.home, target.key), "JOURNAL.md")))
+      throw Note.fail("legacy-journal", "legacy-conversion-required")
+    const metadata = await lstat(this.statePath(target)).catch((cause: unknown) => {
+      if (!missing(cause)) throw cause
+    })
+    if (
+      metadata &&
+      (!metadata.isFile() ||
+        metadata.size > Note.LIMITS.bundleBytes ||
+        (metadata.mode & 0o077) !== 0 ||
+        metadata.uid !== process.getuid?.())
+    )
+      throw Note.fail("corrupt", "state-ownership")
+    const raw = await optional(this.statePath(target))
+    if (!raw) {
+      // Files without a server-owned registry never become implicitly readable.
+      const children = await readdir(Paths.bundlePath(this.home, target.key))
+      if (children.length) throw Note.fail("conflict", "unregistered-bundle")
+      return {
+        version: 1,
+        bundleId: "",
+        key: target.key,
+        createdAt: 0,
+        lastEntryAt: 0,
+        generation: 0,
+        notes: [],
+        operations: [],
+      }
+    }
+    const decoded = await Promise.resolve()
+      .then(() => Schema.decodeUnknownSync(StoredState)(JSON.parse(raw.toString("utf8"))))
+      .catch(() => {
+        throw Note.fail("corrupt", "state-invalid")
+      })
+    const state = structuredClone(decoded) as State
+    if (state.key !== target.key || new Set(state.notes.map((note) => note.noteId)).size !== state.notes.length)
+      throw Note.fail("corrupt", "state-invalid")
+    for (const record of state.notes) this.file(target, record.path)
+    let recovered = false
+    for (const operation of state.operations.filter((item) => item.result.state === "prepared")) {
+      const current = await this.document(target, operation.after.path).catch((cause: unknown) => {
+        if (cause instanceof Note.Error && cause.reason === "not-found") return undefined
+        throw cause
+      })
+      const published =
+        current !== undefined &&
+        fingerprint(current) === operation.after.revision &&
+        (operation.kind !== "archive" || !(await optional(this.file(target, operation.before!.path))))
+      if (operation.kind === "archive" && current !== undefined && !published)
+        throw Note.fail("conflict", "recovery-divergence")
+      if (published) {
+        state.notes = [...state.notes.filter((item) => item.noteId !== operation.after.noteId), operation.after]
+        state.generation++
+        if (operation.kind === "append")
+          state.lastEntryAt = Number(new Date((Okf.parse(current!).metadata.generated as Okf.Metadata).at as string))
+        operation.result = {
+          ...operation.result,
+          committed: true,
+          state: "committed",
+          operationalRevision: operation.after.version,
+        }
+      } else {
+        if (current !== undefined && (!operation.before || fingerprint(current) !== operation.before.revision))
+          throw Note.fail("conflict", "recovery-divergence")
+        operation.result = { ...operation.result, state: "interrupted", committed: false }
+        operation.reservedBytes = 0
+      }
+      delete operation.document
+      const temporary = `${this.file(target, operation.after.path)}.${operation.id}.tmp`
+      await confined(temporary)
+      await unlink(temporary).catch((cause: unknown) => {
+        if (!missing(cause)) throw cause
+      })
+      recovered = true
+    }
+    if (recovered) await this.persist(target, state)
+    if (
+      state.operations.some(
+        (operation) => operation.result.committed && operation.result.projectionStatus.index === "pending",
+      )
+    )
+      await this.reindex(target, state)
+        .then(async () => {
+          for (const operation of state.operations)
+            if (operation.result.committed) {
+              operation.result = { ...operation.result, projectionStatus: { index: "current", memory: "pending" } }
+              operation.reservedBytes = 0
+            }
+          await this.persist(target, state)
+        })
+        .catch(() => undefined)
+    return state
+  }
+
+  private async document(target: Note.Target, path: string): Promise<string> {
+    const file = this.file(target, path)
+    await confined(file)
+    const info = await lstat(file).catch((cause: unknown) => {
+      if (!missing(cause)) throw cause
+    })
+    if (!info) throw Note.fail("not-found")
+    if (!info.isFile() || info.size > Note.LIMITS.documentBytes) throw Note.fail("conflict", "external-divergence")
+    return new TextDecoder("utf-8", { fatal: true }).decode(await readFile(file))
+  }
+  private permits(record: Record, principal: Note.Principal) {
+    return (
+      principal.read &&
+      principal.provenance &&
+      (principal.invoker === "operator" || record.sessionID === principal.sessionID)
+    )
+  }
+  private async accepted(target: Note.Target, record: Record) {
+    const document = await this.document(target, record.path)
+    if (fingerprint(document) !== record.revision) throw Note.fail("conflict", "external-divergence")
+    const parsed = Okf.parse(document)
+    const metadata = parsed.metadata
+    const summary: Note.Summary = {
+      noteId: record.noteId,
+      conceptId: record.path.slice(0, -3),
+      documentRevision: record.revision,
+      type: String(metadata.type),
+      title: String(metadata.title ?? record.noteId),
+      description: String(metadata.description ?? ""),
+      tags: (metadata.tags ?? []) as string[],
+      generatedAt: String((metadata.generated as Okf.Metadata | undefined)?.at ?? ""),
+      status: (metadata.status ?? "stable") as Note.Summary["status"],
+      lifecycle: (metadata.lifecycle ?? "active") as Note.Summary["lifecycle"],
+      protected: record.protected,
+      archived: record.archived,
+      pendingReview:
+        Array.isArray(metadata.review) &&
+        metadata.review.some(
+          (item) => item && typeof item === "object" && !Array.isArray(item) && item.status === "pending",
+        ),
+    }
+    return { document, body: parsed.body, metadata, summary }
+  }
+  private record(state: State, noteId: string, principal: Note.Principal): Record {
+    if (!/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(noteId)) throw Note.fail("invalid-input", "note-id")
+    const record = state.notes.find((item) => item.noteId === noteId)
+    if (!record || !this.permits(record, principal)) throw Note.fail("not-found")
+    return record
+  }
+
+  request(target: Note.Target, principal: Note.Principal) {
+    return this.run(async () => {
+      if (!principal.append && !principal.update && !principal.archive) throw Note.fail("forbidden")
+      const at = this.now()
+      const value = Buffer.from(
+        JSON.stringify({ key: target.key, principal: principal.id, at, nonce: crypto.randomUUID() }),
+      ).toString("base64url")
+      return {
+        requestId: `${value}.${createHmac("sha256", await this.secret())
+          .update(value)
+          .digest("base64url")}`,
+        expiresAt: at + Note.LIMITS.requestLifetimeMs,
+      }
+    }, principal)
+  }
+  private async secret(): Promise<Buffer> {
+    const path = join(this.home, "journal-state", "requests.key")
+    await confined(path)
+    const previous = await optional(path)
+    if (previous) {
+      const info = await lstat(path)
+      if (previous.length !== 32 || (info.mode & 0o077) !== 0 || info.uid !== process.getuid?.())
+        throw Note.fail("corrupt", "credential-ownership")
+      return previous
+    }
+    const key = randomBytes(32)
+    const file = await open(path, "wx", 0o600)
+    await file
+      .writeFile(key)
+      .then(() => file.sync())
+      .finally(() => file.close())
+    await syncDirectory(dirname(path))
+    return key
+  }
+  private async validateRequest(requestId: string, target: Note.Target, principal: Note.Principal): Promise<number> {
+    if (requestId.length > 1024) throw Note.fail("invalid-input", "request-id")
+    const parts = requestId.split(".")
+    if (parts.length !== 2) throw Note.fail("invalid-input", "request-id")
+    const signature = createHmac("sha256", await this.secret())
+      .update(parts[0])
+      .digest()
+    const supplied = Buffer.from(parts[1], "base64url")
+    if (signature.length !== supplied.length || !timingSafeEqual(signature, supplied))
+      throw Note.fail("invalid-input", "request-id")
+    const value = JSON.parse(Buffer.from(parts[0], "base64url").toString("utf8")) as {
+      key: string
+      principal: string
+      at: number
+    }
+    if (value.key !== target.key || value.principal !== principal.id) throw Note.fail("forbidden", "request-owner")
+    if (!Number.isFinite(value.at) || value.at > this.now() || this.now() >= value.at + Note.LIMITS.requestLifetimeMs)
+      throw Note.fail("conflict", "request-expired")
+    return value.at + Note.LIMITS.requestLifetimeMs
+  }
+
+  noteRead(target: Note.Target, noteId: string, principal: Note.Principal) {
+    return this.run(async () => {
+      const state = await this.load(target)
+      const record = this.record(state, noteId, principal)
+      const accepted = await this.accepted(target, record)
+      await confined(this.indexPath(target))
+      const indexed = await Promise.resolve()
+        .then(() =>
+          NoteIndex.read(this.indexPath(target), state.bundleId).some(
+            (item) =>
+              item.noteId === record.noteId && item.revision === record.revision && item.content === accepted.body,
+          ),
+        )
+        .catch(() => false)
+      return {
+        summary: accepted.summary,
+        document: accepted.document,
+        body: accepted.body,
+        effectiveRights: {
+          read: true,
+          update: principal.update && !record.protected && !record.archived,
+          archive: principal.archive && !record.protected && !record.archived,
+        },
+        syncStatus: "pending" as const,
+        projectionStatus: { index: indexed ? ("current" as const) : ("pending" as const), memory: "pending" as const },
+      }
+    }, principal)
+  }
+  noteList(target: Note.Target, filter: Note.Filter, principal: Note.Principal) {
+    return this.run(
+      async () =>
+        this.page(target, await this.load(target), Schema.decodeUnknownSync(Note.Filter)(filter), principal, false),
+      principal,
+    )
+  }
+  noteSearch(target: Note.Target, filter: Note.Filter, principal: Note.Principal) {
+    return this.run(
+      async () =>
+        this.page(target, await this.load(target), Schema.decodeUnknownSync(Note.Filter)(filter), principal, true),
+      principal,
+    )
+  }
+  private async page(
+    target: Note.Target,
+    state: State,
+    filter: Note.Filter,
+    principal: Note.Principal,
+    search: boolean,
+  ): Promise<Note.Page> {
+    let index = true
+    const indexed = await confined(this.indexPath(target))
+      .then(() => NoteIndex.read(this.indexPath(target), state.bundleId))
+      .catch((cause: unknown) => {
+        if (cause instanceof Note.Error) throw cause
+        return []
+      })
+    const items: Note.Summary[] = []
+    const revisions: unknown[] = []
+    const visibleDates: number[] = []
+    for (const record of state.notes
+      .filter((item) => this.permits(item, principal))
+      .toSorted((a, b) => a.noteId.localeCompare(b.noteId))) {
+      const accepted = await this.accepted(target, record).catch((cause: unknown) => {
+        if (cause instanceof Note.Error && ["conflict", "not-found", "invalid-input"].includes(cause.reason))
+          return undefined
+        throw cause
+      })
+      if (!accepted) continue
+      revisions.push([record.noteId, record.path, record.revision, record.protected, record.createdAt])
+      visibleDates.push(record.createdAt)
+      const projection = indexed.find(
+        (item) => item.noteId === record.noteId && item.revision === record.revision && item.content === accepted.body,
+      )
+      if (!projection) index = false
+      const summary = accepted.summary
+      if (
+        summary.archived !== (filter.archive ?? false) ||
+        (filter.lifecycle !== undefined && summary.lifecycle !== filter.lifecycle) ||
+        (filter.protected !== undefined && summary.protected !== filter.protected) ||
+        (filter.reviewStatus !== undefined &&
+          !(
+            Array.isArray(accepted.metadata.review) &&
+            accepted.metadata.review.some(
+              (item) => item && typeof item === "object" && !Array.isArray(item) && item.status === filter.reviewStatus,
+            )
+          ))
+      )
+        continue
+      if (search && !projection) continue
+      const text = JSON.stringify([
+        summary.title,
+        summary.description,
+        summary.tags,
+        search ? projection?.content : accepted.body,
+      ]).toLocaleLowerCase()
+      if (filter.text !== undefined && !text.includes(filter.text.toLocaleLowerCase())) continue
+      items.push(summary)
+    }
+    const generation = fingerprint(
+      JSON.stringify([
+        visibleDates.length ? state.bundleId : target.key,
+        principal.id,
+        principal.authorizationRevision,
+        revisions,
+        { ...filter, cursor: undefined },
+        search,
+      ]),
+    )
+    const cursor = filter.cursor
+      ? await Promise.resolve()
+          .then(
+            () =>
+              JSON.parse(Buffer.from(filter.cursor!, "base64url").toString("utf8")) as {
+                generation: string
+                offset: number
+              },
+          )
+          .catch(() => {
+            throw Note.fail("invalid-input", "cursor-invalid")
+          })
+      : undefined
+    if (
+      filter.cursor &&
+      (!cursor || typeof cursor !== "object" || Array.isArray(cursor) || typeof cursor.generation !== "string")
+    )
+      throw Note.fail("invalid-input", "cursor-invalid")
+    if (
+      cursor &&
+      (cursor.generation !== generation ||
+        !Number.isInteger(cursor.offset) ||
+        cursor.offset < 0 ||
+        cursor.offset > items.length)
+    )
+      throw Note.fail("conflict", "cursor-stale")
+    const offset = cursor?.offset ?? 0
+    const page = items.slice(offset, offset + (filter.limit ?? 20))
+    const next = offset + page.length
+    return {
+      bundle: {
+        id: visibleDates.length ? state.bundleId : null,
+        createdAt: visibleDates.length ? Math.min(...visibleDates) : 0,
+        lastEntryAt: visibleDates.length ? Math.max(...visibleDates) : 0,
+      },
+      items: page,
+      total: items.length,
+      generation,
+      ...(next < items.length
+        ? { nextCursor: Buffer.from(JSON.stringify({ generation, offset: next })).toString("base64url") }
+        : {}),
+      projectionStatus: { index: index ? "current" : "pending", memory: "pending" },
+    }
+  }
+  noteIndex(target: Note.Target, filter: Note.Filter, principal: Note.Principal) {
+    return this.noteList(target, filter, principal).pipe(
+      Effect.flatMap((page) =>
+        Effect.try({
+          try: () => {
+            const markdown = `# Journal\n\n${page.items.map((item) => `- [${item.title.replace(/[\[\]\\\r\n]/g, " ")}](${item.conceptId}.md): ${item.description.replace(/[\r\n]/g, " ")}`).join("\n")}\n`
+            if (Buffer.byteLength(markdown) > Note.LIMITS.responseBytes)
+              throw Note.fail("conflict", "index-response-limit")
+            return {
+              markdown,
+              total: page.total,
+              generation: page.generation,
+              ...(page.nextCursor ? { nextCursor: page.nextCursor } : {}),
+              projectionStatus: page.projectionStatus,
+            }
+          },
+          catch: (cause) => (cause instanceof Note.Error ? cause : Note.fail("io")),
+        }),
+      ),
+    )
+  }
+
+  noteAppend(target: Note.Target, input: Note.Append, principal: Note.Principal) {
+    return this.mutate(target, undefined, "append", input, principal)
+  }
+  noteUpdate(target: Note.Target, noteId: string, input: Note.Update, principal: Note.Principal) {
+    return this.mutate(target, noteId, "update", input, principal)
+  }
+  noteDelete(target: Note.Target, noteId: string, input: Note.Archive, principal: Note.Principal) {
+    return this.mutate(target, noteId, "archive", input, principal)
+  }
+  private mutate(
+    target: Note.Target,
+    noteId: string | undefined,
+    kind: Operation["kind"],
+    raw: Note.Append | Note.Update | Note.Archive,
+    principal: Note.Principal,
+  ) {
+    return this.run(async () => {
+      if (!(kind === "append" ? principal.append : kind === "update" ? principal.update : principal.archive))
+        throw Note.fail("forbidden")
+      await this.revalidate(principal)
+      if (kind !== "archive" && !principal.sessionID) throw Note.fail("forbidden", "session-required")
+      const input =
+        kind === "append"
+          ? Schema.decodeUnknownSync(Note.Append)(raw)
+          : kind === "update"
+            ? Schema.decodeUnknownSync(Note.Update)(raw)
+            : Schema.decodeUnknownSync(Note.Archive)(raw)
+      const expiresAt = await this.validateRequest(input.requestId, target, principal)
+      const state = await this.load(target)
+      if (!state.bundleId) {
+        state.bundleId = crypto.randomUUID()
+        state.createdAt = this.now()
+      }
+      const hash = fingerprint(JSON.stringify([kind, noteId, input]))
+      const previous = state.operations.find(
+        (item) => item.requestId === input.requestId && item.principalID === principal.id,
+      )
+      if (previous) {
+        if (previous.fingerprint !== hash) throw Note.fail("conflict", "idempotency-conflict")
+        if (previous.result.committed) this.record(state, previous.after.noteId, principal)
+        return previous.result
+      }
+      state.operations = state.operations.filter(
+        (item) => item.result.state === "prepared" || item.expiresAt > this.now(),
+      )
+      if (
+        state.operations.length >= Note.LIMITS.operations ||
+        (kind === "append" && state.notes.length >= Note.LIMITS.notes)
+      )
+        throw Note.fail("journal-full")
+      const before = noteId ? this.record(state, noteId, principal) : undefined
+      if (
+        before &&
+        (before.protected || before.archived || before.revision !== (input as Note.Update).expectedRevision)
+      )
+        throw Note.fail(
+          "conflict",
+          before.protected ? "note-protected" : before.archived ? "note-archived" : "revision-changed",
+        )
+      const accepted = before ? await this.accepted(target, before) : undefined
+      const at = new Date(this.now()).toISOString()
+      const content = "input" in input ? input.input : undefined
+      const slug =
+        (content?.title ?? content?.type ?? "note")
+          .normalize("NFKD")
+          .replace(/[\u0300-\u036f]/g, "")
+          .toLowerCase()
+          .replace(/[^a-z0-9]+/g, "-")
+          .slice(0, 40)
+          .replace(/^-+|-+$/g, "") || "note"
+      const id =
+        noteId ??
+        `${at.slice(0, 10).replace(/-/g, "")}-${at.slice(11, 19).replace(/:/g, "")}-${slug}-${crypto.randomUUID().slice(0, 12)}`
+      if (content?.occurred_at && !Okf.validDate(content.occurred_at)) throw Note.fail("invalid-input", "journal-date")
+      const document = content
+        ? Okf.serialize(
+            {
+              ...accepted?.metadata,
+              ...Object.fromEntries(Object.entries(content).filter(([key]) => key !== "body")),
+              generated: { by: "positronic/journal-v1", at },
+              sources: accepted?.metadata.sources ?? [
+                { id: "writer-session", resource: `session:${principal.sessionID}` },
+              ],
+            },
+            content.body,
+          )
+        : accepted!.document
+      const after: Record = {
+        noteId: id,
+        path: kind === "archive" ? `_archive/${at.slice(0, 7).replace("-", "")}/${id}.md` : `notes/${id}.md`,
+        revision: fingerprint(document),
+        sessionID: before?.sessionID ?? principal.sessionID!,
+        principalID: before?.principalID ?? principal.id,
+        protected: before?.protected ?? false,
+        archived: kind === "archive",
+        createdAt: before?.createdAt ?? this.now(),
+        version: (before?.version ?? 0) + 1,
+      }
+      if (kind === "append" && (await optional(this.file(target, after.path))))
+        throw Note.fail("conflict", "note-collision")
+      const operation: Operation = {
+        id: `op-${crypto.randomUUID()}`,
+        requestId: input.requestId,
+        fingerprint: hash,
+        principalID: principal.id,
+        expiresAt,
+        kind,
+        ...(before ? { before } : {}),
+        after,
+        document,
+        reason: "reason" in input ? input.reason : "agent-content",
+        reservedBytes: 0,
+        result: {
+          operationId: "",
+          noteId: id,
+          committed: false,
+          state: "prepared",
+          documentRevision: after.revision,
+          operationalRevision: after.version,
+          syncStatus: "pending",
+          projectionStatus: status,
+        },
+      }
+      operation.result = { ...operation.result, operationId: operation.id }
+      state.operations.push(operation)
+      const projectionReserve = (state.notes.length + 1) * (Note.LIMITS.documentBytes + 2048) * 2
+      const growth =
+        Buffer.byteLength(document) * 4 + Buffer.byteLength(JSON.stringify(state)) * 2 + projectionReserve + 32 * 1024
+      const localReserved = state.operations.reduce((sum, operation) => sum + operation.reservedBytes, 0)
+      const totalReserved = await this.reserved()
+      operation.reservedBytes = growth
+      const local =
+        (await bytes(Paths.bundlePath(this.home, target.key))) +
+        (await bytes(Paths.operationalPath(this.home, target.key)))
+      const total =
+        (await bytes(join(this.home, "journals"))) +
+        (await bytes(join(this.home, "journal-state"))) +
+        (await bytes(join(this.home, "journal-backups")))
+      const disk = await statfs(this.home)
+      if (
+        local + localReserved + growth + Note.LIMITS.recoveryBytes > Note.LIMITS.bundleBytes ||
+        total + totalReserved + growth + Note.LIMITS.recoveryBytes > Note.LIMITS.totalBytes ||
+        disk.bavail * disk.bsize < totalReserved + growth + Note.LIMITS.recoveryBytes
+      )
+        throw Note.fail("journal-full")
+      await this.persist(target, state)
+      this.options.fault?.("intent")
+      const authorizePublication = async () => {
+        await this.revalidate(principal)
+        if (before) {
+          const current = await this.document(target, before.path)
+          if (fingerprint(current) !== before.revision) throw Note.fail("conflict", "external-divergence")
+        } else {
+          await confined(this.file(target, after.path))
+          if (await optional(this.file(target, after.path))) throw Note.fail("conflict", "note-collision")
+        }
+      }
+      let published = false
+      return Promise.resolve()
+        .then(async () => {
+          if (kind === "archive") {
+            await confined(dirname(this.file(target, after.path)), true)
+            if (await optional(this.file(target, after.path))) throw Note.fail("conflict", "archive-collision")
+            await authorizePublication()
+            await rename(this.file(target, before!.path), this.file(target, after.path))
+            published = true
+            await syncDirectory(dirname(this.file(target, before!.path)))
+            await syncDirectory(dirname(this.file(target, after.path)))
+          } else {
+            await atomic(
+              this.file(target, after.path),
+              document,
+              operation.id,
+              () => {
+                published = true
+              },
+              authorizePublication,
+            )
+          }
+          this.options.fault?.("publish")
+          state.notes = [...state.notes.filter((item) => item.noteId !== id), after]
+          state.generation++
+          if (kind === "append") state.lastEntryAt = this.now()
+          operation.result = {
+            ...operation.result,
+            state: "committed",
+            committed: true,
+            operationalRevision: after.version,
+          }
+          delete operation.document
+          await this.persist(target, state)
+          this.options.fault?.("state")
+          await this.reindex(target, state)
+          this.options.fault?.("index")
+          operation.result = { ...operation.result, projectionStatus: { index: "current", memory: "pending" } }
+          operation.reservedBytes = 0
+          await this.persist(target, state)
+          return operation.result
+        })
+        .catch((cause: unknown) => {
+          if (published)
+            return { ...operation.result, committed: true, state: "committed" as const, projectionStatus: status }
+          throw cause
+        })
+    })
+  }
+  private async reindex(target: Note.Target, state: State) {
+    const notes = []
+    for (const record of state.notes) notes.push(await this.accepted(target, record))
+    await confined(dirname(this.indexPath(target)), true)
+    await confined(this.indexPath(target))
+    const file = await open(this.indexPath(target), "a", 0o600)
+    await file.chmod(0o600).finally(() => file.close())
+    NoteIndex.replace(this.indexPath(target), state.bundleId, notes)
+  }
+  operation(target: Note.Target, query: { operationId?: string; requestId?: string }, principal: Note.Principal) {
+    return this.run(async () => {
+      const state = await this.load(target)
+      const operation = state.operations.find(
+        (item) =>
+          item.principalID === principal.id &&
+          (query.operationId ? item.id === query.operationId : item.requestId === query.requestId),
+      )
+      if (!operation) throw Note.fail("not-found")
+      if (operation.result.committed) this.record(state, operation.after.noteId, principal)
+      if (!principal.read || !principal.provenance) throw Note.fail("not-found")
+      return operation.result
+    }, principal)
+  }
+}
+
+export * as BundleStore from "./bundle-store"

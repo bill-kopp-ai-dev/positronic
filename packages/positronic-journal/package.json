@@ -17,7 +17,8 @@
   "dependencies": {
     "@opencode-ai/core": "workspace:*",
     "@positronic/projects": "workspace:*",
-    "effect": "catalog:"
+    "effect": "catalog:",
+    "yaml": "2.9.0"
   },
   "devDependencies": {
     "@tsconfig/bun": "catalog:",

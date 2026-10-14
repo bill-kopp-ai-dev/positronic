@@ -4,12 +4,14 @@ import { cmd } from "./cmd"
 import { effectCmd, CliError } from "../effect-cmd"
 import { Journal } from "@positronic/journal"
 import { UI } from "../ui"
+import { PositronicJournalNoteCommand } from "./positronic-journal-note"
 
 export const PositronicJournalCommand = cmd({
   command: "journal",
   describe: "manage alternative-positronic journal entries (alternative to /journal)",
   builder: (yargs: Argv) =>
     yargs
+      .command(PositronicJournalNoteCommand)
       .command(PositronicJournalReadCommand)
       .command(PositronicJournalListCommand)
       .command(PositronicJournalAppendCommand)
@@ -156,12 +158,12 @@ export const PositronicJournalAppendCommand = effectCmd({
     )
     UI.println(UI.Style.TEXT_SUCCESS_BOLD + `appended entry to ${args.name}` + UI.Style.TEXT_NORMAL)
     console.log(`  lastEntryAt: ${formatTimestamp(header.lastEntryAt)}`)
-    console.log(`  journal:     ${
-      Journal.Paths.journalPathForProject(
+    console.log(
+      `  journal:     ${Journal.Paths.journalPathForProject(
         Journal.Paths.resolvePositronicPaths().home,
         header.projectPath,
-      )
-    }`)
+      )}`,
+    )
   }),
 })
 

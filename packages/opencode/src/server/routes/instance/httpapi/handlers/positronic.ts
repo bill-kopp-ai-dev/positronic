@@ -13,6 +13,9 @@ import { Projects } from "@positronic/projects"
 import { Paths } from "@positronic/projects"
 import { Config } from "@/config/config"
 import { Journal } from "@positronic/journal"
+import { JournalAccess } from "@/positronic/journal/access"
+import { makeJournalHandlers, legacyComposite, legacyEnvelope } from "./journal"
+import { asJournalError } from "../groups/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
@@ -333,6 +336,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
   Effect.gen(function* () {
     const projects = yield* Projects.Service
     const journal = yield* Journal.Service
+    const journalAccess = yield* JournalAccess.Service
+    const journalHttp = makeJournalHandlers(journalAccess)
     const goal = yield* Goal.Service
     const schedule = yield* Schedule.Service
     const heartbeat = yield* Heartbeat.Service
@@ -456,27 +461,64 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const journalEntries = Effect.fn("PositronicHttpApi.journalEntries")(function* (ctx: {
       params: { keyOrName: string }
     }) {
-      const [header, entries] = yield* Effect.all(
-        [journal.header(ctx.params.keyOrName), journal.list(ctx.params.keyOrName)],
-        { concurrency: "unbounded" },
-      ).pipe(Effect.mapError(asInternal))
-      return {
-        header: {
-          schemaVersion: 1 as const,
-          projectKey: header.projectKey,
-          journalPointer: header.journalPointer,
-          projectPath: header.projectPath,
-          displayName: header.displayName,
-          createdAt: header.createdAt,
-          lastEntryAt: header.lastEntryAt,
-        },
-        entries: entries.map((entry) => ({
-          timestamp: entry.timestamp,
-          author: entry.author,
-          body: "",
-          preview: entry.preview,
-        })),
-      }
+      const composite =
+        process.env.POSITRONIC_JOURNAL_OKF === "1"
+          ? legacyComposite(journalAccess, ctx.params.keyOrName)
+          : Effect.fail(Journal.Note.fail("disabled", "journal-disabled"))
+      return yield* composite.pipe(
+        Effect.flatMap((result) =>
+          Effect.gen(function* () {
+            const target =
+              ctx.params.keyOrName === "global"
+                ? undefined
+                : yield* projects
+                    .info(ctx.params.keyOrName)
+                    .pipe(
+                      Effect.mapError(() =>
+                        asJournalError(new Journal.Note.Error({ reason: "io", code: "registry-unavailable" })),
+                      ),
+                    )
+            const home = Paths.resolvePositronicPaths().home
+            return legacyEnvelope(result, {
+              schemaVersion: 1,
+              projectKey: target?.projectKey ?? "global",
+              journalPointer: Journal.Paths.bundlePath(home, target?.projectKey ?? "global"),
+              projectPath: target?.projectRoot ?? home,
+              displayName: target?.displayName ?? "Global",
+            })
+          }),
+        ),
+        Effect.catchTag("JournalNoteError", (cause) => {
+          if (!["disabled", "legacy-journal"].includes(cause.reason)) return Effect.fail(asJournalError(cause))
+          return Effect.gen(function* () {
+            const [header, entries] = yield* Effect.all(
+              [journal.header(ctx.params.keyOrName), journal.list(ctx.params.keyOrName)],
+              { concurrency: "unbounded" },
+            ).pipe(
+              Effect.mapError(() =>
+                asJournalError(new Journal.Note.Error({ reason: "io", code: "legacy-storage-unavailable" })),
+              ),
+            )
+            return {
+              header: {
+                schemaVersion: 1 as const,
+                projectKey: header.projectKey,
+                journalPointer: header.journalPointer,
+                projectPath: header.projectPath,
+                displayName: header.displayName,
+                createdAt: header.createdAt,
+                lastEntryAt: header.lastEntryAt,
+              },
+              entries: entries.map((entry) => ({
+                timestamp: entry.timestamp,
+                author: entry.author,
+                body: "",
+                preview: entry.preview,
+              })),
+            }
+          })
+        }),
+      )
     })
 
     const formatGoal = (
@@ -1269,6 +1311,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("identity", identity)
       .handle("updateIdentity", updateIdentity)
       .handle("journalEntries", journalEntries)
+      .handle("journalNoteList", journalHttp.list)
+      .handle("journalNoteSearch", journalHttp.search)
+      .handle("journalNoteRead", journalHttp.read)
+      .handle("journalNoteAppend", journalHttp.append)
+      .handle("journalNoteUpdate", journalHttp.update)
+      .handle("journalNoteArchive", journalHttp.archive)
+      .handle("journalNoteIndex", journalHttp.index)
+      .handle("journalRequest", journalHttp.request)
+      .handle("journalOperation", journalHttp.operation)
+      .handle("journalOperationByRequest", journalHttp.byRequest)
       .handle("goalStatus", goalStatus)
       .handle("goalCreate", createGoal)
       .handle("goalEdit", editGoal)
@@ -1317,12 +1369,18 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           Effect.flatMap(() =>
             Effect.gen(function* () {
               const config = yield* Config.Service
-              const loaded = yield* config.getGlobal().pipe(
-                Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "io", message: "memory configuration unavailable" })),
-              )
+              const loaded = yield* config
+                .getGlobal()
+                .pipe(
+                  Effect.mapError(
+                    () =>
+                      new MemoryGraph.MemoryGraphError({ reason: "io", message: "memory configuration unavailable" }),
+                  ),
+                )
               const paths = yield* Effect.try({
                 try: () => Paths.resolvePositronicPaths(),
-                catch: () => new MemoryGraph.MemoryGraphError({ reason: "io", message: "invalid server HOME configuration" }),
+                catch: () =>
+                  new MemoryGraph.MemoryGraphError({ reason: "io", message: "invalid server HOME configuration" }),
               })
               const storage = new GlobalStorage(paths, loaded.experimental?.positronic?.memory ?? {})
               const result = yield* storage.archiveLegacy()
