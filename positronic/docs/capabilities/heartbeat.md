@@ -3,9 +3,9 @@
 
 Owner: `@positronic/heartbeat`
 Registry namespace: `experimental.positronic.heartbeat.*`
-ADR: [0019](../decisions/0019-heartbeat.md)
+ADRs: [0019](../decisions/0019-heartbeat.md), [0025](../decisions/0025-dream-journal-dispatch.md)
 Source: [`packages/positronic-heartbeat/src/service.ts`](../../../source/opencode/packages/positronic-heartbeat/src/service.ts)
-Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+Runtime status: One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in.
 
 ## `experimental.positronic.heartbeat.set`
 
@@ -14,6 +14,7 @@ Creates or replaces the host-global heartbeat.
 - **Quem invoca:** `operator`
 - **Schema de input:** `SetInput { everyMs, prompt }`
 - **Schema de output:** `WithNextRun`
+- **ADR:** [0019](../decisions/0019-heartbeat.md)
 
 ```ts
 yield* heartbeat.set({ everyMs: 900000, prompt: "Check pending work" })
@@ -26,6 +27,7 @@ Gets the global heartbeat, or undefined when absent.
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
 - **Schema de output:** `WithNextRun | undefined`
+- **ADR:** [0019](../decisions/0019-heartbeat.md)
 
 ```ts
 yield* heartbeat.get()
@@ -38,6 +40,7 @@ Pauses the heartbeat while preserving its definition.
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
 - **Schema de output:** `WithNextRun`
+- **ADR:** [0019](../decisions/0019-heartbeat.md)
 
 ```ts
 yield* heartbeat.pause()
@@ -50,6 +53,7 @@ Resumes the heartbeat with a new interval window.
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
 - **Schema de output:** `WithNextRun`
+- **ADR:** [0019](../decisions/0019-heartbeat.md)
 
 ```ts
 yield* heartbeat.resume()
@@ -62,6 +66,7 @@ Removes the global definition while preserving run history.
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
 - **Schema de output:** `boolean`
+- **ADR:** [0019](../decisions/0019-heartbeat.md)
 
 ```ts
 yield* heartbeat.clear()
@@ -74,7 +79,47 @@ Lists recent global runs, including after the definition is cleared.
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ limit?: number }`
 - **Schema de output:** `readonly Run[]`
+- **ADR:** [0019](../decisions/0019-heartbeat.md)
 
 ```ts
 yield* heartbeat.history({ limit: 20 })
+```
+
+## `experimental.positronic.heartbeat.journalizeDream.dispatch`
+
+Processes bounded completed Dream attempts inside the existing internal Heartbeat session; owns no Heartbeat control tool.
+
+- **Quem invoca:** `runtime`
+- **Schema de input:** `server-owned internal executionSessionID`
+- **Schema de output:** `task result { state: succeeded|failed|skipped, committed, skipped, suspended }`
+- **ADR:** [0025](../decisions/0025-dream-journal-dispatch.md)
+
+```ts
+yield* journal.dispatch(internalHeartbeatSessionID)
+```
+
+## `experimental.positronic.heartbeat.journalizeDream.configure`
+
+Configures an explicit session-scoped delegation and atomic backfill without replacing the global Heartbeat definition or enabling Dream. Local operator CLI only; no agent tool or HTTP payload conveys a delegation.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `Configure { expectedRevision, enabled, config: { sessionIDs, everyMs, batchSize, maxDurationMs, workerVersion, workerSkill }, backfill: none|available, acknowledgement? }`
+- **Schema de output:** `durable task configuration with activation frontier`
+- **ADR:** [0025](../decisions/0025-dream-journal-dispatch.md)
+
+```ts
+yield* journal.configure({ expectedRevision: 0, enabled: true, config, backfill: "none", acknowledgement: "JOURNALIZE DREAM" })
+```
+
+## `experimental.positronic.heartbeat.journalizeDream.status`
+
+Reads task configuration and bounded aggregate backlog/job status without source payloads.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `none`
+- **Schema de output:** `task | null, backlog counts/bytes, job counts`
+- **ADR:** [0025](../decisions/0025-dream-journal-dispatch.md)
+
+```ts
+yield* journal.status()
 ```

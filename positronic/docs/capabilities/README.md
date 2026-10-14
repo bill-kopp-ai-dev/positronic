@@ -23,12 +23,12 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.project.journal.note.read` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.list` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.search` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.append` | agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.append` | agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.update` | agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.delete` | operator | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.index` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.request` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.note.operation` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.request` | operator, agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.operation` | operator, agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
 | `experimental.positronic.goal.create` | operator | [goal.md](./goal.md) |
 | `experimental.positronic.goal.read` | agent, system | [goal.md](./goal.md) |
 | `experimental.positronic.goal.edit` | operator | [goal.md](./goal.md) |
@@ -57,6 +57,9 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.heartbeat.resume` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.heartbeat.clear` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.heartbeat.history` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.journalizeDream.dispatch` | runtime | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.journalizeDream.configure` | operator | [heartbeat.md](./heartbeat.md) |
+| `experimental.positronic.heartbeat.journalizeDream.status` | operator | [heartbeat.md](./heartbeat.md) |
 | `experimental.positronic.policy.authorize` | permission dispatcher | [policy.md](./policy.md) |
 | `experimental.positronic.policy.session.set-rules` | operator, runtime | [policy.md](./policy.md) |
 | `experimental.positronic.policy.session.clear-rules` | runtime | [policy.md](./policy.md) |

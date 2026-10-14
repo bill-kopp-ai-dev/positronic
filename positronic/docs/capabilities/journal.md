@@ -5,7 +5,7 @@ Owner: `@positronic/journal`
 Registry namespace: `experimental.positronic.project.journal.*`
 ADR: [0023](../decisions/0023-journal-okf-foundation.md)
 Source: [`packages/positronic-journal/src/service.ts`](../../../source/opencode/packages/positronic-journal/src/service.ts)
-Runtime status: Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023/0024. JournalAccess owns actor/session/target/policy resolution for HTTP, CLI and V1/V2 tools; trusted storage principals are never request inputs. Content append/update are agent-only. J-7 adds a bounded pure source descriptor and stable file-origin identity; authorized server adapter, outbox/replay and current-ACL read barrier remain pending, so Memory stays pending. Production cutover remains gated by G2. J-8 provides deterministic conversion helpers and a manual rollback playbook; no HOME has been converted. Legacy files require manual conversion, with no fallback. The HTTP legacy composite is a separate authorized read adapter, capped at 256 KiB. Maintenance endpoints remain planned in J-15.
+Runtime status: Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023/0024/0025. JournalAccess owns actor/session/target/policy resolution for HTTP, CLI and V1/V2 tools; trusted storage principals are never request inputs. Content append/update use agent authority; J-10 additionally delegates append-only Dream snapshots to the internal Heartbeat dispatcher with source-session ACLs and stable signed task handles. J-7 adds a bounded pure source descriptor and stable file-origin identity; authorized server adapter, outbox/replay and current-ACL read barrier remain pending, so Memory stays pending. Production cutover remains gated by G2. J-8 provides deterministic conversion helpers and a manual rollback playbook; no HOME has been converted. Legacy files require manual conversion, with no fallback. The HTTP legacy composite is a separate authorized read adapter, capped at 256 KiB. Maintenance endpoints remain planned in J-15.
 
 ## `experimental.positronic.project.journal.note.read`
 
@@ -45,9 +45,9 @@ const page = yield* journal.noteSearch(target, { text: "deploy" }, principal)
 
 ## `experimental.positronic.project.journal.note.append`
 
-Commits one agent-authored OKF note with a signed request handle. Origin and generated metadata are server-owned; Memory remains pending. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+Commits one OKF note with a signed request handle. Origin and generated metadata are server-owned; Memory remains pending. Agents resolve through JournalAccess. Runtime append is limited to server-owned journalize-dream delegation under ADR 0025; HTTP/tools cannot supply it.
 
-- **Quem invoca:** `agent`
+- **Quem invoca:** `agent`, `runtime with journalize-dream delegation`
 - **Schema de input:** `{ target: Note.Target, input: Note.Append, principal: Note.Principal }`
 - **Schema de output:** `Note.Mutation`
 
@@ -93,9 +93,9 @@ const index = yield* journal.noteIndex(target, { limit: 10 }, principal)
 
 ## `experimental.positronic.project.journal.note.request`
 
-Issues a signed handle bound to target and principal with a 30-day lifetime. Reuse the same handle after uncertain commits. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+Issues a signed handle bound to target and principal with a 30-day lifetime. The private journalize-dream delegation issues a deterministic non-expiring handle; its bounded durable intent cannot be collected into a new append. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`
+- **Quem invoca:** `operator`, `agent`, `runtime with journalize-dream delegation`
 - **Schema de input:** `{ target: Note.Target, principal: Note.Principal }`
 - **Schema de output:** `Note.Handle`
 
@@ -107,7 +107,7 @@ const handle = yield* journal.request(target, principal)
 
 Inspects an operation owned by the currently authorized principal. Callers use exactly one operation reference. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
 
-- **Quem invoca:** `operator`, `agent`
+- **Quem invoca:** `operator`, `agent`, `runtime with journalize-dream delegation`
 - **Schema de input:** `{ target: Note.Target, query: { operationId?: string, requestId?: string }, principal: Note.Principal }`
 - **Schema de output:** `Note.Mutation`
 
