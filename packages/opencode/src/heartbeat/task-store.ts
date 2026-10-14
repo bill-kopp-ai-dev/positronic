@@ -335,8 +335,8 @@ export class TaskStore {
   releaseTask(taskID: string, token: string, nextDueAt: number, revision?: number) {
     return this.run((db) => {
       db.prepare(
-        "UPDATE heartbeat_tasks SET token=NULL,pid=NULL,host=NULL,next_due_at=CASE WHEN revision=COALESCE(?,revision) THEN ? ELSE next_due_at END WHERE id=? AND token=?",
-      ).run(revision ?? null, nextDueAt, taskID, token)
+        "UPDATE heartbeat_tasks SET token=NULL,pid=NULL,host=NULL,next_due_at=CASE WHEN revision=COALESCE(?,revision) THEN ? ELSE MAX(next_due_at,?) END WHERE id=? AND token=?",
+      ).run(revision ?? null, nextDueAt, nextDueAt, taskID, token)
     })
   }
   claimJob(

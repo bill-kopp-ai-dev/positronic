@@ -63,7 +63,11 @@ function projection(completion: Completion, source: Work["source"]): DreamSnapsh
     phase: op.phase,
     createdAt: op.createdAt,
     finishedAt: op.finishedAt,
-    processed: op.sources.findIndex((item) => item.id === source.id) < op.processed ? 1 : 0,
+    processed:
+      (() => {
+        const idx = op.sources.findIndex((item) => item.id === source.id)
+        return idx >= 0 && idx < op.processed ? 1 : 0
+      })(),
     ...(op.sources.length === 1 ? { batches: op.batches, analysisCalls: op.analysisCalls } : {}),
     result: op.result === "deleted" ? undefined : op.result,
     resumable: op.resumable,
@@ -177,7 +181,7 @@ export function make(deps: Dependencies) {
                 "journal-operation-interrupted",
                 "dream-conclusion",
               ].includes(failure?.code ?? "")
-                ? failure!.code
+                ? (failure?.code ?? "authorization-or-publication-unavailable")
                 : "authorization-or-publication-unavailable"
               return deps.tasks.complete(task, job, "suspended", reason).pipe(Effect.ignore, Effect.as(false))
             }),

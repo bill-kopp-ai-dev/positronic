@@ -73,7 +73,7 @@ export interface Interface {
       jobs: readonly { state: string; count: number }[]
       diagnostics: readonly Diagnostic[]
     },
-    TaskError
+    Note.Error | TaskError
   >
 }
 export class Service extends Context.Service<Service, Interface>()("@positronic/DreamJournal") {}
@@ -93,11 +93,17 @@ const layer = Layer.effect(
     const verify = Effect.fn("DreamJournal.authorize")(
       function* (work: Work) {
         if (!(yield* tasks.valid(work.task, work.job))) return yield* Note.fail("forbidden", "task-claim-changed")
-        const config = Schema.decodeUnknownSync(DreamJournalDispatcher.Config)(JSON.parse(work.task.config))
+        const config = yield* Schema.decodeUnknownEffect(DreamJournalDispatcher.Config)(JSON.parse(work.task.config)).pipe(
+          Effect.mapError(() => Note.fail("invalid-input", "task-configuration")),
+        )
         if (!config.sessionIDs.includes(work.source.id)) return yield* Note.fail("forbidden", "source-not-delegated")
         const heartbeat = yield* sessions
           .get(SessionID.make(work.executionSessionID))
-          .pipe(Effect.mapError(() => Note.fail("forbidden", "heartbeat-session-unavailable")))
+          .pipe(
+            Effect.mapError(
+              (cause) => Note.fail("forbidden", `heartbeat-session-unavailable:${cause._tag ?? "unknown"}`),
+            ),
+          )
         if (
           heartbeat.time.archived ||
           heartbeat.directory !== home ||
@@ -241,13 +247,18 @@ const layer = Layer.effect(
     })
     const status = Effect.fn("DreamJournal.status")(function* () {
       const value = yield* tasks.status(JOURNAL_TASK)
+      const decoded = value.task
+        ? yield* Schema.decodeUnknownEffect(DreamJournalDispatcher.Config)(JSON.parse(value.task.config)).pipe(
+            Effect.mapError(() => Note.fail("invalid-input", "task-configuration")),
+          )
+        : null
       return {
         task: value.task
           ? {
               id: value.task.id,
               revision: value.task.revision,
               enabled: !!value.task.enabled,
-              config: Schema.decodeUnknownSync(DreamJournalDispatcher.Config)(JSON.parse(value.task.config)),
+              config: decoded!,
               activatedAt: value.task.activated_at,
               activationSequence: value.task.activation_sequence,
               nextDueAt: value.task.next_due_at,
