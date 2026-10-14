@@ -29,7 +29,11 @@ export interface ScanInput {
   readonly scannedAt: string
 }
 
-const HEADING_RE = /^## (\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}(?:\.\d+)?(?:Z|[+-]\d{2}:\d{2})) · (.+?)\n\n([\s\S]*?)(?=\n## |\n*$)/gm
+const HEADING_DATE = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})"
+const HEADING_RE = new RegExp(
+  `^## (${HEADING_DATE}) · (.+?)\\n\\n([\\s\\S]*?)(?=\\n## (?:${HEADING_DATE}) |$)`,
+  "gm",
+)
 const FRONTMATTER_RE = /^---\nauthor: (.+?)\ntimestamp_ms: (\d+)\nreferences: (\[.*\]|)\n\n([\s\S]*?)\n---$/gm
 
 function splitHeadingEntries(contents: string): ConvertedLegacyEntry[] {

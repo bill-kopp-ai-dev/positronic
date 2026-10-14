@@ -32,6 +32,7 @@ export function describeSource(input: {
   if (summary.archived || summary.lifecycle !== "active" || summary.status === "deprecated" || summary.pendingReview)
     throw Note.fail("forbidden", "journal-source-ineligible")
   const parsed = input.detail.document
+  const observedAt = input.observedAt ?? summary.generatedAt ?? new Date(0).toISOString()
   const sourceRevision = createHash("sha256").update(parsed).digest("hex")
   const sourceId = createHash("sha256")
     .update(JSON.stringify(["journal-source-v1", input.bundleId, summary.noteId]))
@@ -57,7 +58,7 @@ export function describeSource(input: {
     ...(input.projectKey ? { projectKey: input.projectKey } : {}),
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
     access: input.projectKey ? "project" : input.sessionID ? "session" : "global",
-    observedAt: input.observedAt ?? summary.generatedAt,
+    observedAt,
     title,
     summary: summary.description,
     content,

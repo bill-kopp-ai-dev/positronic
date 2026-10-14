@@ -343,8 +343,12 @@ export class BundleJournalStore {
       if (published) {
         state.notes = [...state.notes.filter((item) => item.noteId !== operation.after.noteId), operation.after]
         state.generation++
-        if (operation.kind === "append")
-          state.lastEntryAt = Number(new Date((Okf.parse(current!).metadata.generated as Okf.Metadata).at as string))
+        if (operation.kind === "append") {
+          const metadata = Okf.parse(current!).metadata
+          const at = (metadata.generated as Okf.Metadata | undefined)?.at
+          const lastEntryAt = typeof at === "string" ? Date.parse(at) : Number.NaN
+          state.lastEntryAt = Number.isFinite(lastEntryAt) ? lastEntryAt : 0
+        }
         operation.result = {
           ...operation.result,
           committed: true,

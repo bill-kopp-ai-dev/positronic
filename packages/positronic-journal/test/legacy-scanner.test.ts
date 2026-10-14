@@ -67,4 +67,17 @@ describe("legacy journal scanner", () => {
     const result = LegacyScanner.scan({ origin: "JOURNAL.md", contents: body, scannedAt: "2026-10-14T12:00:00Z" })
     expect(result.entries.map((entry) => entry.position)).toEqual([0, 1])
   })
+
+  test("treats a missing blank line between heading and next heading as a single entry", () => {
+    const body = [
+      "## 2026-10-14T09:00:00Z · operator",
+      "",
+      "## 2026-10-14T09:30:00Z · agent/session-a",
+      "",
+      "Body without blank between heading and next heading.",
+    ].join("\n")
+    const result = LegacyScanner.scan({ origin: "JOURNAL.md", contents: body, scannedAt: "2026-10-14T12:00:00Z" })
+    expect(result.entries).toHaveLength(1)
+    expect(result.entries[0].author).toBe("operator")
+  })
 })

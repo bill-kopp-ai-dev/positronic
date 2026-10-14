@@ -18,7 +18,7 @@ export async function inspect(root: string) {
   const components = absolute.split(sep).filter(Boolean)
   for (let i = 0; i < components.length; i++)
     if ((await lstat(sep + components.slice(0, i + 1).join(sep))).isSymbolicLink())
-      return { conformant: false, issues: [{ path: "", code: "unsafe-path" }], diagnostics }
+      return { conformant: false, issues: [{ path: "", code: "unsafe-path" }], diagnostics, documentCount: 0 }
   let count = 0
   let bytes = 0
   const walk = async (directory: string): Promise<void> => {
@@ -75,7 +75,7 @@ export async function inspect(root: string) {
       const target = match[1].startsWith("/") ? match[1].slice(1) : posix.join(dirname(path), match[1])
       if (!documents.has(posix.normalize(target))) diagnostics.push({ path, code: "broken-link" })
     }
-  return { conformant: issues.length === 0, issues, diagnostics }
+  return { conformant: issues.length === 0, issues, diagnostics, documentCount: documents.size }
 }
 
 export * as Conformance from "./conformance"

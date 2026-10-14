@@ -97,7 +97,7 @@ export async function verifyBundle(input: VerifyBundleInput): Promise<VerifyBund
   return {
     bundlePath,
     conformant: inspection.conformant,
-    documentCount: 0,
+    documentCount: inspection.documentCount,
     diagnostics: [...inspection.issues, ...inspection.diagnostics],
     checkedAt,
   }

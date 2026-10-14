@@ -19,6 +19,7 @@ describe("journal reconciliation", () => {
     const result = await Reconciliation.verifyBundle({ bundlePath: root })
     expect(result.conformant).toBe(true)
     expect(result.diagnostics).toEqual([])
+    expect(result.documentCount).toBe(0)
     expect(result.checkedAt).toMatch(/^1970-/)
   })
 
