@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução em curso, v15. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); J-11/J-12/J-13 ainda propostos. Bridge/replay J-7/J-8, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance permanecem fora do escopo entregue. Corte de produção continua condicionado a G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10).
+- **Status:** execução em curso, v17. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); **J-5.5/J-7.x/J-8.x adicionáveis entregues** (Bloco B testes, F.1 `LegacyJournalScanner`, F.2 `Inventory.scan/exportScan`, G.1 `Reconciliation.verifyBundle`, G.2 `Reconciliation.replay` puro dry-run). J-11/J-12/J-13 ainda propostos. Bloco A (MemoryJournalAdapter), Bloco C (JournalOutbox), Bloco D.4 (lock), Bloco E (archive/restore) e Bloco G.5 (HTTP `/positronic/journal/reconcile`) seguem condicionados ao gate G2. Bridge/replay J-7/J-8 runtime, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance permanecem fora do escopo entregue. Corte de produção continua condicionado a G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano de execução detalhada registrado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -843,6 +843,86 @@ pacotes `positronic-journal` e `positronic-heartbeat`, e o
 [`positronic-journal/README.md`](../../../source/opencode/packages/positronic-journal/README.md)
 relêem J-10 em conformidade com a implementação privada atual.
 
+### 8.1.8 Registro de Execução — J-5.5/J-7.x/J-8.x adicionáveis (2026-10-14)
+
+Execução dos blocos estritamente adicionáveis do plano
+[`POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md`](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md):
+B (testes), F.1 (`LegacyJournalScanner`), F.2 (`Inventory.scan`/`exportScan`),
+G.1 (`Reconciliation.verifyBundle`) e G.2 (`Reconciliation.replay`). Os blocos
+A/C/D.4/G.5 que tocam HOME real seguem pendentes de autorização do operador,
+conforme §9 do Stage II.
+
+**Bloco B — testes de links Markdown:** adicionados 4 cenários em
+[`source.test.ts`](../../../source/opencode/packages/positronic-journal/test/source.test.ts#L82-L113)
+(preservação de fragmento + dedupe, recusa de URL/caminho relativo,
+restrição de character class, ausência de edges por título/tag). Resultado:
+8/8 testes verdes no arquivo, 19 expect() calls.
+
+**Bloco F.1 — `LegacyJournalScanner`:** criado
+[`legacy-scanner.ts`](../../../source/opencode/packages/positronic-journal/src/legacy-scanner.ts)
+exportando `LegacyJournalScanner.scan({ origin, contents, scannedAt })` com
+formatos determinísticos `v1-heading` e `v1-frontmatter`. Entradas vazias
+retornam `[]`; formas não reconhecidas lançam
+`Note.fail("invalid-input", "legacy-format-unrecognized")`. `sourceHash` é
+SHA-256 sobre o conteúdo bruto e `position` é derivado por enumeração estável.
+Re-exportado em [`src/index.ts`](../../../source/opencode/packages/positronic-journal/src/index.ts#L13)
+como `LegacyScanner`.
+
+**Bloco F.2 — `Inventory.scan`/`exportScan`:** criado
+[`inventory.ts`](../../../source/opencode/packages/positronic-journal/src/inventory.ts)
+com `scan(target, options)` e `exportScan({ ...scan, destination })`. Sem
+default para `JOURNAL.md` além do parâmetro explícito do chamador; nenhum
+caminho cai em HOME real. `ENOENT` é normalizado como resultado vazio;
+`exportScan` grava relatório versionado (`positronic/inventory-report@v1`).
+
+**Bloco G.1 — `Reconciliation.verifyBundle`:** adicionado em
+[`reconciliation.ts`](../../../source/opencode/packages/positronic-journal/src/reconciliation.ts#L88-L106)
+encapsulando `Conformance.inspect` em uma resposta read-only com
+`documentCount`, `diagnostics`, `checkedAt` (normalizado ISO8601). Não há
+efeito colateral nem escrita.
+
+**Bloco G.2 — `Reconciliation.replay`:** mesmo módulo,
+[`replay`](../../../source/opencode/packages/positronic-journal/src/reconciliation.ts#L122-L160)
+função pura que projeta `ReplayProjection[]` por entrada convertida, com
+`mode: "dry-run"` único aceito e recusa de qualquer outro modo via
+`Note.fail("disabled", "reconciliation-replay-mode")`. `replayFromInventory`
+encadeia `scan → readInventoryReport → replay` e exige `sourceHash`/`entryCount`
+coerentes (recusa drift). Validação: `sourceHash` SHA-256 e `documentHash`
+SHA-256 por projeção.
+
+**Testes adicionados:**
+
+- [`test/legacy-scanner.test.ts`](../../../source/opencode/packages/positronic-journal/test/legacy-scanner.test.ts) —
+  5 cenários (heading parse, frontmatter parse com referências, vazio,
+  formato não reconhecido, posições distintas).
+- [`test/inventory.test.ts`](../../../source/opencode/packages/positronic-journal/test/inventory.test.ts) —
+  3 cenários (ENOENT, formato reconhecido + recusa do não reconhecido,
+  relatório schema-stamped).
+
+**Testes ajustados:**
+
+- [`test/reconciliation.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation.test.ts) —
+  3 cenários (`verifyBundle` em raiz temporária, `replay` determinístico +
+  recusa de modo não dry-run, `replay` rejeitando `sourceHash` inválido e
+  posições duplicadas).
+
+**Verificação final:**
+
+| Alvo | Comando | Resultado |
+|---|---|---|
+| Pacote @positronic/journal | `bun test` | 69 pass / 0 fail / 268 expect() em 12 arquivos |
+| Pacote @positronic/journal | `bun run typecheck` (`tsgo --noEmit`) | exit 0 |
+
+**Pendências inalteradas (gate G2):** bloco A (`MemoryJournalAdapter` no
+servidor), bloco C (`JournalOutbox`), bloco D.4 (lock adicional), bloco E
+(`archive`/`restore` server-side), bloco G.5 (HTTP
+`/positronic/journal/reconcile`). J-7/J-8 runtime permanecem fora do
+escopo até autorização do operador, conforme §9 do Stage II.
+
+**Conferência documental:** esta entrada atualiza o status do plano
+principal para v17, registra a entrega adicionável e mantém G2 como
+barreira para qualquer escrita em HOME real.
+
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
 #### Execução de J-1 — Transporte e Autorização
@@ -1306,6 +1386,7 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v12 — 2026-10-14** | J-3/J-4: harness de serviço e contratos gerados/ADRs alinhados. J-5 privado: tools reais, HTTP/CLI, fingerprints, restart/paginação/revogação e preview terminal; aceite Memory/contexto/piloto e G2 pendentes |
 | **v14 — 2026-10-14** | Início parcial de J-10: handoff durável e ordenado por tentativa para conclusões de operações globais. Dispatcher, projeções autorizadas, checkpoints J-16 e append J-13 continuam pendentes |
 | **v15 — 2026-10-14** | Conclusão de J-10: dispatcher (`dream-dispatcher.ts`), capability server (`dream-journal.ts`), CLI `positronic heartbeat journalize-dream {status,enable,pause}`, skill global `journaling-dream-worker`, integração com o prompt Heartbeat (`global-adapter.ts`) e snapshot determinístico (`dream-snapshot.ts`). Idempotência via `requestKey(completionID, destination)`, ACL de projeção por destino, gate `POSITRONIC_JOURNAL_OKF=1`, ADR 0025 registrada. Cobertura em `test/journal-dream.test.ts` (105 conclusões entre ticks + ACL privada) e `test/cli/positronic-dream-journal.test.ts` (consent/backfill/CLI). Bridge J-16 e produção permanecem fora |
+| **v16 — 2026-10-14** | Plano detalhado da etapa II publicado em [`POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md`](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md). Sequência A→H cobre J-7.1/2/4/6/7, J-7.3, J-8.1, J-8.3/4 e o aceite J-5.5 em fixture, **sem autorização para execução automática**. Gate G2 preservado (apenas diretórios temporários, sem HOME real). Push único após H.5 |
 
 Problemas corrigidos:
 
