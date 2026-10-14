@@ -494,6 +494,16 @@ primeira versao estavel do agente.
 
 ### MG5 - TUI
 
+- Requisito reafirmado pelo operador em 2026-10-13: criacao manual (`c`) e
+  reconstrucao manual forcada (`r`) devem permanecer acessiveis e visiveis apos
+  a refatoracao. Recreate preserva suporte humano e exige confirmacao global;
+  nao depende do agendamento automatico do Dream nem de mudancas pendentes.
+- Recuperacao pos-archive: revalidar storage em cada acesso sem congelar a
+  falha de startup. Backend/configuracao permanecem fixos ate disposal.
+  `Shift+A` preserva os arquivos antigos e libera o storage; nao cria grafo.
+  A criacao deve ser iniciada por `c`, com confirmacao, budget e CAS.
+  Validar startup incompatível -> archive -> status ausente -> create ->
+  publicacao sem reiniciar, nos dois backends e na TUI.
 - [x] Abrir Navigator global sem discovery obrigatoria de projeto (conexao do consumidor na MG4).
 - [x] Converter `p` em filtro; implementar busca/paginacao/proveniencia.
 - [x] Separar cobertura/total filtrado/subgrafo visivel.

@@ -1588,11 +1588,20 @@ evidências autorizadas. `Last checked never` indica que Dream ainda não
 registrou uma verificação, não que o grafo nunca foi acessado.
 
 **Ações:** `p` filtrar origens, `/` buscar, `c` criar, `u` atualizar, `d`
-deletar, `r` deletar e recriar, `Space` alternar Dream; `j/k` selecionam nós,
+deletar, `r` reconstruir manualmente preservando evidência humana, `Space` alternar Dream; `j/k` selecionam nós,
 `Tab` alterna foco, `Shift+R` atualiza, `?` mostra ajuda, `q`/`Esc` retorna.
 O preview exibe fontes autorizadas, revisão e budget. Delete/recreate exigem
 confirmação global; o filtro visual não reduz o alvo. Operações duráveis podem
 ser retomadas. A preferência Dream usa CAS e é única por HOME.
+
+**Recuperacao de storage legado:** `Shift+A` arquiva os arquivos antigos e
+atualiza o status sem reiniciar o servidor. Archive nao cria grafo. Apos a
+recuperacao, pressione `c` e confirme para publicar o primeiro grafo; sem fontes
+elegiveis, ele pode ser vazio. `r` solicita reconstrucao manual, mesmo sem
+mudancas pendentes, exige `RECREATE GLOBAL MEMORY` e mantem a geracao anterior
+legivel ate a publicacao. Os controles manuais devem estar visiveis em terminais
+largos e estreitos. Validar incompatibilidade -> archive -> ausencia -> create
+-> publicacao e conferir que archive sozinho nao dispara uma operacao de grafo.
 
 **Validar automatizado:** execute os comandos nos diretórios indicados, nunca
 rode a suite da raiz:

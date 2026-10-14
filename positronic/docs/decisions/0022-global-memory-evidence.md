@@ -63,6 +63,14 @@ reinterpretar esses requests como mutacoes globais. Settings/checkpoints locais
 nao sao descobertos; fontes de sessao continuam preservadas. Artifacts globais
 incompatíveis bloqueiam inicializacao e escrita, sem reparo/reset automatico.
 
+Recuperacao administrativa nao congela a falha de startup: cada acesso global
+revalida o storage, mantendo HOME/backend/configuracao capturados ate disposal.
+Archive explicito preserva os arquivos legados fora da raiz; nao inicia create
+nem chama LLM. A TUI deve tornar visiveis `c` (criacao manual) e `r`
+(reconstrucao manual forcada), com budget, CAS e confirmacao. Recreate preserva
+suportes manuais e mantem o grafo anterior legivel ate a nova publicacao; nao
+depende do agendamento automatico nem da existencia de mudancas pendentes.
+
 O corte global foi concluido na MG6. HTTP, CLI, tools, recall, Dream e Navigator
 usam o contrato global; fixtures confirmam que grafos e checkpoints locais
 antigos nao sao descobertos, importados nem alterados. A matriz Graphify/SQLite,
