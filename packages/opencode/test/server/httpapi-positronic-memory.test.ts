@@ -433,7 +433,7 @@ test("authenticated remote Navigator renders the server global graph and narrow 
   console.log(result[1].trim())
 }, 30000)
 
-test("memory admin archive endpoint moves legacy artifacts out of the way across server restarts", async () => {
+test("memory admin archive recovers status and manually publishes a graph without server restart", async () => {
   const homeRoot = process.env.POSITRONIC_HOME!
   const memoryRoot = join(homeRoot, "memory")
   const seedPath = join(memoryRoot, "graph.json")
@@ -448,9 +448,10 @@ test("memory admin archive endpoint moves legacy artifacts out of the way across
   expect(archivedJson.archive.endsWith(".bak")).toBeTrue()
   const follow = await request("memory/navigator/status", undefined, token.token)
   expect(follow.status).toBe(200)
-  const status = (await follow.json()) as { graphState: string; graphRevision: string }
+  const status = await follow.json()
   expect(status.graphState).toBe("absent")
-  await request(
+  expect(status.diagnostic).toBeNull()
+  const created = await request(
     "memory/graph/operate",
     {
       version: 3,
@@ -458,10 +459,27 @@ test("memory admin archive endpoint moves legacy artifacts out of the way across
       action: "create",
       idempotencyKey: "post-archive-create",
       expectedRevision: status.graphRevision,
-      sourceFingerprint: "post-archive",
-      budget: { maxBatches: 10, maxAnalysisCalls: 200, maxDurationMs: 1800000, maxInputChars: 12000, maxOutputTokens: 1024 },
+      sourceFingerprint: status.sourceFingerprint,
+      budget: status.budget,
     },
     token.token,
   )
+  expect(created.status).toBe(202)
+  const { operationID } = await created.json()
+  await AppRuntime.runPromise(
+    pollWithTimeout(
+      Effect.tryPromise({
+        try: async () => {
+          const result = await (await request(`memory/graph/operations/${operationID}`, undefined, token.token)).json()
+          if (["failed", "partial", "cancelled"].includes(result.state)) throw new Error(JSON.stringify(result))
+          return result.state === "success" ? result : undefined
+        },
+        catch: (cause) => cause,
+      }),
+      "manual graph creation after archive did not complete",
+      10000,
+    ),
+  )
+  expect((await (await request("memory/navigator/status", undefined, token.token)).json()).graphState).toBe("published")
   await Effect.runPromise(tokenService.revoke(token.id))
 }, 20000)

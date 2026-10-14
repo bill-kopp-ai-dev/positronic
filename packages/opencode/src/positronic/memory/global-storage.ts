@@ -449,12 +449,16 @@ export class GlobalStorage {
     const self = this
     return Effect.gen(function* () {
       const exists: readonly string[] = yield* Effect.tryPromise({
-        try: () => readdir(self.root),
-        catch: (cause: unknown) => {
-          if (missing(cause)) return null as readonly string[] | null
-          throw failure(cause)
+        try: async () => {
+          try {
+            return await readdir(self.root)
+          } catch (cause) {
+            if (missing(cause)) return []
+            throw cause
+          }
         },
-      }).pipe(Effect.orElseSucceed(() => [] as readonly string[]))
+        catch: failure,
+      })
       if (exists.length === 0)
         return yield* error("not-found", "global memory directory is empty; nothing to archive")
       const stamp = new Date().toISOString().replace(/[:.]/g, "-")

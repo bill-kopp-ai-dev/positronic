@@ -193,6 +193,40 @@ for (const backend of ["graphify", "sqlite"] as const) {
     expect((await Effect.runPromise(second.read((lease) => lease!.memory.query(admin)))).authorizedTotal).toBe(0)
   })
 
+  test(`${backend}: archive recovers a failed runtime without restart and permits manual publication`, async () => {
+    await using tmp = await tmpdir()
+    const home = join(tmp.path, "home")
+    const storage = new GlobalStorage({ home }, { backend })
+    await mkdir(storage.root, { recursive: true, mode: 0o700 })
+    await writeFile(storage.path("graph.json"), "legacy artifact", { mode: 0o600 })
+    const previous = process.env.POSITRONIC_HOME
+    process.env.POSITRONIC_HOME = home
+    try {
+      await Effect.runPromise(
+        Effect.gen(function* () {
+          const settings = yield* MemoryRuntime.Configuration
+          const authority = yield* MemoryRuntime.Storage
+          expect(settings.diagnostic).toBeDefined()
+          expect((yield* authority.global().pipe(Effect.result))._tag).toBe("Failure")
+          const archived = yield* storage.archiveLegacy()
+          expect(archived.renamed).toContain("graph.json")
+          const recovered = yield* authority.global()
+          expect(settings.diagnostic).toBeUndefined()
+          const absent = yield* recovered.manifest()
+          expect(absent.generation).toBeUndefined()
+          const published = yield* recovered.createEmpty(absent.revision)
+          expect((yield* (yield* authority.global()).manifest()).generation).toBe(published.generation)
+          expect(yield* Effect.promise(() => Bun.file(join(archived.archive, "graph.json")).text())).toBe(
+            "legacy artifact",
+          )
+        }).pipe(Effect.provide(layer)),
+      )
+    } finally {
+      if (previous === undefined) delete process.env.POSITRONIC_HOME
+      else process.env.POSITRONIC_HOME = previous
+    }
+  })
+
   for (const artifact of ["manifest", "settings", "coordinator", "published-graph", "missing-graph"] as const)
     test(`${backend}: startup blocks incompatible ${artifact} without repairing or resetting storage`, async () => {
       await using tmp = await tmpdir()

@@ -81,6 +81,7 @@ async function setup(
     resumable?: boolean
     narrow?: boolean
     emptyCreate?: boolean
+    unavailable?: boolean
     size?: { width: number; height: number }
     graph?: Subgraph
     request?: (path: string, body?: Record<string, unknown>) => Promise<Response> | undefined
@@ -251,7 +252,17 @@ async function setup(
     options.size ?? (options.narrow ? { width: 80, height: 24 } : { width: 120, height: 40 }),
   )
   await until(() => calls.some((call) => call.path.endsWith("memory/navigator/status")))
-  await until(() => app.captureCharFrame().includes(options.absent ? "No published global graph" : "Global memory"))
+  await until(() =>
+    app
+      .captureCharFrame()
+      .includes(
+        options.unavailable
+          ? "storage unavailable/incompatible"
+          : options.absent
+            ? "No published global graph"
+            : "Global memory",
+      ),
+  )
   await app.renderOnce()
   return {
     app,
@@ -359,6 +370,55 @@ test("create without sources refreshes the absent graph to a published empty gra
   expect(frame).toContain("Graph initialized, no authorized evidence")
   expect(frame).toContain("0 sources")
   expect(frame).toContain("published")
+  view.app.renderer.destroy()
+})
+
+test("archive recovers unavailable status and exposes manual creation without automatic writes", async () => {
+  let unavailable = true
+  const view = await setup({
+    absent: true,
+    emptyCreate: true,
+    unavailable: true,
+    request: (path) => {
+      if (path.endsWith("/status") && unavailable)
+        return Promise.resolve(Response.json({ message: "legacy storage", reason: "io" }, { status: 503 }))
+      if (path.endsWith("/admin/archive")) {
+        unavailable = false
+        return Promise.resolve(Response.json({ archive: "/server/memory.test.bak", renamed: ["graph.json"] }))
+      }
+      return undefined
+    },
+  })
+  expect(view.app.captureCharFrame()).toContain("Manual graph actions: c Create")
+  view.app.mockInput.pressKey("A", { shift: true })
+  await until(() => !!view.confirm)
+  expect(view.confirm?.message).toContain("does not create a graph")
+  await view.answer(true)
+  await until(() => view.app.captureCharFrame().includes("No published global graph"))
+  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  view.app.mockInput.pressKey("c")
+  await view.answer(true)
+  await until(() => view.app.captureCharFrame().includes("graph published"))
+  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body?.action).toBe("create")
+  view.app.renderer.destroy()
+})
+
+test("r manually forces a full reconstruction with confirmation even without pending changes", async () => {
+  const view = await setup({ narrow: true })
+  view.swapStatus({ ...status(), eligibility: { state: "none", pending: 0, recent: 0, active: 0, limited: false } })
+  expect(view.app.captureCharFrame()).toContain("r rebuild")
+  view.app.mockInput.pressKey("r")
+  await until(() => !!view.prompt)
+  expect(view.prompt?.title).toBe("Confirm global recreation")
+  expect(view.prompt?.description).toBeDefined()
+  await view.answer("RECREATE GLOBAL MEMORY")
+  await until(() => view.calls.some((call) => call.path.endsWith("/operate")))
+  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body).toMatchObject({
+    action: "recreate",
+    target: "global",
+    confirmation: { action: "recreate", acknowledgement: "RECREATE GLOBAL MEMORY", revision: "graph-r1" },
+  })
+  expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body?.resumeOperationID).toBeUndefined()
   view.app.renderer.destroy()
 })
 

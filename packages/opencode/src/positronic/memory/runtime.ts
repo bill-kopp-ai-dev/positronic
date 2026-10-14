@@ -68,19 +68,20 @@ export const layer = Layer.effectContext(
     const globalPaths = yield* Effect.try({ try: () => Paths.resolvePositronicPaths(), catch: () => undefined }).pipe(
       Effect.catch(() => Effect.succeed(undefined)),
     )
-    // Read-only validation at startup never discovers project graphs or initializes absent state.
-    const startup = yield* (
-      diagnostic ||
-      !globalPaths
+    const validation =
+      diagnostic || !globalPaths
         ? Effect.fail(error("io", diagnostic ?? "invalid server HOME configuration"))
         : Effect.try({
             try: () => new GlobalStorage(globalPaths, input ?? {}),
             catch: () => error("io", "invalid server HOME configuration"),
           }).pipe(Effect.flatMap((storage) => storage.read(() => Effect.succeed(storage))))
-    ).pipe(Effect.result)
+    const startup = yield* validation.pipe(Effect.result)
+    let storageDiagnostic = startup._tag === "Failure" ? startup.failure.message : undefined
     const settings: Settings = {
       backend: input?.backend ?? "graphify",
-      diagnostic: startup._tag === "Failure" ? startup.failure.message : undefined,
+      get diagnostic() {
+        return storageDiagnostic
+      },
       dream: {
         intervalHours: input?.dream_interval_hours ?? 6,
         minAgeMinutes: input?.dream?.min_session_age_minutes ?? 60,
@@ -99,9 +100,13 @@ export const layer = Layer.effectContext(
       },
     }
     const global: Authority["global"] = () =>
-      startup._tag === "Failure"
-        ? Effect.fail(startup.failure)
-        : startup.success.read(() => Effect.succeed(startup.success))
+      Effect.gen(function* () {
+        // Revalida arquivos sem alterar a configuracao capturada na inicializacao.
+        const current = yield* validation.pipe(Effect.result)
+        storageDiagnostic = current._tag === "Failure" ? current.failure.message : undefined
+        if (current._tag === "Failure") return yield* Effect.fail(current.failure)
+        return current.success
+      })
     // Legacy requests must not silently become global writes or open experimental local files.
     const retired = <A>(): Effect.Effect<A, MemoryGraph.MemoryGraphError> =>
       Effect.fail(

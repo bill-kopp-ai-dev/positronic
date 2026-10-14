@@ -260,7 +260,6 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   }
 
   const perform = (action: OperationAction) => {
-    if (!status()) return
     run(async () => {
       // Freeze the global action, revision, sources and budget shown in the dialog.
       const current = await readStatus()
@@ -426,16 +425,22 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
             const ok = await confirm(
               api,
               "Archive legacy memory",
-              "Move legacy/non-canonical entries to $POSITRONIC_HOME/memory.<timestamp>.bak? Original files are preserved; the Navigator will retry after the move.",
+              "Move legacy/non-canonical entries to $POSITRONIC_HOME/memory.<timestamp>.bak? Original files are preserved. This does not create a graph; after recovery press c to create one.",
             )
             if (!ok || requests.signal.aborted) return
             try {
               const result = await memoryApi.adminArchive(api)
+              if (requests.signal.aborted) return
               setArchiveResult(result)
             } catch (cause) {
-              setArchiveResult({ archive: "", renamed: [], error: cause instanceof Error ? cause.message : String(cause) })
+              if (requests.signal.aborted) return
+              setArchiveResult({
+                archive: "",
+                renamed: [],
+                error: cause instanceof Error ? cause.message : String(cause),
+              })
             }
-            void refresh()
+            await refresh()
           }),
       },
       {
@@ -535,8 +540,8 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       }
       keymap={
         dimensions().width < 100
-          ? "p filter · / search · ? help · A archive"
-          : "p filter · / search · [/] page · v view · ? help · Shift+R refresh · Shift+A archive"
+          ? "c create · r rebuild · ? help"
+          : "c create · u update · r rebuild · p filter · / search · ? help · Shift+R refresh · Shift+A archive"
       }
     >
       <box
@@ -589,6 +594,9 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         <text flexShrink={0}>
           Filter: {filterLabel()} · sources: sessions / manual · search: {filter().text ?? "none"}
         </text>
+        <text flexShrink={0} fg={api.theme.current.primary}>
+          Manual graph actions: c Create · u Update · r Force rebuild (preserves manual evidence)
+        </text>
         <Show when={searching()}>
           <box flexDirection="row" flexShrink={0}>
             <text>Search (Enter/Esc keeps filter): </text>
@@ -607,7 +615,8 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         </Show>
         <Show when={error() || viewError() || status.error || status()?.diagnostic}>
           <text flexShrink={0} fg={api.theme.current.error}>
-            {describeError(error() ?? viewError()) ?? status()?.diagnostic ?? String(status.error)} · Shift+R to retry · Shift+A archive legacy
+            {describeError(error() ?? viewError()) ?? status()?.diagnostic ?? String(status.error)} · Shift+R to retry ·
+            Shift+A archive legacy
           </text>
         </Show>
         <Show when={archiveResult()}>
@@ -624,7 +633,9 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
           <text flexShrink={0}>Global status unavailable.</text>
         </Show>
         <Show when={status()?.graphState === "absent"}>
-          <text flexShrink={0}>Global memory not created yet. No published global graph. Use Create to start one.</text>
+          <text flexShrink={0}>
+            Global memory not created yet. No published global graph. Use Create to start one. Press c.
+          </text>
         </Show>
         <Show when={graphLoading()}>
           <text flexShrink={0}>Loading graph…</text>
