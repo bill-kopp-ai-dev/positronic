@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução iniciada, v10. G0/E1 e J-1 implementados e verificados em ambiente privado, autorizados pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
+- **Status:** execução iniciada, v11. G0/E1, J-1 e J-2 implementados e verificados em ambiente privado, autorizados pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -278,10 +278,12 @@ Conclusão de J-1 é privada/opt-in (`POSITRONIC_JOURNAL_OKF=1`), conforme ADR 0
 
 ### J-2 — Comandos Humanos e Conversacionais
 
-- [ ] **J-2.1** Adaptar os templates versionados existentes; `/journal-add <texto>` continua solicitação ao agente, projeto via argumento/flag explícito não ambíguo.
-- [ ] **J-2.2** Reservar `/journal` para alias da TUI quando J-18 entrar; retirar/renomear o template conversacional conflitante para `/journal-read`.
-- [ ] **J-2.3** Comandos de leitura usam list/search/read e paginação; escrever usa uma única chamada append.
-- [ ] **J-2.4** Testar precedência entre palette, shim e templates, projeto ativo ausente e argumentos. Template não executa TypeScript/HTTP por si só.
+- [x] **J-2.1** Adaptar os templates versionados existentes; `/journal-add <texto>` continua solicitação ao agente, projeto via argumento/flag explícito não ambíguo.
+- [x] **J-2.2** Reservar `/journal` para alias da TUI quando J-18 entrar; retirar/renomear o template conversacional conflitante para `/journal-read`.
+- [x] **J-2.3** Comandos de leitura usam list/search/read e paginação; escrever usa uma única chamada append.
+- [x] **J-2.4** Testar precedência entre palette, shim e templates, projeto ativo ausente e argumentos. Template não executa TypeScript/HTTP por si só.
+
+J-2 remove o conflito com a rota TUI `journal` já existente; não antecipa o Navigator de J-18. Os comandos conversacionais usam as tools privadas de J-1 e não fazem fallback para a API legada quando OKF está desativado.
 
 ### J-3 — Testes do Serviço
 
@@ -609,6 +611,20 @@ Evidências ficam nas suítes `packages/positronic-journal/test/{service,okf,bun
 **Limite desta entrega:** G2 permanece pendente. Não houve corte de produção, conversão de HOME existente, remoção dos cinco métodos v1, provider de contexto Global Agent, bridge/replay Memory ou endpoints de manutenção. Memory permanece explicitamente `pending`. J-6 foi antecipado somente na fundação necessária a G1/J-1; os itens restantes de J-6/J-7/J-8 e decisões posteriores continuam desmarcados.
 
 **Resultado final da verificação:** 75 testes no pacote journal e 28 no host opencode, todos aprovados; typecheck dos 13 pacotes focados aprovado; `packages/client: bun run generate` concluído sem mudanças geradas; links locais e `git diff --check` dos dois repositórios aprovados. Testes incluem reserva durável entre bundles e cancelamento sem liberação prematura do lock.
+
+### 8.1.2 Registro de Execução — J-2 (2026-10-14)
+
+Autorização do operador: implementar J-2 — Comandos Humanos e Conversacionais. O template `journal.txt` foi substituído por `journal-read.txt`; `/journal` fica exclusivamente com a rota TUI de leitura existente, tanto na palette quanto pelo shim legado. Templates de config/MCP chamados `journal` não disputam esse slash. O registro de `/jornal-navigator` e sua experiência completa permanecem em J-18.
+
+Sintaxe de leitura: `/journal-read [--target <nome|key|global>] [--text <busca>] [--limit <1..100>] [--cursor <cursor>]`, ou `--note <noteId>` sem filtros/paginação. Escrita: `/journal-add [--target <nome|key|global> --] <texto>`. Nomes com espaços aceitam aspas; o separador `--` encerra flags e preserva texto multilinha. Paths, flags desconhecidas/duplicadas e combinações ambíguas são recusados antes da execução do agente.
+
+`command/journal.ts` valida argumentos e insere um objeto JSON como dado no template. `SessionPrompt.command` não expande shell `!` nem referências `@arquivo` desses comandos. O texto do operador não pode virar flag, concessão de autoridade ou metadado de verificação. Sem alvo explícito, o template só aceita projeto identificado confiavelmente no contexto da sessão; sem esse contexto solicita seleção, sem escolher arbitrariamente um projeto aberto nem inferir `global`. Os grants e o vínculo da sessão continuam impostos pela autoridade J-1.
+
+O fluxo de leitura instrui `journal_read` com list/search paginado e read exato por seleção, preservando `nextCursor`, revisão e estado pending. O fluxo de escrita avalia evidências, compõe `JournalEntry:Agent`, obtém `journal_request` e chama `journal_append` uma vez; resultado incerto consulta `journal_operation` com o mesmo handle. A CLI `journal note append` envia o mesmo template à sessão autenticada, sem escrita HTTP direta. `submitted` não é commit e Memory pending não é sincronização concluída.
+
+Evidências: `test/command/journal.test.ts` cobre registro/config/MCP, argumentos, ausência de alvo, paginação e preservação de dados; `test/session/prompt.test.ts` exercita o caminho real de command até a requisição ao provider local de teste, sem executar shell ou anexar arquivos implícitos; `test/cli/positronic-journal.test.ts` cobre CLI real, autenticação e handoff ao diretório retornado pelo servidor; `packages/tui/test/feature-plugins/positronic/journal-route.test.tsx` usa renderer/keymap reais para palette e shim. As suites de HTTP/tools J-1 também passaram. O teste de skills tinha expectativa preexistente de título de memória de projeto, embora o template versionado já fosse global; a expectativa foi alinhada ao template atual.
+
+Verificação: 78 testes aprovados no host opencode, com um skip preexistente da projeção V2; 5 testes aprovados na TUI; typecheck dos 13 pacotes focados aprovado. Os cenários com provider local são determinísticos e não demonstram adesão universal de um LLM às instruções. Não houve execução com provider externo, ativação em HOME real, migração de dados nem liberação de G2.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
@@ -1068,6 +1084,7 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v8 — 2026-10-14** | Detalhamento de execução dos 21 épicos, gates, DTOs/ownership, recovery, compactação, reforço, paginação e evidências; nova revisão interna sem ativar features |
 | **v9 — 2026-10-14** | Revisão contra o Dream global ativo: Operation/OperationStatus, conclusões por tentativa e resume; correção de gates, cadências, autorização, concorrência de requestId, replay ordenado e commits de operações sem escrita de documento |
 | **v10 — 2026-10-14** | Execução autorizada de G0/E1 e J-1 em ambiente privado: ADR 0023, fundação OKF/ACL/CAS/recovery, transportes autenticados, tools V1/V2 e evidências de verificação. G2 e corte de produção pendentes |
+| **v11 — 2026-10-14** | J-2: `/journal-read`, solicitação agêntica `/journal-add`, argumentos validados como dados, CLI com composição compartilhada e precedência TUI/palette/shim verificada. Navigator J-18 e G2 pendentes |
 
 Problemas corrigidos:
 
