@@ -1,6 +1,6 @@
 # ADR 0005 — Project organization (directory convention)
 
-- **Status:** Accepted (F0)
+- **Status:** Accepted (F0); layout Memory superseded pela ADR 0022, formato/estado Journal parcialmente superseded pela ADR 0023 em ambiente privado. Corte OKF depende de G2.
 - **Date:** 2026-09-18
 - **Phase:** F0
 - **Deciders:** operador + agente
@@ -24,6 +24,31 @@ Precisamos definir:
 5. Como identificamos um projeto de forma única
 
 ## Decision
+
+### Atualização de contratos — J-4 (2026-10-14)
+
+As árvores e tabelas F0 abaixo são históricas nos pontos substituídos:
+
+- [ADR 0022](./0022-global-memory-evidence.md): Memory tem um único storage em
+  `$POSITRONIC_HOME/memory`; não há grafo operacional por capsule.
+- [ADR 0023](./0023-journal-okf-foundation.md): no opt-in OKF, conteúdo canônico
+  fica em `journals/<projectKey|global>/notes/` e `_archive/YYYYMM/`. O arquivo
+  `JOURNAL.md` continua apenas no contrato legado até a conversão manual G2.
+- ACL, identidade lógica, revisão aceita, intenções e resultados pertencem ao
+  servidor em `journal-state/<key>/state.json`, fora do bundle. Backups ficam
+  em `journal-backups/`, também fora dele. Não reconstruir autoridade de YAML
+  nem de índice descartável.
+- O índice de projeto permanece em `.positronic/state.sqlite`, com tabela
+  exclusiva `journal_notes_v1`; o global fica em
+  `journal-state/global/state.sqlite`. Tabelas preexistentes são preservadas.
+  O pacote Journal usa `bun:sqlite` para sua projeção; não reivindica ownership
+  das migrações de outros domínios.
+
+Autoridade de transição: operador suspende writers, preserva backup e converte
+manualmente; J-8 ainda deve validar cada entrada e registrar a revisão aceita e
+ACL pelo servidor. Não há conversão automática nem concessão por descoberta de
+arquivo. A remoção das tabelas/API legadas aguarda G2. Mudanças no formato do
+estado operacional exigem revisão da ADR 0023 e testes de recovery.
 
 ### 1. Project identity — path canônico (reusa positronic-dev ADR 0007)
 

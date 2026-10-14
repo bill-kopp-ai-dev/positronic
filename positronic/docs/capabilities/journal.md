@@ -3,17 +3,135 @@
 
 Owner: `@positronic/journal`
 Registry namespace: `experimental.positronic.project.journal.*`
-ADR: [0008](../decisions/0008-journal.md)
+ADRs: [0023](../decisions/0023-journal-okf-foundation.md), [0008](../decisions/0008-journal.md)
 Source: [`packages/positronic-journal/src/service.ts`](../../../source/opencode/packages/positronic-journal/src/service.ts)
-Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+Runtime status: Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADR 0023. JournalAccess owns actor/session/target/policy resolution for HTTP, CLI and V1/V2 tools; trusted storage principals are never request inputs. Content append/update are agent-only. Memory projection remains pending until J-7; production cutover remains gated by G2. The five legacy methods below remain internal until coordinated removal in G2 and refuse active OKF bundles. The HTTP legacy composite is a separate authorized read adapter, capped at 256 KiB. Maintenance endpoints remain planned in J-15.
+
+## `experimental.positronic.project.journal.note.read`
+
+Reads the exact authorized OKF document and CAS revision; content and provenance grants are both required. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, noteId: string, principal: Note.Principal }`
+- **Schema de output:** `Note.Detail`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const note = yield* journal.noteRead(target, noteId, principal)
+```
+
+## `experimental.positronic.project.journal.note.list`
+
+Lists authorized summaries with bounded pagination; counts and cursors exclude hidden notes. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
+- **Schema de output:** `Note.Page`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const page = yield* journal.noteList(target, { limit: 10 }, principal)
+```
+
+## `experimental.positronic.project.journal.note.search`
+
+Searches authorized note content with bounded pagination and current grants. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
+- **Schema de output:** `Note.Page`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const page = yield* journal.noteSearch(target, { text: "deploy" }, principal)
+```
+
+## `experimental.positronic.project.journal.note.append`
+
+Commits one agent-authored OKF note with a signed request handle. Origin and generated metadata are server-owned; Memory remains pending. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `agent`
+- **Schema de input:** `{ target: Note.Target, input: Note.Append, principal: Note.Principal }`
+- **Schema de output:** `Note.Mutation`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const result = yield* journal.noteAppend(target, { requestId, ifAbsent: true, input }, principal)
+```
+
+## `experimental.positronic.project.journal.note.update`
+
+Replaces factual content with exact document CAS. Protection, lifecycle, origin and verification are not input fields. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `agent`
+- **Schema de input:** `{ target: Note.Target, noteId: string, input: Note.Update, principal: Note.Principal }`
+- **Schema de output:** `Note.Mutation`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const result = yield* journal.noteUpdate(target, noteId, { requestId, expectedRevision, input }, principal)
+```
+
+## `experimental.positronic.project.journal.note.delete`
+
+Archives an unprotected note using exact CAS; preserves the logical identity and historical document. HTTP and CLI call this operation archive; no purge occurs. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ target: Note.Target, noteId: string, input: Note.Archive, principal: Note.Principal }`
+- **Schema de output:** `Note.Mutation`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const result = yield* journal.noteDelete(target, noteId, { requestId, expectedRevision, reason: "retire" }, principal)
+```
+
+## `experimental.positronic.project.journal.note.index`
+
+Renders a bounded Markdown index from authorized summaries, with continuation when required. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, filter: Note.Filter, principal: Note.Principal }`
+- **Schema de output:** `Note.Index`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const index = yield* journal.noteIndex(target, { limit: 10 }, principal)
+```
+
+## `experimental.positronic.project.journal.note.request`
+
+Issues a signed handle bound to target and principal with a 30-day lifetime. Reuse the same handle after uncertain commits. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, principal: Note.Principal }`
+- **Schema de output:** `Note.Handle`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const handle = yield* journal.request(target, principal)
+```
+
+## `experimental.positronic.project.journal.note.operation`
+
+Inspects an operation owned by the currently authorized principal. Callers use exactly one operation reference. Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, query: { operationId?: string, requestId?: string }, principal: Note.Principal }`
+- **Schema de output:** `Note.Mutation`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md)
+
+```ts
+const result = yield* journal.operation(target, { requestId }, principal)
+```
 
 ## `experimental.positronic.project.journal.read`
 
-Reads journal entries for a project, optionally filtering by time, author, or topic.
+Legacy internal read until G2, optionally filtering by time, author, or topic. Refuses active OKF bundles.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `{ projectKeyOrName: string, filter?: JournalFilter }`
 - **Schema de output:** `readonly JournalEntry[]`
+- **ADR:** [0008](../decisions/0008-journal.md)
 
 ```ts
 const entries = yield* journal.read("demo", { topic: "deploy" })
@@ -21,11 +139,12 @@ const entries = yield* journal.read("demo", { topic: "deploy" })
 
 ## `experimental.positronic.project.journal.append`
 
-Appends a validated entry to the project's durable Markdown journal.
+Legacy internal append until G2. Accepts v1 author input only on legacy targets; refuses active OKF bundles. Operational OKF writes must use JournalAccess and agent-only noteAppend.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `{ projectKeyOrName: string, input: AppendInput }`
 - **Schema de output:** `JournalHeader`
+- **ADR:** [0008](../decisions/0008-journal.md)
 
 ```ts
 const header = yield* journal.append("demo", { author: "operator", body: "Deployment verified." })
@@ -33,11 +152,12 @@ const header = yield* journal.append("demo", { author: "operator", body: "Deploy
 
 ## `experimental.positronic.project.journal.header`
 
-Reads only the durable journal header for a project.
+Legacy internal header read until G2. Refuses active OKF bundles.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `{ projectKeyOrName: string }`
 - **Schema de output:** `JournalHeader`
+- **ADR:** [0008](../decisions/0008-journal.md)
 
 ```ts
 const header = yield* journal.header("demo")
@@ -45,11 +165,12 @@ const header = yield* journal.header("demo")
 
 ## `experimental.positronic.project.journal.markdown`
 
-Returns the canonical Markdown representation of a project's journal.
+Legacy internal Markdown read until G2. Refuses active OKF bundles.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `{ projectKeyOrName: string }`
 - **Schema de output:** `string`
+- **ADR:** [0008](../decisions/0008-journal.md)
 
 ```ts
 const markdown = yield* journal.markdown("demo")
@@ -57,11 +178,12 @@ const markdown = yield* journal.markdown("demo")
 
 ## `experimental.positronic.project.journal.list`
 
-Lists lightweight journal entry summaries without returning entry bodies.
+Legacy internal summary list until G2. Refuses active OKF bundles.
 
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `{ projectKeyOrName: string }`
 - **Schema de output:** `readonly JournalSummary[]`
+- **ADR:** [0008](../decisions/0008-journal.md)
 
 ```ts
 const entries = yield* journal.list("demo")

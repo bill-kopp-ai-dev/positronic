@@ -20,6 +20,15 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.project.tree` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.file.read` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.file.write` | operator, agent | [project.md](./project.md) |
+| `experimental.positronic.project.journal.note.read` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.list` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.search` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.append` | agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.update` | agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.delete` | operator | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.index` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.request` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.operation` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.read` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.append` | operator | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.header` | operator, agent | [journal.md](./journal.md) |

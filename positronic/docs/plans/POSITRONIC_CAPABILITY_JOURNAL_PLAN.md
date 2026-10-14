@@ -1,12 +1,12 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução iniciada, v11. G0/E1, J-1 e J-2 implementados e verificados em ambiente privado, autorizados pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
+- **Status:** execução iniciada, v12. G0/E1, J-1/J-2 e testes/contratos J-3/J-4 verificados em ambiente privado; J-5 validado nas superfícies existentes, com aceite completo dependente de J-6/J-7/G2. Execução autorizada pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
 - **Comando TUI:** `/jornal-navigator`, com essa grafia solicitada pelo operador; rota interna `journal-navigator`, alias humano `/journal`.
-- **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md).
-- **ADRs a redigir:** decisões sobre formato OKF, fontes journal no grafo e manutenção automática, com números livres no momento da criação. `0009` já é Goals, `0010` já é Schedules; não criar `0009-journal-okf-format.md` nem assumir uma ADR `0010a`.
+- **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md).
+- **ADRs a redigir:** fontes journal no grafo e manutenção automática, com números livres no momento da criação. Formato/autoridade/limites iniciais estão na ADR 0023. `0009` já é Goals, `0010` já é Schedules; não criar `0009-journal-okf-format.md` nem assumir uma ADR `0010a`.
 - **Documento da capability:** [journal.md](../capabilities/journal.md). Documentos gerados descrevem contratos do código; não devem ser editados como se as funcionalidades propostas já existissem.
 - **Planos relacionados:** [Memory global](./POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md), [workflow de navegação](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md), [Heartbeat global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 
@@ -288,23 +288,24 @@ J-2 remove o conflito com a rota TUI `journal` já existente; não antecipa o Na
 ### J-3 — Testes do Serviço
 
 - [x] **J-3.1** Adicionar `service.test.ts` com resolução por nome/key/path, delegação, leitura exata, append e falhas do registry.
-- [ ] **J-3.2** Cobrir contrato legado antes do corte e substituir/adaptar os testes para `note.*` na mesma release.
+- [x] **J-3.2** Cobrir contrato legado antes do corte e adicionar cobertura equivalente de `note.*`, mantendo ambos verificáveis durante o opt-in privado. Remover/adaptar a suíte exclusivamente legada junto à remoção da API em J-6/G2, sem antecipar esse corte.
 - [x] **J-3.3** Separar testes unitários da store de testes da autoridade: operator não escreve conteúdo, agent autorizado escreve, ator forjado é recusado.
 - [x] **J-3.4** Testar limites em bytes UTF-8, clocks determinísticos e erro/commit parcial declarado.
 
 ### J-4 — Decisões e Documentação de Contratos
 
 - [x] **J-4.1** Atualizar ADR 0008 com supersessão parcial de formato/API, não afirmar que uma mudança de decisão é simples implementation note.
-- [ ] **J-4.2** Redigir decisões com IDs livres; rever ADRs 0005/0022 onde storage operacional/origem file/policy exigirem.
-- [ ] **J-4.3** Regenerar capabilities pelo comando realmente disponível após implementação; não assumir um script inexistente.
+- [x] **J-4.2** Registrar fundação na ADR 0023 e rever ADRs 0005/0022 quanto a storage operacional/origem file/policy. J-P4/bridge e manutenção permanecem decisões dos gates correspondentes; nenhum ID futuro foi reservado como se já existisse.
+- [x] **J-4.3** Regenerar capabilities por `bun run docs:capabilities` e validar por `bun run docs:capabilities:check` em `source/opencode`, após anotar as operações implementadas.
 - [x] **J-4.4** Atualizar o índice de planos somente para status efetivamente iniciado/aprovado, não marcar execução automaticamente.
 
 ### J-5 — Integração das Superfícies
 
-- [ ] **J-5.1** Fixture isolada com HOME e projeto temporários; não gravar smoke em `~/.positronic` real.
-- [ ] **J-5.2** Exercitar HTTP com porta efetiva publicada pelo servidor; não usar `localhost:0` como URL de cliente.
-- [ ] **J-5.3** Verificar escrita pela tool do agente, leitura por HTTP/CLI e adapter composto; em G2, conferir o preview `JournalView` existente pelo adapter. A leitura completa na nova TUI é verificada em G5, após J-18, sem dependência circular. CLI Effect local não prova execução HTTP.
-- [ ] **J-5.4** Validar fingerprints no índice/reconciliação; fingerprint não é campo visível garantido do Markdown.
+- [x] **J-5.1** Fixture isolada com HOME e projeto temporários; não gravar smoke em `~/.positronic` real.
+- [x] **J-5.2** Exercitar HTTP com porta efetiva publicada pelo servidor; não usar `localhost:0` como URL de cliente.
+- [x] **J-5.3** Verificar escrita pela tool do agente, leitura por HTTP/CLI e adapter composto. Preview `JournalView` validado separadamente com renderer terminal e contrato do adapter; repetir integrado em G2. A leitura completa na nova TUI é verificada em G5, após J-18, sem dependência circular. CLI real faz HTTP autenticado.
+- [x] **J-5.4** Validar fingerprints no índice/reconciliação; fingerprint não é campo visível garantido do Markdown.
+- [ ] **J-5.5 — aceite G2:** suporte/replay Memory em Graphify/SQLite, indisponibilidade real da bridge, provider Global Agent com budget e preview integrado no piloto convertido. Dependem de J-6/J-7/J-8/J-P4; as validações privadas acima não concluem J-5 nem liberam G2.
 
 ### J-6 — Bundle OKF e Corte do Legado
 
@@ -625,6 +626,20 @@ O fluxo de leitura instrui `journal_read` com list/search paginado e read exato 
 Evidências: `test/command/journal.test.ts` cobre registro/config/MCP, argumentos, ausência de alvo, paginação e preservação de dados; `test/session/prompt.test.ts` exercita o caminho real de command até a requisição ao provider local de teste, sem executar shell ou anexar arquivos implícitos; `test/cli/positronic-journal.test.ts` cobre CLI real, autenticação e handoff ao diretório retornado pelo servidor; `packages/tui/test/feature-plugins/positronic/journal-route.test.tsx` usa renderer/keymap reais para palette e shim. As suites de HTTP/tools J-1 também passaram. O teste de skills tinha expectativa preexistente de título de memória de projeto, embora o template versionado já fosse global; a expectativa foi alinhada ao template atual.
 
 Verificação: 78 testes aprovados no host opencode, com um skip preexistente da projeção V2; 5 testes aprovados na TUI; typecheck dos 13 pacotes focados aprovado. Os cenários com provider local são determinísticos e não demonstram adesão universal de um LLM às instruções. Não houve execução com provider externo, ativação em HOME real, migração de dados nem liberação de G2.
+
+### 8.1.3 Registro de Execução — J-3/J-4 e integração privada J-5 (2026-10-14)
+
+Autorização do operador: executar J-3, J-4 e J-5. Base publicada: superproject `bf0daeb7` e fork `15ba189a`. [Relatório de execução](../reports/POSITRONIC_JOURNAL_J3_J5_2026-10-14.md) registra evidências e pendências.
+
+**J-3:** fixture reutilizável com HOME/projeto próprios, registry real, clock controlado e falha nomeada. `Journal.make` recebe opções confiáveis de composição para clock/opt-in/fault sem mudar defaults. Cinco testes de serviço preservam resolução por nome/key/path e todos os métodos legados, filtros/referências/Markdown exato, erro v1 conhecido, limite completo UTF-8 na fronteira, delegação `note.*`, CAS/arquivo, bloqueio de escrita legada em bundle ativo e recuperação de commit sem duplicação após índice indisponível. Parser/store continuam separados da autoridade HTTP/tools. A cobertura exclusivamente v1 será retirada com a API em J-6/G2; não foi removida antecipadamente.
+
+**J-4:** ADR 0008 explicita os pontos substituídos, ADR 0005 delimita layout/ownership/migração e ADR 0022 mantém `Origin.file` reservado até J-P4/J-7. A fundação já aceita continua na ADR 0023; não foi criada decisão fictícia para o bridge nem aprovada manutenção futura. Índice de ADRs corrige o próximo número livre para 0024. Nove operações OKF já implementadas receberam tags de contrato; geração inclui as sete base e request/operation separadamente, com escrita agent-only, legado interno e Memory pending. `docs:capabilities` e seu guard de drift foram executados pelo comando existente.
+
+**J-5 privado:** provider determinístico local conduz sessão/tools reais contra servidor autenticado em HOME e projeto temporários, com grants Journal mínimos e porta efetivamente publicada. Teste confere arquivo, SHA-256/revisão no índice, HTTP, CLI em subprocesso e composto legado para a mesma nota. Duas sessões produzem duas notas; paginação sobrevive a restart e proveniência revogada bloqueia detalhe/cursor antigo. Teste terminal separado renderiza o preview com o schema do adapter e erro 404 sem conteúdo antigo. Não equivale ao piloto integrado de conversão G2.
+
+**Verificação:** 79 testes journal e 18 host/F1 aprovados; preview/registro Journal TUI: 2 aprovados; typecheck focado: 13 pacotes aprovados. Suíte TUI ampla: 339 aprovados e a mesma falha Schedule registrada na MG6 (`schedule detail shows stale approval and the reauthorization step`), reproduzida isoladamente em arquivos sem mudanças. Não há nova regressão Journal identificada; a suíte ampla não está totalmente verde.
+
+**Pendências de aceite J-5:** bridge/replay Memory nos dois backends e indisponibilidade real (J-7/J-P4), provider Global Agent com budget (J-6), preview integrado no piloto convertido (J-8/G2). Memory continua `pending`, sem simulação de sincronização entregue. Não foram antecipados esses épicos nem alterado o HOME real. G2 e o plano completo permanecem abertos.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
@@ -1085,6 +1100,7 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v9 — 2026-10-14** | Revisão contra o Dream global ativo: Operation/OperationStatus, conclusões por tentativa e resume; correção de gates, cadências, autorização, concorrência de requestId, replay ordenado e commits de operações sem escrita de documento |
 | **v10 — 2026-10-14** | Execução autorizada de G0/E1 e J-1 em ambiente privado: ADR 0023, fundação OKF/ACL/CAS/recovery, transportes autenticados, tools V1/V2 e evidências de verificação. G2 e corte de produção pendentes |
 | **v11 — 2026-10-14** | J-2: `/journal-read`, solicitação agêntica `/journal-add`, argumentos validados como dados, CLI com composição compartilhada e precedência TUI/palette/shim verificada. Navigator J-18 e G2 pendentes |
+| **v12 — 2026-10-14** | J-3/J-4: harness de serviço e contratos gerados/ADRs alinhados. J-5 privado: tools reais, HTTP/CLI, fingerprints, restart/paginação/revogação e preview terminal; aceite Memory/contexto/piloto e G2 pendentes |
 
 Problemas corrigidos:
 

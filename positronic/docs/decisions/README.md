@@ -6,10 +6,10 @@
 | [0002](./0002-graphify-from-start.md) | Graphify from the start (diverges from positronic-dev ADR 0030) | Accepted | 2026-09-18 | F0 |
 | [0003](./0003-server-mode.md) | Server mode over separate daemon | Accepted | 2026-09-18 | F0 |
 | [0004](./0004-mcp-docker-direct.md) | MCP Docker via direct docker run (no Gateway) | Accepted | 2026-09-18 | F0 |
-| [0005](./0005-project-organization.md) | Project organization (directory convention) | Accepted | 2026-09-18 | F0 |
+| [0005](./0005-project-organization.md) | Project organization (directory convention) | Accepted; Memory/Journal layout updated by 0022/0023 | 2026-09-18 | F0 |
 | [0006](./0006-permissive-default.md) | Permissive default mode | Accepted | 2026-09-18 | F0 |
 | [0007](./0007-projects-registry.md) | Projects registry (`@positronic/projects`) | Accepted | 2026-09-18 | F1 |
-| [0008](./0008-journal.md) | Journal (`@positronic/journal`) | Accepted | 2026-09-18 | F1 |
+| [0008](./0008-journal.md) | Journal (`@positronic/journal`) | Legacy accepted; partially superseded by 0023 in private OKF | 2026-09-18 | F1 |
 | [0009](./0009-goals.md) | Goals (`@positronic/goal`) | Accepted | 2026-09-18 | F1 |
 | [0010](./0010-schedules.md) | Schedules (`@positronic/schedule`) | Accepted | 2026-09-18 | F1 |
 | [0011](./0011-policy-hierarchy.md) | Policy hierarchy (`@positronic/policy-hierarchy`) | Accepted | 2026-09-18 | F1 |
@@ -22,7 +22,6 @@
 | [0018](./0018-skill-management.md) | Skill management | Accepted | 2026-09-22 | F4 |
 | [0019](./0019-heartbeat.md) | Heartbeat de sessão | Accepted | 2026-10-03 | HB0–HB4 |
 | [0020](./0020-schedule-run-authorization.md) | Autorização limitada ao run de schedule | Accepted | 2026-10-04 | F1 follow-up |
-
 | [0021](./0021-memory-dream-runtime.md) | Memory contextual, Dream durável e recall opcional | Historical contract; global storage/surfaces superseded by 0022 | 2026-10-12 | F2 follow-up |
 | [0022](./0022-global-memory-evidence.md) | Memoria global com evidencias e suportes autorizados | Accepted; MG0–MG6 cut validated | 2026-10-13 | F2 follow-up |
 | [0023](./0023-journal-okf-foundation.md) | Fundação privada Journal OKF: contratos, ACL e recovery | Accepted para G0/E1 e J-1; corte em G2 | 2026-10-14 | Journal G0/G1 |
@@ -40,4 +39,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0023`.
+Próximo ADR livre: `0024`. Confirmar novamente os arquivos antes de alocar.

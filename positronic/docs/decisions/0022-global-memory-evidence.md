@@ -78,3 +78,18 @@ o smoke remoto local autenticado, os typechecks e seus limites estao registrados
 no [relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
 Validacao em Docker com volume persistente permanece adiada para depois da
 primeira versao estavel do agente.
+
+## Revisão Journal — J-4 (2026-10-14)
+
+A [ADR 0023](./0023-journal-okf-foundation.md) introduz arquivos Journal OKF e
+estado operacional separado; não amplia este contrato Memory. `Origin.file`
+continua reservado: J-7/J-P4 devem decidir sua identidade estável, revisões,
+grants de sessão/principal, retratação seletiva e preservação em rebuild antes
+de publicar o bridge. Concept ID físico não substitui `(bundleId, noteId)`.
+Não inserir uma nota via upsert manual e depois append como duas escritas.
+
+Até essa decisão e implementação, mutations Journal informam explicitamente
+`syncStatus: pending` e `projectionStatus.memory: pending`; não há suporte
+Memory nem replay do bridge a validar. O teste de commit local com índice
+recuperável não prova sincronização Memory. Quotas conjuntas e manutenção
+automática também continuam nos gates posteriores do plano Journal.

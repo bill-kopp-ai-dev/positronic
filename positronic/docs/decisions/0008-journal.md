@@ -8,6 +8,17 @@
 
 ## Context
 
+**Leitura histórica:** as seções F1 abaixo documentam o contrato legado.
+A [ADR 0023](./0023-journal-okf-foundation.md) substitui, no opt-in privado,
+formato monolítico, API de conteúdo, autoria arbitrária, lock por idade e
+reconciliação que aceita edição externa. OKF usa notas individuais, conteúdo
+agent-only através de `JournalAccess`, ACL/revisão aceita server-owned, lock
+sem roubar owner vivo e divergência externa bloqueada. Os cinco métodos v1
+continuam internos até G2; não operam sobre bundle OKF ativo. O composto HTTP
+antigo é um adaptador de leitura autorizado e limitado, não um wrapper do
+serviço v1. `/journal-add` solicita composição ao agente, conforme J-2; a
+descrição F1 de append humano abaixo não é o contrato final.
+
 F1.1 entregou `@positronic/projects` com o capsule de cada projeto
 (`<projectRoot>/.positronic/{project.json,PROJECT.md,policy.json}`) e a
 identidade = canonical path. Falta a peça central do OS agent: um
