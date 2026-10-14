@@ -430,10 +430,46 @@ test("archive recovers unavailable status and exposes manual creation without au
   await view.answer(true)
   await until(() => view.app.captureCharFrame().includes("No published global graph"))
   expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  // Archive banner must not be pinned to the footer once status recovers.
+  expect(view.app.captureCharFrame()).not.toContain("Archived 1 entries")
   view.app.mockInput.pressKey("c")
   await view.answer(true)
   await until(() => view.app.captureCharFrame().includes("graph published"))
   expect(view.calls.find((call) => call.path.endsWith("/operate"))?.body?.action).toBe("create")
+  view.app.renderer.destroy()
+})
+
+test("Enter without a visible selection explains the gap instead of silently failing", async () => {
+  const view = await setup({ graph: { ...graph, nodes: [], edges: [], authorizedTotal: 0, filteredTotal: 0 } })
+  view.app.mockInput.pressEnter()
+  await until(() => view.app.captureCharFrame().includes("Nothing selected to inspect"))
+  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  view.app.renderer.destroy()
+})
+
+test("p without an available origin list reports that the picker is unavailable", async () => {
+  const view = await setup({
+    request: (path) =>
+      path.endsWith("memory/navigator/status")
+        ? Promise.resolve(Response.json({ ...status(), viewFilters: undefined }))
+        : undefined,
+  })
+  view.app.mockInput.pressKey("p")
+  await until(() => view.app.captureCharFrame().includes("Authorized origin list unavailable"))
+  expect(view.app.captureCharFrame()).not.toContain("Filter global memory")
+  view.app.renderer.destroy()
+})
+
+test("navigation shortcuts stay silent when no nodes are visible", async () => {
+  const view = await setup({ graph: { ...graph, nodes: [], edges: [], authorizedTotal: 0, filteredTotal: 0 } })
+  const statusBefore = view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length
+  view.app.mockInput.pressKey("j")
+  view.app.mockInput.pressKey("k")
+  view.app.mockInput.pressKey("]")
+  view.app.mockInput.pressKey("[")
+  await Bun.sleep(20)
+  expect(view.calls.filter((call) => call.path.endsWith("memory/navigator/status")).length).toBe(statusBefore)
+  expect(view.app.captureCharFrame()).not.toContain("page 2")
   view.app.renderer.destroy()
 })
 

@@ -401,6 +401,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       detailScroll?.scrollBy(amount)
       return
     }
+    if (nodes().length === 0) return
     setSelection((value) => Math.max(0, Math.min(nodes().length - 1, value + amount)))
     if (view() === "graph") {
       nodeScroll?.scrollTo(0)
@@ -457,11 +458,18 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         title: "Inspect selection / next detail tab",
         run: guard(() => {
           if (panel() === "detail") {
+            if (!selected()) {
+              setPanel("browse")
+              return
+            }
             setSection(section() === "content" ? "sources" : section() === "sources" ? "technical" : "content")
             detailScroll?.scrollTo(0)
             return
           }
-          if (!selected()) return
+          if (!selected()) {
+            setError(new Error("Nothing selected to inspect; load memory or wait for Dream to publish."))
+            return
+          }
           setSection("content")
           setPanel("detail")
         }),
@@ -501,6 +509,10 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
               })
             }
             await refresh()
+            if (requests.signal.aborted) return
+            // Clear after refresh so a successful recovery does not keep the hint pinned to the footer.
+            const current = archiveResult()
+            if (current && !current.error) setArchiveResult(undefined)
           }),
       },
       {
@@ -508,7 +520,14 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         title: "Filter global memory by origin",
         run: () =>
           run(async () => {
-            const chosen = await pickProject(api, status()?.viewFilters, filter())
+            const current = await readStatus()
+            if (requests.signal.aborted) return
+            const filters = current.viewFilters
+            if (!filters) {
+              setError(new Error("Authorized origin list unavailable; refresh Navigator to retry."))
+              return
+            }
+            const chosen = await pickProject(api, filters, filter())
             if (!chosen || requests.signal.aborted) return
             batch(() => {
               setCursors([undefined])
