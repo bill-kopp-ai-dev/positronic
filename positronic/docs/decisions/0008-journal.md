@@ -413,3 +413,12 @@ Targets: 25–30 testes em `test/`:
 - OpenCode upstream `packages/core/src/database/sqlite.bun.ts` — `bun:sqlite` pattern
 - OpenCode upstream `packages/core/src/fs-util.ts` — `FSUtil.Service` reusado
 - OpenCode upstream `packages/opencode/src/effect/layer-node.ts` — `LayerNode.make` pattern
+
+## Atualização J-6 (2026-10-14)
+
+A implementação v1 documentada acima é histórica. J-6 remove MarkdownJournalStore,
+seu índice/schema e os cinco métodos públicos do serviço, junto aos comandos CLI
+locais. BundleJournalStore e JournalAccess são o único caminho operacional;
+apenas o composto HTTP de leitura continua como adapter autorizado. O código
+permanece opt-in e recusa legado não convertido; G2 ainda bloqueia release de
+produção. Ver ADR 0023 para layout, versões, quotas e provider Global Agent.

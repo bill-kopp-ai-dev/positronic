@@ -29,11 +29,6 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.project.journal.note.index` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.request` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.operation` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.read` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.append` | operator | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.header` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.markdown` | operator, agent | [journal.md](./journal.md) |
-| `experimental.positronic.project.journal.list` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.goal.create` | operator | [goal.md](./goal.md) |
 | `experimental.positronic.goal.read` | agent, system | [goal.md](./goal.md) |
 | `experimental.positronic.goal.edit` | operator | [goal.md](./goal.md) |

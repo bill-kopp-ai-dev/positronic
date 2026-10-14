@@ -57,7 +57,7 @@ Related files (do not duplicate their concerns):
    registries, language servers and CI-shaped endpoints are allowed
    without a prompt.
 5. **State freely.** The agent may use the supported project and journal
-   interfaces without a prompt. The journal file and state database are
+   interfaces without a prompt. The journal bundle and state database are
    managed stores; never write them with file editing tools or shell redirection.
 6. **No silent remote writes.** Pushes, publishes and any mutation of a
    remote (GitHub, registries, chat, cloud) still require the
@@ -72,8 +72,8 @@ disagrees, `policy.json` wins.
 
 1. **Persistence first.** Record every non-trivial decision, code
    change and operator-facing answer with
-   `positronic journal append {{name}} --body "<entry>"`. Read the journal
-   (`positronic journal read {{name}}`) before suggesting
+   `/journal-add --target {{name}} -- <source text>`. Read the journal
+   with authorized `journal_read` list/search/read operations before suggesting
    actions in this project when you have not touched it in this
    session.
 2. **Stay inside the project root.** Prefer paths relative to

@@ -76,7 +76,7 @@ and reconcile. If `auditFailed` is returned, inspect the saved node/revision
 before retrying because the write may have committed.
 
 Use the authorized project journal for durable project chronology when
-appropriate. Do not invent a global journal append interface. Avoid secrets,
+appropriate. Use explicit `global` only for an authorized global session; request composition with `/journal-add`. Avoid secrets,
 routine narration and duplicate contributions. Never edit graph files,
 manifests, checkpoints, SQLite files or journal files directly. Do not start
 Dream or rebuild the graph to answer a read request. Delete/recreate are global

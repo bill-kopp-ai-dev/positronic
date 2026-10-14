@@ -108,8 +108,8 @@ schedule, cost and risk. Never report a plan as completed work.
   state, databases or audit records when a supported interface exists.
 - Journal durable decisions, hypothesis or scope changes, material results,
   blockers and agreed next steps—not routine narration. Use
-  `positronic journal append <name> --body "<entry>"` or the journal capability;
-  never create or edit `$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`
+  `/journal-add --target <name> -- <source text>` or the authorized `journal_append` tool;
+  never create or edit files in `$POSITRONIC_HOME/journals/` or `journal-state/`
   directly. Verify current state from tools and artifacts before reporting it.
 - At handoff, state what changed, what was verified, remaining uncertainty and
   the next action. Completion requires the defined acceptance evidence.

@@ -33,7 +33,7 @@ As árvores e tabelas F0 abaixo são históricas nos pontos substituídos:
   `$POSITRONIC_HOME/memory`; não há grafo operacional por capsule.
 - [ADR 0023](./0023-journal-okf-foundation.md): no opt-in OKF, conteúdo canônico
   fica em `journals/<projectKey|global>/notes/` e `_archive/YYYYMM/`. O arquivo
-  `JOURNAL.md` continua apenas no contrato legado até a conversão manual G2.
+  `JOURNAL.md` permanece apenas como dado legado para inventário/conversão manual G2 pela release anterior; J-6 remove seu leitor/escritor. `ProjectLayout.journalBundlePath` aponta explicitamente ao bundle.
 - ACL, identidade lógica, revisão aceita, intenções e resultados pertencem ao
   servidor em `journal-state/<key>/state.json`, fora do bundle. Backups ficam
   em `journal-backups/`, também fora dele. Não reconstruir autoridade de YAML

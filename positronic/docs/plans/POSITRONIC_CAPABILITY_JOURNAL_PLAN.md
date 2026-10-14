@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução iniciada, v12. G0/E1, J-1/J-2 e testes/contratos J-3/J-4 verificados em ambiente privado; J-5 validado nas superfícies existentes, com aceite completo dependente de J-6/J-7/G2. Execução autorizada pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
+- **Status:** execução iniciada, v13. G0/E1, J-1/J-2 e testes/contratos J-3/J-4 verificados em ambiente privado; J-6 implementado e verificado no código privado; J-5 validado nas superfícies existentes, com aceite completo dependente de J-7/J-8/G2. Execução autorizada pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -36,7 +36,7 @@ Referências de código abaixo são relativas à raiz do repositório, alcançad
 | Camada | Implementação atual | Lacuna real |
 |---|---|---|
 | Serviço | [service.ts](../../../source/opencode/packages/positronic-journal/src/service.ts): `read`, `append`, `header`, `markdown`, `list`; `append` anotado como operator-only | Não há API `note.*`, OKF ou manutenção |
-| Storage | [markdown-store.ts](../../../source/opencode/packages/positronic-journal/src/markdown-store.ts), [paths.ts](../../../source/opencode/packages/positronic-journal/src/paths.ts): `JOURNAL.md` em `$POSITRONIC_HOME/journals/<projectKey>/`; índice em `<projectRoot>/.positronic/state.sqlite` | Migração estrutural necessária |
+| Storage | `markdown-store.ts` (histórico, removido em J-6), [paths.ts](../../../source/opencode/packages/positronic-journal/src/paths.ts): `JOURNAL.md` em `$POSITRONIC_HOME/journals/<projectKey>/`; índice em `<projectRoot>/.positronic/state.sqlite` | Migração estrutural necessária |
 | Limites | ADR 0008: 8 KiB por entrada serializada e 16 MiB por journal, ajustáveis na store | Ainda não há política de retenção/compactação semântica |
 | Testes | `paths`, `schema`, `markdown-store`, `index-sqlite`; integração `f1-v2-integration.test.ts` | Falta `service.test.ts` dedicado |
 | HTTP | [groups/positronic.ts](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts), [handlers/positronic.ts](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts): `GET /experimental/positronic/journal/:keyOrName` | Composto `header + list`, com `body: ""`; não há CRUD de notas |
@@ -309,14 +309,19 @@ J-2 remove o conflito com a rota TUI `journal` já existente; não antecipa o Na
 
 ### J-6 — Bundle OKF e Corte do Legado
 
-- [ ] **J-6.1** Formalizar layout, ownership, limite de nota/bundle e serialização YAML determinística.
-- [ ] **J-6.2** Implementar paths explícitos de bundle/nota/arquivo/índice; não mudar retorno de `journalPathForProject` de arquivo para diretório silenciosamente.
-- [ ] **J-6.3** Substituir `MarkdownJournalStore` por `BundleJournalStore`, remover os cinco métodos legados e migrar consumidores.
-- [ ] **J-6.4** Schema journal versionado separadamente de OKF: `type` string não vazia; reconhecer Operator/Agent/DreamSystem/GlobalAgent/AgentVerification/AgentInsight sem rejeitar tipos desconhecidos.
-- [ ] **J-6.5** Implementar índice por arquivo, revisão/hash completos, remoções e migração apenas das tabelas journal.
-- [ ] **J-6.6** Atualizar Global Agent: ler summaries/notas autorizadas com budget em vez de tail de `JOURNAL.md`; migrar ponteiros em Projects/templates/CLI. Injetar um provider autorizado da camada servidor por interface neutra; o pacote global-agent não importa `MemoryAccess`/runtime `opencode` nem cria ciclo de dependências.
-- [ ] **J-6.7** Testar conformidade recursiva, campos desconhecidos, `verified` mapa/lista, Unicode, YAML inseguro, symlink/path traversal, colisões e locks entre processos.
-- [ ] **J-6.8** Índice raiz pode declarar `okf_version: "0.2"`; links quebrados são diagnósticos, não falha de conformidade.
+- [x] **J-6.1** Formalizar layout, ownership, limite de nota/bundle e serialização YAML determinística.
+- [x] **J-6.2** Implementar paths explícitos de bundle/nota/arquivo/índice; não mudar retorno de `journalPathForProject` de arquivo para diretório silenciosamente.
+- [x] **J-6.3** Substituir `MarkdownJournalStore` por `BundleJournalStore`, remover os cinco métodos legados e migrar consumidores.
+- [x] **J-6.4** Schema journal versionado separadamente de OKF: `type` string não vazia; reconhecer Operator/Agent/DreamSystem/GlobalAgent/AgentVerification/AgentInsight sem rejeitar tipos desconhecidos.
+- [x] **J-6.5** Implementar índice por arquivo, revisão/hash completos, remoções e migração apenas das tabelas journal.
+- [x] **J-6.6** Atualizar Global Agent: ler summaries/notas autorizadas com budget em vez de tail de `JOURNAL.md`; migrar ponteiros em Projects/templates/CLI. Injetar um provider autorizado da camada servidor por interface neutra; o pacote global-agent não importa `MemoryAccess`/runtime `opencode` nem cria ciclo de dependências.
+- [x] **J-6.7** Testar conformidade recursiva, campos desconhecidos, `verified` mapa/lista, Unicode, YAML inseguro, symlink/path traversal, colisões e locks entre processos.
+- [x] **J-6.8** Índice raiz pode declarar `okf_version: "0.2"`; links quebrados são diagnósticos, não falha de conformidade.
+
+J-6 está concluído no código privado opt-in. O serviço/store/CLI v1 foram
+removidos na versão em preparação; a release anterior continua sendo a ferramenta
+de inventário do HOME legado. Isso não libera o corte de produção: G2 depende
+de J-7/J-8/J-9/J-P4 e do aceite integrado J-5.5. Nenhum HOME real foi convertido.
 
 ### J-7 — Fonte Journal no Grafo Global
 
@@ -640,6 +645,62 @@ Autorização do operador: executar J-3, J-4 e J-5. Base publicada: superproject
 **Verificação:** 79 testes journal e 18 host/F1 aprovados; preview/registro Journal TUI: 2 aprovados; typecheck focado: 13 pacotes aprovados. Suíte TUI ampla: 339 aprovados e a mesma falha Schedule registrada na MG6 (`schedule detail shows stale approval and the reauthorization step`), reproduzida isoladamente em arquivos sem mudanças. Não há nova regressão Journal identificada; a suíte ampla não está totalmente verde.
 
 **Pendências de aceite J-5:** bridge/replay Memory nos dois backends e indisponibilidade real (J-7/J-P4), provider Global Agent com budget (J-6), preview integrado no piloto convertido (J-8/G2). Memory continua `pending`, sem simulação de sincronização entregue. Não foram antecipados esses épicos nem alterado o HOME real. G2 e o plano completo permanecem abertos.
+
+### 8.1.4 Registro de Execução — J-6 (2026-10-14)
+
+Autorização do operador: executar J-6 — Bundle OKF e Corte do Legado.
+A ADR 0023 foi atualizada dentro dessa autorização; a referência normativa
+continua sendo OKF v0.2 no commit já fixado, relida nesta execução.
+
+**Código em preparação para G2:** BundleJournalStore é a única store; removidos
+MarkdownJournalStore, índice/schema v1, cinco métodos do serviço e comandos CLI
+locais. O adapter HTTP preserva somente o composto autorizado; disabled/legado
+não fazem fallback. CLI usa `journal note ...`, com escrita solicitada à sessão.
+O localizador `journalPathForProject` mantém o retorno antigo apenas para
+inventário; APIs explícitas distinguem bundle/nota/archive/índices. Projects
+expõe journalBundlePath; templates/contexto não anunciam JOURNAL.md como destino.
+
+**Formato e índice:** YAML seguro e determinístico, campos/tipos desconhecidos e
+verified mapa/lista preservados. Tipos JournalEntry conhecidos não fecham a
+taxonomia. UTF-8 inválido/surrogates isolados são recusados sem reparo silencioso.
+A inspeção read-only verifica recursivamente conceitos, arquivos, index/log e
+symlinks; links quebrados são diagnósticos. Índice raiz derivado declara 0.2,
+com listagem bounded ou links para diretórios em corpus maior. API/state v1,
+OKF 0.2 e projeção SQLite v2 são versões independentes. A migração do índice
+adiciona documento completo e Concept ID usando ledger próprio, sem alterar
+user_version, outras tabelas ou descartar legado. Rebuild sob lock usa revisões
+aceitas; divergência externa continua sem autorização e sinaliza index pending.
+IDs de bundle aceitam todo o alfabeto base64url de projectKey, inclusive prefixo
+`-`/`_`; identidade de nota continua validada separadamente.
+
+**Contexto e consumidores:** Global Agent recebe interface neutra per-call do
+host. V1/V2 passam sessão/regras reais; V2 usa loadTurn para nunca compartilhar
+um snapshot de journal sem ator. HTTP de identidade passa operador autenticado.
+List/read reautorizam, retiram cold/archive/deprecated e aplicam budget; limite
+de 8 KiB inclui escape XML e não corta codepoints/entities. Sem provider, nenhum
+arquivo de journal é lido. Projects deixa entryCount ausente sem projeção
+autorizada, em vez de contar NDJSON obsoleto. Client e SDK legado foram regenerados pelos comandos
+oficiais; contratos gerados não foram editados à mão. O SDK também passa a refletir
+as rotas Journal J-1 e Memory admin/archive já presentes no servidor. Proteção de file tools
+cobre journals, journal-state e journal-backups; templates versionados foram
+alinhados, sem sobrescrever templates instalados no HOME.
+
+**Verificação:** 45 testes Journal, 125 Projects, 13 Global Agent e 11 TUI
+(preview Journal e cards Projects) aprovados. Host: 13 HTTP/tools/CLI/integração
+e 19 serviço/contexto/CLI aprovados (dois casos CLI em comum); prompt/contexto:
+63 aprovados, 1 skip preexistente. Typecheck dos 13 pacotes aprovado. Client
+generate e docs:capabilities/check aprovados; SDK legado regenerado e compilado.
+Typecheck e teste do SDK legado aprovados (1 teste). `git diff --check`
+aprovado nos dois repositórios. Bun disponível: 1.4.2 (projeto declara 1.3.14). Suites cobrem
+conformidade/Unicode/links/archives, migração e reconstrução de índice com tabelas
+compartilhadas intactas, CAS/locks multiprocess/crash/quota, colisão entre intenção
+e publicação, contexto por grants/sessão/target e budget, HTTP/CLI reais sem
+fallback e preview terminal. Não há script check:arch neste checkout.
+
+**Fronteira:** G2 segue pendente, Memory segue pending. Nenhuma conversão,
+automação, purge, commit/push ou modificação do HOME real foi executada. J-5.5
+continua aberto para bridge e piloto convertido; o provider de contexto exigido
+por J-6 agora está implementado e testado isoladamente.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
@@ -1100,6 +1161,7 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v9 — 2026-10-14** | Revisão contra o Dream global ativo: Operation/OperationStatus, conclusões por tentativa e resume; correção de gates, cadências, autorização, concorrência de requestId, replay ordenado e commits de operações sem escrita de documento |
 | **v10 — 2026-10-14** | Execução autorizada de G0/E1 e J-1 em ambiente privado: ADR 0023, fundação OKF/ACL/CAS/recovery, transportes autenticados, tools V1/V2 e evidências de verificação. G2 e corte de produção pendentes |
 | **v11 — 2026-10-14** | J-2: `/journal-read`, solicitação agêntica `/journal-add`, argumentos validados como dados, CLI com composição compartilhada e precedência TUI/palette/shim verificada. Navigator J-18 e G2 pendentes |
+| **v13 — 2026-10-14** | J-6 privado: store/API/CLI legadas removidas, conformidade recursiva, projeção v2 reconstruível e provider autorizado Global Agent V1/V2. G2, bridge e conversão piloto pendentes |
 | **v12 — 2026-10-14** | J-3/J-4: harness de serviço e contratos gerados/ADRs alinhados. J-5 privado: tools reais, HTTP/CLI, fingerprints, restart/paginação/revogação e preview terminal; aceite Memory/contexto/piloto e G2 pendentes |
 
 Problemas corrigidos:

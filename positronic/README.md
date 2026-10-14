@@ -153,7 +153,7 @@ bun --cwd packages/opencode typecheck
 
 # 4. Gerenciar os serviços F1/F2 pelo CLI (a partir de source/opencode/)
 opencode projects list
-opencode journal read <project>
+opencode journal note list <project> --server http://127.0.0.1:4096
 opencode goal status --session <session-id>
 opencode schedule list
 opencode heartbeat status

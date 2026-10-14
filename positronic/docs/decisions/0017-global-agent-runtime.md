@@ -85,3 +85,12 @@ Plano: [GLOBAL_AGENT_HOME](../plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN
 - ADR 0006
 - ADR 0012
 - Plano F2, secao F2.6
+
+## Atualização J-6 (2026-10-14)
+
+A leitura direta/tail de JOURNAL.md e a propriedade humana do journal descritas
+acima são históricas e substituídas pela ADR 0023. Contexto de journal vem de
+provider neutro autorizado no servidor, vinculado ao ator/sessão e relido por
+turno V1/V2; sem provider não há histórico. O orçamento é de 8 KiB de UTF-8 após
+escape XML. Conteúdo é agêntico; operador solicita via /journal-add. Corte de
+produção ainda depende de G2, sem conversão ou fallback automático.

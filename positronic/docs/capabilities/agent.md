@@ -9,10 +9,10 @@ Runtime status: Effect service contract. Operator actions are surfaced through t
 
 ## `experimental.positronic.agent.identity.read`
 
-Rele AGENTS.md, identity/SOUL.md e identity/USER.md em $POSITRONIC_HOME (padrao $HOME/.positronic em dev e prod) a cada turno, inclusive sem projeto. Injeta ate 8 KiB finais do journal global sem projeto ativo, ou somente o journal e a capsula do projeto ativo. Com scope global, usa sempre o journal global e nao injeta capsula de projeto. Nao injeta segredos ou outros journals.
+Rele AGENTS.md, identity/SOUL.md e identity/USER.md em $POSITRONIC_HOME (padrao $HOME/.positronic em dev e prod) a cada turno, inclusive sem projeto. Injeta ate 8 KiB de notas autorizadas pelo provider da camada servidor, ou somente a capsula do projeto ativo sem provider. Com scope global, usa o journal global e nao injeta capsula de projeto. Nao injeta segredos ou outros journals.
 
 - **Quem invoca:** `system`, `operator`
-- **Schema de input:** `none`
+- **Schema de input:** `{ scope?: "global", journal?: JournalProvider } (trusted host composition only)`
 - **Schema de output:** `XML system-context payload`
 
 ```ts

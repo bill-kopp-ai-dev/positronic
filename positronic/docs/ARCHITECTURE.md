@@ -72,8 +72,8 @@ $POSITRONIC_HOME/
 │   ├── USER.md
 │   ├── tokens.json                 # hashes, nunca os segredos
 │   └── versions/
-├── journals/<projectKey>/JOURNAL.md
-├── journals/global/JOURNAL.md       # sem projeto ativo
+├── journals/<projectKey>/notes/*.md
+├── journals/global/notes/*.md       # sem projeto ativo
 ├── runtime/                        # dados/config/state/cache/tmp upstream
 ├── goals/<sessionID>.json
 ├── schedules/

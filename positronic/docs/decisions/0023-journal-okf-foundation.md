@@ -1,6 +1,6 @@
 # ADR 0023 — Fundação privada do Journal OKF
 
-- **Status:** Accepted para G0/E1 e J-1, autorizado pelo operador em 2026-10-14. Corte de produção depende de G2.
+- **Status:** Accepted para G0/E1 e J-1–J-6 privados, autorizado pelo operador em 2026-10-14. Corte de produção depende de G2.
 - **Date:** 2026-10-14
 - **Supersedes:** ADR 0008 parcialmente, quanto ao formato/API final e à escrita de conteúdo.
 - **Companions:** ADRs 0005, 0011, 0022 e plano Journal v9.
@@ -13,7 +13,7 @@ Notas usam [OKF v0.2](https://github.com/GoogleCloudPlatform/knowledge-catalog/b
 
 `journal-state/` é estado operacional privado, pertencente ao servidor, separado do bundle. Guarda identidade, ACL, revisão aceita, intenções e resultados de operações. O índice SQLite é descartável e usa tabelas próprias `journal_notes_v1` em `.positronic/state.sqlite`; o bundle global usa banco próprio no estado operacional. Reconstruir índice não concede acesso a arquivos desconhecidos. Divergências externas são recusadas, inclusive remoção de proteção no YAML.
 
-A implementação E1 fica opt-in por `POSITRONIC_JOURNAL_OKF=1`. A versão antiga continua funcionando até G2; o novo caminho recusa legado não convertido. Não há migração automática. Ao existir um bundle novo, o escritor legado é bloqueado para esse alvo. O adaptador HTTP preserva o composto antigo calculando summaries autorizados das notas novas.
+A implementação E1 fica opt-in por `POSITRONIC_JOURNAL_OKF=1`. O código J-6 remove a API antiga; HOMEs existentes continuam na release anterior até G2. O novo caminho recusa legado não convertido. Não há migração automática. Não há escritor ou fallback legado na versão J-6. O adaptador HTTP preserva o composto antigo calculando summaries autorizados das notas novas.
 
 ## Autoridade e transporte
 
@@ -36,10 +36,42 @@ O footprint total do SQLite compartilhado de projeto e o storage Memory ficam fo
 
 Grants e revisão aceita são conferidos novamente sob lock, imediatamente antes de publicar. A decisão de autorização tem esse ponto de linearização; uma revogação posterior não desfaz um arquivo já publicado. Edição concorrente fora da aplicação é rechecagem de divergência, nunca uma intenção autorizada de atualização.
 
-Archive conserva documentos e identidade. Não há purge, limpeza de backups nem automação autorizada por esta decisão. O corte/remoção dos cinco métodos legados e a integração de contexto/Memory exigem os demais itens de G2.
+Archive conserva documentos e identidade. Não há purge, limpeza de backups nem automação autorizada por esta decisão. J-6 remove os cinco métodos legados no código e migra contexto/CLI/tools/Projects. O corte de produção e a integração Memory ainda exigem os demais itens de G2.
 
 ## Consequências
 
 A reserva de cada intenção é persistida e contabilizada nas admissões de todos os bundles sob o lock por HOME; commit com índice pendente conserva sua reserva até recovery/reindexação. Cancelamento do transporte aguarda a Promise do storage terminar antes de liberar o lock. Assim, outra operação não usa a capacidade reservada nem publica em concorrência com uma escrita ainda em andamento.
 
 E1 entrega uma fundação privada verificável. A serialização por HOME e os limites de corpus priorizam recuperação e isolamento; não constituem desenho de escala ilimitada. G0 registra baseline antes das mudanças; G1 exige testes de crash, lock, ACL, CAS e contrato. Nenhum estado do HOME real é convertido durante a execução.
+
+## Implementação J-6 e fronteira de release
+
+O bundle contém somente conceitos OKF, índice raiz derivado e arquivos de
+arquivo. `journal-state` mantém schema v1, separado de OKF v0.2; a projeção SQLite
+v2 usa ledger próprio `journal_index_schema`, adicionando documento completo e
+Concept ID atual em `journal_notes_v1`. Não modifica user_version, outras tabelas
+nem descarta as tabelas journal legadas. A reconstrução usa somente revisões
+aceitas; arquivos desconhecidos/alterados não ganham grants por inspeção.
+Serialização YAML é determinística e rejeita aliases/tags/duplicatas, excesso
+de complexidade, UTF-8 inválido e surrogates isolados. Campos/tipos desconhecidos
+e as duas formas de verified sobrevivem ao round-trip.
+
+Paths distinguem bundle, nota, arquivo, índice Markdown e SQLite. O helper antigo
+journalPathForProject continua apenas localizador do arquivo legado para
+inventário; ProjectLayout passa a expor journalBundlePath. Documentos/temporários
+novos usam 0600 e diretórios novos 0700. Backup bruto permanece fora do bundle.
+Inspeção recursiva é read-only e não faz migração/reconhecimento autorizado.
+Links quebrados são diagnósticos; index raiz pode declarar okf_version 0.2.
+
+Global Agent recebe provider neutro do host, vinculado ao ator e às regras da
+sessão em cada turno V1/V2; HTTP usa o operador autenticado. List/read reautorizam,
+retiram cold/archive/deprecated do contexto e respeitam 8 KiB de UTF-8 após escape
+XML. Sem provider não há leitura de journal. O pacote global-agent não importa
+JournalAccess nem runtime. Projects não lê mais NDJSON obsoleto nem expõe uma
+contagem sem grants: entryCount passa a ser opcional; preview usa o adapter.
+
+A implementação não troca arquivos do HOME real nem ativa OKF por default.
+Não executar esta release sobre um HOME legado como se a conversão já tivesse
+ocorrido: suspender writers e usar J-8/G2 antes da atualização coordenada. A
+release anterior continua sendo o leitor para inventário/conversão. Rollback
+precisa preservar também notas novas, estado e outbox, conforme o plano.
