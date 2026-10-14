@@ -1,0 +1,24 @@
+│                                                                              │
+│   ❮ Memory Navigator · Global                         [? help · esc close]   │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                                                                              │
+│  Global memory · graph published · Dream off · 0 pending                     │
+│  Filter: All projects · search: deploy · x clear                             │
+│  List [Graph] · 3 nodes · 0 relations · page 1                               │
+│                                                                              │
+│  Node 1 / 3 · 3 connected groups · ↑↓ changes center                      █  │
+│  Compact view · relations for selected node                               █  │
+│                                                                           █  │
+│  deploy active-A                                                             │
+│                                                                              │
+│                                                                              │
+│  ──────────────────────────────────────────────────────────────────────────  │
+│  Selection: deploy active-A                                                  │
+│  1 authorized sources · 0 relations on page · Enter inspect                  │
+│  Create · success · 0/0 sources · published                                  │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                                                                              │
+│                              u update · r rebuild · Enter inspect · ? help   │
+│                                                                              │

@@ -1,0 +1,48 @@
+│                                                                                                                                          │
+│   ❮ Memory Navigator · Global                                                                                     [? help · esc close]   │
+│                                                                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                                          │
+│  Global memory · graph published · Dream off · 0 pending                                                                                 │
+│  Filter: All projects · search: none                                                                                                     │
+│  [List] Graph · 3 nodes · 0 relations · page 1                                                                                           │
+│                                                                                                                                          │
+│  ▶ fact        deploy active-A                                                                                                        █  │
+│    entity      deploy authorized A deploy SECRET-B                                                                                    █  │
+│    fact        deploy outside-B                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       █  │
+│                                                                                                                                       ▀  │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│  ──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────  │
+│                                                                                                                                          │
+│  Selection: deploy active-A                                                                                                              │
+│  1 authorized sources · 0 relations on page · Enter inspect                                                                              │
+│  Create · success · 0/0 sources · published                                                                                              │
+│                                                                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                                          │
+│                                                  u update · r rebuild · Enter inspect · v view · / search · p filter · i info · ? help   │
+│                                                                                                                                          │

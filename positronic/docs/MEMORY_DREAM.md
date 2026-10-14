@@ -71,11 +71,27 @@ overview mostra até 15 nós/20 relações e separa cobertura autorizada, total
 filtrado e subgrafo visível. Abrir a tela não inicializa storage nem dispara
 LLM.
 
+A tela abre em List. `j/k` ou setas selecionam; `v` alterna List/Graph, com
+o grafo centrado no item selecionado. Terminais estreitos ou baixos apresentam
+as relações em texto. Enter/Tab abre inspeção; Tab alterna Content, Sources e
+Technical. Content mostra o conteúdo e relações por nomes; Sources apresenta
+contribuições como citações; Technical reúne IDs, revisões e metadados.
+Esc volta à navegação antes de fechar a rota. ↑↓ e PgUp/PgDn rolam a inspeção.
+
+`i` abre cobertura, datas, backend e limites; `?` abre ajuda organizada.
+`x` limpa busca e filtro de origem. O rodapé mostra ações conforme a tela e
+o tamanho do terminal. Ausência de memória, grafo vazio e filtro sem resultados
+recebem mensagens e ações próprias.
+
 `c` cria, `u` atualiza, `d` exclui e `r` recria o grafo inteiro; `Space`
 altera a preferência Dream global com CAS. A tela mostra fontes e orçamento
 antes do trabalho. Confirmações de delete/recreate permanecem globais,
 independentemente do filtro. Polling e refresh preservam uma única requisição
 pendente por tipo e descartam respostas atrasadas ao fechar a tela.
+As confirmações mostram duração legível e limites por análise; PgUp/PgDn
+rola a revisão em terminais pequenos. Fingerprints continuam no protocolo,
+sem ocupar o texto da confirmação. As frases de confirmação global são as
+mesmas descritas acima.
 
 ## Recuperação e limites
 

@@ -1,0 +1,24 @@
+│                                                                              │
+│   ❮ Memory Navigator · Global                         [? help · esc close]   │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                                                                              │
+│  Global memory · graph absent · Dream on · 2 pending                         │
+│Create global graph                                                          █│
+│Create global agent memory.                                                  █│
+│                                                                             █│
+│May use the configured LLM.                                                  █│
+│Up to 4 batches · 5 analysis calls · 1 min                                   █│
+│Per analysis: 1000 input chars · 1000 output tokens                          █│
+│                                                                             █│
+│Global source selection                                                      ▀│
+│Projects: all authorized projects                                             │
+│Without project: included                                                     │
+│Authorized sources: 7                                                         │
+│                                                                              │
+│The view filter does not limit this global action. Sessions are sources;      │
+│files are not imported.                                                       │
+│                                                                              │
+│PgUp/PgDn scroll · Esc cancel                                                 │
+│               Reviewing…            c create · r rebuild · i info · ? help   │
+│                                                                              │

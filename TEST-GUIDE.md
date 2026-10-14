@@ -1584,13 +1584,19 @@ operações. O cliente pode ter HOME vazio e não precisa descobrir um projeto.
 autenticado. Abrir a rota é read-only e não chama LLM. O overview exibe no
 máximo 15 nós/20 relações; cobertura autorizada, total filtrado e subgrafo
 visível são contagens diferentes. Paginação, busca e filtro mostram apenas
-evidências autorizadas. `Last checked never` indica que Dream ainda não
+evidências autorizadas. Em `i`, `Last checked: never` indica que Dream ainda não
 registrou uma verificação, não que o grafo nunca foi acessado.
 
 **Ações:** `p` filtrar origens, `/` buscar, `c` criar, `u` atualizar, `d`
-deletar, `r` reconstruir manualmente preservando evidência humana, `Space` alternar Dream; `j/k` selecionam nós,
-`Tab` alterna foco, `Shift+R` atualiza, `?` mostra ajuda, `q`/`Esc` retorna.
-O preview exibe fontes autorizadas, revisão e budget. Delete/recreate exigem
+deletar, `r` reconstruir manualmente preservando evidência humana, `Space`
+alternar Dream; `j/k` ou setas selecionam nós. A tela abre em List; `v`
+alterna List/Graph com centro no item selecionado. Enter/Tab abre inspeção;
+Tab alterna Content/Sources/Technical. `i` mostra status e limites, `x` limpa
+busca e filtros, `Shift+R` atualiza, `?` mostra ajuda organizada. Esc volta da
+inspeção antes de fechar a rota. ↑↓ e PgUp/PgDn rolam os painéis de leitura.
+O preview resume fontes e relações; IDs e revisões ficam em Technical.
+As confirmações exibem fontes e budget, com duração legível e rolagem por
+PgUp/PgDn. Delete/recreate exigem
 confirmação global; o filtro visual não reduz o alvo. Operações duráveis podem
 ser retomadas. A preferência Dream usa CAS e é única por HOME.
 
@@ -1605,6 +1611,9 @@ largos e estreitos. Validar incompatibilidade -> archive -> ausencia -> create
 
 **Validar automatizado:** execute os comandos nos diretórios indicados, nunca
 rode a suite da raiz:
+
+As capturas da refatoração visual e o resultado dos checks estão no
+[relatório UX](positronic/docs/reports/POSITRONIC_MEMORY_NAVIGATOR_UX_EXECUTION_2026-10-13.md).
 
 ```bash
 # cwd: source/opencode/packages/positronic-memory-graphify

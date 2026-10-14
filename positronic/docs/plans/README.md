@@ -19,6 +19,7 @@ rastreabilidade por feature sem poluir o plano de fase.
 |---|---|---|
 | [POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: plano histórico; superfície e storage atualizados pelo plano Memory Navigator | histórico; supersedido nos pontos conflitantes |
 | [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md) | `experimental.positronic.memory.*` + `experimental.positronic.dream.*`: storage local, operações de grafo, HTTP e `/memory-navigator` | MN0–MN6 concluídos; issue 0012 corrigida no workspace; evidências e limites registrados |
+| [POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md) | `/memory-navigator`: status compacto, List/Graph, inspeção progressiva, confirmações e responsividade | implementado; validação registrada no relatório de execução |
 | [POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | `agent.identity.read`: persistencia e contexto global | em execucao |
 | [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) | `experimental.positronic.project.*` | em execução |
 | [POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | `project.create`: padrao `$HOME/Projects` em dev e prod | concluido no runtime; aceite do instalador na F3 |

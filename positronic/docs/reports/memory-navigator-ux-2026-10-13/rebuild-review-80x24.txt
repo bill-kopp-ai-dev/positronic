@@ -1,0 +1,24 @@
+│                                                                              │
+│   ❮ Memory Navigator · Global                         [? help · esc close]   │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                                                                              │
+│  Global memory · graph absent · Dream on · 2 pending                         │
+│Rebuild global memory                                                         │
+│Without project: included                                                     │
+│Authorized sources: 7                                                         │
+│                                                                              │
+│The view filter does not limit this global action. Sessions are sources;      │
+│files are not imported.                                                       │
+│                                                                              │
+│Type RECREATE GLOBAL MEMORY to confirm.                                      ▄│
+│PgUp/PgDn scroll · Esc cancel                                                 │
+│Confirmation input                                                            │
+│                              [c] Create memory                               │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                                                                              │
+│               Reviewing…            c create · r rebuild · i info · ? help   │
+│                                                                              │
