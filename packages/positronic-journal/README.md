@@ -124,6 +124,40 @@ named `journal` are ignored to avoid reclaiming it. `/journal-read` and
 `/journal-add` remain conversational. The complete `/jornal-navigator` route
 and alias transition are still due in J-18.
 
+## Service and surface verification — J-3/J-4/J-5
+
+`test/fixture/service.ts` owns temporary HOME/project paths and a deterministic
+clock. `Journal.make(paths, { now, enabled, fault })` forwards the optional clock
+to both stores and the named fault points to OKF storage; production defaults
+are unchanged. These options are trusted composition inputs, never HTTP fields.
+Storage fixtures supply trusted principals; transport/tool tests verify their
+derivation through `JournalAccess` separately.
+
+Service tests preserve all five legacy contracts and cover note delegation,
+exact UTF-8 boundary including generated metadata, CAS/archive, active-bundle
+legacy refusal and recovery of a committed write after index failure. The v1
+registry error remains the known `io` envelope; the authority's tests preserve
+the distinction between unavailable targets (404) and registry failures (500).
+
+`packages/opencode/test/cli/positronic-journal-integration.test.ts` drives the
+real authenticated server/session and tools with a deterministic local provider,
+minimal Journal grants, temporary project/HOME and OS-assigned published URL.
+It checks HTTP/CLI, canonical document/index fingerprints, pagination, restart
+and revocation. The terminal renderer separately checks the legacy preview
+contract and error state. J-5's full G2 acceptance still requires the Memory
+bridge/replay, Global Agent provider and converted-pilot preview; neither
+Memory unavailability nor Memory replay is simulated as if J-7 existed.
+
+```sh
+# packages/opencode
+bun test test/cli/positronic-journal-integration.test.ts
+# packages/tui
+bun test test/feature-plugins/positronic/journal-route.test.tsx
+# source/opencode
+bun run docs:capabilities
+bun run docs:capabilities:check
+```
+
 ## Legacy API until G2
 
 ```ts

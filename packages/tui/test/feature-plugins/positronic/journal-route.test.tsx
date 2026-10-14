@@ -3,7 +3,8 @@ import { expect, test } from "bun:test"
 import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
 import { testRender, useRenderer } from "@opentui/solid"
 import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
-import { onCleanup } from "solid-js"
+import { createSignal, onCleanup, Show, type JSX } from "solid-js"
+import { Fixtures } from "./__fixtures__"
 import { OpencodeKeymapProvider, useCommandSlashes } from "../../../src/keymap"
 import { createCommandShim } from "../../../src/plugin/command-shim"
 import plugin from "../../../src/feature-plugins/positronic/routes"
@@ -78,6 +79,68 @@ test("journal belongs once to the palette and legacy shim, leaving conversationa
       })),
     )
     expect(cleared).toBe(2)
+  } finally {
+    app.renderer.destroy()
+  }
+})
+
+test("legacy journal preview renders adapter summaries and surfaces an API failure", async () => {
+  const routes: { name: string; render: () => JSX.Element }[] = []
+  const [view, setView] = createSignal<() => JSX.Element>()
+  const requests: string[] = []
+  let api: TuiPluginApi | undefined
+  let denied = false
+  function Harness() {
+    const keymap = createDefaultOpenTuiKeymap(useRenderer())
+    api = {
+      ...Fixtures.api,
+      route: {
+        current: { name: "journal", params: {} },
+        register: (items: typeof routes) => routes.push(...items),
+        navigate() {},
+      },
+      keymap: { registerLayer: (layer: Parameters<typeof keymap.registerLayer>[0]) => keymap.registerLayer(layer) },
+      tuiConfig: { keybinds: { gather: () => [] } },
+      async request(path: string) {
+        requests.push(path)
+        if (path === "/experimental/positronic/projects")
+          return Response.json({ items: Fixtures.makeItems([{ displayName: "Demo", projectKey: "demo", open: true }]) })
+        if (denied) return new Response(null, { status: 404, statusText: "Not Found" })
+        return Response.json({
+          header: { displayName: "Demo", schemaVersion: 1, projectKey: "demo" },
+          entries: [{ timestamp: 1700000000000, author: "agent", body: "", preview: "Integration evidence" }],
+        })
+      },
+    } as unknown as TuiPluginApi
+    return (
+      <OpencodeKeymapProvider keymap={keymap}>
+        <Show when={view()}>{(render) => render()()}</Show>
+      </OpencodeKeymapProvider>
+    )
+  }
+  const app = await testRender(() => <Harness />, { width: 80, height: 16 })
+  const loadedFrame = async () => {
+    for (let attempt = 0; attempt < 100; attempt++) {
+      await new Promise<void>((resolve) => setImmediate(resolve))
+      await app.renderOnce()
+      if (!app.captureCharFrame().includes("Loading...")) return app.captureCharFrame()
+    }
+    throw new Error("Journal preview did not settle")
+  }
+  try {
+    if (!api) throw new Error("TUI fixture was not mounted")
+    await plugin.tui(api, undefined, {} as TuiPluginMeta)
+    const journal = routes.find((route) => route.name === "journal")
+    if (!journal) throw new Error("Journal route was not registered")
+    setView(() => journal.render)
+    expect(await loadedFrame()).toContain("agent: Integration evidence")
+    expect(requests).toEqual(["/experimental/positronic/projects", "/experimental/positronic/journal/demo"])
+    setView(undefined)
+    await app.renderOnce()
+    denied = true
+    setView(() => journal.render)
+    expect(await loadedFrame()).toContain("Unable to load: Error: 404 Not Found")
+    expect(app.captureCharFrame()).not.toContain("Integration evidence")
   } finally {
     app.renderer.destroy()
   }
