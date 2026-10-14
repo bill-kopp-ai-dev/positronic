@@ -1,6 +1,6 @@
 export type ProjectStats = {
   lastActivityAt?: number
-  entryCount: number
+  entryCount?: number
   fileCount: number
   dirCount: number
   sensitiveCount: number
@@ -29,7 +29,6 @@ export type ProjectSummary = {
  * once the server is upgraded.
  */
 export const EMPTY_PROJECT_STATS: ProjectStats = {
-  entryCount: 0,
   fileCount: 0,
   dirCount: 0,
   sensitiveCount: 0,

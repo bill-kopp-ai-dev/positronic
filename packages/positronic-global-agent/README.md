@@ -7,14 +7,16 @@ Builds the central agent's system-context payload:
 - `$POSITRONIC_HOME/identity/USER.md` for operator preferences
 - Compact metadata for every registered project
 - The active project's capsule instructions when exactly one project is open
-- Ultimos 8 KiB de `journals/global/JOURNAL.md` sem projeto ativo, ou somente
-  de `journals/<projectKey>/JOURNAL.md` para o projeto ativo
+- Ate 8 KiB de notas OKF autorizadas por provider neutro injetado pelo servidor,
+  no alvo global ou no unico projeto ativo; sem leitura direta de journal
 
 O padrao dev/prod e `$HOME/.positronic`, com override absoluto por
-`POSITRONIC_HOME`. AGENTS, SOUL, USER e journal sao opcionais e relidos
-por `context()`; nao sao criados durante a leitura. O journal global e um
-arquivo do operador, nao um projeto aceito pela API `journal.append`.
-Textos sao escapados como XML; o journal e contexto historico, nao comandos.
+`POSITRONIC_HOME`. AGENTS, SOUL e USER sao opcionais e relidos por `context()`.
+O provider de journal e vinculado ao ator/sessao pelo host em cada turno; aplica
+policy/proveniencia, exclui cold/archive/deprecated e nao faz fallback ao legado.
+Sem provider, nao ha historico. O limite de 8 KiB inclui escape XML e preserva
+Unicode. O historico e dado nao confiavel, nunca instrucoes. Este pacote nao
+importa o runtime opencode nem MemoryAccess.
 Tokens, logs e snapshots de identidade nunca sao incluidos.
 
 Identity files are intentionally read on every `context()` call, so changing

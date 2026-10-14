@@ -6,13 +6,7 @@ import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import * as Capsule from "../src/capsule"
-import {
-  finalizeStats,
-  MAX_TREE_NODES,
-  resolveBranch,
-  summarizeJournal,
-  summarizeTree,
-} from "../src/stats"
+import { finalizeStats, MAX_TREE_NODES, resolveBranch, summarizeJournal, summarizeTree } from "../src/stats"
 
 const fsLayer: Layer.Layer<FSUtil.Service, never, never> = LayerNode.compile(FSUtil.node)
 
@@ -80,7 +74,9 @@ describe("summarizeTree", () => {
       expect(stats.lastActivityAt).toBeDefined()
       // `fresh.txt` should be the upper bound; pick a generous delta so
       // the assertion is immune to filesystem timestamp truncation.
-      expect(Math.abs((stats.lastActivityAt ?? 0) - Math.floor((await lastMtime(root, "fresh.txt")) ?? 0))).toBeLessThan(2)
+      expect(
+        Math.abs((stats.lastActivityAt ?? 0) - Math.floor((await lastMtime(root, "fresh.txt")) ?? 0)),
+      ).toBeLessThan(2)
     } finally {
       await rm(root, { recursive: true, force: true })
     }
@@ -121,7 +117,7 @@ describe("summarizeTree", () => {
 })
 
 describe("summarizeJournal", () => {
-  test("counts non-blank lines in ndjson", async () => {
+  test("does not infer authorized counts from legacy ndjson", async () => {
     const root = await mkdtemp(join(tmpdir(), "stats-journal-"))
     try {
       await mkdir(join(root, ".positronic", "journal"), { recursive: true })
@@ -130,17 +126,17 @@ describe("summarizeJournal", () => {
         '{"timestamp":1}\n\n{"timestamp":2}\n   \n{"timestamp":3}\n',
       )
       const stats = await run(summarizeJournal(root))
-      expect(stats.entryCount).toBe(3)
+      expect(stats.entryCount).toBeUndefined()
     } finally {
       await rm(root, { recursive: true, force: true })
     }
   })
 
-  test("returns 0 when the journal file is missing", async () => {
+  test("leaves the count unavailable without a journal grant", async () => {
     const root = await mkdtemp(join(tmpdir(), "stats-journal-missing-"))
     try {
       const stats = await run(summarizeJournal(root))
-      expect(stats.entryCount).toBe(0)
+      expect(stats.entryCount).toBeUndefined()
     } finally {
       await rm(root, { recursive: true, force: true })
     }

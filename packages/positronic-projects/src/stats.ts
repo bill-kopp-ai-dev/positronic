@@ -20,7 +20,7 @@ export interface TreeStats {
 }
 
 export interface JournalStats {
-  entryCount: number
+  entryCount?: number
 }
 
 export const MAX_TREE_NODES = 4096
@@ -111,24 +111,9 @@ export function summarizeTree(input: {
   })
 }
 
-/**
- * Read `.positronic/journal/log.ndjson` and count entries without
- * decoding the full payload. The journal is an ndjson stream with one
- * JSON object per line; we count non-blank lines. Fail-open: a missing
- * or malformed file yields `entryCount: 0`.
- */
-export function summarizeJournal(projectRoot: string): Effect.Effect<JournalStats, never, never> {
-  const journalPath = join(projectRoot, ".positronic", "journal", "log.ndjson")
-  return Effect.tryPromise({
-    try: async () => {
-      const file = Bun.file(journalPath)
-      if (!(await file.exists())) return { entryCount: 0 } satisfies JournalStats
-      const text = await file.text()
-      const entryCount = text.split("\n").filter((line) => line.trim().length > 0).length
-      return { entryCount } satisfies JournalStats
-    },
-    catch: () => ({ entryCount: 0 }) as JournalStats,
-  }).pipe(Effect.orElseSucceed(() => ({ entryCount: 0 }) as JournalStats))
+/** Projects has no journal grants. Only authorized JournalAccess pages can report a count. */
+export function summarizeJournal(_projectRoot: string): Effect.Effect<JournalStats> {
+  return Effect.succeed({})
 }
 
 /**
@@ -138,10 +123,7 @@ export function summarizeJournal(projectRoot: string): Effect.Effect<JournalStat
  * yields `undefined`. The TUI handles that by showing the chip
  * `⎇ detached` instead of the branch name.
  */
-export function resolveBranch(
-  projectRoot: string,
-  git: boolean,
-): Effect.Effect<string | undefined, never, never> {
+export function resolveBranch(projectRoot: string, git: boolean): Effect.Effect<string | undefined, never, never> {
   if (!git) return Effect.succeed(undefined)
   return Effect.tryPromise({
     try: async () => {
@@ -172,7 +154,7 @@ export function finalizeStats(
   branch: string | undefined,
 ): {
   lastActivityAt: number | undefined
-  entryCount: number
+  entryCount?: number
   fileCount: number
   dirCount: number
   sensitiveCount: number
@@ -181,7 +163,7 @@ export function finalizeStats(
 } {
   return {
     lastActivityAt: tree.lastActivityAt,
-    entryCount: journal.entryCount,
+    ...(journal.entryCount === undefined ? {} : { entryCount: journal.entryCount }),
     fileCount: tree.fileCount,
     dirCount: tree.dirCount,
     sensitiveCount: tree.sensitiveCount,

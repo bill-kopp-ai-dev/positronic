@@ -17,7 +17,13 @@ interface Fixture {
   readonly projectsRoot: string
   readonly projectRoot: string
   readonly layers: Layer.Layer<
-    FSUtil.Service | Projects.Service | Journal.Service | Goal.Service | Schedule.Service | Policy.Service | GlobalAgent.Service,
+    | FSUtil.Service
+    | Projects.Service
+    | Journal.Service
+    | Goal.Service
+    | Schedule.Service
+    | Policy.Service
+    | GlobalAgent.Service,
     never,
     never
   >
@@ -39,14 +45,8 @@ async function setup(): Promise<Fixture> {
   })
 
   const fsLive = LayerNode.compile(FSUtil.node)
-  const projectsLayer = Layer.succeed(
-    Projects.Service,
-    Projects.make(paths) as unknown as Projects.Registry.Interface,
-  )
-  const journalLayer = Layer.succeed(
-    Journal.Service,
-    Journal.make(paths) as unknown as Journal.Interface,
-  )
+  const projectsLayer = Layer.succeed(Projects.Service, Projects.make(paths) as unknown as Projects.Registry.Interface)
+  const journalLayer = Layer.succeed(Journal.Service, Journal.make(paths, { enabled: () => true }))
   const goalLayer = Layer.succeed(Goal.Service, Goal.make(paths))
   const fixedNow = 1_700_000_000_000
   const scheduleLayer = Layer.succeed(Schedule.Service, Schedule.make(paths, { now: () => fixedNow }))
@@ -124,7 +124,10 @@ describe("F1 V2 integration", () => {
       })
 
       const audit = await readFile(join(fixture.home, "logs", "audit.jsonl"), "utf8")
-      const lines = audit.trim().split("\n").map((line) => JSON.parse(line))
+      const lines = audit
+        .trim()
+        .split("\n")
+        .map((line) => JSON.parse(line))
       expect(lines).toHaveLength(2)
       expect(lines[0]).toMatchObject({ permission: "bash", action: "deny", sessionID: "ses_001" })
       expect(lines[1]).toMatchObject({ permission: "bash", action: "allow", sessionID: "ses_001" })
@@ -209,7 +212,11 @@ describe("F1 V2 integration", () => {
           })
           yield* Effect.logInfo("schedule created", { id: created.schedule.id, nextRunAt: created.nextRunAt })
 
-          const dispatcher = Schedule.Dispatcher.makeDispatcher({ home: fixture.home, now: () => tick + 1_000, trigger: () => Effect.succeed({ status: "succeeded" }) })
+          const dispatcher = Schedule.Dispatcher.makeDispatcher({
+            home: fixture.home,
+            now: () => tick + 1_000,
+            trigger: () => Effect.succeed({ status: "succeeded" }),
+          })
           return yield* dispatcher.tick(tick + 1_000)
         }).pipe(Effect.provide(fixture.layers)),
       )
@@ -223,23 +230,47 @@ describe("F1 V2 integration", () => {
     }
   })
 
-  test("journal.append persists and journal.read returns the entry", async () => {
+  test("journal note append persists the canonical document through the service", async () => {
     const fixture = await setup()
+    const agent = {
+      id: "session:fixture",
+      invoker: "agent" as const,
+      sessionID: "fixture",
+      read: true,
+      provenance: true,
+      append: true,
+      update: true,
+      archive: false,
+      authorizationRevision: "fixture",
+    }
     try {
-      const entries = await Effect.runPromise(
+      const entry = await Effect.runPromise(
         Effect.gen(function* () {
           const projects = yield* Projects.Service
-          yield* projects.create({ name: "demo", displayName: "Demo" })
+          const project = yield* projects.create({ name: "demo", displayName: "Demo" })
+          const target = {
+            key: project.projectKey,
+            projectKey: project.projectKey,
+            projectRoot: project.projectRoot,
+            displayName: project.displayName,
+          }
           const journal = yield* Journal.Service
-          yield* journal.append("demo", { author: "operator", body: "first deployment verified." })
-          yield* journal.append("demo", { author: "agent", body: "regression suite green." })
-          return yield* journal.read("demo")
+          const handle = yield* journal.request(target, agent)
+          const saved = yield* journal.noteAppend(
+            target,
+            {
+              requestId: handle.requestId,
+              ifAbsent: true,
+              input: { type: "JournalEntry:AgentVerification", body: "regression suite green." },
+            },
+            agent,
+          )
+          return yield* journal.noteRead(target, saved.noteId, agent)
         }).pipe(Effect.provide(fixture.layers)),
       )
-      expect(entries).toHaveLength(2)
-      expect(entries[0]?.body).toBe("first deployment verified.")
-      expect(entries[1]?.body).toBe("regression suite green.")
-      expect(entries[1]?.author).toBe("agent")
+      expect(entry.body).toBe("regression suite green.")
+      expect(entry.summary.type).toBe("JournalEntry:AgentVerification")
+      expect(entry.document).toContain("generated:")
     } finally {
       await rm(join(fixture.home, ".."), { recursive: true, force: true })
     }

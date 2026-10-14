@@ -81,9 +81,9 @@ const StoredOperation = Schema.Struct({
   result: Note.Mutation,
 })
 const StoredState = Schema.Struct({
-  version: Schema.Literal(1),
+  version: Schema.Literal(Note.STATE_VERSION),
   bundleId: Note.Text,
-  key: Note.ID,
+  key: Note.Key,
   createdAt: Schema.Number,
   lastEntryAt: Schema.Number,
   generation: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
@@ -235,7 +235,7 @@ export class BundleJournalStore {
     const root = join(this.home, "journal-state")
     let total = 0
     for (const entry of await readdir(root, { withFileTypes: true })) {
-      if (!entry.isDirectory() || !/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/.test(entry.name)) continue
+      if (!entry.isDirectory() || !/^[A-Za-z0-9_-]{1,128}$/.test(entry.name)) continue
       const path = join(root, entry.name, "state.json")
       await confined(path)
       const info = await lstat(path).catch((cause: unknown) => {
@@ -264,9 +264,7 @@ export class BundleJournalStore {
     return join(Paths.operationalPath(this.home, target.key), "state.json")
   }
   private indexPath(target: Note.Target) {
-    return target.projectRoot
-      ? Paths.journalIndexPathForProject(target.projectRoot)
-      : join(Paths.operationalPath(this.home, target.key), "state.sqlite")
+    return Paths.noteIndexPath(this.home, target.key, target.projectRoot)
   }
   private file(target: Note.Target, path: string) {
     const root = Paths.bundlePath(this.home, target.key)
@@ -276,17 +274,21 @@ export class BundleJournalStore {
       !/^(?:notes|_archive\/\d{6})\/[A-Za-z0-9][A-Za-z0-9_-]{0,127}\.md$/.test(path)
     )
       throw Note.fail("corrupt", "note-mapping")
-    return result
+    const noteId = path.slice(path.lastIndexOf("/") + 1, -3)
+    return path.startsWith("notes/")
+      ? Paths.notePath(this.home, target.key, noteId)
+      : Paths.archivePath(this.home, target.key, noteId, path.split("/")[1])
   }
   private async persist(target: Note.Target, state: State) {
     await atomic(this.statePath(target), JSON.stringify(state))
   }
   private async load(target: Note.Target): Promise<State> {
-    Schema.decodeUnknownSync(Note.ID)(target.key)
+    Schema.decodeUnknownSync(Note.Key)(target.key)
     await confined(Paths.bundlePath(this.home, target.key), true)
     await confined(this.statePath(target))
-    if (await optional(join(Paths.bundlePath(this.home, target.key), "JOURNAL.md")))
-      throw Note.fail("legacy-journal", "legacy-conversion-required")
+    const legacyPath = join(Paths.bundlePath(this.home, target.key), "JOURNAL.md")
+    await confined(legacyPath)
+    if (await optional(legacyPath)) throw Note.fail("legacy-journal", "legacy-conversion-required")
     const metadata = await lstat(this.statePath(target)).catch((cause: unknown) => {
       if (!missing(cause)) throw cause
     })
@@ -304,7 +306,7 @@ export class BundleJournalStore {
       const children = await readdir(Paths.bundlePath(this.home, target.key))
       if (children.length) throw Note.fail("conflict", "unregistered-bundle")
       return {
-        version: 1,
+        version: Note.STATE_VERSION,
         bundleId: "",
         key: target.key,
         createdAt: 0,
@@ -361,7 +363,27 @@ export class BundleJournalStore {
       recovered = true
     }
     if (recovered) await this.persist(target, state)
+    await confined(this.indexPath(target))
+    const projection = await Promise.resolve()
+      .then(() => NoteIndex.read(this.indexPath(target), state.bundleId))
+      .catch(() => undefined)
+    const stale =
+      !projection ||
+      projection.length !== state.notes.length ||
+      state.notes.some(
+        (record) =>
+          !projection.some(
+            (item) =>
+              item.noteId === record.noteId &&
+              item.revision === record.revision &&
+              item.document &&
+              fingerprint(item.document) === record.revision &&
+              item.content === Okf.parse(item.document).body &&
+              item.conceptId === record.path.slice(0, -3),
+          ),
+      )
     if (
+      stale ||
       state.operations.some(
         (operation) => operation.result.committed && operation.result.projectionStatus.index === "pending",
       )
@@ -494,7 +516,11 @@ export class BundleJournalStore {
         .then(() =>
           NoteIndex.read(this.indexPath(target), state.bundleId).some(
             (item) =>
-              item.noteId === record.noteId && item.revision === record.revision && item.content === accepted.body,
+              item.noteId === record.noteId &&
+              item.revision === record.revision &&
+              item.content === accepted.body &&
+              item.document === accepted.document &&
+              item.conceptId === accepted.summary.conceptId,
           ),
         )
         .catch(() => false)
@@ -551,11 +577,19 @@ export class BundleJournalStore {
           return undefined
         throw cause
       })
-      if (!accepted) continue
+      if (!accepted) {
+        index = false
+        continue
+      }
       revisions.push([record.noteId, record.path, record.revision, record.protected, record.createdAt])
       visibleDates.push(record.createdAt)
       const projection = indexed.find(
-        (item) => item.noteId === record.noteId && item.revision === record.revision && item.content === accepted.body,
+        (item) =>
+          item.noteId === record.noteId &&
+          item.revision === record.revision &&
+          item.content === accepted.body &&
+          item.document === accepted.document &&
+          item.conceptId === accepted.summary.conceptId,
       )
       if (!projection) index = false
       const summary = accepted.summary
@@ -872,6 +906,18 @@ export class BundleJournalStore {
     const file = await open(this.indexPath(target), "a", 0o600)
     await file.chmod(0o600).finally(() => file.close())
     NoteIndex.replace(this.indexPath(target), state.bundleId, notes)
+    // Private, derived export. HTTP builds its own authorized projection instead of serving this file.
+    const listing = notes
+      .map(
+        ({ summary }) =>
+          `- [${summary.title.replace(/[\[\]\\\r\n]/g, " ")}](${summary.conceptId}.md) - ${summary.description.replace(/[\r\n]/g, " ")}`,
+      )
+      .join("\n")
+    const index =
+      Buffer.byteLength(listing) < Note.LIMITS.responseBytes - 1024
+        ? listing
+        : "- [Active notes](notes/) - Browse concepts by file.\n- [Archived notes](_archive/) - Browse retained history."
+    await atomic(Paths.bundleIndexPath(this.home, target.key), `---\nokf_version: "0.2"\n---\n# Journal\n\n${index}\n`)
   }
   operation(target: Note.Target, query: { operationId?: string; requestId?: string }, principal: Note.Principal) {
     return this.run(async () => {

@@ -40,7 +40,7 @@ describe("resolvePositronicPaths", () => {
     expect(paths.home).toBe("/home/operator/.positronic")
     expect(layout.stateDbPath).toBe(`${root}/.positronic/state.sqlite`)
     expect(layout.instructionsPath).toBe(`${root}/.positronic/PROJECT.md`)
-    expect(layout.journalPath).toBe(`${paths.home}/journals/${projectKeyForPath(root)}/JOURNAL.md`)
+    expect(layout.journalBundlePath).toBe(`${paths.home}/journals/${projectKeyForPath(root)}`)
   })
 
   test("env vars win when set", () => {

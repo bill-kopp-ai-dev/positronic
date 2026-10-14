@@ -1283,7 +1283,7 @@ const layer = Layer.effect(
                 sys.skills(agent),
                 sys.environment(model, sessionID),
                 instruction.system().pipe(Effect.orDie),
-                sys.globalAgent(),
+                sys.globalAgent(sessionID, Permission.merge(agent.permission, session.permission ?? [])),
                 sys.goal(sessionID),
                 sys.mcp(agent, session.permission),
                 sys.recall(

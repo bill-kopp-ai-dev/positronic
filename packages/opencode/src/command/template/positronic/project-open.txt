@@ -13,7 +13,7 @@ After a successful open, summarise:
 - project name + display name
 - absolute path
 - permission trust level (`full` / `minimal` / `default`)
-- whether the journal file exists at `$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`
+- the journal bundle at `$POSITRONIC_HOME/journals/<projectKey>/`, using authorized journal_read list/index operations
 
 Do not start a goal or journal automatically — the operator may invoke
 `/journal`, `/goal`, or `/schedule` separately.

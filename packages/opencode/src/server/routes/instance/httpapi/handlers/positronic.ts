@@ -1,3 +1,4 @@
+import { JournalContext } from "@/positronic/journal/context"
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
 import { GlobalStorage } from "@/positronic/memory/global-storage"
@@ -335,7 +336,6 @@ const asSkillWriteError = (
 export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positronic", (handlers) =>
   Effect.gen(function* () {
     const projects = yield* Projects.Service
-    const journal = yield* Journal.Service
     const journalAccess = yield* JournalAccess.Service
     const journalHttp = makeJournalHandlers(journalAccess)
     const goal = yield* Goal.Service
@@ -444,7 +444,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     })
 
     const globalContext = Effect.fn("PositronicHttpApi.globalContext")(function* () {
-      const payload = yield* globalAgent.context().pipe(Effect.mapError(asInternal))
+      const payload = yield* globalAgent
+        .context({ journal: JournalContext.provider(journalAccess, { invoker: "operator" }) })
+        .pipe(Effect.mapError(asInternal))
       return { payload }
     })
 
@@ -466,6 +468,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           ? legacyComposite(journalAccess, ctx.params.keyOrName)
           : Effect.fail(Journal.Note.fail("disabled", "journal-disabled"))
       return yield* composite.pipe(
+        Effect.mapError(asJournalError),
         Effect.flatMap((result) =>
           Effect.gen(function* () {
             const target =
@@ -488,36 +491,6 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             })
           }),
         ),
-        Effect.catchTag("JournalNoteError", (cause) => {
-          if (!["disabled", "legacy-journal"].includes(cause.reason)) return Effect.fail(asJournalError(cause))
-          return Effect.gen(function* () {
-            const [header, entries] = yield* Effect.all(
-              [journal.header(ctx.params.keyOrName), journal.list(ctx.params.keyOrName)],
-              { concurrency: "unbounded" },
-            ).pipe(
-              Effect.mapError(() =>
-                asJournalError(new Journal.Note.Error({ reason: "io", code: "legacy-storage-unavailable" })),
-              ),
-            )
-            return {
-              header: {
-                schemaVersion: 1 as const,
-                projectKey: header.projectKey,
-                journalPointer: header.journalPointer,
-                projectPath: header.projectPath,
-                displayName: header.displayName,
-                createdAt: header.createdAt,
-                lastEntryAt: header.lastEntryAt,
-              },
-              entries: entries.map((entry) => ({
-                timestamp: entry.timestamp,
-                author: entry.author,
-                body: "",
-                preview: entry.preview,
-              })),
-            }
-          })
-        }),
       )
     })
 

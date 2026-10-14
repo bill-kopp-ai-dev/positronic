@@ -1,3 +1,5 @@
+import { JournalAccess } from "@/positronic/journal/access"
+import { JournalContext } from "@/positronic/journal/context"
 import { MemoryRecall } from "@/positronic/memory/recall"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Context, Effect, Layer } from "effect"
@@ -29,7 +31,7 @@ import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Goal } from "@positronic/goal"
 import { GlobalAgent } from "@positronic/global-agent"
 import { FSUtil } from "@opencode-ai/core/fs-util"
-import { Projects } from "@positronic/projects"
+import { Paths, Projects } from "@positronic/projects"
 
 export function provider(model: Provider.Model) {
   if (model.api.id.includes("muse")) {
@@ -66,7 +68,7 @@ export interface Interface {
   readonly skills: (agent: Agent.Info) => Effect.Effect<string | undefined>
   readonly mcp: (agent: Agent.Info, permission?: PermissionV1.Ruleset) => Effect.Effect<string | undefined>
   readonly goal: (sessionID: string) => Effect.Effect<string | undefined>
-  readonly globalAgent: () => Effect.Effect<string>
+  readonly globalAgent: (sessionID?: string, rules?: PermissionV1.Ruleset) => Effect.Effect<string>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@opencode/SystemPrompt") {}
@@ -79,6 +81,7 @@ const layer = Layer.effect(
     const mcp = yield* MCP.Service
     const locations = yield* LocationServiceMap.Service
     const goal = yield* Goal.Service
+    const journal = yield* JournalAccess.Service
     const globalAgent = yield* GlobalAgent.Service
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
@@ -113,7 +116,7 @@ const layer = Layer.effect(
           ? [
               `  Project root: ${activeProject.projectRoot}`,
               `  Project capsule: ${activeProject.projectRoot}/.positronic`,
-              `  Project journal: ${positronicHome}/journals/${activeProject.projectKey}/JOURNAL.md`,
+              `  Project journal: ${positronicHome}/journals/${activeProject.projectKey}/`,
             ]
           : []
         return [
@@ -151,7 +154,7 @@ const layer = Layer.effect(
                   `  <key>${activeProject.projectKey}</key>`,
                   `  <root>${activeProject.projectRoot}</root>`,
                   `  <capsule>${activeProject.projectRoot}/.positronic</capsule>`,
-                  `  <journal>${positronicHome}/journals/${activeProject.projectKey}/JOURNAL.md</journal>`,
+                  `  <journal>${positronicHome}/journals/${activeProject.projectKey}/</journal>`,
                   `  <trust>${activeProject.trust}</trust>`,
                   `  <git>${activeProject.git ? "yes" : "no"}</git>`,
                   `  <branch>${activeProject.stats.branch ?? "unknown"}</branch>`,
@@ -236,9 +239,15 @@ const layer = Layer.effect(
         )
       }),
 
-      globalAgent: Effect.fn("SystemPrompt.globalAgent")(function* () {
+      globalAgent: Effect.fn("SystemPrompt.globalAgent")(function* (sessionID, rules) {
+        const instance = sessionID ? yield* InstanceState.context : undefined
         return yield* globalAgent
-          .context()
+          .context({
+            scope: instance?.directory === Paths.resolvePositronicPaths().home ? "global" : undefined,
+            journal: sessionID
+              ? JournalContext.provider(journal, { invoker: "agent", sessionID, inheritedRules: rules })
+              : undefined,
+          })
           .pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects))
       }),
     })
@@ -260,6 +269,7 @@ export const node = LayerNode.make({
     MCP.node,
     Goal.node,
     GlobalAgent.node,
+    JournalAccess.node,
     FSUtil.node,
     Projects.node,
     locationServiceMapNode,

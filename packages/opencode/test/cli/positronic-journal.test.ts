@@ -1,5 +1,5 @@
 import { expect } from "bun:test"
-import { mkdir, writeFile } from "node:fs/promises"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Effect, Schema } from "effect"
 import { Note } from "@positronic/journal"
@@ -28,6 +28,21 @@ cliIt.live(
       })
       fixture.opencode.expectExit(cli, 0, "journal note list")
       expect(Schema.decodeUnknownSync(Note.Page)(JSON.parse(cli.stdout)).items).toEqual([])
+      const legacy = join(state, "journals/global/JOURNAL.md")
+      yield* Effect.promise(() => writeFile(legacy, "legacy requires manual conversion"))
+      const composite = yield* Effect.promise(() =>
+        fetch(`${server.url}/experimental/positronic/journal/global`, {
+          headers: { authorization: `Basic ${Buffer.from("opencode:journal-test-secret").toString("base64")}` },
+        }),
+      )
+      expect(composite.status).toBe(409)
+      expect(yield* Effect.promise(() => composite.json())).toMatchObject({ code: "legacy-conversion-required" })
+      expect(yield* Effect.promise(() => readFile(legacy, "utf8"))).toBe("legacy requires manual conversion")
+      const removed = yield* fixture.opencode.spawn(["journal", "append", "demo", "--body", "bypass"], {
+        env,
+        cwd: fixture.home,
+      })
+      expect(removed.exitCode).not.toBe(0)
     }),
   30_000,
 )

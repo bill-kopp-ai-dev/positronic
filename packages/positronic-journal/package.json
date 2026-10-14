@@ -5,7 +5,7 @@
   "type": "module",
   "license": "MIT",
   "private": true,
-  "description": "alternative-positronic — Journal (markdown append + SQLite index per project)",
+  "description": "alternative-positronic — Journal (OKF v0.2 bundles + authorized SQLite projections)",
   "scripts": {
     "typecheck": "tsgo --noEmit",
     "test": "bun test --timeout 30000 --only-failures"

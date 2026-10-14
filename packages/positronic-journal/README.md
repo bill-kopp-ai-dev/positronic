@@ -1,8 +1,10 @@
 # @positronic/journal
 
-Per-project journal for the alternative-positronic OS agent. Markdown file at
-`$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`, indexed by SQLite at
-`<projectRoot>/.positronic/state.sqlite`. See [ADR 0008](../../../../positronic/docs/decisions/0008-journal.md).
+Global/project journals use OKF v0.2 notes in
+`$POSITRONIC_HOME/journals/<key>/notes/`, with reversible archives under
+`_archive/YYYYMM/` and a private derived root `index.md`. The canonical
+UTF-8 documents carry deterministic safe YAML; the logical identity is
+`(bundleId, noteId)`. See [ADR 0023](../../../../positronic/docs/decisions/0023-journal-okf-foundation.md).
 
 ## Private OKF foundation — G0/E1 and J-1
 
@@ -51,12 +53,17 @@ issued operator handle, exact revision and reason.
 Canonical notes live in `journals/<key>/notes/`; archive changes the physical
 Concept ID while preserving `(bundleId, noteId)`. Durable ACL, accepted revision,
 intents and results live in private `journal-state/<key>/state.json`. The derived
-project index uses only `journal_notes_v1` in the existing capsule database;
+project index uses `journal_notes_v1` and its own `journal_index_schema` ledger in the existing capsule database;
 global index lives in `journal-state/global/state.sqlite`. Unregistered files
 and external edits are not accepted as authorized updates. Existing `JOURNAL.md`
 blocks the new API with `legacy-conversion-required`; it is never auto-converted.
-Legacy methods remain during the coordinated transition and refuse an active
-new bundle. They will be removed in G2, after consumer migration.
+The five legacy methods, store and local CLI commands were removed in J-6.
+Only `journal note ...` and the authorized HTTP read adapter remain; neither
+falls back to legacy storage. Existing HOME data must stay on the preceding
+release until its manual conversion and G2 acceptance. No real HOME is changed
+by this implementation. `journalPathForProject` is retained only as an explicit
+legacy inventory locator, still returning a file; use the explicit `Paths`
+bundle/note/archive/index functions for OKF. Projects exposes `journalBundlePath`.
 
 The document limit is 8 KiB UTF-8, with 512 notes and 4096 operations per bundle.
 Managed quota covers canonical bundles, operational state and journal backups:
@@ -128,16 +135,16 @@ and alias transition are still due in J-18.
 
 `test/fixture/service.ts` owns temporary HOME/project paths and a deterministic
 clock. `Journal.make(paths, { now, enabled, fault })` forwards the optional clock
-to both stores and the named fault points to OKF storage; production defaults
+and the named fault points to bundle storage; production defaults
 are unchanged. These options are trusted composition inputs, never HTTP fields.
 Storage fixtures supply trusted principals; transport/tool tests verify their
 derivation through `JournalAccess` separately.
 
-Service tests preserve all five legacy contracts and cover note delegation,
-exact UTF-8 boundary including generated metadata, CAS/archive, active-bundle
-legacy refusal and recovery of a committed write after index failure. The v1
-registry error remains the known `io` envelope; the authority's tests preserve
-the distinction between unavailable targets (404) and registry failures (500).
+Service tests cover note delegation, absence of the five removed methods,
+exact UTF-8 limits including generated metadata, CAS/archive and recovery of a
+committed write after index failure. Authority tests retain 404/500 separation.
+The old store/schema suites were removed with their implementation; their
+safety coverage now exercises the bundle itself.
 
 `packages/opencode/test/cli/positronic-journal-integration.test.ts` drives the
 real authenticated server/session and tools with a deterministic local provider,
@@ -145,7 +152,7 @@ minimal Journal grants, temporary project/HOME and OS-assigned published URL.
 It checks HTTP/CLI, canonical document/index fingerprints, pagination, restart
 and revocation. The terminal renderer separately checks the legacy preview
 contract and error state. J-5's full G2 acceptance still requires the Memory
-bridge/replay, Global Agent provider and converted-pilot preview; neither
+bridge/replay and converted-pilot preview; neither
 Memory unavailability nor Memory replay is simulated as if J-7 existed.
 
 ```sh
@@ -158,12 +165,31 @@ bun run docs:capabilities
 bun run docs:capabilities:check
 ```
 
-## Legacy API until G2
+## J-6 storage and context
 
-```ts
-import { Journal } from "@positronic/journal"
+OKF v0.2, API/state v1 and SQLite projection v2 are independent versions.
+Projection v2 adds full document and current Concept ID columns to the journal's
+own table. It leaves `PRAGMA user_version`, other features and legacy journal
+tables untouched. Missing/stale projections are rebuilt under the HOME lock from
+accepted canonical revisions. External edits/removals remain unaccepted, leave
+search pending and never redefine ACL. The index is never the sole copy of
+content or authorization. Files use 0600, new directories 0700; private state
+ownership is checked. Temporary documents are created beside their destination
+and published under the same lock using fsync/rename.
 
-const journal = yield* Journal.Service
-const entries = yield* journal.read("alpha")
-const header = yield* journal.append("alpha", { author: "operator", body: "hello world" })
-```
+`Conformance.inspect(root)` performs bounded, read-only recursive inspection,
+including archives, reserved index/log structures, safe YAML and fatal UTF-8
+decoding. Unknown types/fields and mapping/list verification are preserved;
+broken Markdown links are diagnostics. Inspection does not authorize/import
+files, alter state or convert legacy. Root `index.md` may declare `okf_version`.
+
+Global Agent consumes a neutral per-call `JournalProvider` injected by the host.
+V1/V2 session turns bind their own actor/rules; authenticated identity HTTP binds
+the operator. The provider uses JournalAccess list/read, omits cold/archive/
+deprecated notes, rechecks grants and budgets UTF-8 output. Global Agent also
+bounds XML-escaped history to 8 KiB; without a provider it reads no journal.
+Projects cannot infer authorized counts from legacy NDJSON; its optional
+`entryCount` is absent, while the authorized adapter supplies the preview count.
+
+No production cutover, automatic conversion, Memory bridge, purge or automatic
+writer is enabled by J-6. Release remains gated by G2/J-7/J-8/J-9/J-P4.

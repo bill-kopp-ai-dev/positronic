@@ -1,6 +1,11 @@
 import { Schema } from "effect"
 
 export const API_VERSION = 1
+// Independent from the OKF document version and SQLite projection version.
+export const STATE_VERSION = 1
+export const ENTRY_TYPES = ["Operator", "Agent", "DreamSystem", "GlobalAgent", "AgentVerification", "AgentInsight"].map(
+  (type) => `JournalEntry:${type}`,
+)
 export const LIMITS = {
   documentBytes: 8 * 1024,
   bundleBytes: 16 * 1024 * 1024,
@@ -13,6 +18,7 @@ export const LIMITS = {
   requestLifetimeMs: 30 * 24 * 60 * 60 * 1000,
 } as const
 
+export const Key = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9_-]{1,128}$/))
 export const ID = Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9_-]{0,127}$/))
 const targetPattern = /^(?!\.{1,2}$)[^/\\%\u0000-\u001f\u007f]{1,255}$/
 export const TargetName = Schema.String.check(Schema.isPattern(targetPattern))

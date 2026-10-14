@@ -5,7 +5,6 @@ import { join } from "node:path"
 import { Effect, Layer, Ref } from "effect"
 import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
-import { SystemContext } from "@opencode-ai/core/system-context"
 import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { SystemContextRegistry } from "@opencode-ai/core/system-context/registry"
 import { GlobalAgent } from "@positronic/global-agent"
@@ -29,7 +28,7 @@ const it = testEffect(
 )
 
 describe("PositronicSystemContext", () => {
-  test("V2 injeta persistencia real sem projeto e publica hot reload", async () => {
+  test("V2 rele identidade por turno sem consumir legado ou conceder autoridade implicita", async () => {
     const home = await mkdtemp(join(tmpdir(), "positronic-global-context-"))
     try {
       const paths = Paths.resolvePositronicPaths({ HOME: home })
@@ -48,19 +47,17 @@ describe("PositronicSystemContext", () => {
       await Effect.runPromise(
         Effect.gen(function* () {
           const registry = yield* SystemContextRegistry.Service
-          const initial = yield* SystemContext.initialize(yield* registry.load())
-          expect(initial.baseline).toContain("REGRAS_GLOBAIS")
-          expect(initial.baseline).toContain("IDENTIDADE_GLOBAL")
-          expect(initial.baseline).toContain("PREFERENCIAS_GLOBAIS")
-          expect(initial.baseline).toContain("HISTORICO_ORIGINAL")
-          expect(initial.baseline).toContain("<positronic_active_project>none</positronic_active_project>")
-          yield* Effect.promise(() => writeFile(journal, "HISTORICO_ATUALIZADO"))
-          const update = yield* SystemContext.reconcile(yield* registry.load(), initial.snapshot)
-          expect(update._tag).toBe("Updated")
-          if (update._tag === "Updated") {
-            expect(update.text).toContain("HISTORICO_ATUALIZADO")
-            expect(update.text).not.toContain("HISTORICO_ORIGINAL")
-          }
+          const input = { sessionID: "ses_missing", directory: home, text: "", permissions: [] }
+          const initial = (yield* registry.loadTurn(input)).join("\n")
+          expect(initial).toContain("REGRAS_GLOBAIS")
+          expect(initial).toContain("IDENTIDADE_GLOBAL")
+          expect(initial).toContain("PREFERENCIAS_GLOBAIS")
+          expect(initial).not.toContain("HISTORICO_ORIGINAL")
+          expect(initial).toContain("<positronic_active_project>none</positronic_active_project>")
+          yield* Effect.promise(() => writeFile(join(paths.home, "identity", "SOUL.md"), "IDENTIDADE_ATUALIZADA"))
+          const updated = (yield* registry.loadTurn(input)).join("\n")
+          expect(updated).toContain("IDENTIDADE_ATUALIZADA")
+          expect(updated).not.toContain("IDENTIDADE_GLOBAL")
         }).pipe(Effect.provide(layer)),
       )
     } finally {
@@ -68,18 +65,18 @@ describe("PositronicSystemContext", () => {
     }
   })
 
-  it.effect("injects SOUL context into V2 and emits only its update after a reload", () =>
+  it.effect("reloads global context per session turn instead of caching an unscoped journal", () =>
     Effect.gen(function* () {
-      yield* Ref.set(payload, "<positronic_global_agent>original</positronic_global_agent>")
       const registry = yield* SystemContextRegistry.Service
-      const initial = yield* SystemContext.initialize(yield* registry.load())
-
-      expect(initial.baseline).toBe("<positronic_global_agent>original</positronic_global_agent>")
+      const input = { sessionID: "ses_missing", directory: "/tmp", text: "", permissions: [] }
+      yield* Ref.set(payload, "<positronic_global_agent>original</positronic_global_agent>")
+      expect((yield* registry.loadTurn(input)).join("\n")).toContain(
+        "<positronic_global_agent>original</positronic_global_agent>",
+      )
       yield* Ref.set(payload, "<positronic_global_agent>reloaded</positronic_global_agent>")
-      expect(yield* SystemContext.reconcile(yield* registry.load(), initial.snapshot)).toMatchObject({
-        _tag: "Updated",
-        text: "The Positronic global identity context has changed:\n<positronic_global_agent>reloaded</positronic_global_agent>",
-      })
+      expect((yield* registry.loadTurn(input)).join("\n")).toContain(
+        "<positronic_global_agent>reloaded</positronic_global_agent>",
+      )
     }),
   )
 })

@@ -1,12 +1,16 @@
 import { describe, expect, test } from "bun:test"
 import { resolve } from "node:path"
-import * as Paths from "@positronic/projects"
+import { Paths } from "@positronic/projects"
 import {
   journalIndexPathForProject,
   journalKeyDirFor,
   journalPathForProject,
   journalRootForHome,
-  pendingMarkerPathFor,
+  bundlePath,
+  notePath,
+  archivePath,
+  bundleIndexPath,
+  noteIndexPath,
 } from "../src/paths"
 
 const projectRoot = "/home/positronic/Projects/alternative-positronic"
@@ -57,9 +61,22 @@ describe("journalIndexPathForProject", () => {
   })
 })
 
-describe("pendingMarkerPathFor", () => {
-  test("sibling of JOURNAL.md inside keyed directory", () => {
-    const journalPath = journalPathForProject(home, projectRoot)
-    expect(pendingMarkerPathFor(journalPath)).toBe(resolve(home, "journals", key, ".index.pending"))
+describe("explicit OKF paths", () => {
+  test("distinguishes legacy file, canonical document, archive and both indexes", () => {
+    expect(bundlePath(home, "_base64url")).toBe(resolve(home, "journals/_base64url"))
+    expect(bundlePath(home, "-base64url")).toBe(resolve(home, "journals/-base64url"))
+    expect(bundlePath(home, key)).toBe(resolve(home, "journals", key))
+    expect(notePath(home, key, "note-1")).toBe(resolve(bundlePath(home, key), "notes/note-1.md"))
+    expect(archivePath(home, key, "note-1", "202610")).toBe(resolve(bundlePath(home, key), "_archive/202610/note-1.md"))
+    expect(bundleIndexPath(home, key)).toBe(resolve(bundlePath(home, key), "index.md"))
+    expect(noteIndexPath(home, key, projectRoot)).toBe(journalIndexPathForProject(projectRoot))
+    expect(noteIndexPath(home, "global")).toBe(resolve(home, "journal-state/global/state.sqlite"))
+  })
+  test("rejects traversal, separators and invalid archive months", () => {
+    for (const id of ["..", "../outside", "x/y", "x\\y", "/absolute", "x.md", ""]) {
+      expect(() => bundlePath(home, id)).toThrow()
+      expect(() => notePath(home, key, id)).toThrow()
+    }
+    for (const month of ["202600", "202613", "../202610"]) expect(() => archivePath(home, key, "note", month)).toThrow()
   })
 })

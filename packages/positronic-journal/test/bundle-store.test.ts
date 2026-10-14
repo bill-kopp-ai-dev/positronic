@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test"
 import { Database } from "bun:sqlite"
-import { writeFileSync } from "node:fs"
+import { mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { chmod, mkdir, mkdtemp, readFile, readdir, rm, symlink, truncate, writeFile } from "node:fs/promises"
 import { hostname, tmpdir } from "node:os"
 import { join } from "node:path"
@@ -56,6 +56,21 @@ async function fixture(options: Partial<Options> = {}) {
   }
 }
 describe("private OKF bundle", () => {
+  test("publication refuses a note ID collision introduced after durable intent", async () => {
+    let collided = ""
+    await using f = await fixture({
+      fault: (point) => {
+        if (point !== "intent") return
+        const state = JSON.parse(readFileSync(join(f.home, "journal-state/global/state.json"), "utf8"))
+        const after = state.operations.at(-1).after
+        collided = join(f.home, "journals/global", after.path)
+        mkdirSync(join(f.home, "journals/global/notes"), { recursive: true, mode: 0o700 })
+        writeFileSync(collided, "do not overwrite", { mode: 0o600 })
+      },
+    })
+    await expect(f.append()).rejects.toMatchObject({ reason: "conflict", code: "note-collision" })
+    expect(await readFile(collided, "utf8")).toBe("do not overwrite")
+  })
   test("disabled mode creates no journal state", async () => {
     await using f = await fixture({ enabled: () => false })
     expect((await rejected(f.store.noteList(target, {}, agent))).code).toBe("journal-disabled")

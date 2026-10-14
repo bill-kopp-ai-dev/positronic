@@ -76,7 +76,7 @@ export const PositronicPaths = {
 
 const ProjectStatsSchema = Schema.Struct({
   lastActivityAt: Schema.optional(Schema.Number),
-  entryCount: Schema.Number,
+  entryCount: Schema.optional(Schema.Number),
   fileCount: Schema.Number,
   dirCount: Schema.Number,
   sensitiveCount: Schema.Number,

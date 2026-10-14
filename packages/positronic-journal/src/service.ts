@@ -1,12 +1,7 @@
 import { Context, Effect, Layer } from "effect"
-import { FSUtil } from "@opencode-ai/core/fs-util"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
-import { Paths, Projects } from "@positronic/projects"
-import * as JournalPaths from "./paths"
-import { AppendInput, JournalEntry, JournalError, JournalFilter, JournalHeader, JournalSummary } from "./schema"
-import { MarkdownJournalStore } from "./markdown-store"
+import { Paths } from "@positronic/projects"
 import { BundleJournalStore, type Options } from "./bundle-store"
-import { join } from "node:path"
 
 export interface Interface {
   /**
@@ -117,112 +112,13 @@ export interface Interface {
    * @adr 0023
    */
   readonly operation: BundleJournalStore["operation"]
-  /**
-   * Legacy internal read until G2, optionally filtering by time, author, or topic. Refuses active OKF bundles.
-   *
-   * @capability experimental.positronic.project.journal.read
-   * @invoker operator, agent
-   * @input { projectKeyOrName: string, filter?: JournalFilter }
-   * @output readonly JournalEntry[]
-   * @example const entries = yield* journal.read("demo", { topic: "deploy" })
-   * @adr 0008
-   */
-  readonly read: (
-    projectKeyOrName: string,
-    filter?: JournalFilter,
-  ) => Effect.Effect<readonly JournalEntry[], JournalError, FSUtil.Service | Projects.Service>
-  /**
-   * Legacy internal append until G2. Accepts v1 author input only on legacy targets; refuses active OKF bundles.
-   * Operational OKF writes must use JournalAccess and agent-only noteAppend.
-   *
-   * @capability experimental.positronic.project.journal.append
-   * @invoker operator
-   * @input { projectKeyOrName: string, input: AppendInput }
-   * @output JournalHeader
-   * @example const header = yield* journal.append("demo", { author: "operator", body: "Deployment verified." })
-   * @adr 0008
-   */
-  readonly append: (
-    projectKeyOrName: string,
-    input: AppendInput,
-  ) => Effect.Effect<JournalHeader, JournalError, FSUtil.Service | Projects.Service>
-  /**
-   * Legacy internal header read until G2. Refuses active OKF bundles.
-   *
-   * @capability experimental.positronic.project.journal.header
-   * @invoker operator, agent
-   * @input { projectKeyOrName: string }
-   * @output JournalHeader
-   * @example const header = yield* journal.header("demo")
-   * @adr 0008
-   */
-  readonly header: (
-    projectKeyOrName: string,
-  ) => Effect.Effect<JournalHeader, JournalError, FSUtil.Service | Projects.Service>
-  /**
-   * Legacy internal Markdown read until G2. Refuses active OKF bundles.
-   *
-   * @capability experimental.positronic.project.journal.markdown
-   * @invoker operator, agent
-   * @input { projectKeyOrName: string }
-   * @output string
-   * @example const markdown = yield* journal.markdown("demo")
-   * @adr 0008
-   */
-  readonly markdown: (
-    projectKeyOrName: string,
-  ) => Effect.Effect<string, JournalError, FSUtil.Service | Projects.Service>
-  /**
-   * Legacy internal summary list until G2. Refuses active OKF bundles.
-   *
-   * @capability experimental.positronic.project.journal.list
-   * @invoker operator, agent
-   * @input { projectKeyOrName: string }
-   * @output readonly JournalSummary[]
-   * @example const entries = yield* journal.list("demo")
-   * @adr 0008
-   */
-  readonly list: (
-    projectKeyOrName: string,
-  ) => Effect.Effect<readonly JournalSummary[], JournalError, FSUtil.Service | Projects.Service>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Journal") {}
 
 export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" | "enabled" | "fault"> = {}) => {
   const notes = new BundleJournalStore({ home: paths.home, ...options })
-  const legacy = new MarkdownJournalStore({
-    paths,
-    now: options.now,
-    projectResolver: (projectKeyOrName) =>
-      Effect.gen(function* () {
-        const projects = yield* Projects.Service
-        const summary = yield* projects.info(projectKeyOrName).pipe(
-          Effect.mapError(
-            (cause): JournalError =>
-              new JournalError({
-                reason: "io",
-                message: cause instanceof Error ? cause.message : String(cause),
-              }),
-          ),
-        )
-        if (
-          yield* Effect.promise(() =>
-            Bun.file(join(JournalPaths.operationalPath(paths.home, summary.projectKey), "state.json")).exists(),
-          )
-        )
-          return yield* new JournalError({
-            reason: "invalid-input",
-            message: "OKF bundle active; use journal note commands",
-          })
-        return {
-          projectRoot: summary.projectRoot,
-          displayName: summary.displayName,
-          projectKey: summary.projectKey,
-        }
-      }),
-  })
-  return Object.assign(legacy, {
+  return {
     request: notes.request.bind(notes),
     noteRead: notes.noteRead.bind(notes),
     noteList: notes.noteList.bind(notes),
@@ -232,25 +128,19 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
     noteUpdate: notes.noteUpdate.bind(notes),
     noteDelete: notes.noteDelete.bind(notes),
     operation: notes.operation.bind(notes),
-  })
+  }
 }
 
-export const makeLayer = (
-  paths: Paths.PositronicPaths,
-): Layer.Layer<Service, never, FSUtil.Service | Projects.Service> =>
-  Layer.succeed(Service, make(paths) as unknown as Interface)
+export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service, never, never> =>
+  Layer.succeed(Service, make(paths))
 
-export const layer: Layer.Layer<Service, never, FSUtil.Service | Projects.Service> = makeLayer(
-  Paths.resolvePositronicPaths(),
-)
+export const layer: Layer.Layer<Service, never, never> = makeLayer(Paths.resolvePositronicPaths())
 
 export const node = makeGlobalNode({
   service: Service,
-  layer: layer as Layer.Layer<Service, never, never>,
-  deps: [FSUtil.node, Projects.node],
+  layer,
+  deps: [],
 })
 
 export * from "./paths"
 export * from "./schema"
-export * from "./markdown-store"
-export * from "./index-sqlite"

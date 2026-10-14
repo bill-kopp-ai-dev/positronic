@@ -84,7 +84,7 @@ export interface ProjectLayout {
   readonly instructionsPath: string
   readonly policyPath: string
   readonly stateDbPath: string
-  readonly journalPath: string
+  readonly journalBundlePath: string
   readonly projectKey: string
 }
 
@@ -116,7 +116,7 @@ export function projectLayout(projectPath: string, paths: PositronicPaths): Proj
     instructionsPath: resolve(capsuleDir, "PROJECT.md"),
     policyPath: resolve(capsuleDir, "policy.json"),
     stateDbPath: resolve(capsuleDir, "state.sqlite"),
-    journalPath: resolve(paths.home, "journals", key, "JOURNAL.md"),
+    journalBundlePath: resolve(paths.home, "journals", key),
     projectKey: key,
   }
 }

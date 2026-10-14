@@ -6,6 +6,7 @@ export type Metadata = { [key: string]: Value }
 
 function safe(value: unknown, depth = 0): Value {
   if (depth > 32) throw Note.fail("invalid-input", "yaml-depth")
+  if (typeof value === "string" && /[\uD800-\uDFFF]/u.test(value)) throw Note.fail("invalid-input", "utf8-invalid")
   if (value === null || typeof value === "string" || typeof value === "boolean") return value
   if (typeof value === "number" && Number.isFinite(value)) return value
   if (Array.isArray(value)) return value.map((item) => safe(item, depth + 1))
@@ -65,6 +66,15 @@ export function validate(metadata: Metadata): void {
 /** Strict YAML core schema; no aliases, executable tags, duplicate keys or coercive repair. */
 export function parse(document: string): { metadata: Metadata; body: string } {
   if (Buffer.byteLength(document, "utf8") > Note.LIMITS.documentBytes) throw Note.fail("payload-too-large")
+  const parsed = frontmatter(document)
+  validate(parsed.metadata)
+  return parsed
+}
+
+/** Safe frontmatter extraction, also used for the reserved root index (which has no type). */
+export function frontmatter(document: string): { metadata: Metadata; body: string } {
+  if (Buffer.byteLength(document) > Note.LIMITS.responseBytes) throw Note.fail("payload-too-large")
+  if (/[\uD800-\uDFFF]/u.test(document)) throw Note.fail("invalid-input", "utf8-invalid")
   const match = /^---\r?\n([\s\S]*?)\r?\n---(?:\r?\n|$)/.exec(document)
   if (!match) throw Note.fail("invalid-input", "okf-frontmatter")
   const parsed = parseDocument(match[1], { schema: "core", uniqueKeys: true, strict: true })
@@ -76,7 +86,6 @@ export function parse(document: string): { metadata: Metadata; body: string } {
   const metadata = safe(parsed.toJS({ maxAliasCount: 0 }))
   if (!metadata || Array.isArray(metadata) || typeof metadata !== "object")
     throw Note.fail("invalid-input", "okf-frontmatter")
-  validate(metadata)
   return { metadata, body: document.slice(match[0].length) }
 }
 

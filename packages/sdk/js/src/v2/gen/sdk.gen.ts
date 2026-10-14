@@ -128,6 +128,8 @@ import type {
   ExperimentalPositronicMcpProfileValidateResponses,
   ExperimentalPositronicMcpServerInspectErrors,
   ExperimentalPositronicMcpServerInspectResponses,
+  ExperimentalPositronicMemoryAdminArchiveErrors,
+  ExperimentalPositronicMemoryAdminArchiveResponses,
   ExperimentalPositronicMemoryDeleteErrors,
   ExperimentalPositronicMemoryDeleteResponses,
   ExperimentalPositronicMemoryExplorerErrors,
@@ -164,6 +166,26 @@ import type {
   ExperimentalPositronicProjectFileWriteResponses,
   ExperimentalPositronicProjectInfoErrors,
   ExperimentalPositronicProjectInfoResponses,
+  ExperimentalPositronicProjectJournalNoteAppendErrors,
+  ExperimentalPositronicProjectJournalNoteAppendResponses,
+  ExperimentalPositronicProjectJournalNoteDeleteErrors,
+  ExperimentalPositronicProjectJournalNoteDeleteResponses,
+  ExperimentalPositronicProjectJournalNoteIndexErrors,
+  ExperimentalPositronicProjectJournalNoteIndexResponses,
+  ExperimentalPositronicProjectJournalNoteListErrors,
+  ExperimentalPositronicProjectJournalNoteListResponses,
+  ExperimentalPositronicProjectJournalNoteReadErrors,
+  ExperimentalPositronicProjectJournalNoteReadResponses,
+  ExperimentalPositronicProjectJournalNoteSearchErrors,
+  ExperimentalPositronicProjectJournalNoteSearchResponses,
+  ExperimentalPositronicProjectJournalNoteUpdateErrors,
+  ExperimentalPositronicProjectJournalNoteUpdateResponses,
+  ExperimentalPositronicProjectJournalOperationByRequestErrors,
+  ExperimentalPositronicProjectJournalOperationByRequestResponses,
+  ExperimentalPositronicProjectJournalOperationGetErrors,
+  ExperimentalPositronicProjectJournalOperationGetResponses,
+  ExperimentalPositronicProjectJournalRequestErrors,
+  ExperimentalPositronicProjectJournalRequestResponses,
   ExperimentalPositronicProjectListErrors,
   ExperimentalPositronicProjectListResponses,
   ExperimentalPositronicProjectOpenedErrors,
@@ -1455,6 +1477,19 @@ export class Graph extends HeyApiClient {
   }
 }
 
+export class Admin extends HeyApiClient {
+  /**
+   * memory.admin.archive
+   */
+  public archive<ThrowOnError extends boolean = false>(options?: Options<never, ThrowOnError>) {
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicMemoryAdminArchiveResponses,
+      ExperimentalPositronicMemoryAdminArchiveErrors,
+      ThrowOnError
+    >({ url: "/experimental/positronic/memory/admin/archive", ...options })
+  }
+}
+
 export class Memory extends HeyApiClient {
   /**
    * memory.query
@@ -1853,6 +1888,437 @@ export class Memory extends HeyApiClient {
   get graph(): Graph {
     return (this._graph ??= new Graph({ client: this.client }))
   }
+
+  private _admin?: Admin
+  get admin(): Admin {
+    return (this._admin ??= new Admin({ client: this.client }))
+  }
+}
+
+export class Note extends HeyApiClient {
+  /**
+   * Search authorized journal notes
+   */
+  public search<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      limit?: string
+      cursor?: string
+      text?: string
+      lifecycle?: "active" | "cold"
+      protected?: "true" | "false"
+      archive?: "true" | "false"
+      reviewStatus?: "pending" | "acknowledged" | "resolved"
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "query", key: "limit" },
+            { in: "query", key: "cursor" },
+            { in: "query", key: "text" },
+            { in: "query", key: "lifecycle" },
+            { in: "query", key: "protected" },
+            { in: "query", key: "archive" },
+            { in: "query", key: "reviewStatus" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectJournalNoteSearchResponses,
+      ExperimentalPositronicProjectJournalNoteSearchErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/notes/search",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Page authorized journal summaries
+   */
+  public list<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      limit?: string
+      cursor?: string
+      text?: string
+      lifecycle?: "active" | "cold"
+      protected?: "true" | "false"
+      archive?: "true" | "false"
+      reviewStatus?: "pending" | "acknowledged" | "resolved"
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "query", key: "limit" },
+            { in: "query", key: "cursor" },
+            { in: "query", key: "text" },
+            { in: "query", key: "lifecycle" },
+            { in: "query", key: "protected" },
+            { in: "query", key: "archive" },
+            { in: "query", key: "reviewStatus" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectJournalNoteListResponses,
+      ExperimentalPositronicProjectJournalNoteListErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/notes",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Append journal content through an authenticated agent session
+   */
+  public append<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      requestId?: string
+      ifAbsent?: true
+      input?: {
+        type: string
+        title?: string
+        description?: string
+        tags?: Array<string>
+        status?: "draft" | "stable" | "deprecated"
+        occurred_at?: string
+        body: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "body", key: "requestId" },
+            { in: "body", key: "ifAbsent" },
+            { in: "body", key: "input" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectJournalNoteAppendResponses,
+      ExperimentalPositronicProjectJournalNoteAppendErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/notes",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Read an exact authorized journal document
+   */
+  public read<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      noteId: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "path", key: "noteId" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectJournalNoteReadResponses,
+      ExperimentalPositronicProjectJournalNoteReadErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Update journal content through an authenticated agent session with CAS
+   */
+  public update<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      noteId: string
+      requestId?: string
+      expectedRevision?: string
+      input?: {
+        type: string
+        title?: string
+        description?: string
+        tags?: Array<string>
+        status?: "draft" | "stable" | "deprecated"
+        occurred_at?: string
+        body: string
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "path", key: "noteId" },
+            { in: "body", key: "requestId" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "input" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).patch<
+      ExperimentalPositronicProjectJournalNoteUpdateResponses,
+      ExperimentalPositronicProjectJournalNoteUpdateErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Archive an authorized journal note with CAS
+   */
+  public delete<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      noteId: string
+      requestId?: string
+      expectedRevision?: string
+      reason?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "path", key: "noteId" },
+            { in: "body", key: "requestId" },
+            { in: "body", key: "expectedRevision" },
+            { in: "body", key: "reason" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectJournalNoteDeleteResponses,
+      ExperimentalPositronicProjectJournalNoteDeleteErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/archive",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  /**
+   * Read a bounded authorized journal index
+   */
+  public index<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      limit?: string
+      cursor?: string
+      text?: string
+      lifecycle?: "active" | "cold"
+      protected?: "true" | "false"
+      archive?: "true" | "false"
+      reviewStatus?: "pending" | "acknowledged" | "resolved"
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "query", key: "limit" },
+            { in: "query", key: "cursor" },
+            { in: "query", key: "text" },
+            { in: "query", key: "lifecycle" },
+            { in: "query", key: "protected" },
+            { in: "query", key: "archive" },
+            { in: "query", key: "reviewStatus" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectJournalNoteIndexResponses,
+      ExperimentalPositronicProjectJournalNoteIndexErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/index",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Operation2 extends HeyApiClient {
+  /**
+   * Resolve the current principal's journal request
+   */
+  public byRequest<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      requestId: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "query", key: "requestId" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectJournalOperationByRequestResponses,
+      ExperimentalPositronicProjectJournalOperationByRequestErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/operations",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Inspect the current principal's journal operation
+   */
+  public get<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      operationId: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { in: "path", key: "operationId" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicProjectJournalOperationGetResponses,
+      ExperimentalPositronicProjectJournalOperationGetErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/operations/{operationId}",
+      ...options,
+      ...params,
+    })
+  }
+}
+
+export class Journal extends HeyApiClient {
+  /**
+   * Reserve a signed expiring request handle for this principal and target
+   */
+  public request<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      body?: {
+        [key: string]: unknown
+      }
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { key: "body", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectJournalRequestResponses,
+      ExperimentalPositronicProjectJournalRequestErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/requests",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
+  private _note?: Note
+  get note(): Note {
+    return (this._note ??= new Note({ client: this.client }))
+  }
+
+  private _operation?: Operation2
+  get operation(): Operation2 {
+    return (this._operation ??= new Operation2({ client: this.client }))
+  }
 }
 
 export class File extends HeyApiClient {
@@ -2087,6 +2553,11 @@ export class Project extends HeyApiClient {
     })
   }
 
+  private _journal?: Journal
+  get journal(): Journal {
+    return (this._journal ??= new Journal({ client: this.client }))
+  }
+
   private _file?: File
   get file(): File {
     return (this._file ??= new File({ client: this.client }))
@@ -2178,11 +2649,13 @@ export class Agent extends HeyApiClient {
   }
 }
 
-export class Journal extends HeyApiClient {
+export class Journal2 extends HeyApiClient {
   /**
    * List journal entries
    *
-   * Return the project's journal header and lightweight entry summaries.
+   * Deprecated composite reader; use journal note list/read. Preserved during the coordinated OKF cutover with a bounded authorized adapter.
+   *
+   * @deprecated
    */
   public list<ThrowOnError extends boolean = false>(
     parameters: {
@@ -3955,9 +4428,9 @@ export class Positronic extends HeyApiClient {
     return (this._agent ??= new Agent({ client: this.client }))
   }
 
-  private _journal?: Journal
-  get journal(): Journal {
-    return (this._journal ??= new Journal({ client: this.client }))
+  private _journal?: Journal2
+  get journal(): Journal2 {
+    return (this._journal ??= new Journal2({ client: this.client }))
   }
 
   private _goal?: Goal

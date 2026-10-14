@@ -21,9 +21,8 @@ import * as Stats from "./stats"
  *    project root (excluding `.positronic/journal/**`). `undefined`
  *    means the operator never recorded activity; the TUI renders it as
  *    `no activity recorded`.
- *  - `entryCount` mirrors the journal payload length; computed eagerly
- *    so the TUI does not have to load the journal just to show
- *    `N entries` in the meta card.
+ *  - `entryCount` is absent without an authorized journal projection; never inferred from files
+ *    by Projects. The journal preview uses a separately authorized adapter.
  *  - `fileCount` counts non-directory nodes (recursively, depth-bounded).
  *  - `dirCount` counts directory nodes.
  *  - `sensitiveCount` counts nodes flagged as sensitive by the project's
@@ -37,7 +36,7 @@ import * as Stats from "./stats"
  */
 export const ProjectStats = Schema.Struct({
   lastActivityAt: Schema.optional(Schema.Number),
-  entryCount: Schema.Number,
+  entryCount: Schema.optional(Schema.Number),
   fileCount: Schema.Number,
   dirCount: Schema.Number,
   sensitiveCount: Schema.Number,
@@ -818,8 +817,8 @@ export class RegistryImpl implements Interface {
       // directory walk that respects the same sensitive/ignore rules
       // as `Tree.walk`. Failures (e.g. unreadable subdir) are caught
       // because the operator still wants a usable summary even when a
-      // corner of the tree is broken. `summarizeJournal` is fail-open
-      // for the same reason — a missing journal file just yields 0.
+      // corner of the tree is broken. Journal counts require separate grants
+      // and are not inferred from legacy files or raw bundle contents.
       const treeStats = yield* Stats.summarizeTree({ projectRoot, policy: capsule.policy }).pipe(
         Effect.orElseSucceed(
           () =>

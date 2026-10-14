@@ -156,7 +156,7 @@ function JournalCardBody(props: {
   api: TuiPluginApi
   journal?: JournalResponse
   journalError?: string
-  registeredEntries: number
+  registeredEntries?: number
 }) {
   const summary = createMemo(() => {
     if (!props.journal) return "journal: unavailable"
@@ -175,7 +175,7 @@ function JournalCardBody(props: {
       <Show when={props.journal && (props.journal.entries.length ?? 0) > 0}>
         <JournalEntries api={props.api} journal={props.journal as JournalResponse} />
       </Show>
-      <Show when={props.journalError && !props.journal && props.registeredEntries > 0}>
+      <Show when={props.journalError && !props.journal && (props.registeredEntries ?? 0) > 0}>
         <text fg={props.api.theme.current.textMuted}>
           backend reports {props.registeredEntries} entries; press R to retry.
         </text>
