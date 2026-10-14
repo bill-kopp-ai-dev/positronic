@@ -88,6 +88,9 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<Error>()
   const [viewError, setViewError] = createSignal<Error>()
+  const [archiveResult, setArchiveResult] = createSignal<
+    { archive: string; renamed: readonly string[]; error?: string } | undefined
+  >()
   const [operationID, setOperationID] = createSignal<string>()
   const [operation, setOperation] = createSignal<GraphOperation>()
   const [graph, setGraph] = createSignal<Subgraph>()
@@ -416,6 +419,26 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       { name: "memory-navigator.dream", title: "Toggle global Dream", run: toggleDream },
       { name: "memory-navigator.refresh", title: "Refresh Navigator", run: guard(() => void refresh()) },
       {
+        name: "memory-navigator.archive",
+        title: "Archive legacy memory and free storage",
+        run: () =>
+          run(async () => {
+            const ok = await confirm(
+              api,
+              "Archive legacy memory",
+              "Move legacy/non-canonical entries to $POSITRONIC_HOME/memory.<timestamp>.bak? Original files are preserved; the Navigator will retry after the move.",
+            )
+            if (!ok || requests.signal.aborted) return
+            try {
+              const result = await memoryApi.adminArchive(api)
+              setArchiveResult(result)
+            } catch (cause) {
+              setArchiveResult({ archive: "", renamed: [], error: cause instanceof Error ? cause.message : String(cause) })
+            }
+            void refresh()
+          }),
+      },
+      {
         name: "memory-navigator.project",
         title: "Filter global memory by origin",
         run: () =>
@@ -492,6 +515,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
             { key: "r", cmd: "memory-navigator.recreate" },
             { key: "space", cmd: "memory-navigator.dream" },
             { key: "shift+r", cmd: "memory-navigator.refresh" },
+            { key: "shift+a", cmd: "memory-navigator.archive" },
             { key: "p", cmd: "memory-navigator.project" },
             { key: "/", cmd: "memory-navigator.search" },
             { key: "v", cmd: "memory-navigator.view" },
@@ -511,8 +535,8 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       }
       keymap={
         dimensions().width < 100
-          ? "p filter · / search · ? help"
-          : "p filter · / search · [/] page · v view · ? help · Shift+R refresh"
+          ? "p filter · / search · ? help · A archive"
+          : "p filter · / search · [/] page · v view · ? help · Shift+R refresh · Shift+A archive"
       }
     >
       <box
@@ -583,7 +607,14 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         </Show>
         <Show when={error() || viewError() || status.error || status()?.diagnostic}>
           <text flexShrink={0} fg={api.theme.current.error}>
-            {describeError(error() ?? viewError()) ?? status()?.diagnostic ?? String(status.error)} · Shift+R to retry
+            {describeError(error() ?? viewError()) ?? status()?.diagnostic ?? String(status.error)} · Shift+R to retry · Shift+A archive legacy
+          </text>
+        </Show>
+        <Show when={archiveResult()}>
+          <text flexShrink={0} fg={archiveResult()?.error ? api.theme.current.error : api.theme.current.success}>
+            {archiveResult()?.error
+              ? `admin archive failed: ${archiveResult()!.error}`
+              : `admin archived ${archiveResult()!.renamed.length} entries to ${archiveResult()!.archive}`}
           </text>
         </Show>
         <Show when={status.loading}>

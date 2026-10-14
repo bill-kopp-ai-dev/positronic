@@ -432,3 +432,36 @@ test("authenticated remote Navigator renders the server global graph and narrow 
   expect(await Bun.file(join(artifacts, "narrow.txt")).text()).toContain("deploy")
   console.log(result[1].trim())
 }, 30000)
+
+test("memory admin archive endpoint moves legacy artifacts out of the way across server restarts", async () => {
+  const homeRoot = process.env.POSITRONIC_HOME!
+  const memoryRoot = join(homeRoot, "memory")
+  const seedPath = join(memoryRoot, "graph.json")
+  const tokenService = await AppRuntime.runPromise(Tokens.Service)
+  const token = await Effect.runPromise(tokenService.create({ label: "mg6-admin-archive" }))
+  await Bun.write(seedPath, '{"legacy":"httpapi"}')
+  const archived = await request("memory/admin/archive", {}, token.token)
+  expect(archived.status).toBe(200)
+  const archivedJson = (await archived.json()) as { archive: string; renamed: string[] }
+  expect(archivedJson.renamed).toContain("graph.json")
+  expect(archivedJson.renamed.length).toBeGreaterThan(0)
+  expect(archivedJson.archive.endsWith(".bak")).toBeTrue()
+  const follow = await request("memory/navigator/status", undefined, token.token)
+  expect(follow.status).toBe(200)
+  const status = (await follow.json()) as { graphState: string; graphRevision: string }
+  expect(status.graphState).toBe("absent")
+  await request(
+    "memory/graph/operate",
+    {
+      version: 3,
+      target: "global",
+      action: "create",
+      idempotencyKey: "post-archive-create",
+      expectedRevision: status.graphRevision,
+      sourceFingerprint: "post-archive",
+      budget: { maxBatches: 10, maxAnalysisCalls: 200, maxDurationMs: 1800000, maxInputChars: 12000, maxOutputTokens: 1024 },
+    },
+    token.token,
+  )
+  await Effect.runPromise(tokenService.revoke(token.id))
+}, 20000)

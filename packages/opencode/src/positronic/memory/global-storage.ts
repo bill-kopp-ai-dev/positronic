@@ -437,6 +437,10 @@ export class GlobalStorage {
    * graph may be published. The move is non-destructive; legacy files stay available
    * beside $POSITRONIC_HOME under a timestamped sibling. The next startup will refuse
    * the same shape unless the operator removes or archives the directory again.
+   *
+   * The guard is intentionally bypassed: archives must succeed even when the source
+   * root is the reason storage is incompatible (non-private files, foreign owner,
+   * or stale artifacts) so the operator can recover without manually chmod-ing them.
    */
   archiveLegacy(): Effect.Effect<
     { archive: string; renamed: readonly string[] },
@@ -444,20 +448,18 @@ export class GlobalStorage {
   > {
     const self = this
     return Effect.gen(function* () {
-      yield* self.guard()
-      const exists = yield* Effect.tryPromise({
-        try: async () => {
-          const entries = await readdir(self.root)
-          return entries
+      const exists: readonly string[] = yield* Effect.tryPromise({
+        try: () => readdir(self.root),
+        catch: (cause: unknown) => {
+          if (missing(cause)) return null as readonly string[] | null
+          throw failure(cause)
         },
-        catch: failure,
-      })
+      }).pipe(Effect.orElseSucceed(() => [] as readonly string[]))
       if (exists.length === 0)
         return yield* error("not-found", "global memory directory is empty; nothing to archive")
       const stamp = new Date().toISOString().replace(/[:.]/g, "-")
       const archive = join(self.home, `memory.${stamp}.bak`)
       const renamed: string[] = []
-      yield* self.guard(archive)
       yield* Effect.tryPromise({
         try: async () => {
           for (const entry of exists) {

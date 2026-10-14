@@ -253,4 +253,16 @@ export const memoryEndpoints = [
       summary: "dream.suggestion.resolve",
     }),
   ),
+  HttpApiEndpoint.post("memoryAdminArchive", `${root}/memory/admin/archive`, {
+    success: Schema.Struct({
+      archive: Schema.String,
+      renamed: Schema.Array(Schema.String),
+    }),
+    error: MemoryErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.positronic.memory.admin.archive",
+      summary: "memory.admin.archive",
+    }),
+  ),
 ] as const

@@ -1,5 +1,6 @@
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
+import { GlobalStorage } from "@/positronic/memory/global-storage"
 import { operationStatus } from "@/positronic/memory/navigator"
 import { InstanceRef } from "@/effect/instance-ref"
 import { InstanceStore } from "@/project/instance-store"
@@ -9,6 +10,8 @@ import { asMemoryError } from "../groups/memory"
 import { Effect } from "effect"
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { Projects } from "@positronic/projects"
+import { Paths } from "@positronic/projects"
+import { Config } from "@/config/config"
 import { Journal } from "@positronic/journal"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
@@ -1306,6 +1309,26 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         actor.pipe(
           Effect.flatMap((identity) => dream.operation(params.id, identity)),
           Effect.map(operationStatus),
+          Effect.mapError(asMemoryError),
+        ),
+      )
+      .handle("memoryAdminArchive", () =>
+        actor.pipe(
+          Effect.flatMap(() =>
+            Effect.gen(function* () {
+              const config = yield* Config.Service
+              const loaded = yield* config.getGlobal().pipe(
+                Effect.mapError(() => new MemoryGraph.MemoryGraphError({ reason: "io", message: "memory configuration unavailable" })),
+              )
+              const paths = yield* Effect.try({
+                try: () => Paths.resolvePositronicPaths(),
+                catch: () => new MemoryGraph.MemoryGraphError({ reason: "io", message: "invalid server HOME configuration" }),
+              })
+              const storage = new GlobalStorage(paths, loaded.experimental?.positronic?.memory ?? {})
+              const result = yield* storage.archiveLegacy()
+              return result
+            }),
+          ),
           Effect.mapError(asMemoryError),
         ),
       )

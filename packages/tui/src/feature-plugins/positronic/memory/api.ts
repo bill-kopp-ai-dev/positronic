@@ -57,4 +57,6 @@ export const memoryApi = {
       "dream/global/settings",
       { version: 3, target: "global", dreamEnabled, expectedRevision },
     ),
+  adminArchive: (api: TuiPluginApi) =>
+    request<{ archive: string; renamed: string[] }>(api, "memory/admin/archive", {}),
 }
