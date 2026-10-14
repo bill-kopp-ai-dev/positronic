@@ -3,7 +3,7 @@
 - **Status:** Accepted para G0/E1 e J-1–J-6 privados, autorizado pelo operador em 2026-10-14. Corte de produção depende de G2.
 - **Date:** 2026-10-14
 - **Supersedes:** ADR 0008 parcialmente, quanto ao formato/API final e à escrita de conteúdo.
-- **Companions:** ADRs 0005, 0011, 0022 e plano Journal v9.
+- **Companions:** ADRs 0005, 0011, 0022, 0024 e plano Journal.
 
 ## Decisão
 
@@ -30,7 +30,7 @@ CLI humana usa HTTP com autenticação e não aceita `invoker`. Append/update s�
 - Identificadores de request são handles HMAC emitidos pelo servidor, vinculados a alvo/principal, com validade de 30 dias. Expirados retornam conflito mesmo após coleta do resultado. No máximo 4096 operações por bundle; saturação bloqueia novas admissões. Somente resultados terminais expirados podem ser coletados; nenhuma intenção incerta é descartada.
 - Lock entre processos reutiliza `FileLock` do core: recuperação somente de PID comprovadamente morto no mesmo host. Nenhum timeout transfere propriedade de um writer vivo. Operações são serializadas no HOME, coordenando quota e reservas de requestId.
 - Intenção durável precede publicação por temporário privado, fsync, rename e fsync do diretório. Após crash, revisão publicada que coincide com intenção é reconhecida; intenção sem publicação é encerrada sem commit, sem publicar conteúdo sob grants antigos. Divergência é conflito. Falha de índice depois da publicação retorna `committed: true` e projeções pendentes.
-- Cada resultado separa commit local de projeção Memory. Antes de J-7, Memory fica explicitamente `pending`; não há falsa afirmação de sincronização.
+- Cada resultado separa commit local de projeção Memory. Até a integração/replay e a barreira de leitura de J-7 serem aceitos em G2, Memory fica explicitamente `pending`; não há falsa afirmação de sincronização.
 
 O footprint total do SQLite compartilhado de projeto e o storage Memory ficam fora da cobertura inicial do hard limit dos diretórios HOME acima. A admissão reserva conservadoramente espaço para reconstrução da projeção local, incluindo rollback/temporários e tamanho máximo das notas; não declara quota conjunta já aplicada a outros writers. A cobertura ampliada fica em J-16.
 

@@ -1,12 +1,12 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução iniciada, v13. G0/E1, J-1/J-2 e testes/contratos J-3/J-4 verificados em ambiente privado; J-6 implementado e verificado no código privado; J-5 validado nas superfícies existentes, com aceite completo dependente de J-7/J-8/G2. Execução autorizada pelo operador em 2026-10-14. Corte de produção continua condicionado a G2; decisões posteriores J-P3/J-P4/J-P5 permanecem pendentes.
+- **Status:** execução iniciada, v14. G0/E1, J-1/J-2 e testes/contratos J-3/J-4 verificados em ambiente privado; J-6 implementado; J-7/J-8 avançaram parcialmente em fixtures; J-9 documentação atualizada. Bridge/replay, reconciliação autorizada e aceite integrado J-5.5 permanecem pendentes. J-P4 foi formalizada na ADR 0024; J-P3/J-P5 seguem pendentes. Corte de produção continua condicionado a G2.
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
 - **Comando TUI:** `/jornal-navigator`, com essa grafia solicitada pelo operador; rota interna `journal-navigator`, alias humano `/journal`.
-- **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md).
-- **ADRs a redigir:** fontes journal no grafo e manutenção automática, com números livres no momento da criação. Formato/autoridade/limites iniciais estão na ADR 0023. `0009` já é Goals, `0010` já é Schedules; não criar `0009-journal-okf-format.md` nem assumir uma ADR `0010a`.
+- **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md), [0024 — Fonte Journal na Memory](../decisions/0024-journal-memory-source.md).
+- **ADRs a redigir:** decisão de manutenção automática (J-P3). Formato/autoridade/limites iniciais estão nas ADRs 0023/0024. `0009` já é Goals, `0010` já é Schedules; não criar `0009-journal-okf-format.md` nem assumir uma ADR `0010a`.
 - **Documento da capability:** [journal.md](../capabilities/journal.md). Documentos gerados descrevem contratos do código; não devem ser editados como se as funcionalidades propostas já existissem.
 - **Planos relacionados:** [Memory global](./POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md), [workflow de navegação](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md), [Heartbeat global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 
@@ -329,24 +329,24 @@ de J-7/J-8/J-9/J-P4 e do aceite integrado J-5.5. Nenhum HOME real foi convertido
 - [ ] **J-7.2** Implementar outbox/recovery/replay e status de sincronização retornado à TUI.
 - [ ] **J-7.3** Arquivar/restaurar retrata/restaura evidências próprias; preservar suportes independentes e supressões em rebuild.
 - [ ] **J-7.4** Extrair links Markdown em suportes de edges; impedir união de fatos por mero título ou tag.
-- [ ] **J-7.5** Testar identidade estável entre sessões/processos e distinção de notas iguais em projetos diferentes.
+- [x] **J-7.5** Testar identidade estável entre sessões/processos e distinção de notas iguais em projetos diferentes.
 - [ ] **J-7.6** Testar Graphify e SQLite explicitamente, incluindo ausência, indisponibilidade, crash, restart, replay fora de ordem, archive/cold durante pending, rebuild concorrente e revogação entre enqueue/replay.
 - [ ] **J-7.7** Search local permanece disponível com grafo pending; navegação em Memory mostra somente contribuições autorizadas.
 
 ### J-8 — Conversão Manual e Reconciliação
 
 - [ ] **J-8.1** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle.
-- [ ] **J-8.2** Converter cada entrada uma vez, preservando acontecimento, autoria como dado de origem, referências e IDs únicos; não inventar verificação.
+- [x] **J-8.2** Converter cada entrada uma vez, preservando acontecimento, autoria como dado de origem, referências e IDs únicos; não inventar verificação.
 - [ ] **J-8.3** Validar conformance/contagens; liberar formato novo e executar reconciliação autorizada com dry-run e revisão do inventário.
 - [ ] **J-8.4** Reconciliação em J-7 indexa arquivos existentes e produz projeções idempotentes. Não re-appendar arquivos convertidos nem gerar segunda nota.
-- [ ] **J-8.5** Detectar legado não convertido e falhar explicitamente sem sobrescrever; nenhuma migração automática.
-- [ ] **J-8.6** Registrar playbook no README existente do pacote durante execução, incluindo retorno à versão antiga e preservação das notas pós-corte.
+- [x] **J-8.5** Detectar legado não convertido e falhar explicitamente sem sobrescrever; nenhuma migração automática.
+- [x] **J-8.6** Registrar playbook no README existente do pacote durante execução, incluindo retorno à versão antiga e preservação das notas pós-corte.
 
 ### J-9 — Documentação da Capability Final
 
-- [ ] **J-9.1** Atualizar `journal.md` a partir das anotações implementadas de `note.*`, invocadores e erros reais.
-- [ ] **J-9.2** Documentar OKF, autorização, operações adicionais e consistência pending; só dividir em `journal-note.md` se a convenção do gerador justificar.
-- [ ] **J-9.3** Atualizar referências consumidoras e índice de planos, sem links fictícios.
+- [x] **J-9.1** Atualizar `journal.md` a partir das anotações implementadas de `note.*`, invocadores e erros reais.
+- [x] **J-9.2** Documentar OKF, autorização, operações adicionais e consistência pending; só dividir em `journal-note.md` se a convenção do gerador justificar.
+- [x] **J-9.3** Atualizar referências consumidoras e índice de planos, sem links fictícios.
 
 ### J-10 — Escrita Periódica Relacionada ao Dream
 
@@ -556,10 +556,9 @@ Pendências não aprovadas por esta revisão:
 | J-P1 | Quotas finais por bundle e total journal/Memory/backups; reserva de recovery e limites de contexto. Defaults Percival são referência, não aumento já aprovado |
 | J-P2 | Retenção de archive/backups/logs/gerações, destino de backup externo e critérios de purge físico. Sem aprovação: dry-run/revisão e bloqueio de crescimento, não exclusão automática |
 | J-P3 | Delegação de manutenção automática, origens elegíveis, scope de snapshots multifonte, ações Dream elegíveis e política de conclusões após resume/backfill. Reuso do Heartbeat não concede grants |
-| J-P4 | Formalização da fonte journal/file, preservação de grants de sessão/principal, CAS e integração ao rebuild Memory |
 | J-P5 | Política inicial de importance/decay/reinforcement e limites de síntese, calibrados em piloto; sem promessa de ranking universal |
 
-As pendências têm entregas parciais com prazos diferentes: G1 exige limites de nota/admissão/reserva e resposta legada de J-P1, além da janela/expiração de requestId e retenção mínima de recovery de J-P2. G2 exige J-P4 e elegibilidade básica do recall; G3 exige J-P3 e retenção/handoff Dream. G4 fecha calibração e coordenação das quotas ampliadas de J-P1/J-P5; G6 depende da decisão de archive/backups/purge de J-P2. Adiar purge não adia a deduplicação nem os limites necessários ao primeiro append.
+J-P4 foi formalizada na ADR 0024; bridge/replay e barreira de leitura permanecem implementação de J-7, não uma decisão pendente. As demais pendências têm entregas parciais com prazos diferentes: G1 exige limites de nota/admissão/reserva e resposta legada de J-P1, além da janela/expiração de requestId e retenção mínima de recovery de J-P2. G2 exige implementação J-7 e elegibilidade básica do recall; G3 exige J-P3 e retenção/handoff Dream. G4 fecha calibração e coordenação das quotas ampliadas de J-P1/J-P5; G6 depende da decisão de archive/backups/purge de J-P2. Adiar purge não adia a deduplicação nem os limites necessários ao primeiro append.
 
 Ordem de execução:
 
@@ -701,6 +700,59 @@ fallback e preview terminal. Não há script check:arch neste checkout.
 automação, purge, commit/push ou modificação do HOME real foi executada. J-5.5
 continua aberto para bridge e piloto convertido; o provider de contexto exigido
 por J-6 agora está implementado e testado isoladamente.
+
+### 8.1.5 Registro de Execução — J-7/J-8/J-9 (2026-10-14)
+
+Autorização do operador: avançar J-7, J-8 e J-9 conforme o plano. A [ADR
+0024](../decisions/0024-journal-memory-source.md) fecha a decisão J-P4 do
+contrato de identidade/acesso, sem liberar produção ou conversão de HOME.
+
+**J-7 entregue nesta execução:** `JournalSource.describeSource` produz descrição
+neutra bounded, rejeita arquivo/cold/deprecated/review bloqueador e só extrai
+links Markdown explícitos para candidatos de arestas. IDs de `Origin.file` agora
+usam a identidade lógica da origem, estável diante de mudança de projeto ou
+sessão; evidências continuam separadas por revisão material. Graphify e SQLite
+aceitam commit/retract de origem file no adaptador versionado e preservam suporte
+independente em nó partilhado. Testes verificam identidade e elegibilidade nos
+dois pacotes; os testes de adapter exercitam Graphify e SQLite explicitamente.
+
+**J-7 pendente:** o adaptador autorizado servidor, outbox durável para replay,
+recovery ordenado e status Memory `synced` não foram conectados. Archive/rebuild,
+revalidação de grants em busca/traversal/cache e cenários de indisponibilidade,
+restart, corrida e ambos backends ainda exigem implementação integrada. Por
+isso a API conserva `Memory pending` e nenhuma contribuição Journal é publicada
+no grafo nesta entrega.
+
+**J-8 entregue nesta execução:** `JournalMigration` converte entradas legadas
+tipadas de forma determinística, preserva duplicatas por posição, autor/data/
+referências como dados, não cria `verified` e valida contagens/hashes do
+manifesto. O README existente documenta inventário, backup externo protegido,
+revisão, corte e rollback preservando notas pós-conversão. A detecção de legado
+não convertido segue falhando sem sobrescrita.
+
+**J-8 pendente:** leitor/exportador do formato legado, escrita staged, registro de
+ACL/identidade e endpoint/serviço de reconciliação idempotente não existem ainda.
+Fixtures validam entradas tipadas normais/duplicadas, Unicode, referências,
+timestamp não representável, identidade determinística, contagem e integridade
+do manifesto; não incluem o parser/exporter do arquivo legado. Nenhum HOME real
+foi inventariado, convertido ou alterado. A helper de conversão não escreve
+bundle e não substitui essas etapas.
+
+**J-9 entregue:** README e ADRs descrevem contrato e limites reais; `journal.md`
+foi regenerado pelo gerador existente com status correto de bridge pending; ADR
+index e referências do plano foram atualizados. Sem documentação de operações
+indisponíveis como se fossem capabilities implementadas.
+
+**Verificação:** 52 testes e typecheck do pacote Journal; 36 testes e typecheck
+de Memory Graphify, incluindo commit/retract de origem file nos dois backends.
+Nenhum teste demonstra o bridge Journal ponta a ponta. `docs:capabilities` e
+`docs:capabilities:check` passaram. `git diff --check` fica registrado após
+execução final desta mudança.
+
+**Gate:** J-7/J-8 e J-5.5 continuam abertos, assim como G2. A decisão J-P4 foi
+formalizada, mas o aceite da integração exige replay/rebuild, autorização atual,
+Graphify/SQLite, conversão piloto e rollback em fixture antes de qualquer HOME
+real.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 

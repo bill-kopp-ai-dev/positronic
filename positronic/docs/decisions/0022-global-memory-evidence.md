@@ -82,11 +82,12 @@ primeira versao estavel do agente.
 ## Revisão Journal — J-4 (2026-10-14)
 
 A [ADR 0023](./0023-journal-okf-foundation.md) introduz arquivos Journal OKF e
-estado operacional separado; não amplia este contrato Memory. `Origin.file`
-continua reservado: J-7/J-P4 devem decidir sua identidade estável, revisões,
-grants de sessão/principal, retratação seletiva e preservação em rebuild antes
-de publicar o bridge. Concept ID físico não substitui `(bundleId, noteId)`.
-Não inserir uma nota via upsert manual e depois append como duas escritas.
+estado operacional separado. A [ADR 0024](./0024-journal-memory-source.md)
+define a identidade/revisão de `Origin.file`, restrições de grants, retratação
+seletiva e preservação em rebuild. A implementação do bridge/replay, barreira de
+leitura e aceite dos dois backends continuam em J-7/G2. Concept ID físico não
+substitui `(bundleId, noteId)`. Não inserir uma nota via upsert manual e depois
+append como duas escritas.
 
 Até essa decisão e implementação, mutations Journal informam explicitamente
 `syncStatus: pending` e `projectionStatus.memory: pending`; não há suporte
