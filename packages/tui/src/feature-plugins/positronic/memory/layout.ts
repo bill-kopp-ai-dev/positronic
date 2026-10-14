@@ -1,5 +1,5 @@
 import type { MemoryNode, MemoryEdge } from "./types"
-import { clean } from "@positronic/memory-graphify/presentation"
+import { clip } from "./presentation"
 export interface DiagramLayout {
   readonly lines: readonly string[]
   readonly cells: readonly { x: number; y: number; text: string }[]
@@ -9,11 +9,7 @@ export interface DiagramLayout {
   readonly supplemental: boolean
 }
 function label(value: string, width: number) {
-  let result = ""
-  for (const character of clean(value).replace(/\s+/g, " ")) {
-    if (Bun.stringWidth(result + character) > width) break
-    result += character
-  }
+  const result = clip(value, width)
   return result + " ".repeat(Math.max(0, width - Bun.stringWidth(result)))
 }
 export function layout(
@@ -26,12 +22,7 @@ export function layout(
   selectedID?: string,
 ): DiagramLayout {
   const central = nodes.find((node) => node.id === center)
-  if (
-    !central ||
-    new Set(nodes.map((node) => node.id)).size !== nodes.length ||
-    width < 95 ||
-    height < 8
-  )
+  if (!central || new Set(nodes.map((node) => node.id)).size !== nodes.length || width < 95 || height < 8)
     return { lines: [], cells: [], visibleIDs: [], compact: true, truncated: false, supplemental: false }
   const rows = Math.min(7, Math.floor((height - 3) / 3))
   const incoming = edges
@@ -40,7 +31,7 @@ export function layout(
   const outgoing = edges
     .filter((edge) => edge.sourceID === center && edge.targetID !== center)
     .toSorted((a, b) => `${a.relation}:${a.targetID}`.localeCompare(`${b.relation}:${b.targetID}`))
-  const cell = Math.floor((width - 26) / 3)
+  const cell = Math.min(32, Math.floor((width - 26) / 3))
   const visibleIDs = [center]
   const lines: string[] = []
   const box = (id?: string) =>

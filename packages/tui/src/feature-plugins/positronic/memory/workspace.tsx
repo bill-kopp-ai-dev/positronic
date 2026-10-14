@@ -4,7 +4,6 @@ import type { BoxRenderable, InputRenderable, ScrollBoxRenderable, TextRenderabl
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { useTerminalDimensions } from "@opentui/solid"
 import { createEffect, createMemo, createResource, createSignal, For, onCleanup, Show, untrack, batch } from "solid-js"
-import { clean } from "@positronic/memory-graphify/presentation"
 import { useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { RequestError, memoryApi } from "./api"
@@ -14,6 +13,8 @@ import { Diagram } from "./diagram"
 import type { GraphOperation, MemoryNode, Subgraph } from "./types"
 import { pickProject } from "./projects"
 import { singleFlight } from "./requests"
+import { clip, date, duration } from "./presentation"
+import { NodeDetail } from "./detail"
 
 type OperationAction = "create" | "update" | "delete" | "recreate"
 
@@ -50,14 +51,11 @@ export function graphComponents(graph: Subgraph | undefined) {
   return result
 }
 
-function describeOperation(operation: GraphOperation | undefined, compact = false) {
-  if (!operation) return "No graph operation yet"
-  if (compact)
-    return `Global ${operation.action} ${operation.state} · ${operation.phase} · ${operation.processed}/${operation.totalSources} sources · ${operation.batches} batches / ${operation.analysisCalls} calls`
-  const progress = operation.totalSources
-    ? `${operation.processed}/${operation.totalSources} sources`
-    : `${operation.processed} sources`
-  return `Global operation: ${operation.action} · ${operation.state} · ${operation.phase} · ${progress} · ${operation.batches} batches · ${operation.analysisCalls} analysis calls`
+function describeOperation(operation: GraphOperation | undefined) {
+  if (!operation) return ""
+  const action =
+    operation.action === "recreate" ? "Rebuild" : operation.action[0].toUpperCase() + operation.action.slice(1)
+  return `${action} · ${operation.state} · ${operation.processed}/${operation.totalSources} sources${operation.resumable ? " · can resume" : ""}${operation.result ? ` · ${operation.result}` : ""}`
 }
 
 export function MemoryWorkspace(props: { api: TuiPluginApi }) {
@@ -79,12 +77,14 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
 
   const [filter, setFilter] = createSignal<MemoryEvidence.ViewFilter>({})
   const [cursors, setCursors] = createSignal<(string | undefined)[]>([undefined])
-  const [view, setView] = createSignal<"graph" | "list">("graph")
+  const [view, setView] = createSignal<"graph" | "list">("list")
+  const [panel, setPanel] = createSignal<"browse" | "detail" | "info" | "help">("browse")
+  const [section, setSection] = createSignal<"content" | "sources" | "technical">("content")
   const [searching, setSearching] = createSignal(false)
   const [search, setSearch] = createSignal("")
   const [viewport, setViewport] = createSignal({ width: 0, height: 0 })
+  const [rowWidth, setRowWidth] = createSignal(0)
   const [selection, setSelection] = createSignal(0)
-  const [focus, setFocus] = createSignal<"graph" | "detail">("graph")
   const [busy, setBusy] = createSignal(false)
   const [error, setError] = createSignal<Error>()
   const [viewError, setViewError] = createSignal<Error>()
@@ -121,8 +121,21 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       ? id
       : undefined
   })
-  const diagramHeight = createMemo(() =>
-    Math.max(8, Math.floor((viewport().height || dimensions().height - 12) / Math.min(components().length || 1, 3))),
+  const contentWidth = createMemo(() => Math.max(1, viewport().width || dimensions().width - 6))
+  const compact = createMemo(() => dimensions().width < 100 || dimensions().height < 30)
+  const diagram = createMemo(() =>
+    layout(
+      nodes(),
+      graph()?.edges ?? [],
+      selected()?.id ?? "",
+      Math.max(0, contentWidth() - 2),
+      Math.max(0, viewport().height - 8),
+      false,
+      selected()?.id,
+    ),
+  )
+  const relations = createMemo(() =>
+    (graph()?.edges ?? []).filter((edge) => edge.sourceID === selected()?.id || edge.targetID === selected()?.id),
   )
   const filterLabel = createMemo(() =>
     filter().withoutProject ? "Without project" : (filter().projectKeys?.join(", ") ?? "All projects"),
@@ -168,18 +181,29 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
   const viewKey = createMemo(() =>
     JSON.stringify([status()?.graphState, status()?.generation, status()?.graphRevision, filter(), cursors(), view()]),
   )
-  createEffect(() => {
+  createEffect((previous: string | undefined) => {
     viewKey()
+    const boundary = JSON.stringify([
+      status()?.graphState,
+      status()?.generation,
+      status()?.graphRevision,
+      filter(),
+      cursors(),
+    ])
     untrack(() => {
       viewRequest?.controller.abort()
       viewRequest = undefined
       setGraph(undefined)
       setViewError(undefined)
       setGraphLoading(false)
-      setSelection(0)
+      if (boundary !== previous) {
+        setSelection(0)
+        if (panel() === "detail") setPanel("browse")
+      }
       nodeRows.clear()
       if (status()?.graphState === "published") void loadGraph()
     })
+    return boundary
   })
   // Debounce only the view; global operation polling is independent of the input.
   createEffect(() => {
@@ -293,30 +317,30 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
         throw new Error(
           "Global source selection unavailable or not authorized; refresh and review access before submitting.",
         )
-      const universe = `Global source selection: ${sources.includeProjectKeys == null ? "all authorized projects" : sources.includeProjectKeys.join(", ") || "none"}; excluded ${sources.excludeProjectKeys.join(", ") || "none"}; without project ${sources.includeGlobal ? "included" : "excluded"}. Sessions only; files are not sources. Authorized coverage ${resolved.coverage?.sources ?? "unavailable"}${resolved.coverage?.limited ? " (partial)" : ""}. View filter ${filterLabel()} does not limit this action. Source fingerprint ${resolved.sourceFingerprint}.`
-      const budget = `${resolved.budget.maxBatches} batches, ${resolved.budget.maxAnalysisCalls} analysis calls, ${resolved.budget.maxDurationMs} ms, ${resolved.budget.maxInputChars} input chars, ${resolved.budget.maxOutputTokens} output tokens`
+      const universe = `Global source selection\nProjects: ${sources.includeProjectKeys == null ? "all authorized projects" : sources.includeProjectKeys.join(", ") || "none"}${sources.excludeProjectKeys.length ? `\nExcluded: ${sources.excludeProjectKeys.join(", ")}` : ""}\nWithout project: ${sources.includeGlobal ? "included" : "excluded"}\nAuthorized sources: ${resolved.coverage?.sources ?? "unavailable"}${resolved.coverage?.limited ? " (partial)" : ""}\n\nThe view filter does not limit this global action. Sessions are sources; files are not imported.`
+      const budget = `Up to ${resolved.budget.maxBatches} batches · ${resolved.budget.maxAnalysisCalls} analysis calls · ${duration(resolved.budget.maxDurationMs)}\nPer analysis: ${resolved.budget.maxInputChars} input chars · ${resolved.budget.maxOutputTokens} output tokens`
       const revision = resolved.graphRevision
       let confirmationText: string
       if (action === "delete") {
         confirmationText = `Delete the published graph for ${target}? This removes its graph nodes, including manually written ones. Global Dream settings and source sessions remain. Dream ${resolved.dreamEnabled ? "is enabled and may create a new graph later" : "is disabled"}. Type DELETE GLOBAL MEMORY to confirm.`
-        const typed = await prompt(api, `Confirm graph deletion · ${target}`, "", `${confirmationText} ${universe}`)
+        const typed = await prompt(api, `Confirm graph deletion · ${target}`, "", `${confirmationText}\n\n${universe}`)
         if (typed !== "DELETE GLOBAL MEMORY") return
       } else if (action === "recreate") {
-        confirmationText = `Recreate the graph for ${target}. Manual evidence supports are preserved. The existing graph stays readable until a new graph is published. This may call the configured LLM within ${budget}.`
+        confirmationText = `Rebuild ${target}. Manual evidence is preserved; the existing graph stays readable until publication.\n\nMay use the configured LLM.\n${budget}`
         const typed = await prompt(
           api,
-          "Confirm global recreation",
+          "Rebuild global memory",
           "",
-          `${confirmationText} ${universe} Type RECREATE GLOBAL MEMORY to confirm.`,
+          `${confirmationText}\n\n${universe}\n\nType RECREATE GLOBAL MEMORY to confirm.`,
         )
         if (typed !== "RECREATE GLOBAL MEMORY") return
       } else {
-        confirmationText = `${action === "create" ? "Create" : "Update"} the graph for ${target}. This may call the configured LLM within ${budget}. Opening the Navigator itself never starts this work.`
+        confirmationText = `${action === "create" ? "Create" : "Update"} ${target}.\n\nMay use the configured LLM.\n${budget}`
         if (
           !(await confirm(
             api,
             `${action === "create" ? "Create" : "Update"} global graph`,
-            `${confirmationText} ${universe}`,
+            `${confirmationText}\n\n${universe}`,
           ))
         )
           return
@@ -373,12 +397,16 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
 
   function move(amount: number) {
     if (api.ui.dialog.open || searching()) return
-    if (focus() === "detail") {
+    if (panel() !== "browse") {
       detailScroll?.scrollBy(amount)
       return
     }
     setSelection((value) => Math.max(0, Math.min(nodes().length - 1, value + amount)))
-    const row = nodeRows.get(selected()?.id ?? "")
+    if (view() === "graph") {
+      nodeScroll?.scrollTo(0)
+      return
+    }
+    const row = view() === "list" ? nodeRows.get(selected()?.id ?? "") : undefined
     if (row && nodeScroll) nodeScroll.scrollTo(Math.max(0, row.y - nodeScroll.y + nodeScroll.scrollTop - 2))
   }
 
@@ -401,20 +429,52 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
             setSearching(false)
             return
           }
+          if (panel() !== "browse") {
+            setPanel("browse")
+            return
+          }
           navigateToReturnRoute(api)
         },
       },
       { name: "memory-navigator.next", title: "Next graph node", run: () => move(1) },
       { name: "memory-navigator.previous", title: "Previous graph node", run: () => move(-1) },
       {
+        name: "memory-navigator.scroll-next",
+        title: "Next content page",
+        run: guard(() =>
+          (panel() === "browse" ? nodeScroll : detailScroll)?.scrollBy(Math.max(1, viewport().height - 6)),
+        ),
+      },
+      {
+        name: "memory-navigator.scroll-previous",
+        title: "Previous content page",
+        run: guard(() =>
+          (panel() === "browse" ? nodeScroll : detailScroll)?.scrollBy(-Math.max(1, viewport().height - 6)),
+        ),
+      },
+      {
         name: "memory-navigator.focus",
-        title: "Focus graph or detail",
-        run: guard(() => setFocus(focus() === "graph" ? "detail" : "graph")),
+        title: "Inspect selection / next detail tab",
+        run: guard(() => {
+          if (panel() === "detail") {
+            setSection(section() === "content" ? "sources" : section() === "sources" ? "technical" : "content")
+            detailScroll?.scrollTo(0)
+            return
+          }
+          if (!selected()) return
+          setSection("content")
+          setPanel("detail")
+        }),
+      },
+      {
+        name: "memory-navigator.info",
+        title: "Memory status and limits",
+        run: guard(() => setPanel(panel() === "info" ? "browse" : "info")),
       },
       { name: "memory-navigator.create", title: "Create global graph", run: () => perform("create") },
       { name: "memory-navigator.update", title: "Update global graph", run: () => perform("update") },
       { name: "memory-navigator.delete", title: "Delete global graph", run: () => perform("delete") },
-      { name: "memory-navigator.recreate", title: "Recreate global graph", run: () => perform("recreate") },
+      { name: "memory-navigator.recreate", title: "Rebuild global memory", run: () => perform("recreate") },
       { name: "memory-navigator.dream", title: "Toggle global Dream", run: toggleDream },
       { name: "memory-navigator.refresh", title: "Refresh Navigator", run: guard(() => void refresh()) },
       {
@@ -460,7 +520,26 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
             })
           }),
       },
-      { name: "memory-navigator.search", title: "Search authorized memory", run: guard(() => setSearching(true)) },
+      {
+        name: "memory-navigator.search",
+        title: "Search authorized memory",
+        run: guard(() => {
+          setPanel("browse")
+          setSearching(true)
+        }),
+      },
+      {
+        name: "memory-navigator.clear-filter",
+        title: "Clear view filters",
+        run: guard(() =>
+          batch(() => {
+            setSearch("")
+            setFilter({})
+            setCursors([undefined])
+            setPanel("browse")
+          }),
+        ),
+      },
       {
         name: "memory-navigator.end-search",
         title: "Keep search and return to graph",
@@ -472,7 +551,10 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       {
         name: "memory-navigator.view",
         title: "Toggle graph/list",
-        run: guard(() => setView(view() === "graph" ? "list" : "graph")),
+        run: guard(() => {
+          setPanel("browse")
+          setView(view() === "graph" ? "list" : "graph")
+        }),
       },
       {
         name: "memory-navigator.page-next",
@@ -492,14 +574,7 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       {
         name: "memory-navigator.help",
         title: "Memory Navigator help",
-        run: () =>
-          run(async () => {
-            await confirm(
-              api,
-              "Memory Navigator actions",
-              "p filters All projects / authorized projects / Without project; / searches with debounce (1000 chars), Enter or Esc returns to navigation. v toggles Graph/List; ] next page, [ previous page. j/k or arrows select nodes; Tab focuses detail. Shift+R refreshes reads. c/u create/update GLOBAL memory with source selection and budget; d requires DELETE GLOBAL MEMORY; r preserves manual supports and requires RECREATE GLOBAL MEMORY. Space toggles GLOBAL Dream via CAS. View filters never change operation scope. Esc closes a dialog before the route. Files are not sources.",
-            )
-          }),
+        run: guard(() => setPanel(panel() === "help" ? "browse" : "help")),
       },
     ].map((command) => ({ ...command, category: "Positronic" })),
     bindings: api.ui.dialog.open
@@ -509,39 +584,63 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
             { key: "escape", cmd: "memory-navigator.close" },
             { key: "return", cmd: "memory-navigator.end-search" },
           ]
-        : [
-            { key: "q,escape", cmd: "memory-navigator.close" },
-            { key: "j,down", cmd: "memory-navigator.next" },
-            { key: "k,up", cmd: "memory-navigator.previous" },
-            { key: "tab", cmd: "memory-navigator.focus" },
-            { key: "c", cmd: "memory-navigator.create" },
-            { key: "u", cmd: "memory-navigator.update" },
-            { key: "d", cmd: "memory-navigator.delete" },
-            { key: "r", cmd: "memory-navigator.recreate" },
-            { key: "space", cmd: "memory-navigator.dream" },
-            { key: "shift+r", cmd: "memory-navigator.refresh" },
-            { key: "shift+a", cmd: "memory-navigator.archive" },
-            { key: "p", cmd: "memory-navigator.project" },
-            { key: "/", cmd: "memory-navigator.search" },
-            { key: "v", cmd: "memory-navigator.view" },
-            { key: "]", cmd: "memory-navigator.page-next" },
-            { key: "[", cmd: "memory-navigator.page-previous" },
-            { key: "?", cmd: "memory-navigator.help" },
-          ].flatMap((binding) => binding.key.split(",").map((key) => ({ ...binding, key }))),
+        : panel() === "info" || panel() === "help"
+          ? [
+              { key: "q,escape", cmd: "memory-navigator.close" },
+              { key: "j,down", cmd: "memory-navigator.next" },
+              { key: "k,up", cmd: "memory-navigator.previous" },
+              { key: "pagedown", cmd: "memory-navigator.scroll-next" },
+              { key: "pageup", cmd: "memory-navigator.scroll-previous" },
+              { key: "shift+r", cmd: "memory-navigator.refresh" },
+              ...(panel() === "info" ? [{ key: "space", cmd: "memory-navigator.dream" }] : []),
+              { key: "i", cmd: "memory-navigator.info" },
+              { key: "?", cmd: "memory-navigator.help" },
+            ].flatMap((binding) => binding.key.split(",").map((key) => ({ ...binding, key })))
+          : [
+              { key: "q,escape", cmd: "memory-navigator.close" },
+              { key: "j,down", cmd: "memory-navigator.next" },
+              { key: "k,up", cmd: "memory-navigator.previous" },
+              { key: "pagedown", cmd: "memory-navigator.scroll-next" },
+              { key: "pageup", cmd: "memory-navigator.scroll-previous" },
+              { key: "return,tab", cmd: "memory-navigator.focus" },
+              { key: "i", cmd: "memory-navigator.info" },
+              { key: "c", cmd: "memory-navigator.create" },
+              { key: "u", cmd: "memory-navigator.update" },
+              { key: "d", cmd: "memory-navigator.delete" },
+              { key: "r", cmd: "memory-navigator.recreate" },
+              { key: "space", cmd: "memory-navigator.dream" },
+              { key: "shift+r", cmd: "memory-navigator.refresh" },
+              { key: "shift+a", cmd: "memory-navigator.archive" },
+              { key: "p", cmd: "memory-navigator.project" },
+              { key: "/", cmd: "memory-navigator.search" },
+              { key: "x", cmd: "memory-navigator.clear-filter" },
+              { key: "v", cmd: "memory-navigator.view" },
+              { key: "]", cmd: "memory-navigator.page-next" },
+              { key: "[", cmd: "memory-navigator.page-previous" },
+              { key: "?", cmd: "memory-navigator.help" },
+            ].flatMap((binding) => binding.key.split(",").map((key) => ({ ...binding, key }))),
   }))
 
   return (
     <Frame
       api={api}
       title="Memory Navigator · Global"
-      headerHint="? shortcuts · esc close"
-      status={
-        busy() ? "Working…" : status() ? status()!.backend : status.loading ? "Loading global memory…" : "Global memory"
-      }
+      headerHint={panel() === "browse" ? "? help · esc close" : "esc back"}
+      status={busy() ? "Reviewing…" : currentOperationID() ? "Processing…" : ""}
       keymap={
-        dimensions().width < 100
-          ? "c create · r rebuild · ? help"
-          : "c create · u update · r rebuild · p filter · / search · ? help · Shift+R refresh · Shift+A archive"
+        searching()
+          ? "Enter apply · Esc return"
+          : panel() === "detail"
+            ? "Tab section · ↑↓ scroll · Esc back"
+            : panel() === "info" || panel() === "help"
+              ? "↑↓ scroll · Esc back"
+              : !status()
+                ? "c create · r rebuild · Shift+R retry · ? help"
+                : status()?.graphState === "absent"
+                  ? "c create · r rebuild · i info · ? help"
+                  : compact()
+                    ? "u update · r rebuild · Enter inspect · ? help"
+                    : "u update · r rebuild · Enter inspect · v view · / search · p filter · i info · ? help"
       }
     >
       <box
@@ -554,52 +653,25 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
       >
         <Show when={status()}>
           {(value) => (
-            <box flexDirection="column" flexShrink={0}>
-              <text>
-                Global memory · Dream {value().dreamEnabled ? "enabled" : "disabled"} · next check{" "}
-                {value().nextAutomaticCheckAt ?? "not scheduled"}
-              </text>
-              <Show when={dimensions().width >= 100}>
-                <text fg={api.theme.current.textMuted}>Server HOME · global graph · files are not sources</text>
-              </Show>
-              <Show when={value().coverage}>
-                {(coverage) => (
-                  <text>
-                    Authorized source coverage: {coverage().sources}
-                    {coverage().limited ? " (partial)" : ""} · consolidated {coverage().consolidated} · empty{" "}
-                    {coverage().empty} · unavailable {coverage().unavailable}
-                  </text>
-                )}
-              </Show>
-              <Show
-                when={value().eligibility.state !== "unavailable"}
-                fallback={<text>Source coverage unavailable · graph {value().graphState}</text>}
-              >
-                <text>
-                  {value().eligibility.pending ?? "unavailable"} pending changes ·{" "}
-                  {value().eligibility.recent ?? "unavailable"} recent · {value().eligibility.active ?? "unavailable"}{" "}
-                  active sources · graph {value().graphState}
-                  {value().eligibility.limited ? " · coverage partial" : ""}
-                </text>
-              </Show>
-              <Show when={dimensions().width >= 100}>
-                <text>
-                  Last checked {value().lastCheckedAt ?? "never"} · last successful update{" "}
-                  {value().lastSuccessfulUpdateAt ?? "never"}
-                </text>
-              </Show>
-            </box>
+            <text flexShrink={0} wrapMode="none">
+              {clip(
+                `Global memory · ${value().graphState === "published" ? "graph published" : "graph absent"} · Dream ${value().dreamEnabled ? "on" : "off"} · ${value().eligibility.pending ?? "?"} pending`,
+                contentWidth(),
+              )}
+            </text>
           )}
         </Show>
-        <text flexShrink={0}>
-          Filter: {filterLabel()} · sources: sessions / manual · search: {filter().text ?? "none"}
-        </text>
-        <text flexShrink={0} fg={api.theme.current.primary}>
-          Manual graph actions: c Create · u Update · r Force rebuild (preserves manual evidence)
-        </text>
+        <Show when={panel() === "browse"}>
+          <text flexShrink={0} fg={api.theme.current.textMuted} wrapMode="none">
+            {clip(
+              `Filter: ${filterLabel()} · search: ${filter().text ?? "none"}${hasFilter() ? " · x clear" : ""}`,
+              contentWidth(),
+            )}
+          </text>
+        </Show>
         <Show when={searching()}>
           <box flexDirection="row" flexShrink={0}>
-            <text>Search (Enter/Esc keeps filter): </text>
+            <text>Search: </text>
             <input
               ref={(value) => {
                 input = value
@@ -607,195 +679,322 @@ export function MemoryWorkspace(props: { api: TuiPluginApi }) {
               }}
               value={search()}
               onInput={(value) => setSearch(value.slice(0, 1000))}
-              width="50%"
+              flexGrow={1}
               focusedTextColor={api.theme.current.text}
               cursorColor={api.theme.current.primary}
             />
           </box>
         </Show>
         <Show when={error() || viewError() || status.error || status()?.diagnostic}>
-          <text flexShrink={0} fg={api.theme.current.error}>
-            {describeError(error() ?? viewError()) ?? status()?.diagnostic ?? String(status.error)} · Shift+R to retry ·
-            Shift+A archive legacy
+          <text flexShrink={0} fg={api.theme.current.error} wrapMode="word">
+            {describeError(error() ?? viewError()) ?? status()?.diagnostic ?? String(status.error)}
+          </text>
+          <text flexShrink={0} fg={api.theme.current.textMuted}>
+            Shift+R retry
+            {(error() ?? viewError()) instanceof RequestError &&
+            ((error() ?? viewError()) as RequestError).status === 503
+              ? " · Shift+A archive legacy storage"
+              : ""}
           </text>
         </Show>
         <Show when={archiveResult()}>
           <text flexShrink={0} fg={archiveResult()?.error ? api.theme.current.error : api.theme.current.success}>
             {archiveResult()?.error
-              ? `admin archive failed: ${archiveResult()!.error}`
-              : `admin archived ${archiveResult()!.renamed.length} entries to ${archiveResult()!.archive}`}
+              ? `Archive failed: ${archiveResult()!.error}`
+              : `Archived ${archiveResult()!.renamed.length} entries. Original files preserved.`}
           </text>
         </Show>
         <Show when={status.loading}>
-          <text flexShrink={0}>Loading global Navigator status…</text>
-        </Show>
-        <Show when={!status.loading && !status() && !status.error && !error() && !viewError()}>
-          <text flexShrink={0}>Global status unavailable.</text>
-        </Show>
-        <Show when={status()?.graphState === "absent"}>
-          <text flexShrink={0}>
-            Global memory not created yet. No published global graph. Use Create to start one. Press c.
-          </text>
+          <text flexShrink={0}>Loading memory status…</text>
         </Show>
         <Show when={graphLoading()}>
-          <text flexShrink={0}>Loading graph…</text>
+          <text flexShrink={0}>Loading memory…</text>
         </Show>
-        <Show when={status()?.graphState === "published" && graph()}>
-          <box flexDirection="column" flexGrow={1} minHeight={0}>
-            <text flexShrink={0}>
-              {view() === "graph" ? "Graph" : "List"} · {nodes().length} visible nodes / {graph()?.edges.length ?? 0}{" "}
-              edges · page {cursors().length}
-            </text>
-            <text flexShrink={0}>
-              Authorized nodes: {count(graph()?.authorizedTotal)} · filtered: {count(graph()?.filteredTotal)} · partial:{" "}
-              {graph()?.truncated ? "yes" : "no"}
-            </text>
-            <text flexShrink={0}>
-              {components().length} components in visible subgraph
-              {view() === "graph" && dimensions().width < 100 ? " · Compact view" : ""}
-              {graph()?.nextCursor ? " · ] next page" : graph()?.truncated ? " · edge limit reached" : ""}
-              {cursors().length > 1 ? " · [ previous page" : ""}
-            </text>
-            <scrollbox
-              ref={(value) => (nodeScroll = value)}
-              flexGrow={1}
-              minHeight={0}
-              verticalScrollbarOptions={{ visible: false }}
-            >
-              <Show when={view() === "graph" && dimensions().width >= 100 && viewport().height >= 16}>
-                <For each={components().slice(0, 3)}>
-                  {(component, index) => {
-                    const center = component.nodes[0]?.id ?? ""
-                    return (
-                      <box flexDirection="column">
-                        <text fg={api.theme.current.textMuted}>
-                          Component {index() + 1} · {component.nodes.length} nodes
-                        </text>
-                        <Diagram
-                          api={api}
-                          layout={layout(
-                            component.nodes,
-                            component.edges,
-                            center,
-                            Math.max(0, viewport().width || dimensions().width - 4),
-                            diagramHeight(),
-                            false,
-                            selected()?.id,
-                          )}
-                          truncated={!!graph()?.truncated}
-                        />
-                      </box>
-                    )
-                  }}
-                </For>
-                <Show when={components().length > 3}>
-                  <text fg={api.theme.current.textMuted}>
-                    {components().length - 3} more disconnected components appear in the node list.
-                  </text>
+        <Show when={panel() === "info" || panel() === "help"}>
+          <scrollbox ref={(value) => (detailScroll = value)} flexGrow={1} minHeight={0} marginTop={1}>
+            <box flexDirection="column" gap={1}>
+              <Show when={panel() === "info"}>
+                <text fg={api.theme.current.primary}>Memory status and limits</text>
+                <Show when={status()} fallback={<text>Status unavailable. Shift+R retries the read.</text>}>
+                  {(value) => (
+                    <>
+                      <text>Backend: {value().backend} · storage: server HOME / memory</text>
+                      <text>Dream: {value().dreamEnabled ? "on" : "off"} · Space toggles automatic consolidation</text>
+                      <text>
+                        Next check:{" "}
+                        {value().dreamEnabled ? date(value().nextAutomaticCheckAt) : "not scheduled (Dream off)"}
+                      </text>
+                      <text>Last checked: {date(value().lastCheckedAt)}</text>
+                      <text>Last successful automatic update: {date(value().lastSuccessfulUpdateAt)}</text>
+                      <text fg={api.theme.current.primary}>Authorized source coverage</text>
+                      <text>
+                        {value().coverage?.sources ?? "unavailable"} sources
+                        {value().coverage?.limited ? " · partial" : ""}
+                      </text>
+                      <text>
+                        Consolidated: {value().coverage?.consolidated ?? "?"} · empty: {value().coverage?.empty ?? "?"}{" "}
+                        · unavailable: {value().coverage?.unavailable ?? "?"}
+                      </text>
+                      <text>
+                        Pending: {value().eligibility.pending ?? "?"} · recent: {value().eligibility.recent ?? "?"} ·
+                        active: {value().eligibility.active ?? "?"}
+                      </text>
+                      <text fg={api.theme.current.primary}>Visible graph</text>
+                      <text>
+                        Authorized nodes: {count(graph()?.authorizedTotal)} · filtered: {count(graph()?.filteredTotal)}
+                      </text>
+                      <text>
+                        {nodes().length} visible nodes · {graph()?.edges.length ?? 0} relations · {components().length}{" "}
+                        connected groups · page {cursors().length}
+                      </text>
+                      <text>
+                        Partial page: {graph()?.truncated ? "yes" : "no"}
+                        {graph()?.nextCursor ? " · ] next page" : ""}
+                      </text>
+                      <text fg={api.theme.current.primary}>Limits per operation</text>
+                      <text>
+                        {value().budget.maxBatches} batches · {value().budget.maxAnalysisCalls} analysis calls ·{" "}
+                        {duration(value().budget.maxDurationMs)}
+                      </text>
+                      <text>
+                        Per analysis: {value().budget.maxInputChars} input chars · {value().budget.maxOutputTokens}{" "}
+                        output tokens
+                      </text>
+                      <Show when={value().sourceSelection}>
+                        {(sources) => (
+                          <text>
+                            Source selection: {sources().includeProjectKeys?.join(", ") ?? "all authorized projects"} ·
+                            excluded: {sources().excludeProjectKeys.join(", ") || "none"} · without project:{" "}
+                            {sources().includeGlobal ? "included" : "excluded"}
+                          </text>
+                        )}
+                      </Show>
+                      <text>
+                        View filters limit reads. Create, update, rebuild and delete always target global memory.
+                        Sessions and manual evidence are sources; files are not imported.
+                      </text>
+                      <Show when={operationView()}>
+                        {(operation) => (
+                          <>
+                            <text fg={api.theme.current.primary}>Latest operation</text>
+                            <text>
+                              {describeOperation(operation())} · phase: {operation().phase}
+                            </text>
+                            <text>
+                              {operation().batches} batches · {operation().analysisCalls} analysis calls · audit:{" "}
+                              {operation().auditFailed ? "failed" : "recorded"}
+                            </text>
+                            <Show when={operation().error}>
+                              <text fg={api.theme.current.error}>{operation().error}</text>
+                            </Show>
+                          </>
+                        )}
+                      </Show>
+                    </>
+                  )}
                 </Show>
               </Show>
-              <For each={nodes()}>
-                {(node, index) => (
-                  <text
-                    ref={(value) => nodeRows.set(node.id, value)}
-                    wrapMode="none"
-                    fg={
-                      index() === selection() && focus() === "graph"
-                        ? api.theme.current.primary
-                        : api.theme.current.text
-                    }
-                  >
-                    {index() === selection() && focus() === "graph" ? "▶ " : "  "}[{node.kind}]{" "}
-                    {clean(node.content).replace(/\s+/g, " ").slice(0, 140)}
-                  </text>
-                )}
-              </For>
+              <Show when={panel() === "help"}>
+                <text fg={api.theme.current.primary}>Memory Navigator help</text>
+                <text>Browse</text>
+                <text>↑↓ or j/k select a node · v switches List / Graph</text>
+                <text>Enter or Tab inspects the selected node · Tab cycles Content / Sources / Technical</text>
+                <text>In Graph, ↑↓ changes the center node; compact terminals show textual relations.</text>
+                <text>Search and filter</text>
+                <text>/ searches (up to 1000 characters) · Enter or Esc keeps the search and returns</text>
+                <text>p filters authorized origins · x clears search and origin filters · [ / ] change page</text>
+                <text>Global actions</text>
+                <text>c create · u update · r rebuild (preserves manual evidence) · d delete</text>
+                <text>Create/update may use the configured LLM. Review sources and limits before confirming.</text>
+                <text>Rebuild requires RECREATE GLOBAL MEMORY; delete requires DELETE GLOBAL MEMORY.</text>
+                <text>
+                  View filters never limit the scope of these global actions. Opening this screen starts no operation.
+                </text>
+                <text>Space toggles global Dream · i opens status and limits · Shift+R refreshes reads</text>
+                <text>Recovery</text>
+                <text>
+                  Shift+A archives legacy storage after confirmation; original files are preserved. Archive does not
+                  create memory.
+                </text>
+                <text>
+                  Esc closes a dialog, search or inspection before closing the Navigator. q closes the current view.
+                </text>
+              </Show>
+            </box>
+          </scrollbox>
+        </Show>
+        <Show when={panel() === "browse"}>
+          <Show when={status()?.graphState === "absent" && !graphLoading()}>
+            <box flexGrow={1} minHeight={0} justifyContent="center" alignItems="center" flexDirection="column" gap={1}>
+              <text fg={api.theme.current.primary}>Create your global memory</text>
+              <text>No published global graph yet.</text>
+              <text>Build memory from authorized sessions.</text>
+              <text>Review sources and LLM limits before starting.</text>
+              <text fg={api.theme.current.primary} onMouseUp={() => perform("create")}>
+                [c] Create memory
+              </text>
+            </box>
+          </Show>
+          <Show when={status()?.graphState === "published" && graph() && nodes().length}>
+            <text flexShrink={0} wrapMode="none" fg={api.theme.current.primary}>
+              {clip(
+                `${view() === "list" ? "[List]  Graph" : "List  [Graph]"} · ${nodes().length} nodes · ${graph()?.edges.length ?? 0} relations · page ${cursors().length}${graph()?.truncated ? " · limited" : ""}${graph()?.nextCursor ? " · ] next" : ""}${cursors().length > 1 ? " · [ previous" : ""}`,
+                contentWidth(),
+              )}
+            </text>
+            <scrollbox ref={(value) => (nodeScroll = value)} flexGrow={1} minHeight={0} marginTop={1}>
+              <Show when={view() === "list"}>
+                <For each={nodes()}>
+                  {(node, index) => (
+                    <box
+                      height={1}
+                      flexShrink={0}
+                      onSizeChange={function (this: BoxRenderable) {
+                        setRowWidth(this.width)
+                      }}
+                      backgroundColor={index() === selection() ? api.theme.current.backgroundPanel : undefined}
+                      onMouseUp={() => setSelection(index())}
+                    >
+                      <text
+                        ref={(value) => {
+                          nodeRows.set(node.id, value)
+                        }}
+                        height={1}
+                        wrapMode="none"
+                        fg={index() === selection() ? api.theme.current.primary : api.theme.current.text}
+                      >
+                        {`${index() === selection() ? "▶" : " "} ${node.kind.padEnd(11)} ${clip(node.content, (rowWidth() || contentWidth() - 2) - 14)}`}
+                      </text>
+                    </box>
+                  )}
+                </For>
+              </Show>
+              <Show when={view() === "graph"}>
+                <text fg={api.theme.current.textMuted}>
+                  Node {selection() + 1} / {nodes().length} · {components().length} connected groups · ↑↓ changes center
+                </text>
+                <Show
+                  when={!compact() && !diagram().compact}
+                  fallback={
+                    <box flexDirection="column" gap={1}>
+                      <text fg={api.theme.current.textMuted}>Compact view · relations for selected node</text>
+                      <text fg={api.theme.current.primary}>{clip(selected()?.content ?? "", contentWidth())}</text>
+                      <For each={relations()} fallback={<text>No relations on this page.</text>}>
+                        {(edge) => (
+                          <text>
+                            {clip(
+                              `${edge.sourceID === selected()?.id ? "→" : "←"} ${edge.relation} · ${nodes().find((node) => node.id === (edge.sourceID === selected()?.id ? edge.targetID : edge.sourceID))?.content ?? "Unavailable node"}`,
+                              contentWidth(),
+                            )}
+                          </text>
+                        )}
+                      </For>
+                    </box>
+                  }
+                >
+                  <Diagram api={api} layout={diagram()} truncated={!!graph()?.truncated} />
+                </Show>
+              </Show>
             </scrollbox>
             <Show when={selected()}>
               {(node) => (
-                <scrollbox
-                  ref={(value) => (detailScroll = value)}
-                  flexGrow={1}
-                  minHeight={0}
+                <box
+                  flexDirection="column"
+                  flexShrink={0}
                   border={["top"]}
-                  borderColor={focus() === "detail" ? api.theme.current.primary : api.theme.current.border}
+                  borderColor={api.theme.current.border}
+                  paddingTop={compact() ? 0 : 1}
                 >
-                  <box flexDirection="column">
-                    <text wrapMode="none">Selection: {clean(node().content).replace(/\s+/g, " ").slice(0, 120)}</text>
-                    <text>
-                      {node().id} · projection revision {node().revision} · {node().updatedAt}
-                    </text>
-                    <text>{clean(node().content)}</text>
-                    <text fg={api.theme.current.textMuted}>Authorized contributions (reference data)</text>
-                    <For each={node().contributions}>
-                      {(contribution) => (
-                        <box flexDirection="column" marginTop={1}>
-                          <Show when={contribution.evidence} fallback={<text>Provenance unavailable</text>}>
-                            {(evidence) => (
-                              <>
-                                <text>
-                                  Origin: {clean(evidence().origin.projectKey ?? "Without project")} ·{" "}
-                                  {evidence().origin.kind} · {evidence().origin.resolution}
-                                </text>
-                                <text>
-                                  Session: {clean(evidence().origin.sessionID ?? "unavailable")} · message:{" "}
-                                  {clean(evidence().origin.messageID ?? "unavailable")}
-                                </text>
-                                <text>
-                                  Source revision: {clean(evidence().sourceRevision)} · observed:{" "}
-                                  {evidence().observedAt} · validity: {evidence().validity}
-                                </text>
-                                <text>
-                                  Evidence: {clean(evidence().id)} · revision: {clean(evidence().revision)} · extractor:{" "}
-                                  {clean(evidence().extractorVersion)}
-                                </text>
-                              </>
-                            )}
-                          </Show>
-                          <Show when={contribution.label}>
-                            <text>{clean(contribution.label ?? "")}</text>
-                          </Show>
-                          <text>{clean(contribution.content)}</text>
-                          <For each={Object.entries(contribution.metadata ?? {})}>
-                            {([key, value]) => (
-                              <text>
-                                {clean(key)}: {clean(value)}
-                              </text>
-                            )}
-                          </For>
-                        </box>
-                      )}
-                    </For>
-                    <For
-                      each={(graph()?.edges ?? []).filter(
-                        (edge) => edge.sourceID === node().id || edge.targetID === node().id,
-                      )}
-                    >
-                      {(edge) => (
-                        <text>
-                          {edge.sourceID} --{clean(edge.relation)}--&gt; {edge.targetID}
-                        </text>
-                      )}
-                    </For>
-                  </box>
-                </scrollbox>
+                  <text wrapMode="none">{clip(`Selection: ${node().content}`, contentWidth())}</text>
+                  <text fg={api.theme.current.textMuted} wrapMode="none">
+                    {clip(
+                      `${node().contributions?.length ?? 0} authorized sources · ${relations().length} relations on page · Enter inspect`,
+                      contentWidth(),
+                    )}
+                  </text>
+                </box>
               )}
             </Show>
-          </box>
+          </Show>
+          <Show when={status()?.graphState === "published" && graph() && !nodes().length && !graphLoading()}>
+            <box flexGrow={1} minHeight={0} justifyContent="center" alignItems="center" flexDirection="column" gap={1}>
+              <text fg={api.theme.current.primary}>
+                {hasFilter() ? "No results in this filter" : "Your memory is ready to receive evidence"}
+              </text>
+              <text>
+                {hasFilter()
+                  ? "Global memory remains published."
+                  : graph()?.authorizedTotal === 0
+                    ? "Graph initialized, no authorized evidence."
+                    : "No visible nodes on this page."}
+              </text>
+              <text
+                fg={api.theme.current.primary}
+                onMouseUp={
+                  hasFilter()
+                    ? guard(() =>
+                        batch(() => {
+                          setSearch("")
+                          setFilter({})
+                          setCursors([undefined])
+                        }),
+                      )
+                    : () => perform("update")
+                }
+              >
+                {hasFilter() ? "[x] Clear filters" : "[u] Update memory"}
+              </text>
+            </box>
+          </Show>
+          <Show when={!status.loading && !status()}>
+            <box flexGrow={1} justifyContent="center">
+              <text>Status unavailable. Shift+R retries.</text>
+            </box>
+          </Show>
         </Show>
-        <Show when={status()?.graphState === "published" && graph() && !nodes().length && !graphLoading()}>
-          <text>
-            {hasFilter()
-              ? "No results in this filter. Global memory remains published."
-              : graph()?.authorizedTotal === 0
-                ? "Graph initialized, no authorized evidence; files are not sources."
-                : "Published graph has no visible nodes in this page."}
+        <Show when={panel() === "detail" && selected() && graph()}>
+          <text flexShrink={0} fg={api.theme.current.primary} wrapMode="none">
+            {clip(`Inspect · ${selected()!.kind} · ${selected()!.content}`, contentWidth())}
           </text>
+          <box flexDirection="row" flexShrink={0} gap={2}>
+            <For each={["content", "sources", "technical"] as const}>
+              {(tab) => (
+                <text
+                  fg={section() === tab ? api.theme.current.primary : api.theme.current.textMuted}
+                  onMouseUp={() => {
+                    setSection(tab)
+                    detailScroll?.scrollTo(0)
+                  }}
+                >
+                  {`${section() === tab ? "[" : ""}${tab[0].toUpperCase()}${tab.slice(1)}${section() === tab ? "]" : ""}`}
+                </text>
+              )}
+            </For>
+          </box>
+          <scrollbox ref={(value) => (detailScroll = value)} flexGrow={1} minHeight={0} marginTop={1}>
+            <NodeDetail api={api} node={selected()!} graph={graph()!} section={section()} width={contentWidth()} />
+          </scrollbox>
         </Show>
-        <text flexShrink={0} wrapMode={dimensions().width < 100 ? "none" : "word"}>
-          {describeOperation(operationView(), dimensions().width < 100)} · {operationView()?.result ?? ""}
-          {operationView()?.error ? ` · ${operationView()?.error}` : ""}
-        </text>
+        <Show when={operationView()}>
+          {(operation) => (
+            <text
+              flexShrink={0}
+              wrapMode="none"
+              fg={
+                operation().state === "success"
+                  ? api.theme.current.success
+                  : operation().error
+                    ? api.theme.current.error
+                    : api.theme.current.textMuted
+              }
+            >
+              {clip(
+                `${describeOperation(operation())}${operation().error ? ` · ${operation().error}` : ""}`,
+                contentWidth(),
+              )}
+            </text>
+          )}
+        </Show>
       </box>
     </Frame>
   )
@@ -813,7 +1012,7 @@ function describeError(error: Error | undefined) {
       : error.status === 403
         ? "Memory access denied"
         : error.status === 503
-          ? "Memory configuration, backend or storage unavailable/incompatible; run `positronic memory admin archive` then Shift+R to retry; original files preserved"
+          ? "Memory configuration, backend or storage unavailable/incompatible. Original files preserved."
           : error.message
   return `${explanation}${error.code ? ` · ${error.code}` : ""}${error.reason ? ` · ${error.reason}` : ""}`
 }

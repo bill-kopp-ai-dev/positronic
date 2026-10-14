@@ -7,6 +7,7 @@ import { createSignal, Show, type JSX } from "solid-js"
 import { OpencodeKeymapProvider } from "../../../src/keymap"
 import { MemoryWorkspace } from "../../../src/feature-plugins/positronic/memory/workspace"
 import { layout } from "../../../src/feature-plugins/positronic/memory/layout"
+import { clip } from "../../../src/feature-plugins/positronic/memory/presentation"
 import type {
   MemoryNode,
   MemoryEdge,
@@ -83,6 +84,7 @@ async function setup(
     emptyCreate?: boolean
     unavailable?: boolean
     size?: { width: number; height: number }
+    renderDialogs?: boolean
     graph?: Subgraph
     request?: (path: string, body?: Record<string, unknown>) => Promise<Response> | undefined
     /** Permite trocar o status retornado por chamadas apos o setup inicial. */
@@ -170,11 +172,27 @@ async function setup(
         },
         DialogPrompt: (props: PromptProps) => {
           promptProps = props
-          return <text>{props.title}</text>
+          return options.renderDialogs ? (
+            <box flexDirection="column">
+              <text>{props.title}</text>
+              {props.description?.()}
+              <text>Confirmation input</text>
+            </box>
+          ) : (
+            <text>{props.title}</text>
+          )
         },
         DialogConfirm: (props: ConfirmProps) => {
           confirmProps = props
-          return <text>{props.title}</text>
+          return options.renderDialogs ? (
+            <box flexDirection="column">
+              <text>{props.title}</text>
+              <text>{props.message}</text>
+              <text>Cancel · Confirm</text>
+            </box>
+          ) : (
+            <text>{props.title}</text>
+          )
         },
       },
       request: async (path: string, init?: RequestInit) => {
@@ -243,7 +261,23 @@ async function setup(
     return (
       <OpencodeKeymapProvider keymap={createDefaultOpenTuiKeymap(renderer)}>
         <MemoryWorkspace api={api} />
-        <Show when={dialog()}>{(render) => render()()}</Show>
+        <Show when={dialog()}>
+          {(render) =>
+            options.renderDialogs ? (
+              <box
+                position="absolute"
+                top={Math.floor((options.size?.height ?? 24) / 4)}
+                left={1}
+                width={(options.size?.width ?? 80) - 2}
+                backgroundColor={Fixtures.api.theme.current.backgroundPanel}
+              >
+                {render()()}
+              </box>
+            ) : (
+              render()()
+            )
+          }
+        </Show>
       </OpencodeKeymapProvider>
     )
   }
@@ -309,7 +343,7 @@ test("opening Navigator reads status and the published graph without starting an
   expect(paths).toContain("/experimental/positronic/memory/explorer")
   expect(paths.some((path) => path.endsWith("memory/graph/operate"))).toBeFalse()
   expect(paths.some((path) => path.includes("dream/run") || path.includes("suggestions"))).toBeFalse()
-  expect(view.app.captureCharFrame()).toContain("2 components in visible subgraph")
+  expect(view.app.captureCharFrame()).toContain("[List]")
   expect(view.app.captureCharFrame()).toContain("Isolated")
   expect(
     view.calls.filter((call) => !call.path.endsWith("/projects")).every((call) => call.directory === null),
@@ -356,7 +390,7 @@ test("create action confirms project and budget then polls operation progress", 
 test("create without sources refreshes the absent graph to a published empty graph", async () => {
   const view = await setup({ absent: true, emptyCreate: true })
   expect(view.app.captureCharFrame()).toContain("graph absent")
-  expect(view.app.captureCharFrame()).toContain("Use Create to start one.")
+  expect(view.app.captureCharFrame()).toContain("[c] Create memory")
   view.app.mockInput.pressKey("c")
   await view.answer(true)
   await until(() => view.calls.some((call) => call.path.endsWith("memory/explorer")))
@@ -366,7 +400,7 @@ test("create without sources refreshes the absent graph to a published empty gra
   })
   const frame = view.app.captureCharFrame()
   expect(frame).toContain("graph published")
-  expect(frame).not.toContain("Use Create to start one.")
+  expect(frame).not.toContain("[c] Create memory")
   expect(frame).toContain("Graph initialized, no authorized evidence")
   expect(frame).toContain("0 sources")
   expect(frame).toContain("published")
@@ -389,7 +423,7 @@ test("archive recovers unavailable status and exposes manual creation without au
       return undefined
     },
   })
-  expect(view.app.captureCharFrame()).toContain("Manual graph actions: c Create")
+  expect(view.app.captureCharFrame()).toContain("Shift+A archive legacy storage")
   view.app.mockInput.pressKey("A", { shift: true })
   await until(() => !!view.confirm)
   expect(view.confirm?.message).toContain("does not create a graph")
@@ -409,7 +443,7 @@ test("r manually forces a full reconstruction with confirmation even without pen
   expect(view.app.captureCharFrame()).toContain("r rebuild")
   view.app.mockInput.pressKey("r")
   await until(() => !!view.prompt)
-  expect(view.prompt?.title).toBe("Confirm global recreation")
+  expect(view.prompt?.title).toBe("Rebuild global memory")
   expect(view.prompt?.description).toBeDefined()
   await view.answer("RECREATE GLOBAL MEMORY")
   await until(() => view.calls.some((call) => call.path.endsWith("/operate")))
@@ -505,6 +539,8 @@ test("graph layout remains bounded in narrow terminals", () => {
 
 test("published graph stays navigable on a narrow terminal", async () => {
   const view = await setup({ narrow: true })
+  view.app.mockInput.pressKey("v")
+  await until(() => view.app.captureCharFrame().includes("Compact view"))
   expect(view.app.captureCharFrame()).toContain("Compact view")
   expect(view.app.captureCharFrame()).toContain("Alpha")
   view.app.renderer.destroy()
@@ -577,10 +613,15 @@ test("bounded pages keep filter and totals separate from visible counts", async 
           )
         : undefined,
   })
+  await until(() => view.app.captureCharFrame().includes("1 nodes · 0 relations"))
+  expect(view.app.captureCharFrame()).toContain("limited")
+  view.app.mockInput.pressKey("i")
   await until(() => view.app.captureCharFrame().includes("filtered: 24"))
-  expect(view.app.captureCharFrame()).toContain("1 visible nodes / 0 edges")
-  expect(view.app.captureCharFrame()).toContain("Authorized source coverage: 7")
-  expect(view.app.captureCharFrame()).toContain("partial: yes")
+  expect(view.app.captureCharFrame()).toContain("1 visible nodes · 0 relations")
+  expect(view.app.captureCharFrame()).toContain("7 sources")
+  expect(view.app.captureCharFrame()).toContain("Partial page: yes")
+  view.app.mockInput.pressEscape()
+  await until(() => view.app.captureCharFrame().includes("[List]"))
   view.app.mockInput.pressKey("]")
   await until(() => view.app.captureCharFrame().includes("second"))
   const next = view.calls.find((call) => call.body?.cursor === "page-two")
@@ -594,7 +635,7 @@ test("search debounces server reads, persists in the view and blocks graph short
   const view = await setup()
   const before = view.calls.filter((call) => call.path.endsWith("/explorer")).length
   view.app.mockInput.pressKey("/")
-  await until(() => view.app.captureCharFrame().includes("Search (Enter/Esc"))
+  await until(() => view.app.captureCharFrame().includes("Search:"))
   for (const key of "deploy") view.app.mockInput.pressKey(key)
   await Bun.sleep(100)
   expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before)
@@ -602,7 +643,7 @@ test("search debounces server reads, persists in the view and blocks graph short
   expect(view.calls.filter((call) => call.path.endsWith("/explorer"))).toHaveLength(before + 1)
   expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
   view.app.mockInput.pressEnter()
-  await until(() => !view.app.captureCharFrame().includes("Search (Enter/Esc"))
+  await until(() => !view.app.captureCharFrame().includes("Search:"))
   expect(view.app.captureCharFrame()).toContain("search: deploy")
   await view.filter(1)
   await until(() =>
@@ -697,10 +738,21 @@ test("authorized evidence details retain origin, source revision and contributio
     ],
   }
   const view = await setup({ graph: { ...graph, nodes: [supported], edges: [] }, size: { width: 140, height: 60 } })
+  expect(view.app.captureCharFrame()).not.toContain("transcript-r1")
+  view.app.mockInput.pressEnter()
+  await until(() => view.app.captureCharFrame().includes("[Content]"))
+  view.app.mockInput.pressTab()
+  await until(() => view.app.captureCharFrame().includes("[Sources]"))
+  expect(view.app.captureCharFrame()).toContain("Authorized source statement")
+  expect(view.app.captureCharFrame()).not.toContain("transcript-r1")
+  if (process.env.MEMORY_UX_CAPTURE_DIR)
+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/sources-140x60.txt`, view.app.captureCharFrame())
+  view.app.mockInput.pressTab()
   await until(() => view.app.captureCharFrame().includes("Session: session-a"))
   expect(view.app.captureCharFrame()).toContain("Origin: project-a")
   expect(view.app.captureCharFrame()).toContain("transcript-r1")
-  expect(view.app.captureCharFrame()).toContain("Authorized source statement")
+  if (process.env.MEMORY_UX_CAPTURE_DIR)
+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/technical-140x60.txt`, view.app.captureCharFrame())
   view.app.renderer.destroy()
 })
 
@@ -740,3 +792,161 @@ test("changed source selection or budget invalidates a confirmed global action",
     view.app.renderer.destroy()
   }
 })
+
+test("List, Graph and inspection preserve selection and Escape returns before closing the route", async () => {
+  const view = await setup()
+  view.app.mockInput.pressKey("j")
+  await until(() => view.app.captureCharFrame().includes("Selection: Beta"))
+  view.app.mockInput.pressKey("v")
+  await until(() => view.app.captureCharFrame().includes("[Graph]"))
+  expect(view.app.captureCharFrame()).toContain("Selection: Beta")
+  expect(view.app.captureCharFrame()).toContain("▶ Beta")
+  expect(view.app.captureCharFrame()).not.toContain("fact        Isolated")
+  view.app.mockInput.pressEnter()
+  await until(() => view.app.captureCharFrame().includes("[Content]"))
+  expect(view.app.captureCharFrame()).toContain("Alpha —mentions→ Beta")
+  expect(view.app.captureCharFrame()).not.toContain("Projection revision")
+  view.app.mockInput.pressEscape()
+  await until(() => view.app.captureCharFrame().includes("[Graph]"))
+  expect(view.navigations).toEqual([])
+  expect(view.app.captureCharFrame()).toContain("Selection: Beta")
+  view.app.mockInput.pressEscape()
+  await until(() => view.navigations.length === 1)
+  view.app.renderer.destroy()
+})
+
+test("help is readable without confirmation and info retains Dream and refresh controls", async () => {
+  const view = await setup()
+  const before = view.calls.length
+  view.app.mockInput.pressKey("?")
+  await until(() => view.app.captureCharFrame().includes("Memory Navigator help"))
+  if (process.env.MEMORY_UX_CAPTURE_DIR)
+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/help-120x40.txt`, view.app.captureCharFrame())
+  view.app.mockInput.pressKey("d")
+  view.app.mockInput.pressKey("c")
+  expect(view.prompt).toBeUndefined()
+  expect(view.confirm).toBeUndefined()
+  expect(view.calls).toHaveLength(before)
+  view.app.mockInput.pressKey("i")
+  await until(() => view.app.captureCharFrame().includes("Memory status and limits"))
+  if (process.env.MEMORY_UX_CAPTURE_DIR)
+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/info-120x40.txt`, view.app.captureCharFrame())
+  view.app.mockInput.pressKey(" ")
+  await until(() => view.calls.some((call) => call.path.endsWith("dream/global/settings")))
+  expect(view.calls.find((call) => call.path.endsWith("dream/global/settings"))?.body?.dreamEnabled).toBeFalse()
+  await until(() => view.app.captureCharFrame().includes("Dream off"))
+  const beforeRefresh = view.calls.filter((call) => call.path.endsWith("/status")).length
+  view.app.mockInput.pressKey("R", { shift: true })
+  await until(() => view.calls.filter((call) => call.path.endsWith("/status")).length > beforeRefresh)
+  view.app.renderer.destroy()
+})
+
+test("clearing search and origin filters starts a new read without a global operation", async () => {
+  const view = await setup()
+  await view.filter(2)
+  view.app.mockInput.pressKey("/")
+  await until(() => view.app.captureCharFrame().includes("Search:"))
+  view.app.mockInput.pressKey("a")
+  await until(() =>
+    view.calls.some((call) => call.body?.filter && JSON.stringify(call.body.filter).includes('"text":"a"')),
+  )
+  view.app.mockInput.pressEnter()
+  await until(() => !view.app.captureCharFrame().includes("Search:"))
+  view.app.mockInput.pressKey("x")
+  await until(() => view.app.captureCharFrame().includes("Filter: All projects · search: none"))
+  expect(view.calls.at(-1)?.body?.filter).toEqual({})
+  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  view.app.renderer.destroy()
+})
+
+test("confirmation remains scrollable in 80x24 and keeps fingerprints out of the review", async () => {
+  const view = await setup({ absent: true, renderDialogs: true, size: { width: 80, height: 24 } })
+  view.app.mockInput.pressKey("c")
+  await until(() => !!view.confirm)
+  expect(view.confirm?.message).toContain("1 min")
+  expect(view.confirm?.message).not.toContain("sources-r1")
+  await until(() => view.app.captureCharFrame().includes("PgUp/PgDn scroll"))
+  if (process.env.MEMORY_UX_CAPTURE_DIR)
+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/create-review-80x24.txt`, view.app.captureCharFrame())
+  view.app.mockInput.pressKey("\u001b[6~")
+  await view.app.renderOnce()
+  expect(view.app.captureCharFrame()).toContain("Cancel · Confirm")
+  expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+  await view.answer(false)
+  view.app.mockInput.pressKey("r")
+  await until(() => !!view.prompt)
+  await until(() => view.app.captureCharFrame().includes("Confirmation input"))
+  for (let i = 0; i < 6; i++) view.app.mockInput.pressKey("\u001b[6~")
+  await view.app.renderOnce()
+  expect(view.app.captureCharFrame()).toContain("Type RECREATE GLOBAL MEMORY")
+  expect(view.app.captureCharFrame()).toContain("Confirmation input")
+  if (process.env.MEMORY_UX_CAPTURE_DIR)
+    await Bun.write(`${process.env.MEMORY_UX_CAPTURE_DIR}/rebuild-review-80x24.txt`, view.app.captureCharFrame())
+  await view.answer("cancel")
+  view.app.renderer.destroy()
+})
+
+test("terminal labels use cell widths, ellipsis and intact Unicode graphemes", () => {
+  expect(clip("漢字漢字", 5)).toBe("漢字…")
+  expect(clip("A 👩‍💻 B", 4)).toBe("A …")
+  expect(clip("line\n\u001b[31mred", 12)).toContain("line")
+  expect(clip("long", 0)).toBe("")
+  expect(clip("long", 1)).toBe("…")
+})
+
+for (const size of [
+  { width: 80, height: 24 },
+  { width: 120, height: 24 },
+  { width: 120, height: 40 },
+  { width: 140, height: 60 },
+]) {
+  test(`UX render and keyboard navigation ${size.width}x${size.height}`, async () => {
+    const view = await setup({
+      size,
+      graph: {
+        ...graph,
+        nodes: [node("long", "Session evidence: " + "漢字 about an authorized observation ".repeat(8)), ...graph.nodes],
+      },
+    })
+    const save = async (name: string) => {
+      if (process.env.MEMORY_UX_CAPTURE_DIR)
+        await Bun.write(
+          `${process.env.MEMORY_UX_CAPTURE_DIR}/${name}-${size.width}x${size.height}.txt`,
+          view.app.captureCharFrame(),
+        )
+    }
+    expect(view.app.captureCharFrame()).toContain("…")
+    expect(
+      view.app
+        .captureCharFrame()
+        .split("\n")
+        .find((line) => line.includes("▶ fact")),
+    ).toContain("…")
+    expect(view.app.captureCharFrame()).not.toContain("Projection revision")
+    await save("list")
+    view.app.mockInput.pressEnter()
+    await until(() => view.app.captureCharFrame().includes("[Content]"))
+    expect(view.app.captureCharFrame()).toContain("漢字 about an authorized observation")
+    await save("content")
+    view.app.mockInput.pressEscape()
+    await until(() => view.app.captureCharFrame().includes("[List]"))
+    view.app.mockInput.pressKey("j")
+    await until(() => view.app.captureCharFrame().includes("Selection: Alpha"))
+    view.app.mockInput.pressKey("v")
+    await until(() => view.app.captureCharFrame().includes("[Graph]"))
+    expect(view.app.captureCharFrame()).toContain("Alpha")
+    expect(view.app.captureCharFrame().includes("Compact view")).toBe(size.width < 100 || size.height < 30)
+    await save("graph")
+    expect(view.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+    view.app.renderer.destroy()
+    const empty = await setup({ absent: true, size })
+    expect(empty.app.captureCharFrame()).toContain("[c] Create memory")
+    if (process.env.MEMORY_UX_CAPTURE_DIR)
+      await Bun.write(
+        `${process.env.MEMORY_UX_CAPTURE_DIR}/absent-${size.width}x${size.height}.txt`,
+        empty.app.captureCharFrame(),
+      )
+    expect(empty.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
+    empty.app.renderer.destroy()
+  })
+}

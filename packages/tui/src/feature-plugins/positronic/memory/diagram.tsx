@@ -29,7 +29,7 @@ export function Diagram(props: { api: TuiPluginApi; layout: DiagramLayout; trunc
       </Show>
       <Show when={props.layout.truncated || props.truncated}>
         <text height={1} flexShrink={0} fg={props.api.theme.current.warning}>
-          Subgraph limited; n loads more neighbors.
+          Some relations are outside this diagram. Enter opens the relation list.
         </text>
       </Show>
       <Show when={props.layout.supplemental}>
