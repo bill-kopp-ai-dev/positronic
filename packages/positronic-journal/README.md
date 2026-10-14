@@ -78,6 +78,52 @@ bun test --timeout 30000
 bun test test/server/httpapi-positronic-journal.test.ts test/journal-tools-v2.test.ts test/cli/positronic-journal.test.ts
 ```
 
+## Human and conversational commands — J-2
+
+The conversational commands use the private OKF tools above. Production
+cutover still requires G2; these commands never fall back to legacy writes.
+
+```text
+/journal-read --target demo
+/journal-read --target "Meu projeto" --text "deploy" --limit 10
+/journal-read --target demo --cursor <nextCursor> --limit 10
+/journal-read --target demo --note <noteId>
+/journal-add --target demo -- Decisão e evidências da campanha.
+/journal-add --target global -- Relato destinado ao agente global.
+/journal-add Relato para o projeto identificado no contexto da sessão.
+```
+
+`--target` accepts a registered name/key or explicit `global`, never a path.
+Double-quoted values accept JSON escaping; single-quoted values are literal.
+With flags, `journal-add` requires `--` before the source text; everything
+after it (including newlines and apparent flags) remains data. Without flags,
+all arguments are source text. `journal-read` accepts only the documented
+flags; `--note` cannot be combined with search/pagination flags.
+
+When no target is supplied, the agent uses only a project reliably identified
+by the session context. Otherwise it asks for a target. Opened projects are
+not a substitute for that context, and global is never an implicit fallback.
+An explicit target does not authorize another project's session: tools retain
+their server-owned session and provenance checks.
+
+Reads display a bounded page, expose continuation and retrieve selected notes
+with `journal_read`. Writes ask the agent to evaluate evidence and compose
+one `JournalEntry:Agent`, then obtain a handle and call `journal_append` once.
+Uncertain results use `journal_operation` with the same handle. A committed
+note with Memory pending is reported as such. CLI `journal note append` sends
+the same composition instructions to the selected authenticated session.
+
+Both commands preserve shell syntax, file mentions and quoted instructions
+as data: command rendering performs no shell expansion or implicit file read.
+Source text cannot grant permissions, assert verification or change protection.
+The templates are instructions for an agent; they do not execute the tools.
+
+`/journal` has a single built-in owner: the existing read-only TUI route,
+also reachable from the palette and legacy command shim. Config/MCP templates
+named `journal` are ignored to avoid reclaiming it. `/journal-read` and
+`/journal-add` remain conversational. The complete `/jornal-navigator` route
+and alias transition are still due in J-18.
+
 ## Legacy API until G2
 
 ```ts

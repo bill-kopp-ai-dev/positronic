@@ -10,4 +10,4 @@ does not take flags.
 Render as a markdown table with columns: name, display name, trust, opened,
 created. After the table, briefly suggest what the operator can do next
 (`/project-open <name>`, `/project-create <name>`,
-`/journal <name>`, `/projects-clone <url>`).
+`/journal-read --target <name>`, `/projects-clone <url>`).

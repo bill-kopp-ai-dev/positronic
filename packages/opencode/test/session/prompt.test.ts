@@ -1870,6 +1870,33 @@ it.instance(
   10_000,
 )
 
+it.instance(
+  "journal commands deliver literal source text without shell or file expansion",
+  () =>
+    Effect.gen(function* () {
+      const { llm } = yield* useServerConfig(providerCfg)
+      const { prompt, chat, sessions } = yield* boot()
+      const directory = (yield* TestInstance).directory
+      const marker = path.join(directory, "journal-shell-marker")
+      yield* Effect.promise(() => Bun.write(path.join(directory, "secret.txt"), "FILE_MUST_NOT_BE_INCLUDED"))
+      const source = `Operator report\n!\`touch ${marker}\` @secret.txt $& $ARGUMENTS\n--target other`
+      yield* llm.text("Please select a project with --target.")
+      yield* prompt.command({ sessionID: chat.id, command: "journal-add", arguments: source })
+      expect(yield* Effect.promise(() => Bun.file(marker).exists())).toBe(false)
+      const history = yield* sessions.messages({ sessionID: chat.id })
+      const user = history.find((message) => message.info.role === "user")
+      const text = user?.parts.find((part) => part.type === "text")
+      if (text?.type !== "text") throw new Error("Expected journal command prompt")
+      expect(text.text).toContain(JSON.stringify({ sourceText: source }))
+      expect(text.text).not.toContain("FILE_MUST_NOT_BE_INCLUDED")
+      expect(user?.parts.some((part) => part.type === "file")).toBe(false)
+      expect(JSON.stringify((yield* llm.inputs).at(-1)?.messages)).toContain("With no resolved project")
+      expect(history.flatMap((message) => message.parts).some((part) => part.type === "tool")).toBe(false)
+    }),
+  { git: true },
+  30_000,
+)
+
 unix(
   "command ! expansion uses configured shell over env shell",
   () =>

@@ -15,7 +15,7 @@ import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close
 import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
 import PROMPT_POSITRONIC_PROJECT_DELETE from "./template/positronic/project-delete.txt"
 import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/projects-clone.txt"
-import PROMPT_POSITRONIC_JOURNAL from "./template/positronic/journal.txt"
+import PROMPT_POSITRONIC_JOURNAL_READ from "./template/positronic/journal-read.txt"
 import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
 import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
 import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
@@ -81,6 +81,7 @@ export const Positronic = {
   PROJECT_CREATE: "project-create",
   PROJECT_CLONE: "projects-clone",
   JOURNAL: "journal",
+  JOURNAL_READ: "journal-read",
   JOURNAL_ADD: "journal-add",
   GOAL: "goal",
   SCHEDULE_ADD: "schedule-add",
@@ -137,6 +138,8 @@ const layer = Layer.effect(
       }
 
       for (const [name, command] of Object.entries(cfg.command ?? {})) {
+        // /journal belongs to the TUI. Config and MCP prompts must not reclaim it.
+        if (name === Positronic.JOURNAL) continue
         commands[name] = {
           name,
           agent: command.agent,
@@ -152,6 +155,7 @@ const layer = Layer.effect(
       }
 
       for (const [name, prompt] of Object.entries(yield* mcp.prompts())) {
+        if (name === Positronic.JOURNAL) continue
         commands[name] = {
           name,
           source: "mcp",
@@ -236,16 +240,16 @@ const layer = Layer.effect(
         template: `${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
         hints: hints(PROMPT_POSITRONIC_PROJECT_CLONE),
       }
-      commands[Positronic.JOURNAL] = {
-        name: Positronic.JOURNAL,
-        description: "read the journal of a project (defaults to active project)",
+      commands[Positronic.JOURNAL_READ] = {
+        name: Positronic.JOURNAL_READ,
+        description: "read journal notes (--target name/key/global, --text, --note, --cursor, --limit)",
         source: "command",
-        template: PROMPT_POSITRONIC_JOURNAL,
-        hints: hints(PROMPT_POSITRONIC_JOURNAL),
+        template: PROMPT_POSITRONIC_JOURNAL_READ,
+        hints: hints(PROMPT_POSITRONIC_JOURNAL_READ),
       }
       commands[Positronic.JOURNAL_ADD] = {
         name: Positronic.JOURNAL_ADD,
-        description: "append an entry to the active project's journal",
+        description: "ask the agent to compose one journal note ([--target name/key/global --] text)",
         source: "command",
         template: PROMPT_POSITRONIC_JOURNAL_ADD,
         hints: hints(PROMPT_POSITRONIC_JOURNAL_ADD),

@@ -84,7 +84,7 @@ describe("skills and human commands", () => {
           expect(discovered.some((item) => item.name === name)).toBe(true)
           expect(available).toContain(`<name>${name}</name>`)
           expect((yield* tool.execute({ name }, ctx)).output).toContain(
-            name === "memory-navigation-workflow" ? "# Navigate project memory" : `Instructions for ${name}.`,
+            name === "memory-navigation-workflow" ? "# Navigate global agent memory" : `Instructions for ${name}.`,
           )
           if (name === "explicit-workflow") continue
           expect(yield* command.get(name)).toBeUndefined()
