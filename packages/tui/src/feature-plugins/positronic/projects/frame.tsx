@@ -59,6 +59,7 @@ export function Frame(props: {
   status?: string
   keymap?: string
   headerHint?: string
+  compact?: boolean
   children: JSX.Element
 }): JSX.Element {
   return (
@@ -76,10 +77,10 @@ export function Frame(props: {
         flexShrink={0}
         flexDirection="row"
         justifyContent="space-between"
-        paddingTop={1}
-        paddingBottom={1}
-        paddingLeft={3}
-        paddingRight={3}
+        paddingTop={props.compact ? 0 : 1}
+        paddingBottom={props.compact ? 0 : 1}
+        paddingLeft={props.compact ? 1 : 3}
+        paddingRight={props.compact ? 1 : 3}
         border={["bottom"]}
         borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
         backgroundColor={props.api.theme.current.backgroundPanel}
@@ -94,10 +95,10 @@ export function Frame(props: {
         flexGrow={1}
         minHeight={0}
         flexDirection="column"
-        paddingTop={1}
-        paddingBottom={1}
-        paddingLeft={2}
-        paddingRight={2}
+        paddingTop={props.compact ? 0 : 1}
+        paddingBottom={props.compact ? 0 : 1}
+        paddingLeft={props.compact ? 1 : 2}
+        paddingRight={props.compact ? 1 : 2}
       >
         {props.children}
       </box>
@@ -106,10 +107,10 @@ export function Frame(props: {
         flexShrink={0}
         flexDirection="row"
         justifyContent="space-between"
-        paddingTop={1}
-        paddingBottom={1}
-        paddingLeft={3}
-        paddingRight={3}
+        paddingTop={props.compact ? 0 : 1}
+        paddingBottom={props.compact ? 0 : 1}
+        paddingLeft={props.compact ? 1 : 3}
+        paddingRight={props.compact ? 1 : 3}
         border={["top"]}
         borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
         backgroundColor={props.api.theme.current.backgroundPanel}

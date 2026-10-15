@@ -70,6 +70,7 @@ export function planCampaign(input: CampaignAppendInput): CampaignAppendDecision
   }
   if (evaluation.decision === "skip" && !input.forced) return decision
   const content = Campaign.composeContent({ activity: input.activity, material: input.material })
+  if (!content.title || !content.tags) throw new Error("Campaign composition omitted required note metadata")
   return {
     ...decision,
     content: { title: content.title, body: content.body, tags: content.tags, type: content.type },

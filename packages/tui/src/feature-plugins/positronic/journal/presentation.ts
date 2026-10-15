@@ -1,0 +1,19 @@
+import stripAnsi from "strip-ansi"
+import { JournalRequestError } from "./api"
+
+export function sanitize(value: string) {
+  return stripAnsi(value).replace(/[\x00-\x08\x0b-\x1f\x7f-\x9f]/g, "")
+}
+
+export function describeError(cause: unknown) {
+  if (!(cause instanceof JournalRequestError)) return "Journal unavailable. F5 retry."
+  if (cause.status === 401 || cause.status === 403) return "Access forbidden. Check journal authorization."
+  if (cause.reason === "legacy-journal" || cause.code === "legacy-conversion-required")
+    return "Legacy journal: manual OKF conversion required."
+  if (cause.reason === "corrupt") return "Corrupt journal storage. Operator review required."
+  if (cause.reason === "disabled") return "Journal OKF unavailable: capability disabled on this server."
+  if (cause.status === 404) return "Journal resource unavailable for this principal."
+  if (cause.code === "invalid-response" || cause.code === "response-limit")
+    return "Journal response incompatible or exceeds the client limit."
+  return "Journal request failed. F5 retry."
+}

@@ -10,7 +10,7 @@ import { GoalWorkshopLayout } from "./goals/layout"
 import { McpLayout, type McpSection } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
 import { ScheduleWorkshopLayout } from "./schedules/layout"
-import type { JournalResponse, ProjectsResponse } from "./projects/types"
+import { JournalWorkspace } from "./journal/workspace"
 type AgentResponse = {
   identity: { soul?: string; user?: string }
   tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
@@ -18,7 +18,7 @@ type AgentResponse = {
 
 const ROUTES = [
   "projects",
-  "journal",
+  "journal-navigator",
   "goal-workshop",
   "schedule-workshop",
   "heartbeat-monitor",
@@ -63,38 +63,6 @@ function Loading(props: { error?: unknown }) {
   )
 }
 
-function JournalView(props: { api: TuiPluginApi }) {
-  useCloseRoute(props.api)
-  const [data] = createResource(async () => {
-    const projects = await request<ProjectsResponse>(props.api, "/experimental/positronic/projects")
-    const project =
-      projects.items.find((item) => item.summary?.open)?.summary ?? projects.items.find((item) => item.summary)?.summary
-    if (!project) return undefined
-    return request<JournalResponse>(
-      props.api,
-      `/experimental/positronic/journal/${encodeURIComponent(project.projectKey)}`,
-    )
-  })
-  return (
-    <Frame api={props.api} title="Journal">
-      <Show when={!data.loading && !data.error} fallback={<Loading error={data.error} />}>
-        <Show
-          when={data()}
-          fallback={<text fg={props.api.theme.current.textMuted}>No Positronic project is available.</text>}
-        >
-          <For each={data()!.entries}>
-            {(entry) => (
-              <text>
-                {new Date(entry.timestamp).toLocaleString()} {entry.author}: {entry.preview}
-              </text>
-            )}
-          </For>
-        </Show>
-      </Show>
-    </Frame>
-  )
-}
-
 function AgentView(props: { api: TuiPluginApi }) {
   useCloseRoute(props.api)
   const [data] = createResource(async () => ({
@@ -130,8 +98,8 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
       <Match when={props.route === "projects"}>
         <ProjectsLayout api={props.api} />
       </Match>
-      <Match when={props.route === "journal"}>
-        <JournalView api={props.api} />
+      <Match when={props.route === "journal-navigator"}>
+        <JournalWorkspace api={props.api} />
       </Match>
       <Match when={props.route === "goal-workshop"}>
         <GoalWorkshopLayout api={props.api} />
@@ -165,19 +133,38 @@ const tui: TuiPlugin = async (api) => {
             ? "positronic.projects-navigator.open"
             : route === "heartbeat-monitor"
               ? "positronic.heartbeat-monitor.open"
-              : `positronic.${route}.open`,
+              : route === "journal-navigator"
+                ? "positronic.journal.open"
+                : `positronic.${route}.open`,
         title: route === "projects" ? "Open Projects Navigator" : `Open ${routeTitle(route)}`,
         slashName: route === "projects" ? "projects-navigator" : route,
+        ...(route === "journal-navigator" ? { slashAliases: ["journal", "jornal-navigator"] } : {}),
         category: "Positronic",
         namespace: "palette" as const,
         run() {
           if (route === "mcp") return openMcp(api, "overview")
           const current = api.route.current
+          const params: Record<string, unknown> | undefined = "params" in current ? current.params : undefined
+          const origin =
+            route === "journal-navigator" &&
+            current.name === route &&
+            typeof params?.returnRoute === "object" &&
+            params.returnRoute !== null &&
+            "name" in params.returnRoute &&
+            typeof params.returnRoute.name === "string"
+              ? params.returnRoute
+              : current
           api.route.navigate(
             route,
             route === "heartbeat-monitor"
               ? { returnRoute: current }
-              : { sessionID: sessionID(api), returnRoute: current },
+              : {
+                  sessionID: sessionID(api),
+                  ...(route === "journal-navigator" && typeof params?.projectKey === "string"
+                    ? { projectKey: params.projectKey }
+                    : {}),
+                  returnRoute: origin,
+                },
           )
           api.ui.dialog.clear()
         },

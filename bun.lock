@@ -1113,6 +1113,7 @@
         "@opentui/core": "catalog:",
         "@opentui/keymap": "catalog:",
         "@opentui/solid": "catalog:",
+        "@positronic/journal": "workspace:*",
         "@positronic/memory-graphify": "workspace:*",
         "@positronic/projects": "workspace:*",
         "clipboardy": "4.0.0",
