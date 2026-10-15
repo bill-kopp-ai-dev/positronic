@@ -6,6 +6,7 @@ import { FileLock } from "@opencode-ai/core/file-lock"
 import { Note } from "./note"
 import { Okf } from "./okf"
 import { NoteIndex } from "./note-index"
+import { Maintenance } from "./maintenance"
 import { Paths } from "./paths"
 import { JournalSource } from "./source"
 import { fingerprint } from "./schema"
@@ -20,6 +21,7 @@ interface Record {
   archived: boolean
   createdAt: number
   version: number
+  maintenance?: Maintenance.Operational
 }
 interface Operation {
   id: string
@@ -44,6 +46,8 @@ interface State {
   generation: number
   notes: Record[]
   operations: Operation[]
+  maintenanceEvents?: Maintenance.Event[]
+  maintenanceEventSummaries?: Maintenance.EventSummary[]
 }
 export interface Options {
   readonly home: string
@@ -63,6 +67,7 @@ const StoredRecord = Schema.Struct({
   archived: Schema.Boolean,
   createdAt: Schema.Number,
   version: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  maintenance: Schema.optional(Maintenance.Operational),
 })
 const StoredOperation = Schema.Struct({
   id: Note.ID,
@@ -90,7 +95,26 @@ const StoredState = Schema.Struct({
   generation: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
   notes: Schema.Array(StoredRecord).check(Schema.isMaxLength(Note.LIMITS.notes)),
   operations: Schema.Array(StoredOperation).check(Schema.isMaxLength(Note.LIMITS.operations)),
+  maintenanceEvents: Schema.optional(Schema.Array(Maintenance.Event).check(Schema.isMaxLength(Maintenance.EVENT_LIMIT))),
+  maintenanceEventSummaries: Schema.optional(
+    Schema.Array(Maintenance.EventSummary).check(Schema.isMaxLength(Maintenance.EVENT_SUMMARY_LIMIT)),
+  ),
 })
+
+function validateMaintenanceDates(state: {
+  notes: readonly { maintenance?: Maintenance.Operational }[]
+  maintenanceEvents?: readonly Maintenance.Event[]
+  maintenanceEventSummaries?: readonly Maintenance.EventSummary[]
+}): void {
+  for (const record of state.notes)
+    for (const at of [record.maintenance?.last_used_at, record.maintenance?.last_reinforced_at])
+      if (at !== undefined && !Okf.validDate(at)) throw Note.fail("corrupt", "state-maintenance-date")
+  for (const event of state.maintenanceEvents ?? [])
+    if (!Okf.validDate(event.at)) throw Note.fail("corrupt", "state-maintenance-date")
+  for (const summary of state.maintenanceEventSummaries ?? [])
+    if (!Okf.validDate(summary.first_at) || !Okf.validDate(summary.last_event.at))
+      throw Note.fail("corrupt", "state-maintenance-date")
+}
 
 async function optional(path: string): Promise<Buffer | undefined> {
   return readFile(path).catch((cause: unknown) => {
@@ -259,6 +283,7 @@ export class BundleJournalStore {
           throw Note.fail("corrupt", "state-invalid")
         })
       if (state.key !== entry.name) throw Note.fail("corrupt", "state-invalid")
+      validateMaintenanceDates(state)
       total += state.operations.reduce((sum, operation) => sum + operation.reservedBytes, 0)
     }
     return total
@@ -326,6 +351,7 @@ export class BundleJournalStore {
         throw Note.fail("corrupt", "state-invalid")
       })
     const state = structuredClone(decoded) as State
+    validateMaintenanceDates(state)
     if (state.key !== target.key || new Set(state.notes.map((note) => note.noteId)).size !== state.notes.length)
       throw Note.fail("corrupt", "state-invalid")
     for (const record of state.notes) this.file(target, record.path)
@@ -447,7 +473,11 @@ export class BundleJournalStore {
       pendingReview:
         Array.isArray(metadata.review) &&
         metadata.review.some(
-          (item) => item && typeof item === "object" && !Array.isArray(item) && item.status === "pending",
+          (item) =>
+            item &&
+            typeof item === "object" &&
+            !Array.isArray(item) &&
+            Maintenance.blocksRecall(Schema.decodeUnknownSync(Maintenance.Review)(item)),
         ),
     }
     return { document, body: parsed.body, metadata, summary }
@@ -848,6 +878,7 @@ export class BundleJournalStore {
         archived: kind === "archive",
         createdAt: before?.createdAt ?? this.now(),
         version: (before?.version ?? 0) + 1,
+        ...(before?.maintenance ? { maintenance: before.maintenance } : {}),
       }
       if (kind === "append" && (await optional(this.file(target, after.path))))
         throw Note.fail("conflict", "note-collision")

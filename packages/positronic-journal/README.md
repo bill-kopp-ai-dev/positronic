@@ -13,6 +13,32 @@ Production cutover and conversion of existing HOME data remain gated by G2.
 The foundation follows [ADR 0023](../../../../positronic/docs/decisions/0023-journal-okf-foundation.md).
 API/operational schema version 1 is independent of OKF v0.2.
 
+### Maintenance metadata (J-14)
+
+The OKF parser validates optional `protected`, `lifecycle`, `cooled_at`,
+`occurred_at` and `review` metadata without inserting defaults or reading a
+clock. Dates must be ISO-8601 timestamps with an explicit offset and a valid
+calendar date. A cold note without `cooled_at` is readable and reports the
+`cold-missing-cooled-at` diagnostic; only an explicit repair supplies a date.
+Lifecycle transitions take their timestamp as input, set `cooled_at` on cold,
+and clear it on active.
+
+Review IDs are deterministic from note ID, kind, source and rule version.
+Repeated flags retain `flagged_at`; reopen preserves that date and records
+`reopened_at`. Review kinds that block default recall are contradiction,
+stale, duplicate, unsupported and superseded. Other pending review kinds remain
+visible for review without automatically blocking recall. `related_actions`
+contains bounded action identifiers as data; it is never executed.
+
+Use counts, reinforcement counts, importance and policy version have a
+server-owned operational schema separate from OKF document revisions. Its
+logical default is returned without adding absent fields during reads or
+round-trips. Maintenance transition events are bounded; once the event log
+reaches its limit, the append helper compacts older events into per-note/per-kind
+summaries, preserving first date, count and latest transition. Review saturation
+is reported rather than silently dropping records. This schema does not itself
+expose maintenance mutations; those remain J-15 work.
+
 `JournalAccess` in the server owns actor, session, target and policy resolution.
 HTTP bearer/basic credentials represent this HOME's operator. They do not
 authenticate an agent session. Content writes go through agent tools;

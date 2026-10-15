@@ -40,6 +40,8 @@ export function validate(metadata: Metadata): void {
     throw Note.fail("invalid-input", "okf-tags")
   if (metadata.protected !== undefined && typeof metadata.protected !== "boolean")
     throw Note.fail("invalid-input", "journal-protection")
+  if (metadata.protected_writer_only !== undefined)
+    throw Note.fail("invalid-input", "journal-derived-rights")
   if (metadata.lifecycle !== undefined && !["active", "cold"].includes(String(metadata.lifecycle)))
     throw Note.fail("invalid-input", "journal-lifecycle")
   if (metadata.status !== undefined && !["draft", "stable", "deprecated"].includes(String(metadata.status)))
@@ -47,6 +49,66 @@ export function validate(metadata: Metadata): void {
   for (const field of ["occurred_at", "cooled_at"])
     if (metadata[field] !== undefined && metadata[field] !== null && !validDate(metadata[field]))
       throw Note.fail("invalid-input", "journal-date")
+  if (metadata.review !== undefined) {
+    if (!Array.isArray(metadata.review) || metadata.review.length > 32)
+      throw Note.fail("invalid-input", "journal-review")
+    const ids = new Set<string>()
+    for (const item of metadata.review) {
+      if (!item || Array.isArray(item) || typeof item !== "object") throw Note.fail("invalid-input", "journal-review")
+      const review = item as Metadata
+      const fields = [
+        "id",
+        "kind",
+        "status",
+        "confidence",
+        "reason",
+        "source",
+        "rule_version",
+        "flagged_at",
+        "reopened_at",
+        "resolved_at",
+        "related_actions",
+      ]
+      if (Object.keys(review).some((key) => !fields.includes(key)))
+        throw Note.fail("invalid-input", "journal-review-field")
+      if (
+        typeof review.id !== "string" ||
+        !/^review-[a-f0-9]{64}$/.test(review.id) ||
+        ids.has(review.id) ||
+        typeof review.kind !== "string" ||
+        !["contradiction", "stale", "duplicate", "unsupported", "low-confidence", "superseded", "incomplete"].includes(
+          review.kind,
+        ) ||
+        typeof review.status !== "string" ||
+        !["pending", "acknowledged", "resolved"].includes(review.status) ||
+        typeof review.confidence !== "number" ||
+        !Number.isFinite(review.confidence) ||
+        review.confidence < 0 ||
+        review.confidence > 1 ||
+        typeof review.reason !== "string" ||
+        !review.reason.length ||
+        review.reason.length > 1024 ||
+        typeof review.source !== "string" ||
+        !review.source.length ||
+        review.source.length > 256 ||
+        typeof review.rule_version !== "string" ||
+        !/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/.test(review.rule_version) ||
+        typeof review.flagged_at !== "string" ||
+        !validDate(review.flagged_at) ||
+        (review.reopened_at !== undefined &&
+          (typeof review.reopened_at !== "string" || !validDate(review.reopened_at))) ||
+        (review.resolved_at !== undefined &&
+          (typeof review.resolved_at !== "string" || !validDate(review.resolved_at))) ||
+        !Array.isArray(review.related_actions) ||
+        review.related_actions.length > 8 ||
+        !review.related_actions.every((value) => typeof value === "string" && /^[a-z][a-z0-9._-]{0,63}$/.test(value))
+      )
+        throw Note.fail("invalid-input", "journal-review")
+      if (review.status === "resolved" && review.resolved_at === undefined)
+        throw Note.fail("invalid-input", "journal-review-resolution-date")
+      ids.add(review.id)
+    }
+  }
   const actor = (value: Value) => {
     if (
       !value ||
