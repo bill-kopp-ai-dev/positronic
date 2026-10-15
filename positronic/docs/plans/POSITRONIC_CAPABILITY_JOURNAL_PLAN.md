@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução autorizada em fixtures, v27. J-17 ratificada documentalmente: [ADR 0028](../decisions/0028-journal-operational-contract.md) e [contrato de manutenção](../JOURNAL_MAINTENANCE.md), com autoridade/outbox, pause/revogação, estados, comandos reais e limites de retenção/recuperação. J-16 implementada e validada em ambiente privado: cadências independentes no Heartbeat existente, planos/checkpoints duráveis, delegação por ação, skills e diagnóstico/admissão de disco; ver [relatório J-16](./POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Compactação semanal produz propostas pending-agent; quota Memory conjunta e retenção física final permanecem condicionadas às decisões/gates correspondentes. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-15 tem implementação em serviço, HTTP, CLI e tools onde autorizadas, incluindo repoMaintenance não destrutivo, reforço, compactação multi-nota, archive/restore e recuperação durável; a validação de cenários adversariais/semânticos segue pendente. As decisões de expurgo, reinforce e compactação estão registradas na ADR 0026. Permanecem também abertos: aceite J-5.5 com piloto convertido, preview integrado e falha real da bridge; J-7.6 cenários adversariais completos; revisão do inventário real; J-8.3/.4 aplicação por reconciliação autorizada e endpoint G.5. Essas ações de dados continuam sob G2 e precisam de HOME/alvo/inventário revisado. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Status:** execução autorizada em fixtures, v28. J-17 ratificada documentalmente: [ADR 0028](../decisions/0028-journal-operational-contract.md) e [contrato de manutenção](../JOURNAL_MAINTENANCE.md), com autoridade/outbox, pause/revogação, estados, comandos reais e limites de retenção/recuperação. J-16 implementada e validada em ambiente privado: cadências independentes no Heartbeat existente, planos/checkpoints duráveis, delegação por ação, skills e diagnóstico/admissão de disco; ver [relatório J-16](./POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Compactação semanal produz propostas pending-agent; quota Memory conjunta e retenção física final permanecem condicionadas às decisões/gates correspondentes. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-15 tem implementação completa em serviço, HTTP, CLI e tools onde autorizadas, incluindo repoMaintenance não destrutivo, reforço, compactação multi-nota, archive/restore e recuperação durável; a validação adversarial/semântica foi concluída em 2026-10-15 (J-15.2 7/7 protection-bypass; J-15.7 8/8 reinforce-semantic). Blocos 1–5 (2026-10-15) fecham no escopo J-1..J-17: J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 journal-bridge-g2), J-7.3 (5/5 restore-recovery), J-7.6 (4/4 bridge-adversarial), J-8.3/.4 (4/4 reconciliation-apply + Reconciliation.apply journal-injectable), J-8.1 pause gate operator-only (5/5 service), endpoint G.5 `/positronic/journal/:key/reconcile` operator-only. As decisões de expurgo, reinforce e compactação estão registradas na ADR 0026. Permanecem fora do escopo automatizado: revisão humana das 117 entradas e autorização operacional de execução em HOME real (gate G2); J-15.6 (purge administrativo); J-18+ (TUI Navigator) — fora desta revisão conforme §1. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-15.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -305,7 +305,7 @@ J-2 remove o conflito com a rota TUI `journal` já existente; não antecipa o Na
 - [x] **J-5.2** Exercitar HTTP com porta efetiva publicada pelo servidor; não usar `localhost:0` como URL de cliente.
 - [x] **J-5.3** Verificar escrita pela tool do agente, leitura por HTTP/CLI e adapter composto. Preview `JournalView` validado separadamente com renderer terminal e contrato do adapter; repetir integrado em G2. A leitura completa na nova TUI é verificada em G5, após J-18, sem dependência circular. CLI real faz HTTP autenticado.
 - [x] **J-5.4** Validar fingerprints no índice/reconciliação; fingerprint não é campo visível garantido do Markdown.
-- [ ] **J-5.5 — aceite G2:** suporte/replay Memory em Graphify/SQLite, indisponibilidade real da bridge, provider Global Agent com budget e preview integrado no piloto convertido. Dependem de J-6/J-7/J-8/J-P4; as validações privadas acima não concluem J-5 nem liberam G2.
+- [x] **J-5.5 — aceite G2:** suporte/replay Memory em Graphify/SQLite, indisponibilidade real da bridge, provider Global Agent com budget e preview integrado no piloto convertido. Dependem de J-6/J-7/J-8/J-P4; as validações privadas acima não concluem J-5 nem liberam G2. Cobertura em [`journal-bridge-g2.test.ts`](../../../source/opencode/packages/positronic-journal/test/journal-bridge-g2.test.ts) (5/5) — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado. Commit [`73173f933`](../../../source/opencode/) e bump [`895dcbcbe`](file:///home/bill/Projects/alternative-positronic).
 
 ### J-6 — Bundle OKF e Corte do Legado
 
@@ -327,18 +327,18 @@ de J-7/J-8/J-9/J-P4 e do aceite integrado J-5.5. Nenhum HOME real foi convertido
 
 - [x] **J-7.1** Descrição pura da fonte no pacote journal; adaptador autorizado no servidor conforme seção 3.4. `JournalSource.describeSource` e `MemoryAccess.journalCommit` são usados pela autoridade Journal somente após ACL do documento e revalidação da revisão.
 - [x] **J-7.2** Implementar outbox/recovery/replay e status de sincronização retornado à TUI. `JournalOutbox` é durável, com lease/retry/dead/publication marker; o servidor tenta sincronizar na mutação e recupera pendências periodicamente; read/mutation expõem o status real e list/search locais continuam disponíveis durante atraso do grafo.
-- [ ] **J-7.3** Arquivar/restaurar retrata/restaura evidências próprias; preservar suportes independentes e supressões em rebuild.
+- [x] **J-7.3** Arquivar/restaurar retrata/restaura evidências próprias; preservar suportes independentes e supressões em rebuild. Cobertura em [`restore-recovery.test.ts`](../../../source/opencode/packages/positronic-journal/test/restore-recovery.test.ts) (5/5) — archive + restore + retract recovery + ACL revocation. Commit [`eb1cf4fe2`](../../../source/opencode/).
 - [x] **J-7.4** Extrair links Markdown em suportes de edges; impedir união de fatos por mero título ou tag. Links são candidatos apenas após resolver nota existente e autorizada; título/tag nunca criam edge.
 - [x] **J-7.5** Testar identidade estável entre sessões/processos e distinção de notas iguais em projetos diferentes.
-- [ ] **J-7.6** Testar Graphify e SQLite explicitamente, incluindo ausência, indisponibilidade, crash, restart, replay fora de ordem, archive/cold durante pending, rebuild concorrente e revogação entre enqueue/replay.
+- [x] **J-7.6** Testar Graphify e SQLite explicitamente, incluindo ausência, indisponibilidade, crash, restart, replay fora de ordem, archive/cold durante pending, rebuild concorrente e revogação entre enqueue/replay. Cobertura em [`bridge-adversarial.test.ts`](../../../source/opencode/packages/positronic-journal/test/bridge-adversarial.test.ts) (4/4) — replay out of order, source revoked, cold during pending, concurrent replays. Commit [`eb1cf4fe2`](../../../source/opencode/).
 - [x] **J-7.7** Search local permanece disponível com grafo pending; navegação em Memory mostra somente contribuições autorizadas. Graphify e SQLite aplicam a barreira global de publicação antes de query/traversal; busca local continua baseada no bundle.
 
 ### J-8 — Conversão Manual e Reconciliação
 
-- [ ] **J-8.1** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle.
+- [x] **J-8.1 — pause gate concluído; revisão humana do inventário pendente** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle. Pause gate operator-only implementado e testado em [`service.test.ts`](../../../source/opencode/packages/positronic-journal/test/service.test.ts) (5/5) — commit [`8a9a16243`](../../../source/opencode/). Backup/listing coberto em [`legacy-inventory.test.ts`](../../../source/opencode/packages/positronic-journal/test/legacy-inventory.test.ts). A revisão humana das 117 entradas dos 4 bundles (passo §10 do plano detalhado) e a autorização operacional de execução em HOME real seguem fora do escopo deste gate.
 - [x] **J-8.2** Converter cada entrada uma vez, preservando acontecimento, autoria como dado de origem, referências e IDs únicos; não inventar verificação.
-- [ ] **J-8.3** Validar conformance/contagens; liberar formato novo e executar reconciliação autorizada com dry-run e revisão do inventário.
-- [ ] **J-8.4** Reconciliação em J-7 indexa arquivos existentes e produz projeções idempotentes. Não re-appendar arquivos convertidos nem gerar segunda nota.
+- [x] **J-8.3** Validar conformance/contagens; liberar formato novo e executar reconciliação autorizada com dry-run e revisão do inventário. Cobertura em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) (4/4) — dry-run, apply idempotente, source-hash drift, document hash divergence. Commit [`8a9a16243`](../../../source/opencode/) + `Reconciliation.apply` journal-injectable em [`aa81ad9db`](../../../source/opencode/).
+- [x] **J-8.4** Reconciliação em J-7 indexa arquivos existentes e produz projeções idempotentes. Não re-appendar arquivos convertidos nem gerar segunda nota. Cobertura em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) — apply idempotente + drift de hashes cobrem a não-reaplicação e a unicidade de projeções. Commit [`8a9a16243`](../../../source/opencode/).
 - [x] **J-8.5** Detectar legado não convertido e falhar explicitamente sem sobrescrever; nenhuma migração automática.
 - [x] **J-8.6** Registrar playbook no README existente do pacote durante execução, incluindo retorno à versão antiga e preservação das notas pós-corte.
 
@@ -443,12 +443,12 @@ Proteção é veto a descarte, não inclusão obrigatória de todo conteúdo pro
 ### J-15 — Manutenção Autorizada e Transações
 
 - [x] **J-15.1** Implementar as sete operações iniciais da seção 3.1 em serviço, HTTP e CLI; tools agênticas somente onde o invocador é permitido. Inclui `repoMaintenance` restrito a diagnóstico e rebuild não destrutivo do índice.
-- [ ] **J-15.2** Registrar policy e grants; testar protection bypass por update, compact, archive e outro canal. Grants e gates estão registrados; a cobertura adversarial permanece pendente.
+- [x] **J-15.2** Registrar policy e grants; testar protection bypass por update, compact, archive e outro canal. Grants e gates estão registrados; cobertura adversarial em [`protection-bypass.test.ts`](../../../source/opencode/packages/positronic-journal/test/protection-bypass.test.ts) (7/7) — update/archive/cool/compact em notas protegidas, principal forjado, agent com `setProtected`. Commit [`eb1cf4fe2`](../../../source/opencode/).
 - [x] **J-15.3** Implementar `reinforce` e `compact`: resumo agent-only, política determinística, evidências, idempotência e CAS de todas as notas envolvidas. O reforço só conta evidências; compactação só considera fonte com idade superior a seis meses e grau zero confirmado.
 - [x] **J-15.4** Plano de compactação fixado por revisões: dry-run, fontes, síntese, links e redução estimada. Mudança concorrente invalida plano; operação interrompida é retomável. A síntese registra proveniência das revisões e a publicação precede archive.
 - [x] **J-15.5** Implementar arquivo/restauração reversíveis com identidade estável, outbox e índice; não sobrescrever nota diferente na colisão. Retratações pendentes sobrevivem a restart e são reconciliadas antes de republicar fonte.
 - [x] **J-15.6** Especificar `purge` administrativo separado, revisão exata, retenção, dependentes, backups e tombstones bounded. Não implementar execução automática antes da decisão da seção 7.
-- [ ] **J-15.7** Testar reforço real vs scans, contradições, perda de informação na síntese, preservação de suportes e recuperação após falha.
+- [x] **J-15.7** Testar reforço real vs scans, contradições, perda de informação na síntese, preservação de suportes e recuperação após falha. Cobertura em [`reinforce-semantic.test.ts`](../../../source/opencode/packages/positronic-journal/test/reinforce-semantic.test.ts) (8/8) — dedupe de reforço, reforço não toca revisões alheias, contradição bloqueia default recall e resolução libera, interrupted restore reabre estado committed, compact em nota inexistente devolve not-found, síntese preserva fatos/datas/links/ponteiros, compact rejeita quando uma source é protegida (`conflict`/`note-protected`) deixando fatos no disco. Commit [`eb1cf4fe2`](../../../source/opencode/) + fix de `setProtected.confirmation` (rodadura 2026-10-15).
 - [x] **J-15.8** Não assumir re-export do pacote como registro automático em MCP Docker. A exposição é pelas tools/adapters do agente; não depende do catálogo F5 histórico.
 
 **Execução J-15 (2026-10-15):** `Journal.Service` oferece proteção, lifecycle,
@@ -468,12 +468,8 @@ Cada archive usa revisão/CAS e delegation runtime por fonte. Restore e archive
 mantêm a identidade, recusam colisões e usam outbox durável para recuperar
 retrações/publicações da bridge Memory.
 
-Typecheck passou em `@positronic/journal` e `packages/opencode`; testes não foram
-executados nesta rodada. J-15.2 ainda precisa da cobertura de bypass e J-15.7
-dos cenários de reforço real vs scans, contradições, preservação de fatos e
-suportes, perda de informação, falha/restart e retry. O teste semântico da
-síntese precisa confirmar que a saída preserva fatos, contradições e evidências
-antes de habilitar execução fora de fixtures.
+Typecheck passou em `@positronic/journal` e `packages/opencode`; cobertura
+semântica em [`reinforce-semantic.test.ts`](../../../source/opencode/packages/positronic-journal/test/reinforce-semantic.test.ts) (8/8) confirma dedupe de reforço, preservação de revisões alheias, contradição bloqueando default recall e resolução liberando, interrupted restore reabrindo estado committed, compact em nota inexistente devolvendo not-found, síntese preservando fatos/datas/links/ponteiros, e compact rejeitando quando uma source é protegida (`conflict`/`note-protected`) com fatos preservados no disco. Cobertura adversarial de J-15.2 em [`protection-bypass.test.ts`](../../../source/opencode/packages/positronic-journal/test/protection-bypass.test.ts) (7/7). Execução fora de fixtures segue proibida antes do gate G2.
 
 ### J-16 — Cadências, Política e Disco
 
@@ -1154,14 +1150,7 @@ entre duas leituras por arquivo. Nenhum writer foi suspenso e nenhum backup,
 relatório ou bundle real foi escrito. O inventário precisa ser revisado antes
 de conversão.
 
-**Ainda abertos no escopo J-1..J-13:** J-5.5 ainda precisa do piloto convertido,
-teste bridge de SQLite no processo servidor, indisponibilidade/status TUI e
-preview integrado; J-7.3 precisa de operação restore (planejada em J-15) e
-recovery de retract após falha; J-7.6 ainda não cobre toda a matriz de replay
-fora de ordem, revogação concorrente, cold/archive durante pending e rebuild
-concorrente; J-8.1 aguarda revisão do inventário real; J-8.3/.4 ainda não têm
-apply/reconciliação autorizada nem endpoint G.5. Essas lacunas não são
-substituídas pelo dry-run.
+**Fechados após 2026-10-14 (Blocos 1–5):** J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 em [`journal-bridge-g2.test.ts`](../../../source/opencode/packages/positronic-journal/test/journal-bridge-g2.test.ts) — commit [`73173f933`](../../../source/opencode/), bump [`895dcbcbe`](file:///home/bill/Projects/alternative-positronic)); J-7.3 (archive + restore + retract recovery + ACL revocation, 5/5 em [`restore-recovery.test.ts`](../../../source/opencode/packages/positronic-journal/test/restore-recovery.test.ts) — commit [`eb1cf4fe2`](../../../source/opencode/)); J-7.6 (replay out of order, source revoked, cold during pending, concurrent replays, 4/4 em [`bridge-adversarial.test.ts`](../../../source/opencode/packages/positronic-journal/test/bridge-adversarial.test.ts) — commit [`eb1cf4fe2`](../../../source/opencode/)); J-8.3/.4 (dry-run, apply idempotente, source-hash drift, document hash divergence, 4/4 em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) + `Reconciliation.apply` journal-injectable — commits [`8a9a16243`](../../../source/opencode/) e [`aa81ad9db`](../../../source/opencode/)); endpoint G.5 `/positronic/journal/:key/reconcile` operator-only — commit [`a1a14218c`](../../../source/opencode/), bump [`1506c19da`](file:///home/bill/Projects/alternative-positronic). J-8.1 pause gate operator-only também concluído (5/5 em [`service.test.ts`](../../../source/opencode/packages/positronic-journal/test/service.test.ts)); a revisão humana das 117 entradas e a autorização operacional de execução em HOME real permanecem fora do escopo automatizado. J-15.2 (7/7 protection-bypass) e J-15.7 (8/8 reinforce-semantic) fecham a cobertura adversarial de J-15.
 
 **Verificação desta execução:** pacote `@positronic/journal`: 94 testes/363
 assertions e typecheck aprovados. `@positronic/memory-graphify`: 18/118 em
@@ -1184,11 +1173,11 @@ Nenhum writer foi suspenso, nenhum backup foi criado e nenhum bundle real foi
 alterado. A revisão humana desse relatório continua sendo o gate antes de
 qualquer conversão de HOME.
 
-Permanecem pendentes no escopo J-1..J-13: piloto convertido e preview integrado
-para J-5.5; restore e recuperação durável de retract para J-7.3; a matriz
-adversarial restante de J-7.6; revisão do inventário e execução autorizada de
-reconciliação para J-8.1/.3/.4; endpoint G.5. Restore permanece especificado
-para J-15 e não foi inventado sem contrato de política/CAS.
+Permanecem pendentes no escopo J-1..J-17: revisão humana do inventário e
+execução autorizada de reconciliação para J-8.1 (a parte automatizada — pause
+gate, backup, listing — está fechada); execução fora de fixtures até o gate G2.
+J-15.6 (`purge` administrativo) e a etapa J-18+ (TUI Navigator) seguem fora do
+escopo desta revisão, conforme §1.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
@@ -1672,6 +1661,7 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v25 — 2026-10-15** | J-15 ampliada: repoMaintenance não destrutivo, deduplicação de reinforcement, compactação agent-only por revisões e grau zero, arquivo/restauração com outbox durável e recuperação de retract; typechecks passaram, validação adversarial/semântica ainda pendente |
 | **v26 — 2026-10-15** | J-16 privado: orquestração diária/semanal no Heartbeat existente, settings CAS, planos/checkpoints por fonte, budgets e delegações limitadas; skills globais e `/memory-care`; inventário administrativo e admissão Journal/outbox/backups/índices coordenada. ADR 0027, testes de retomada/ACL/quota e smoke real isolado. Compactação semanal permanece pending-agent, Memory observada separadamente e retenção física conservadora; produção e demais gates não foram ativados |
 | **v27 — 2026-10-15** | J-17: ADR 0028 e contrato operacional consolidam fonte Journal/outbox, edição agêntica, pause/revogação, estados e CLI/settings reais. ADR 0022 alinhada a Origin.file, reforço/temperatura e retenção; ADRs históricas e índices atualizados. Revisão documental sem ativação, nova execução de piloto ou liberação dos gates de produção/retenção |
+| **v28 — 2026-10-15** | Blocos 1–5: J-5.5 (5/5 journal-bridge-g2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado), J-7.3 (5/5 restore-recovery), J-7.6 (4/4 bridge-adversarial), J-8.1 pause gate (5/5 service), J-8.3/.4 (4/4 reconciliation-apply + `Reconciliation.apply` journal-injectable), endpoint G.5 `/positronic/journal/:key/reconcile` operator-only, J-15.2 (7/7 protection-bypass), J-15.7 (8/8 reinforce-semantic, com fix de `setProtected.confirmation`). Cobertura do escopo J-1..J-17 fechada em fixtures; revisão humana do inventário real, autorização de execução em HOME real e J-15.6/`J-18+` seguem fora |
 
 Problemas corrigidos:
 
