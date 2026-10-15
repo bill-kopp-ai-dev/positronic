@@ -2,6 +2,32 @@ import { describe, expect, test } from "bun:test"
 import { LegacyScanner } from "../src"
 
 describe("legacy journal scanner", () => {
+  test("reads the actual v1 Markdown markers and preserves repeated entries in order", () => {
+    const encode = (value: unknown) => Buffer.from(JSON.stringify(value)).toString("base64url")
+    const body = [
+      "# Demo Journal",
+      "",
+      `<!-- positronic-journal: ${encode({ schemaVersion: 1, projectKey: "demo", projectPath: "/demo", displayName: "Demo", journalPointer: "journals/demo/JOURNAL.md", createdAt: 1, lastEntryAt: 3 })} -->`,
+      "",
+      `<!-- positronic-entry: ${encode({ timestamp: 1, author: "operator", body: "Repeated event", references: ["source-a"] })} -->`,
+      "## 1970-01-01T00:00:00.001Z | operator",
+      "",
+      "Repeated event",
+      "",
+      "---",
+      `<!-- positronic-entry: ${encode({ timestamp: 2, author: "agent", body: "Repeated event" })} -->`,
+      "## 1970-01-01T00:00:00.002Z | agent",
+      "",
+      "Repeated event",
+    ].join("\n")
+    const result = LegacyScanner.scan({ origin: "JOURNAL.md", contents: body, scannedAt: "2026-10-14T12:00:00Z" })
+    expect(result.format).toBe("v1-markdown-marker")
+    expect(result.entries).toEqual([
+      { position: 0, timestamp: 1, author: "operator", body: "Repeated event", references: ["source-a"] },
+      { position: 1, timestamp: 2, author: "agent", body: "Repeated event" },
+    ])
+  })
+
   test("parses the heading format and dedupes positions deterministically", () => {
     const body = [
       "## 2026-10-14T09:00:00Z · operator",

@@ -320,6 +320,7 @@ function adrSlug(adr: string): string {
       "0021": "memory-dream-runtime",
       "0022": "global-memory-evidence",
       "0023": "journal-okf-foundation",
+      "0024": "journal-memory-source",
       "0025": "dream-journal-dispatch",
     }[adr] ??
     (() => {

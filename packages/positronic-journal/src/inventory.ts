@@ -1,8 +1,10 @@
-import { createHash } from "node:crypto"
-import { mkdir, readFile, writeFile } from "node:fs/promises"
-import { dirname, resolve } from "node:path"
+import { createHash, randomUUID } from "node:crypto"
+import { gzipSync } from "node:zlib"
+import { link, lstat, mkdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises"
+import { dirname, isAbsolute, resolve } from "node:path"
 import { Note } from "./note"
 import { LegacyScanner } from "./legacy-scanner"
+import type { LegacyFormat } from "./legacy-scanner"
 import type { LegacyEntry, ConvertedEntry } from "./migration"
 import { convertLegacyEntries, validateManifest } from "./migration"
 import { Okf } from "./okf"
@@ -22,7 +24,7 @@ export interface InventoryScan {
   readonly target: ScanTarget
   readonly entries: readonly ConvertedEntry[]
   readonly sourceHash: string
-  readonly format: "v1-heading" | "v1-frontmatter"
+  readonly format: LegacyFormat
   readonly scannedAt: string
 }
 
@@ -36,8 +38,11 @@ function resolveTarget(target: ScanTarget): { absolute: string; relative: string
   if (!target.home.trim()) throw Note.fail("invalid-input", "inventory-home-empty")
   const relative = target.relativePath ?? DEFAULT_RELATIVE
   if (!relative.trim()) throw Note.fail("invalid-input", "inventory-relative-empty")
-  if (relative.includes("\0")) throw Note.fail("invalid-input", "inventory-relative-bad-byte")
-  return { absolute: resolve(target.home, relative), relative }
+  if (relative.includes("\0") || isAbsolute(relative)) throw Note.fail("invalid-input", "inventory-relative-bad-byte")
+  const home = resolve(target.home)
+  const absolute = resolve(home, relative)
+  if (!absolute.startsWith(`${home}/`)) throw Note.fail("invalid-input", "inventory-path-escape")
+  return { absolute, relative }
 }
 
 function serializeReport(scan: InventoryScan, destination: string): string {
@@ -67,9 +72,14 @@ function ensureConvertedAt(value: string): void {
 export async function scan(target: ScanTarget, options: ScanOptions): Promise<InventoryScan> {
   ensureConvertedAt(options.convertedAt)
   const { absolute, relative } = resolveTarget(target)
-  let contents = ""
+  let raw: Buffer
   try {
-    contents = await readFile(absolute, "utf8")
+    const home = await realpath(target.home)
+    const stat = await lstat(absolute)
+    if (stat.isSymbolicLink() || !stat.isFile()) throw Note.fail("invalid-input", "inventory-source-not-regular-file")
+    const actual = await realpath(absolute)
+    if (!actual.startsWith(`${home}/`)) throw Note.fail("invalid-input", "inventory-source-path-escape")
+    raw = await readFile(actual)
   } catch (cause) {
     if ((cause as NodeJS.ErrnoException).code === "ENOENT") {
       return {
@@ -80,7 +90,14 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<In
         scannedAt: options.convertedAt,
       }
     }
+    if (cause instanceof Note.Error) throw cause
     throw Note.fail("io", "inventory-read")
+  }
+  let contents: string
+  try {
+    contents = new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(raw)
+  } catch {
+    throw Note.fail("invalid-input", "legacy-journal-invalid-utf8")
   }
   const legacy = LegacyScanner.scan({ origin: relative, contents, scannedAt: options.convertedAt })
   const converted = convertLegacyEntries({
@@ -101,10 +118,54 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<In
 export async function exportScan(input: InventoryExportInput): Promise<{ destination: string; bytes: number }> {
   if (!input.destination.trim()) throw Note.fail("invalid-input", "inventory-destination-empty")
   const report = serializeReport(input, input.destination)
-  await mkdir(dirname(input.destination), { recursive: true })
-  await writeFile(input.destination, report, "utf8")
+  await mkdir(dirname(input.destination), { recursive: true, mode: 0o700 })
+  await writeFile(input.destination, report, { encoding: "utf8", flag: "wx", mode: 0o600 })
   return { destination: input.destination, bytes: Buffer.byteLength(report, "utf8") }
 }
 
-export const Inventory = { scan, exportScan }
+export async function exportBackup(input: { readonly scan: InventoryScan; readonly destination: string }) {
+  if (!input.destination.trim()) throw Note.fail("invalid-input", "inventory-backup-destination-empty")
+  const { absolute } = resolveTarget(input.scan.target)
+  let raw: Buffer
+  try {
+    raw = await readFile(absolute)
+  } catch (cause) {
+    if ((cause as NodeJS.ErrnoException).code === "ENOENT") throw Note.fail("not-found", "legacy-journal-missing")
+    throw Note.fail("io", "legacy-journal-backup-read")
+  }
+  const sourceHash = createHash("sha256").update(raw).digest("hex")
+  if (sourceHash !== input.scan.sourceHash) throw Note.fail("conflict", "legacy-journal-changed-since-scan")
+  const destination = resolve(input.destination)
+  if (destination === absolute || destination.startsWith(`${absolute}/`))
+    throw Note.fail("invalid-input", "legacy-backup-overwrites-source")
+  const compressed = gzipSync(raw, { level: 9 })
+  const checksum = createHash("sha256").update(compressed).digest("hex")
+  const checksumPath = `${destination}.sha256`
+  const staging = resolve(dirname(destination), `.journal-backup-${randomUUID()}`)
+  let backupPublished = false
+  try {
+    await mkdir(dirname(destination), { recursive: true, mode: 0o700 })
+    await mkdir(staging, { mode: 0o700 })
+    const stagedBackup = resolve(staging, "JOURNAL.md.gz")
+    const stagedChecksum = resolve(staging, "JOURNAL.md.gz.sha256")
+    await writeFile(stagedBackup, compressed, { flag: "wx", mode: 0o600 })
+    await writeFile(stagedChecksum, `${checksum}  ${destination.split(/[\\/]/u).at(-1)}\n`, {
+      flag: "wx",
+      mode: 0o600,
+    })
+    await link(stagedBackup, destination)
+    backupPublished = true
+    await link(stagedChecksum, checksumPath)
+  } catch (cause) {
+    if (backupPublished) await unlink(destination).catch(() => undefined)
+    if ((cause as NodeJS.ErrnoException).code === "EEXIST")
+      throw Note.fail("conflict", "legacy-backup-destination-exists")
+    throw Note.fail("io", "legacy-journal-backup-write")
+  } finally {
+    await rm(staging, { recursive: true, force: true })
+  }
+  return { destination, checksumPath, sourceHash, checksum, bytes: compressed.byteLength }
+}
+
+export const Inventory = { scan, exportScan, exportBackup }
 export * as InventoryNamespace from "./inventory"

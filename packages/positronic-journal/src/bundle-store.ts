@@ -7,6 +7,7 @@ import { Note } from "./note"
 import { Okf } from "./okf"
 import { NoteIndex } from "./note-index"
 import { Paths } from "./paths"
+import { JournalSource } from "./source"
 import { fingerprint } from "./schema"
 
 interface Record {
@@ -554,6 +555,27 @@ export class BundleJournalStore {
         syncStatus: "pending" as const,
         projectionStatus: { index: indexed ? ("current" as const) : ("pending" as const), memory: "pending" as const },
       }
+    }, principal)
+  }
+  noteSource(target: Note.Target, noteId: string, principal: Note.Principal) {
+    return this.run(async () => {
+      const state = await this.load(target)
+      const record = this.record(state, noteId, principal)
+      const accepted = await this.accepted(target, record)
+      return JournalSource.describeSource({
+        bundleId: state.bundleId,
+        projectKey: target.projectKey,
+        sessionID: record.sessionID,
+        detail: {
+          summary: accepted.summary,
+          document: accepted.document,
+          body: accepted.body,
+          effectiveRights: { read: true, update: false, archive: false },
+          syncStatus: "pending",
+          projectionStatus: { index: "current", memory: "pending" },
+        },
+        observedAt: accepted.summary.generatedAt,
+      })
     }, principal)
   }
   noteList(target: Note.Target, filter: Note.Filter, principal: Note.Principal) {

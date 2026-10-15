@@ -3,6 +3,7 @@ import { dirname, join } from "node:path"
 import { hostname } from "node:os"
 import { Effect, Schema } from "effect"
 import { GlobalMemoryAdapter, MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
+import { JournalOutbox } from "@positronic/journal"
 import { MemoryDurability } from "@positronic/memory-graphify/durability"
 import { withLock } from "@positronic/memory-graphify/lock"
 import { Paths } from "@positronic/projects"
@@ -277,10 +278,13 @@ export class GlobalStorage {
   }
   generation<A, E, R>(id: string, work: (lease: GlobalLease) => Effect.Effect<A, E, R>, manifest?: GlobalManifest) {
     const root = this.generationPath(id)
+    const visibleJournalSources = new JournalOutbox.Outbox(join(this.home, "journal-state", "outbox.sqlite")).publishedSources()
+    const evidenceVisible = (sourceId: string, sourceRevision: string) =>
+      visibleJournalSources.has(`${sourceId}:${sourceRevision}`)
     return this.tree(root).pipe(
       Effect.andThen(
         Effect.acquireUseRelease(
-          Effect.succeed(new GlobalMemoryAdapter.GlobalAdapter(root, this.backend, id)),
+          Effect.succeed(new GlobalMemoryAdapter.GlobalAdapter(root, this.backend, id, evidenceVisible)),
           (memory) =>
             work({
               memory,

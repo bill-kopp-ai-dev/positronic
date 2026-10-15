@@ -74,7 +74,14 @@ is enabled. Normal signed handles expire after 30 days, so a collected result ca
 turn an old retry into a new append. Crash recovery recognizes published revisions
 or records an interrupted non-commit; it does not replay unpublished content
 under old grants. Index failures after publication retain `committed: true`.
-`syncStatus: pending` explicitly includes the Memory integration still due in J-7.
+Journal evidence is projected through the server-owned durable outbox. A note
+reports `synced` only after Memory acknowledges the evidence and the publication
+marker is durable; a newer revision or archive hides the older projection
+immediately. If the global Memory generation is absent or unavailable, local
+list/search still work and the status remains `pending` until recovery succeeds.
+Memory reads filter Journal evidence through the same publication marker on both
+Graphify and SQLite. Only explicit Markdown links to an existing, authorized
+note become candidate edges; titles and tags never merge facts.
 
 J-10 adds a server-only `journalize-dream` runtime delegation. It can append only
 `JournalEntry:DreamSystem` notes for a currently authorized original source
@@ -162,12 +169,13 @@ safety coverage now exercises the bundle itself.
 
 `packages/opencode/test/cli/positronic-journal-integration.test.ts` drives the
 real authenticated server/session and tools with a deterministic local provider,
-minimal Journal grants, temporary project/HOME and OS-assigned published URL.
-It checks HTTP/CLI, canonical document/index fingerprints, pagination, restart
-and revocation. The terminal renderer separately checks the legacy preview
-contract and error state. J-5's full G2 acceptance still requires the Memory
-bridge/replay and converted-pilot preview; neither
-Memory unavailability nor Memory replay is simulated as if J-7 existed.
+temporary project/HOME, an initialized global Graphify generation and an
+OS-assigned published URL. It checks journal append→outbox→Memory publication,
+the `synced` marker, HTTP/CLI, canonical document/index fingerprints,
+pagination, restart and revocation. Graphify and SQLite both test the global
+publication barrier. The terminal renderer separately checks the legacy
+preview contract and error state. G2 still requires a converted-pilot preview,
+SQLite server-process integration, and the remaining failure/rebuild cases.
 
 ```sh
 # packages/opencode
@@ -205,10 +213,32 @@ bounds XML-escaped history to 8 KiB; without a provider it reads no journal.
 Projects cannot infer authorized counts from legacy NDJSON; its optional
 `entryCount` is absent, while the authorized adapter supplies the preview count.
 
-No production cutover, automatic conversion, Memory bridge, purge or automatic
-writer is enabled by J-6. Release remains gated by G2/J-7/J-8/J-9/J-P4.
+J-6 by itself does not cut over production or enable automatic conversion,
+purge or automatic writers. The private J-7 bridge is implemented separately;
+release remains gated by G2/J-8/J-9/J-P4 and the remaining J-5.5 acceptance.
 
 ## Legacy conversion and rollback playbook — J-8
+
+The package exposes a fixture-safe inventory and backup API; it has no implicit
+HOME or destination. Review the inventory report and compressed backup before
+conversion:
+
+```ts
+const scan = await Inventory.scan({ home: fixtureHome, relativePath: "JOURNAL.md" }, { convertedAt })
+await Inventory.exportBackup({ scan, destination: reviewedBackupPath })
+await Inventory.exportScan({ ...scan, destination: inventoryReportPath })
+```
+
+`exportBackup` rechecks the source hash, writes mode-0600 gzip and SHA-256 files
+without overwriting either destination, and preserves the original bytes.
+`LegacyJournalScanner` recognizes the `positronic-journal` and
+`positronic-entry` base64url markers emitted by the released F1 Markdown store,
+as well as the two documented line-oriented legacy forms.
+`Reconciliation.verifyManifest` checks the converted bytes and conformance;
+`replayFromInventory` is intentionally dry-run only and skips exact notes already
+present. The authorized apply/reconcile endpoint and restore operation remain
+unimplemented; real-HOME conversion still requires an operator-reviewed G2
+procedure.
 
 This is a manual, per-HOME procedure. Do not point the OKF release at an
 existing HOME until the operator has reviewed the inventory and G2 is accepted.
@@ -251,7 +281,6 @@ re-enabling the OKF release, reconcile the preserved post-conversion notes by
 their original `(bundleId, noteId)` identities and verify there are no duplicate
 manifest rows. Re-running conversion is never a repair strategy.
 
-The authorized reconciliation path and its idempotence/recovery tests remain
-part of J-7/J-8 implementation. The pure converter and manifest validator do
-not authorize conversion of a production HOME. Conversion of each real HOME
-remains an operator-reviewed G2 action.
+The pure converter and manifest validator do not authorize conversion of a
+production HOME. Conversion of each real HOME remains an operator-reviewed G2
+action.

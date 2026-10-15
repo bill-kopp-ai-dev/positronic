@@ -341,6 +341,13 @@ describe("Journal HTTP and access authority", () => {
       expect(archived.status).toBe(200)
       const result = Schema.decodeUnknownSync(Note.Mutation)(yield* archived.json)
       expect(result.committed).toBe(true)
+      const retry = yield* post(`${root}/notes/${saved.noteId}/archive`, {
+        requestId: handle.requestId,
+        expectedRevision: saved.documentRevision,
+        reason: "retire",
+      })
+      expect(retry.status).toBe(200)
+      expect(Schema.decodeUnknownSync(Note.Mutation)(yield* retry.json)).toEqual(result)
       const lookup = yield* get(`${root}/operations?requestId=${encodeURIComponent(handle.requestId)}`)
       expect(Schema.decodeUnknownSync(Note.Mutation)(yield* lookup.json)).toEqual(result)
       expect(Schema.decodeUnknownSync(Note.Page)(yield* (yield* get(`${root}/notes`)).json).total).toBe(0)

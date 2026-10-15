@@ -8,7 +8,7 @@ import type { LegacyEntry as ConvertedLegacyEntry } from "./migration"
  * with code "legacy-format-unrecognized" so that operators must seed an
  * explicit mapping before we touch any byte position further in the pipeline.
  */
-export type LegacyFormat = "v1-heading" | "v1-frontmatter"
+export type LegacyFormat = "v1-markdown-marker" | "v1-heading" | "v1-frontmatter"
 
 /**
  * Scanner output. The `sourceHash` is stable across rescans of the same
@@ -31,10 +31,67 @@ export interface ScanInput {
 
 const HEADING_DATE = "\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}(?:\\.\\d+)?(?:Z|[+-]\\d{2}:\\d{2})"
 const HEADING_RE = new RegExp(
-  `^## (${HEADING_DATE}) · (.+?)\\n\\n([\\s\\S]*?)(?=\\n## (?:${HEADING_DATE}) |$)`,
+  `^## (${HEADING_DATE}) [·|] (.+?)\\n\\n([\\s\\S]*?)(?=\\n## (?:${HEADING_DATE}) [·|] |$)`,
   "gm",
 )
 const FRONTMATTER_RE = /^---\nauthor: (.+?)\ntimestamp_ms: (\d+)\nreferences: (\[.*\]|)\n\n([\s\S]*?)\n---$/gm
+const HEADER_MARKER = /^<!-- positronic-journal: ([A-Za-z0-9_-]+) -->$/gm
+const ENTRY_MARKER = /^<!-- positronic-entry: ([A-Za-z0-9_-]+) -->$/gm
+
+function decodeMetadata(value: string): unknown {
+  if (!value || Buffer.from(value, "base64url").toString("base64url") !== value)
+    throw Note.fail("invalid-input", "legacy-metadata-encoding")
+  try {
+    const json = new TextDecoder("utf-8", { fatal: true }).decode(Buffer.from(value, "base64url"))
+    return JSON.parse(json)
+  } catch {
+    throw Note.fail("invalid-input", "legacy-metadata-json")
+  }
+}
+
+function scanMarkdownMarkers(contents: string): ConvertedLegacyEntry[] | undefined {
+  const headers = [...contents.matchAll(HEADER_MARKER)]
+  if (!headers.length) return undefined
+  if (headers.length !== 1) throw Note.fail("conflict", "legacy-header-marker-count")
+  const header = decodeMetadata(headers[0][1])
+  if (
+    !header || typeof header !== "object" || Array.isArray(header) ||
+    (header as { schemaVersion?: unknown }).schemaVersion !== 1 ||
+    typeof (header as { projectKey?: unknown }).projectKey !== "string" ||
+    typeof (header as { projectPath?: unknown }).projectPath !== "string" ||
+    typeof (header as { displayName?: unknown }).displayName !== "string" ||
+    typeof (header as { journalPointer?: unknown }).journalPointer !== "string" ||
+    !Number.isSafeInteger((header as { createdAt?: unknown }).createdAt) ||
+    !Number.isSafeInteger((header as { lastEntryAt?: unknown }).lastEntryAt)
+  ) throw Note.fail("invalid-input", "legacy-header-marker-invalid")
+  const markers = [...contents.matchAll(ENTRY_MARKER)]
+  if ((contents.match(/^<!-- positronic-entry:/gm) ?? []).length !== markers.length)
+    throw Note.fail("invalid-input", "legacy-entry-marker-invalid")
+  const entries = markers.map((match, position) => {
+    const value = decodeMetadata(match[1])
+    if (
+      !value || typeof value !== "object" || Array.isArray(value) ||
+      !Number.isSafeInteger((value as { timestamp?: unknown }).timestamp) ||
+      typeof (value as { author?: unknown }).author !== "string" ||
+      !(value as { author: string }).author.trim() ||
+      typeof (value as { body?: unknown }).body !== "string" ||
+      !(value as { body: string }).body.trim() ||
+      ((value as { references?: unknown }).references !== undefined &&
+        (!Array.isArray((value as { references: unknown }).references) ||
+          !(value as { references: unknown[] }).references.every((reference) => typeof reference === "string")))
+    ) throw Note.fail("invalid-input", "legacy-entry-marker-invalid")
+    const entry = value as { timestamp: number; author: string; body: string; references?: string[] }
+    return {
+      position,
+      timestamp: entry.timestamp,
+      author: entry.author,
+      body: bounded(entry.body),
+      ...(entry.references ? { references: entry.references } : {}),
+    }
+  })
+  dedupePositions(entries)
+  return entries
+}
 
 function splitHeadingEntries(contents: string): ConvertedLegacyEntry[] {
   const matches = [...contents.matchAll(HEADING_RE)]
@@ -91,6 +148,8 @@ export function scan(input: ScanInput): LegacyScanResult {
   if (!input.origin.trim()) throw Note.fail("invalid-input", "legacy-origin-empty")
   if (!input.scannedAt.trim()) throw Note.fail("invalid-input", "legacy-scan-time-empty")
   const sourceHash = createHash("sha256").update(input.contents).digest("hex")
+  const marked = scanMarkdownMarkers(input.contents)
+  if (marked) return { entries: marked, sourceHash, format: "v1-markdown-marker", scannedAt: input.scannedAt, origin: input.origin }
   const heading = splitHeadingEntries(input.contents)
   if (heading.length > 0) {
     dedupePositions(heading)

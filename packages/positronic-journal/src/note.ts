@@ -81,7 +81,7 @@ export const Summary = Schema.Struct({
 export type Summary = Schema.Schema.Type<typeof Summary>
 export const ProjectionStatus = Schema.Struct({
   index: Schema.Literals(["current", "pending"]),
-  memory: Schema.Literal("pending"),
+  memory: Schema.Literals(["pending", "synced", "unavailable"]),
 })
 export const Rights = Schema.Struct({ read: Schema.Boolean, update: Schema.Boolean, archive: Schema.Boolean })
 export const Detail = Schema.Struct({
@@ -89,7 +89,7 @@ export const Detail = Schema.Struct({
   document: Schema.String,
   body: Schema.String,
   effectiveRights: Rights,
-  syncStatus: Schema.Literal("pending"),
+  syncStatus: Schema.Literals(["pending", "synced", "unavailable"]),
   projectionStatus: ProjectionStatus,
 })
 export const Page = Schema.Struct({
@@ -115,7 +115,7 @@ export const Mutation = Schema.Struct({
   state: Schema.Literals(["prepared", "committed", "interrupted"]),
   documentRevision: Revision,
   operationalRevision: Schema.Number,
-  syncStatus: Schema.Literal("pending"),
+  syncStatus: Schema.Literals(["pending", "synced", "unavailable"]),
   projectionStatus: ProjectionStatus,
 })
 export type Mutation = Schema.Schema.Type<typeof Mutation>

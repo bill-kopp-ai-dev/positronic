@@ -29,6 +29,7 @@ export interface GlobalPage extends Projection {
   readonly truncated: boolean
   readonly nextCursor?: string
 }
+export type EvidenceVisibility = (sourceId: string, sourceRevision: string) => boolean
 
 /** Project supports first: private labels, search hits, edge paths and totals never enter the view. */
 export function project(
@@ -36,8 +37,17 @@ export function project(
   principal: MemoryEvidence.Principal,
   filter: MemoryEvidence.ViewFilter = {},
   permission: "read" | "traverse" = "read",
+  evidenceVisible: EvidenceVisibility = () => true,
 ): Projection {
-  const evidence = new Map(doc.evidence.filter((item) => item.validity === "valid").map((item) => [item.id, item]))
+  const evidence = new Map(
+    doc.evidence
+      .filter(
+        (item) =>
+          item.validity === "valid" &&
+          (item.origin.kind !== "file" || evidenceVisible(item.origin.id, item.sourceRevision)),
+      )
+      .map((item) => [item.id, item]),
+  )
   const supports = doc.supports.filter((support) => {
     const item = evidence.get(support.evidenceID)
     return (
@@ -131,12 +141,13 @@ export function page(
   principal: MemoryEvidence.Principal,
   input: MemoryEvidence.ViewFilter,
   generation: string,
+  evidenceVisible: EvidenceVisibility = () => true,
 ): GlobalPage {
   const decoded = Schema.decodeUnknownOption(MemoryEvidence.ViewFilter)(input)
   if (decoded._tag === "None")
     throw new MemoryGraphError({ reason: "invalid-input", message: "invalid global memory filter" })
   const filter = decoded.value
-  const view = project(doc, principal, filter)
+  const view = project(doc, principal, filter, "read", evidenceVisible)
   const binding = fingerprint([generation, principal, { ...filter, cursor: undefined }, view])
   const offset = filter.cursor ? decodeCursor(filter.cursor) : undefined
   if (offset && (offset.binding !== binding || offset.offset > view.nodes.length))
@@ -164,8 +175,9 @@ export function traverse(
   principal: MemoryEvidence.Principal,
   start: string,
   options: TraversalOptions,
+  evidenceVisible: EvidenceVisibility = () => true,
 ): readonly MemoryEdge[] {
-  const view = project(doc, principal, {}, "traverse")
+  const view = project(doc, principal, {}, "traverse", evidenceVisible)
   if (!view.nodes.some((node) => node.id === start))
     throw new MemoryGraphError({ reason: "not-found", message: "memory node unavailable" })
   return walk(view.edges, start, options)

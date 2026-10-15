@@ -1,13 +1,15 @@
-import { Context, Effect, Layer } from "effect"
+import { Context, Effect, Layer, Scope } from "effect"
+import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
-import { Journal, Note } from "@positronic/journal"
-import { Projects } from "@positronic/projects"
+import { Journal, JournalOutbox, JournalSync, Note } from "@positronic/journal"
+import { Paths, Projects } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
 import { Session } from "@/session/session"
 import { SessionID } from "@/session/schema"
+import { MemoryAccess } from "../memory/access"
 
 /** Constructed only by authenticated handlers and tool execution contexts. */
 export interface Actor {
@@ -21,6 +23,7 @@ interface Dependencies {
     Journal.Interface,
     | "request"
     | "noteRead"
+    | "noteSource"
     | "noteList"
     | "noteSearch"
     | "noteIndex"
@@ -32,6 +35,22 @@ interface Dependencies {
   readonly project: (key: string) => Effect.Effect<Note.Target, Note.Error>
   readonly sessionProject: (sessionID: string) => Effect.Effect<string | undefined, Note.Error>
   readonly authorize: Policy.Interface["authorize"]
+  readonly syncSource?: (
+    target: Note.Target,
+    noteId: string,
+    principal: Note.Principal,
+    actor: Actor,
+  ) => Effect.Effect<void, Note.Error>
+  readonly sourceStatus?: (
+    target: Note.Target,
+    noteId: string,
+    principal: Note.Principal,
+  ) => Effect.Effect<"pending" | "synced" | "unavailable", Note.Error>
+  readonly retractSource?: (
+    source: import("@positronic/journal").JournalSource.SourceDescription,
+    actor: Actor,
+    reason: string,
+  ) => Effect.Effect<void, Note.Error>
 }
 
 export function make(deps: Dependencies) {
@@ -111,12 +130,33 @@ export function make(deps: Dependencies) {
     if (operation !== "read" && operation !== "request" && !principal[operation]) return yield* Note.fail("forbidden")
     return { target, principal }
   })
+  const sync = (target: Note.Target, noteId: string, principal: Note.Principal, actor: Actor) =>
+    deps.syncSource?.(target, noteId, principal, actor).pipe(
+      Effect.catchCause((cause) => Effect.logError("journal projection sync failed", { cause })),
+    ) ?? Effect.void
+  const memoryStatus = (target: Note.Target, noteId: string, principal: Note.Principal) =>
+    deps.sourceStatus?.(target, noteId, principal).pipe(Effect.catch(() => Effect.succeed("unavailable" as const))) ??
+    Effect.succeed("pending" as const)
+  const mutationStatus = (target: Note.Target, noteId: string, principal: Note.Principal, result: Note.Mutation) =>
+    memoryStatus(target, noteId, principal).pipe(
+      Effect.map((memory) => ({ ...result, syncStatus: memory, projectionStatus: { ...result.projectionStatus, memory } })),
+    )
   return {
+    /** Server-only resolver used by the durable bridge to reconstruct and revalidate the original session. */
+    resolveContext: context,
     request: (key: string, actor: Actor) =>
       context(key, actor, "request").pipe(Effect.flatMap((ctx) => deps.journal.request(ctx.target, ctx.principal))),
     noteRead: (key: string, noteId: string, actor: Actor) =>
       context(key, actor, "read").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteRead(ctx.target, noteId, ctx.principal)),
+        Effect.flatMap((ctx) =>
+          deps.journal.noteRead(ctx.target, noteId, ctx.principal).pipe(
+            Effect.flatMap((detail) =>
+              memoryStatus(ctx.target, noteId, ctx.principal).pipe(
+                Effect.map((memory) => ({ ...detail, syncStatus: memory, projectionStatus: { ...detail.projectionStatus, memory } })),
+              ),
+            ),
+          ),
+        ),
       ),
     noteList: (key: string, filter: Note.Filter, actor: Actor) =>
       context(key, actor, "read").pipe(
@@ -132,15 +172,48 @@ export function make(deps: Dependencies) {
       ),
     noteAppend: (key: string, input: Note.Append, actor: Actor) =>
       context(key, actor, "append").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteAppend(ctx.target, input, ctx.principal)),
+        Effect.flatMap((ctx) =>
+          deps.journal.noteAppend(ctx.target, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, result.noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, result.noteId, ctx.principal, result)),
+            )),
+          ),
+        ),
       ),
     noteUpdate: (key: string, noteId: string, input: Note.Update, actor: Actor) =>
       context(key, actor, "update").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteUpdate(ctx.target, noteId, input, ctx.principal)),
+        Effect.flatMap((ctx) =>
+          deps.journal.noteUpdate(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+            )),
+          ),
+        ),
       ),
     noteDelete: (key: string, noteId: string, input: Note.Archive, actor: Actor) =>
       context(key, actor, "archive").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal)),
+        Effect.flatMap((ctx) =>
+          deps.retractSource
+            ? deps.journal.noteSource(ctx.target, noteId, ctx.principal).pipe(
+                Effect.map((source) => ({ source, eligible: true as const })),
+                Effect.catch((cause) =>
+                  cause instanceof Note.Error && cause.code === "journal-source-ineligible"
+                    ? Effect.succeed({ eligible: false as const })
+                    : Effect.fail(cause),
+                ),
+                Effect.flatMap((result) => {
+                  const deleting = deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal)
+                  return result.eligible
+                    ? deleting.pipe(
+                        Effect.tap(() =>
+                          deps.retractSource!(result.source, actor, input.reason).pipe(Effect.catch(() => Effect.void)),
+                        ),
+                      )
+                    : deleting
+                }),
+              )
+            : deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal),
+        ),
       ),
     operation: (key: string, query: { operationId?: string; requestId?: string }, actor: Actor) =>
       context(key, actor, "read").pipe(
@@ -159,6 +232,8 @@ export const layer = Layer.effect(
     const v2 = yield* SessionStore.Service
     const policy = yield* Policy.Service
     const fs = yield* FSUtil.Service
+    const memory = yield* MemoryAccess.Service
+    const outbox = new JournalOutbox.Outbox(join(Paths.resolvePositronicPaths().home, "journal-state", "outbox.sqlite"))
     const project = (key: string) =>
       Effect.gen(function* () {
         yield* projects.restore()
@@ -196,12 +271,141 @@ export const layer = Layer.effect(
           .filter((owner) => directory === owner.projectRoot || directory.startsWith(owner.projectRoot + "/"))
           .toSorted((a, b) => b.projectRoot.length - a.projectRoot.length)[0]?.projectKey
       }).pipe(Effect.provideService(FSUtil.Service, fs))
-    return make({ journal, project, sessionProject, authorize: policy.authorize })
+    const memoryActor = (actor: Actor): MemoryAccess.Actor => ({
+      invoker: actor.invoker,
+      sessionID: actor.sessionID,
+      inheritedRules: actor.inheritedRules,
+      acknowledgedPermissions: actor.acknowledgedPermissions,
+    })
+    const syncSource: NonNullable<Dependencies["syncSource"]> = (target, noteId, principal, actor) =>
+      Effect.gen(function* () {
+        const source = yield* journal.noteSource(target, noteId, principal)
+        yield* Effect.tryPromise({
+          try: async () => {
+            await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })
+            await JournalSync.drain({
+              outbox,
+              adapter: {
+                current: async (entry) => {
+                  if (principal.revalidate && !(await principal.revalidate())) return undefined
+                  const current = await Effect.runPromise(journal.noteSource(target, noteId, principal))
+                  return {
+                    source: current,
+                    authorizationRevision: principal.authorizationRevision,
+                  }
+                },
+                commit: async (current, authorizationRevision) => {
+                  if (principal.revalidate && !(await principal.revalidate()))
+                    throw Note.fail("forbidden", "journal-authorization-revoked")
+                  const authorizedLinks: string[] = []
+                  for (const linkedNote of current.links) {
+                    const linked = await Effect.runPromise(
+                      journal.noteSource(target, linkedNote, principal).pipe(
+                        Effect.match({ onFailure: () => false, onSuccess: () => true }),
+                      ),
+                    )
+                    if (linked) authorizedLinks.push(linkedNote)
+                  }
+                  const committed = await Effect.runPromise(memory.journalCommit(current, memoryActor(actor), authorizedLinks))
+                  return committed.evidenceID
+                },
+              },
+            })
+            scheduleRecovery()
+          },
+          catch: () => Note.fail("io", "journal-bridge-unavailable"),
+        })
+      }).pipe(Effect.asVoid)
+    const sourceStatus: NonNullable<Dependencies["sourceStatus"]> = (target, noteId, principal) =>
+      journal.noteSource(target, noteId, principal).pipe(
+        Effect.flatMap((source) =>
+          Effect.try({ try: () => outbox.sourceStatus(source.sourceId, source.sourceRevision), catch: () => Note.fail("io", "journal-outbox-unavailable") }),
+        ),
+        Effect.catch(() => Effect.succeed("unavailable" as const)),
+      )
+    const retractSource: NonNullable<Dependencies["retractSource"]> = (source, actor, reason) =>
+      Effect.tryPromise({
+        try: async () => {
+          outbox.suppressSource(source.sourceId, reason)
+          await Effect.runPromise(memory.journalRetract(source, memoryActor(actor), reason))
+        },
+        catch: () => Note.fail("io", "journal-bridge-retract-unavailable"),
+      }).pipe(Effect.asVoid)
+    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceStatus, retractSource })
+    const drainPending = () =>
+      Effect.tryPromise({
+        try: async () =>
+          JournalSync.drain({
+            outbox,
+            adapter: {
+              current: async (entry) => {
+                if (!entry.source.sessionID) return undefined
+                const actor: Actor = { invoker: "agent", sessionID: entry.source.sessionID }
+                const target = entry.source.projectKey
+                  ? await Effect.runPromise(project(entry.source.projectKey))
+                  : { key: "global", displayName: "Global" }
+                const ctx = await Effect.runPromise(access.resolveContext(target.key, actor, "read"))
+                if (ctx.principal.authorizationRevision !== entry.authorizationRevision) return undefined
+                if (ctx.principal.revalidate && !(await ctx.principal.revalidate())) return undefined
+                const current = await Effect.runPromise(journal.noteSource(target, entry.source.noteId, ctx.principal))
+                return { source: current, authorizationRevision: ctx.principal.authorizationRevision }
+              },
+              commit: async (source, authorizationRevision) => {
+                if (!source.sessionID) throw Note.fail("forbidden", "journal-session-provenance-missing")
+                const actor: Actor = { invoker: "agent", sessionID: source.sessionID }
+                const target = source.projectKey
+                  ? await Effect.runPromise(project(source.projectKey))
+                  : { key: "global", displayName: "Global" }
+                const ctx = await Effect.runPromise(access.resolveContext(target.key, actor, "read"))
+                if (ctx.principal.authorizationRevision !== authorizationRevision)
+                  throw Note.fail("forbidden", "journal-authorization-revoked")
+                const authorizedLinks: string[] = []
+                for (const linkedNote of source.links) {
+                  const linked = await Effect.runPromise(
+                    journal.noteSource(target, linkedNote, ctx.principal).pipe(
+                      Effect.match({ onFailure: () => false, onSuccess: () => true }),
+                    ),
+                  )
+                  if (linked) authorizedLinks.push(linkedNote)
+                }
+                const committed = await Effect.runPromise(memory.journalCommit(source, memoryActor(actor), authorizedLinks))
+                return committed.evidenceID
+              },
+            },
+          }),
+        catch: (cause) => (cause instanceof Note.Error ? cause : Note.fail("io", "journal-recovery-unavailable")),
+      }).pipe(Effect.catchCause((cause) => Effect.logError("journal outbox recovery failed", { cause })))
+    const scope = yield* Scope.Scope
+    let recoveryTimer: ReturnType<typeof setTimeout> | undefined
+    let closing = false
+    const scheduleRecovery = () => {
+      if (closing || recoveryTimer) return
+      let hasRecoverable = false
+      try {
+        hasRecoverable = outbox.hasRecoverable()
+      } catch {
+        return
+      }
+      if (!hasRecoverable) return
+      recoveryTimer = setTimeout(() => {
+        recoveryTimer = undefined
+        if (closing) return
+        void Effect.runPromise(drainPending()).finally(scheduleRecovery)
+      }, 60_000)
+      recoveryTimer.unref()
+    }
+    yield* drainPending()
+    scheduleRecovery()
+    yield* Scope.addFinalizer(scope, Effect.sync(() => {
+      closing = true
+      if (recoveryTimer) clearTimeout(recoveryTimer)
+    }))
+    return access
   }),
 )
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [Journal.node, Projects.node, Policy.node, Session.node, SessionStore.node, FSUtil.node],
+  deps: [Journal.node, Projects.node, Policy.node, Session.node, SessionStore.node, FSUtil.node, MemoryAccess.node],
 })
 export * as JournalAccess from "./access"

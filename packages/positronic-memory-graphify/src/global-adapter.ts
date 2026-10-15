@@ -30,6 +30,7 @@ export class GlobalAdapter {
     readonly root: string,
     readonly backend: "graphify" | "sqlite",
     readonly generation: string,
+    readonly evidenceVisible: GlobalOperations.EvidenceVisibility = () => true,
   ) {}
   get artifact() {
     return this.backend === "sqlite"
@@ -91,11 +92,11 @@ export class GlobalAdapter {
     )
   }
   query(principal: MemoryEvidence.Principal, filter: MemoryEvidence.ViewFilter = {}) {
-    return this.read((doc) => GlobalOperations.page(doc, principal, filter, this.generation))
+    return this.read((doc) => GlobalOperations.page(doc, principal, filter, this.generation, this.evidenceVisible))
   }
   get(id: string, principal: MemoryEvidence.Principal) {
     return this.read((doc) => {
-      const node = GlobalOperations.project(doc, principal).nodes.find((item) => item.id === id)
+      const node = GlobalOperations.project(doc, principal, {}, "read", this.evidenceVisible).nodes.find((item) => item.id === id)
       if (!node) throw new MemoryGraphError({ reason: "not-found", message: "memory node unavailable" })
       return GlobalOperations.bindNode(node, this.generation)
     })
@@ -122,7 +123,7 @@ export class GlobalAdapter {
   traverse(id: string, principal: MemoryEvidence.Principal, options: TraversalOptions = {}) {
     const invalid = validateTraversal(options)
     if (invalid) return Effect.fail(invalid)
-    return this.read((doc) => GlobalOperations.traverse(doc, principal, id, options))
+    return this.read((doc) => GlobalOperations.traverse(doc, principal, id, options, this.evidenceVisible))
   }
   commit(input: Commit, principal: MemoryEvidence.Principal) {
     return this.change((doc) => {

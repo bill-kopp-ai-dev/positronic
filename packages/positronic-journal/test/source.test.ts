@@ -43,7 +43,7 @@ describe("journal source description", () => {
     expect(first.sourceId).toBe(moved.sourceId)
     expect(first.sourceRevision).toBe(moved.sourceRevision)
     expect(first.sourceId).not.toBe(otherProject.sourceId)
-    expect(first.access).toBe("project")
+    expect(first.access).toBe("session")
     expect(first.sessionID).toBe("session-a")
   })
 

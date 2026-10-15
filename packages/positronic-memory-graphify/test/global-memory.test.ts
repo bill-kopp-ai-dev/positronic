@@ -8,6 +8,40 @@ import { MemoryEvidence } from "../src/evidence"
 import { admin, readerA, sharedID, entry, corpus } from "./fixture/global-corpus"
 
 for (const backend of ["graphify", "sqlite"] as const) {
+  test(`${backend}: Journal evidence stays hidden until its durable publication marker`, async () => {
+    const root = await mkdtemp(join(tmpdir(), "memory-global-journal-barrier-"))
+    const published = new Set<string>()
+    const visible = (sourceId: string, revision: string) => published.has(`${sourceId}:${revision}`)
+    const memory = new GlobalAdapter(root, backend, "g1", visible)
+    await Effect.runPromise(
+      Effect.gen(function* () {
+        yield* memory.initialize()
+        const base = entry("A")
+        const origin: MemoryEvidence.Origin = {
+          ...base.evidence.origin,
+          kind: "file",
+          id: "bundle-a-note-a",
+        }
+        const sourceRevision = "journal-revision-a"
+        const evidenceId = MemoryEvidence.evidenceID(origin, sourceRevision, "journal-source-v1")
+        const evidence = { ...base.evidence, id: evidenceId, origin, sourceRevision, extractorVersion: "journal-source-v1" }
+        const supports = base.supports.map((support) => ({
+          ...support,
+          id: MemoryEvidence.supportID(evidenceId, support.target),
+          evidenceID: evidenceId,
+          metadata: { source: "journal" },
+        }))
+        yield* memory.commit({ ...base, evidence, supports }, admin)
+
+        expect((yield* memory.query(admin, { source: "file" })).authorizedTotal).toBe(0)
+        published.add(`${origin.id}:${sourceRevision}`)
+        expect((yield* memory.query(admin, { source: "file" })).authorizedTotal).toBeGreaterThan(0)
+        published.delete(`${origin.id}:${sourceRevision}`)
+        expect((yield* memory.query(admin, { source: "file" })).authorizedTotal).toBe(0)
+      }).pipe(Effect.ensuring(Effect.promise(() => rm(root, { recursive: true, force: true })))),
+    )
+  })
+
   test(`${backend}: journal file evidence commits and retracts only its own support`, async () => {
     const root = await mkdtemp(join(tmpdir(), "memory-global-journal-"))
     const memory = new GlobalAdapter(root, backend, "g1")

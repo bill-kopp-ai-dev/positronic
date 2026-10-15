@@ -16,6 +16,8 @@ export interface Interface {
    * @adr 0023
    */
   readonly noteRead: BundleJournalStore["noteRead"]
+  /** Server-only source projection primitive; callers must resolve and revalidate JournalAccess first. */
+  readonly noteSource: BundleJournalStore["noteSource"]
   /**
    * Lists authorized summaries with bounded pagination; counts and cursors exclude hidden notes.
    * Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
@@ -121,6 +123,7 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
   return {
     request: notes.request.bind(notes),
     noteRead: notes.noteRead.bind(notes),
+    noteSource: notes.noteSource.bind(notes),
     noteList: notes.noteList.bind(notes),
     noteSearch: notes.noteSearch.bind(notes),
     noteIndex: notes.noteIndex.bind(notes),

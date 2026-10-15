@@ -4,6 +4,7 @@ import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Effect, Option, Schema } from "effect"
 import { Note, Journal } from "@positronic/journal"
+import { GlobalStorage } from "../../src/positronic/memory/global-storage"
 import { cliIt } from "../lib/cli-process"
 import { reply } from "../lib/llm-server"
 import { testProviderConfig } from "../lib/test-provider"
@@ -18,7 +19,7 @@ cliIt.live(
       const policy = {
         trust: "minimal",
         default: "deny",
-        rules: ["journal_read", "journal_provenance", "journal_append"].map((permission) => ({
+        rules: ["journal_read", "journal_provenance", "journal_append", "journal_source_commit"].map((permission) => ({
           permission,
           pattern: "*",
           action: "allow",
@@ -53,7 +54,7 @@ cliIt.live(
               outputs.push(...mutations)
               const response =
                 !input.tools?.length || mutations.length || results.length >= 3
-                  ? reply().text("Journal committed; Memory pending.").stop()
+                  ? reply().text("Journal committed; Memory synchronized.").stop()
                   : handles.length
                     ? reply().tool("journal_append", {
                         target: "demo",
@@ -88,6 +89,7 @@ cliIt.live(
             journal_provenance: "allow",
             journal_request: "allow",
             journal_append: "allow",
+            journal_source_commit: "allow",
             journal_operation: "allow",
           },
         }),
@@ -97,6 +99,9 @@ cliIt.live(
       const project = Schema.decodeUnknownSync(
         Schema.Struct({ projectKey: Schema.String, projectRoot: Schema.String }),
       )(JSON.parse(create.stdout))
+      const memory = new GlobalStorage({ home })
+      const manifest = yield* memory.manifest()
+      yield* memory.createEmpty(manifest.revision)
       const server = yield* fixture.opencode.serve({ port: 0, env })
       expect(server.port).toBeGreaterThan(0)
       const result = yield* fixture.opencode.run("Persist a journal note using journal_request then journal_append.", {
@@ -109,16 +114,23 @@ cliIt.live(
       fixture.opencode.expectExit(result, 0, "agent journal tools")
       expect(observed).toEqual(expect.arrayContaining([expect.stringContaining("committed")]))
       expect(outputs.length).toBeGreaterThan(0)
+      expect(yield* Effect.promise(() => Bun.file(join(home, "journal-state/outbox.sqlite")).exists())).toBeTrue()
+      const outboxDB = new Database(join(home, "journal-state/outbox.sqlite"), { readonly: true })
+      const outboxRows = outboxDB.query("SELECT status, published FROM journal_outbox").all()
+      outboxDB.close()
+      expect(outboxRows).toEqual([{ status: "sent", published: 1 }])
       const saved = Schema.decodeUnknownSync(Note.Mutation)(outputs[0])
-      expect(saved).toMatchObject({ committed: true, projectionStatus: { index: "current", memory: "pending" } })
+      expect(saved).toMatchObject({ committed: true, syncStatus: "synced", projectionStatus: { index: "current", memory: "synced" } })
       const root = `/experimental/positronic/journal/${project.projectKey}`
       const headers = {
         authorization: `Basic ${Buffer.from("opencode:journal-integration-secret").toString("base64")}`,
+        connection: "close",
       }
       const get = (url: string, path: string) => Effect.promise(() => fetch(url + path, { headers }))
       const response = yield* get(server.url, `${root}/notes/${saved.noteId}`)
       const detail = Schema.decodeUnknownSync(Note.Detail)(yield* Effect.promise(() => response.json()))
       expect(detail.body).toBe(body)
+      expect(detail.syncStatus).toBe("synced")
       const document = yield* Effect.promise(() =>
         readFile(join(home, "journals", project.projectKey, "notes", `${saved.noteId}.md`), "utf8"),
       )

@@ -6,6 +6,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
 import { MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
+import { JournalSource } from "@positronic/journal"
 import { Projects } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
 import { Session } from "@/session/session"
@@ -37,6 +38,34 @@ export interface Interface {
   ) => Effect.Effect<Schema.Schema.Type<typeof MemoryEvidence.GraphContext>, MemoryGraph.MemoryGraphError>
   readonly activeProject: (actor: Actor) => Effect.Effect<string | undefined, MemoryGraph.MemoryGraphError>
   readonly principal: (actor: Actor) => Effect.Effect<MemoryEvidence.Principal, MemoryGraph.MemoryGraphError>
+  /**
+   * Server-only projection path. Journal authority is checked before this receives a source description.
+   * @capability experimental.positronic.project.journal.source.commit
+   * @invoker runtime
+   * @input Authorized bounded JournalSource description
+   * @output Memory evidence and stable observation ID
+   * @example yield* access.journalCommit(source, runtimeActor, authorizedLinks)
+   * @adr 0024
+   */
+  readonly journalCommit: (
+    source: JournalSource.SourceDescription,
+    actor: Actor,
+    authorizedLinks?: readonly string[],
+  ) => Effect.Effect<{ readonly evidenceID: string; readonly memoryNodeID: string }, MemoryGraph.MemoryGraphError>
+  /**
+   * Retracts only valid evidence owned by the server-described Journal file source.
+   * @capability experimental.positronic.project.journal.source.retract
+   * @invoker runtime
+   * @input Authorized JournalSource description and bounded archive reason
+   * @output Number of Journal evidence records retracted
+   * @example yield* access.journalRetract(source, runtimeActor, "journal note archived")
+   * @adr 0024
+   */
+  readonly journalRetract: (
+    source: JournalSource.SourceDescription,
+    actor: Actor,
+    reason: string,
+  ) => Effect.Effect<{ readonly retracted: number }, MemoryGraph.MemoryGraphError>
   readonly authorize: (
     context: MemoryGraph.MemoryContext,
     permission: string,
@@ -269,6 +298,159 @@ export const layer = Layer.effect(
         provenance,
       }
     })
+    const journalPrincipal = (source: JournalSource.SourceDescription): MemoryEvidence.Principal => {
+      const grant = {
+        projectKeys: source.projectKey ? [source.projectKey] : [],
+        sessionIDs: source.sessionID ? [source.sessionID] : [],
+        global: !source.projectKey,
+      }
+      return {
+        id: `journal:${source.sourceId}`,
+        authorizationRevision: MemoryGraph.fingerprint([source.sourceId, source.sourceRevision]),
+        administrative: false,
+        read: grant,
+        write: grant,
+        traverse: grant,
+        provenance: grant,
+      }
+    }
+    const journalOrigin = (source: JournalSource.SourceDescription): MemoryEvidence.Origin => ({
+      version: 1,
+      kind: "file",
+      id: source.sourceId,
+      ...(source.projectKey ? { projectKey: source.projectKey } : {}),
+      ...(source.sessionID ? { sessionID: source.sessionID } : {}),
+      resolution: "verified",
+    })
+    const journalAccess = (source: JournalSource.SourceDescription): MemoryEvidence.Access => ({
+      visibility: source.sessionID ? "session" : source.projectKey ? "project" : "global",
+    })
+    const journalCommit: Interface["journalCommit"] = (raw, actor, authorizedLinks = []) =>
+      Schema.decodeUnknownEffect(JournalSource.Description)(raw, { onExcessProperty: "error" }).pipe(
+        Effect.mapError(() => invalid("server journal source contract required")),
+        Effect.flatMap((source) =>
+          Effect.gen(function* () {
+            if (
+              source.sourceId !== JournalSource.stableSourceID(source.bundleId, source.noteId) ||
+              source.access !== (source.sessionID ? "session" : source.projectKey ? "project" : "global")
+            )
+              return yield* invalid("journal source identity or access differs")
+            const project = source.projectKey ? yield* owner(source.projectKey) : undefined
+            if (!(yield* allowed(actor, "journal_source_commit", project?.projectRoot, project?.projectKey)))
+              return yield* forbidden("journal source projection requires authorization")
+            const storage = yield* authority.global()
+            return yield* mutate(storage, (lease) =>
+              Effect.gen(function* () {
+                const origin = journalOrigin(source)
+                const access = journalAccess(source)
+                const grants = journalPrincipal(source)
+                const domain = `journal/${MemoryGraph.fingerprint(source.bundleId)}`
+                const semanticKey = source.noteId
+                const memoryNodeID = MemoryEvidence.observationID(origin, domain, semanticKey)
+                const evidenceID = MemoryEvidence.evidenceID(origin, source.sourceRevision, "journal-okf-v1")
+                const previous = yield* lease.memory.evidence(evidenceID, grants).pipe(
+                  Effect.catch((cause) => (cause.reason === "not-found" ? Effect.succeed(undefined) : Effect.fail(cause))),
+                )
+                const existingOrigin = yield* lease.memory.evidenceForOrigin(origin, grants)
+                for (const prior of existingOrigin)
+                  if (prior.validity === "valid" && prior.id !== evidenceID)
+                    yield* lease.memory.retract(prior.id, prior.revision, grants)
+                const now = source.observedAt
+                const node: MemoryEvidence.GlobalNode = {
+                  id: memoryNodeID,
+                  domain,
+                  semanticKey,
+                  origin,
+                  kind: "observation",
+                  revision: crypto.randomUUID(),
+                  createdAt: now,
+                  updatedAt: now,
+                }
+                const evidence: MemoryEvidence.Evidence = {
+                  version: 1,
+                  id: evidenceID,
+                  revision: crypto.randomUUID(),
+                  origin,
+                  sourceRevision: source.sourceRevision,
+                  fingerprint: MemoryGraph.fingerprint([source.sourceId, source.sourceRevision]),
+                  extractorVersion: "journal-okf-v1",
+                  observedAt: source.observedAt,
+                  validity: "valid",
+                  access,
+                }
+                const metadata = {
+                  source: "journal",
+                  bundleId: source.bundleId,
+                  noteId: source.noteId,
+                  sourceRevision: source.sourceRevision,
+                  projectKey: source.projectKey ?? "global",
+                  title: source.title.slice(0, 256),
+                  type: source.metadata["journal.type"] ?? "JournalEntry",
+                  labels: source.metadata["journal.labels"] ?? "",
+                }
+                const supports: MemoryEvidence.Support[] = [
+                  {
+                    version: 1,
+                    id: MemoryEvidence.supportID(evidenceID, { type: "node", nodeID: memoryNodeID }),
+                    evidenceID,
+                    target: { type: "node", nodeID: memoryNodeID },
+                    access,
+                    label: source.title.slice(0, 1000),
+                    content: source.content,
+                    metadata,
+                  },
+                ]
+                for (const link of [...new Set(authorizedLinks)].filter((noteId) => source.links.includes(noteId))) {
+                  const targetOrigin = journalOrigin({ ...source, noteId: link, sourceId: JournalSource.stableSourceID(source.bundleId, link) })
+                  const targetID = MemoryEvidence.observationID(targetOrigin, domain, link)
+                  const target = yield* lease.memory.get(targetID, grants).pipe(
+                    Effect.map(() => targetID),
+                    Effect.catch(() => Effect.succeed(undefined)),
+                  )
+                  if (!target) continue
+                  const edge = { type: "edge" as const, sourceID: memoryNodeID, targetID, relation: "links-to" }
+                  supports.push({
+                    version: 1,
+                    id: MemoryEvidence.supportID(evidenceID, edge),
+                    evidenceID,
+                    target: edge,
+                    access,
+                  })
+                }
+                const committed = yield* lease.memory.commit({
+                  evidence,
+                  nodes: previous ? [] : [node],
+                  supports,
+                  ...(previous ? { expectedRevision: previous.revision } : { ifAbsent: true }),
+                }, grants)
+                return { evidenceID, memoryNodeID, evidenceRevision: committed.evidenceRevision }
+              }),
+            )
+          }),
+        ),
+      )
+    const journalRetract: Interface["journalRetract"] = (source, actor, reason) =>
+      Effect.gen(function* () {
+        const parsed = yield* Schema.decodeUnknownEffect(JournalSource.Description)(source, { onExcessProperty: "error" })
+          .pipe(Effect.mapError(() => invalid("server journal source contract required")))
+        if (!reason.trim() || parsed.sourceId !== JournalSource.stableSourceID(parsed.bundleId, parsed.noteId))
+          return yield* invalid("journal source retraction contract required")
+        const project = parsed.projectKey ? yield* owner(parsed.projectKey) : undefined
+        if (!(yield* allowed(actor, "journal_source_retract", project?.projectRoot, project?.projectKey)))
+          return yield* forbidden("journal source retraction requires authorization")
+        const origin = journalOrigin(parsed)
+        const grants = journalPrincipal(parsed)
+        const storage = yield* authority.global()
+        return yield* mutate(storage, (lease) =>
+          lease.memory.evidenceForOrigin(origin, grants).pipe(
+            Effect.flatMap((items) =>
+              Effect.forEach(items.filter((item) => item.validity === "valid"), (item) =>
+                lease.memory.retract(item.id, item.revision, grants).pipe(Effect.asVoid),
+              ).pipe(Effect.as({ retracted: items.filter((item) => item.validity === "valid").length })),
+            ),
+          ),
+        ).pipe(Effect.tap(() => storage.audit({ capability: "experimental.positronic.project.journal.source.retract", sourceId: parsed.sourceId, reason, projectKey: parsed.projectKey, invoker: actor.invoker })))
+      })
     const requireGlobal = (ctx: MemoryGraph.MemoryContext) =>
       ctx.scope === "global" && !("projectKey" in ctx) && !("sessionID" in ctx)
         ? Effect.void
@@ -439,6 +621,8 @@ export const layer = Layer.effect(
         scope === "global" ? Effect.succeed(globalContext) : Effect.fail(invalid("global memory context required")),
       activeProject,
       principal,
+      journalCommit,
+      journalRetract,
       authorize,
       query,
       get,

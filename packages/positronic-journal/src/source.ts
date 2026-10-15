@@ -19,6 +19,26 @@ export interface SourceDescription {
   readonly links: readonly string[]
 }
 
+export const Description = Schema.Struct({
+  bundleId: Note.Text,
+  noteId: Note.ID,
+  sourceId: Note.Text,
+  sourceRevision: Note.Revision,
+  projectKey: Schema.optional(Note.Key),
+  sessionID: Schema.optional(Note.Text),
+  access: Schema.Literals(["project", "session", "global"]),
+  observedAt: Note.DateTime,
+  title: Schema.String,
+  summary: Schema.String,
+  content: Schema.String.check(Schema.isMaxLength(8000)),
+  metadata: Schema.Record(Schema.String, Schema.String),
+  links: Schema.Array(Note.ID),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+
+export function stableSourceID(bundleId: string, noteId: string): string {
+  return createHash("sha256").update(JSON.stringify(["journal-source-v1", bundleId, noteId])).digest("hex")
+}
+
 /** Builds a graph-neutral descriptor. The caller must pass a currently authorized, active note. */
 export function describeSource(input: {
   readonly bundleId: string
@@ -34,9 +54,7 @@ export function describeSource(input: {
   const parsed = input.detail.document
   const observedAt = input.observedAt ?? summary.generatedAt ?? new Date(0).toISOString()
   const sourceRevision = createHash("sha256").update(parsed).digest("hex")
-  const sourceId = createHash("sha256")
-    .update(JSON.stringify(["journal-source-v1", input.bundleId, summary.noteId]))
-    .digest("hex")
+  const sourceId = stableSourceID(input.bundleId, summary.noteId)
   const title = summary.title || summary.type
   const content = boundedUtf8([title, summary.description, input.detail.body].filter(Boolean).join("\n\n"), 8000)
   const labels = [summary.type, summary.title, summary.description, ...summary.tags].filter(Boolean)
@@ -57,7 +75,7 @@ export function describeSource(input: {
     sourceRevision,
     ...(input.projectKey ? { projectKey: input.projectKey } : {}),
     ...(input.sessionID ? { sessionID: input.sessionID } : {}),
-    access: input.projectKey ? "project" : input.sessionID ? "session" : "global",
+    access: input.sessionID ? "session" : input.projectKey ? "project" : "global",
     observedAt,
     title,
     summary: summary.description,
