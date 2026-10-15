@@ -88,7 +88,7 @@ export async function seedSkill(home: string, skill: string, content: string): P
   assertUnderRoot(safeHome, destination)
   const existing = await readIfExists(destination)
   if (existing !== null) {
-    return { skill: name, outcome: existing === content ? "skipped" : "skipped", path: destination }
+    return { skill: name, outcome: "skipped", path: destination }
   }
   await ensureRoot(safeHome)
   await mkdir(dirname(destination), { recursive: true, mode: DIRECTORY_MODE })
