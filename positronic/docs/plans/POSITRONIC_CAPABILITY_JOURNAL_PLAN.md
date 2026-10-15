@@ -306,7 +306,7 @@ J-2 remove o conflito com a rota TUI `journal` já existente; não antecipa o Na
 - [x] **J-5.2** Exercitar HTTP com porta efetiva publicada pelo servidor; não usar `localhost:0` como URL de cliente.
 - [x] **J-5.3** Verificar escrita pela tool do agente, leitura por HTTP/CLI e adapter composto. Preview `JournalView` validado separadamente com renderer terminal e contrato do adapter; repetir integrado em G2. A leitura completa na nova TUI é verificada em G5, após J-18, sem dependência circular. CLI real faz HTTP autenticado.
 - [x] **J-5.4** Validar fingerprints no índice/reconciliação; fingerprint não é campo visível garantido do Markdown.
-- [x] **J-5.5 — aceite G2:** suporte/replay Memory em Graphify/SQLite, indisponibilidade real da bridge, provider Global Agent com budget e preview integrado no piloto convertido. Dependem de J-6/J-7/J-8/J-P4; as validações privadas acima não concluem J-5 nem liberam G2. Cobertura em [`journal-bridge-g2.test.ts`](../../../source/opencode/packages/positronic-journal/test/journal-bridge-g2.test.ts) (5/5) — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado. Commit [`73173f933`](../../../source/opencode/) e bump [`895dcbcbe`](file:///home/bill/Projects/alternative-positronic).
+- [x] **J-5.5 — aceite G2:** suporte/replay Memory em Graphify/SQLite, indisponibilidade real da bridge, provider Global Agent com budget e preview integrado no piloto convertido. Dependem de J-6/J-7/J-8/J-P4; as validações privadas acima não concluem J-5 nem liberam G2. Cobertura em [`journal-bridge-g2.test.ts`](../../../source/opencode/packages/opencode/test/journal-bridge-g2.test.ts) (5/5) — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado. Commit [`73173f933`](../../../source/opencode/) e bump [`895dcbcbe`](file:///home/bill/Projects/alternative-positronic).
 
 ### J-6 — Bundle OKF e Corte do Legado
 
@@ -1255,6 +1255,51 @@ J-15.6, quota conjunta/retenção e revisão humana em HOME real
 permanecem pendentes — a regra J-4.4 foi respeitada.
 
 Nenhuma regressão introduzida; nenhuma ADR nova precisou ser alocada.
+
+### 8.1.16 Auditoria — J-5/J-6/J-7 (2026-10-15)
+
+Auditoria estática de J-5 (integração das superfícies), J-6 (Bundle OKF
+e corte do legado) e J-7 (fonte Journal no grafo global). Os itens
+marcados em §J-5..§J-7 foram conferidos contra o código atual.
+
+**J-5:** cadeia HTTP → `JournalAccess.context` → `BundleJournalStore`
+revalidada, incluindo o caminho do `journal-bridge-g2.test.ts`, que
+estava apontando para `packages/positronic-journal/test/` mas vive em
+`packages/opencode/test/`. O link foi corrigido em §J-5.5 (5/5
+verdes). `JournalView` foi substituído por `journal-navigator` em
+J-18, conforme o próprio plano já indicava; o trecho em §J-5.3
+permanece coerente com essa transição.
+
+**J-6:** `markdown-store.ts` foi removido do código; `BundleJournalStore`
+é a única store. `journalPathForProject` continua retornando o
+caminho do arquivo `JOURNAL.md` legado com um comentário explícito
+("Legacy inventory/backup locator only. Never returns an OKF bundle
+directory"), preservando o contrato de J-6.2 sem silenciar a mudança
+semântica. `Content.type` é `Text` (string não vazia, ≤1024), o que
+implementa a regra J-6.4 de aceitar tipos conhecidos e não rejeitar
+tipos desconhecidos; `ENTRY_TYPES` em `note.ts` lista os seis tipos
+previstos. `positronic-global-agent` importa apenas
+`@opencode-ai/core/effect/app-node` e `@opencode-ai/core/fs-util`, sem
+`MemoryAccess`/`JournalAccess` ou runtime `opencode`, validando o
+isolamento de J-6.6. `okf_version: "0.2"` é gravado por
+`bundleIndexPath` no root do bundle, conforme J-6.8. `bundle-store` +
+`conformance`: 27/27 verdes.
+
+**J-7:** `JournalSource.describeSource` em `source.ts` produz uma
+`SourceDescription` neutra; `MemoryAccess.journalCommit` no pacote
+`opencode` é o adaptador server-owned. `JournalOutbox` (`outbox.ts`)
+mantém status `pending | sent | dead` com lease/retry/dead-letter.
+`markdownNoteLinks` em `source.ts` exige o caminho canônico
+`notes/<id>.md` (regex restrito), sem permitir que título/tag criem
+edge — exatamente a regra J-7.4. Identidade estável entre sessões
+(mesmo `sourceId` para a mesma nota, independentemente de
+`sessionID`) e distinção entre projetos são validadas no
+`source.test.ts`. `restore-recovery` (J-7.3) 5/5, `bridge-adversarial`
+(J-7.6) 4/4, `journal-context` (J-7.7) 2/2.
+
+Nenhuma regressão introduzida; nenhuma ADR nova precisou ser alocada;
+próximo ID livre permanece `0029`. O link quebrado de J-5.5 foi a
+única correção material desta varredura.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
