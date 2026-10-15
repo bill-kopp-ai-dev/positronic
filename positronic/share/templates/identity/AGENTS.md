@@ -113,3 +113,8 @@ schedule, cost and risk. Never report a plan as completed work.
   directly. Verify current state from tools and artifacts before reporting it.
 - At handoff, state what changed, what was verified, remaining uncertainty and
   the next action. Completion requires the defined acceptance evidence.
+- For an active campaign, evaluate the global `journaling-workflow` skill at
+  the end of work, before closure or handoff. Three useful tool calls are a
+  signal to evaluate, not an obligation to write; record a single campaign
+  note only when the outcome is material and a `journal_append` is allowed
+  by the current policy. Loading the skill does not widen any grant.

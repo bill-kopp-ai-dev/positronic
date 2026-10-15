@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução em curso, v18. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); **J-5.5/J-7.x/J-8.x adicionáveis entregues** (Bloco B testes, F.1 `LegacyJournalScanner`, F.2 `Inventory.scan/exportScan`, G.1 `Reconciliation.verifyBundle`, G.2 `Reconciliation.replay` puro dry-run); **J-11 entregue** (template `journaling-workflow`, módulo `CampaignNotes` com `evaluateMateriality`/`composeContent`/`dedupDecision`, 11 testes determinísticos). J-12/J-13 ainda propostos. Bloco A (MemoryJournalAdapter), Bloco C (JournalOutbox), Bloco D.4 (lock), Bloco E (archive/restore) e Bloco G.5 (HTTP `/positronic/journal/reconcile`) seguem condicionados ao gate G2. Bridge/replay J-7/J-8 runtime, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance permanecem fora do escopo entregue. Corte de produção continua condicionado a G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano de execução detalhada registrado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Status:** execução em curso, v19. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); **J-5.5/J-7.x/J-8.x adicionáveis entregues** (Bloco B testes, F.1 `LegacyJournalScanner`, F.2 `Inventory.scan/exportScan`, G.1 `Reconciliation.verifyBundle`, G.2 `Reconciliation.replay` puro dry-run); **J-11 entregue** (template `journaling-workflow`, módulo `CampaignNotes` com `evaluateMateriality`/`composeContent`/`dedupDecision`, 11 testes determinísticos); **J-12 entregue** (instrução curta no template `AGENTS.md` para avaliar `journaling-workflow` ao fim de campanha, seed genérico em `seed-templates.ts`/`assets/`, upgrade por `diff + confirm`, 12 testes determinísticos). J-13 já concluído no J-13.1..J-13.5. Bloco A (MemoryJournalAdapter), Bloco C (JournalOutbox), Bloco D.4 (lock), Bloco E (archive/restore), Bloco G.5 (HTTP `/positronic/journal/reconcile`), tool agêntica `journal_campaign_append`, bridge/replay J-7/J-8 runtime, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance seguem condicionados ao gate G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano de execução detalhada registrado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -385,10 +385,10 @@ Implementação privada concluída em 2026-10-14 (v15). Cada item abaixo é refe
 
 ### J-12 — Instrução Global e Instalação
 
-- [ ] **J-12.1** Acrescentar instrução curta no [template AGENTS.md](../../share/templates/identity/AGENTS.md) para avaliar `journaling-workflow` ao final de campanha relevante, antes do encerramento.
-- [ ] **J-12.2** Usar o seed genérico existente: destino `$POSITRONIC_HOME/global-skills/`, diretórios `0700`, arquivos `0600`.
-- [ ] **J-12.3** Não sobrescrever skills/AGENTS instalados. Disponibilizar atualização explícita com diff/consentimento; alterar template não atualiza HOME existente sozinho.
-- [ ] **J-12.4** Validar seed em HOME temporário, preservação de edição local e discovery. Não executar script shell por `bun` como se fosse gerador.
+- [x] **J-12.1** Acrescentar instrução curta no [template AGENTS.md](../../share/templates/identity/AGENTS.md) para avaliar `journaling-workflow` ao final de campanha relevante, antes do encerramento. Regra adicionada na seção "Action and persistence" do template: três chamadas úteis são sinal para avaliar (não obrigação de escrever); nota única de campanha apenas quando o outcome é material e `journal_append` é permitido pela policy vigente; carregar a skill **não** amplia grants.
+- [x] **J-12.2** Usar o seed genérico existente: destino `$POSITRONIC_HOME/global-skills/`, diretórios `0700`, arquivos `0600`. Ver [`seed-templates.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/seed-templates.ts): `DIRECTORY_MODE = 0o700`, `FILE_MODE = 0o600`, `seedSkill` cria `${POSITRONIC_HOME}/global-skills/<name>/SKILL.md` aplicando modos via `mkdir({mode})` + `chmod` (e `ensureRoot` no diretório raiz). `seedAll` itera `BUNDLED_SKILLS = ["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow"]`.
+- [x] **J-12.3** Não sobrescrever skills/AGENTS instalados. Disponibilizar atualização explícita com diff/consentimento; alterar template não atualiza HOME existente sozinho. `seedSkill` retorna `outcome: "skipped"` quando o arquivo já existe (preservando edição local). `upgradeSkill(home, skill, proposed, { confirm })` nunca escreve sem `confirm: true`; `upgradeAll` é proposal-only e devolve `{ identical, absent, results }` para revisão do operador.
+- [x] **J-12.4** Validar seed em HOME temporário, preservação de edição local e discovery. Não executar script shell por `bun` como se fosse gerador. 12 cenários determinísticos em [`seed-templates.test.ts`](../../../source/opencode/packages/positronic-skill-workshop/test/seed-templates.test.ts) usando `mkdtemp`/`tmpdir` (HOME isolado por teste): modos 0700/0600, preservação de edição local via `outcome: "skipped"`, rejeição de home relativo + nome inválido, defesa path-traversal em `_testing.assertUnderRoot`, seedAll com 3 skills bundled, discovery em HOME vazio e pós-seed, `upgradeDiff` (idêntico vs. adicionado/removido), `upgradeSkill` sem `confirm` (no-write) e com `confirm` (write + 0600), `upgradeAll` no-write. Sem script `bun run` que invoque shell.
 
 ### J-13 — Formato do Snapshot Dream
 
@@ -987,6 +987,86 @@ limite de payload, schema strict com `onExcessProperty: "error"`.
 servidor continuam fora do escopo até J-15. J-12 (instrução no template
 `AGENTS.md` e seed no HOME) também segue pendente, conforme §3.2 e §8.2
 do plano.
+
+### 8.1.10 Registro de Execução — J-12 (2026-10-14)
+
+Entrega adicionável da instrução global e instalação de skills, sem
+dependência de G2 e sem escrita em HOME real. Marca todas as 4 caixas
+(J-12.1..J-12.4); tool agêntica e runtime servidor seguem fora do escopo
+até J-15.
+
+**J-12.1 — Instrução curta no template `AGENTS.md`:** regra adicionada
+na seção "Action and persistence" do
+[template](../../share/templates/identity/AGENTS.md): para uma campanha
+ativa, avaliar a skill global `journaling-workflow` no fim do trabalho,
+antes do encerramento ou handoff. Três chamadas úteis são **sinal para
+avaliar, não obrigação de escrever**; nota única de campanha apenas
+quando o outcome é material e `journal_append` é permitido pela policy
+vigente; carregar a skill não amplia grants.
+
+**J-12.2 — Seed genérico (0700/0600):** novo módulo puro
+[`seed-templates.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/seed-templates.ts)
+no pacote `@positronic/skill-workshop`. Funções: `seedSkill`,
+`seedAll`, `discoverSkills`, `upgradeDiff`, `upgradeSkill`, `upgradeAll`,
+`bundledContent`. Constantes `DIRECTORY_MODE = 0o700`, `FILE_MODE =
+0o600`; `seedSkill` resolve `globalSkillDirectory(home, name)` e aplica
+modos via `mkdir({mode, recursive})` + `chmod` (e `ensureRoot` no
+`globalSkillsRoot(home)`). `BUNDLED_SKILLS = ["journaling-workflow",
+"journaling-dream-worker", "memory-navigation-workflow"]` é a fonte de
+verdade para `seedAll`/`upgradeAll`. Mirrors em
+`packages/positronic-skill-workshop/assets/<name>/SKILL.md` derivam dos
+templates em `positronic/share/templates/global-skills/`; o módulo é
+efetivamente apátrida (sem `Effect`/camada) e reutilizável por
+CLI/HTTP/servidor no futuro. Namespace `SeedTemplates` re-exportado em
+[`index.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/index.ts).
+
+**J-12.3 — Upgrade sem sobrescrita + consentimento:** `seedSkill`
+retorna `outcome: "skipped"` quando o destino já existe (preservando
+edição local). `upgradeSkill(home, skill, proposed, options)` produz
+sempre um `UpgradeResult` com diff unificado (`kind ∈ {"context",
+"added", "removed"}`) e **só escreve** com `options.confirm === true`;
+caso contrário devolve `UpgradeApplyResult { applied: false, outcome:
+"absent" }`. `upgradeAll` é proposal-only e devolve `{ identical,
+absent, results }` para revisão do operador skill-a-skill antes do
+consentimento.
+
+**J-12.4 — Testes determinísticos:** 12 cenários em
+[`seed-templates.test.ts`](../../../source/opencode/packages/positronic-skill-workshop/test/seed-templates.test.ts)
+usando `mkdtemp` + `tmpdir` (HOME isolado por cenário, sem tocar o HOME
+real):
+
+1. `seedSkill` cria diretório e arquivo com modos `0o700`/`0o600`.
+2. `seedSkill` é não-destrutivo: edição local do operador sobrevive a
+   re-seed (`outcome: "skipped"`).
+3. `seedSkill` rejeita `home` relativo e nome de skill inválido.
+4. `_testing.assertUnderRoot` recusa alvo fora de `globalSkillsRoot`.
+5. `seedAll` planta as 3 skills bundled e não reporta ausentes.
+6. `discoverSkills` lista as bundled após seed.
+7. `discoverSkills` é vazio em HOME novo.
+8. `upgradeDiff` é `identical` quando o arquivo bate com a proposta.
+9. `upgradeDiff` retorna linhas `added`/`removed` em mudança real.
+10. `upgradeSkill` sem `confirm` retorna o diff **sem** escrever.
+11. `upgradeSkill` com `confirm` re-escreve e reaplica `0o600`.
+12. `upgradeAll` é proposal-only: `applied: false` em todos os entries e
+    `identical` cobre as 3 skills bundled.
+
+Nenhum script shell é invocado: o módulo é uma biblioteca TS consumida
+por `bun test`. Defesa path-traversal: `assertUnderRoot` recusa
+`relative(root, target)` que comece com `..` ou que escape do root.
+
+**Verificação final:**
+
+| Alvo | Comando | Resultado |
+|---|---|---|
+| Pacote @positronic/skill-workshop | `bun test` | 40 pass / 0 fail / 99 expect() em 5 arquivos (12 novos em `seed-templates.test.ts`) |
+| Pacote @positronic/skill-workshop | `bun run typecheck` (`tsgo --noEmit`) | exit 0 |
+| Pacote @positronic/journal (regressão) | `bun test` | 81 pass / 0 fail / 302 expect() em 13 arquivos |
+| `bun run typecheck` no monorepo | turbo (cached) | falha pré-existente em `@opencode-ai/console-support`/`@opencode-ai/console-function` (`resource.node.ts`), fora do escopo desta entrega; pacotes `@positronic/*` tocados seguem exit 0 |
+
+**Pendências inalteradas:** A (MemoryJournalAdapter), C (JournalOutbox),
+D.4 (lock), E (archive/restore), G.5 (HTTP `/positronic/journal/reconcile`),
+J-14/J-15/J-16/J-17 e a tool agêntica `journal_campaign_append`
+continuam fora do escopo até J-15 e G2.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
