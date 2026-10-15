@@ -1,4 +1,4 @@
-# ADR 0022 — Memoria global com evidencias e suportes autorizados
+# ADR 0022 — Memória global com evidências e suportes autorizados
 
 - **Status:** Accepted; corte MG6 validado em 2026-10-13
 - **Date:** 2026-10-13
@@ -6,78 +6,78 @@
 - **Supersedes parcialmente:** ADRs 0014, 0015, 0016 e 0021 quanto a particionamento, autoridade, proveniencia e defaults
 - **Plano:** [Memory global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 
-A memoria do agente tem um unico contexto logico global e geracoes em
+A memória do agente tem um único contexto lógico global e gerações em
 `$POSITRONIC_HOME/memory`. HOME deriva de Paths no servidor; directory, registry
-aberto e filtros nao determinam storage. Graphify permanece default e SQLite
-uma escolha explicita, sem failover. Novas geracoes usam schema 3; manifest,
-settings e coordinator usam schema 2 com alvo global e backend explicito.
-Formatos experimentais anteriores bloqueiam uso do mesmo caminho, sem conversao,
-importacao, sobrescrita ou exclusao. Reads ausentes nao criam diretorios.
+aberto e filtros não determinam storage. Graphify permanece default e SQLite
+uma escolha explícita, sem failover. Novas gerações usam schema 3; manifest,
+settings e coordinator usam schema 2 com alvo global e backend explícito.
+Formatos experimentais anteriores bloqueiam uso do mesmo caminho, sem conversão,
+importação, sobrescrita ou exclusão. Reads ausentes não criam diretórios.
 
-No grafo, um no estrutural possui ID, dominio, kind e revisao interna. Conteudo,
-rotulo e metadata pertencem aos suportes. Cada suporte referencia uma evidencia
+No grafo, um nó estrutural possui ID, domínio, kind e revisão interna. Conteúdo,
+rótulo e metadata pertencem aos suportes. Cada suporte referencia uma evidência
 versionada, que referencia Origin (session/manual/file, este sob ADR 0024), fingerprint,
-revisao de origem, extractorVersion, validade e observadoEm. Transcript integral
-nao faz parte do schema. Um no pode ter varios suportes independentes. Atualizar
-ou retratar evidencia substitui apenas seus proprios suportes. Suporte manual
-continua independente do Dream; rebuild devera preserva-lo na MG3.
+revisão de origem, extractorVersion, validade e observadoEm. Transcript integral
+não faz parte do schema. Um nó pode ter vários suportes independentes. Atualizar
+ou retratar evidência substitui apenas seus próprios suportes. Suporte manual
+continua independente do Dream; rebuild deverá preservá-lo na MG3.
 
-IDs derivam de tuplas versionadas e SHA256: observacoes incluem Origin completo
-e dominio; entidades incluem dominio/kind/chave semantica qualificada. Nome
-lexical sozinho nao constitui chave semantica. Origem irresolvida permanece
-`unresolved` e exige principal explicito; nao herda permissao global.
+IDs derivam de tuplas versionadas e SHA256: observações incluem Origin completo
+e domínio; entidades incluem domínio/kind/chave semântica qualificada. Nome
+lexical sozinho não constitui chave semântica. Origem irresolvida permanece
+`unresolved` e exige principal explícito; não herda permissão global.
 
-Os grants sao produzidos exclusivamente pelo servidor/MemoryAccess e Policy.
+Os grants são produzidos exclusivamente pelo servidor/MemoryAccess e Policy.
 Read, write, traverse e provenance possuem conjuntos separados de projetos,
-sessoes e acesso global. Cada suporte exige permissao de sua origem e suas
-restricoes session/principal. ViewFilter nunca adiciona grants. A projecao remove
-suportes negados antes de busca, contagem, pagina, cursor, conteudo e travessia.
-Arestas exigem suporte proprio e ambos os extremos autorizados. Conteudo compartilhado
-so e construido a partir de suportes permitidos; sem suporte visivel o no nao
-existe para o leitor. Proveniencia pode ser negada mesmo quando conteudo e permitido.
-Erros nao carregam IDs/conteudo privado.
+sessões e acesso global. Cada suporte exige permissão de sua origem e suas
+restrições session/principal. ViewFilter nunca adiciona grants. A projeção remove
+suportes negados antes de busca, contagem, página, cursor, conteúdo e travessia.
+Arestas exigem suporte próprio e ambos os extremos autorizados. Conteúdo compartilhado
+só é construído a partir de suportes permitidos; sem suporte visível o nó não
+existe para o leitor. Proveniência pode ser negada mesmo quando conteúdo é permitido.
+Erros não carregam IDs/conteúdo privado.
 
-Cursores opacos vinculam geracao, projecao autorizada, principal/grants e filtro;
-revogacao invalida continuidade. Revisoes publicas de nos derivam apenas da
-projecao autorizada e da geracao; revisoes internas permanecem privadas. CAS de
-evidencia e CAS do manifest ocorrem dentro do lock/transacao. Leases por request,
-seal, intencao duravel de publicacao e retencao das geracoes antigas continuam
-obrigatorios. O protocolo de operacoes e recovery sera conectado na MG3.
+Cursores opacos vinculam geração, projeção autorizada, principal/grants e filtro;
+revogação invalida continuidade. Revisões públicas de nós derivam apenas da
+projeção autorizada e da geração; revisões internas permanecem privadas. CAS de
+evidência e CAS do manifest ocorrem dentro do lock/transação. Leases por request,
+seal, intenção durável de publicação e retenção das gerações antigas continuam
+obrigatórios. O protocolo de operações e recovery será conectado na MG3.
 
 Dream global com settings CAS inicia desligado, com intervalo de seis horas,
-selecao explicita de fontes e budgets limitados a dez lotes, 200 analises e
-30 minutos por autorizacao (12.000 caracteres de input/1.024 tokens de output
-por analise por default);
-recall continua opt-in. Coordenacao por HOME e fontes multiprojeto serao
-conectadas na MG3. Delete/recreate exigem permissao administrativa global,
+seleção explícita de fontes e budgets limitados a dez lotes, 200 análises e
+30 minutos por autorização (12.000 caracteres de input/1.024 tokens de output
+por análise por default);
+recall continua opt-in. Coordenação por HOME e fontes multiprojeto serão
+conectadas na MG3. Delete/recreate exigem permissão administrativa global,
 grant `administrative` produzido pelo servidor e Policy `memory_delete` para
-alvo global, acknowledgement `DELETE GLOBAL MEMORY` / `RECREATE GLOBAL MEMORY`, revisao e
-inclusoes fixadas; filtro visual nao altera alvo. Contratos mutantes antigos
-serao recusados na MG4, sem reinterpretacao global.
+alvo global, acknowledgement `DELETE GLOBAL MEMORY` / `RECREATE GLOBAL MEMORY`, revisão e
+inclusões fixadas; filtro visual não altera alvo. Contratos mutantes antigos
+serão recusados na MG4, sem reinterpretação global.
 
 MG0/MG1 introduzem contratos e primitivas globais. MG2 valida o HOME capturado
-no startup, conserva ausencia em leitura e oferece create vazio interno com
+no startup, conserva ausência em leitura e oferece create vazio interno com
 lock/CAS. Retira a autoridade de storage por projeto e seus coordenadores Dream;
-requests contextuais antigos sao recusados antes de abrir grafos locais. Nao
-reinterpretar esses requests como mutacoes globais. Settings/checkpoints locais
-nao sao descobertos; fontes de sessao continuam preservadas. Artifacts globais
-incompatíveis bloqueiam inicializacao e escrita, sem reparo/reset automatico.
+requests contextuais antigos são recusados antes de abrir grafos locais. Não
+reinterpretar esses requests como mutações globais. Settings/checkpoints locais
+não são descobertos; fontes de sessão continuam preservadas. Artifacts globais
+incompatíveis bloqueiam inicialização e escrita, sem reparo/reset automático.
 
-Recuperacao administrativa nao congela a falha de startup: cada acesso global
-revalida o storage, mantendo HOME/backend/configuracao capturados ate disposal.
-Archive explicito preserva os arquivos legados fora da raiz; nao inicia create
-nem chama LLM. A TUI deve tornar visiveis `c` (criacao manual) e `r`
-(reconstrucao manual forcada), com budget, CAS e confirmacao. Recreate preserva
-suportes manuais e mantem o grafo anterior legivel ate a nova publicacao; nao
-depende do agendamento automatico nem da existencia de mudancas pendentes.
+Recuperação administrativa não congela a falha de startup: cada acesso global
+revalida o storage, mantendo HOME/backend/configuração capturados até disposal.
+Archive explícito preserva os arquivos legados fora da raiz; não inicia create
+nem chama LLM. A TUI deve tornar visíveis `c` (criação manual) e `r`
+(reconstrução manual forçada), com budget, CAS e confirmação. Recreate preserva
+suportes manuais e mantém o grafo anterior legível até a nova publicação; não
+depende do agendamento automático nem da existência de mudanças pendentes.
 
-O corte global foi concluido na MG6. HTTP, CLI, tools, recall, Dream e Navigator
+O corte global foi concluído na MG6. HTTP, CLI, tools, recall, Dream e Navigator
 usam o contrato global; fixtures confirmam que grafos e checkpoints locais
-antigos nao sao descobertos, importados nem alterados. A matriz Graphify/SQLite,
-o smoke remoto local autenticado, os typechecks e seus limites estao registrados
-no [relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
-Validacao em Docker com volume persistente permanece adiada para depois da
-primeira versao estavel do agente.
+antigos não são descobertos, importados nem alterados. A matriz Graphify/SQLite,
+o smoke remoto local autenticado, os typechecks e seus limites estão registrados
+no [relatório MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
+Validação em Docker com volume persistente permanece adiada para depois da
+primeira versão estável do agente.
 
 ## Revisão Journal — J-17 (2026-10-15)
 

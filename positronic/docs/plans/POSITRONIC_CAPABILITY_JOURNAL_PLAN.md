@@ -1214,6 +1214,48 @@ Isto não conclui o plano inteiro: revisão das 117 entradas, gate operacional
 G2 em HOME real, purge administrativo J-15.6 e políticas finais de retenção/
 quota conjunta continuam pendentes.
 
+### 8.1.15 Auditoria — J-1/J-2/J-3/J-4 (2026-10-15)
+
+Auditoria estática de J-1 (HTTP final e autoridade de acesso), J-2
+(comandos humanos e conversacionais), J-3 (testes do serviço) e J-4
+(decisões e documentação de contratos). Os itens marcados em §J-1..§J-4
+foram conferidos contra o código atual e a documentação vigente.
+
+**J-1:** cadeia HTTP → `JournalAccess.context` → `BundleJournalStore`
+revalidada; nenhum vazamento de códigos de erro internos em mensagens
+500. `delegatedActor` em `JournalAccess.compactWithContext` corrigido
+para que delegação runtime de compact não herde o `sessionID` do
+operador (J-1.D), evitando `session-unavailable` no fan-out archive
+quando o compact é disparado sem sessão de agente.
+
+**J-2:** `/journal-add` e `/journal-read` agora envelopam o payload
+JSON em bloco ` ```json ` e adicionam guarda explícita de
+"untrusted JSON data" (J-2.A), mitigando o vetor de prompt injection
+nos campos do request. Os testes de template (`test/command/journal.test.ts`)
+foram ajustados para validar a nova forma renderizada.
+
+**J-3:** o teste de "forged principal" em
+`protection-bypass.test.ts` foi reescrito para fixar a defesa real
+(J-3.A): um principal com `revalidate: () => false` é rejeitado no
+`request` com `code: "authorization-changed"`, sem depender de
+`note-protected` para mascarar a falha. Suíte
+`service.test.ts` + `protection-bypass.test.ts` + `restore-recovery.test.ts`:
+17/17 verdes.
+
+**J-4:** ADR 0008 mantém supersessão parcial explícita pela ADR 0023;
+ADR 0023 autoriza a fundação; ADRs 0005/0022 foram revisadas
+individualmente. A ADR 0022 tinha perda sistemática de acentos na
+seção "Decisão", em desacordo com a seção "Revisão Journal — J-17";
+foi normalizada para português com acentuação coerente (correção
+copyedit, não-decisão). `bun run docs:capabilities:check` continua
+verde após a mudança. Índice de ADRs/README de planos não exige
+atualização: status "em execução (v30)" do plano Journal já
+documenta que J-18–J-21/G5 foram entregues em HOME isolado e que
+J-15.6, quota conjunta/retenção e revisão humana em HOME real
+permanecem pendentes — a regra J-4.4 foi respeitada.
+
+Nenhuma regressão introduzida; nenhuma ADR nova precisou ser alocada.
+
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
 #### Execução de J-1 — Transporte e Autorização
