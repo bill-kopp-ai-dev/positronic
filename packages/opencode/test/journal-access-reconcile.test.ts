@@ -51,6 +51,33 @@ async function writeInventoryReport(home: string, payload: unknown) {
   return path
 }
 
+function stubJournalFixture(paths: ReturnType<typeof Paths.resolvePositronicPaths>) {
+  const disabled = <T>(code: string) => () => Effect.fail(Note.fail("disabled" as const, code)) as Effect.Effect<T, Note.Error>
+  return {
+    reconcile: Journal.make(paths).reconcile!,
+    request: disabled("request-not-implemented-in-fixture"),
+    noteRead: disabled("noteRead-not-implemented-in-fixture"),
+    noteSource: disabled("noteSource-not-implemented-in-fixture"),
+    noteList: disabled("noteList-not-implemented-in-fixture"),
+    noteSearch: disabled("noteSearch-not-implemented-in-fixture"),
+    noteIndex: disabled("noteIndex-not-implemented-in-fixture"),
+    storageStats: disabled("storageStats-not-implemented-in-fixture"),
+    repoMaintenance: disabled("repoMaintenance-not-implemented-in-fixture"),
+    agingCandidates: disabled("agingCandidates-not-implemented-in-fixture"),
+    noteAppend: disabled("noteAppend-not-implemented-in-fixture"),
+    noteUpdate: disabled("noteUpdate-not-implemented-in-fixture"),
+    noteDelete: disabled("noteDelete-not-implemented-in-fixture"),
+    setProtected: disabled("setProtected-not-implemented-in-fixture"),
+    setLifecycle: disabled("setLifecycle-not-implemented-in-fixture"),
+    flagForReview: disabled("flagForReview-not-implemented-in-fixture"),
+    resolveReview: disabled("resolveReview-not-implemented-in-fixture"),
+    reinforce: disabled("reinforce-not-implemented-in-fixture"),
+    compact: disabled("compact-not-implemented-in-fixture"),
+    restore: disabled("restore-not-implemented-in-fixture"),
+    operation: disabled("operation-not-implemented-in-fixture"),
+  } as unknown as import("@positronic/journal").Journal.Interface
+}
+
 async function makeFixture(
   home: string,
   policyRules: readonly unknown[],
@@ -62,12 +89,7 @@ async function makeFixture(
   const policy = Policy.make(paths)
   const journalLayer = Journal.makeLayer(paths)
   const access = JournalAccess.make({
-    journal: {
-      ...store,
-      // The optional reconcile is provided via the real Journal Service so
-      // tests exercise the production apply path without opencode-wide wiring.
-      reconcile: Journal.make(paths).reconcile!,
-    },
+    journal: { ...store, ...stubJournalFixture(paths) },
     project: (key) =>
       key === "demo"
         ? Effect.succeed({ key: "demo", projectKey: "demo", projectRoot: join(home, "project"), displayName: "Demo" })
@@ -182,7 +204,7 @@ test("journal reconciliation denies operators without the journal_reconcile capa
     const store = new BundleStore.BundleJournalStore({ home, enabled: () => true })
     const policy = Policy.make(paths)
     const access = JournalAccess.make({
-      journal: { ...store, reconcile: Journal.make(paths).reconcile! },
+      journal: { ...store, ...stubJournalFixture(paths) },
       project: (key) =>
         key === "demo"
           ? Effect.succeed({ key: "demo", projectKey: "demo", projectRoot: join(home, "project"), displayName: "Demo" })
