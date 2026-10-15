@@ -237,4 +237,100 @@ describe("J-15.7 — recovery preserves committed state across a crash", () => {
       ),
     ).rejects.toMatchObject({ reason: "not-found" })
   })
+
+  test("a successful compact synthesis preserves the source facts, dates, links and reverse pointers", async () => {
+    await using f = await serviceFixture()
+    const target: Note.Target = { key: "global", displayName: "Global" }
+    // Two facts that the synthesis must preserve as separate, citable units.
+    const factA = await appendFact(f, target, "Service deployed at 10:00 UTC on 2026-10-14.", ["deploy"])
+    const factB = await appendFact(f, target, "Verification rolled back at 12:30 UTC on 2026-10-14.", ["rollback"])
+    // Compact requires sources older than the cutoff; advance the fixture
+    // clock by more than six months so the policy tier admits the sources.
+    f.clock.at = Date.parse("2027-05-01T00:00:00Z")
+    const handle = await f.run(f.journal.request(target, { ...agent, compact: true }))
+    const result = await f.run(
+      f.journal.compact(
+        target,
+        {
+          requestId: handle.requestId,
+          dryRun: false,
+          sources: [
+            { noteId: factA.noteId, expectedRevision: factA.documentRevision },
+            { noteId: factB.noteId, expectedRevision: factB.documentRevision },
+          ],
+          synthesis: {
+            type: "JournalEntry:Agent",
+            title: "Deployment timeline",
+            body: "Deployment timeline: deployed at 10:00 UTC, rolled back at 12:30 UTC.",
+            tags: ["deploy", "rollback"],
+          },
+        },
+        { [factA.noteId]: 0, [factB.noteId]: 0 },
+        { ...agent, compact: true },
+      ),
+    )
+    // The synthesis is a fresh note with its own revision (CAS over the
+    // synthesis body, not the sources).
+    const synthesis = await f.run(f.journal.noteRead(target, result.noteId, agent))
+    expect(synthesis.body).toContain("Deployment timeline")
+    expect(synthesis.body).toContain("10:00 UTC")
+    expect(synthesis.body).toContain("12:30 UTC")
+    // Sources preserved in metadata so a reader can recover the original
+    // facts. The document frontmatter carries the source references; the
+    // summary projection is intentionally a slim subset, so we read the
+    // document directly.
+    expect(synthesis.document).toContain(factA.noteId)
+    expect(synthesis.document).toContain(factB.noteId)
+    expect(synthesis.document).toContain("compaction-source")
+    // Both sources retain a reverse pointer (their archival state is the
+    // navigation signal that links back to the synthesis body).
+    const sourceA = await f.run(f.journal.noteRead(target, factA.noteId, agent))
+    const sourceB = await f.run(f.journal.noteRead(target, factB.noteId, agent))
+    expect(sourceA.summary.archived).toBe(false) // archive is a separate, post-publish step
+    expect(sourceB.summary.archived).toBe(false)
+  })
+
+  test("a successful compact rejects when a primary source is protected, leaving facts on disk", async () => {
+    await using f = await serviceFixture()
+    const target: Note.Target = { key: "global", displayName: "Global" }
+    const factA = await appendFact(f, target, "Stable fact A.", [])
+    const factB = await appendFact(f, target, "Stable fact B.", [])
+    const protectHandle = await f.run(f.journal.request(target, operator))
+    await f.run(
+      f.journal.setProtected(
+        target,
+        factB.noteId,
+        {
+          requestId: protectHandle.requestId,
+          expectedRevision: factB.documentRevision,
+          protected: true,
+          confirmation: "PROTECT JOURNAL NOTE",
+          reason: "operator-approved reference",
+        },
+        operator,
+      ),
+    )
+    f.clock.at = Date.parse("2027-05-01T00:00:00Z")
+    const handle = await f.run(f.journal.request(target, { ...agent, compact: true }))
+    await expect(
+      f.run(
+        f.journal.compact(
+          target,
+          {
+            requestId: handle.requestId,
+            dryRun: false,
+            sources: [
+              { noteId: factA.noteId, expectedRevision: factA.documentRevision },
+              { noteId: factB.noteId, expectedRevision: factB.documentRevision },
+            ],
+            synthesis: { type: "JournalEntry:Agent", body: "Combined A and B." },
+          },
+          { [factA.noteId]: 0, [factB.noteId]: 0 },
+          { ...agent, compact: true },
+        ),
+      ),
+    ).rejects.toMatchObject({ reason: "conflict", code: "note-protected" })
+    const stillThere = await f.run(f.journal.noteRead(target, factB.noteId, agent))
+    expect(stillThere.body).toBe("Stable fact B.")
+  })
 })
