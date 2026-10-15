@@ -218,6 +218,79 @@ antigo do backup. Migração/rollback legado segue o playbook J-8 no README do
 pacote. Destino, durações, janela de purge e ensaio completo de recuperação
 continuam pendentes em G6; este contrato não inventa comando de restore de HOME.
 
+## Journal Navigator
+
+`/journal-navigator`, `/journal` e `/jornal-navigator` abrem a mesma rota;
+`/journal-read` e `/journal-add` continuam conversacionais. O alvo inicial é o
+projeto fornecido pela rota de origem ou `global`, sem fallback para outro
+journal quando houver recusa. `Esc` preserva o retorno à sessão de origem.
+
+| Tecla | Contexto e operação |
+|---|---|
+| `t` | Selecionar global ou projeto registrado; substitui o antigo `p` de J-18 |
+| `1..4`, `5` | Lista: Active, Cold, Protected, Pending Review, Archived |
+| `/`, `j/k`, setas, `Enter` | Busca no servidor, seleção e detalhe |
+| `Tab`, `Shift+Tab` | Alternar lista/detalhe |
+| `[`, `]`, `o` | Conteúdo, ciclo/revisões/auditoria, documento OKF |
+| `n`, `b`, `Home` | Próxima página, anterior, primeira |
+| `c`, `a` | Esfriar, reativar |
+| `r`, `R` | Sinalizar, resolver/reconhecer/reabrir uma revisão |
+| `p`, `P` | Proteger, desproteger |
+| `X`, `U` | Arquivar, restaurar nota arquivada |
+| `s` | Estatísticas/candidatos autorizados; `s`/Esc retorna |
+| `h`, `H` | Primeira/próxima página da auditoria no detalhe de ciclo |
+| `F5` | Atualizar, reautorizar e consultar commits incertos |
+| `?`, `Esc` | Ajuda, voltar |
+
+Os diálogos capturam letras/números; `Tab` escolhe o tipo de flag ou a revisão,
+e `Shift+Tab` escolhe confiança da flag ou estado da revisão. Motivo é
+obrigatório. Para proteção, desproteção, arquivo e restore, Enter avança para
+uma confirmação como `ARCHIVE <noteId>`, fixando alvo/revisão. Troca de
+seleção/projeto ou revisão/direitos atualizados cancela a confirmação. O
+servidor revalida permissões e CAS. Notas protegidas continuam legíveis e
+revisáveis, conforme os grants; esfriar e arquivar ficam bloqueados.
+
+Após commit, a TUI invalida lista, detalhe e métricas e informa o estado real
+da sincronização. `committed` com sync pending não é falha. Em timeout ou
+resposta incerta, consulta `/operations?requestId=...`, sem reenviar mutação
+ou criar outra intenção. F5 repete a consulta; a nota fica bloqueada para
+nova mutação enquanto o resultado for desconhecido. Até oito operações ficam
+em memória por conexão, inclusive ao reabrir a rota. O detalhe de ciclo mostra
+requestId/operationId para consulta pela CLI; após encerrar o processo, use o
+handle já registrado para inspecionar o resultado. Abortar HTTP não desfaz
+um commit. Revogação que impede consulta mantém o resultado como desconhecido.
+
+A auditoria pertence ao Journal: `GET .../notes/:noteId/history`, páginas de
+até 20 eventos com cursor vinculado a nota, geração e autorização. Eventos
+agregados indicam sua contagem; revisões aparecem quando a intenção durável
+ainda está retida. Nenhuma ação humana é inserida em Heartbeat history.
+`related_actions` são sugestões textuais filtradas por permissões, sem
+execução automática. Ações reconhecidas: inspect/read, protect/unprotect,
+cool/activate, review/resolve, archive/restore. Não há editor, `$EDITOR`,
+purge, compactação textual nem botão de repoMaintenance.
+
+Estatísticas são carregadas por `s`, mantidas por até 30 segundos e invalidadas
+após mutação; F5 força uma nova autorização. As contagens e a cobertura de
+índice são do alvo autorizado; active/cold excluem arquivo, protected/review
+podem incluir histórico e se sobrepor. Pending review conta também flags que
+não bloqueiam recall. O grafo distingue synced/pending/unavailable. Bytes
+globais exigem administração global; leitura de projeto não a concede.
+A cobertura de disco é parcial e a quota de Memory não é imposta. A amostra
+traz data, pressão textual e caminhos de revisão, sem depender de cor.
+Em critical/hard: "limite/espaco exigem revisao de retencao ou capacidade";
+revisar um dry-run ou solicitar `/memory-care` na sessão. Arquivar e VACUUM
+não garantem ganho físico. A abertura da TUI não chama LLM nem reforça notas.
+
+Importância é prioridade operacional, `verified.at` é confirmação factual,
+`last_reinforced_at` é reforço com evidência e `last_used_at` é uso significativo.
+Campos ausentes aparecem como não registrados; nenhum deles é score de
+verdade. O conteúdo/documento fica inerte, com controles ANSI/OSC removidos.
+O layout usa duas panes a partir de 120 colunas e pane alternável abaixo disso.
+São mantidos até 50 summaries, um detalhe, 20 eventos e até 512 candidatos;
+a janela renderizada depende da altura. Cada resposta tem teto de 256 KiB e
+prazo de 15 segundos; um servidor antigo sem metadados de manutenção permite
+leitura, mas não habilita ações.
+
 ## Evidência e pendências
 
 O [relatório J-16](./plans/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
@@ -226,8 +299,12 @@ smoke do Heartbeat real com provider fake em HOME temporário. O teste não mede
 qualidade semântica de síntese nem economia física. J-17 foi conferida por leitura
 dos contratos/CLI/dispatcher e revisão de links/diff; não reexecuta esse piloto.
 
-Permanecem os aceites de conversão/bridge G2, writers G3, gestão G4 (incluindo
-validação semântica/adversarial J-15), Navigator J-18–J-21 e retenção final G6.
+O plano registra os aceites já obtidos em fixtures para bridge, writers e
+gestão. Permanecem revisão humana do inventário, autorização operacional G2
+em HOME real, purge J-15.6 e políticas finais de retenção/quota conjunta G6.
+Navigator J-18–J-21/G5 foi validado em HOME isolado com
+renderer OpenTUI e servidor HTTP autenticado por tokens de fixture; ver
+[relatório](./reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
 Atualizar decisões e evidências antes de ativar cada gate. Nenhuma automação,
 conversão ou coleta física foi habilitada no HOME real nesta ratificação.
 

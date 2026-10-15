@@ -21,6 +21,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.project.file.read` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.file.write` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.journal.note.read` | operator, agent | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.note.history` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.list` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.search` | operator, agent | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.append` | agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
@@ -30,6 +31,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.project.journal.storage.stats` | operator with target maintenance and global administrative grants | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.request` | operator, agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
 | `experimental.positronic.project.journal.note.operation` | operator, agent, runtime with journalize-dream delegation | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.reconcile` | operator | [journal.md](./journal.md) |
 | `experimental.positronic.goal.create` | operator | [goal.md](./goal.md) |
 | `experimental.positronic.goal.read` | agent, system | [goal.md](./goal.md) |
 | `experimental.positronic.goal.edit` | operator | [goal.md](./goal.md) |

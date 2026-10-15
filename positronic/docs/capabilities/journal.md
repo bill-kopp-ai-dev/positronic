@@ -3,7 +3,7 @@
 
 Owner: `@positronic/journal`
 Registry namespace: `experimental.positronic.project.journal.*`
-ADRs: [0023](../decisions/0023-journal-okf-foundation.md), [0027](../decisions/0027-journal-cadence-disk.md)
+ADRs: [0023](../decisions/0023-journal-okf-foundation.md), [0026](../decisions/0026-journal-maintenance-policy.md), [0027](../decisions/0027-journal-cadence-disk.md)
 Source: [`packages/positronic-journal/src/service.ts`](../../../source/opencode/packages/positronic-journal/src/service.ts)
 Runtime status: Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.
 
@@ -18,6 +18,19 @@ Reads the exact authorized OKF document and CAS revision; content and provenance
 
 ```ts
 const note = yield* journal.noteRead(target, noteId, principal)
+```
+
+## `experimental.positronic.project.journal.note.history`
+
+Reads authorized journal maintenance events and retained aggregates with bounded pagination; excludes note bodies and request handles.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `{ target: Note.Target, noteId: string, query: Note.HistoryQuery, principal: Note.Principal }`
+- **Schema de output:** `Note.History`
+- **ADR:** [0026](../decisions/0026-journal-maintenance-policy.md)
+
+```ts
+const history = yield* journal.noteHistory(target, noteId, { limit: 20 }, principal)
 ```
 
 ## `experimental.positronic.project.journal.note.list`
@@ -135,4 +148,17 @@ Inspects an operation owned by the currently authorized principal. Callers use e
 
 ```ts
 const result = yield* journal.operation(target, { requestId }, principal)
+```
+
+## `experimental.positronic.project.journal.reconcile`
+
+Applies a previously validated reconciliation against the live bundle store. The actor must already have `journal_maintenance` and `journal_append`; the Operation layer exposes this as `experimental.positronic.project.journal.reconcile` and requires the additional `journal_reconcile` capability grant on top of the operator maintenance rights. The applied document revision reported back to the caller is the bundle-store fingerprint of the re-serialized document (which contains the generated sources field), not the canonical manifest documentHash.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `{ input: import("./reconciliation").ApplyInput }`
+- **Schema de output:** `{ result: import("./reconciliation").ApplyResult }`
+- **ADR:** [0023](../decisions/0023-journal-okf-foundation.md), [0027](../decisions/0027-journal-cadence-disk.md)
+
+```ts
+const result = yield* journal.reconcile({ input })
 ```

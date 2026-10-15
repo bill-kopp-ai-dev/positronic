@@ -22,12 +22,19 @@
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
 O Journal Navigator abre com `/journal-navigator` (aliases `/journal` e
-`/jornal-navigator`). Use `p` para informar `global` ou a chave/nome de projeto,
+`/jornal-navigator`). Use `t` para escolher `global` ou chave/nome de projeto,
 `1..4` para Active/Cold/Protected/Pending Review e `5` para Archived.
-`/` busca em todas as notas autorizadas no servidor; `n`/`b` paginam,
-`Enter`/`Tab` abrem o detalhe, `[`/`]` alternam body/documento OKF,
-`F5` atualiza e `Esc` retorna ao contexto anterior. Conteúdo é somente leitura;
-ações de manutenção entram em J-19. [Entrega e validação J-18](./docs/reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md).
+`/` busca no servidor; `n`/`b` paginam; `Enter`/`Tab` abrem o detalhe.
+`[` mostra conteúdo, `]` ciclo de vida/revisões/auditoria e `o` documento OKF.
+
+A manutenção usa `c` esfriar, `a` reativar, `r` sinalizar revisão, `R` resolver
+ou reabrir, `p` proteger, `P` desproteger, `X` arquivar e `U` restaurar no
+histórico. As ações exigem direitos atuais, motivo e revisão exata;
+proteção/arquivo/restore também exigem identidade digitada. Conteúdo continua
+somente leitura. `s` abre estatísticas e candidatos autorizados, `F5` atualiza
+ou consulta um commit incerto, e `Esc` retorna ao contexto anterior.
+Veja o [contrato e keymap](./docs/JOURNAL_MAINTENANCE.md#journal-navigator)
+e o [relatório J-19–J-21/G5](./docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
 
 ## Ciclo Pré-F3
 
@@ -60,7 +67,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Feature                            | Pacote                           | Fase      | Fork maduro para reuso                                                                  |
 | ---------------------------------- | -------------------------------- | --------- | --------------------------------------------------------------------------------------- |
 | Projects registry (multi-projeto)  | `@positronic/projects`           | F1.1      | service, CLI, HTTP V2 e TUI                                                             |
-| Journal OKF global/por projeto     | `@positronic/journal` + `packages/tui` | J-18 | notas autorizadas, CLI/HTTP e `/journal-navigator` paginado |
+| Journal OKF global/por projeto     | `@positronic/journal` + `packages/tui` | J-18–J-21 | notas autorizadas, Navigator paginado, manutenção com CAS e saúde; G5 em HOME isolado |
 | `/goal` long-running objectives    | `@positronic/goal`               | F1.3      | store, CLI, HTTP V2 e integração V2                                                     |
 | Cron tasks / scheduler             | `@positronic/schedule`           | F1.4      | store, CLI, HTTP V2 e dispatcher                                                        |
 | Session heartbeat                  | `@positronic/heartbeat`          | HB0–HB4   | instrução recorrente opt-in por sessão, CLI, HTTP e TUI                                |

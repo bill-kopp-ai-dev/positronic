@@ -130,9 +130,11 @@ Sequencia por turno (prompt legado e System Context V2):
 5. Entregar o payload ao contexto; V2 publica a diferenca quando ele muda.
 
 Arquivos ausentes nao sao inventados nem preenchidos automaticamente.
-O journal global e editavel pelo operador; `journal append global` ainda nao
-e suportado pela API de journals de projetos. Tokens, logs, snapshots de SOUL
-e journals de outros projetos nao sao carregados no prompt.
+No contrato OKF atual, conteúdo do journal exige escrita por agente autorizado;
+use `/journal-add` para solicitar uma nota e `/journal-navigator` para leitura
+e manutenção. Não edite notas manualmente como procedimento de validação.
+Tokens, logs, snapshots de SOUL e journals de outros projetos não são
+carregados no prompt.
 AGENTS do repositorio segue a descoberta upstream pelo diretorio de trabalho,
 independente do projeto ativo no registry. `positronic` sem argumentos abre
 no HOME, evitando assumir o checkout do runtime como diretorio de trabalho;
@@ -140,7 +142,8 @@ para flags TUI, explicite o diretorio, por exemplo `positronic "$HOME" --continu
 
 **Validar:** use arquivos com marcadores distintos para o global e dois
 projetos. Abra, troque e feche projetos; confira que apenas o journal do
-escopo atual e incluido. Edite AGENTS/USER/journal e confira hot reload.
+escopo atual e incluido. Edite AGENTS/USER para conferir hot reload; para
+journal OKF, solicite escrita pelo agente e confira a leitura autorizada.
 Os testes automatizados fazem isso em HOME temporario, inclusive via V2.
 
 O antigo `~/.local/share/positronic` nao e apagado nem migrado automaticamente.
@@ -997,42 +1000,34 @@ formatacao final fica a cargo dele, nao do `formatTable`.
 
 ### Journal
 
-**Objetivo:** manter um journal Markdown por projeto em
-`$POSITRONIC_HOME/journals/<projectKey>/JOURNAL.md`, com indice SQLite no
-estado da capsula.
+O contrato atual usa notas OKF em
+`$POSITRONIC_HOME/journals/global/` ou `journals/<projectKey>/`; o legado
+`JOURNAL.md` exige conversão manual. A ativação OKF e os gates de HOME real
+seguem o [plano Journal](positronic/docs/plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+Use HOME temporário e dados de fixture para validar a implementação.
 
-**Estado atual:** implementado. A TUI mostra resumos do projeto ativo ou, se
-nao houver um ativo, do primeiro projeto valido. Ela nao altera entradas nem
-permite trocar o projeto exibido.
+Abra `/journal-navigator` (aliases `/journal` e `/jornal-navigator`). `t`
+seleciona o alvo; `1..4` filtram Active/Cold/Protected/Pending Review, `5`
+abre arquivo; `/` busca no servidor, `n`/`b` paginam. `Enter`/Tab abre detalhe,
+`[` mostra conteúdo, `]` ciclo/revisões/auditoria, `o` documento OKF.
 
-**Como usar:** registre eventos, decisoes e resultados de testes pela CLI.
-Abra `/journal` ou use `Ctrl+Shift+J` para consultar os resumos recentes.
+Valide manutenção com `c`/`a` (esfriar/reativar), `r`/`R` (sinalizar/resolver),
+`p`/`P` (proteger/desproteger), `X` (arquivo), `U` (restore no histórico).
+As ações exigem revisão atual e motivo; proteção/arquivo/restore exigem
+confirmação digitada. Confira nota protegida ainda revisável, CAS concorrente
+visível e seleção/projeto alterado cancelando confirmação. Em resposta perdida,
+F5 consulta o mesmo requestId; sync pending não autoriza repetir a ação.
 
-**Subcomandos:**
+`s` mostra uso, quotas, contagens sobrepostas, cobertura parcial e candidatos;
+F5 atualiza e reautoriza. Revogue grants e confirme que a atualização retira
+notas/métricas recusadas. Conteúdo não é editável; solicitações de escrita vão
+por `/journal-add` ao agente. Não há purge/editor ou compactação textual na TUI.
 
-```text
-positronic journal append <projeto> -b <texto> [--author <nome>] [--reference <ref>]
-positronic journal read <projeto> [--topic <tema>] [--author <nome>] [--since <data>] [--until <data>]
-positronic journal list <projeto>
-positronic journal header <projeto>
-positronic journal markdown <projeto>
-```
-
-**Comportamento esperado:**
-
-1. `journal append` valida e grava uma nova entrada Markdown.
-2. O Markdown e o indice local sao atualizados.
-3. `journal list` e `/journal` exibem timestamp, autor e preview da entrada.
-4. `journal read` e `journal markdown` exibem o conteudo completo segundo os
-   filtros solicitados.
-
-**Validar:**
-
-- Adicione entradas com autores, referencias e temas diferentes.
-- Confirme que os filtros por autor, tema e periodo retornam apenas o esperado.
-- Compare o arquivo Markdown bruto com os resultados da CLI e os previews TUI.
-- Teste um projeto sem entradas e confirme que a TUI permanece utilizavel.
-- Mude o projeto ativo e confirme que `/journal` acompanha a nova selecao.
+O [relatório J-19–J-21](positronic/docs/reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md)
+registra renderer 60x20, 80x24, 100x24, 120x36, 140x60, Unicode/notas longas,
+corpus de 2000 itens, mouse/teclado e integração TCP autenticada com HOME
+isolado. O [contrato de manutenção](positronic/docs/JOURNAL_MAINTENANCE.md#journal-navigator)
+contém o keymap completo e as restrições.
 
 ### Goal
 
