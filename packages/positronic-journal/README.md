@@ -36,8 +36,8 @@ logical default is returned without adding absent fields during reads or
 round-trips. Maintenance transition events are bounded; once the event log
 reaches its limit, the append helper compacts older events into per-note/per-kind
 summaries, preserving first date, count and latest transition. Review saturation
-is reported rather than silently dropping records. This schema does not itself
-expose maintenance mutations; those remain J-15 work.
+is reported rather than silently dropping records. Maintenance mutations are
+exposed through the authorized J-15 service.
 
 `JournalAccess` in the server owns actor, session, target and policy resolution.
 HTTP bearer/basic credentials represent this HOME's operator. They do not
@@ -57,7 +57,20 @@ and `GET operations?requestId=...` inspect the current principal's commit.
 The deprecated `GET` base route preserves `header + entries` through an HTTP
 adapter over authorized note pages, capped at 256 KiB. Larger responses return
 409 `legacy-response-limit` and direct the caller to paginated reads.
-Maintenance/compaction endpoints are introduced by J-15.
+J-15 adds authorized CAS operations for protection, lifecycle, review flags,
+review resolution/reopen, evidence-backed reinforcement and archive restore.
+Storage statistics and aging candidates are read-only and scoped to the
+authorized principal. Reinforcement records bounded, deduplicated evidence and
+increments a bounded counter; importance scoring remains unchanged pending
+J-P5. Agent-only multi-note compaction requires sources older than six months
+with confirmed zero graph connections, records source revisions in the
+synthesis, syncs it to Memory before archiving, and uses reversible per-source
+archive operations. Connected or unknown graph state is not eligible without
+an approved threshold. Archive and restore use a durable outbox to recover
+Memory retractions/publications. Operator-only repo maintenance reports storage
+and index state and can rebuild the derived index; it cannot delete note data.
+Purge stays disabled pending J-P2. Adversarial authorization and semantic
+compaction acceptance still need validation.
 
 The authenticated CLI requires `--server`/`POSITRONIC_SERVER_URL` and
 `POSITRONIC_TOKEN` or `OPENCODE_SERVER_PASSWORD`:

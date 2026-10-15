@@ -7,7 +7,7 @@ import { AgentV2 } from "@opencode-ai/core/agent"
 import { PermissionV2 } from "@opencode-ai/core/permission"
 import { Note } from "@positronic/journal"
 import { JournalAccess } from "./access"
-import { Read, Request, Append, Update, Operation } from "./tool-contracts"
+import { Read, Request, Append, Update, Operation, Reinforce, FlagReview, SetLifecycle, Compact } from "./tool-contracts"
 
 const failure = (error: unknown) =>
   new Tool.Failure({ message: error instanceof Note.Error ? `Journal: ${error.code}` : "Journal operation failed" })
@@ -70,7 +70,7 @@ export const layer = Layer.effectDiscard(
         }),
         journal_request: Tool.make({
           description:
-            "Obtain a signed requestId before a journal append/update. Reuse it after timeout and inspect journal_operation; a new handle for the same uncertain write could duplicate a note. Handles expire in 30 days and are bound to this session and target.",
+            "Obtain a signed requestId before an authorized append, update, review, lifecycle change or reinforcement. Reuse it after timeout and inspect journal_operation; a new handle for the same uncertain write could duplicate work. Handles expire in 30 days and are bound to this session and target.",
           input: Request,
           output: Schema.String,
           execute: (input, ctx) =>
@@ -109,6 +109,88 @@ export const layer = Layer.effectDiscard(
                   input.noteId,
                   { requestId: input.requestId, expectedRevision: input.expectedRevision, input: input.input },
                   yield* actor(ctx, input.target, "journal_update"),
+                ),
+              )
+            }).pipe(Effect.mapError(failure)),
+        }),
+        journal_reinforce: Tool.make({
+          description:
+            "Record one evidence-backed reinforcement event for a note. This changes server-owned usage metadata only, never factual content or confidence. Use only after a real, useful confirmation; scans and reads are not reinforcement.",
+          input: Reinforce,
+          output: Schema.String,
+          execute: (input, ctx) =>
+            Effect.gen(function* () {
+              return JSON.stringify(
+                yield* journal.reinforce(
+                  input.target,
+                  input.noteId,
+                  {
+                    requestId: input.requestId,
+                    expectedRevision: input.expectedRevision,
+                    evidence: input.evidence,
+                    source: input.source,
+                    ruleVersion: input.ruleVersion,
+                  },
+                  yield* actor(ctx, input.target, "journal_reinforce"),
+                ),
+              )
+            }).pipe(Effect.mapError(failure)),
+        }),
+        journal_compact: Tool.make({
+          description:
+            "Create a reversible synthesis from exact journal revisions older than six months whose authorized graph degree is zero. Review every source and preserve all facts, dates, context, exceptions, contradictions and supporting evidence; cite the selected source revisions in the synthesis. The synthesis records source revisions; originals are archived only after its Memory projection is confirmed and graph degree is rechecked. Protected, connected, changed, recent or graph-unknown sources are refused. A preview does not mutate; reuse the same requestId after uncertainty.",
+          input: Compact,
+          output: Schema.String,
+          execute: (input, ctx) =>
+            Effect.gen(function* () {
+              const current = yield* actor(ctx, input.target, "journal_compact")
+              return JSON.stringify(yield* journal.compact(input.target, input, current))
+            }).pipe(Effect.mapError(failure)),
+        }),
+        journal_flag_review: Tool.make({
+          description:
+            "Record a bounded, deduplicated review signal for an authorized note. Include the exact revision and source/rule identity. This does not execute related actions or change note truth.",
+          input: FlagReview,
+          output: Schema.String,
+          execute: (input, ctx) =>
+            Effect.gen(function* () {
+              return JSON.stringify(
+                yield* journal.flagForReview(
+                  input.target,
+                  input.noteId,
+                  {
+                    requestId: input.requestId,
+                    expectedRevision: input.expectedRevision,
+                    kind: input.kind,
+                    confidence: input.confidence,
+                    reason: input.reason,
+                    source: input.source,
+                    ruleVersion: input.ruleVersion,
+                    relatedActions: input.relatedActions,
+                  },
+                  yield* actor(ctx, input.target, "journal_review"),
+                ),
+              )
+            }).pipe(Effect.mapError(failure)),
+        }),
+        journal_set_lifecycle: Tool.make({
+          description:
+            "Change a note between active and cold using exact document revision and a mandatory reason. Protected notes cannot be cooled. This does not infer dates or alter factual content.",
+          input: SetLifecycle,
+          output: Schema.String,
+          execute: (input, ctx) =>
+            Effect.gen(function* () {
+              return JSON.stringify(
+                yield* journal.setLifecycle(
+                  input.target,
+                  input.noteId,
+                  {
+                    requestId: input.requestId,
+                    expectedRevision: input.expectedRevision,
+                    lifecycle: input.lifecycle,
+                    reason: input.reason,
+                  },
+                  yield* actor(ctx, input.target, "journal_lifecycle"),
                 ),
               )
             }).pipe(Effect.mapError(failure)),

@@ -25,6 +25,10 @@ export interface Input {
   readonly authorizationRevision: string
   readonly createdAt?: number
 }
+export interface Retraction {
+  readonly source: SourceDescription
+  readonly reason: string
+}
 export interface Limits {
   readonly rows: number
   readonly payloadBytes: number
@@ -91,7 +95,8 @@ export class Outbox {
         state TEXT NOT NULL CHECK(state IN ('active', 'suppressed')),
         reason TEXT,
         suppressed_revision TEXT,
-        changed_at INTEGER NOT NULL
+        changed_at INTEGER NOT NULL,
+        retracted_at INTEGER
       );
     `)
     const columns = db.query<{ name: string }, []>("PRAGMA table_info(journal_outbox)").all()
@@ -100,6 +105,8 @@ export class Outbox {
     const sourceColumns = db.query<{ name: string }, []>("PRAGMA table_info(journal_source_state)").all()
     if (!sourceColumns.some((column) => column.name === "suppressed_revision"))
       db.exec("ALTER TABLE journal_source_state ADD COLUMN suppressed_revision TEXT")
+    if (!sourceColumns.some((column) => column.name === "retracted_at"))
+      db.exec("ALTER TABLE journal_source_state ADD COLUMN retracted_at INTEGER")
     return db
   }
 
@@ -118,7 +125,15 @@ export class Outbox {
         const id = digest(["journal-outbox-v1", input.source.sourceId, input.source.sourceRevision, input.authorizationRevision])
         const existing = this.readOne(db, id)
         if (existing) {
-          result = existing
+          const sourceState = db.query<{ state: string }, [string]>(
+            "SELECT state FROM journal_source_state WHERE source_id = ?",
+          ).get(input.source.sourceId)
+          if (existing.status === "dead" && sourceState?.state !== "suppressed") {
+            db.query(
+              "UPDATE journal_outbox SET status = 'pending', attempts = 0, last_error = NULL, sent_at = NULL, next_retry_at = ?, lease_until = 0, published = 0, memory_evidence_id = NULL WHERE id = ?",
+            ).run(input.createdAt ?? Date.now(), id)
+            result = this.readOne(db, id)!
+          } else result = existing
           return
         }
         if (usage.rows >= this.limits.rows || usage.bytes + Buffer.byteLength(payload) > this.limits.payloadBytes)
@@ -155,7 +170,8 @@ export class Outbox {
         entries = due.map((row) => this.readOne(db, row.id)!).filter(Boolean)
       }).immediate()
       return entries
-    } catch {
+    } catch (cause) {
+      if (cause instanceof Note.Error) throw cause
       throw unavailable()
     } finally {
       db.close()
@@ -226,7 +242,7 @@ export class Outbox {
         const latest = db.query<{ sourceRevision: string }, [string]>(
           "SELECT source_revision AS sourceRevision FROM journal_outbox WHERE source_id = ? ORDER BY rowid DESC LIMIT 1",
         ).get(sourceId)
-        db.query("INSERT INTO journal_source_state (source_id, state, reason, suppressed_revision, changed_at) VALUES (?, 'suppressed', ?, ?, ?) ON CONFLICT(source_id) DO UPDATE SET state = 'suppressed', reason = excluded.reason, suppressed_revision = excluded.suppressed_revision, changed_at = excluded.changed_at")
+        db.query("INSERT INTO journal_source_state (source_id, state, reason, suppressed_revision, changed_at, retracted_at) VALUES (?, 'suppressed', ?, ?, ?, NULL) ON CONFLICT(source_id) DO UPDATE SET state = 'suppressed', reason = excluded.reason, suppressed_revision = excluded.suppressed_revision, changed_at = excluded.changed_at, retracted_at = NULL")
           .run(sourceId, reason.slice(0, 256), latest?.sourceRevision ?? null, changedAt)
         db.query("UPDATE journal_outbox SET status = 'dead', last_error = ?, lease_until = 0 WHERE source_id = ? AND (status = 'pending' OR (status = 'sent' AND published = 0))")
           .run(reason.slice(0, 256), sourceId)
@@ -243,18 +259,17 @@ export class Outbox {
     const db = this.open()
     try {
       db.transaction(() => {
-        const latest = db.query<{ sourceRevision: string; status: Status }, [string]>(
-          "SELECT source_revision AS sourceRevision, status FROM journal_outbox WHERE source_id = ? ORDER BY rowid DESC LIMIT 1",
-        ).get(sourceId)
         const state = db.query<{ suppressedRevision: string | null }, [string]>(
           "SELECT suppressed_revision AS suppressedRevision FROM journal_source_state WHERE source_id = ? AND state = 'suppressed'",
         ).get(sourceId)
-        if (!latest || latest.sourceRevision !== sourceRevision || latest.status === "dead" || state?.suppressedRevision === sourceRevision)
+        if (!state) return
+        if (state.suppressedRevision !== null && state.suppressedRevision !== sourceRevision)
           throw Note.fail("conflict", "outbox-restore-revision-required")
-        db.query("INSERT INTO journal_source_state (source_id, state, reason, suppressed_revision, changed_at) VALUES (?, 'active', NULL, NULL, ?) ON CONFLICT(source_id) DO UPDATE SET state = 'active', reason = NULL, suppressed_revision = NULL, changed_at = excluded.changed_at")
-          .run(sourceId, changedAt)
+        db.query("UPDATE journal_source_state SET state = 'active', reason = NULL, suppressed_revision = NULL, changed_at = ?, retracted_at = NULL WHERE source_id = ?")
+          .run(changedAt, sourceId)
       }).immediate()
-    } catch {
+    } catch (cause) {
+      if (cause instanceof Note.Error) throw cause
       throw unavailable()
     } finally {
       db.close()
@@ -312,8 +327,47 @@ export class Outbox {
     try {
       return !!db.query<{ present: number }, []>(
         "SELECT 1 AS present FROM journal_outbox WHERE status = 'pending' OR (status = 'sent' AND published = 0) LIMIT 1",
+      ).get() || !!db.query<{ present: number }, []>(
+        "SELECT 1 AS present FROM journal_source_state WHERE state = 'suppressed' AND suppressed_revision IS NOT NULL AND retracted_at IS NULL LIMIT 1",
       ).get()
     } catch {
+      throw unavailable()
+    } finally {
+      db.close()
+    }
+  }
+
+  pendingRetractions(limit = 100): Retraction[] {
+    if (!existsSync(this.path)) return []
+    const db = this.open()
+    try {
+      return db.query<{ payload: string; reason: string | null }, [number]>(
+        `SELECT o.payload AS payload, s.reason AS reason
+         FROM journal_source_state s
+         JOIN journal_outbox o ON o.source_id = s.source_id AND o.source_revision = s.suppressed_revision
+         WHERE s.state = 'suppressed' AND s.suppressed_revision IS NOT NULL AND s.retracted_at IS NULL
+           AND o.rowid = (SELECT MAX(latest.rowid) FROM journal_outbox latest WHERE latest.source_id = s.source_id AND latest.source_revision = s.suppressed_revision)
+         ORDER BY s.changed_at, s.source_id LIMIT ?`,
+      ).all(Math.max(1, Math.min(100, Math.trunc(limit)))).map((row) => ({
+        source: JSON.parse(row.payload) as SourceDescription,
+        reason: row.reason ?? "journal source archived",
+      }))
+    } catch {
+      throw unavailable()
+    } finally {
+      db.close()
+    }
+  }
+
+  markSourceRetracted(sourceId: string, sourceRevision: string, changedAt = Date.now()): void {
+    const db = this.open()
+    try {
+      const result = db.query(
+        "UPDATE journal_source_state SET retracted_at = ? WHERE source_id = ? AND state = 'suppressed' AND suppressed_revision = ?",
+      ).run(changedAt, sourceId, sourceRevision)
+      if (result.changes !== 1) throw Note.fail("conflict", "outbox-retraction-state-changed")
+    } catch (cause) {
+      if (cause instanceof Note.Error) throw cause
       throw unavailable()
     } finally {
       db.close()

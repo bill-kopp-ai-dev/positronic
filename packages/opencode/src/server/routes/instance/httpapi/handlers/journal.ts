@@ -66,8 +66,29 @@ export function makeJournalHandlers(access: JournalAccess.Interface) {
       access
         .noteDelete(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator)
         .pipe(Effect.mapError(asJournalError)),
+    protection: (ctx: Ref & { payload: Note.SetProtected }) =>
+      access.setProtected(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
+    lifecycle: (ctx: Ref & { payload: Note.SetLifecycle }) =>
+      access.setLifecycle(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
+    flagReview: (ctx: Ref & { payload: Note.FlagReview }) =>
+      access.flagForReview(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
+    resolveReview: (ctx: Ref & { params: { reviewId: string }; payload: Note.ResolveReview }) =>
+      (ctx.params.reviewId !== ctx.payload.reviewId
+        ? Effect.fail(Note.fail("invalid-input", "review-id-mismatch"))
+        : access.resolveReview(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator)
+      ).pipe(Effect.mapError(asJournalError)),
+    reinforce: (ctx: Ref & { payload: Note.Reinforce }) =>
+      access.reinforce(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
+    restore: (ctx: Ref & { payload: Note.Restore }) =>
+      access.restore(ctx.params.keyOrName, ctx.params.noteId, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
     index: (ctx: Target & { query: Schema.Schema.Type<typeof JournalQuery> }) =>
       access.noteIndex(ctx.params.keyOrName, filter(ctx.query), operator).pipe(Effect.mapError(asJournalError)),
+    storageStats: (ctx: Target) => access.storageStats(ctx.params.keyOrName, operator).pipe(Effect.mapError(asJournalError)),
+    agingCandidates: (ctx: Target) => access.agingCandidates(ctx.params.keyOrName, operator).pipe(Effect.mapError(asJournalError)),
+    repoMaintenance: (ctx: Target & { payload: Note.RepoMaintenanceRequest }) =>
+      access.repoMaintenance(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
+    compact: (ctx: Target & { payload: Note.CompactRequest }) =>
+      access.compact(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
     request: (ctx: Target) => access.request(ctx.params.keyOrName, operator).pipe(Effect.mapError(asJournalError)),
     operation: (ctx: { params: { keyOrName: string; operationId: string } }) =>
       access

@@ -116,6 +116,47 @@ export const PositronicJournalNoteCommand = cmd({
         ),
       )
       .command(
+        ["storage-stats", "aging-candidates"].map((operation) =>
+          cmd({
+            command: `${operation} <target>`,
+            describe: `read authorized journal ${operation === "storage-stats" ? "storage statistics" : "aging diagnostics"}`,
+            builder: (yargs) => transport(yargs).positional("target", { type: "string", demandOption: true }),
+            async handler(args) {
+              const schema = operation === "storage-stats" ? Note.StorageStats : Note.AgingCandidates
+              print(
+                Schema.decodeUnknownSync(schema)(
+                  await journalHttp(
+                    connection(args),
+                    `${base(String(args.target))}/${operation === "storage-stats" ? "storage" : "aging-candidates"}`,
+                  ),
+                ),
+              )
+            },
+          }),
+        ),
+      )
+      .command(
+        cmd({
+          command: "repo-maintenance <target>",
+          describe: "inspect journal storage or rebuild its derived index; never purges source notes",
+          builder: (yargs) =>
+            transport(yargs)
+              .positional("target", { type: "string", demandOption: true })
+              .option("rebuild-index", { type: "boolean", default: false, describe: "rebuild the derived index (dry-run unless --execute)" })
+              .option("execute", { type: "boolean", default: false, describe: "perform the non-destructive derived-index rebuild" }),
+          async handler(args) {
+            print(
+              Schema.decodeUnknownSync(Note.RepoMaintenanceResult)(
+                await journalHttp(connection(args), `${base(String(args.target))}/maintenance`, "POST", {
+                  dryRun: !args.execute,
+                  ...(args["rebuild-index"] ? { action: "rebuild-index" } : {}),
+                }),
+              ),
+            )
+          },
+        }),
+      )
+      .command(
         cmd({
           command: "read <target> <noteId>",
           describe: "read the exact authorized note and CAS revision",
@@ -135,7 +176,7 @@ export const PositronicJournalNoteCommand = cmd({
       .command(
         cmd({
           command: "request <target>",
-          describe: "reserve an operator request handle for archive",
+          describe: "reserve an authorized operator request handle for a mutation",
           builder: (yargs) => transport(yargs).positional("target", { type: "string", demandOption: true }),
           async handler(args) {
             print(
@@ -175,6 +216,85 @@ export const PositronicJournalNoteCommand = cmd({
             )
           },
         }),
+      )
+      .command(
+        ["set-protected", "set-lifecycle", "restore", "flag-for-review", "resolve-review"].map((operation) =>
+          cmd({
+            command: `${operation} <target> <noteId>`,
+            describe: `perform ${operation} with an exact note revision and request handle`,
+            builder: (yargs) =>
+              transport(yargs)
+                .positional("target", { type: "string", demandOption: true })
+                .positional("noteId", { type: "string", demandOption: true })
+                .option("request-id", { type: "string", demandOption: true })
+                .option("expected-revision", { type: "string", demandOption: true })
+                .option("protected", { type: "boolean" })
+                .option("confirm", { type: "string" })
+                .option("lifecycle", { type: "string", choices: ["active", "cold"] })
+                .option("reason", { type: "string" })
+                .option("review-id", { type: "string" })
+                .option("kind", { type: "string", choices: ["contradiction", "stale", "duplicate", "unsupported", "low-confidence", "superseded", "incomplete"] })
+                .option("confidence", { type: "number" })
+                .option("source", { type: "string" })
+                .option("rule-version", { type: "string" })
+                .option("status", { type: "string", choices: ["acknowledged", "resolved", "pending"] })
+                .option("related-action", { type: "array" }),
+            async handler(args) {
+              const url =
+                `${base(String(args.target))}/notes/${id(String(args.noteId))}/` +
+                (operation === "set-protected"
+                  ? "protection"
+                  : operation === "set-lifecycle"
+                    ? "lifecycle"
+                    : operation === "flag-for-review"
+                      ? "reviews"
+                      : operation === "resolve-review"
+                        ? `reviews/${id(String(args["review-id"]))}/resolve`
+                        : "restore")
+              const payload =
+                operation === "set-protected"
+                  ? Schema.decodeUnknownSync(Note.SetProtected)({
+                      requestId: args["request-id"],
+                      expectedRevision: args["expected-revision"],
+                      protected: args.protected,
+                      confirmation: args.confirm,
+                      reason: args.reason,
+                    })
+                  : operation === "set-lifecycle"
+                    ? Schema.decodeUnknownSync(Note.SetLifecycle)({
+                        requestId: args["request-id"],
+                        expectedRevision: args["expected-revision"],
+                        lifecycle: args.lifecycle,
+                        reason: args.reason,
+                      })
+                    : operation === "flag-for-review"
+                      ? Schema.decodeUnknownSync(Note.FlagReview)({
+                          requestId: args["request-id"],
+                          expectedRevision: args["expected-revision"],
+                          kind: args.kind,
+                          confidence: args.confidence,
+                          reason: args.reason,
+                          source: args.source,
+                          ruleVersion: args["rule-version"],
+                          relatedActions: (args["related-action"] ?? []) as string[],
+                        })
+                      : operation === "resolve-review"
+                        ? Schema.decodeUnknownSync(Note.ResolveReview)({
+                            requestId: args["request-id"],
+                            expectedRevision: args["expected-revision"],
+                            reviewId: args["review-id"],
+                            status: args.status,
+                            reason: args.reason,
+                          })
+                        : Schema.decodeUnknownSync(Note.Restore)({
+                        requestId: args["request-id"],
+                        expectedRevision: args["expected-revision"],
+                        reason: args.reason,
+                      })
+              print(Schema.decodeUnknownSync(Note.Mutation)(await journalHttp(connection(args), url, "POST", payload)))
+            },
+          }),
+        ),
       )
       .command(
         cmd({

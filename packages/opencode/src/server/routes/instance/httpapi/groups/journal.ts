@@ -68,6 +68,7 @@ export function asJournalError(error: Note.Error) {
 const root = "/experimental/positronic/journal/:keyOrName"
 const target = Schema.Struct({ keyOrName: Note.TargetName })
 const note = Schema.Struct({ keyOrName: Note.TargetName, noteId: Note.ID })
+const review = Schema.Struct({ keyOrName: Note.TargetName, noteId: Note.ID, reviewId: Schema.String.check(Schema.isPattern(/^review-[a-f0-9]{64}$/)) })
 export const JournalQuery = Schema.Struct({
   limit: Schema.optional(
     Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: Note.LIMITS.page })),
@@ -113,6 +114,42 @@ export const journalEndpoints = [
       summary: "Read an exact authorized journal document",
     }),
   ),
+  HttpApiEndpoint.post("journalNoteProtection", `${root}/notes/:noteId/protection`, {
+    params: note,
+    payload: Note.SetProtected,
+    success: Note.Mutation,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.setProtected", summary: "Change note protection with operator confirmation and CAS" })),
+  HttpApiEndpoint.post("journalNoteLifecycle", `${root}/notes/:noteId/lifecycle`, {
+    params: note,
+    payload: Note.SetLifecycle,
+    success: Note.Mutation,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.setLifecycle", summary: "Change note lifecycle with CAS" })),
+  HttpApiEndpoint.post("journalNoteReviewFlag", `${root}/notes/:noteId/reviews`, {
+    params: note,
+    payload: Note.FlagReview,
+    success: Note.Mutation,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.flagForReview", summary: "Record a deduplicated review flag" })),
+  HttpApiEndpoint.post("journalNoteReviewResolve", `${root}/notes/:noteId/reviews/:reviewId/resolve`, {
+    params: review,
+    payload: Note.ResolveReview,
+    success: Note.Mutation,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.resolveReview", summary: "Resolve or reopen a review flag" })),
+  HttpApiEndpoint.post("journalNoteReinforce", `${root}/notes/:noteId/reinforcement`, {
+    params: note,
+    payload: Note.Reinforce,
+    success: Note.Mutation,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.reinforce", summary: "Record evidence based reinforcement" })),
+  HttpApiEndpoint.post("journalNoteRestore", `${root}/notes/:noteId/restore`, {
+    params: note,
+    payload: Note.Restore,
+    success: Note.Mutation,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.restore", summary: "Restore an archived note with CAS and collision checks" })),
   HttpApiEndpoint.post("journalNoteAppend", `${root}/notes`, {
     params: target,
     payload: Note.Append,
@@ -157,6 +194,28 @@ export const journalEndpoints = [
       summary: "Read a bounded authorized journal index",
     }),
   ),
+  HttpApiEndpoint.get("journalStorageStats", `${root}/storage`, {
+    params: target,
+    success: Note.StorageStats,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.storageStats", summary: "Read authorized journal storage and index coverage" })),
+  HttpApiEndpoint.get("journalAgingCandidates", `${root}/aging-candidates`, {
+    params: target,
+    success: Note.AgingCandidates,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.agingCandidates", summary: "List diagnostic aging candidates without deleting notes" })),
+  HttpApiEndpoint.post("journalRepoMaintenance", `${root}/maintenance`, {
+    params: target,
+    payload: Note.RepoMaintenanceRequest,
+    success: Note.RepoMaintenanceResult,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.repoMaintenance", summary: "Inspect or rebuild the derived index; physical purge remains disabled" })),
+  HttpApiEndpoint.post("journalCompact", `${root}/compactions`, {
+    params: target,
+    payload: Note.CompactRequest,
+    success: Note.CompactResult,
+    error: JournalErrors,
+  }).annotateMerge(OpenApi.annotations({ identifier: "experimental.positronic.project.journal.note.compact", summary: "Run an agent-authorized, reversible Journal compaction" })),
   HttpApiEndpoint.post("journalRequest", `${root}/requests`, {
     params: target,
     payload: Schema.Struct({}).annotate({ parseOptions: { onExcessProperty: "error" } }),

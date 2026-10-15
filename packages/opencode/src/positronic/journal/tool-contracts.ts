@@ -9,7 +9,7 @@ export const Read = Schema.Struct({
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 export const Request = Schema.Struct({
   target: Note.TargetName,
-  operation: Schema.Literals(["append", "update"]),
+  operation: Schema.Literals(["append", "update", "reinforce", "review", "lifecycle", "compact"]),
 }).annotate({
   parseOptions: { onExcessProperty: "error" },
 })
@@ -24,3 +24,15 @@ export const Operation = Schema.Struct({
   requestId: Schema.optional(Note.RequestID),
   operationId: Schema.optional(Note.ID),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
+export const Reinforce = Schema.Struct({ target: Note.TargetName, noteId: Note.ID, ...Note.Reinforce.fields }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export const FlagReview = Schema.Struct({ target: Note.TargetName, noteId: Note.ID, ...Note.FlagReview.fields }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export const SetLifecycle = Schema.Struct({ target: Note.TargetName, noteId: Note.ID, ...Note.SetLifecycle.fields }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export const Compact = Schema.Struct({ target: Note.TargetName, ...Note.CompactRequest.fields }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})

@@ -78,6 +78,13 @@ export interface Interface {
    * @adr 0023
    */
   readonly noteDelete: BundleJournalStore["noteDelete"]
+  readonly setProtected: BundleJournalStore["setProtected"]
+  readonly setLifecycle: BundleJournalStore["setLifecycle"]
+  readonly flagForReview: BundleJournalStore["flagForReview"]
+  readonly resolveReview: BundleJournalStore["resolveReview"]
+  readonly reinforce: BundleJournalStore["reinforce"]
+  readonly compact: BundleJournalStore["compact"]
+  readonly restore: BundleJournalStore["restore"]
   /**
    * Renders a bounded Markdown index from authorized summaries, with continuation when required.
    * Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
@@ -90,6 +97,9 @@ export interface Interface {
    * @adr 0023
    */
   readonly noteIndex: BundleJournalStore["noteIndex"]
+  readonly storageStats: BundleJournalStore["storageStats"]
+  readonly repoMaintenance: BundleJournalStore["repoMaintenance"]
+  readonly agingCandidates: BundleJournalStore["agingCandidates"]
   /**
    * Issues a signed handle bound to target and principal with a 30-day lifetime. The private journalize-dream delegation issues a deterministic non-expiring handle; its bounded durable intent cannot be collected into a new append.
    * Private OKF primitive; operational callers must resolve target and principal through JournalAccess.
@@ -127,9 +137,19 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
     noteList: notes.noteList.bind(notes),
     noteSearch: notes.noteSearch.bind(notes),
     noteIndex: notes.noteIndex.bind(notes),
+    storageStats: notes.storageStats.bind(notes),
+    repoMaintenance: notes.repoMaintenance.bind(notes),
+    agingCandidates: notes.agingCandidates.bind(notes),
     noteAppend: notes.noteAppend.bind(notes),
     noteUpdate: notes.noteUpdate.bind(notes),
     noteDelete: notes.noteDelete.bind(notes),
+    setProtected: notes.setProtected.bind(notes),
+    setLifecycle: notes.setLifecycle.bind(notes),
+    flagForReview: notes.flagForReview.bind(notes),
+    resolveReview: notes.resolveReview.bind(notes),
+    reinforce: notes.reinforce.bind(notes),
+    compact: notes.compact.bind(notes),
+    restore: notes.restore.bind(notes),
     operation: notes.operation.bind(notes),
   }
 }

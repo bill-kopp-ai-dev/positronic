@@ -15,9 +15,10 @@ export const REVIEW_KINDS = [
 export const REVIEW_STATUSES = ["pending", "acknowledged", "resolved"] as const
 export const REVIEW_LIMIT = 32
 export const EVENT_LIMIT = 2048
-export const EVENT_SUMMARY_LIMIT = Note.LIMITS.notes * 3
+export const EVENT_SUMMARY_LIMIT = Note.LIMITS.notes * 5
 export const USE_COUNT_LIMIT = 100_000
 export const REINFORCEMENT_COUNT_LIMIT = 10_000
+export const REINFORCEMENT_KEY_LIMIT = 256
 export const IMPORTANCE_LIMIT = 100
 export const POLICY_VERSION = "journal-maintenance-v1"
 
@@ -53,6 +54,7 @@ export const Operational = Schema.Struct({
     Schema.isBetween({ minimum: 0, maximum: REINFORCEMENT_COUNT_LIMIT }),
   ),
   last_reinforced_at: Schema.optional(Note.DateTime),
+  reinforcement_keys: Schema.optional(Schema.Array(Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))).check(Schema.isMaxLength(REINFORCEMENT_KEY_LIMIT))),
   importance: Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 0, maximum: IMPORTANCE_LIMIT })),
   policy_version: ruleVersion,
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
@@ -61,16 +63,19 @@ export type Operational = Schema.Schema.Type<typeof Operational>
 export const Event = Schema.Struct({
   id: Schema.String.check(Schema.isPattern(/^event-[a-f0-9]{64}$/)),
   note_id: Note.ID,
-  kind: Schema.Literals(["lifecycle", "protection", "review"]),
+  kind: Schema.Literals(["lifecycle", "protection", "review", "reinforcement", "restore", "archive"]),
   before: Schema.optional(Schema.String.check(Schema.isMaxLength(128))),
   after: Schema.String.check(Schema.isMaxLength(128)),
   actor: Note.Text,
   at: Note.DateTime,
+  source: Schema.optional(Schema.String.check(Schema.isMaxLength(256))),
+  evidence: Schema.optional(Schema.String.check(Schema.isMaxLength(1024))),
+  reason: Schema.optional(Schema.String.check(Schema.isMaxLength(1024))),
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 export type Event = Schema.Schema.Type<typeof Event>
 export const EventSummary = Schema.Struct({
   note_id: Note.ID,
-  kind: Schema.Literals(["lifecycle", "protection", "review"]),
+  kind: Schema.Literals(["lifecycle", "protection", "review", "reinforcement", "restore", "archive"]),
   first_at: Note.DateTime,
   count: Schema.Number.check(
     Schema.isInt(),

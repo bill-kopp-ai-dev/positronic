@@ -17,6 +17,12 @@ export interface Actor {
   readonly sessionID?: string
   readonly inheritedRules?: readonly Policy.Rule[]
   readonly acknowledgedPermissions?: readonly string[]
+  /** Server-created per-operation delegation; never accepted from a payload. */
+  readonly delegation?: {
+    readonly task: "journal-compact"
+    readonly key: string
+    readonly sourceNotes: readonly { readonly noteId: string; readonly revision: string }[]
+  }
 }
 interface Dependencies {
   readonly journal: Pick<
@@ -27,9 +33,19 @@ interface Dependencies {
     | "noteList"
     | "noteSearch"
     | "noteIndex"
+    | "storageStats"
+    | "repoMaintenance"
+    | "agingCandidates"
     | "noteAppend"
     | "noteUpdate"
     | "noteDelete"
+    | "setProtected"
+    | "setLifecycle"
+    | "flagForReview"
+    | "resolveReview"
+    | "reinforce"
+    | "compact"
+    | "restore"
     | "operation"
   >
   readonly project: (key: string) => Effect.Effect<Note.Target, Note.Error>
@@ -51,20 +67,33 @@ interface Dependencies {
     actor: Actor,
     reason: string,
   ) => Effect.Effect<void, Note.Error>
+  readonly suppressSource?: (source: import("@positronic/journal").JournalSource.SourceDescription, reason: string) => Effect.Effect<void, Note.Error>
+  readonly restoreSource?: (source: import("@positronic/journal").JournalSource.SourceDescription) => Effect.Effect<void, Note.Error>
+  readonly graphConnections?: (
+    source: import("@positronic/journal").JournalSource.SourceDescription,
+    actor: Actor,
+  ) => Effect.Effect<number | undefined, Note.Error>
 }
 
 export function make(deps: Dependencies) {
   const context = Effect.fn("JournalAccess.context")(function* (
     key: string,
     actor: Actor,
-    operation: "read" | "append" | "update" | "archive" | "request",
+    operation: "read" | "append" | "update" | "archive" | "request" | "protect" | "lifecycle" | "review" | "resolveReview" | "reinforce" | "compact" | "restore" | "maintenance",
   ) {
     // The role gate precedes target resolution; an operator cannot probe a target through content writes.
-    if (actor.invoker === "runtime") return yield* Note.fail("forbidden", "delegation-required")
+    const compactArchive = actor.invoker === "runtime" && operation === "archive" && actor.delegation?.task === "journal-compact"
+    if (actor.invoker === "runtime" && !compactArchive) return yield* Note.fail("forbidden", "delegation-required")
     if ((operation === "append" || operation === "update") && actor.invoker !== "agent")
       return yield* Note.fail("forbidden", "agent-content-only")
-    if (operation === "archive" && actor.invoker !== "operator")
+    if (operation === "archive" && actor.invoker !== "operator" && !compactArchive)
       return yield* Note.fail("forbidden", "operator-archive-only")
+    if ((operation === "protect" || operation === "resolveReview") && actor.invoker !== "operator")
+      return yield* Note.fail("forbidden", "operator-only")
+    if (operation === "restore" && actor.invoker !== "operator") return yield* Note.fail("forbidden", "operator-only")
+    if (operation === "maintenance" && actor.invoker !== "operator") return yield* Note.fail("forbidden", "operator-only")
+    if (operation === "reinforce" && actor.invoker !== "agent") return yield* Note.fail("forbidden", "agent-only")
+    if (operation === "compact" && actor.invoker !== "agent") return yield* Note.fail("forbidden", "agent-only")
     if (actor.invoker === "agent" && !actor.sessionID) return yield* Note.fail("forbidden", "session-required")
     const sessionProject = actor.invoker === "agent" ? yield* deps.sessionProject(actor.sessionID!) : undefined
     if (!Note.isTargetName(key)) return yield* Note.fail("invalid-input", "target-id")
@@ -93,6 +122,13 @@ export function make(deps: Dependencies) {
       append: permitted("journal_append"),
       update: permitted("journal_update"),
       archive: permitted("journal_archive"),
+      setProtected: permitted("journal_protect"),
+      setLifecycle: permitted("journal_lifecycle"),
+      review: permitted("journal_review"),
+      reinforce: permitted("journal_reinforce"),
+      restore: permitted("journal_restore"),
+      maintenance: permitted("journal_maintenance"),
+      compact: permitted("journal_compact"),
     })
     const principal: Note.Principal = {
       id: actor.invoker === "operator" ? "operator" : `session:${actor.sessionID}`,
@@ -101,14 +137,22 @@ export function make(deps: Dependencies) {
       ...grants,
       append: actor.invoker === "agent" && grants.append,
       update: actor.invoker === "agent" && grants.update,
-      archive: actor.invoker === "operator" && grants.archive,
+      archive: (actor.invoker === "operator" || compactArchive) && grants.archive,
+      setProtected: actor.invoker === "operator" && grants.setProtected,
+      setLifecycle: (actor.invoker === "operator" || actor.invoker === "agent") && grants.setLifecycle,
+      review: grants.review,
+      reinforce: actor.invoker === "agent" && grants.reinforce,
+      restore: actor.invoker === "operator" && grants.restore,
+      maintenance: actor.invoker === "operator" && grants.maintenance,
+      compact: actor.invoker === "agent" && grants.compact,
       authorizationRevision: Journal.fingerprint(
         JSON.stringify([actor.invoker, actor.sessionID, target.key, grants, actor.inheritedRules]),
       ),
+      ...(actor.delegation ? { delegation: actor.delegation } : {}),
       revalidate: () =>
         Effect.runPromise(
           Effect.gen(function* () {
-            if (actor.invoker === "agent" && (yield* deps.sessionProject(actor.sessionID!)) !== target.projectKey)
+            if ((actor.invoker === "agent" || compactArchive) && actor.sessionID && (yield* deps.sessionProject(actor.sessionID)) !== target.projectKey)
               return false
             if (key !== "global") {
               const latest = yield* deps.project(key)
@@ -120,6 +164,13 @@ export function make(deps: Dependencies) {
               append: permitted("journal_append"),
               update: permitted("journal_update"),
               archive: permitted("journal_archive"),
+              setProtected: permitted("journal_protect"),
+              setLifecycle: permitted("journal_lifecycle"),
+              review: permitted("journal_review"),
+              reinforce: permitted("journal_reinforce"),
+              restore: permitted("journal_restore"),
+              maintenance: permitted("journal_maintenance"),
+              compact: permitted("journal_compact"),
             })
             return JSON.stringify(latest) === JSON.stringify(grants)
           }),
@@ -127,7 +178,27 @@ export function make(deps: Dependencies) {
     }
     if (!principal.read || !principal.provenance)
       return yield* Note.fail(operation === "read" ? "not-found" : "forbidden")
-    if (operation !== "read" && operation !== "request" && !principal[operation]) return yield* Note.fail("forbidden")
+    const operationGrant =
+      operation === "protect"
+        ? principal.setProtected
+        : operation === "lifecycle"
+          ? principal.setLifecycle
+          : operation === "review" || operation === "resolveReview"
+            ? principal.review
+            : operation === "reinforce"
+              ? principal.reinforce
+              : operation === "compact"
+                ? principal.compact
+              : operation === "request"
+                ? principal.append || principal.update || principal.archive || principal.setProtected || principal.setLifecycle || principal.review || principal.reinforce || principal.restore || principal.compact
+                : operation === "read"
+                  ? true
+                  : operation === "restore"
+                    ? principal.restore
+                    : operation === "maintenance"
+                      ? principal.maintenance
+                    : principal[operation]
+    if (!operationGrant) return yield* Note.fail("forbidden")
     return { target, principal }
   })
   const sync = (target: Note.Target, noteId: string, principal: Note.Principal, actor: Actor) =>
@@ -137,6 +208,153 @@ export function make(deps: Dependencies) {
   const memoryStatus = (target: Note.Target, noteId: string, principal: Note.Principal) =>
     deps.sourceStatus?.(target, noteId, principal).pipe(Effect.catch(() => Effect.succeed("unavailable" as const))) ??
     Effect.succeed("pending" as const)
+  const compactWithContext = Effect.fn("JournalAccess.compactWithContext")(function* (
+    key: string,
+    target: Note.Target,
+    principal: Note.Principal,
+    input: Note.CompactRequest,
+    actor: Actor,
+  ) {
+    const sources = yield* Effect.forEach(input.sources, (item) =>
+      Effect.gen(function* () {
+        const detail = yield* deps.journal.noteRead(target, item.noteId, principal)
+        if (detail.summary.documentRevision !== item.expectedRevision) return yield* Note.fail("conflict", "revision-changed")
+        if (detail.summary.archived) {
+          if (input.dryRun) return yield* Note.fail("conflict", "compact-source-archived")
+          return { noteId: item.noteId, documentRevision: item.expectedRevision, sourceBytes: Buffer.byteLength(detail.document), graphConnections: undefined, archived: true }
+        }
+        if (detail.summary.protected)
+          return yield* Note.fail("conflict", detail.summary.protected ? "note-protected" : "note-archived")
+        if (detail.summary.pendingReview || detail.summary.status === "deprecated")
+          return yield* Note.fail("conflict", "compact-source-ineligible")
+        const updatedAt = Date.parse(detail.summary.generatedAt)
+        const cutoff = new Date(Date.now())
+        const day = cutoff.getUTCDate()
+        cutoff.setUTCDate(1)
+        cutoff.setUTCMonth(cutoff.getUTCMonth() - 6)
+        const lastDay = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate()
+        cutoff.setUTCDate(Math.min(day, lastDay))
+        if (!Number.isFinite(updatedAt) || updatedAt >= cutoff.getTime())
+          return yield* Note.fail("conflict", "compact-source-too-recent")
+        const source = yield* deps.journal.noteSource(target, item.noteId, principal)
+        const graphConnections = yield* (deps.graphConnections?.(source, actor) ?? Effect.succeed(undefined)).pipe(
+          Effect.catch(() => Effect.succeed(undefined)),
+        )
+        return { noteId: item.noteId, documentRevision: item.expectedRevision, sourceBytes: Buffer.byteLength(detail.document), graphConnections, archived: false }
+      }),
+    )
+    if (new Set(sources.map((source) => source.noteId)).size !== sources.length)
+      return yield* Note.fail("invalid-input", "compact-source-duplicate")
+    const planRevision = Journal.fingerprint(JSON.stringify([target.key, input.sources, input.synthesis, sources]))
+    const estimatedReductionBytes = sources.reduce((sum, source) => sum + source.sourceBytes, 0) - Buffer.byteLength(input.synthesis.body)
+    if (input.dryRun)
+      return {
+        state: "preview" as const,
+        planRevision,
+        estimatedReductionBytes,
+        sources: sources.map((source) => ({ ...source, graphConnections: source.graphConnections ?? null })),
+      }
+    const mutation = yield* deps.journal.compact(
+      target,
+      { ...input, dryRun: false },
+      Object.fromEntries(sources.map((source) => [source.noteId, source.graphConnections])),
+      principal,
+    )
+    const activeSources = sources.filter((source) => !source.archived)
+    if (activeSources.some((source) => source.graphConnections === undefined || source.graphConnections !== 0))
+      return {
+        state: "archive-pending" as const,
+        planRevision,
+        operationId: mutation.operationId,
+        synthesis: mutation,
+        estimatedReductionBytes,
+        sources: sources.map((source) => ({ ...source, graphConnections: source.graphConnections ?? null })),
+      }
+    yield* sync(target, mutation.noteId, principal, actor)
+    if ((yield* memoryStatus(target, mutation.noteId, principal)) !== "synced")
+      return {
+        state: "synthesis-pending" as const,
+        planRevision,
+        operationId: mutation.operationId,
+        synthesis: mutation,
+        estimatedReductionBytes,
+        sources: sources.map((source) => ({ ...source, graphConnections: source.graphConnections ?? null })),
+      }
+    const refreshed = yield* Effect.forEach(sources, (source) =>
+      Effect.gen(function* () {
+        if (source.archived) return { ...source, graphConnections: null }
+        const latest = yield* deps.journal.noteRead(target, source.noteId, principal)
+        if (latest.summary.documentRevision !== source.documentRevision)
+          return { ...source, graphConnections: null, archived: false }
+        const description = yield* deps.journal.noteSource(target, source.noteId, principal)
+        const graphConnections = yield* (deps.graphConnections?.(description, actor) ?? Effect.succeed(undefined)).pipe(
+          Effect.catch(() => Effect.succeed(undefined)),
+        )
+        return { ...source, graphConnections: graphConnections ?? null, archived: false }
+      }),
+    )
+    if (refreshed.some((source) => !source.archived && source.graphConnections !== 0))
+      return {
+        state: "archive-pending" as const,
+        planRevision,
+        operationId: mutation.operationId,
+        synthesis: mutation,
+        estimatedReductionBytes,
+        sources: refreshed,
+      }
+    const completedResult = yield* Effect.forEach(refreshed, (source) =>
+      Effect.gen(function* () {
+        if (source.archived) return source
+        const previous = yield* deps.journal.noteRead(target, source.noteId, principal)
+        if (previous.summary.archived) {
+          if (previous.summary.documentRevision !== source.documentRevision)
+            return { ...source, archived: false }
+          return { ...source, archived: true }
+        }
+        const delegatedActor: Actor = {
+          invoker: "runtime",
+          sessionID: actor.sessionID,
+          inheritedRules: actor.inheritedRules,
+          acknowledgedPermissions: actor.acknowledgedPermissions,
+          delegation: {
+            task: "journal-compact",
+            key: `${mutation.operationId}:${source.noteId}`,
+            sourceNotes: [{ noteId: source.noteId, revision: source.documentRevision }],
+          },
+        }
+        const delegated = yield* context(key, delegatedActor, "archive")
+        const handle = yield* deps.journal.request(target, delegated.principal)
+        const description = yield* deps.journal.noteSource(target, source.noteId, delegated.principal)
+        yield* (deps.suppressSource?.(description, `compacted:${mutation.noteId}`) ?? Effect.void)
+        const archived = yield* deps.journal.noteDelete(
+          target,
+          source.noteId,
+          { requestId: handle.requestId, expectedRevision: source.documentRevision, reason: `compacted into ${mutation.noteId}` },
+          delegated.principal,
+        ).pipe(
+          Effect.catch((cause) =>
+            (deps.restoreSource?.(description) ?? Effect.void).pipe(
+              Effect.andThen(sync(target, source.noteId, delegated.principal, delegatedActor)),
+              Effect.andThen(Effect.fail(cause)),
+            ),
+          ),
+        )
+        yield* (deps.retractSource?.(description, delegatedActor, `compacted:${mutation.noteId}`) ?? Effect.void).pipe(
+          Effect.catch(() => Effect.void),
+        )
+        return { ...source, graphConnections: source.graphConnections ?? null, archived: archived.committed }
+      }).pipe(Effect.catch(() => Effect.succeed({ ...source, graphConnections: source.graphConnections ?? null, archived: false }))),
+    )
+    const completed = completedResult.map((source) => ({ ...source, graphConnections: source.graphConnections ?? null }))
+    return {
+      state: completed.every((source) => source.archived) ? ("completed" as const) : ("archive-pending" as const),
+      planRevision,
+      operationId: mutation.operationId,
+      synthesis: mutation,
+      estimatedReductionBytes,
+      sources: completed,
+    }
+  })
   const mutationStatus = (target: Note.Target, noteId: string, principal: Note.Principal, result: Note.Mutation) =>
     memoryStatus(target, noteId, principal).pipe(
       Effect.map((memory) => ({ ...result, syncStatus: memory, projectionStatus: { ...result.projectionStatus, memory } })),
@@ -170,6 +388,12 @@ export function make(deps: Dependencies) {
       context(key, actor, "read").pipe(
         Effect.flatMap((ctx) => deps.journal.noteIndex(ctx.target, filter, ctx.principal)),
       ),
+    storageStats: (key: string, actor: Actor) =>
+      context(key, actor, "read").pipe(Effect.flatMap((ctx) => deps.journal.storageStats(ctx.target, ctx.principal))),
+    repoMaintenance: (key: string, input: Note.RepoMaintenanceRequest, actor: Actor) =>
+      context(key, actor, "maintenance").pipe(Effect.flatMap((ctx) => deps.journal.repoMaintenance(ctx.target, input, ctx.principal))),
+    agingCandidates: (key: string, actor: Actor) =>
+      context(key, actor, "read").pipe(Effect.flatMap((ctx) => deps.journal.agingCandidates(ctx.target, ctx.principal))),
     noteAppend: (key: string, input: Note.Append, actor: Actor) =>
       context(key, actor, "append").pipe(
         Effect.flatMap((ctx) =>
@@ -195,24 +419,92 @@ export function make(deps: Dependencies) {
         Effect.flatMap((ctx) =>
           deps.retractSource
             ? deps.journal.noteSource(ctx.target, noteId, ctx.principal).pipe(
-                Effect.map((source) => ({ source, eligible: true as const })),
+                Effect.flatMap((source) =>
+                  (deps.suppressSource?.(source, input.reason) ?? Effect.void).pipe(
+                    Effect.andThen(
+                      deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal).pipe(
+                        Effect.catch((cause) =>
+                          (deps.restoreSource?.(source) ?? Effect.void).pipe(
+                            Effect.andThen(sync(ctx.target, noteId, ctx.principal, actor)),
+                            Effect.andThen(Effect.fail(cause)),
+                          ),
+                        ),
+                        Effect.tap(() =>
+                          deps.retractSource!(source, actor, input.reason).pipe(Effect.catch(() => Effect.void)),
+                        ),
+                      ),
+                    ),
+                  ),
+                ),
                 Effect.catch((cause) =>
                   cause instanceof Note.Error && cause.code === "journal-source-ineligible"
-                    ? Effect.succeed({ eligible: false as const })
+                    ? deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal)
                     : Effect.fail(cause),
                 ),
-                Effect.flatMap((result) => {
-                  const deleting = deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal)
-                  return result.eligible
-                    ? deleting.pipe(
-                        Effect.tap(() =>
-                          deps.retractSource!(result.source, actor, input.reason).pipe(Effect.catch(() => Effect.void)),
-                        ),
-                      )
-                    : deleting
-                }),
               )
             : deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal),
+        ),
+      ),
+    setProtected: (key: string, noteId: string, input: Note.SetProtected, actor: Actor) =>
+      context(key, actor, "protect").pipe(
+        Effect.flatMap((ctx) =>
+          deps.journal.setProtected(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+            )),
+          ),
+        ),
+      ),
+    setLifecycle: (key: string, noteId: string, input: Note.SetLifecycle, actor: Actor) =>
+      context(key, actor, "lifecycle").pipe(
+        Effect.flatMap((ctx) =>
+          deps.journal.setLifecycle(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+            )),
+          ),
+        ),
+      ),
+    flagForReview: (key: string, noteId: string, input: Note.FlagReview, actor: Actor) =>
+      context(key, actor, "review").pipe(
+        Effect.flatMap((ctx) =>
+          deps.journal.flagForReview(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+            )),
+          ),
+        ),
+      ),
+    resolveReview: (key: string, noteId: string, input: Note.ResolveReview, actor: Actor) =>
+      context(key, actor, "resolveReview").pipe(
+        Effect.flatMap((ctx) =>
+          deps.journal.resolveReview(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+            )),
+          ),
+        ),
+      ),
+    reinforce: (key: string, noteId: string, input: Note.Reinforce, actor: Actor) =>
+      context(key, actor, "reinforce").pipe(
+        Effect.flatMap((ctx) =>
+          deps.journal.reinforce(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => mutationStatus(ctx.target, noteId, ctx.principal, result)),
+          ),
+        ),
+      ),
+    compact: (key: string, input: Note.CompactRequest, actor: Actor) =>
+      context(key, actor, "compact").pipe(
+        Effect.flatMap((ctx) => compactWithContext(key, ctx.target, ctx.principal, input, actor)),
+      ),
+    restore: (key: string, noteId: string, input: Note.Restore, actor: Actor) =>
+      context(key, actor, "restore").pipe(
+        Effect.flatMap((ctx) =>
+          deps.journal.restore(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
+              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+            )),
+          ),
         ),
       ),
     operation: (key: string, query: { operationId?: string; requestId?: string }, actor: Actor) =>
@@ -282,6 +574,7 @@ export const layer = Layer.effect(
         const source = yield* journal.noteSource(target, noteId, principal)
         yield* Effect.tryPromise({
           try: async () => {
+            outbox.restoreSource(source.sourceId, source.sourceRevision)
             await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })
             await JournalSync.drain({
               outbox,
@@ -323,19 +616,29 @@ export const layer = Layer.effect(
         ),
         Effect.catch(() => Effect.succeed("unavailable" as const)),
       )
+    const suppressSource: NonNullable<Dependencies["suppressSource"]> = (source, reason) =>
+      Effect.try({ try: () => outbox.suppressSource(source.sourceId, reason), catch: () => Note.fail("io", "journal-outbox-unavailable") }).pipe(
+        Effect.tap(() => Effect.sync(scheduleRecovery)),
+        Effect.asVoid,
+      )
+    const restoreSource: NonNullable<Dependencies["restoreSource"]> = (source) =>
+      Effect.try({ try: () => outbox.restoreSource(source.sourceId, source.sourceRevision), catch: () => Note.fail("io", "journal-outbox-unavailable") }).pipe(Effect.asVoid)
     const retractSource: NonNullable<Dependencies["retractSource"]> = (source, actor, reason) =>
       Effect.tryPromise({
         try: async () => {
           outbox.suppressSource(source.sourceId, reason)
           await Effect.runPromise(memory.journalRetract(source, memoryActor(actor), reason))
+          outbox.markSourceRetracted(source.sourceId, source.sourceRevision)
         },
         catch: () => Note.fail("io", "journal-bridge-retract-unavailable"),
       }).pipe(Effect.asVoid)
-    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceStatus, retractSource })
+    const graphConnections: NonNullable<Dependencies["graphConnections"]> = (source, actor) =>
+      memory.journalConnections(source, memoryActor(actor)).pipe(Effect.mapError(() => Note.fail("io", "journal-graph-query-unavailable")))
+    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceStatus, retractSource, suppressSource, restoreSource, graphConnections })
     const drainPending = () =>
       Effect.tryPromise({
-        try: async () =>
-          JournalSync.drain({
+        try: async () => {
+          await JournalSync.drain({
             outbox,
             adapter: {
               current: async (entry) => {
@@ -372,7 +675,34 @@ export const layer = Layer.effect(
                 return committed.evidenceID
               },
             },
-          }),
+          })
+          for (const pending of outbox.pendingRetractions()) {
+            const source = pending.source
+            if (!source.sessionID) continue
+            const actor: Actor = { invoker: "agent", sessionID: source.sessionID }
+            const target = source.projectKey
+              ? await Effect.runPromise(project(source.projectKey)).catch(() => undefined)
+              : { key: "global", displayName: "Global" }
+            if (!target) continue
+            const ctx = await Effect.runPromise(access.resolveContext(target.key, actor, "read")).catch(() => undefined)
+            if (!ctx) continue
+            const current = await Effect.runPromise(journal.noteSource(target, source.noteId, ctx.principal).pipe(
+              Effect.match({ onFailure: (cause) => cause, onSuccess: (value) => value }),
+            ))
+            if (!(current instanceof Note.Error)) {
+              outbox.restoreSource(source.sourceId, current.sourceRevision)
+              await outbox.enqueue({ source: current, authorizationRevision: ctx.principal.authorizationRevision })
+              continue
+            }
+            if (current.code !== "journal-source-ineligible") continue
+            try {
+              await Effect.runPromise(memory.journalRetract(source, memoryActor(actor), pending.reason))
+              outbox.markSourceRetracted(source.sourceId, source.sourceRevision)
+            } catch {
+              // Keep the durable suppression pending; a later recovery tick retries with current grants.
+            }
+          }
+        },
         catch: (cause) => (cause instanceof Note.Error ? cause : Note.fail("io", "journal-recovery-unavailable")),
       }).pipe(Effect.catchCause((cause) => Effect.logError("journal outbox recovery failed", { cause })))
     const scope = yield* Scope.Scope

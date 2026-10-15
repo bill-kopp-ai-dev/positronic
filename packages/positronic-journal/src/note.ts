@@ -53,6 +53,92 @@ export const Archive = Schema.Struct({ requestId: RequestID, expectedRevision: R
   parseOptions: { onExcessProperty: "error" },
 })
 export type Archive = Schema.Schema.Type<typeof Archive>
+export const Restore = Schema.Struct({ requestId: RequestID, expectedRevision: Revision, reason: Text }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export type Restore = Schema.Schema.Type<typeof Restore>
+export const SetProtected = Schema.Struct({
+  requestId: RequestID,
+  expectedRevision: Revision,
+  protected: Schema.Boolean,
+  confirmation: Schema.Literals(["PROTECT JOURNAL NOTE", "UNPROTECT JOURNAL NOTE"]),
+  reason: Text,
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type SetProtected = Schema.Schema.Type<typeof SetProtected>
+export const SetLifecycle = Schema.Struct({
+  requestId: RequestID,
+  expectedRevision: Revision,
+  lifecycle: Lifecycle,
+  reason: Text,
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type SetLifecycle = Schema.Schema.Type<typeof SetLifecycle>
+export const FlagReview = Schema.Struct({
+  requestId: RequestID,
+  expectedRevision: Revision,
+  kind: Schema.Literals(["contradiction", "stale", "duplicate", "unsupported", "low-confidence", "superseded", "incomplete"]),
+  confidence: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  reason: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+  source: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  ruleVersion: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
+  relatedActions: Schema.Array(Schema.String.check(Schema.isPattern(/^[a-z][a-z0-9._-]{0,63}$/))).check(Schema.isMaxLength(8)),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type FlagReview = Schema.Schema.Type<typeof FlagReview>
+export const ResolveReview = Schema.Struct({
+  requestId: RequestID,
+  expectedRevision: Revision,
+  reviewId: Schema.String.check(Schema.isPattern(/^review-[a-f0-9]{64}$/)),
+  status: Schema.Literals(["acknowledged", "resolved", "pending"]),
+  reason: Text,
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type ResolveReview = Schema.Schema.Type<typeof ResolveReview>
+export const Reinforce = Schema.Struct({
+  requestId: RequestID,
+  expectedRevision: Revision,
+  evidence: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(1024)),
+  source: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(256)),
+  ruleVersion: Schema.String.check(Schema.isPattern(/^[A-Za-z0-9][A-Za-z0-9._-]{0,63}$/)),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type Reinforce = Schema.Schema.Type<typeof Reinforce>
+export const CompactSource = Schema.Struct({ noteId: ID, expectedRevision: Revision })
+export type CompactSource = Schema.Schema.Type<typeof CompactSource>
+export const CompactRequest = Schema.Struct({
+  requestId: RequestID,
+  dryRun: Schema.optional(Schema.Boolean),
+  sources: Schema.Array(CompactSource).check(Schema.isMinLength(1), Schema.isMaxLength(12)),
+  synthesis: Content,
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type CompactRequest = Schema.Schema.Type<typeof CompactRequest>
+export const StorageStats = Schema.Struct({
+  target: Key,
+  notes: Schema.Number,
+  archived: Schema.Number,
+  protected: Schema.Number,
+  pendingReview: Schema.Number,
+  bytes: Schema.Number,
+  limitBytes: Schema.Number,
+  availableBytes: Schema.Number,
+  indexCoverage: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+})
+export type StorageStats = Schema.Schema.Type<typeof StorageStats>
+export const RepoMaintenanceRequest = Schema.Struct({
+  dryRun: Schema.optional(Schema.Boolean),
+  action: Schema.optional(Schema.Literal("rebuild-index")),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type RepoMaintenanceRequest = Schema.Schema.Type<typeof RepoMaintenanceRequest>
+export const AgingCandidate = Schema.Struct({
+  noteId: ID,
+  documentRevision: Revision,
+  lifecycle: Lifecycle,
+  protected: Schema.Boolean,
+  reason: Schema.Literals(["cold", "deprecated"]),
+})
+export type AgingCandidate = Schema.Schema.Type<typeof AgingCandidate>
+export const AgingCandidates = Schema.Struct({
+  items: Schema.Array(AgingCandidate),
+  protectedSpared: Schema.Array(Schema.Struct({ noteId: ID, documentRevision: Revision })),
+  policyVersion: Schema.String,
+})
+export type AgingCandidates = Schema.Schema.Type<typeof AgingCandidates>
 export const Filter = Schema.Struct({
   limit: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: LIMITS.page }))),
   cursor: Schema.optional(RequestID),
@@ -83,6 +169,20 @@ export const ProjectionStatus = Schema.Struct({
   index: Schema.Literals(["current", "pending"]),
   memory: Schema.Literals(["pending", "synced", "unavailable"]),
 })
+export const RepoMaintenanceResult = Schema.Struct({
+  target: Key,
+  dryRun: Schema.Boolean,
+  action: Schema.Literals(["inspect", "rebuild-index"]),
+  performed: Schema.Boolean,
+  bytesBefore: Schema.Number,
+  bytesAfter: Schema.Number,
+  limitBytes: Schema.Number,
+  availableBytes: Schema.Number,
+  purgeEnabled: Schema.Literal(false),
+  policyStatus: Schema.Literal("retention-policy-required"),
+  projectionStatus: ProjectionStatus,
+})
+export type RepoMaintenanceResult = Schema.Schema.Type<typeof RepoMaintenanceResult>
 export const Rights = Schema.Struct({ read: Schema.Boolean, update: Schema.Boolean, archive: Schema.Boolean })
 export const Detail = Schema.Struct({
   summary: Summary,
@@ -119,6 +219,21 @@ export const Mutation = Schema.Struct({
   projectionStatus: ProjectionStatus,
 })
 export type Mutation = Schema.Schema.Type<typeof Mutation>
+export const CompactResult = Schema.Struct({
+  state: Schema.Literals(["preview", "synthesis-pending", "archive-pending", "completed"]),
+  planRevision: Revision,
+  estimatedReductionBytes: Schema.Number,
+  operationId: Schema.optional(ID),
+  synthesis: Schema.optional(Mutation),
+  sources: Schema.Array(Schema.Struct({
+    noteId: ID,
+    documentRevision: Revision,
+    sourceBytes: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+    graphConnections: Schema.NullOr(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+    archived: Schema.Boolean,
+  })),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type CompactResult = Schema.Schema.Type<typeof CompactResult>
 export const Handle = Schema.Struct({ requestId: RequestID, expiresAt: Schema.Number })
 export class Error extends Schema.TaggedErrorClass<Error>()("JournalNoteError", {
   reason: Schema.Literals([
@@ -153,15 +268,29 @@ export interface Principal {
   readonly append: boolean
   readonly update: boolean
   readonly archive: boolean
+  readonly setProtected?: boolean
+  readonly setLifecycle?: boolean
+  readonly review?: boolean
+  readonly stats?: boolean
+  readonly maintenance?: boolean
+  readonly reinforce?: boolean
+  readonly restore?: boolean
+  readonly compact?: boolean
   readonly authorizationRevision: string
   readonly revalidate?: () => Promise<boolean>
   /** Server-only, bounded delegation; never decoded from a transport or a skill. */
-  readonly delegation?: {
-    readonly task: "journalize-dream"
-    readonly key: string
-    readonly completionID: string
-    readonly executionSessionID: string
-  }
+  readonly delegation?:
+    | {
+        readonly task: "journalize-dream"
+        readonly key: string
+        readonly completionID: string
+        readonly executionSessionID: string
+      }
+    | {
+        readonly task: "journal-compact"
+        readonly key: string
+        readonly sourceNotes: readonly { readonly noteId: string; readonly revision: string }[]
+      }
 }
 
 export * as Note from "./note"

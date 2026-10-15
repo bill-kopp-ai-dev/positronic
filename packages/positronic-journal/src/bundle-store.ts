@@ -29,10 +29,12 @@ interface Operation {
   fingerprint: string
   principalID: string
   expiresAt: number
-  kind: "append" | "update" | "archive"
+  kind: "append" | "update" | "archive" | "maintenance" | "restore"
   before?: Record
   after: Record
   document?: string
+  maintenanceOnly?: boolean
+  maintenanceEvent?: Maintenance.Event
   reason: string
   reservedBytes: number
   result: Note.Mutation
@@ -57,6 +59,15 @@ export interface Options {
 }
 const missing = (cause: unknown) => !!cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT"
 const status = { index: "pending", memory: "pending" } as const
+function sixMonthCutoff(now: number): number {
+  const cutoff = new Date(now)
+  const day = cutoff.getUTCDate()
+  cutoff.setUTCDate(1)
+  cutoff.setUTCMonth(cutoff.getUTCMonth() - 6)
+  const finalDay = new Date(Date.UTC(cutoff.getUTCFullYear(), cutoff.getUTCMonth() + 1, 0)).getUTCDate()
+  cutoff.setUTCDate(Math.min(day, finalDay))
+  return cutoff.getTime()
+}
 const StoredRecord = Schema.Struct({
   noteId: Note.ID,
   path: Schema.String,
@@ -75,10 +86,12 @@ const StoredOperation = Schema.Struct({
   fingerprint: Note.Revision,
   principalID: Note.Text,
   expiresAt: Schema.Number,
-  kind: Schema.Literals(["append", "update", "archive"]),
+  kind: Schema.Literals(["append", "update", "archive", "maintenance", "restore"]),
   before: Schema.optional(StoredRecord),
   after: StoredRecord,
   document: Schema.optional(Schema.String),
+  maintenanceOnly: Schema.optional(Schema.Boolean),
+  maintenanceEvent: Schema.optional(Maintenance.Event),
   reason: Note.Text,
   reservedBytes: Schema.Number.check(
     Schema.isGreaterThanOrEqualTo(0),
@@ -362,13 +375,24 @@ export class BundleJournalStore {
         throw cause
       })
       const published =
+        !operation.maintenanceOnly &&
         current !== undefined &&
         fingerprint(current) === operation.after.revision &&
-        (operation.kind !== "archive" || !(await optional(this.file(target, operation.before!.path))))
+        ((operation.kind !== "archive" && operation.kind !== "restore") ||
+          !(await optional(this.file(target, operation.before!.path))))
       if (operation.kind === "archive" && current !== undefined && !published)
         throw Note.fail("conflict", "recovery-divergence")
       if (published) {
         state.notes = [...state.notes.filter((item) => item.noteId !== operation.after.noteId), operation.after]
+        if (operation.maintenanceEvent) {
+          const accumulated = Maintenance.appendEvent(
+            state.maintenanceEvents,
+            state.maintenanceEventSummaries,
+            operation.maintenanceEvent,
+          )
+          state.maintenanceEvents = accumulated.events
+          state.maintenanceEventSummaries = accumulated.summaries
+        }
         state.generation++
         if (operation.kind === "append") {
           const metadata = Okf.parse(current!).metadata
@@ -491,7 +515,18 @@ export class BundleJournalStore {
 
   request(target: Note.Target, principal: Note.Principal) {
     return this.run(async () => {
-      if (!principal.append && !principal.update && !principal.archive) throw Note.fail("forbidden")
+      if (
+        !principal.append &&
+        !principal.update &&
+        !principal.archive &&
+        !principal.setProtected &&
+        !principal.setLifecycle &&
+        !principal.review &&
+        !principal.reinforce &&
+        !principal.compact &&
+        !principal.restore
+      )
+        throw Note.fail("forbidden")
       const at = this.now()
       const value = Buffer.from(
         JSON.stringify(
@@ -762,6 +797,90 @@ export class BundleJournalStore {
     )
   }
 
+  storageStats(target: Note.Target, principal: Note.Principal) {
+    return this.run(async () => {
+      if (!principal.read || !principal.provenance) throw Note.fail("forbidden")
+      const state = await this.load(target)
+      const records = state.notes.filter((record) => this.permits(record, principal))
+      let pendingReview = 0
+      let protectedCount = 0
+      let archived = 0
+      for (const record of records) {
+        const note = await this.accepted(target, record)
+        if (record.protected) protectedCount++
+        if (record.archived) archived++
+        if (note.summary.pendingReview) pendingReview++
+      }
+      const index = await Promise.resolve()
+        .then(() => NoteIndex.read(this.indexPath(target), state.bundleId))
+        .catch(() => [])
+      const indexCoverage = records.length
+        ? records.filter((record) => index.some((entry) => entry.noteId === record.noteId && entry.revision === record.revision)).length / records.length
+        : 1
+      const localBytes = (await bytes(Paths.bundlePath(this.home, target.key))) + (await bytes(Paths.operationalPath(this.home, target.key)))
+      const disk = await statfs(this.home)
+      return {
+        target: target.key,
+        notes: records.length - archived,
+        archived,
+        protected: protectedCount,
+        pendingReview,
+        bytes: localBytes,
+        limitBytes: Note.LIMITS.bundleBytes,
+        availableBytes: disk.bavail * disk.bsize,
+        indexCoverage,
+      }
+    }, principal)
+  }
+
+  repoMaintenance(target: Note.Target, raw: Note.RepoMaintenanceRequest, principal: Note.Principal) {
+    return this.run(async () => {
+      if (principal.invoker !== "operator" || !principal.maintenance) throw Note.fail("forbidden", "journal-maintenance-operator-only")
+      const input = Schema.decodeUnknownSync(Note.RepoMaintenanceRequest)(raw)
+      const state = await this.load(target)
+      const path = Paths.bundlePath(this.home, target.key)
+      const bytesBefore = await bytes(path)
+      const disk = await statfs(this.home)
+      const action: Note.RepoMaintenanceResult["action"] = input.action ?? "inspect"
+      if (input.dryRun === false && action === "rebuild-index") await this.reindex(target, state)
+      const dryRun = input.dryRun !== false
+      return {
+        target: target.key,
+        dryRun,
+        action,
+        performed: !dryRun && action === "rebuild-index",
+        bytesBefore,
+        bytesAfter: await bytes(path),
+        limitBytes: Note.LIMITS.bundleBytes,
+        availableBytes: disk.bavail * disk.bsize,
+        purgeEnabled: false as const,
+        policyStatus: "retention-policy-required" as const,
+        projectionStatus: { index: "current" as const, memory: "pending" as const },
+      }
+    }, principal)
+  }
+
+  agingCandidates(target: Note.Target, principal: Note.Principal) {
+    return this.run(async () => {
+      if (!principal.read || !principal.provenance) throw Note.fail("forbidden")
+      const state = await this.load(target)
+      const items: Note.AgingCandidate[] = []
+      const protectedSpared: { noteId: string; documentRevision: string }[] = []
+      for (const record of state.notes.filter((entry) => this.permits(entry, principal) && !entry.archived)) {
+        const note = await this.accepted(target, record)
+        if (record.protected) {
+          protectedSpared.push({ noteId: record.noteId, documentRevision: record.revision })
+          continue
+        }
+        if (note.summary.lifecycle === "cold")
+          items.push({ noteId: record.noteId, documentRevision: record.revision, lifecycle: "cold", protected: false, reason: "cold" })
+        else if (note.summary.status === "deprecated")
+          items.push({ noteId: record.noteId, documentRevision: record.revision, lifecycle: note.summary.lifecycle, protected: false, reason: "deprecated" })
+      }
+      return { items, protectedSpared, policyVersion: "aging-diagnostic-v1" }
+    }, principal)
+  }
+
   noteAppend(target: Note.Target, input: Note.Append, principal: Note.Principal) {
     return this.mutate(target, undefined, "append", input, principal)
   }
@@ -771,22 +890,387 @@ export class BundleJournalStore {
   noteDelete(target: Note.Target, noteId: string, input: Note.Archive, principal: Note.Principal) {
     return this.mutate(target, noteId, "archive", input, principal)
   }
-  private mutate(
+  compact(
     target: Note.Target,
-    noteId: string | undefined,
-    kind: Operation["kind"],
-    raw: Note.Append | Note.Update | Note.Archive,
+    raw: Note.CompactRequest,
+    graphConnections: Readonly<{ [noteId: string]: number | undefined }>,
+    principal: Note.Principal,
+  ) {
+    const input = Schema.decodeUnknownSync(Note.CompactRequest)(raw)
+    if (principal.invoker !== "agent" || !principal.compact) return Effect.fail(Note.fail("forbidden", "agent-compact-only"))
+    if (input.dryRun) return Effect.fail(Note.fail("invalid-input", "compact-preview-is-read-only"))
+    if (new Set(input.sources.map((source) => source.noteId)).size !== input.sources.length)
+      return Effect.fail(Note.fail("invalid-input", "compact-source-duplicate"))
+    return this.mutate(
+      target,
+      undefined,
+      "append",
+      { requestId: input.requestId, ifAbsent: true, input: input.synthesis },
+      principal,
+      { sources: input.sources, graphConnections },
+    )
+  }
+  setProtected(target: Note.Target, noteId: string, input: Note.SetProtected, principal: Note.Principal) {
+    return this.maintain(target, noteId, "protection", input, principal)
+  }
+  setLifecycle(target: Note.Target, noteId: string, input: Note.SetLifecycle, principal: Note.Principal) {
+    return this.maintain(target, noteId, "lifecycle", input, principal)
+  }
+  flagForReview(target: Note.Target, noteId: string, input: Note.FlagReview, principal: Note.Principal) {
+    return this.maintain(target, noteId, "review-flag", input, principal)
+  }
+  resolveReview(target: Note.Target, noteId: string, input: Note.ResolveReview, principal: Note.Principal) {
+    return this.maintain(target, noteId, "review-resolve", input, principal)
+  }
+  reinforce(target: Note.Target, noteId: string, input: Note.Reinforce, principal: Note.Principal) {
+    return this.maintain(target, noteId, "reinforcement", input, principal)
+  }
+  restore(target: Note.Target, noteId: string, raw: Note.Restore, principal: Note.Principal) {
+    return this.run(async () => {
+      if (principal.invoker !== "operator" || !principal.restore) throw Note.fail("forbidden", "operator-restore-only")
+      const input = Schema.decodeUnknownSync(Note.Restore)(raw)
+      await this.revalidate(principal)
+      const expiresAt = await this.validateRequest(input.requestId, target, principal)
+      const state = await this.load(target)
+      const hash = fingerprint(JSON.stringify(["restore", noteId, input]))
+      const previous = state.operations.find((item) => item.requestId === input.requestId && item.principalID === principal.id)
+      if (previous) {
+        if (previous.fingerprint !== hash) throw Note.fail("conflict", "idempotency-conflict")
+        if (previous.result.committed) return previous.result
+        if (previous.result.state === "prepared") throw Note.fail("conflict", "operation-in-progress")
+      }
+      const before = this.record(state, noteId, principal)
+      if (!before.archived) throw Note.fail("conflict", "note-not-archived")
+      if (before.revision !== input.expectedRevision) throw Note.fail("conflict", "revision-changed")
+      const accepted = await this.accepted(target, before)
+      const after: Record = {
+        ...before,
+        path: `notes/${noteId}.md`,
+        archived: false,
+        version: before.version + 1,
+      }
+      if (await optional(this.file(target, after.path))) throw Note.fail("conflict", "restore-collision")
+      const at = new Date(this.now()).toISOString()
+      const event = {
+        note_id: noteId,
+        kind: "restore" as const,
+        before: "archived",
+        after: "active",
+        actor: principal.id,
+        at,
+        reason: input.reason,
+      }
+      const maintenanceEvent = { ...event, id: Maintenance.eventId(event) }
+      const operation: Operation = {
+        id: previous?.id ?? `op-${crypto.randomUUID()}`,
+        requestId: input.requestId,
+        fingerprint: hash,
+        principalID: principal.id,
+        expiresAt,
+        kind: "restore",
+        before,
+        after,
+        document: accepted.document,
+        maintenanceEvent,
+        reason: input.reason,
+        reservedBytes: Buffer.byteLength(JSON.stringify(state)) * 2 + Note.LIMITS.documentBytes + 32 * 1024,
+        result: {
+          operationId: "",
+          noteId,
+          committed: false,
+          state: "prepared",
+          documentRevision: after.revision,
+          operationalRevision: after.version,
+          syncStatus: "pending",
+          projectionStatus: status,
+        },
+      }
+      operation.result = { ...operation.result, operationId: operation.id }
+      const totalReserved = await this.reserved()
+      const local = (await bytes(Paths.bundlePath(this.home, target.key))) + (await bytes(Paths.operationalPath(this.home, target.key)))
+      const total =
+        (await bytes(join(this.home, "journals"))) +
+        (await bytes(join(this.home, "journal-state"))) +
+        (await bytes(join(this.home, "journal-backups")))
+      const disk = await statfs(this.home)
+      if (
+        local + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.bundleBytes ||
+        total + totalReserved + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.totalBytes ||
+        disk.bavail * disk.bsize < totalReserved + operation.reservedBytes + Note.LIMITS.recoveryBytes
+      )
+        throw Note.fail("journal-full")
+      state.operations = state.operations.filter(
+        (item) => item.id !== previous?.id && (item.result.state === "prepared" || item.expiresAt > this.now()),
+      )
+      if (state.operations.length >= Note.LIMITS.operations) throw Note.fail("journal-full")
+      state.operations.push(operation)
+      await this.persist(target, state)
+      this.options.fault?.("intent")
+      await this.revalidate(principal)
+      if (fingerprint(await this.document(target, before.path)) !== before.revision)
+        throw Note.fail("conflict", "external-divergence")
+      if (await optional(this.file(target, after.path))) throw Note.fail("conflict", "restore-collision")
+      await confined(dirname(this.file(target, after.path)), true)
+      await rename(this.file(target, before.path), this.file(target, after.path))
+      this.options.fault?.("publish")
+      await syncDirectory(dirname(this.file(target, before.path)))
+      await syncDirectory(dirname(this.file(target, after.path)))
+      state.notes = state.notes.map((item) => (item.noteId === noteId ? after : item))
+      const events = Maintenance.appendEvent(state.maintenanceEvents, state.maintenanceEventSummaries, maintenanceEvent)
+      state.maintenanceEvents = events.events
+      state.maintenanceEventSummaries = events.summaries
+      state.generation++
+      operation.result = { ...operation.result, committed: true, state: "committed" }
+      delete operation.document
+      await this.persist(target, state)
+      this.options.fault?.("state")
+      await this.reindex(target, state)
+      this.options.fault?.("index")
+      operation.reservedBytes = 0
+      operation.result = { ...operation.result, projectionStatus: { index: "current", memory: "pending" } }
+      await this.persist(target, state)
+      return operation.result
+    }, principal)
+  }
+  private maintain(
+    target: Note.Target,
+    noteId: string,
+    kind: "protection" | "lifecycle" | "review-flag" | "review-resolve" | "reinforcement",
+    raw: Note.SetProtected | Note.SetLifecycle | Note.FlagReview | Note.ResolveReview | Note.Reinforce,
     principal: Note.Principal,
   ) {
     return this.run(async () => {
-      if (principal.invoker === "operator" && kind !== "archive") throw Note.fail("forbidden", "agent-content-only")
-      if (
-        principal.delegation &&
-        (kind !== "append" || !("input" in raw) || raw.input.type !== "JournalEntry:DreamSystem")
+      const allowed =
+        kind === "protection"
+          ? principal.setProtected && principal.invoker === "operator"
+          : kind === "lifecycle"
+            ? principal.setLifecycle && (principal.invoker === "operator" || principal.invoker === "agent")
+            : kind === "review-resolve"
+              ? principal.review && principal.invoker === "operator"
+              : kind === "reinforcement"
+                ? principal.reinforce && principal.invoker === "agent"
+                : principal.review && principal.invoker !== "runtime"
+      if (!allowed) throw Note.fail("forbidden", "journal-maintenance-invoker")
+      await this.revalidate(principal)
+      const input =
+        kind === "protection"
+          ? Schema.decodeUnknownSync(Note.SetProtected)(raw)
+          : kind === "lifecycle"
+            ? Schema.decodeUnknownSync(Note.SetLifecycle)(raw)
+            : kind === "review-flag"
+              ? Schema.decodeUnknownSync(Note.FlagReview)(raw)
+              : kind === "review-resolve"
+                ? Schema.decodeUnknownSync(Note.ResolveReview)(raw)
+                : Schema.decodeUnknownSync(Note.Reinforce)(raw)
+      const expiresAt = await this.validateRequest(input.requestId, target, principal)
+      const state = await this.load(target)
+      const hash = fingerprint(JSON.stringify([kind, noteId, input]))
+      const previous = state.operations.find(
+        (item) => item.requestId === input.requestId && item.principalID === principal.id,
       )
+      if (previous) {
+        if (previous.fingerprint !== hash) throw Note.fail("conflict", "idempotency-conflict")
+        if (previous.result.committed) return previous.result
+        if (previous.result.state === "prepared") throw Note.fail("conflict", "operation-in-progress")
+      }
+      const before = this.record(state, noteId, principal)
+      if (before.archived) throw Note.fail("conflict", "note-archived")
+      if (before.revision !== input.expectedRevision) throw Note.fail("conflict", "revision-changed")
+      const accepted = await this.accepted(target, before)
+      const metadata = { ...accepted.metadata }
+      const at = new Date(this.now()).toISOString()
+      let eventKind: Maintenance.Event["kind"]
+      let eventBefore: string | undefined
+      let eventAfter: string
+      let afterProtected = before.protected
+      let operational = Maintenance.operational(before.maintenance)
+      if (kind === "protection") {
+        const request = input as Note.SetProtected
+        if (request.confirmation !== (request.protected ? "PROTECT JOURNAL NOTE" : "UNPROTECT JOURNAL NOTE"))
+          throw Note.fail("invalid-input", "protection-confirmation")
+        if (before.protected === request.protected) throw Note.fail("conflict", "protection-unchanged")
+        afterProtected = request.protected
+        metadata.protected = request.protected
+        eventKind = "protection"
+        eventBefore = String(before.protected)
+        eventAfter = String(request.protected)
+      } else if (kind === "lifecycle") {
+        const request = input as Note.SetLifecycle
+        if (before.protected) throw Note.fail("conflict", "note-protected")
+        if (String(metadata.lifecycle ?? "active") === request.lifecycle)
+          throw Note.fail("conflict", "lifecycle-unchanged")
+        Object.assign(metadata, Maintenance.transitionLifecycle(metadata, request.lifecycle, at))
+        eventKind = "lifecycle"
+        eventBefore = String(accepted.summary.lifecycle)
+        eventAfter = request.lifecycle
+      } else if (kind === "review-flag") {
+        const request = input as Note.FlagReview
+        const reviews = Array.isArray(metadata.review) ? metadata.review.map(Maintenance.validateReview) : []
+        const review = Maintenance.createReview(
+          {
+            kind: request.kind,
+            status: "pending",
+            confidence: request.confidence,
+            reason: request.reason,
+            source: request.source,
+            rule_version: request.ruleVersion,
+            flagged_at: at,
+            related_actions: request.relatedActions,
+          },
+          noteId,
+        )
+        metadata.review = Maintenance.upsertReview(reviews, review) as unknown as Okf.Value
+        eventKind = "review"
+        eventBefore = "unchanged"
+        eventAfter = `pending:${request.kind}`
+      } else if (kind === "review-resolve") {
+        const request = input as Note.ResolveReview
+        const reviews = Array.isArray(metadata.review) ? metadata.review.map(Maintenance.validateReview) : []
+        const index = reviews.findIndex((item) => item.id === request.reviewId)
+        if (index < 0) throw Note.fail("not-found", "review-not-found")
+        const current = Maintenance.validateReview(reviews[index])
+        const withoutResolution = { ...current }
+        delete withoutResolution.resolved_at
+        const next =
+          request.status === "pending"
+            ? Maintenance.reopenReview(current, at)
+            : Maintenance.validateReview(
+                request.status === "resolved"
+                  ? { ...current, status: request.status, resolved_at: at }
+                  : { ...withoutResolution, status: request.status },
+              )
+        reviews[index] = next
+        metadata.review = reviews as unknown as Okf.Value
+        eventKind = "review"
+        eventBefore = current.status
+        eventAfter = next.status
+      } else {
+        const request = input as Note.Reinforce
+        const reinforcementKey = fingerprint(JSON.stringify([noteId, before.revision, request.source, request.evidence, request.ruleVersion]))
+        if (operational.reinforcement_keys?.includes(reinforcementKey))
+          throw Note.fail("conflict", "reinforcement-evidence-duplicate")
+        operational = Maintenance.operational({
+          ...operational,
+          reinforcement_count: Math.min(Maintenance.REINFORCEMENT_COUNT_LIMIT, operational.reinforcement_count + 1),
+          last_reinforced_at: at,
+          reinforcement_keys: [...(operational.reinforcement_keys ?? []).slice(-(Maintenance.REINFORCEMENT_KEY_LIMIT - 1)), reinforcementKey],
+          policy_version: request.ruleVersion,
+        })
+        eventKind = "reinforcement"
+        eventBefore = String(operational.reinforcement_count - 1)
+        eventAfter = String(operational.reinforcement_count)
+      }
+      const document = kind === "reinforcement" ? accepted.document : Okf.serialize(metadata, accepted.body)
+      const after: Record = {
+        ...before,
+        revision: fingerprint(document),
+        protected: afterProtected,
+        version: before.version + 1,
+        maintenance: operational,
+      }
+      const event = {
+        note_id: noteId,
+        kind: eventKind!,
+        ...(eventBefore !== undefined ? { before: eventBefore } : {}),
+        after: eventAfter!,
+        actor: principal.id,
+        at,
+        ...(kind === "reinforcement"
+          ? { source: (input as Note.Reinforce).source, evidence: (input as Note.Reinforce).evidence }
+          : {}),
+        ...("reason" in input ? { reason: input.reason } : {}),
+      }
+      const withId = { ...event, id: Maintenance.eventId(event) } as Maintenance.Event
+      const operation: Operation = {
+        id: previous?.id ?? `op-${crypto.randomUUID()}`,
+        requestId: input.requestId,
+        fingerprint: hash,
+        principalID: principal.id,
+        expiresAt,
+        kind: "maintenance",
+        before,
+        after,
+        document,
+        ...(kind === "reinforcement" ? { maintenanceOnly: true } : {}),
+        maintenanceEvent: withId,
+        reason: kind,
+        reservedBytes: Buffer.byteLength(document) * 4 + Buffer.byteLength(JSON.stringify(state)) * 2 + 32 * 1024,
+        result: {
+          operationId: "",
+          noteId,
+          committed: false,
+          state: "prepared",
+          documentRevision: after.revision,
+          operationalRevision: after.version,
+          syncStatus: "pending",
+          projectionStatus: status,
+        },
+      }
+      operation.result = { ...operation.result, operationId: operation.id }
+      const totalReserved = await this.reserved()
+      const local = (await bytes(Paths.bundlePath(this.home, target.key))) + (await bytes(Paths.operationalPath(this.home, target.key)))
+      const total =
+        (await bytes(join(this.home, "journals"))) +
+        (await bytes(join(this.home, "journal-state"))) +
+        (await bytes(join(this.home, "journal-backups")))
+      if (
+        local + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.bundleBytes ||
+        total + totalReserved + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.totalBytes
+      )
+        throw Note.fail("journal-full")
+      state.operations = state.operations.filter(
+        (item) => item.id !== previous?.id && (item.result.state === "prepared" || item.expiresAt > this.now()),
+      )
+      if (state.operations.length >= Note.LIMITS.operations) throw Note.fail("journal-full")
+      state.operations.push(operation)
+      await this.persist(target, state)
+      this.options.fault?.("intent")
+      const authorize = async () => {
+        await this.revalidate(principal)
+        const current = await this.document(target, before.path)
+        if (fingerprint(current) !== before.revision) throw Note.fail("conflict", "external-divergence")
+      }
+      await atomic(this.file(target, after.path), document, operation.id, undefined, authorize)
+      this.options.fault?.("publish")
+      state.notes = state.notes.map((item) => (item.noteId === noteId ? after : item))
+      const accumulated = Maintenance.appendEvent(state.maintenanceEvents, state.maintenanceEventSummaries, withId)
+      state.maintenanceEvents = accumulated.events
+      state.maintenanceEventSummaries = accumulated.summaries
+      state.generation++
+      operation.result = { ...operation.result, committed: true, state: "committed" }
+      delete operation.document
+      await this.persist(target, state)
+      this.options.fault?.("state")
+      await this.reindex(target, state)
+      this.options.fault?.("index")
+      operation.reservedBytes = 0
+      operation.result = { ...operation.result, projectionStatus: { index: "current", memory: "pending" } }
+      await this.persist(target, state)
+      return operation.result
+    }, principal)
+  }
+  private mutate(
+    target: Note.Target,
+    noteId: string | undefined,
+    kind: "append" | "update" | "archive",
+    raw: Note.Append | Note.Update | Note.Archive,
+    principal: Note.Principal,
+    compaction?: {
+      readonly sources: readonly Note.CompactSource[]
+      readonly graphConnections: Readonly<{ [noteId: string]: number | undefined }>
+    },
+  ) {
+    return this.run(async () => {
+      if (principal.invoker === "operator" && kind !== "archive") throw Note.fail("forbidden", "agent-content-only")
+      const dreamAppend = principal.delegation?.task === "journalize-dream" && kind === "append" && "input" in raw && raw.input.type === "JournalEntry:DreamSystem"
+      const delegatedCompactArchive = principal.delegation?.task === "journal-compact" && kind === "archive" &&
+        !!noteId && principal.delegation.sourceNotes?.some((source) => source.noteId === noteId && "expectedRevision" in raw && source.revision === raw.expectedRevision)
+      if (principal.delegation && !dreamAppend && !delegatedCompactArchive)
         throw Note.fail("forbidden", "delegation-append-only")
       if (!(kind === "append" ? principal.append : kind === "update" ? principal.update : principal.archive))
         throw Note.fail("forbidden")
+      if (compaction && (kind !== "append" || principal.invoker !== "agent" || !principal.compact))
+        throw Note.fail("forbidden", "agent-compact-only")
       await this.revalidate(principal)
       if (kind !== "archive" && !principal.sessionID) throw Note.fail("forbidden", "session-required")
       const input =
@@ -801,7 +1285,7 @@ export class BundleJournalStore {
         state.bundleId = crypto.randomUUID()
         state.createdAt = this.now()
       }
-      const hash = fingerprint(JSON.stringify([kind, noteId, input]))
+      const hash = fingerprint(JSON.stringify([kind, noteId, input, compaction?.sources]))
       const previous = state.operations.find(
         (item) => item.requestId === input.requestId && item.principalID === principal.id,
       )
@@ -832,6 +1316,24 @@ export class BundleJournalStore {
           before.protected ? "note-protected" : before.archived ? "note-archived" : "revision-changed",
         )
       const accepted = before ? await this.accepted(target, before) : undefined
+      const compactionSources = await Promise.all(compaction?.sources.map(async (source) => {
+        const record = this.record(state, source.noteId, principal)
+        if (record.protected || record.archived || record.revision !== source.expectedRevision)
+          throw Note.fail("conflict", record.protected ? "note-protected" : record.archived ? "note-archived" : "revision-changed")
+        if (compaction.graphConnections[source.noteId] === undefined)
+          throw Note.fail("conflict", "compact-graph-unknown")
+        if (compaction.graphConnections[source.noteId] !== 0)
+          throw Note.fail("conflict", "compact-source-connected")
+        const note = await this.accepted(target, record)
+        const updatedAt = Date.parse(note.summary.generatedAt)
+        if (!Number.isFinite(updatedAt) || updatedAt >= sixMonthCutoff(this.now()))
+          throw Note.fail("conflict", "compact-source-too-recent")
+        if (note.summary.pendingReview || note.summary.status === "deprecated")
+          throw Note.fail("conflict", "compact-source-in-review")
+        if (compaction.graphConnections[source.noteId] !== 0)
+          throw Note.fail("conflict", "compact-source-connected")
+        return { record, source, note }
+      }) ?? [])
       const at = new Date(this.now()).toISOString()
       const content = "input" in input ? input.input : undefined
       const slug =
@@ -853,10 +1355,19 @@ export class BundleJournalStore {
               ...accepted?.metadata,
               ...Object.fromEntries(Object.entries(content).filter(([key]) => key !== "body")),
               generated: {
-                by: principal.delegation ? "process:positronic-dream-journal" : "positronic/journal-v1",
+                by: principal.delegation?.task === "journalize-dream"
+                  ? "process:positronic-dream-journal"
+                  : compactionSources.length
+                    ? "positronic/journal-compaction"
+                    : "positronic/journal-v1",
                 at,
               },
-              sources: principal.delegation
+              sources: compactionSources.length
+                ? compactionSources.map(({ source }, index) => ({
+                    id: `compaction-source-${index + 1}`,
+                    resource: `journal:${state.bundleId}:${source.noteId}:${source.expectedRevision}`,
+                  }))
+                : principal.delegation?.task === "journalize-dream"
                 ? [
                     { id: "dream-completion", resource: `dream-completion:${principal.delegation.completionID}` },
                     { id: "source-session", resource: `session:${principal.sessionID}` },
@@ -880,6 +1391,21 @@ export class BundleJournalStore {
         version: (before?.version ?? 0) + 1,
         ...(before?.maintenance ? { maintenance: before.maintenance } : {}),
       }
+      const archiveEvent =
+        kind === "archive"
+          ? (() => {
+              const event = {
+                note_id: id,
+                kind: "archive" as const,
+                before: "active",
+                after: "archived",
+                actor: principal.id,
+                at,
+                reason: (input as Note.Archive).reason,
+              }
+              return { ...event, id: Maintenance.eventId(event) }
+            })()
+          : undefined
       if (kind === "append" && (await optional(this.file(target, after.path))))
         throw Note.fail("conflict", "note-collision")
       const operation: Operation = {
@@ -892,6 +1418,7 @@ export class BundleJournalStore {
         ...(before ? { before } : {}),
         after,
         document,
+        ...(archiveEvent ? { maintenanceEvent: archiveEvent } : {}),
         reason: "reason" in input ? input.reason : "agent-content",
         reservedBytes: 0,
         result: {
@@ -963,6 +1490,15 @@ export class BundleJournalStore {
           }
           this.options.fault?.("publish")
           state.notes = [...state.notes.filter((item) => item.noteId !== id), after]
+          if (archiveEvent) {
+            const accumulated = Maintenance.appendEvent(
+              state.maintenanceEvents,
+              state.maintenanceEventSummaries,
+              archiveEvent,
+            )
+            state.maintenanceEvents = accumulated.events
+            state.maintenanceEventSummaries = accumulated.summaries
+          }
           state.generation++
           if (kind === "append") state.lastEntryAt = this.now()
           operation.result = {
