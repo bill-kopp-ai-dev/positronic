@@ -3,7 +3,7 @@
 - **Status:** Accepted para G0/E1 e J-1–J-6 privados, autorizado pelo operador em 2026-10-14. Corte de produção depende de G2.
 - **Date:** 2026-10-14
 - **Supersedes:** ADR 0008 parcialmente, quanto ao formato/API final e à escrita de conteúdo.
-- **Companions:** ADRs 0005, 0011, 0022, 0024 e plano Journal.
+- **Companions:** ADRs 0005, 0011, 0022, 0024, 0026 e plano Journal.
 
 ## Decisão
 
@@ -94,3 +94,31 @@ tipo; ao atingir limites sem compactação possível, a operação falha com
 diagnóstico. J-14 não habilita endpoints nem writers de manutenção; autorização,
 transações e persistência durante mutações pertencem a J-15. Os valores iniciais
 de importance/decay permanecem sujeitos à calibração de J-P5.
+
+## Extensões de transação J-15
+
+As primeiras mutações autorizadas usam handles requestId, CAS da revisão OKF,
+revalidação sob lock e intenção persistida antes da publicação. Protection,
+lifecycle e reviews alteram o documento por publicação atômica e registram
+eventos server-owned; reinforcement atualiza somente o estado operacional e
+registra fonte/evidência bounded sem mudar a revisão material ou `importance`.
+Archive e restore usam rename, identidade lógica estável, colisão recusada e
+recovery por revisão/caminho. A projeção Memory continua separada e pendente até
+replay confirmado.
+
+As grants adicionais são `journal_protect`, `journal_lifecycle`,
+`journal_review`, `journal_reinforce` e `journal_restore`, além de
+`journal_read`/`journal_provenance` exigidos para localizar e validar o
+documento. Protection e restore são operator-only; lifecycle é operator/agent;
+review permite sinalização autorizada, mas resolução é operator-only;
+reinforcement é agent-only. O handler HTTP autenticado continua representando
+operator. Ferramentas agent-only não aceitam invoker, projeto ou autorização
+declarados como confiáveis pelo payload.
+
+O endpoint de aging é diagnóstico baseado em `cold` e `deprecated`, sem
+pontuação de descarte nem mutação. Estatísticas expõem somente notas autorizadas.
+J-P5 continua bloqueando cálculo/decay de importance e J-P2 bloqueia execução de
+purge. Compactação multi-nota, `repoMaintenance` físico, inspeção de operação
+composta e reconciliação durável archive/Memory seguem fora do contrato entregue
+até delegação, outbox e políticas serem completadas. Esta extensão não aprova
+retenção física nem muda o opt-in `POSITRONIC_JOURNAL_OKF=1`.

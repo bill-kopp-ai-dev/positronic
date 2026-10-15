@@ -1,7 +1,7 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução autorizada em fixtures, v22. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-7.1/.2/.4/.7 recebeu bridge server-side, outbox/recovery lazy com retry apenas enquanto houver pendências, projeção de edges só por links explícitos e status agregado; J-5.5 foi ampliado com fixture de backup/conversão/dry-run e integração real do runtime Graphify. J-8.1 tem scanner/inventário/backup isolados e J-8.3/.4 têm verificação e reconciliação dry-run/idempotente. Permanecem abertos: aceite J-5.5 com piloto convertido, preview integrado e falha real da bridge; J-7.3 restore e retry durável de retract, J-7.6 cenários adversariais completos; revisão do inventário real; J-8.3/.4 aplicação por reconciliação autorizada e endpoint G.5. Essas ações de dados continuam sob G2 e precisam de HOME/alvo/inventário revisado. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
-- **Data:** 2026-10-14.
+- **Status:** execução autorizada em fixtures, v25. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-15 tem implementação em serviço, HTTP, CLI e tools onde autorizadas, incluindo repoMaintenance não destrutivo, reforço, compactação multi-nota, archive/restore e recuperação durável; a validação de cenários adversariais/semânticos segue pendente. As decisões de expurgo, reinforce e compactação estão registradas na ADR 0026. Permanecem também abertos: aceite J-5.5 com piloto convertido, preview integrado e falha real da bridge; J-7.6 cenários adversariais completos; revisão do inventário real; J-8.3/.4 aplicação por reconciliação autorizada e endpoint G.5. Essas ações de dados continuam sob G2 e precisam de HOME/alvo/inventário revisado. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Data:** 2026-10-15.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
 - **Comando TUI:** `/jornal-navigator`, com essa grafia solicitada pelo operador; rota interna `journal-navigator`, alias humano `/journal`.
@@ -442,14 +442,38 @@ Proteção é veto a descarte, não inclusão obrigatória de todo conteúdo pro
 
 ### J-15 — Manutenção Autorizada e Transações
 
-- [ ] **J-15.1** Implementar as sete operações iniciais da seção 3.1 em serviço, HTTP e CLI; tools agênticas somente onde o invocador é permitido.
-- [ ] **J-15.2** Registrar policy e grants; testar protection bypass por update, compact, archive e outro canal.
-- [ ] **J-15.3** Implementar `reinforce` e `compact`: resumo agent-only, política determinística, evidências, idempotência e CAS de todas as notas envolvidas.
-- [ ] **J-15.4** Plano de compactação fixado por revisões: dry-run, fontes, síntese, links e redução estimada. Mudança concorrente invalida plano; operação interrompida é retomável.
-- [ ] **J-15.5** Implementar arquivo/restauração reversíveis com identidade estável, outbox e índice; não sobrescrever nota diferente na colisão.
-- [ ] **J-15.6** Especificar `purge` administrativo separado, revisão exata, retenção, dependentes, backups e tombstones bounded. Não implementar execução automática antes da decisão da seção 7.
+- [x] **J-15.1** Implementar as sete operações iniciais da seção 3.1 em serviço, HTTP e CLI; tools agênticas somente onde o invocador é permitido. Inclui `repoMaintenance` restrito a diagnóstico e rebuild não destrutivo do índice.
+- [ ] **J-15.2** Registrar policy e grants; testar protection bypass por update, compact, archive e outro canal. Grants e gates estão registrados; a cobertura adversarial permanece pendente.
+- [x] **J-15.3** Implementar `reinforce` e `compact`: resumo agent-only, política determinística, evidências, idempotência e CAS de todas as notas envolvidas. O reforço só conta evidências; compactação só considera fonte com idade superior a seis meses e grau zero confirmado.
+- [x] **J-15.4** Plano de compactação fixado por revisões: dry-run, fontes, síntese, links e redução estimada. Mudança concorrente invalida plano; operação interrompida é retomável. A síntese registra proveniência das revisões e a publicação precede archive.
+- [x] **J-15.5** Implementar arquivo/restauração reversíveis com identidade estável, outbox e índice; não sobrescrever nota diferente na colisão. Retratações pendentes sobrevivem a restart e são reconciliadas antes de republicar fonte.
+- [x] **J-15.6** Especificar `purge` administrativo separado, revisão exata, retenção, dependentes, backups e tombstones bounded. Não implementar execução automática antes da decisão da seção 7.
 - [ ] **J-15.7** Testar reforço real vs scans, contradições, perda de informação na síntese, preservação de suportes e recuperação após falha.
-- [ ] **J-15.8** Não assumir re-export do pacote como registro automático em MCP Docker. A exposição é pelas tools/adapters do agente; não depende do catálogo F5 histórico.
+- [x] **J-15.8** Não assumir re-export do pacote como registro automático em MCP Docker. A exposição é pelas tools/adapters do agente; não depende do catálogo F5 histórico.
+
+**Execução J-15 (2026-10-15):** `Journal.Service` oferece proteção, lifecycle,
+review, reinforcement, restore, estatísticas, aging candidates, compactação e
+repoMaintenance. As mutações revalidam grants sob lock e usam revisão/CAS.
+`repoMaintenance` é operator-only: informa uso de disco e estado do índice;
+somente `rebuild-index` pode ser executado, sem editar notas ou apagar dados.
+Purge segue desativado, conforme ADR 0026.
+
+O reinforcement mantém evidências e contador bounded, com deduplicação por
+chave; não altera importance nem decay. Compactação é agent-only, exige idade
+superior a seis meses e grau zero medido por leitura autorizada completa do
+grafo. Grau positivo ou desconhecido não é elegível, pois ainda não há limiar
+aprovado. O dry-run fixa as revisões e estima redução; a execução cria síntese
+com fontes/proveniência, sincroniza-a com Memory e só então arquiva as fontes.
+Cada archive usa revisão/CAS e delegation runtime por fonte. Restore e archive
+mantêm a identidade, recusam colisões e usam outbox durável para recuperar
+retrações/publicações da bridge Memory.
+
+Typecheck passou em `@positronic/journal` e `packages/opencode`; testes não foram
+executados nesta rodada. J-15.2 ainda precisa da cobertura de bypass e J-15.7
+dos cenários de reforço real vs scans, contradições, preservação de fatos e
+suportes, perda de informação, falha/restart e retry. O teste semântico da
+síntese precisa confirmar que a saída preserva fatos, contradições e evidências
+antes de habilitar execução fora de fixtures.
 
 ### J-16 — Cadências, Política e Disco
 
@@ -568,11 +592,11 @@ Pendências não aprovadas por esta revisão:
 | ID | Decisão necessária para liberar o comportamento correspondente |
 |---|---|
 | J-P1 | Quotas finais por bundle e total journal/Memory/backups; reserva de recovery e limites de contexto. Defaults Percival são referência, não aumento já aprovado |
-| J-P2 | Retenção de archive/backups/logs/gerações, destino de backup externo e critérios de purge físico. Sem aprovação: dry-run/revisão e bloqueio de crescimento, não exclusão automática |
+| J-P2 | **Decidido pela ADR 0026:** purge desativado por padrão; política explícita deve tratar dependências e backups antes da exclusão. Durações de retenção, destino de backup e janela operacional de purge ainda precisam ser especificados; até lá, sem exclusão automática |
 | J-P3 | Delegação de manutenção automática, origens elegíveis, scope de snapshots multifonte, ações Dream elegíveis e política de conclusões após resume/backfill. Reuso do Heartbeat não concede grants |
-| J-P5 | Política inicial de importance/decay/reinforcement e limites de síntese, calibrados em piloto; sem promessa de ranking universal |
+| J-P5 | **Decidido pela ADR 0026:** reinforce registra contagem/evidências sem alterar importance; importance/decay só será avaliada com casos reais. Compactação é permitida após >6 meses desde a atualização material e considera grau do grafo; grau zero é não importante quando a consulta autorizada tem cobertura completa. Limiar para graus positivos e validação semântica continuam pendentes |
 
-J-P4 foi formalizada na ADR 0024; bridge/replay e barreira de leitura permanecem implementação de J-7, não uma decisão pendente. As demais pendências têm entregas parciais com prazos diferentes: G1 exige limites de nota/admissão/reserva e resposta legada de J-P1, além da janela/expiração de requestId e retenção mínima de recovery de J-P2. G2 exige implementação J-7 e elegibilidade básica do recall; G3 exige J-P3 e retenção/handoff Dream. G4 fecha calibração e coordenação das quotas ampliadas de J-P1/J-P5; G6 depende da decisão de archive/backups/purge de J-P2. Adiar purge não adia a deduplicação nem os limites necessários ao primeiro append.
+J-P4 foi formalizada na ADR 0024; bridge/replay e barreira de leitura permanecem implementação de J-7, não uma decisão pendente. As demais pendências têm entregas parciais com prazos diferentes: G1 exige limites de nota/admissão/reserva e resposta legada de J-P1, além da janela/expiração de requestId e retenção mínima de recovery de J-P2. G2 exige implementação J-7 e elegibilidade básica do recall; G3 exige J-P3 e retenção/handoff Dream. G4 fecha coordenação das quotas ampliadas de J-P1/J-P5; G6 depende da especificação operacional remanescente de archive/backups/purge em J-P2. Adiar purge não adia a deduplicação nem os limites necessários ao primeiro append.
 
 Ordem de execução:
 
@@ -1622,6 +1646,9 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v16 — 2026-10-14** | Plano detalhado da etapa II publicado em [`POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md`](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md). Sequência A→H cobre J-7.1/2/4/6/7, J-7.3, J-8.1, J-8.3/4 e o aceite J-5.5 em fixture, **sem autorização para execução automática**. Gate G2 preservado (apenas diretórios temporários, sem HOME real). Push único após H.5 |
 | **v17 — 2026-10-14** | J-14 schema privado: validação OKF das extensões/lifecycle/reviews, IDs e transições puras, defaults e eventos operacionais bounded compatíveis com state v1. Regras J-P5 permanecem provisórias; mutações autorizadas e persistência em runtime entram em J-15 |
 | **v22 — 2026-10-14** | Execução de J-14 no código: schemas e helpers puros para lifecycle/review/operational state, compatibilidade aditiva do state v1, limites e compactação de eventos; typecheck do pacote passou; testes não executados nesta rodada |
+| **v23 — 2026-10-14** | J-15 parcial: mutações CAS para proteção/lifecycle/review/reforço, restore por rename recuperável, grants e tools agent-only para flag/reinforce, endpoints HTTP/CLI de operações implementadas, storage stats e aging diagnóstico; purge documentado e mantido desativado. Typecheck de `@positronic/journal`/`packages/opencode` e testes focados de service/HTTP passaram. Compactação, repoMaintenance físico, outbox/retry archive-restore e testes adversariais restantes continuam pendentes |
+| **v24 — 2026-10-14** | ADR 0026 registra decisões J-P2/J-P5 e compactação: purge desativado até política operacional; reinforce não altera importance; compactação reversível considera idade >6 meses e conexões do grafo, com graus positivos ainda sem limiar automático |
+| **v25 — 2026-10-15** | J-15 ampliada: repoMaintenance não destrutivo, deduplicação de reinforcement, compactação agent-only por revisões e grau zero, arquivo/restauração com outbox durável e recuperação de retract; typechecks passaram, validação adversarial/semântica ainda pendente |
 
 Problemas corrigidos:
 
