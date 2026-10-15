@@ -331,7 +331,11 @@ export function make(deps: Dependencies) {
         }
         const delegatedActor: Actor = {
           invoker: "runtime",
-          sessionID: actor.sessionID,
+          // Runtime delegation is server-owned and must not inherit the
+          // caller's sessionID; an operator-initiated compact had no session
+          // to project, and a sessionID carried into the runtime context
+          // would later produce `session-unavailable` on fan-out.
+          sessionID: undefined,
           inheritedRules: actor.inheritedRules,
           acknowledgedPermissions: actor.acknowledgedPermissions,
           delegation: {
