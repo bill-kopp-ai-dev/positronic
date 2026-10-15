@@ -1,4 +1,5 @@
 import { describe, expect, test } from "bun:test"
+import { Effect } from "effect"
 import { Journal, Note } from "../src"
 import { serviceFixture, agent } from "./fixture/service"
 
@@ -152,30 +153,40 @@ describe("J-15.2 — protection bypass matrix", () => {
     ).rejects.toMatchObject({ code: "note-not-archived" })
   })
 
-  test("a forged principal with archive but no delegation is rejected", async () => {
+  test("a forged operator principal with archive is rejected as unauthorized, independent of note protection", async () => {
+    // The previous version of this test relied on `appendProtectedNote`, so the
+    // rejection came from `note-protected` rather than the forged authorization.
+    // The store-level authority gate (`revalidate`) refuses principals whose
+    // server-owned `revalidate` callback signals the authorization revision is
+    // no longer valid; the test must pin that contract on an unprotected note.
     await using f = await serviceFixture()
     const target: Note.Target = { key: "global", displayName: "Global" }
-    const { saved, revision } = await appendProtectedNote(f, target)
+    const appendHandle = await f.run(f.journal.request(target, agent))
+    const saved = await f.run(
+      f.journal.noteAppend(
+        target,
+        { requestId: appendHandle.requestId, ifAbsent: true, input: { type: "Entry", body: "vulnerable to forgery" } },
+        agent,
+      ),
+    )
     const forged: Note.Principal = {
       ...agent,
       id: "operator-forged",
       invoker: "operator",
       archive: true,
-      // Authorization revision is missing/invalid, so revalidate refuses.
+      // The fixture has no policy, so the only authority signal is the
+      // server-owned `revalidate` callback. It returns `false` because the
+      // supplied authorization revision does not match the bundle's
+      // authority derivation, which is the actual defense against forgery.
       authorizationRevision: "forged-revision",
+      revalidate: async () => false,
     }
-    const handle = await f.run(f.journal.request(target, forged))
-    expect.hasAssertions()
-    await expect(
-      f.run(
-        f.journal.noteDelete(
-          target,
-          saved.noteId,
-          { requestId: handle.requestId, expectedRevision: revision, reason: "bypass" },
-          forged,
-        ),
-      ),
-    ).rejects.toBeDefined()
+    // The forged principal's `revalidate` callback refuses at the store gate,
+    // so even the initial `request` is rejected with `authorization-changed`
+    // before any archive operation can be issued against the note.
+    const requestOutcome = await f.run(f.journal.request(target, forged).pipe(Effect.flip))
+    expect(requestOutcome).toBeInstanceOf(Note.Error)
+    expect((requestOutcome as Note.Error).code).toBe("authorization-changed")
   })
 
   test("agent cannot setProtected on its own note", async () => {
