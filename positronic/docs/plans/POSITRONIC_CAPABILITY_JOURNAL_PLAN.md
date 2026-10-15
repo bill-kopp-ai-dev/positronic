@@ -1,10 +1,10 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução autorizada em fixtures, v28. J-17 ratificada documentalmente: [ADR 0028](../decisions/0028-journal-operational-contract.md) e [contrato de manutenção](../JOURNAL_MAINTENANCE.md), com autoridade/outbox, pause/revogação, estados, comandos reais e limites de retenção/recuperação. J-16 implementada e validada em ambiente privado: cadências independentes no Heartbeat existente, planos/checkpoints duráveis, delegação por ação, skills e diagnóstico/admissão de disco; ver [relatório J-16](./POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Compactação semanal produz propostas pending-agent; quota Memory conjunta e retenção física final permanecem condicionadas às decisões/gates correspondentes. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-15 tem implementação completa em serviço, HTTP, CLI e tools onde autorizadas, incluindo repoMaintenance não destrutivo, reforço, compactação multi-nota, archive/restore e recuperação durável; a validação adversarial/semântica foi concluída em 2026-10-15 (J-15.2 7/7 protection-bypass; J-15.7 8/8 reinforce-semantic). Blocos 1–5 (2026-10-15) fecham no escopo J-1..J-17: J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 journal-bridge-g2), J-7.3 (5/5 restore-recovery), J-7.6 (4/4 bridge-adversarial), J-8.3/.4 (4/4 reconciliation-apply + Reconciliation.apply journal-injectable), J-8.1 pause gate operator-only (5/5 service), endpoint G.5 `/positronic/journal/:key/reconcile` operator-only. As decisões de expurgo, reinforce e compactação estão registradas na ADR 0026. Permanecem fora do escopo automatizado: revisão humana das 117 entradas e autorização operacional de execução em HOME real (gate G2); J-15.6 (purge administrativo); J-18+ (TUI Navigator) — fora desta revisão conforme §1. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Status:** execução autorizada em fixtures, v29. J-18 entregue no workspace: Navigator paginado, filtros no servidor, detalhe OKF e aliases; ver [relatório J-18](../reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md). J-17 ratificada documentalmente: [ADR 0028](../decisions/0028-journal-operational-contract.md) e [contrato de manutenção](../JOURNAL_MAINTENANCE.md), com autoridade/outbox, pause/revogação, estados, comandos reais e limites de retenção/recuperação. J-16 implementada e validada em ambiente privado: cadências independentes no Heartbeat existente, planos/checkpoints duráveis, delegação por ação, skills e diagnóstico/admissão de disco; ver [relatório J-16](./POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Compactação semanal produz propostas pending-agent; quota Memory conjunta e retenção física final permanecem condicionadas às decisões/gates correspondentes. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-15 tem implementação completa em serviço, HTTP, CLI e tools onde autorizadas, incluindo repoMaintenance não destrutivo, reforço, compactação multi-nota, archive/restore e recuperação durável; a validação adversarial/semântica foi concluída em 2026-10-15 (J-15.2 7/7 protection-bypass; J-15.7 8/8 reinforce-semantic). Blocos 1–5 (2026-10-15) fecham no escopo J-1..J-17: J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 journal-bridge-g2), J-7.3 (5/5 restore-recovery), J-7.6 (4/4 bridge-adversarial), J-8.3/.4 (4/4 reconciliation-apply + Reconciliation.apply journal-injectable), J-8.1 pause gate operator-only (5/5 service), endpoint G.5 `/positronic/journal/:key/reconcile` operator-only. As decisões de expurgo, reinforce e compactação estão registradas na ADR 0026. Permanecem fora do escopo automatizado: revisão humana das 117 entradas e autorização operacional de execução em HOME real (gate G2); J-15.6 (purge administrativo); J-19..J-21 (manutenção, saúde e aceite completo da TUI). Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-15.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
-- **Comando TUI:** `/jornal-navigator`, com essa grafia solicitada pelo operador; rota interna `journal-navigator`, alias humano `/journal`.
+- **Comando TUI:** `/journal-navigator` (pedido de execução J-18); rota interna `journal-navigator`, aliases `/journal` e `/jornal-navigator` (grafia histórica preservada).
 - **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md), [0024 — Fonte Journal na Memory](../decisions/0024-journal-memory-source.md), [0025 — Handoff Dream e dispatcher Journal no Heartbeat](../decisions/0025-dream-journal-dispatch.md), [0026 — Políticas de manutenção](../decisions/0026-journal-maintenance-policy.md), [0027 — Cadências, delegação e disco](../decisions/0027-journal-cadence-disk.md), [0028 — Contrato operacional de manutenção](../decisions/0028-journal-operational-contract.md).
 - **ADRs a redigir:** políticas operacionais finais de quota conjunta e retenção/purge, após ratificação pertinente. Delegação privada de manutenção está registrada na ADR 0027. Formato/autoridade/limites iniciais estão nas ADRs 0023/0024. `0009` já é Goals, `0010` já é Schedules; não criar `0009-journal-okf-format.md` nem assumir uma ADR `0010a`.
 - **Documento da capability:** [journal.md](../capabilities/journal.md). Documentos gerados descrevem contratos do código; não devem ser editados como se as funcionalidades propostas já existissem.
@@ -522,7 +522,7 @@ pendências J-15/J-P2 permanecem sujeitos aos seus critérios.
 
 ### 6.1 Modelo de Interação
 
-Substituir `JournalView` pela rota `journal-navigator`; registrar `/jornal-navigator` e alias `/journal` no `api.keymap.registerLayer`, com `api.route.register/navigate` como no [Memory Navigator](../../../source/opencode/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx). Não criar um slash template que apenas diga ao usuário para abrir a rota.
+Substituir `JournalView` pela rota `journal-navigator`; registrar `/journal-navigator` e aliases `/journal` e `/jornal-navigator` no `api.keymap.registerLayer`, com `api.route.register/navigate` como no [Memory Navigator](../../../source/opencode/packages/tui/src/feature-plugins/positronic/memory-navigator.tsx). Não criar um slash template que apenas diga ao usuário para abrir a rota.
 
 Conteúdo somente leitura; manutenção é mutável. Não chamar a TUI inteira de read-only nem incluir edição como uma das "sete ações".
 
@@ -570,12 +570,14 @@ Ações consultam seleção e permissões atuais ao executar; não usam snapshot
 
 ### J-18 — Layout, Lista e Registro
 
-- [ ] **J-18.1** Módulo `feature-plugins/positronic/journal/`, reutilizando Frame/componentes existentes onde adequados. Não criar README ou camadas duplicadas por lista de arquivos padrão.
-- [ ] **J-18.2** Cliente usa endpoints da seção 3.2 e schemas compartilhados/gerados, não rotas legadas misturadas com note paths.
-- [ ] **J-18.3** Registro de rota/commands e resolução do conflito `/journal` de J-2, preservando returnRoute.
-- [ ] **J-18.4** Paginação, filtros server-side, cache limitado, cancelamento de resposta obsoleta, cursor reset e scroll limitado. Não presumir virtualização pronta apenas porque existe ScrollBox.
-- [ ] **J-18.5** Empty/loading/error/forbidden/corrupt/legacy/sync-pending explícitos; noteId e revisão completos no detalhe.
-- [ ] **J-18.6** TUI básica depende de J-1/J-6; manutenção depende também de J-14/J-15. J-11/J-16 não são pré-requisitos para ler notas já existentes.
+- [x] **J-18.1** Módulo `feature-plugins/positronic/journal/`, reutilizando Frame/componentes existentes onde adequados. Não criar README ou camadas duplicadas por lista de arquivos padrão.
+- [x] **J-18.2** Cliente usa endpoints da seção 3.2 e schemas compartilhados/gerados, não rotas legadas misturadas com note paths.
+- [x] **J-18.3** Registro de rota/commands e resolução do conflito `/journal` de J-2, preservando returnRoute.
+- [x] **J-18.4** Paginação, filtros server-side, cache limitado, cancelamento de resposta obsoleta, cursor reset e scroll limitado. Não presumir virtualização pronta apenas porque existe ScrollBox.
+- [x] **J-18.5** Empty/loading/error/forbidden/corrupt/legacy/sync-pending explícitos; noteId e revisão completos no detalhe.
+- [x] **J-18.6** TUI básica depende de J-1/J-6; manutenção depende também de J-14/J-15. J-11/J-16 não são pré-requisitos para ler notas já existentes.
+
+Execução J-18 em 2026-10-15: [evidências, comandos e limites](../reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md). A TUI básica usa apenas GET; ações e saúde seguem em J-19/J-20. J-21/G5 e o gate operacional G2 permanecem pendentes.
 
 ### J-19 — Ações de Ciclo de Vida
 
@@ -602,7 +604,7 @@ Ações consultam seleção e permissões atuais ao executar; não usam snapshot
 
 ## 7. Decisões e Dependências
 
-Escolhas preservadas: OKF; `journal.note.*`; remoção dos cinco métodos legados; migração manual; grafo global único; Heartbeat existente; skills globais e trigger curto em AGENTS; critérios leves; snapshot estruturado; `/jornal-navigator` substitui rota journal com alias; TUI não edita conteúdo e tem paginação/manutenção.
+Escolhas preservadas: OKF; `journal.note.*`; remoção dos cinco métodos legados; migração manual; grafo global único; Heartbeat existente; skills globais e trigger curto em AGENTS; critérios leves; snapshot estruturado; `/journal-navigator` substitui rota journal com aliases `/journal` e `/jornal-navigator`; TUI não edita conteúdo e tem paginação/manutenção.
 
 Pendências não aprovadas por esta revisão:
 
@@ -1176,8 +1178,19 @@ qualquer conversão de HOME.
 Permanecem pendentes no escopo J-1..J-17: revisão humana do inventário e
 execução autorizada de reconciliação para J-8.1 (a parte automatizada — pause
 gate, backup, listing — está fechada); execução fora de fixtures até o gate G2.
-J-15.6 (`purge` administrativo) e a etapa J-18+ (TUI Navigator) seguem fora do
-escopo desta revisão, conforme §1.
+J-15.6 (`purge` administrativo) e J-19..J-21 (manutenção, saúde e aceite
+completo da TUI) seguem pendentes. J-18 foi executada e está registrada na
+seção 8.1.13.
+
+### 8.1.13 Registro de Execução — J-18 (2026-10-15)
+
+Autorização: pedido explícito do operador para implementar **J-18 — Layout, Lista e Registro**, acionada por `/journal-navigator`. A grafia histórica `/jornal-navigator` e `/journal` são aliases do mesmo comando; `/journal-read` e `/journal-add` continuam conversacionais.
+
+O módulo `packages/tui/src/feature-plugins/positronic/journal/` substitui `JournalView`: schemas `Note.Page`/`Note.Detail` compartilhados, API autenticada de notas, seleção por noteId, paginação de 50, filtros/busca no servidor e alvo global/projeto explícito. Estado conserva uma página, um detalhe, até 32 cursores e respostas de até 256 KiB. Requests cancelados e identidades de request impedem aplicar respostas obsoletas; cursor stale reinicia a geração e procura a seleção ainda legível sem acumular páginas.
+
+Frame compacto e janela de linhas preservam o espaço útil; >=120 colunas mostram lista/detalhe e terminais menores alternam panes. Detalhe apresenta noteId/revision completos, body/documento canônico sanitizados e sync. Leituras são inertes e não disparam links, editor ou mutação. Registro, teclado/mouse, cinco dimensões, resize/retorno, busca fora da primeira página, latência/revogação e estados explícitos foram exercitados em renderer terminal/API fake.
+
+Evidências e a falha independente de Schedules na suíte ampla estão no [relatório J-18](../reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md). Esta entrega não libera J-19..J-21, G5 nem conversão/ativação em HOME real.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
@@ -1662,6 +1675,8 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v26 — 2026-10-15** | J-16 privado: orquestração diária/semanal no Heartbeat existente, settings CAS, planos/checkpoints por fonte, budgets e delegações limitadas; skills globais e `/memory-care`; inventário administrativo e admissão Journal/outbox/backups/índices coordenada. ADR 0027, testes de retomada/ACL/quota e smoke real isolado. Compactação semanal permanece pending-agent, Memory observada separadamente e retenção física conservadora; produção e demais gates não foram ativados |
 | **v27 — 2026-10-15** | J-17: ADR 0028 e contrato operacional consolidam fonte Journal/outbox, edição agêntica, pause/revogação, estados e CLI/settings reais. ADR 0022 alinhada a Origin.file, reforço/temperatura e retenção; ADRs históricas e índices atualizados. Revisão documental sem ativação, nova execução de piloto ou liberação dos gates de produção/retenção |
 | **v28 — 2026-10-15** | Blocos 1–5: J-5.5 (5/5 journal-bridge-g2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado), J-7.3 (5/5 restore-recovery), J-7.6 (4/4 bridge-adversarial), J-8.1 pause gate (5/5 service), J-8.3/.4 (4/4 reconciliation-apply + `Reconciliation.apply` journal-injectable), endpoint G.5 `/positronic/journal/:key/reconcile` operator-only, J-15.2 (7/7 protection-bypass), J-15.7 (8/8 reinforce-semantic, com fix de `setProtected.confirmation`). Cobertura do escopo J-1..J-17 fechada em fixtures; revisão humana do inventário real, autorização de execução em HOME real e J-15.6/`J-18+` seguem fora |
+
+| **v29 — 2026-10-15** | J-18 entregue: `/journal-navigator` e aliases `/journal`/`/jornal-navigator`, módulo TUI com API/schema de notas, filtros/busca server-side, paginação/cache bounded, seleção por identidade, cancelamento e retorno, layout responsivo e estados de falha/sync explícitos. Testes OpenTUI e typecheck do pacote; detalhes e falha preexistente de Schedules no relatório J-18. J-19..J-21/G5 e gates de HOME real permanecem pendentes |
 
 Problemas corrigidos:
 

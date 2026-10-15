@@ -21,6 +21,14 @@
   em máquina de testes, roteiro por feature e ciclo após alterações.
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
+O Journal Navigator abre com `/journal-navigator` (aliases `/journal` e
+`/jornal-navigator`). Use `p` para informar `global` ou a chave/nome de projeto,
+`1..4` para Active/Cold/Protected/Pending Review e `5` para Archived.
+`/` busca em todas as notas autorizadas no servidor; `n`/`b` paginam,
+`Enter`/`Tab` abrem o detalhe, `[`/`]` alternam body/documento OKF,
+`F5` atualiza e `Esc` retorna ao contexto anterior. Conteúdo é somente leitura;
+ações de manutenção entram em J-19. [Entrega e validação J-18](./docs/reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md).
+
 ## Ciclo Pré-F3
 
 1. Execute um cenário do [`../TEST-GUIDE.md`](../TEST-GUIDE.md) e registre o
@@ -52,7 +60,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Feature                            | Pacote                           | Fase      | Fork maduro para reuso                                                                  |
 | ---------------------------------- | -------------------------------- | --------- | --------------------------------------------------------------------------------------- |
 | Projects registry (multi-projeto)  | `@positronic/projects`           | F1.1      | service, CLI, HTTP V2 e TUI                                                             |
-| Journal markdown por projeto       | `@positronic/journal`            | F1.2      | service, CLI, HTTP V2 e TUI                                                             |
+| Journal OKF global/por projeto     | `@positronic/journal` + `packages/tui` | J-18 | notas autorizadas, CLI/HTTP e `/journal-navigator` paginado |
 | `/goal` long-running objectives    | `@positronic/goal`               | F1.3      | store, CLI, HTTP V2 e integração V2                                                     |
 | Cron tasks / scheduler             | `@positronic/schedule`           | F1.4      | store, CLI, HTTP V2 e dispatcher                                                        |
 | Session heartbeat                  | `@positronic/heartbeat`          | HB0–HB4   | instrução recorrente opt-in por sessão, CLI, HTTP e TUI                                |
@@ -64,7 +72,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Memory Graphify                    | `@positronic/memory-graphify`    | F2.3      | Graphify JSON por contexto e fallback SQLite FTS5                                       |
 | Dream System                       | `packages/opencode/src/dream.ts` | F2.4      | consolidação em background e sinais para o Workshop                                     |
 | Memory Navigator                  | `@opencode-ai/tui` + serviço Explorer | MN0–MN6 | rota `/memory-navigator`, status, grafo, detalhe, operações e toggle Dream             |
-| Rotas TUI consolidadas             | `packages/tui`                   | F2.7/HB4  | `/projects`, `/journal`, `/goal-workshop`, `/schedule-workshop`, `/heartbeat-monitor`, `/mcp`, `/skill-workshop`, `/memory-navigator`, `/agent` |
+| Rotas TUI consolidadas             | `packages/tui`                   | F2.7/HB4  | `/projects`, `/journal-navigator` (`/journal`, `/jornal-navigator`), `/goal-workshop`, `/schedule-workshop`, `/heartbeat-monitor`, `/mcp`, `/skill-workshop`, `/memory-navigator`, `/agent` |
 
 O slash conversacional `/schedule-workshop` orienta a abrir a rota TUI pelo
 atalho `Ctrl+Shift+S` ou pela paleta. `/schedule` continua sendo o alias de
