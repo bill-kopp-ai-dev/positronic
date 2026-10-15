@@ -134,12 +134,33 @@ export interface Interface {
    * @adr 0023
    */
   readonly operation: BundleJournalStore["operation"]
+  /**
+   * Applies a previously validated reconciliation against the live bundle
+   * store. The actor must already have `journal_maintenance` and
+   * `journal_append`; the Operation layer exposes this as
+   * `experimental.positronic.project.journal.reconcile` and requires the
+   * additional `journal_reconcile` capability grant on top of the operator
+   * maintenance rights. The applied document revision reported back to the
+   * caller is the bundle-store fingerprint of the re-serialized document
+   * (which contains the generated sources field), not the canonical
+   * manifest documentHash.
+   *
+   * @capability experimental.positronic.project.journal.reconcile
+   * @invoker operator
+   * @input { input: import("./reconciliation").ApplyInput }
+   * @output { result: import("./reconciliation").ApplyResult }
+   * @example const result = yield* journal.reconcile({ input })
+   * @adr 0023,0027
+   */
+  readonly reconcile?: (input: import("./reconciliation").ApplyInput) => Promise<import("./reconciliation").ApplyResult>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Journal") {}
 
 export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" | "enabled" | "fault" | "diskPolicy"> = {}) => {
   const notes = new BundleJournalStore({ home: paths.home, ...options })
+  const reconcile: Interface["reconcile"] = (input) =>
+    import("./reconciliation").then(({ Reconciliation }) => Reconciliation.apply({ ...input, journal: notes }))
   return {
     request: notes.request.bind(notes),
     noteRead: notes.noteRead.bind(notes),
@@ -162,6 +183,7 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
     compact: notes.compact.bind(notes),
     restore: notes.restore.bind(notes),
     operation: notes.operation.bind(notes),
+    reconcile,
   }
 }
 

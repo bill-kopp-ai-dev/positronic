@@ -289,6 +289,7 @@ export interface Principal {
   readonly reinforce?: boolean
   readonly restore?: boolean
   readonly compact?: boolean
+  readonly reconcile?: boolean
   readonly authorizationRevision: string
   readonly revalidate?: () => Promise<boolean>
   /** Server-only, bounded delegation; never decoded from a transport or a skill. */

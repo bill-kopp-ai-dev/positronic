@@ -234,7 +234,7 @@ export async function replayFromInventory(input: {
 }
 
 export interface ApplyInput {
-  readonly journal: import("./bundle-store").BundleJournalStore
+  readonly journal?: import("./bundle-store").BundleJournalStore
   readonly home: string
   readonly target: import("./note").Target
   readonly principal: import("./note").Principal
@@ -266,6 +266,7 @@ export interface ApplyResult {
 }
 
 export async function apply(input: ApplyInput): Promise<ApplyResult> {
+  if (!input.journal) throw Note.fail("disabled", "apply-missing-journal")
   if (!/^[a-f0-9]{64}$/.test(input.sourceHash)) throw Note.fail("invalid-input", "apply-source-hash")
   if (!Okf.validDate(input.reviewedAt)) throw Note.fail("invalid-input", "apply-reviewed-at")
   const report = await readInventoryReport(input.inventoryReportPath)
@@ -339,7 +340,7 @@ export async function apply(input: ApplyInput): Promise<ApplyResult> {
     let alreadyPresent = false
     try {
       const readExit = await Effect.runPromiseExit(
-        input.journal.noteRead(input.target, entry.noteId, input.principal) as Effect.Effect<
+        input.journal!.noteRead(input.target, entry.noteId, input.principal) as Effect.Effect<
           unknown,
           Note.Error
         >,
@@ -395,7 +396,7 @@ export async function apply(input: ApplyInput): Promise<ApplyResult> {
         input: contentInput,
       }
       const result = await Effect.runPromise(
-        input.journal.noteAppend(input.target, appendInput, input.principal) as Effect.Effect<
+        input.journal!.noteAppend(input.target, appendInput, input.principal) as Effect.Effect<
           { documentRevision: string },
           Note.Error
         >,
