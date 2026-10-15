@@ -1,5 +1,5 @@
 The operator invoked /journal-read. This is a conversational read request;
-/journal belongs to the TUI (the full /jornal-navigator arrives in J-18).
+/journal belongs to the TUI (the full /journal-navigator arrives in J-18).
 
 Use only journal_read for journal content. These instructions do not execute
 TypeScript, HTTP, shell commands or filesystem reads themselves.

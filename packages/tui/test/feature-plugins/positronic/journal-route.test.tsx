@@ -68,9 +68,9 @@ test("journal belongs once to the palette and legacy shim, leaving conversationa
     const entries = slashes?.() ?? []
     const journal = entries.filter((entry) => entry.display === "/journal-navigator")
     expect(journal).toHaveLength(1)
-    expect(journal[0].aliases).toEqual(["/journal", "/jornal-navigator"])
+    expect(journal[0].aliases).toEqual(["/journal"])
     expect(
-      entries.some((entry) => ["/journal-read", "/journal-add", "/jornal-navigator"].includes(entry.display)),
+      entries.some((entry) => ["/journal-read", "/journal-add"].includes(entry.display)),
     ).toBe(false)
     expect(routes).toContain("journal-navigator")
     expect(routes).not.toContain("journal")

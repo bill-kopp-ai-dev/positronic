@@ -188,7 +188,7 @@ The templates are instructions for an agent; they do not execute the tools.
 `/journal` has a single built-in owner: the existing read-only TUI route,
 also reachable from the palette and legacy command shim. Config/MCP templates
 named `journal` are ignored to avoid reclaiming it. `/journal-read` and
-`/journal-add` remain conversational. The complete `/jornal-navigator` route
+`/journal-add` remain conversational. The complete `/journal-navigator` route
 and alias transition are still due in J-18.
 
 ## Service and surface verification — J-3/J-4/J-5

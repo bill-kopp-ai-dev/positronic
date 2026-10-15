@@ -138,7 +138,7 @@ const tui: TuiPlugin = async (api) => {
                 : `positronic.${route}.open`,
         title: route === "projects" ? "Open Projects Navigator" : `Open ${routeTitle(route)}`,
         slashName: route === "projects" ? "projects-navigator" : route,
-        ...(route === "journal-navigator" ? { slashAliases: ["journal", "jornal-navigator"] } : {}),
+        ...(route === "journal-navigator" ? { slashAliases: ["journal"] } : {}),
         category: "Positronic",
         namespace: "palette" as const,
         run() {
