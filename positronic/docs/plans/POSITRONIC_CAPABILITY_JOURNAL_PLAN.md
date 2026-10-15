@@ -356,13 +356,13 @@ Heartbeat é singleton global e executa com contexto global explícito; não pos
 Implementação privada concluída em 2026-10-14 (v15). Cada item abaixo é referenciado ao código e à ADR 0025; nenhuma checkbox é declarada concluída sem o caminho conferido.
 
 - [x] **J-10.1** Tarefa `journalize-dream` e skill `journaling-dream-worker`. Tarefa: [`dream-dispatcher.ts`](../../../source/opencode/packages/opencode/src/positronic/journal/dream-dispatcher.ts):21-26 e [`dream-journal.ts`](../../../source/opencode/packages/opencode/src/positronic/journal/dream-journal.ts):29-55; CLI `positronic heartbeat journalize-dream status|enable|pause` em [`positronic-heartbeat.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-heartbeat.ts):101-141; skill em [`global-skills/journaling-dream-worker/SKILL.md`](../../share/templates/global-skills/journaling-dream-worker/SKILL.md). Enabler task é `enable` com `--acknowledge 'JOURNALIZE DREAM'` e `--backfill none|available` obrigatórios; ambos exigem Heartbeat já configurado. Sessoes Heartbeat internas e prompt/cadência do Heartbeat nunca são substituídos.
-- [x] **J-10.2** Checkpoints e claim atômico via `HeartbeatTasks.TaskStore` em SQLite privada em `heartbeats/tasks.sqlite`: `claimTask`, `claimJob`, `prepare`, `complete`, `defer`. Lotes limitados em `config.batchSize`/`config.maxDurationMs` (até 100 jobs / 60 s). Ordenação usa sequência de publicação e identidade (`completion.id`), com prioridade para destinos ainda sem `committed/skipped`. Cobertura em [`journal-dream.test.ts`](../../../source/opencode/packages/opencode/test/journal-dream.test.ts):25-200 (2 cenários: ACL privada e 105 conclusões entre ticks + restart).
-- [x] **J-10.3** Estados Dream global aceitos no dispatcher: `success | partial | failed` (vide `dream-dispatcher.ts`:46). Cancelamentos viram `partial` com `errorCode: interrupted` (`global-graph-operations.ts`). Publicação só ocorre após o terminal; `partial` não significa publicação no grafo nem encerramento definitivo da operação (mensagem literal no snapshot — [`dream-snapshot.ts`](../../../source/opencode/packages/positronic-journal/src/dream-snapshot.ts):60-66 e teste em `dream-snapshot.test.ts:30-38`).
+- [x] **J-10.2** Checkpoints e claim atômico via `HeartbeatTasks.TaskStore` em SQLite privada em `heartbeats/tasks.sqlite`: `claimTask`, `claimJob`, `prepare`, `complete`, `defer`. Lotes limitados em `config.batchSize`/`config.maxDurationMs` (até 100 jobs / 60 s). Ordenação usa sequência de publicação e identidade (`completion.id`), com prioridade para destinos ainda sem `committed/skipped`. Cobertura em [`journal-dream.test.ts`](../../../source/opencode/packages/opencode/test/journal-dream.test.ts) (12/12) — incluindo 105 conclusões entre ticks + restart, recovery pós-morte (reserved/terminal/handoff), ACL privada e ordem por publicação.
+- [x] **J-10.3** Estados Dream global aceitos no dispatcher: `success | partial | failed` (vide `dream-dispatcher.ts`:41). Cancelamentos viram `partial` com `errorCode: interrupted` (`global-graph-operations.ts`). Publicação só ocorre após o terminal; `partial` não significa publicação no grafo nem encerramento definitivo da operação (mensagem literal no snapshot — [`dream-snapshot.ts`](../../../source/opencode/packages/positronic-journal/src/dream-snapshot.ts):60-66 e teste em `dream-snapshot.test.ts:30-38`).
 - [x] **J-10.4** Handoff durável em `GlobalGraphOperations` (sequência monotônica de `Completion` com `completionID` server-owned). Limites: 16 MiB por conclusão (até 2048 conclusões; 64 MiB de payloads + reservas). Fila cheia recusa novas admissões antes do trabalho (`HeartbeatTasks.LIMITS`). Recovery consulta concluído e ack antes de tentar ação.
 - [x] **J-10.5** Snapshot via `note.append`/`noteAppend` com requestId estável derivado de `(completionID, destination)` em `DreamSnapshot.requestKey`. Chamada confirmada via `journal.operation` antes da formatação: commit anterior é recuperado como `committed` e não duplica. Nova tentativa após resume tem nova conclusão server-owned. [`bundle-store.ts`](../../../source/opencode/packages/positronic-journal/src/bundle-store.ts) garante unicidade (coberto em `dream-snapshot.test.ts:30-80`).
 - [x] **J-10.6** Projeção por sessão de origem verificada em `dream-dispatcher.ts`:57-67 usando `DreamSnapshot.Projection` autorizada (campos `sourceSessionID`, `projectKey?`, `action`, `state`, `phase`, `processed`, `resumable`, `diagnostic`). Projeções parciais não incluem títulos de outras fontes, totais globais ou erros livres; destino é `none` com `administrative-delete` para `delete` e `no-verified-source` para `sources.length === 0` (operational skip, sem nota). Cobertura em [`journal-dream.test.ts:60`](../../../source/opencode/packages/opencode/test/journal-dream.test.ts#L60) ("preserves destination ACLs, omits private aggregates").
 - [x] **J-10.7** Dream continua opt-in; o Heartbeat apenas observa conclusões. Texto literal do prompt Heartbeat em [`global-adapter.ts`](../../../source/opencode/packages/opencode/src/heartbeat/global-adapter.ts):69-72: "The optional journaling-dream-worker task is server managed; do not start Dream or append snapshots on its behalf". Skill explicita o mesmo em [`journaling-dream-worker/SKILL.md`](../../share/templates/global-skills/journaling-dream-worker/SKILL.md).
-- [x] **J-10.8** Estados Heartbeat seguem `succeeded|failed|skipped` (vide `RunStatus` em [`positronic-heartbeat/src/schema.ts`](../../../source/opencode/packages/positronic-heartbeat/src/schema.ts)) e são distintos dos estados Dream. Dispatcher é o único que chama `completeRun` (em `global-adapter.ts`:85); a skill não concede controle do Heartbeat (conferido em `journaling-dream-worker/SKILL.md`:24-26).
+- [x] **J-10.8** Estados Heartbeat seguem `succeeded|failed|skipped` (vide `RunStatus` em [`positronic-heartbeat/src/schema.ts`](../../../source/opencode/packages/positronic-heartbeat/src/schema.ts)) e são distintos dos estados Dream. Dispatcher é o único que chama `completeRun` (em `global-adapter.ts`:89); a skill não concede controle do Heartbeat (conferido em `journaling-dream-worker/SKILL.md`:24-26).
 
 **Fundamentação adicional:**
 
@@ -1347,6 +1347,44 @@ permanece verde. Os links do `journal.md` para ADRs (`0023`, `0026`,
 Nenhuma regressão introduzida; nenhuma ADR nova precisou ser alocada;
 próximo ID livre permanece `0029`. O link quebrado de §J-8.1 foi a
 única correção material desta varredura.
+
+### 8.1.18 Auditoria — J-10/J-11 (2026-10-15)
+
+Auditoria estática de J-10 (escrita periódica Dream) e J-11 (escrita
+agêntica após campanhas). Cobertura revalidada: `journal-dream.test.ts`
+(12/12 em `packages/opencode/test`), `dream-snapshot.test.ts` (2/2 em
+`positronic-journal/test`), `campaign-notes.test.ts` (8/8) e
+`campaign-tool.test.ts` (5/5). `LIMITS = { sources: 2048, bytes: 64 MiB,
+payload: 16 MiB }` em `task-store.ts:13` bate com §J-10.4. Texto literal
+do prompt Heartbeat (`global-adapter.ts:69-72`) e a frase da skill
+`journaling-dream-worker/SKILL.md:11` confirmam J-10.7. Composição
+`composeContent`/`evaluateMateriality` em `campaign-notes.ts` com
+schemas `onExcessProperty: "error"` e `documentBytes > LIMITS.documentBytes`
+lançando `payload-too-large/campaign-body-limit`.
+
+**Bug J-10.A** — CLI `journalize-dream enable` em
+`packages/opencode/src/cli/cmd/positronic-heartbeat.ts:108-141`
+validava apenas `--session` e `--backfill`. O plano promete
+`--acknowledge 'JOURNALIZE DREAM'` obrigatório no enable; o servidor
+rejeita silenciosamente com `task-acknowledgement-required` em
+`dream-journal.ts:207-208`. Adicionada validação no CLI antes de
+invocar `journal.configure` para falhar com mensagem clara
+(`enable requires --acknowledge 'JOURNALIZE DREAM'`).
+
+**Bug J-10.B** — referência de linha errada em §J-10.3:
+o predicado `["success","partial","failed"].includes(op.state)` está em
+`dream-dispatcher.ts:41`, não `:46`. Corrigido.
+
+**Bug J-10.C** — referência de linha errada em §J-10.8:
+`heartbeat.completeRun(run.id, ...)` está em `global-adapter.ts:89`,
+não `:85`. Corrigido.
+
+**Cobertura de testes em J-10.2** — a frase "`(2 cenários: ACL privada
+e 105 conclusões entre ticks + restart)`" não refletia os 12 testes
+existentes. Atualizado para `12/12` com casos de morte
+(reserved/terminal/handoff) e ordem por publicação.
+
+Sem nova ADR alocada; próximo ID livre permanece `0029`.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
