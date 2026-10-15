@@ -16,7 +16,7 @@ importacao, sobrescrita ou exclusao. Reads ausentes nao criam diretorios.
 
 No grafo, um no estrutural possui ID, dominio, kind e revisao interna. Conteudo,
 rotulo e metadata pertencem aos suportes. Cada suporte referencia uma evidencia
-versionada, que referencia Origin (session/manual; file reservado), fingerprint,
+versionada, que referencia Origin (session/manual/file, este sob ADR 0024), fingerprint,
 revisao de origem, extractorVersion, validade e observadoEm. Transcript integral
 nao faz parte do schema. Um no pode ter varios suportes independentes. Atualizar
 ou retratar evidencia substitui apenas seus proprios suportes. Suporte manual
@@ -79,18 +79,41 @@ no [relatorio MG6](../reports/POSITRONIC_MEMORY_GLOBAL_MG6_2026-10-13.md).
 Validacao em Docker com volume persistente permanece adiada para depois da
 primeira versao estavel do agente.
 
-## Revisão Journal — J-4 (2026-10-14)
+## Revisão Journal — J-17 (2026-10-15)
 
 A [ADR 0023](./0023-journal-okf-foundation.md) introduz arquivos Journal OKF e
 estado operacional separado. A [ADR 0024](./0024-journal-memory-source.md)
 define a identidade/revisão de `Origin.file`, restrições de grants, retratação
-seletiva e preservação em rebuild. A implementação do bridge/replay, barreira de
-leitura e aceite dos dois backends continuam em J-7/G2. Concept ID físico não
+seletiva e preservação em rebuild. Bridge/outbox e barreira de leitura estão
+implementados no ambiente privado, com verificações Graphify/SQLite; o aceite
+completo de J-7/G2 continua sujeito às pendências registradas no plano. Concept ID físico não
 substitui `(bundleId, noteId)`. Não inserir uma nota via upsert manual e depois
 append como duas escritas.
 
-Até essa decisão e implementação, mutations Journal informam explicitamente
-`syncStatus: pending` e `projectionStatus.memory: pending`; não há suporte
-Memory nem replay do bridge a validar. O teste de commit local com índice
-recuperável não prova sincronização Memory. Quotas conjuntas e manutenção
-automática também continuam nos gates posteriores do plano Journal.
+O arquivo OKF e o estado privado aceito são canônicos; índice e grafo são
+projeções. A outbox durável revalida autoridade e ordena revisões materiais e de
+autorização. `synced` só é emitido após acknowledgement Memory e marcador
+durável; indisponibilidade conserva `pending`. Commit local com índice
+recuperável não prova sincronização Memory. Revisão mais nova, ACL revogada,
+archive ou supressão não permitem ressuscitar a projeção anterior em replay ou
+rebuild. Suportes independentes permanecem sujeitos às próprias evidências.
+
+Reforço Journal registra uso útil/evidência deduplicada em estado operacional;
+não altera revisão material, importance, confiança, decay ou temperatura.
+Scans de leitura/manutenção não reforçam notas. `cold`, archive, `deprecated` e
+revisão bloqueadora são inelegíveis ao contexto padrão, inclusive com grafo
+pending. Grau zero para manutenção exige cobertura completa autorizada; falta de
+grants/dados é `unknown`, nunca prova de isolamento. A autorização por evidência
+continua sendo aplicada antes de busca, contagem, travessia e proveniência.
+
+As ADRs [0026](./0026-journal-maintenance-policy.md),
+[0027](./0027-journal-cadence-disk.md) e
+[0028](./0028-journal-operational-contract.md) formalizam manutenção opt-in,
+delegação revogável e retenção `retain-all-until-policy`. Journal aplica sua
+quota; Memory/gerações/SQLite compartilhado são observados separadamente, sem
+hard limit conjunto. Saturação por dados protegidos bloqueia crescimento e
+alerta, sem descarte. Coleta futura de gerações é responsabilidade Memory,
+respeita leases e depende da política/gate pertinente; nenhum purge é aprovado.
+O [contrato operacional](../JOURNAL_MAINTENANCE.md) registra comandos reais,
+pause/revogação, estados e limites de backup/restore. Ratificação documental
+não ativa produção nem certifica restauração integral ou síntese semântica.

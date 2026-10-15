@@ -53,7 +53,22 @@ contrato visível continua `Memory pending`; commit do Journal não afirma sync.
 `JournalSource.describeSource` não importa `opencode` nem a implementação da
 Memory. O adaptador servidor ainda deve integrar outbox/recovery, grants atuais,
 projeções autorizadas, rebuild e ambos backends antes de marcar Memory sincronizada
-ou liberar G2. Esta ADR não autoriza conversão de HOME nem ativação de produção.
+ou liberar G2. Este parágrafo registra as condições da decisão inicial; o
+estado de implementação está na ratificação J-17 abaixo. Esta ADR não autoriza
+conversão de HOME nem ativação de produção.
+
+## Ratificação J-17 (2026-10-15)
+
+O bridge/outbox privado e a barreira de publicação foram implementados, com
+verificações Graphify/SQLite registradas no plano. `synced` agora pode ser
+confirmado por acknowledgement Memory e marcador durável; falha/ausência da
+geração conserva `pending`. As exigências de ordenação, grants atuais e
+retratação seletiva acima continuam normativas. O aceite completo G2 ainda
+inclui as pendências de piloto convertido, integração e falhas registradas no
+plano; implementação privada não equivale ao corte de produção.
+
+A [ADR 0028](./0028-journal-operational-contract.md) consolida esse estado e
+as decisões de manutenção/retenção sem mudar a identidade de `Origin.file`.
 
 ## Alternativas consideradas
 

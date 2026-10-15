@@ -95,7 +95,7 @@ diagnóstico. J-14 não habilita endpoints nem writers de manutenção; autoriza
 transações e persistência durante mutações pertencem a J-15. Os valores iniciais
 de importance/decay permanecem sujeitos à calibração de J-P5.
 
-## Extensões de transação J-15
+## Extensões de transação J-15 — registro da entrega inicial
 
 As primeiras mutações autorizadas usam handles requestId, CAS da revisão OKF,
 revalidação sob lock e intenção persistida antes da publicação. Protection,
@@ -122,3 +122,19 @@ purge. Compactação multi-nota, `repoMaintenance` físico, inspeção de opera�
 composta e reconciliação durável archive/Memory seguem fora do contrato entregue
 até delegação, outbox e políticas serem completadas. Esta extensão não aprova
 retenção física nem muda o opt-in `POSITRONIC_JOURNAL_OKF=1`.
+
+## Ratificação J-17 (2026-10-15)
+
+A limitação `Memory pending` da fundação acima é histórica: o bridge privado
+agora pode confirmar `synced` após acknowledgement/marcador durável, mantendo
+commit canônico separado de projeções. O aceite completo G2 permanece pendente.
+J-15 também implementou compactação agêntica reversível, inspeção/rebuild
+explícito do índice e recuperação archive/restore via outbox, com pendências
+semânticas/adversariais descritas no plano. Não há manutenção física destrutiva.
+
+J-16 implementou admissão coordenada para Journal/outbox/backups e inventário
+parcial; Memory e SQLite compartilhado continuam observados sem quota conjunta.
+As ADRs 0026/0027 preservam ausência de purge e defaults opt-in. A
+[ADR 0028](./0028-journal-operational-contract.md) e o
+[contrato operacional](../JOURNAL_MAINTENANCE.md) consolidam autoridade,
+pause/revogação, estados, saturação protegida e limites de recuperação.

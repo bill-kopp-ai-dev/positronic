@@ -1,0 +1,240 @@
+# Contrato de manutenção do Journal — J-17
+
+Contrato privado conferido em 2026-10-15, sob a [ADR 0028](./decisions/0028-journal-operational-contract.md).
+Consolida as ADRs 0023–0027 e descreve o código entregue até J-16. Não libera
+produção, conversão do HOME ou retenção final; os gates continuam no
+[plano Journal](./plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+
+## Fonte e autoridade
+
+Notas OKF e estado privado aceito (identidade, ACL, revisões e intenções) são
+canônicos. O índice e a Memory são projeções. `Origin.file` usa
+`(bundleId, noteId)` estável; Evidence versiona a revisão material e Support
+conserva as restrições da origem. Mover arquivo não cria identidade nem grants.
+Rebuild só reconhece fontes registradas e preserva suportes independentes.
+
+| Ação | Autoridade necessária e efeito |
+|---|---|
+| Append/update factual | Agente autorizado pela sessão e policy; operador solicita composição ao agente |
+| Snapshot Dream | Delegação runtime específica `journalize-dream`, fonte/destino autorizados, snapshot estruturado; não permite update/archive |
+| Proteção, restore, resolução de review, repo-maintenance | Operador autorizado pelas permissões correspondentes; proteção não pode ser removida por skill |
+| Lifecycle/review | Papéis e permissões específicos em JournalAccess; delegação runtime diária só permite `cool`/`archive` fixados no plano |
+| Reforço útil | Agente autorizado e evidência deduplicada de uso; contador operacional, sem alterar importance, decay, confiança ou revisão material |
+| Compactação | Agente autorizado; síntese durável e semanticamente revisada antes de substituir/arquivar fontes, preservando proveniência e ACL |
+| Inventário global de disco | Operador local com `journal_maintenance` global permitido; leitura de projeto não concede estatísticas de outros projetos |
+
+HTTP autenticado representa operador. Skills `memory-maintenance`, `memory-care`
+e `/memory-care` orientam o agente; não concedem autoridade. Edição externa do
+YAML, inclusive proteção, é divergência e exige resolução autorizada.
+
+`cold`, archive, `deprecated` e revisão bloqueadora excluem a nota do contexto
+padrão imediatamente. Reforço não aquece nota nem fecha revisão automaticamente.
+Scans de busca/renderização/manutenção não contam como uso útil. Grau zero só
+vale com cobertura completa autorizada; ACL insuficiente ou indisponibilidade
+resultam em `unknown`. Grau positivo não tem limiar automático de descarte.
+
+## Outbox e resultado de operações
+
+Intenção durável precede publicação canônica. A outbox servidor revalida grants
+e ordena revisões materiais/de autorização; retry conserva a identidade do
+request e não cria outra nota. Supressão/retração afeta só a origem Journal e
+impede que versão antiga volte ao recall durante atraso, archive ou rebuild.
+
+`committed: true` confirma a publicação local. `projectionStatus`/`syncStatus`
+informam separadamente índice e Memory; `synced` exige acknowledgement Memory
+e marcador durável. Falha depois do commit não autoriza repetir append com nova
+chave. Consultar a operação com o mesmo handle, sob autorização atual. Handles
+normais expiram em 30 dias; o retry expirado é recusado. O snapshot Dream usa a
+identidade durável própria da ADR 0025.
+
+## Tarefas e estados
+
+Não há outro scheduler. As tarefas são verificadas na oportunidade admitida do
+Heartbeat global após `nextDueAt`. Intervalos default: Journal 30m, manutenção
+1d, revisão de compactação 7d. Manutenção deve ter intervalo maior que Journal;
+compactação maior que manutenção. Mínimo absoluto de 60s; Heartbeat de 6h não
+executa a tarefa de 30m a cada 30m. Busy/atrasos prolongam a espera.
+
+Configuração de manutenção persiste em `$POSITRONIC_HOME/heartbeats/tasks.sqlite`,
+com revisão CAS, `policyVersion: journal-maintenance-v1`, sessões fonte,
+delegações, budgets e relatórios por fonte. Inspeção → candidatos → dry-run
+durável → ações permitidas → reconciliação → relatório. Revisões do plano ficam
+fixas antes da primeira ação; falha e budget esgotado mantêm trabalho devido.
+
+| Camada | Valores reais | Interpretação |
+|---|---|---|
+| Settings | `enabled`, `revision`, `nextDueAt` | Pause desabilita e incrementa revisão; tarefa ausente não foi configurada |
+| Dispatch | `skipped`, `succeeded`, `pending`, `failed` | `skipped` inclui não devida/claim ocupado; `pending` conserva vencimento; sucesso avança a próxima oportunidade |
+| Relatório por fonte | `dry-run`, `reconciled`, `failed` | Plano persistido, reconciliação canônica ou falha; não certifica sync Memory |
+| Candidato | `planned`, `committed`, `pending-agent`, `denied`, `failed` | Revisão fixada, commit local, síntese aguardando agente, ação não delegada ou falha; falhas retomáveis voltam a `planned` |
+
+`reconciled`/`succeeded` podem incluir candidatos `denied` ou `pending-agent`.
+A tarefa semanal não sintetiza texto nem arquiva fontes por conta própria.
+Relatórios são substituídos pelo resultado mais recente por destino, até 128
+destinos e 256 KiB por relatório; retirar sessão remove seu relatório, sem
+apagar notas/outbox/intenções/backups.
+
+## Comandos disponíveis
+
+O servidor OKF precisa de `POSITRONIC_JOURNAL_OKF=1`. Os comandos `heartbeat`
+abaixo são administrativos locais no mesmo HOME. Os comandos `journal note`
+usam servidor autenticado (`--server` ou `POSITRONIC_SERVER_URL`, token via
+`POSITRONIC_TOKEN`). `<target>` é nome/key registrado ou `global`, nunca path.
+
+Inspecionar antes de configurar:
+
+```sh
+positronic heartbeat status
+positronic heartbeat journalize-dream status
+positronic heartbeat memory-maintenance status
+positronic heartbeat memory-maintenance disk
+positronic journal note storage-stats <target>
+positronic journal note aging-candidates <target>
+positronic journal note repo-maintenance <target> --rebuild-index
+```
+
+`status` de manutenção retorna as duas tarefas; `--task` seleciona qual
+configurar/pausar. Leia a revisão da tarefa desejada. Exemplo para HOME isolado
+aprovado, tarefa ainda ausente (`revision: 0`), Heartbeat já configurado e fonte
+autorizada; sem `--delegate`, a execução é inspeção/dry-run:
+
+```sh
+positronic heartbeat memory-maintenance enable --session ses_SOURCE \
+  --expected-revision 0 --every 1d --acknowledge 'MEMORY MAINTENANCE'
+positronic heartbeat memory-maintenance enable --task memory-compaction \
+  --session ses_SOURCE --expected-revision 0 --every 7d \
+  --delegate compact --acknowledge 'MEMORY MAINTENANCE'
+```
+
+Na diária, `--delegate cool` e `--delegate archive` são escolhas separadas;
+`compact` só cabe na semanal. Os exemplos não habilitam delegações por padrão.
+Cada `enable` envia a configuração completa, preenchendo flags omitidas com
+defaults; não é PATCH. Ao reconfigurar, informe todas as sessões e settings que
+quer conservar, usando a revisão atual e o acknowledgement.
+
+| Flag | Campo persistido | Default / limites |
+|---|---|---|
+| `--session` | `sessionIDs` | Obrigatório; 1–128 sessões distintas |
+| `--every` | `everyMs` | 1d diária / 7d semanal; 60s–30d, respeitando a ordem entre tarefas |
+| `--delegate` | `delegation` | Vazio; ações distintas permitidas para a tarefa |
+| `--cold-days` | `coldDays` | 90; inteiro 1–3650 |
+| `--archive-days` | `archiveDays` | 180; inteiro 1–3650, maior que cold |
+| `--max-sources` | `maxSources` | 4; 1–128 |
+| `--max-notes` | `maxNotes` | 20 por fonte; 1–100 |
+| `--max-actions` | `maxActions` | 5 por dispatch; 1–20 |
+| `--max-bytes` | `maxBytes` | 131072; 8192–262144 |
+| `--max-duration-ms` | `maxDurationMs` | 30000; 1–60000; limita admissão de trabalho, sem interromper commit |
+| `--expected-revision` | CAS da tarefa | Obrigatório para enable/pause; inteiro não negativo |
+| `--acknowledge` | Consentimento validado ao habilitar | `MEMORY MAINTENANCE` |
+
+Idade usa timestamp material canônico, não mtime; compactação exige também mais
+de seis meses de calendário, mesmo com threshold menor. `everyMs` é campo de
+settings; a flag CLI é `--every`. Não existem flags `--preset` ou `--everyMs`.
+
+Journal Dream tem CLI própria:
+
+```sh
+positronic heartbeat journalize-dream enable --session ses_SOURCE \
+  --every 30m --batch-size 20 --backfill none --acknowledge 'JOURNALIZE DREAM'
+positronic heartbeat journalize-dream pause
+```
+
+`--backfill none|available` é obrigatório no enable. Essa CLI obtém a revisão
+atual internamente; não aceita `--expected-revision` como a de manutenção.
+Ela também preserva prompt/cadência do Heartbeat existente.
+
+## Pause e revogação
+
+Use a revisão retornada pelo status para cada tarefa (exemplos com placeholders):
+
+```sh
+positronic heartbeat memory-maintenance pause --expected-revision <revision-diaria>
+positronic heartbeat memory-maintenance pause --task memory-compaction \
+  --expected-revision <revision-semanal>
+```
+
+Pause invalida workers da revisão anterior. Para revogar apenas uma ação,
+reenvie a configuração completa via `enable`, omitindo essa ação de `--delegate`;
+para retirar uma fonte, omita sua sessão. Releia status em conflito CAS e revise
+o plano. Claim, policy, fonte, revisão, proteção e grau são revalidados antes
+das mutações. Não há transferência por timeout de claim pertencente a processo
+vivo. Revogação não desfaz um commit já publicado; confira operação e revisões.
+
+`positronic heartbeat pause` suspende o Heartbeat inteiro e afeta todas as suas
+tarefas. É um controle global explícito; para interromper só manutenção use as
+pausas específicas. Retomar manutenção usa `enable` completo e nova revisão.
+
+## Capacidade e retenção
+
+Tetos aprovados: 8 KiB por documento, 512 notas/4096 operações por bundle,
+16 MiB por bundle/estado e 64 MiB nas raízes Journal. Reserva mínima de recovery
+64 KiB; avisos locais 12/14 MiB. `JournalDisk.policy` aceita overrides
+programáticos que só reduzem tetos e não reduzem reserva, com
+`warn < critical <= hard`; não há flag CLI para elevar a quota.
+
+Admissão gerenciada de Journal/outbox/backups/exportações compartilha lock por
+HOME e contabiliza intenções, temporários e projeções. Inventário mostra bytes
+aparentes/alocados, livre, categorias e pressão, deduplicando inodes. Memory,
+Heartbeats e SQLite compartilhado são observados separadamente:
+`coverage: partial`, `memoryQuotaEnforced: false`. Não é quota da VPS nem cobre
+writes externos, snapshots do filesystem ou todos os writers Memory/Dream.
+
+Saturação, inclusive por dados protegidos, bloqueia crescimento e expõe o
+diagnóstico. Preserve veto de proteção, fontes e recovery; revise exportação,
+retenção ou expansão com o operador. Exportações e backups também consomem
+espaço. Archive e compactação preservam originais e podem aumentar o uso.
+
+Retenção física é `retain-all-until-policy`: não há purge de notas/archives,
+backups, tombstones ou gerações Memory. Coleta futura de gerações pertence à
+Memory e respeita leases. A coleta limitada de resultados terminais expirados
+de requestId e a substituição de relatórios operacionais não autorizam descarte
+de intenções incertas, outbox ou conteúdo. Rebuild explícito de índice requer
+orçamento temporário; housekeeping não cria `.git`, executa VACUUM ou git gc.
+
+## Falhas e recuperação
+
+| Situação | Conduta operacional |
+|---|---|
+| ACL perdida/revogação | Suspender ação; reautorizar por servidor. `unknown` não prova isolamento. Não reconstruir ACL a partir do Markdown/grafo |
+| Commit com resposta incerta | Consultar `journal note operation <target> --request-id <handle>` antes de qualquer nova escrita |
+| Índice atrasado/divergente | Preservar notas/estado; inspeção `repo-maintenance --rebuild-index` é dry-run. Rebuild aprovado usa também `--execute`, com capacidade temporária e autoridade administrativa |
+| Memory indisponível/pending | Preservar outbox, revisão e marcador; retry/replay autorizado. Não declarar sync nem inserir cópia manual |
+| Síntese ruim ou LLM indisponível | Manter proposta pendente e fontes; não arquivar sem síntese durável validada. Custos/qualidade/latência LLM não são garantidos pelo budget determinístico |
+| Restore de nota arquivada | Usar `journal note request <target>` e `journal note restore <target> <noteId> --request-id <handle> --expected-revision <revision> --reason <motivo>`; nunca mover arquivo manualmente |
+| Disco crítico | Pausar tarefas com crescimento, preservar recovery, inspecionar pressão e planejar capacidade. Não iniciar VACUUM/backup sem espaço temporário |
+
+Restore de nota é operação autorizada, com CAS, colisões recusadas e replay; não
+equivale à restauração de um HOME inteiro. Para backup consistente do HOME,
+pause todos os writers pertinentes, aguarde operações em curso e preserve
+documentos/archives, identidade, ACL/revisões aceitas, intenções/resultados,
+outbox/publication markers e manifestos das gerações pertinentes. Copiar SQLite
+ativo sem protocolo consistente não constitui backup validado. Guarde a cópia
+privada fora do bundle e verifique hashes.
+
+Ensaie recuperação em HOME isolado, com writers pausados: confira hashes,
+identidades/colisões, autorização atual, reconciliação de índice e replay Memory
+sem duplicação/ressurreição antes de retomar. Não substitua ACL atual por grant
+antigo do backup. Migração/rollback legado segue o playbook J-8 no README do
+pacote. Destino, durações, janela de purge e ensaio completo de recuperação
+continuam pendentes em G6; este contrato não inventa comando de restore de HOME.
+
+## Evidência e pendências
+
+O [relatório J-16](./plans/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
+testes privados de restart, claims/fencing, quotas, retenção, Graphify/SQLite e
+smoke do Heartbeat real com provider fake em HOME temporário. O teste não mede
+qualidade semântica de síntese nem economia física. J-17 foi conferida por leitura
+dos contratos/CLI/dispatcher e revisão de links/diff; não reexecuta esse piloto.
+
+Permanecem os aceites de conversão/bridge G2, writers G3, gestão G4 (incluindo
+validação semântica/adversarial J-15), Navigator J-18–J-21 e retenção final G6.
+Atualizar decisões e evidências antes de ativar cada gate. Nenhuma automação,
+conversão ou coleta física foi habilitada no HOME real nesta ratificação.
+
+Fontes de implementação: [CLI Heartbeat](../../source/opencode/packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
+[CLI notas](../../source/opencode/packages/opencode/src/cli/cmd/positronic-journal-note.ts),
+[TaskStore](../../source/opencode/packages/opencode/src/heartbeat/task-store.ts),
+[dispatcher](../../source/opencode/packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
+[runtime](../../source/opencode/packages/opencode/src/positronic/journal/maintenance-runtime.ts),
+[JournalAccess](../../source/opencode/packages/opencode/src/positronic/journal/access.ts),
+[disco](../../source/opencode/packages/positronic-journal/src/disk.ts).

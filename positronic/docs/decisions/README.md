@@ -28,8 +28,8 @@
 | [0024](./0024-journal-memory-source.md) | Journal como fonte de evidência na Memory global | Accepted para contrato do adaptador; publicação em G2 | 2026-10-14 | Journal J-7 |
 | [0025](./0025-dream-journal-dispatch.md) | Handoff Dream e dispatcher Journal no Heartbeat | Accepted para J-10 privado opt-in | 2026-10-14 | Journal J-10 |
 | [0026](./0026-journal-maintenance-policy.md) | Políticas de manutenção do Journal: expurgo, reinforce e compactação | Accepted; detalhes operacionais de retenção e limiar de conexões positivas pendentes | 2026-10-14 | Journal J-15/J-16/J-17 |
-
 | [0027](./0027-journal-cadence-disk.md) | Cadências, delegação e disco do Journal | Accepted para J-16 privado opt-in; quota Memory observada e retenção conservadora | 2026-10-15 | Journal J-16 |
+| [0028](./0028-journal-operational-contract.md) | Contrato operacional de manutenção do Journal | Accepted para J-17 privado; gates de produção e retenção preservados | 2026-10-15 | Journal J-17 |
 
 ## Convenções
 
@@ -44,4 +44,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0028`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0029`. Confirmar novamente os arquivos antes de alocar.

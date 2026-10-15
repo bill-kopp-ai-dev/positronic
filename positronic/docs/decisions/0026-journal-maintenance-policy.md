@@ -56,6 +56,12 @@ exclusão ou descarte automático de informação.
 
 ## Consequências
 
+A [ADR 0028](./0028-journal-operational-contract.md) e o
+[contrato operacional](../JOURNAL_MAINTENANCE.md) consolidam esta política em
+J-17, incluindo estados, pausa/revogação, saturação protegida e limites de
+backup/restore. Retenção final e validação semântica continuam condicionadas
+aos gates pertinentes; ratificação documental não libera purge.
+
 J-P2 e J-P5 deixam de ser bloqueadores de decisão para os comportamentos
 limitados acima. A execução de purge continua bloqueada até haver política
 operacional de retenção com durações, backups, dependências e recuperação
