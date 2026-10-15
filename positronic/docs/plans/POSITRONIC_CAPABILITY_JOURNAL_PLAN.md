@@ -480,14 +480,14 @@ Preservar único Heartbeat. Um orquestrador interno journal/maintenance, dentro 
 - [x] **J-16.1a** Definir cadência efetiva: tarefas são verificadas no dispatch devido do Heartbeat existente e executam na primeira oportunidade após `nextDueAt`. Se o Heartbeat roda a cada 6 h, uma tarefa de 30 min não roda a cada 30 min. Exibir essa limitação; reduzir `everyMs` exige alteração explícita da definição. Não adicionar timer que invoque a sessão fora do Heartbeat sob o nome de reuso.
 - [x] **J-16.2** Tick pula tarefas não devidas e não chama LLM nessas tarefas. A skill orienta julgamento; clocks, quotas, CAS e idempotência são código determinístico.
 - [x] **J-16.3** Consentimento/delegação específicos para esfriar/arquivar/compactar; policy original `operator-only` não pode ser ultrapassada por skill.
-- [x] **J-16.4** Worker faz stats -> candidatos -> dry-run -> ações permitidas -> reconciliação -> relatório. Falhas não bloqueiam permanentemente outras tarefas; checkpoints avançam por resultado durável.
+- [x] **J-16.4** Worker determinístico: inventário autorizado da fonte -> candidatos -> plano durável -> ações permitidas -> reconciliação canônica -> relatório. Falhas não bloqueiam permanentemente outras tarefas; checkpoints avançam por resultado durável.
 - [x] **J-16.5** Criar `memory-maintenance` e `memory-care` globais; `/memory-care` é workflow conversacional de revisão, não outra TUI.
 - [x] **J-16.6** Defaults 90d/180d são ponto de partida configurável; isolamento usa conexões completas autorizadas para manutenção. Falta de grant/dados gera `unknown`, não "isolado".
 - [x] **J-16.7** Validar overrides numéricos e `warn < critical <= hard`; limites finais dependem de decisão. Não elevar o teto atual de 16 MiB silenciosamente para 750 MiB.
 - [x] **J-16.8** Medir bytes aparentes e alocados, espaço livre, archive/backups/estado/índices/gerações Memory; evitar dupla contagem de banco compartilhado e declarar cobertura parcial. Estatística privada só para administrador autorizado.
 - [x] **J-16.9** Quota de admissão soma escrita, outbox e temporários sob lock/coordenação; hard limit recusa crescimento, reserva espaço para recovery e alerta. Não é garantia sobre toda a VPS nem sobre writes externos.
 - [x] **J-16.9a** Quota conjunta journal/Memory exige reserva compartilhada por todos os writers gerenciados, inclusive Dream, rebuild e backups. Até essa integração, declarar separadamente quota journal aplicada e uso Memory observado; uma medição de Memory não impõe hard limit aos seus writers.
-- [x] **J-16.10** Retenção de arquivos, logs, backups e gerações antigas respeita leases e política global. Coleta física de gerações é tarefa Memory, não remoção arbitrária pela store journal.
+- [x] **J-16.10** Retenção `retain-all-until-policy`: arquivos, backups, logs de recuperação, tombstones e gerações antigas respeitam leases e política global. Coleta física de gerações é tarefa Memory, não remoção arbitrária pela store journal.
 - [x] **J-16.11** `VACUUM` precisa de espaço temporário e coordenação do DB compartilhado; `.git` não é criado automaticamente. `git gc` não deve prometer preservar tudo sem revisar prune/reflog/configuração; housekeeping nunca purga história por surpresa.
 - [x] **J-16.12** Testar clocks simulados, restart, concorrência Dream/Heartbeat/CLI, budgets e retenção; smoke real usa intervalo >= 60 s.
 
@@ -1464,6 +1464,44 @@ e o comentário `:132` referencia a regra "Six calendar months remains a
 lower bound for substitution (ADR 0026)", confirmando §J-15.3. `service.ts`
 expõe os 7 métodos da J-15.1 com `@capability` ausente (rotas server-only
 via `JournalAccess`), conforme registrado em 8.1.17.
+
+Sem nova ADR alocada; próximo ID livre permanece `0029`.
+
+### 8.1.21 Auditoria — J-16/J-17 (2026-10-15)
+
+Auditoria estática de J-16 (cadências/política/disco) e J-17 (ADRs e
+contrato de manutenção). Cobertura revalidada:
+`journal-maintenance.test.ts` (6/6 em `packages/opencode/test`) cobrindo
+cadência/restart/claims, dry-run + budget, unknown/protected,
+weekly-compaction delegation, deny-stability e validação de budgets/CAS.
+ADRs 0022/0024/0026/0027/0028 existentes; ADR 0028 é o último alocado.
+
+**Bug J-16.A (clarificação em §J-16.4)** — O item original descrevia o
+fluxo como "stats -> candidatos -> dry-run -> ações permitidas ->
+reconciliação -> relatório". O relatório de execução e o código em
+`maintenance-dispatcher.ts`/`maintenance-runtime.ts` traduzem isso
+como "inventário autorizado da fonte -> candidatos -> plano durável ->
+ações permitidas -> reconciliação canônica -> relatório". Reescrito
+para usar a nomenclatura do relatório, que reflete o pipeline real
+(`authorize.connections` + `apply.candidate` com revalidação de claim,
+origem e policy antes da ação).
+
+**Observação J-16.B (clarificação em §J-16.10)** — A entrega cita
+explicitamente "logs de recuperação, tombstones" além de
+"arquivos/backups/gerações". §J-16.10 atualizado para refletir
+`retain-all-until-policy` (palavra-chave do `JOURNAL_MAINTENANCE.md`)
+e listar tombstones.
+
+**J-17** — ADR 0028 (`journal-operational-contract.md`) consolida a
+operação consolidada e remete a `JOURNAL_MAINTENANCE.md`; ambos os
+arquivos existem. ADR 0022 (fonte file + retenção) é referenciada em
+J-17.2 e a ADR confirma `Origin (session/manual/file, este sob ADR
+0024)`. §J-17.4 promete "nenhum `--preset` ou `--everyMs` inexistente
+apresentado como comando atual" — o CLI real expõe `--every`
+(string parsing para ms), nunca `--everyMs` direto, e nenhum
+`--preset` foi encontrado. Cobertura de comandos
+(`journal-add`/`journal-read` em J-2, `journalize-dream status|enable|pause`
+e `memory-maintenance status|disk|enable|pause`) confere com o contrato.
 
 Sem nova ADR alocada; próximo ID livre permanece `0029`.
 
