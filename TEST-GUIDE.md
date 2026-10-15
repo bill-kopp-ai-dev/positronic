@@ -1006,7 +1006,7 @@ O contrato atual usa notas OKF em
 seguem o [plano Journal](positronic/docs/plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
 Use HOME temporário e dados de fixture para validar a implementação.
 
-Abra `/journal-navigator` (aliases `/journal` e `/jornal-navigator`). `t`
+Abra `/journal-navigator` (alias `/journal`). `t`
 seleciona o alvo; `1..4` filtram Active/Cold/Protected/Pending Review, `5`
 abre arquivo; `/` busca no servidor, `n`/`b` paginam. `Enter`/Tab abre detalhe,
 `[` mostra conteúdo, `]` ciclo/revisões/auditoria, `o` documento OKF.

@@ -6,8 +6,8 @@ Validação TUI**, conforme o [plano Journal](../plans/POSITRONIC_CAPABILITY_JOU
 
 ## J-19 — Manutenção
 
-A rota `/journal-navigator` preserva os aliases `/journal` e
-`/jornal-navigator`, a paginação e o retorno de J-18. Acrescenta:
+A rota `/journal-navigator` preserva o alias `/journal`,
+a paginação e o retorno de J-18. Acrescenta:
 
 | Superfície | Comportamento |
 |---|---|

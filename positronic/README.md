@@ -22,7 +22,7 @@
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
 O Journal Navigator abre com `/journal-navigator` (aliases `/journal` e
-`/jornal-navigator`). Use `t` para escolher `global` ou chave/nome de projeto,
+`/journal` (alias `/journal-navigator`)`. Use `t` para escolher `global` ou chave/nome de projeto,
 `1..4` para Active/Cold/Protected/Pending Review e `5` para Archived.
 `/` busca no servidor; `n`/`b` paginam; `Enter`/`Tab` abrem o detalhe.
 `[` mostra conteúdo, `]` ciclo de vida/revisões/auditoria e `o` documento OKF.
@@ -79,7 +79,7 @@ Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 | Memory Graphify                    | `@positronic/memory-graphify`    | F2.3      | Graphify JSON por contexto e fallback SQLite FTS5                                       |
 | Dream System                       | `packages/opencode/src/dream.ts` | F2.4      | consolidação em background e sinais para o Workshop                                     |
 | Memory Navigator                  | `@opencode-ai/tui` + serviço Explorer | MN0–MN6 | rota `/memory-navigator`, status, grafo, detalhe, operações e toggle Dream             |
-| Rotas TUI consolidadas             | `packages/tui`                   | F2.7/HB4  | `/projects`, `/journal-navigator` (`/journal`, `/jornal-navigator`), `/goal-workshop`, `/schedule-workshop`, `/heartbeat-monitor`, `/mcp`, `/skill-workshop`, `/memory-navigator`, `/agent` |
+| Rotas TUI consolidadas             | `packages/tui`                   | F2.7/HB4  | `/projects`, `/journal-navigator` (alias `/journal`), `/goal-workshop`, `/schedule-workshop`, `/heartbeat-monitor`, `/mcp`, `/skill-workshop`, `/memory-navigator`, `/agent` |
 
 O slash conversacional `/schedule-workshop` orienta a abrir a rota TUI pelo
 atalho `Ctrl+Shift+S` ou pela paleta. `/schedule` continua sendo o alias de

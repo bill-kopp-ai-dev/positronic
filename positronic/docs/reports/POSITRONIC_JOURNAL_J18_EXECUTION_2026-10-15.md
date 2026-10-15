@@ -6,7 +6,7 @@ Data: 2026-10-15. Escopo autorizado: **J-18 — Layout, Lista e Registro** do
 ## Entrega
 
 `/journal-navigator` abre a rota `journal-navigator`. `/journal` e a grafia
-histórica `/jornal-navigator` são aliases de um único comando da palette;
+`/journal` é alias de `/journal-navigator` (um único comando da palette);
 `positronic.journal.open` continua atendendo o shim/configuração existente.
 O retorno à sessão/rota de origem é preservado. `/journal-read` e
 `/journal-add` continuam pertencendo aos comandos conversacionais.

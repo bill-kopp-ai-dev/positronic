@@ -220,7 +220,7 @@ continuam pendentes em G6; este contrato não inventa comando de restore de HOME
 
 ## Journal Navigator
 
-`/journal-navigator`, `/journal` e `/jornal-navigator` abrem a mesma rota;
+`/journal-navigator` e `/journal` abrem a mesma rota;
 `/journal-read` e `/journal-add` continuam conversacionais. O alvo inicial é o
 projeto fornecido pela rota de origem ou `global`, sem fallback para outro
 journal quando houver recusa. `Esc` preserva o retorno à sessão de origem.
