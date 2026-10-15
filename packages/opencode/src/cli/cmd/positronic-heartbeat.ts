@@ -132,6 +132,7 @@ const JournalizeDreamCommand = effectCmd({
     const heartbeat = yield* Heartbeat.Service
     if (!(yield* heartbeat.get().pipe(Effect.mapError(error)))) return yield* new CliError({message:"Configure the global heartbeat first; journalize-dream preserves its prompt and cadence."})
     if (!args.session?.length || !args.backfill) return yield* new CliError({message:"enable requires --session and an explicit --backfill none|available"})
+    if (args.acknowledge !== "JOURNALIZE DREAM") return yield* new CliError({message:"enable requires --acknowledge 'JOURNALIZE DREAM'"})
     const everyMs = yield* Effect.try({try:() => parseInterval(args.every),catch:error})
     yield* journal.configure({
       expectedRevision:current.task?.revision ?? 0,enabled:true,backfill:args.backfill,acknowledgement:args.acknowledge,
