@@ -228,7 +228,7 @@ export async function upgradeSkill(
  * of truth for `seedAll` and `discoverAllMismatch`: changing a skill
  * here forces every fresh install to carry the new template.
  */
-export const BUNDLED_SKILLS = ["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow"] as const
+export const BUNDLED_SKILLS = ["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow", "memory-maintenance", "memory-care"] as const
 export type BundledSkill = (typeof BUNDLED_SKILLS)[number]
 
 /**

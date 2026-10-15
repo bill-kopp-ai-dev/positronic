@@ -179,6 +179,31 @@ const append = (fixture: ReturnType<typeof makeFixture>, body = "private marker"
   })
 
 describe("Journal HTTP and access authority", () => {
+  it.live("maintenance delegation cannot bypass policy or the operator role gate", () => Effect.gen(function* () {
+    const fixture = yield* Fixture
+    const saved = yield* append(fixture)
+    const delegated: JournalAccess.Actor = { invoker: "runtime", sessionID: "ses_writer",
+      revalidateDelegation: async () => true,
+      delegation: { task: "memory-maintenance", key: "test-cool", action: "cool", noteId: saved.noteId, revision: saved.documentRevision } }
+    const handle = yield* fixture.access.request("global", delegated)
+    yield* Effect.promise(() => writeFile(join(fixture.home, "policy.json"), JSON.stringify({ trust: "full",
+      rules: [{ permission: "journal_lifecycle", pattern: "*", action: "deny" }] })))
+    const denied = yield* fixture.access.setLifecycle("global", saved.noteId, { requestId: handle.requestId,
+      expectedRevision: saved.documentRevision, lifecycle: "cold", reason: "delegated" }, delegated).pipe(Effect.exit)
+    expect(denied._tag).toBe("Failure")
+    expect((yield* fixture.access.noteRead("global", saved.noteId, operator)).summary.lifecycle).toBe("active")
+    expect((yield* fixture.access.setProtected("global", saved.noteId, { requestId: handle.requestId,
+      expectedRevision: saved.documentRevision, protected: false, confirmation: "UNPROTECT JOURNAL NOTE", reason: "forged" }, delegated).pipe(Effect.exit))._tag).toBe("Failure")
+  }))
+
+  it.live("project maintenance does not authorize a private global disk inventory", () => Effect.gen(function* () {
+    const fixture = yield* Fixture
+    yield* Effect.promise(() => writeFile(join(fixture.home, "policy.json"), JSON.stringify({ trust: "default", default: "deny",
+      rules: ["journal_read", "journal_provenance", "journal_maintenance"].map((permission) => ({ permission, pattern: "project:demo", action: "allow" })) })))
+    expect((yield* fixture.access.storageStats("demo", operator).pipe(Effect.exit))._tag).toBe("Failure")
+    expect((yield* fixture.access.storageStats("global", operator).pipe(Effect.exit))._tag).toBe("Failure")
+  }))
+
   it.live("CLI parses canonical note commands, reads via HTTP, and submits content as a user message", () =>
     Effect.gen(function* () {
       const fixture = yield* Fixture

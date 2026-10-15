@@ -141,6 +141,10 @@ export class TaskStore {
               task_id TEXT NOT NULL, source_key TEXT NOT NULL, destination TEXT NOT NULL,
               sequence INTEGER NOT NULL, source_id TEXT NOT NULL, state TEXT NOT NULL, note_id TEXT,
               PRIMARY KEY(task_id,source_key,destination));
+            CREATE TABLE IF NOT EXISTS heartbeat_task_reports (
+              task_id TEXT NOT NULL, destination TEXT NOT NULL, revision INTEGER NOT NULL,
+              due_at INTEGER NOT NULL, finished_at INTEGER NOT NULL, report TEXT NOT NULL,
+              PRIMARY KEY(task_id,destination));
             CREATE INDEX IF NOT EXISTS heartbeat_task_sources_pending
               ON heartbeat_task_sources(task_id,state,next_check_at,sequence);`)
                     db.exec("CREATE TABLE IF NOT EXISTS heartbeat_task_schema (version INTEGER PRIMARY KEY)")
@@ -173,9 +177,23 @@ export class TaskStore {
     backfill: readonly Publication[] = [],
   ) {
     return this.run((db) => {
+      if (!Number.isSafeInteger(input.expectedRevision) || input.expectedRevision < 0)
+        throw fail("invalid-input", "task revision must be a nonnegative integer")
       const prior = db.query<Task, [string]>("SELECT * FROM heartbeat_tasks WHERE id=?").get(taskID)
       if ((prior?.revision ?? 0) !== input.expectedRevision) throw fail("conflict", "task configuration changed")
       if (Buffer.byteLength(input.config) > 64 * 1024) throw fail("invalid-input", "task configuration exceeds limit")
+      if (["journalize-dream", "memory-maintenance", "memory-compaction"].includes(taskID) && input.enabled) {
+        const config = JSON.parse(input.config) as { everyMs: number }
+        const intervals = new Map(db.query<Task, []>("SELECT * FROM heartbeat_tasks WHERE enabled=1").all()
+          .map((task) => [task.id, (JSON.parse(task.config) as { everyMs: number }).everyMs]))
+        intervals.set(taskID, config.everyMs)
+        const journal = intervals.get("journalize-dream") ?? 30 * 60_000
+        const maintenance = intervals.get("memory-maintenance")
+        const compaction = intervals.get("memory-compaction")
+        if ((maintenance !== undefined && maintenance <= journal) ||
+          (compaction !== undefined && compaction <= (maintenance ?? Math.max(journal, 86400_000))))
+          throw fail("invalid-input", "maintenance cadence must exceed journal; compaction must exceed maintenance")
+      }
       const marker = db
         .query<{ sequence: number }, []>("SELECT COALESCE(MAX(sequence),0) sequence FROM heartbeat_task_sources")
         .get()!.sequence
@@ -192,6 +210,12 @@ export class TaskStore {
         prior?.activation_sequence ?? marker,
         this.now(),
       )
+      if (["memory-maintenance", "memory-compaction"].includes(taskID)) {
+        const config = JSON.parse(input.config) as { sessionIDs: string[] }
+        const reports = db.query<{ destination: string }, [string]>("SELECT destination FROM heartbeat_task_reports WHERE task_id=?").all(taskID)
+        for (const report of reports) if (!config.sessionIDs.includes(report.destination))
+          db.prepare("DELETE FROM heartbeat_task_reports WHERE task_id=? AND destination=?").run(taskID, report.destination)
+      }
       for (const source of backfill) {
         if (db.query("SELECT 1 FROM heartbeat_task_sources WHERE task_id=? AND id=?").get(taskID, source.id)) continue
         this.capacity(db, taskID, Buffer.byteLength(source.payload))
@@ -335,9 +359,29 @@ export class TaskStore {
   releaseTask(taskID: string, token: string, nextDueAt: number, revision?: number) {
     return this.run((db) => {
       db.prepare(
-        "UPDATE heartbeat_tasks SET token=NULL,pid=NULL,host=NULL,next_due_at=CASE WHEN revision=COALESCE(?,revision) THEN ? ELSE MAX(next_due_at,?) END WHERE id=? AND token=?",
-      ).run(revision ?? null, nextDueAt, nextDueAt, taskID, token)
+        "UPDATE heartbeat_tasks SET token=NULL,pid=NULL,host=NULL,next_due_at=CASE WHEN revision=COALESCE(?,revision) THEN ? ELSE next_due_at END WHERE id=? AND token=?",
+      ).run(revision ?? null, nextDueAt, taskID, token)
     })
+  }
+  validTask(task: Task) {
+    return this.run((db) => { this.requireTask(db, task); return true })
+      .pipe(Effect.catch(() => Effect.succeed(false)))
+  }
+  report(task: Task, destination: string, report: string) {
+    return this.run((db) => {
+      this.requireTask(db, task)
+      if (Buffer.byteLength(report) > 256 * 1024 || destination.length > 256)
+        throw fail("invalid-input", "task report exceeds budget")
+      db.prepare(`INSERT INTO heartbeat_task_reports VALUES(?,?,?,?,?,?)
+        ON CONFLICT(task_id,destination) DO UPDATE SET revision=excluded.revision,
+        due_at=excluded.due_at,finished_at=excluded.finished_at,report=excluded.report`)
+        .run(task.id, destination, task.revision, task.next_due_at, this.now(), report)
+    })
+  }
+  reports(taskID: string) {
+    return this.existing([], this.run((db) => db.query<{
+      destination: string; revision: number; due_at: number; finished_at: number; report: string
+    }, [string]>("SELECT destination,revision,due_at,finished_at,report FROM heartbeat_task_reports WHERE task_id=? ORDER BY destination LIMIT 128").all(taskID)))
   }
   claimJob(
     task: Task & { token: string },

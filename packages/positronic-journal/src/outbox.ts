@@ -1,9 +1,12 @@
 import { Database } from "bun:sqlite"
 import { createHash } from "node:crypto"
 import { chmodSync, existsSync, lstatSync, mkdirSync } from "node:fs"
-import { mkdir } from "node:fs/promises"
-import { dirname } from "node:path"
+import { mkdir, statfs } from "node:fs/promises"
+import { dirname, join } from "node:path"
 import { Note } from "./note"
+import { Effect } from "effect"
+import { FileLock } from "@opencode-ai/core/file-lock"
+import { JournalDisk } from "./disk"
 import type { SourceDescription } from "./source"
 
 export type Status = "pending" | "sent" | "dead"
@@ -111,6 +114,41 @@ export class Outbox {
   }
 
   async enqueue(input: Input): Promise<Entry> {
+    const root = dirname(this.path)
+    await JournalDisk.assertPath(root)
+    // The production outbox shares the Journal admission lock. Standalone fixtures
+    // also get a private lock; recovery/status updates use their SQLite transaction.
+    return Effect.runPromise(FileLock.withLock(root, ".write-lock", Effect.tryPromise({
+      try: async () => {
+        const payloadBytes = Buffer.byteLength(JSON.stringify(input.source))
+        const home = dirname(root)
+        const categories = await JournalDisk.inventory([
+          { path: join(home, "journals"), category: "journal", enforcement: "journal" },
+          { path: root, category: "state", enforcement: "journal" },
+          { path: join(home, "journal-backups"), category: "backups", enforcement: "journal" },
+        ])
+        const total = categories.reduce((n, item) => n + item.apparentBytes, 0)
+        const disk = await statfs(root)
+        // WAL frames, transaction copies, B-tree/index pages and crash recovery.
+        // Existing entries are still consultable at hard capacity.
+        const existing = this.existingEntry(input)
+        if (existing) return existing.status === "dead" ? this.enqueueLocked(input) : existing
+        JournalDisk.admit({ local: 0, total, reserved: await JournalDisk.reserved(home), growth: payloadBytes * 8 + 256 * 1024, available: disk.bavail * disk.bsize })
+        return this.enqueueLocked(input)
+      },
+      catch: (cause) => cause instanceof Note.Error ? cause : unavailable(),
+    }).pipe(Effect.uninterruptible)).pipe(Effect.mapError((cause) => cause instanceof Note.Error ? cause : unavailable())))
+  }
+
+  private existingEntry(input: Input): Entry | undefined {
+    if (!existsSync(this.path)) return undefined
+    const db = this.open()
+    const id = digest(["journal-outbox-v1", input.source.sourceId, input.source.sourceRevision, input.authorizationRevision])
+    const result = Effect.runSync(Effect.try({ try: () => this.readOne(db, id), catch: () => unavailable() }).pipe(Effect.ensuring(Effect.sync(() => db.close())), Effect.orDie))
+    return result
+  }
+
+  private async enqueueLocked(input: Input): Promise<Entry> {
     if (!input.authorizationRevision.trim()) throw Note.fail("invalid-input", "outbox-authorization-revision")
     const payload = JSON.stringify(input.source)
     if (Buffer.byteLength(payload) > this.limits.payloadBytes) throw Note.fail("journal-full", "outbox-payload-limit")
@@ -254,7 +292,7 @@ export class Outbox {
     }
   }
 
-  restoreSource(sourceId: string, sourceRevision: string, changedAt = Date.now()): void {
+  restoreSource(sourceId: string, sourceRevision: string, changedAt = Date.now(), mode: "restore" | "rollback" = "restore"): void {
     mkdirSync(dirname(this.path), { recursive: true, mode: 0o700 })
     const db = this.open()
     try {
@@ -263,7 +301,10 @@ export class Outbox {
           "SELECT suppressed_revision AS suppressedRevision FROM journal_source_state WHERE source_id = ? AND state = 'suppressed'",
         ).get(sourceId)
         if (!state) return
-        if (state.suppressedRevision !== null && state.suppressedRevision !== sourceRevision)
+        const queued = db.query("SELECT 1 FROM journal_outbox WHERE source_id=? AND source_revision=?").get(sourceId, sourceRevision)
+        if (mode === "restore" && (!queued || state.suppressedRevision === sourceRevision))
+          throw Note.fail("conflict", "outbox-restore-revision-required")
+        if (mode === "rollback" && state.suppressedRevision !== null && state.suppressedRevision !== sourceRevision)
           throw Note.fail("conflict", "outbox-restore-revision-required")
         db.query("UPDATE journal_source_state SET state = 'active', reason = NULL, suppressed_revision = NULL, changed_at = ?, retracted_at = NULL WHERE source_id = ?")
           .run(changedAt, sourceId)

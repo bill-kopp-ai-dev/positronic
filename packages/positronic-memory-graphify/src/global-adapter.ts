@@ -125,6 +125,38 @@ export class GlobalAdapter {
     if (invalid) return Effect.fail(invalid)
     return this.read((doc) => GlobalOperations.traverse(doc, principal, id, options, this.evidenceVisible))
   }
+  /** A filtered neighborhood cannot prove isolation. Return unknown for hidden supports. */
+  connections(id: string, principal: MemoryEvidence.Principal) {
+    return this.read((doc) => {
+      const view = GlobalOperations.project(doc, principal, {}, "traverse", this.evidenceVisible)
+      if (!view.nodes.some((node) => node.id === id)) return undefined
+      const evidence = new Map(doc.evidence.map((item) => [item.id, item]))
+      // Coverage is a property of the authorized corpus, not a test for a hidden
+      // edge next to this node. A partial grant never proves isolation anywhere.
+      for (const support of doc.supports) {
+        const item = evidence.get(support.evidenceID)
+        if (!item || item.validity !== "valid") continue
+        if ((item.origin.kind === "file" && !this.evidenceVisible(item.origin.id, item.sourceRevision)) ||
+          !["read", "traverse", "provenance"].every((permission) =>
+            MemoryEvidence.permits(item, support.access, principal, permission as "read" | "traverse" | "provenance")))
+          return undefined
+      }
+      const visibleNodes = new Set(view.nodes.map((node) => node.id))
+      const edges = new Set<string>()
+      for (const support of doc.supports) {
+        const target = support.target
+        if (target.type !== "edge" || (target.sourceID !== id && target.targetID !== id)) continue
+        const item = evidence.get(support.evidenceID)
+        if (!item || item.validity !== "valid" ||
+          (item.origin.kind === "file" && !this.evidenceVisible(item.origin.id, item.sourceRevision))) continue
+        if (!["read", "traverse", "provenance"].every((permission) =>
+          MemoryEvidence.permits(item, support.access, principal, permission as "read" | "traverse" | "provenance")) ||
+          !visibleNodes.has(target.sourceID) || !visibleNodes.has(target.targetID)) return undefined
+        edges.add(JSON.stringify([target.sourceID, target.targetID, target.relation]))
+      }
+      return edges.size
+    })
+  }
   commit(input: Commit, principal: MemoryEvidence.Principal) {
     return this.change((doc) => {
       const evidence = Schema.decodeUnknownSync(MemoryEvidence.Evidence)(input.evidence)

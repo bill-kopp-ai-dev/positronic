@@ -31,6 +31,9 @@ describe("journal conversational commands", () => {
             .sort(),
         ).toEqual(["journal-add", "journal-read"])
         expect(yield* commands.get("journal")).toBeUndefined()
+        const care = yield* commands.get("memory-care")
+        expect(care?.source).toBe("command")
+        expect(care?.subtask).not.toBe(true)
         const read = yield* commands.get("journal-read")
         const add = yield* commands.get("journal-add")
         expect(read?.hints).toEqual(["$ARGUMENTS"])

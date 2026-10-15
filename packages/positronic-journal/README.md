@@ -323,3 +323,60 @@ manifest rows. Re-running conversion is never a repair strategy.
 The pure converter and manifest validator do not authorize conversion of a
 production HOME. Conversion of each real HOME remains an operator-reviewed G2
 action.
+
+
+## J-16: task cadence, delegated maintenance and disk
+
+`journalize-dream` (30m default), `memory-maintenance` (1d) and
+`memory-compaction` (7d) run on the existing global Heartbeat. The new tasks
+start disabled and dry-run only. The effective cadence is the first admitted
+Heartbeat after `nextDueAt`; inspect `heartbeatEveryMs` and
+`effectiveMinimumMs` in status. Configuring a task preserves the global prompt
+and interval. Maintenance must be slower than Journal; compaction review must
+be slower than maintenance.
+
+```sh
+positronic heartbeat memory-maintenance status
+positronic heartbeat memory-maintenance disk
+# Use a real authorized source session and the revision returned by status.
+positronic heartbeat memory-maintenance enable --session ses_SOURCE \
+  --expected-revision 0 --every 1d --acknowledge 'MEMORY MAINTENANCE'
+# Optional explicit actions: --delegate cool, --delegate archive (daily task).
+# Weekly review: --task memory-compaction --every 7d --delegate compact.
+positronic heartbeat memory-maintenance pause --expected-revision 1
+```
+
+Configuration also accepts `--cold-days`/`--archive-days` (90/180),
+`--max-sources`, `--max-notes`, `--max-actions`, `--max-bytes` and
+`--max-duration-ms`. All numeric settings are bounded integers. Settings use
+CAS; a changed revision or revoked delegation fences an old worker. Dry-runs
+are persisted before actions and resumed after failure with their original
+note revisions and deterministic request IDs. Unknown graph coverage and
+protected notes are spared. Positive degree has no automatic discard threshold.
+
+The weekly task records synthesis proposals as `pending-agent`; an authorized
+agent must compose and semantically review a synthesis through J-15. The
+conversational `/memory-care` workflow and global `memory-care` and
+`memory-maintenance` skills explain this review. They grant no permissions.
+
+The default applied Journal limits remain 16 MiB per bundle/state and 64 MiB
+across Journal roots, including backups and outbox, with 64 KiB recovery
+reserve. `JournalDisk.policy` validates programmatic overrides and only permits
+lower approved ceilings (`warn < critical <= hard`). Note writers, outbox
+admission and managed backup/export writes share the Journal HOME lock and
+account for outstanding intents, temporary copies and recovery space.
+
+Administrator statistics show apparent/allocated bytes, free space, categories,
+reservations and pressure, deduplicating shared inodes. Full disk statistics
+require target maintenance and global administrative authorization. Coverage
+is **partial**: Memory generations, Heartbeat storage and shared project SQLite
+are observed separately; their writers do not enforce a combined quota.
+Reaching hard capacity blocks admission, including protected saturation.
+
+Physical retention is `retain-all-until-policy`. No archives, backups,
+tombstones or Memory generations are automatically collected; Memory owns any
+future lease-aware generation collection. Explicit index rebuild checks
+capacity for temporaries. Housekeeping does not run VACUUM/git gc or create
+.git, and archive does not promise physical savings. See ADR 0027 and the J-16
+execution report in the parent repository. All runtime verification uses an
+isolated temporary HOME; enabling production remains an operator action.

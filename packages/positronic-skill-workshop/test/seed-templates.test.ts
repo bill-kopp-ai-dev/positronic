@@ -65,6 +65,8 @@ describe("SeedTemplates", () => {
     expect(skills).toContain("journaling-workflow")
     expect(skills).toContain("journaling-dream-worker")
     expect(skills).toContain("memory-navigation-workflow")
+    expect(skills).toContain("memory-maintenance")
+    expect(skills).toContain("memory-care")
     for (const entry of result.results) expect(entry.outcome).toBe("created")
     expect(result.absent).toEqual([])
   })
@@ -73,7 +75,7 @@ describe("SeedTemplates", () => {
     const home = await makeHome()
     await SeedTemplates.seedAll(home)
     const found = await SeedTemplates.discoverSkills(home)
-    expect(new Set(found)).toEqual(new Set(["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow"]))
+    expect(new Set(found)).toEqual(new Set(["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow", "memory-maintenance", "memory-care"]))
   })
 
   test("discoverSkills is empty on a fresh, empty HOME", async () => {
@@ -135,6 +137,8 @@ describe("SeedTemplates", () => {
       "journaling-workflow",
       "journaling-dream-worker",
       "memory-navigation-workflow",
+      "memory-maintenance",
+      "memory-care",
     ])
     for (const entry of proposal.results) expect(entry.applied).toBe(false)
   })

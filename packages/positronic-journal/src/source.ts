@@ -19,6 +19,8 @@ export interface SourceDescription {
   readonly links: readonly string[]
 }
 
+export type Identity = Pick<SourceDescription, "bundleId" | "noteId" | "sourceId" | "projectKey" | "sessionID">
+
 export const Description = Schema.Struct({
   bundleId: Note.Text,
   noteId: Note.ID,

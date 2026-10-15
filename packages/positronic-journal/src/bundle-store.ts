@@ -7,6 +7,7 @@ import { Note } from "./note"
 import { Okf } from "./okf"
 import { NoteIndex } from "./note-index"
 import { Maintenance } from "./maintenance"
+import { JournalDisk } from "./disk"
 import { Paths } from "./paths"
 import { JournalSource } from "./source"
 import { fingerprint } from "./schema"
@@ -53,6 +54,7 @@ interface State {
 }
 export interface Options {
   readonly home: string
+  readonly diskPolicy?: Partial<JournalDisk.Policy>
   readonly enabled?: () => boolean
   readonly now?: () => number
   readonly fault?: (point: "intent" | "publish" | "state" | "index") => void
@@ -209,7 +211,9 @@ export class BundleJournalStore {
   private readonly semaphore = Semaphore.makeUnsafe(1)
   private readonly now: () => number
   private readonly home: string
+  private readonly diskPolicy: JournalDisk.Policy
   constructor(private readonly options: Options) {
+    this.diskPolicy = JournalDisk.policy(options.diskPolicy)
     this.home = resolve(options.home)
     this.now = options.now ?? Date.now
   }
@@ -622,6 +626,16 @@ export class BundleJournalStore {
       }
     }, principal)
   }
+  /** Authorized graph identity for lifecycle diagnostics; never publishes a source. */
+  noteIdentity(target: Note.Target, noteId: string, principal: Note.Principal) {
+    return this.run(async () => {
+      const state = await this.load(target)
+      const record = this.record(state, noteId, principal)
+      await this.accepted(target, record)
+      return { bundleId: state.bundleId, noteId, sourceId: JournalSource.stableSourceID(state.bundleId, noteId),
+        ...(target.projectKey ? { projectKey: target.projectKey } : {}), sessionID: record.sessionID }
+    }, principal)
+  }
   noteSource(target: Note.Target, noteId: string, principal: Note.Principal) {
     return this.run(async () => {
       const state = await this.load(target)
@@ -799,7 +813,8 @@ export class BundleJournalStore {
 
   storageStats(target: Note.Target, principal: Note.Principal) {
     return this.run(async () => {
-      if (!principal.read || !principal.provenance) throw Note.fail("forbidden")
+      if (principal.invoker !== "operator" || !principal.stats || !principal.maintenance || !principal.read || !principal.provenance)
+        throw Note.fail("forbidden", "journal-stats-admin-only")
       const state = await this.load(target)
       const records = state.notes.filter((record) => this.permits(record, principal))
       let pendingReview = 0
@@ -819,6 +834,8 @@ export class BundleJournalStore {
         : 1
       const localBytes = (await bytes(Paths.bundlePath(this.home, target.key))) + (await bytes(Paths.operationalPath(this.home, target.key)))
       const disk = await statfs(this.home)
+      const footprint = await JournalDisk.usage(this.home, target.projectRoot ? this.indexPath(target) : undefined)
+      const reservedBytes = await this.reserved()
       return {
         target: target.key,
         notes: records.length - archived,
@@ -826,9 +843,19 @@ export class BundleJournalStore {
         protected: protectedCount,
         pendingReview,
         bytes: localBytes,
-        limitBytes: Note.LIMITS.bundleBytes,
+        limitBytes: this.diskPolicy.hardBytes,
         availableBytes: disk.bavail * disk.bsize,
         indexCoverage,
+        disk: {
+          ...footprint,
+          reservedBytes,
+          policy: this.diskPolicy,
+          pressure: footprint.journalBytes + reservedBytes >= this.diskPolicy.totalBytes || localBytes >= this.diskPolicy.hardBytes || footprint.availableBytes <= reservedBytes + this.diskPolicy.recoveryBytes
+            ? "hard" as const
+            : Math.max(localBytes / this.diskPolicy.hardBytes, footprint.journalBytes / this.diskPolicy.totalBytes) >= this.diskPolicy.criticalBytes / this.diskPolicy.hardBytes
+              ? "critical" as const
+              : Math.max(localBytes / this.diskPolicy.hardBytes, footprint.journalBytes / this.diskPolicy.totalBytes) >= this.diskPolicy.warnBytes / this.diskPolicy.hardBytes ? "warn" as const : "normal" as const,
+        },
       }
     }, principal)
   }
@@ -851,7 +878,7 @@ export class BundleJournalStore {
         performed: !dryRun && action === "rebuild-index",
         bytesBefore,
         bytesAfter: await bytes(path),
-        limitBytes: Note.LIMITS.bundleBytes,
+        limitBytes: this.diskPolicy.hardBytes,
         availableBytes: disk.bavail * disk.bsize,
         purgeEnabled: false as const,
         policyStatus: "retention-policy-required" as const,
@@ -973,7 +1000,8 @@ export class BundleJournalStore {
         document: accepted.document,
         maintenanceEvent,
         reason: input.reason,
-        reservedBytes: Buffer.byteLength(JSON.stringify(state)) * 2 + Note.LIMITS.documentBytes + 32 * 1024,
+        reservedBytes: Buffer.byteLength(JSON.stringify(state)) * 2 + Note.LIMITS.documentBytes + 96 * 1024 +
+          (state.notes.length + 1) * (Note.LIMITS.documentBytes + 2048) * 2,
         result: {
           operationId: "",
           noteId,
@@ -994,9 +1022,9 @@ export class BundleJournalStore {
         (await bytes(join(this.home, "journal-backups")))
       const disk = await statfs(this.home)
       if (
-        local + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.bundleBytes ||
-        total + totalReserved + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.totalBytes ||
-        disk.bavail * disk.bsize < totalReserved + operation.reservedBytes + Note.LIMITS.recoveryBytes
+        local + state.operations.reduce((sum, op) => sum + op.reservedBytes, 0) + operation.reservedBytes + this.diskPolicy.recoveryBytes > this.diskPolicy.hardBytes ||
+        total + totalReserved + operation.reservedBytes + this.diskPolicy.recoveryBytes > this.diskPolicy.totalBytes ||
+        disk.bavail * disk.bsize < totalReserved + operation.reservedBytes + this.diskPolicy.recoveryBytes
       )
         throw Note.fail("journal-full")
       state.operations = state.operations.filter(
@@ -1044,7 +1072,8 @@ export class BundleJournalStore {
         kind === "protection"
           ? principal.setProtected && principal.invoker === "operator"
           : kind === "lifecycle"
-            ? principal.setLifecycle && (principal.invoker === "operator" || principal.invoker === "agent")
+            ? principal.setLifecycle && (principal.invoker === "operator" || principal.invoker === "agent" ||
+              (principal.delegation?.task === "memory-maintenance" && principal.delegation.action === "cool" && principal.delegation.noteId === noteId && principal.delegation.revision === raw.expectedRevision))
             : kind === "review-resolve"
               ? principal.review && principal.invoker === "operator"
               : kind === "reinforcement"
@@ -1062,6 +1091,8 @@ export class BundleJournalStore {
               : kind === "review-resolve"
                 ? Schema.decodeUnknownSync(Note.ResolveReview)(raw)
                 : Schema.decodeUnknownSync(Note.Reinforce)(raw)
+      if (principal.delegation?.task === "memory-maintenance" && (kind !== "lifecycle" || (input as Note.SetLifecycle).lifecycle !== "cold"))
+        throw Note.fail("forbidden", "maintenance-action-not-delegated")
       const expiresAt = await this.validateRequest(input.requestId, target, principal)
       const state = await this.load(target)
       const hash = fingerprint(JSON.stringify([kind, noteId, input]))
@@ -1194,7 +1225,8 @@ export class BundleJournalStore {
         ...(kind === "reinforcement" ? { maintenanceOnly: true } : {}),
         maintenanceEvent: withId,
         reason: kind,
-        reservedBytes: Buffer.byteLength(document) * 4 + Buffer.byteLength(JSON.stringify(state)) * 2 + 32 * 1024,
+        reservedBytes: Buffer.byteLength(document) * 4 + Buffer.byteLength(JSON.stringify(state)) * 2 + 96 * 1024 +
+          (state.notes.length + 1) * (Note.LIMITS.documentBytes + 2048) * 2,
         result: {
           operationId: "",
           noteId,
@@ -1213,9 +1245,11 @@ export class BundleJournalStore {
         (await bytes(join(this.home, "journals"))) +
         (await bytes(join(this.home, "journal-state"))) +
         (await bytes(join(this.home, "journal-backups")))
+      const disk = await statfs(this.home)
       if (
-        local + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.bundleBytes ||
-        total + totalReserved + operation.reservedBytes + Note.LIMITS.recoveryBytes > Note.LIMITS.totalBytes
+        local + state.operations.reduce((sum, op) => sum + op.reservedBytes, 0) + operation.reservedBytes + this.diskPolicy.recoveryBytes > this.diskPolicy.hardBytes ||
+        total + totalReserved + operation.reservedBytes + this.diskPolicy.recoveryBytes > this.diskPolicy.totalBytes ||
+        disk.bavail * disk.bsize < totalReserved + operation.reservedBytes + this.diskPolicy.recoveryBytes
       )
         throw Note.fail("journal-full")
       state.operations = state.operations.filter(
@@ -1265,7 +1299,10 @@ export class BundleJournalStore {
       const dreamAppend = principal.delegation?.task === "journalize-dream" && kind === "append" && "input" in raw && raw.input.type === "JournalEntry:DreamSystem"
       const delegatedCompactArchive = principal.delegation?.task === "journal-compact" && kind === "archive" &&
         !!noteId && principal.delegation.sourceNotes?.some((source) => source.noteId === noteId && "expectedRevision" in raw && source.revision === raw.expectedRevision)
-      if (principal.delegation && !dreamAppend && !delegatedCompactArchive)
+      const maintenanceArchive = principal.delegation?.task === "memory-maintenance" && kind === "archive" &&
+        principal.delegation.action === "archive" && principal.delegation.noteId === noteId &&
+        "expectedRevision" in raw && principal.delegation.revision === raw.expectedRevision
+      if (principal.delegation && !dreamAppend && !delegatedCompactArchive && !maintenanceArchive)
         throw Note.fail("forbidden", "delegation-append-only")
       if (!(kind === "append" ? principal.append : kind === "update" ? principal.update : principal.archive))
         throw Note.fail("forbidden")
@@ -1434,7 +1471,7 @@ export class BundleJournalStore {
       }
       operation.result = { ...operation.result, operationId: operation.id }
       state.operations.push(operation)
-      const projectionReserve = (state.notes.length + 1) * (Note.LIMITS.documentBytes + 2048) * 2
+      const projectionReserve = 64 * 1024 + (state.notes.length + 1) * (Note.LIMITS.documentBytes + 2048) * 2
       const growth =
         Buffer.byteLength(document) * 4 + Buffer.byteLength(JSON.stringify(state)) * 2 + projectionReserve + 32 * 1024
       const localReserved = state.operations.reduce((sum, operation) => sum + operation.reservedBytes, 0)
@@ -1449,9 +1486,9 @@ export class BundleJournalStore {
         (await bytes(join(this.home, "journal-backups")))
       const disk = await statfs(this.home)
       if (
-        local + localReserved + growth + Note.LIMITS.recoveryBytes > Note.LIMITS.bundleBytes ||
-        total + totalReserved + growth + Note.LIMITS.recoveryBytes > Note.LIMITS.totalBytes ||
-        disk.bavail * disk.bsize < totalReserved + growth + Note.LIMITS.recoveryBytes
+        local + localReserved + growth + this.diskPolicy.recoveryBytes > this.diskPolicy.hardBytes ||
+        total + totalReserved + growth + this.diskPolicy.recoveryBytes > this.diskPolicy.totalBytes ||
+        disk.bavail * disk.bsize < totalReserved + growth + this.diskPolicy.recoveryBytes
       )
         throw Note.fail("journal-full")
       await this.persist(target, state)
@@ -1525,6 +1562,20 @@ export class BundleJournalStore {
     })
   }
   private async reindex(target: Note.Target, state: State) {
+    const required = 64 * 1024 + (state.notes.length + 1) * (Note.LIMITS.documentBytes + 2048) * 2
+    const held = state.operations.reduce((sum, operation) => sum + operation.reservedBytes, 0)
+    const disk = await statfs(this.home)
+    if (disk.bavail * disk.bsize < required + this.diskPolicy.recoveryBytes)
+      throw Note.fail("journal-full", "journal-projection-space")
+    // Recovery consumes its existing reservation. A read-triggered rebuild with
+    // no outstanding intent must admit new temporary/index growth explicitly.
+    if (held < required) {
+      const total = (await bytes(join(this.home, "journals"))) + (await bytes(join(this.home, "journal-state"))) +
+        (await bytes(join(this.home, "journal-backups")))
+      JournalDisk.admit({ local: (await bytes(Paths.bundlePath(this.home, target.key))) +
+        (await bytes(Paths.operationalPath(this.home, target.key))) + held,
+        total, reserved: await this.reserved(), growth: required - held, available: disk.bavail * disk.bsize }, this.diskPolicy)
+    }
     const notes = []
     for (const record of state.notes) notes.push(await this.accepted(target, record))
     await confined(dirname(this.indexPath(target)), true)

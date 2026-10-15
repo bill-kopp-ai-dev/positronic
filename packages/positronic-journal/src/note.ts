@@ -118,6 +118,19 @@ export const StorageStats = Schema.Struct({
   limitBytes: Schema.Number,
   availableBytes: Schema.Number,
   indexCoverage: Schema.Number.check(Schema.isBetween({ minimum: 0, maximum: 1 })),
+  disk: Schema.Struct({
+    categories: Schema.Array(Schema.Struct({ category: Schema.String, enforcement: Schema.Literals(["journal", "observed"]), apparentBytes: Schema.Number, allocatedBytes: Schema.Number, files: Schema.Number })),
+    journalBytes: Schema.Number,
+    observedBytes: Schema.Number,
+    allocatedBytes: Schema.Number,
+    reservedBytes: Schema.Number,
+    availableBytes: Schema.Number,
+    coverage: Schema.Literal("partial"),
+    memoryQuotaEnforced: Schema.Literal(false),
+    retention: Schema.Literal("retain-all-until-policy"),
+    policy: Schema.Struct({ warnBytes: Schema.Number, criticalBytes: Schema.Number, hardBytes: Schema.Number, totalBytes: Schema.Number, recoveryBytes: Schema.Number }),
+    pressure: Schema.Literals(["normal", "warn", "critical", "hard"]),
+  }),
 })
 export type StorageStats = Schema.Schema.Type<typeof StorageStats>
 export const RepoMaintenanceRequest = Schema.Struct({
@@ -280,6 +293,13 @@ export interface Principal {
   readonly revalidate?: () => Promise<boolean>
   /** Server-only, bounded delegation; never decoded from a transport or a skill. */
   readonly delegation?:
+    | {
+        readonly task: "memory-maintenance"
+        readonly key: string
+        readonly action: "inspect" | "cool" | "archive"
+        readonly noteId?: string
+        readonly revision?: string
+      }
     | {
         readonly task: "journalize-dream"
         readonly key: string

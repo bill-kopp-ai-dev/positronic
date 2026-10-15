@@ -241,7 +241,7 @@ describe("OKF service delegation", () => {
     )
     expect(restored.committed).toBe(true)
     expect((await f.run(f.journal.noteRead(target, saved.noteId, operator))).summary.archived).toBe(false)
-    expect((await f.run(f.journal.storageStats(target, operator))).notes).toBe(1)
+    expect((await f.run(f.journal.storageStats(target, { ...operator, maintenance: true, stats: true }))).notes).toBe(1)
     expect((await f.run(f.journal.agingCandidates(target, operator))).protectedSpared).toEqual([])
   })
 

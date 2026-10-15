@@ -17,6 +17,7 @@ import PROMPT_POSITRONIC_PROJECT_DELETE from "./template/positronic/project-dele
 import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/projects-clone.txt"
 import PROMPT_POSITRONIC_JOURNAL_READ from "./template/positronic/journal-read.txt"
 import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
+import PROMPT_POSITRONIC_MEMORY_CARE from "./template/positronic/memory-care.txt"
 import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
 import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
 import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
@@ -83,6 +84,7 @@ export const Positronic = {
   JOURNAL: "journal",
   JOURNAL_READ: "journal-read",
   JOURNAL_ADD: "journal-add",
+  MEMORY_CARE: "memory-care",
   GOAL: "goal",
   SCHEDULE_ADD: "schedule-add",
   SCHEDULE: "schedule",
@@ -253,6 +255,13 @@ const layer = Layer.effect(
         source: "command",
         template: PROMPT_POSITRONIC_JOURNAL_ADD,
         hints: hints(PROMPT_POSITRONIC_JOURNAL_ADD),
+      }
+      commands[Positronic.MEMORY_CARE] = {
+        name: Positronic.MEMORY_CARE,
+        description: "review Journal and Memory maintenance conversationally",
+        source: "command",
+        template: PROMPT_POSITRONIC_MEMORY_CARE,
+        hints: hints(PROMPT_POSITRONIC_MEMORY_CARE),
       }
       commands[Positronic.GOAL] = {
         name: Positronic.GOAL,

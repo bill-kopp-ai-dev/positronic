@@ -97,7 +97,17 @@ export interface Interface {
    * @adr 0023
    */
   readonly noteIndex: BundleJournalStore["noteIndex"]
+  /**
+   * Measures authorized administrator storage, category coverage, reservations and pressure. Journal quota is enforced separately from observed Memory and shared project SQLite.
+   * @capability experimental.positronic.project.journal.storage.stats
+   * @invoker operator with target maintenance and global administrative grants
+   * @input { target: Note.Target, principal: Note.Principal }
+   * @output Note.StorageStats with disk categories and partial coverage
+   * @example positronic journal note storage-stats global
+   * @adr 0027
+   */
   readonly storageStats: BundleJournalStore["storageStats"]
+  readonly noteIdentity: BundleJournalStore["noteIdentity"]
   readonly repoMaintenance: BundleJournalStore["repoMaintenance"]
   readonly agingCandidates: BundleJournalStore["agingCandidates"]
   /**
@@ -128,7 +138,7 @@ export interface Interface {
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/Journal") {}
 
-export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" | "enabled" | "fault"> = {}) => {
+export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" | "enabled" | "fault" | "diskPolicy"> = {}) => {
   const notes = new BundleJournalStore({ home: paths.home, ...options })
   return {
     request: notes.request.bind(notes),
@@ -138,6 +148,7 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
     noteSearch: notes.noteSearch.bind(notes),
     noteIndex: notes.noteIndex.bind(notes),
     storageStats: notes.storageStats.bind(notes),
+    noteIdentity: notes.noteIdentity.bind(notes),
     repoMaintenance: notes.repoMaintenance.bind(notes),
     agingCandidates: notes.agingCandidates.bind(notes),
     noteAppend: notes.noteAppend.bind(notes),

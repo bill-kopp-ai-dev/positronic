@@ -62,6 +62,7 @@ import { Projects } from "@positronic/projects"
 import { Journal } from "@positronic/journal"
 import { JournalAccess } from "@/positronic/journal/access"
 import { DreamJournal } from "@/positronic/journal/dream-journal"
+import { JournalMaintenanceRuntime } from "@/positronic/journal/maintenance-runtime"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Heartbeat } from "@positronic/heartbeat"
@@ -126,6 +127,7 @@ export const AppLayer = AppNodeBuilderV1.build(
     Journal.node,
     JournalAccess.node,
     DreamJournal.node,
+    JournalMaintenanceRuntime.node,
     Goal.node,
     Schedule.node,
     Heartbeat.node,

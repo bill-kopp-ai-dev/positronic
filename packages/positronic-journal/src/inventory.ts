@@ -3,6 +3,7 @@ import { gzipSync } from "node:zlib"
 import { link, lstat, mkdir, readFile, realpath, rm, unlink, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, resolve } from "node:path"
 import { Note } from "./note"
+import { JournalDisk } from "./disk"
 import { LegacyScanner } from "./legacy-scanner"
 import type { LegacyFormat } from "./legacy-scanner"
 import type { LegacyEntry, ConvertedEntry } from "./migration"
@@ -118,12 +119,29 @@ export async function scan(target: ScanTarget, options: ScanOptions): Promise<In
 export async function exportScan(input: InventoryExportInput): Promise<{ destination: string; bytes: number }> {
   if (!input.destination.trim()) throw Note.fail("invalid-input", "inventory-destination-empty")
   const report = serializeReport(input, input.destination)
-  await mkdir(dirname(input.destination), { recursive: true, mode: 0o700 })
-  await writeFile(input.destination, report, { encoding: "utf8", flag: "wx", mode: 0o600 })
-  return { destination: input.destination, bytes: Buffer.byteLength(report, "utf8") }
+  const write = async () => {
+    await mkdir(dirname(input.destination), { recursive: true, mode: 0o700 })
+    await writeFile(input.destination, report, { encoding: "utf8", flag: "wx", mode: 0o600 })
+    return { destination: input.destination, bytes: Buffer.byteLength(report, "utf8") }
+  }
+  const home = resolve(input.target.home)
+  return resolve(input.destination).startsWith(resolve(home, "journal-backups") + "/")
+    ? JournalDisk.withAdmission(home, Buffer.byteLength(report) * 2 + 64 * 1024, write)
+    : write()
 }
 
 export async function exportBackup(input: { readonly scan: InventoryScan; readonly destination: string }) {
+  const home = resolve(input.scan.target.home)
+  const destination = resolve(input.destination)
+  if (destination.startsWith(resolve(home, "journal-backups") + "/")) {
+    const { absolute } = resolveTarget(input.scan.target)
+    const info = await lstat(absolute)
+    return JournalDisk.withAdmission(home, info.size * 2 + 64 * 1024, () => exportBackupUnchecked(input))
+  }
+  return exportBackupUnchecked(input)
+}
+
+async function exportBackupUnchecked(input: { readonly scan: InventoryScan; readonly destination: string }) {
   if (!input.destination.trim()) throw Note.fail("invalid-input", "inventory-backup-destination-empty")
   const { absolute } = resolveTarget(input.scan.target)
   let raw: Buffer

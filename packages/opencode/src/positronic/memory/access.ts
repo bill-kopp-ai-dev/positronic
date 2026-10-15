@@ -68,7 +68,7 @@ export interface Interface {
   ) => Effect.Effect<{ readonly retracted: number }, MemoryGraph.MemoryGraphError>
   /** Counts a bounded, currently authorized neighborhood for an eligible Journal source. */
   readonly journalConnections: (
-    source: JournalSource.SourceDescription,
+    source: JournalSource.Identity,
     actor: Actor,
   ) => Effect.Effect<number | undefined, MemoryGraph.MemoryGraphError>
   readonly authorize: (
@@ -319,7 +319,7 @@ export const layer = Layer.effect(
         provenance: grant,
       }
     }
-    const journalOrigin = (source: JournalSource.SourceDescription): MemoryEvidence.Origin => ({
+    const journalOrigin = (source: JournalSource.Identity): MemoryEvidence.Origin => ({
       version: 1,
       kind: "file",
       id: source.sourceId,
@@ -461,14 +461,7 @@ export const layer = Layer.effect(
         const origin = journalOrigin(source)
         const domain = `journal/${MemoryGraph.fingerprint(source.bundleId)}`
         const memoryNodeID = MemoryEvidence.observationID(origin, domain, source.noteId)
-        return lease.memory.get(memoryNodeID, grants).pipe(
-          Effect.flatMap(() =>
-            lease.memory.traverse(memoryNodeID, grants, { depth: 1, direction: "both", limit: 1001 }).pipe(
-              Effect.map((edges) => (edges.length >= 1001 ? undefined : edges.length)),
-            ),
-          ),
-          Effect.catch((cause) => (cause.reason === "not-found" ? Effect.succeed(undefined) : Effect.fail(cause))),
-        )
+        return lease.memory.connections(memoryNodeID, grants)
       })
     const requireGlobal = (ctx: MemoryGraph.MemoryContext) =>
       ctx.scope === "global" && !("projectKey" in ctx) && !("sessionID" in ctx)

@@ -10,6 +10,7 @@ import { SessionStatus } from "@/session/status"
 import { SessionPrompt } from "@/session/prompt"
 import { SessionRunState } from "@/session/run-state"
 import { DreamJournal } from "@/positronic/journal/dream-journal"
+import { JournalMaintenanceRuntime } from "@/positronic/journal/maintenance-runtime"
 
 const home = Paths.resolvePositronicPaths().home
 const marker = "global"
@@ -18,6 +19,7 @@ export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definit
   const heartbeat = yield* Heartbeat.Service
   const instances = yield* InstanceStore.Service
   const journal = yield* DreamJournal.Service
+  const maintenance = yield* JournalMaintenanceRuntime.Service
   const now = Date.now()
   const prepared = yield* Effect.exit(Effect.try({ try: () => mkdirSync(home, { recursive: true, mode: 0o700 }),
     catch: () => new Error("invalid-global-home") }))
@@ -73,8 +75,10 @@ export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definit
     }, Effect.gen(function* () {
       enteredRun = yield* heartbeat.markEntered(run.id).pipe(Effect.orDie)
       if (!enteredRun) return yield* Effect.die(new Error("stale heartbeat definition"))
-      const result = yield* journal.dispatch(sessionID).pipe(Effect.orDie)
-      taskFailed = result.state === "failed"
+      const result = yield* journal.dispatch(sessionID).pipe(Effect.exit)
+      taskFailed = Exit.isFailure(result) || result.value.state === "failed"
+      const care = yield* maintenance.dispatch(sessionID).pipe(Effect.exit)
+      taskFailed ||= Exit.isFailure(care) || care.value.some((task) => task.state === "failed")
     })).pipe(Effect.timeoutOption("10 minutes"), Effect.exit)
 
     if (!enteredRun) {
@@ -82,7 +86,7 @@ export const dispatch = Effect.fn("Heartbeat.dispatchGlobal")(function* (definit
       return
     }
     if (Exit.isSuccess(result) && Option.isSome(result.value)) {
-      yield* heartbeat.completeRun(run.id, taskFailed ? "failed" : "succeeded", taskFailed ? "journalize-dream-suspended" : undefined)
+      yield* heartbeat.completeRun(run.id, taskFailed ? "failed" : "succeeded", taskFailed ? "journal-task-suspended" : undefined)
       return
     }
     if (Exit.isSuccess(result) && Option.isNone(result.value)) yield* prompt.cancel(sessionID)

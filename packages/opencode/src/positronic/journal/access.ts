@@ -18,11 +18,8 @@ export interface Actor {
   readonly inheritedRules?: readonly Policy.Rule[]
   readonly acknowledgedPermissions?: readonly string[]
   /** Server-created per-operation delegation; never accepted from a payload. */
-  readonly delegation?: {
-    readonly task: "journal-compact"
-    readonly key: string
-    readonly sourceNotes: readonly { readonly noteId: string; readonly revision: string }[]
-  }
+  readonly delegation?: Extract<NonNullable<Note.Principal["delegation"]>, { task: "journal-compact" | "memory-maintenance" }>
+  readonly revalidateDelegation?: () => Promise<boolean>
 }
 interface Dependencies {
   readonly journal: Pick<
@@ -83,10 +80,14 @@ export function make(deps: Dependencies) {
   ) {
     // The role gate precedes target resolution; an operator cannot probe a target through content writes.
     const compactArchive = actor.invoker === "runtime" && operation === "archive" && actor.delegation?.task === "journal-compact"
-    if (actor.invoker === "runtime" && !compactArchive) return yield* Note.fail("forbidden", "delegation-required")
+    const maintenance = actor.invoker === "runtime" && actor.delegation?.task === "memory-maintenance" && !!actor.revalidateDelegation
+    if (maintenance && !(yield* Effect.tryPromise({ try: actor.revalidateDelegation!, catch: () => Note.fail("forbidden", "maintenance-revoked") })))
+      return yield* Note.fail("forbidden", "maintenance-revoked")
+    const maintenanceArchive = maintenance && operation === "archive" && actor.delegation?.task === "memory-maintenance" && actor.delegation.action === "archive"
+    if (actor.invoker === "runtime" && !compactArchive && !maintenance) return yield* Note.fail("forbidden", "delegation-required")
     if ((operation === "append" || operation === "update") && actor.invoker !== "agent")
       return yield* Note.fail("forbidden", "agent-content-only")
-    if (operation === "archive" && actor.invoker !== "operator" && !compactArchive)
+    if (operation === "archive" && actor.invoker !== "operator" && !compactArchive && !maintenanceArchive)
       return yield* Note.fail("forbidden", "operator-archive-only")
     if ((operation === "protect" || operation === "resolveReview") && actor.invoker !== "operator")
       return yield* Note.fail("forbidden", "operator-only")
@@ -95,10 +96,10 @@ export function make(deps: Dependencies) {
     if (operation === "reinforce" && actor.invoker !== "agent") return yield* Note.fail("forbidden", "agent-only")
     if (operation === "compact" && actor.invoker !== "agent") return yield* Note.fail("forbidden", "agent-only")
     if (actor.invoker === "agent" && !actor.sessionID) return yield* Note.fail("forbidden", "session-required")
-    const sessionProject = actor.invoker === "agent" ? yield* deps.sessionProject(actor.sessionID!) : undefined
+    const sessionProject = actor.invoker === "agent" || maintenance ? yield* deps.sessionProject(actor.sessionID!) : undefined
     if (!Note.isTargetName(key)) return yield* Note.fail("invalid-input", "target-id")
     const target: Note.Target = key === "global" ? { key: "global", displayName: "Global" } : yield* deps.project(key)
-    if (actor.invoker === "agent" && target.projectKey !== sessionProject) return yield* Note.fail("not-found")
+    if ((actor.invoker === "agent" || maintenance) && target.projectKey !== sessionProject) return yield* Note.fail("not-found")
     const permitted = (permission: string) =>
       deps
         .authorize({
@@ -116,6 +117,13 @@ export function make(deps: Dependencies) {
           ),
           Effect.mapError(() => Note.fail("io", "policy-unavailable")),
         )
+    const administrative = () => actor.invoker === "operator"
+      ? deps.authorize({ permission: "journal_maintenance", pattern: "global" }).pipe(
+          Effect.map((decision) => decision.action === "allow"),
+          Effect.mapError(() => Note.fail("io", "policy-unavailable")),
+        )
+      : Effect.succeed(false)
+    const stats = yield* administrative()
     const grants = yield* Effect.all({
       read: permitted("journal_read"),
       provenance: permitted("journal_provenance"),
@@ -134,12 +142,13 @@ export function make(deps: Dependencies) {
       id: actor.invoker === "operator" ? "operator" : `session:${actor.sessionID}`,
       invoker: actor.invoker,
       sessionID: actor.sessionID,
+      stats,
       ...grants,
       append: actor.invoker === "agent" && grants.append,
       update: actor.invoker === "agent" && grants.update,
-      archive: (actor.invoker === "operator" || compactArchive) && grants.archive,
+      archive: (actor.invoker === "operator" || compactArchive || maintenanceArchive) && grants.archive,
       setProtected: actor.invoker === "operator" && grants.setProtected,
-      setLifecycle: (actor.invoker === "operator" || actor.invoker === "agent") && grants.setLifecycle,
+      setLifecycle: (actor.invoker === "operator" || actor.invoker === "agent" || (maintenance && actor.delegation?.task === "memory-maintenance" && actor.delegation.action === "cool")) && grants.setLifecycle,
       review: grants.review,
       reinforce: actor.invoker === "agent" && grants.reinforce,
       restore: actor.invoker === "operator" && grants.restore,
@@ -152,7 +161,8 @@ export function make(deps: Dependencies) {
       revalidate: () =>
         Effect.runPromise(
           Effect.gen(function* () {
-            if ((actor.invoker === "agent" || compactArchive) && actor.sessionID && (yield* deps.sessionProject(actor.sessionID)) !== target.projectKey)
+            if (maintenance && !(yield* Effect.promise(actor.revalidateDelegation!))) return false
+            if ((actor.invoker === "agent" || compactArchive || maintenance) && actor.sessionID && (yield* deps.sessionProject(actor.sessionID)) !== target.projectKey)
               return false
             if (key !== "global") {
               const latest = yield* deps.project(key)
@@ -172,7 +182,7 @@ export function make(deps: Dependencies) {
               maintenance: permitted("journal_maintenance"),
               compact: permitted("journal_compact"),
             })
-            return JSON.stringify(latest) === JSON.stringify(grants)
+            return (yield* administrative()) === stats && JSON.stringify(latest) === JSON.stringify(grants)
           }),
         ),
     }
@@ -389,7 +399,7 @@ export function make(deps: Dependencies) {
         Effect.flatMap((ctx) => deps.journal.noteIndex(ctx.target, filter, ctx.principal)),
       ),
     storageStats: (key: string, actor: Actor) =>
-      context(key, actor, "read").pipe(Effect.flatMap((ctx) => deps.journal.storageStats(ctx.target, ctx.principal))),
+      context(key, actor, "maintenance").pipe(Effect.flatMap((ctx) => deps.journal.storageStats(ctx.target, ctx.principal))),
     repoMaintenance: (key: string, input: Note.RepoMaintenanceRequest, actor: Actor) =>
       context(key, actor, "maintenance").pipe(Effect.flatMap((ctx) => deps.journal.repoMaintenance(ctx.target, input, ctx.principal))),
     agingCandidates: (key: string, actor: Actor) =>
@@ -457,13 +467,22 @@ export function make(deps: Dependencies) {
       ),
     setLifecycle: (key: string, noteId: string, input: Note.SetLifecycle, actor: Actor) =>
       context(key, actor, "lifecycle").pipe(
-        Effect.flatMap((ctx) =>
-          deps.journal.setLifecycle(ctx.target, noteId, input, ctx.principal).pipe(
-            Effect.flatMap((result) => sync(ctx.target, noteId, ctx.principal, actor).pipe(
-              Effect.andThen(mutationStatus(ctx.target, noteId, ctx.principal, result)),
+        Effect.flatMap((ctx) => Effect.gen(function* () {
+          const source = input.lifecycle === "cold" && deps.suppressSource
+            ? yield* deps.journal.noteSource(ctx.target, noteId, ctx.principal).pipe(
+                Effect.catch((cause) => cause.code === "journal-source-ineligible" ? Effect.succeed(undefined) : Effect.fail(cause)),
+              )
+            : undefined
+          if (source) yield* deps.suppressSource!(source, "journal note cooled")
+          const result = yield* deps.journal.setLifecycle(ctx.target, noteId, input, ctx.principal).pipe(
+            Effect.catch((cause) => (source ? deps.restoreSource?.(source) ?? Effect.void : Effect.void).pipe(
+              Effect.andThen(Effect.fail(cause)),
             )),
-          ),
-        ),
+          )
+          if (source) yield* (deps.retractSource?.(source, actor, "journal note cooled") ?? Effect.void).pipe(Effect.ignore)
+          if (input.lifecycle === "active") yield* sync(ctx.target, noteId, ctx.principal, actor)
+          return yield* mutationStatus(ctx.target, noteId, ctx.principal, result)
+        })),
       ),
     flagForReview: (key: string, noteId: string, input: Note.FlagReview, actor: Actor) =>
       context(key, actor, "review").pipe(
@@ -574,8 +593,8 @@ export const layer = Layer.effect(
         const source = yield* journal.noteSource(target, noteId, principal)
         yield* Effect.tryPromise({
           try: async () => {
-            outbox.restoreSource(source.sourceId, source.sourceRevision)
             await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })
+            outbox.restoreSource(source.sourceId, source.sourceRevision)
             await JournalSync.drain({
               outbox,
               adapter: {
@@ -622,7 +641,7 @@ export const layer = Layer.effect(
         Effect.asVoid,
       )
     const restoreSource: NonNullable<Dependencies["restoreSource"]> = (source) =>
-      Effect.try({ try: () => outbox.restoreSource(source.sourceId, source.sourceRevision), catch: () => Note.fail("io", "journal-outbox-unavailable") }).pipe(Effect.asVoid)
+      Effect.try({ try: () => outbox.restoreSource(source.sourceId, source.sourceRevision, Date.now(), "rollback"), catch: () => Note.fail("io", "journal-outbox-unavailable") }).pipe(Effect.asVoid)
     const retractSource: NonNullable<Dependencies["retractSource"]> = (source, actor, reason) =>
       Effect.tryPromise({
         try: async () => {
