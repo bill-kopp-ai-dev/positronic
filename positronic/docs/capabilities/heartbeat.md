@@ -117,7 +117,7 @@ Reads task configuration and bounded aggregate backlog/job status without source
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
-- **Schema de output:** `task | null, backlog counts/bytes, job counts`
+- **Schema de output:** `task | null, backlog counts/bytes, job counts, up to 50 suspended destination diagnostics without content`
 - **ADR:** [0025](../decisions/0025-dream-journal-dispatch.md)
 
 ```ts

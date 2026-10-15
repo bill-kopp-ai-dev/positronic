@@ -2,10 +2,36 @@
 # Global Memory capabilities
 
 Owner: `opencode MemoryAccess`
-Registry namespace: `experimental.positronic.memory.*`
-ADR: [0022](../decisions/0022-global-memory-evidence.md)
+Registry namespace: `experimental.positronic.*`
+ADRs: [0024](../decisions/0024-journal-memory-source.md), [0022](../decisions/0022-global-memory-evidence.md)
 Source: [`packages/opencode/src/positronic/memory/access.ts`](../../../source/opencode/packages/opencode/src/positronic/memory/access.ts)
 Runtime status: MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.
+
+## `experimental.positronic.project.journal.source.commit`
+
+Server-only projection path. Journal authority is checked before this receives a source description.
+
+- **Quem invoca:** `runtime`
+- **Schema de input:** `Authorized bounded JournalSource description`
+- **Schema de output:** `Memory evidence and stable observation ID`
+- **ADR:** [0024](../decisions/0024-journal-memory-source.md)
+
+```ts
+yield* access.journalCommit(source, runtimeActor, authorizedLinks)
+```
+
+## `experimental.positronic.project.journal.source.retract`
+
+Retracts only valid evidence owned by the server-described Journal file source.
+
+- **Quem invoca:** `runtime`
+- **Schema de input:** `Authorized JournalSource description and bounded archive reason`
+- **Schema de output:** `Number of Journal evidence records retracted`
+- **ADR:** [0024](../decisions/0024-journal-memory-source.md)
+
+```ts
+yield* access.journalRetract(source, runtimeActor, "journal note archived")
+```
 
 ## `experimental.positronic.memory.query`
 
@@ -14,6 +40,7 @@ Returns a bounded global projection after server-owned grants filter each eviden
 - **Quem invoca:** `agent`, `operator`, `runtime`
 - **Schema de input:** `Global Query, Actor`
 - **Schema de output:** `Authorized page, totals, revision and continuation cursor`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.query({ scope: "global", filter: { text: "release", limit: 8 } }, actor)
@@ -26,6 +53,7 @@ Reads an exact global node and evidence after revalidating current grants.
 - **Quem invoca:** `agent`, `operator`, `runtime`
 - **Schema de input:** `Global Ref, Actor`
 - **Schema de output:** `Node with authorized evidence and revision`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.get({ context: { scope: "global" }, id: "decision-id" }, actor)
@@ -38,6 +66,7 @@ Saves one manual evidence support with server-resolved provenance and evidence C
 - **Quem invoca:** `agent`, `operator`, `runtime`
 - **Schema de input:** `Version 3 global Save, Actor`
 - **Schema de output:** `Global node, evidence revision and audit status`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.upsert(saveInput, actor)
@@ -50,6 +79,7 @@ Retracts one global evidence support after permission, exact revision and confir
 - **Quem invoca:** `operator`, `runtime`
 - **Schema de input:** `Evidence ID, evidence revision, version 3 global Confirmation, Actor`
 - **Schema de output:** `{ deleted, auditFailed }`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.delete(evidenceID, revision, confirmation, actor)
@@ -62,6 +92,7 @@ Restores one authorized evidence suppression with an exact revision confirmation
 - **Quem invoca:** `operator`
 - **Schema de input:** `version 3 global Confirmation, Actor`
 - **Schema de output:** `{ restored, auditFailed }`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.restore(confirmation, actor)
@@ -74,6 +105,7 @@ Pages authorized suppressed evidence; cursors bind grants and generation.
 - **Quem invoca:** `operator`
 - **Schema de input:** `global context, Actor, { limit?, cursor? }`
 - **Schema de output:** `authorized evidence page, revision, nextCursor?`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.suppressions({ scope: "global" }, actor)
@@ -86,6 +118,7 @@ Traverses the authorized global projection; denied evidence cannot reveal edges 
 - **Quem invoca:** `agent`, `operator`, `runtime`
 - **Schema de input:** `Global Ref, bounded TraversalOptions, Actor`
 - **Schema de output:** `Authorized edges`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.traverse({ context: { scope: "global" }, id: "decision-id" }, { depth: 1 }, actor)
@@ -98,6 +131,7 @@ Projects authorized contributions before filtering, traversal and visible counts
 - **Quem invoca:** `operator`, `agent`
 - **Schema de input:** `global context, ViewFilter, limits, Actor`
 - **Schema de output:** `authorized subgraph, totals, truncation, cursor`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* access.explorer({ context: { scope: "global" }, view: "graph" }, actor)
@@ -110,6 +144,7 @@ Adds bounded lexical reference data to the current provider turn when globally e
 - **Quem invoca:** `runtime`
 - **Schema de input:** `Actor, latest user text`
 - **Schema de output:** `string | undefined (ephemeral untrusted_memory)`
+- **ADR:** [0022](../decisions/0022-global-memory-evidence.md)
 
 ```ts
 yield* recall.load(actor, latestUserText)

@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução em curso, v19. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); **J-5.5/J-7.x/J-8.x adicionáveis entregues** (Bloco B testes, F.1 `LegacyJournalScanner`, F.2 `Inventory.scan/exportScan`, G.1 `Reconciliation.verifyBundle`, G.2 `Reconciliation.replay` puro dry-run); **J-11 entregue** (template `journaling-workflow`, módulo `CampaignNotes` com `evaluateMateriality`/`composeContent`/`dedupDecision`, 11 testes determinísticos); **J-12 entregue** (instrução curta no template `AGENTS.md` para avaliar `journaling-workflow` ao fim de campanha, seed genérico em `seed-templates.ts`/`assets/`, upgrade por `diff + confirm`, 12 testes determinísticos). J-13 já concluído no J-13.1..J-13.5. Bloco A (MemoryJournalAdapter), Bloco C (JournalOutbox), Bloco D.4 (lock), Bloco E (archive/restore), Bloco G.5 (HTTP `/positronic/journal/reconcile`), tool agêntica `journal_campaign_append`, bridge/replay J-7/J-8 runtime, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance seguem condicionados ao gate G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano de execução detalhada registrado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Status:** execução autorizada em fixtures, v21. J-1..J-4, J-6, J-9..J-13 permanecem entregues conforme registros anteriores. J-7.1/.2/.4/.7 recebeu bridge server-side, outbox/recovery lazy com retry apenas enquanto houver pendências, projeção de edges só por links explícitos e status agregado; J-5.5 foi ampliado com fixture de backup/conversão/dry-run e integração real do runtime Graphify. J-8.1 tem scanner/inventário/backup isolados e J-8.3/.4 têm verificação e reconciliação dry-run/idempotente. Permanecem abertos: aceite J-5.5 com piloto convertido, preview integrado e falha real da bridge; J-7.3 restore e retry durável de retract, J-7.6 cenários adversariais completos; revisão do inventário real; J-8.3/.4 aplicação por reconciliação autorizada e endpoint G.5. Essas ações de dados continuam sob G2 e precisam de HOME/alvo/inventário revisado. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -325,13 +325,13 @@ de J-7/J-8/J-9/J-P4 e do aceite integrado J-5.5. Nenhum HOME real foi convertido
 
 ### J-7 — Fonte Journal no Grafo Global
 
-- [ ] **J-7.1** Descrição pura da fonte no pacote journal; adaptador autorizado no servidor conforme seção 3.4.
-- [ ] **J-7.2** Implementar outbox/recovery/replay e status de sincronização retornado à TUI.
+- [x] **J-7.1** Descrição pura da fonte no pacote journal; adaptador autorizado no servidor conforme seção 3.4. `JournalSource.describeSource` e `MemoryAccess.journalCommit` são usados pela autoridade Journal somente após ACL do documento e revalidação da revisão.
+- [x] **J-7.2** Implementar outbox/recovery/replay e status de sincronização retornado à TUI. `JournalOutbox` é durável, com lease/retry/dead/publication marker; o servidor tenta sincronizar na mutação e recupera pendências periodicamente; read/mutation expõem o status real e list/search locais continuam disponíveis durante atraso do grafo.
 - [ ] **J-7.3** Arquivar/restaurar retrata/restaura evidências próprias; preservar suportes independentes e supressões em rebuild.
-- [ ] **J-7.4** Extrair links Markdown em suportes de edges; impedir união de fatos por mero título ou tag.
+- [x] **J-7.4** Extrair links Markdown em suportes de edges; impedir união de fatos por mero título ou tag. Links são candidatos apenas após resolver nota existente e autorizada; título/tag nunca criam edge.
 - [x] **J-7.5** Testar identidade estável entre sessões/processos e distinção de notas iguais em projetos diferentes.
 - [ ] **J-7.6** Testar Graphify e SQLite explicitamente, incluindo ausência, indisponibilidade, crash, restart, replay fora de ordem, archive/cold durante pending, rebuild concorrente e revogação entre enqueue/replay.
-- [ ] **J-7.7** Search local permanece disponível com grafo pending; navegação em Memory mostra somente contribuições autorizadas.
+- [x] **J-7.7** Search local permanece disponível com grafo pending; navegação em Memory mostra somente contribuições autorizadas. Graphify e SQLite aplicam a barreira global de publicação antes de query/traversal; busca local continua baseada no bundle.
 
 ### J-8 — Conversão Manual e Reconciliação
 
@@ -1067,6 +1067,83 @@ por `bun test`. Defesa path-traversal: `assertUnderRoot` recusa
 D.4 (lock), E (archive/restore), G.5 (HTTP `/positronic/journal/reconcile`),
 J-14/J-15/J-16/J-17 e a tool agêntica `journal_campaign_append`
 continuam fora do escopo até J-15 e G2.
+
+### 8.1.11 Registro de Execução — Bridge, inventário e reconciliação dry-run (2026-10-14)
+
+Autorização do operador: executar os itens ainda pendentes de J-1 a J-13,
+incluindo runtime e testes em fixtures. O Gate G2 continua impedindo aplicação
+de conversão em HOME real antes da revisão do inventário; nenhuma gravação foi
+feita nos journals reais.
+
+**J-7.1/.2/.4/.7 — bridge privada implementada:** `JournalAccess` chama o
+commit server-only de Memory depois de resolver a nota com o principal
+autorizado. A origem usa `(bundleId, noteId)` estável, a revisão segue o
+documento completo e links geram suportes de edge somente depois de resolver
+cada destino existente/autorizado. O SQLite outbox persiste pending/sent/dead,
+leases, tentativas, retry, marcador de publicação e supressão; a recuperação
+periódica revalida sessão, revisão e autorização. Ausência do banco é estado
+vazio, sem criar storage na leitura. `read` e mutação reportam o status atual;
+`list`/`search` locais continuam disponíveis durante atraso; a barreira de
+publicação filtra query/traversal Graphify e SQLite. Archive suprime a revisão
+antes de tentar retrair suporte próprio.
+
+**J-8.1 — scanner real ampliado:** `LegacyJournalScanner` agora lê também os
+markers binários do `MarkdownJournalStore` release F1 (`positronic-journal` e
+`positronic-entry` base64url), preservando posição, conteúdo, autor,
+timestamp e referências, inclusive corpos repetidos. Inventário valida UTF-8
+fatal, confinamento e symlinks. Backup gzip e SHA-256 revalida o hash da origem,
+usa staging privado e publicação sem overwrite. Relatório fixture é 0600.
+
+**J-8.3/.4 e J-5.5 — fixture acceptance:** teste integrado compõe arquivo
+legado → inventário → backup → notas staged → manifest/conformance → dry-run;
+notas idênticas viram `skip` e a chave de replay é estável em reexecuções. A
+integração de runtime usa servidor autenticado, provider local, projeto/HOME
+temporários e Graphify real; prova `pending` até a publicação, depois `synced`,
+leitura local, busca/list status, restart e revogação. Graphify e SQLite têm
+provas de filtro pela marca durável.
+
+**Inventário real somente leitura:** foram encontrados quatro `JOURNAL.md` em
+`/home/bill/.positronic/journals/`; o scanner reconheceu os quatro como o
+formato F1 marker e obteve 91, 1, 14 e 11 entradas (117 no total), sem drift
+entre duas leituras por arquivo. Nenhum writer foi suspenso e nenhum backup,
+relatório ou bundle real foi escrito. O inventário precisa ser revisado antes
+de conversão.
+
+**Ainda abertos no escopo J-1..J-13:** J-5.5 ainda precisa do piloto convertido,
+teste bridge de SQLite no processo servidor, indisponibilidade/status TUI e
+preview integrado; J-7.3 precisa de operação restore (planejada em J-15) e
+recovery de retract após falha; J-7.6 ainda não cobre toda a matriz de replay
+fora de ordem, revogação concorrente, cold/archive durante pending e rebuild
+concorrente; J-8.1 aguarda revisão do inventário real; J-8.3/.4 ainda não têm
+apply/reconciliação autorizada nem endpoint G.5. Essas lacunas não são
+substituídas pelo dry-run.
+
+**Verificação desta execução:** pacote `@positronic/journal`: 94 testes/363
+assertions e typecheck aprovados. `@positronic/memory-graphify`: 18/118 em
+Graphify+SQLite. Host opencode: typecheck e integração de processo Journal→Memory
+Graphify aprovados (1 teste, 22 expectativas), incluindo shutdown, restart e
+revogação; HTTP/CLI Journal: 9 testes/48 expectativas. `docs:capabilities:check`
+e `git diff --check` passaram nos dois repositórios.
+
+### 8.1.12 Registro de Execução — Recovery lazy e verificação final (2026-10-14)
+
+O worker do outbox agora só agenda retry quando encontra intents `pending` ou
+`sent` ainda sem marcador de publicação. Isso mantém recovery periódico para
+falhas transitórias e evita deixar timer ativo em servidores sem pendências.
+O teste real de processo confirmou encerramento limpo, reinício e revogação.
+
+O inventário real continua somente leitura: quatro journals F1 marker, 117
+entradas, hashes estáveis na dupla leitura. O relatório sanitizado, sem corpos
+de notas, está em `/tmp/positronic-journal-inventory-review-20261014.json`.
+Nenhum writer foi suspenso, nenhum backup foi criado e nenhum bundle real foi
+alterado. A revisão humana desse relatório continua sendo o gate antes de
+qualquer conversão de HOME.
+
+Permanecem pendentes no escopo J-1..J-13: piloto convertido e preview integrado
+para J-5.5; restore e recuperação durável de retract para J-7.3; a matriz
+adversarial restante de J-7.6; revisão do inventário e execução autorizada de
+reconciliação para J-8.1/.3/.4; endpoint G.5. Restore permanece especificado
+para J-15 e não foi inventado sem contrato de política/CAS.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 

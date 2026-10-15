@@ -80,6 +80,8 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.approve` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.reject` | operator-only | [workshop.md](./workshop.md) |
+| `experimental.positronic.project.journal.source.commit` | runtime | [journal.md](./journal.md) |
+| `experimental.positronic.project.journal.source.retract` | runtime | [journal.md](./journal.md) |
 | `experimental.positronic.memory.query` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.get` | agent, operator, runtime | [memory.md](./memory.md) |
 | `experimental.positronic.memory.upsert` | agent, operator, runtime | [memory.md](./memory.md) |

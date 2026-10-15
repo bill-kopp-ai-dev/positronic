@@ -1,9 +1,9 @@
 # POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN
 
-**Status:** rascunho (etapa II do plano de refatoração da capability `journal`).
-**Modo:** somente planejamento. Nenhuma alteração de runtime é executada a partir
-deste plano sem autorização operacional explícita, em conformidade com
-[`positronic/AGENTS.md`](../../AGENTS.md) e as ADRs vigentes.
+**Status:** execução privada autorizada em 2026-10-14; fixture acceptance parcial, G2 não liberado.
+**Modo:** implementação em andamento. A autorização cobre runtime e fixtures; a
+conversão de dados existentes continua exigindo inventário revisado e aceite G2,
+conforme [`positronic/AGENTS.md`](../../AGENTS.md) e ADRs vigentes.
 
 > **Gate G2 aplicado.** Toda escrita acontece em diretório temporário sob
 > `bun:test`/`os.tmpdir()`. Nenhum teste grava em `$POSITRONIC_HOME`,
@@ -27,8 +27,9 @@ estão fechados na mesma seção. Este plano cobre apenas o que falta.
 
 ## 2. Diagnóstico do estado atual
 
-Conferido contra a árvore em `c280cf1bd` (superproject) e `db7d4d385`
-(`source/opencode/`).
+O diagnóstico abaixo foi registrado antes da execução dos blocos em
+`8.1.8`. O estado atualizado está em §10 e no registro 8.1.11 do plano
+principal.
 
 ### 2.1 Implementado
 
@@ -40,23 +41,20 @@ Conferido contra a árvore em `c280cf1bd` (superproject) e `db7d4d385`
 | Provider neutro do Global Agent com budget e grants | § J-6 (vide §8.1.4) | 13 testes |
 | ADR 0024 — fonte Journal na Memory | `docs/decisions/0024-journal-memory-source.md` | — |
 
-### 2.2 Ausente / a ser detalhado por esta etapa
+### 2.2 Estado atual / a terminar
 
-O grep por nomes canônicos retorna vazio em `source/opencode/packages`:
+Implementados desde o diagnóstico: fonte e adapter server-only; outbox SQLite
+durável, replay/retry/publication marker; barreira de visibilidade em Graphify e
+SQLite; status nas respostas Journal; scanner do Markdown legado real, backup
+gzip/checksum e verificação/replay dry-run de manifests. A execução integrada
+HTTP→Journal→Memory passa em fixture com Graphify.
 
-- `outbox`, `JournalAdapter`, `JournalBridge`, `JournalSouls`/`journal-soul`,
-  `journal-inventory`, `legacy-parser`, `legacy-exporter`,
-  `reconciliation`, `MemorySync`.
-
-Confirmado pelos mesmos grep em
-`source/opencode/packages/{opencode,positronic-memory-graphify}/src/`. O
-auditor (§8.1.5) já registra textualmente que **falta: adaptador autorizado
-no servidor, outbox durável para replay, recovery ordenado, status Memory
-`synced`, archive/rebuild, revalidação de grants em busca/traversal/cache,
-leitor/exportador do formato legado, escrita staged, registro de ACL/identidade
-e endpoint/serviço de reconciliação idempotente**.
-
-Estes são exatamente os pontos que as 9 etapas pendentes cobrem.
+Continuam por fechar: reabertura de notas arquivadas com nova evidência; fila de
+retract recuperável se Memory cair durante archive; testes adversariais de
+interleaving/rebuild/revogação; endpoint de reconciliação com uma entrada de
+manifest revisada e ACL/identidade persistida; aplicação de conversão; piloto
+convertido e preview integrado. Esses itens requerem contratos J-15/G2 ou
+inventário real revisado, não são satisfeitos pelo dry-run puro.
 
 ## 3. Restrições inegociáveis
 
@@ -301,7 +299,49 @@ Cada bloco termina com:
 
 ## 9. Próximo passo
 
-1. **Operador revisa este plano e aprova** ou ajusta blocos/ordem.
-2. **Permissão de escrita**: concedida após resposta positiva.
-3. **Bloco A** pode começar; nos limites de bloco, novo registro no §8.1.
-4. **G2** continua pendente, mesmo após todos os blocos verdes.
+1. A bridge/outbox e o inventário/backup fixture-safe estão implementados;
+   confira o registro 8.1.11 no plano principal.
+2. Não rodar apply de reconciliação em HOME existente: o endpoint/serviço de
+   apply e o registro de ACL ainda não existem, e o inventário real ainda
+   precisa ser revisado pelo operador.
+3. Restore do serviço permanece parte de J-15; J-7.3 não fecha até existir
+   operação autorizada que publique uma revisão nova e evidência nova.
+4. G2 permanece pendente até conversão piloto revisada, teste dos dois
+   backends e preview integrado concluídos em fixture e aceitos.
+
+## 10. Atualização de execução (2026-10-14)
+
+- **A — bridge mínima:** `JournalAccess` chama `MemoryAccess.journalCommit`
+  após ACL da nota; revalida sessão/revisão e filtra links para destinos
+  existentes autorizados. Tags commit/retract regeneram o catálogo de
+  capabilities.
+- **C/D parcial — outbox/recovery:** `JournalOutbox` persiste intents, leases,
+  tentativas, retry, dead-letter, supressão e publicação. Worker server scoped
+  agenda recuperação a cada 60 s somente enquanto houver pendências recuperáveis.
+  A outbox ausente é vazia; não há log de erro
+  no startup só por ausência. Recovery de retract em falha após archive segue
+  aberto.
+- **E parcial — lifecycle:** archive oculta imediatamente revisões publicadas,
+  tenta retrair evidências próprias e preserva a supressão na barreira de
+  rebuild. O contrato de restore ainda não existe no serviço J-6; restaurar
+  exige nota com nova revisão e evidência nova.
+- **F/G dry-run:** inventário aceita os markers de `MarkdownJournalStore` do
+  release anterior, rejeita symlinks/UTF-8 inválido/path traversal, escreve
+  backup gzip+SHA-256 sem sobrescrever e verifica bytes OKF contra manifest.
+  `replayFromInventory` pula notas idênticas e falha em drift; só dry-run.
+- **H parcial:** teste fixture compõe inventário, backup, conversão staged,
+  verificação e replay idempotente. Integração server-side prova append→outbox→
+  Graphify→publication marker; Graphify/SQLite têm testes da mesma barreira.
+  Conversão dessas notas para o bridge, SQLite em processo e preview convertido
+  ainda não foram integrados num único aceite.
+- **Inventário real read-only:** quatro arquivos legados foram encontrados sob
+  `/home/bill/.positronic/journals/`; o scanner os leu duas vezes sem drift,
+  totalizando 117 entradas (91, 1, 14 e 11). Não foram gravados relatórios,
+  backups ou bundles reais; writers não foram pausados. O relatório sanitizado
+  está em `/tmp/positronic-journal-inventory-review-20261014.json` e ainda requer
+  revisão humana antes de conversão.
+
+Verificação privada nesta execução: pacote Journal, 91 testes/355 asserts antes
+da extensão do scanner de markers; testes de Memory Graphify/SQLite, 18/118;
+HTTP/CLI de Journal e bridge real Graphify, 10+1 testes; typecheck Journal e
+opencode aprovados. Reexecutar a suíte completa após o último ajuste do parser.
