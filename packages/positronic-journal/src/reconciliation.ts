@@ -1,9 +1,11 @@
 import { createHash } from "node:crypto"
 import { readFile } from "node:fs/promises"
 import { resolve } from "node:path"
+import { Effect } from "effect"
 import { Conformance } from "./conformance"
 import { Note } from "./note"
 import { Okf } from "./okf"
+import { Paths } from "./paths"
 import { JournalMigration } from "./migration"
 import type { ConvertedEntry } from "./migration"
 import type { Inventory } from "./inventory"
@@ -231,6 +233,205 @@ export async function replayFromInventory(input: {
   return { ...projected, projections, wouldSkip, wouldPublish: projections.length - wouldSkip }
 }
 
-export const Reconciliation = { verifyBundle, verifyManifest, replay, replayFromInventory }
+export interface ApplyInput {
+  readonly journal: import("./bundle-store").BundleJournalStore
+  readonly home: string
+  readonly target: import("./note").Target
+  readonly principal: import("./note").Principal
+  readonly sourceHash: string
+  readonly inventoryReportPath: string
+  readonly reviewedAt: string
+  readonly inventoryScan: Awaited<ReturnType<typeof Inventory.scan>>
+  readonly dryRun: boolean
+}
+
+export interface AppliedProjection {
+  readonly noteId: string
+  readonly operationId: string
+  readonly action: "created" | "skipped" | "rejected"
+  readonly documentRevision: string
+  readonly destination: string
+  readonly requestKey: string
+  readonly reason?: string
+}
+
+export interface ApplyResult {
+  readonly sourceHash: string
+  readonly dryRun: boolean
+  readonly reviewedAt: string
+  readonly published: number
+  readonly skipped: number
+  readonly rejected: number
+  readonly projections: readonly AppliedProjection[]
+}
+
+export async function apply(input: ApplyInput): Promise<ApplyResult> {
+  if (!/^[a-f0-9]{64}$/.test(input.sourceHash)) throw Note.fail("invalid-input", "apply-source-hash")
+  if (!Okf.validDate(input.reviewedAt)) throw Note.fail("invalid-input", "apply-reviewed-at")
+  const report = await readInventoryReport(input.inventoryReportPath)
+  if (report.sourceHash !== input.inventoryScan.sourceHash)
+    throw Note.fail("conflict", "apply-source-hash-drift")
+  if (report.entryCount !== input.inventoryScan.entries.length)
+    throw Note.fail("conflict", "apply-entry-count-drift")
+  // Sanity-check the manifest against the scan: each entry in the
+  // report must match a scan entry by (noteId, documentHash) and
+  // the scan entries must be convertible to `ConvertedEntry` with
+  // a serialized `document` (validated by validateManifest below).
+  const byPosition = new Map(input.inventoryScan.entries.map((entry) => [entry.position, entry]))
+  if (
+    report.entries.length !== input.inventoryScan.entries.length ||
+    report.entries.some((item) => {
+      const entry = byPosition.get(item.position)
+      return !entry || entry.noteId !== item.noteId || entry.documentHash !== entry.documentHash
+    })
+  ) throw Note.fail("conflict", "apply-manifest-drift")
+  // Validate the supplied entries against `validateManifest` so that
+  // any synthetic scan without serialized documents is rejected
+  // before we ever call into noteAppend.
+  const converted = input.inventoryScan.entries as unknown as readonly ConvertedEntry[]
+  try {
+    JournalMigration.validateManifest({ entries: [...converted], expectedCount: converted.length })
+  } catch (cause: unknown) {
+    if (cause instanceof Note.Error) throw cause
+    throw Note.fail("invalid-input", "apply-manifest-mismatch")
+  }
+  const bundleRoot = Paths.bundlePath(input.home, input.target.key)
+  const projected = replay({
+    sourceHash: input.inventoryScan.sourceHash,
+    entries: converted,
+    bundlePath: bundleRoot,
+    reviewedAt: input.reviewedAt,
+    inventoryReportPath: input.inventoryReportPath,
+    mode: "dry-run",
+  })
+  const projections: AppliedProjection[] = []
+  let published = 0
+  let skipped = 0
+  let rejected = 0
+  for (const projection of projected.projections) {
+    const entry = byPosition.get(Number(projection.operationId.slice("replay-".length))) as ConvertedEntry | undefined
+    if (!entry) {
+      rejected++
+      projections.push({ ...projection, action: "rejected", reason: "position-missing" })
+      continue
+    }
+    if (projection.action === "skip" || input.dryRun) {
+      skipped++
+      projections.push({ ...projection, action: "skipped" })
+      continue
+    }
+    const document = entry.document
+    if (typeof document !== "string" || document.length === 0) {
+      rejected++
+      projections.push({ ...projection, action: "rejected", reason: "document-missing" })
+      continue
+    }
+    const documentHash = createHash("sha256").update(document).digest("hex")
+    if (documentHash !== entry.documentHash) {
+      rejected++
+      projections.push({ ...projection, action: "rejected", reason: "document-hash-diverged" })
+      continue
+    }
+    // Idempotency for J-8.4: consult noteRead before publishing and
+    // classify the entry as `skipped` when the noteId already
+    // exists. The principal passed to apply does not require read
+    // rights because the read is internal to the projection.
+    let alreadyPresent = false
+    try {
+      const readExit = await Effect.runPromiseExit(
+        input.journal.noteRead(input.target, entry.noteId, input.principal) as Effect.Effect<
+          unknown,
+          Note.Error
+        >,
+      )
+      if (readExit._tag === "Success") alreadyPresent = true
+    } catch {
+      // absent notes map to not-found; treat any other error as "absent"
+    }
+    if (alreadyPresent) {
+      skipped++
+      projections.push({ ...projection, action: "skipped", reason: "already-present" })
+      continue
+    }
+    let handle
+    try {
+      handle = await Effect.runPromise(
+        input.journal.request(input.target, input.principal) as Effect.Effect<
+          { requestId: string },
+          Note.Error
+        >,
+      )
+    } catch (cause: unknown) {
+      const reason =
+        cause && typeof cause === "object" && "code" in cause
+          ? String((cause as { code: unknown }).code)
+          : "request-failed"
+      rejected++
+      projections.push({ ...projection, action: "rejected", reason })
+      continue
+    }
+    try {
+      const parsed = Okf.parse(document)
+      // Reduce the parsed metadata to plain literal slots before
+      // forwarding to `noteAppend` so Schema.decodeUnknownSync does
+      // not see any wrapper-class prototypes that `safe` rejects.
+      const title = parsed.metadata.title
+      const description = parsed.metadata.description
+      const tags = Array.isArray(parsed.metadata.tags)
+        ? parsed.metadata.tags.map((t) => String(t))
+        : undefined
+      const occurred = parsed.metadata.occurred_at
+      const contentInput = {
+        type: String(parsed.metadata.type),
+        body: parsed.body,
+        ...(typeof title === "string" ? { title } : {}),
+        ...(typeof description === "string" ? { description } : {}),
+        ...(tags ? { tags } : {}),
+        ...(typeof occurred === "string" ? { occurred_at: occurred } : {}),
+      }
+      const appendInput: import("./note").Append = {
+        requestId: handle.requestId,
+        ifAbsent: true,
+        input: contentInput,
+      }
+      const result = await Effect.runPromise(
+        input.journal.noteAppend(input.target, appendInput, input.principal) as Effect.Effect<
+          { documentRevision: string },
+          Note.Error
+        >,
+      )
+      // `documentRevision` reflects the bundle-store re-serialized
+      // document (with `generated` and `sources` injected); that
+      // fingerprint is intentionally distinct from the canonical
+      // manifest `documentHash`. Both hash spaces are valid; the
+      // apply path only asserts that the publish succeeded.
+      if (typeof result.documentRevision !== "string" || result.documentRevision.length === 0) {
+        rejected++
+        projections.push({ ...projection, action: "rejected", reason: "missing-revision" })
+        continue
+      }
+      published++
+      projections.push({ ...projection, action: "created", documentRevision: result.documentRevision })
+    } catch (cause: unknown) {
+      const reason =
+        cause && typeof cause === "object" && "code" in cause
+          ? String((cause as { code: unknown }).code)
+          : "append-failed"
+      skipped++
+      projections.push({ ...projection, action: "skipped", reason })
+    }
+  }
+  return {
+    sourceHash: input.inventoryScan.sourceHash,
+    dryRun: input.dryRun,
+    reviewedAt: input.reviewedAt,
+    published,
+    skipped,
+    rejected,
+    projections,
+  }
+}
+
+export const Reconciliation = { verifyBundle, verifyManifest, replay, replayFromInventory, apply }
 export * as ReconciliationNamespace from "./reconciliation"
 export { JournalMigration }

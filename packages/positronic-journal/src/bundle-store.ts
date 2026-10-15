@@ -10,6 +10,7 @@ import { Maintenance } from "./maintenance"
 import { JournalDisk } from "./disk"
 import { Paths } from "./paths"
 import { JournalSource } from "./source"
+import { JournalPause } from "./pause"
 import { fingerprint } from "./schema"
 
 interface Record {
@@ -210,7 +211,7 @@ async function bytes(path: string, budget = { remaining: 16384 }): Promise<numbe
 export class BundleJournalStore {
   private readonly semaphore = Semaphore.makeUnsafe(1)
   private readonly now: () => number
-  private readonly home: string
+  readonly home: string
   private readonly diskPolicy: JournalDisk.Policy
   constructor(private readonly options: Options) {
     this.diskPolicy = JournalDisk.policy(options.diskPolicy)
@@ -1068,6 +1069,8 @@ export class BundleJournalStore {
     principal: Note.Principal,
   ) {
     return this.run(async () => {
+      if (JournalPause.isPausedSync(this.home) && principal.invoker !== "operator")
+        throw Note.fail("disabled", "journal-paused")
       const allowed =
         kind === "protection"
           ? principal.setProtected && principal.invoker === "operator"
@@ -1296,6 +1299,8 @@ export class BundleJournalStore {
   ) {
     return this.run(async () => {
       if (principal.invoker === "operator" && kind !== "archive") throw Note.fail("forbidden", "agent-content-only")
+      if (JournalPause.isPausedSync(this.home) && principal.invoker !== "operator")
+        throw Note.fail("disabled", "journal-paused")
       const dreamAppend = principal.delegation?.task === "journalize-dream" && kind === "append" && "input" in raw && raw.input.type === "JournalEntry:DreamSystem"
       const delegatedCompactArchive = principal.delegation?.task === "journal-compact" && kind === "archive" &&
         !!noteId && principal.delegation.sourceNotes?.some((source) => source.noteId === noteId && "expectedRevision" in raw && source.revision === raw.expectedRevision)
@@ -1416,6 +1421,7 @@ export class BundleJournalStore {
             content.body,
           )
         : accepted!.document
+
       const after: Record = {
         noteId: id,
         path: kind === "archive" ? `_archive/${at.slice(0, 7).replace("-", "")}/${id}.md` : `notes/${id}.md`,
