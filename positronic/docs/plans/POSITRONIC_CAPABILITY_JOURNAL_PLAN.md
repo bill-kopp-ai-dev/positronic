@@ -405,7 +405,7 @@ Implementação privada concluída em 2026-10-14 (v15). Cada item abaixo é refe
 
 O core oferece `protected`, `lifecycle`, `cooled_at` e `review[]`; temperatura fria é flag, não pasta. O arquivo permanece legível e não desaparece por mudar de temperatura. Defaults de referência: isolamento 90 dias, frio 180 dias, alerta 500 MiB, crítico 750 MiB.
 
-O enum `ReviewKind` conferido possui **nove**, não oito, valores: `isolation_90d`, `isolation_30d_with_summary`, `stale_after_expired`, `status_draft_overdue`, `invalid_output_persistent`, `frontmatter_body_divergence`, `needs_human_forget`, `cold_age_threshold`, `storage_maintenance_due`.
+O enum `ReviewKind` da **referência Percival** descrito aqui possui **nove** valores: `isolation_90d`, `isolation_30d_with_summary`, `stale_after_expired`, `status_draft_overdue`, `invalid_output_persistent`, `frontmatter_body_divergence`, `needs_human_forget`, `cold_age_threshold`, `storage_maintenance_due`. Esta enum é conceitual da referência e **não é a enum adotada pelo código**: `ReviewKind` em `packages/positronic-journal/src/maintenance.ts:6-14` traz sete valores determinados pelo produto (`contradiction`, `stale`, `duplicate`, `unsupported`, `low-confidence`, `superseded`, `incomplete`), com `blocksRecall` (linha 158) selecionando os que efetivamente travam a leitura padrão.
 
 Isolamento nessa referência significa ausência de conexões no grafo e idade da criação, não "90 dias sem traversal". Não confundir idade, ausência de acesso e isolamento; estatísticas de uso novas precisam de instrumentação própria.
 
@@ -1420,6 +1420,50 @@ expansão.
 operational skip `delete → none`. O código que faz essa distinção está
 em `:102-104` (`op.action === "delete" ? "administrative-delete" :
 !op.sources.length ? "no-verified-source" : undefined`). Corrigido.
+
+Sem nova ADR alocada; próximo ID livre permanece `0029`.
+
+### 8.1.20 Auditoria — J-14/J-15 (2026-10-15)
+
+Auditoria estática de J-14 (schema/estado de manutenção) e J-15
+(manutenção autorizada e transações). Cobertura revalidada:
+`protection-bypass.test.ts` (7/7) e `reinforce-semantic.test.ts`
+(8/8). `service.ts` expõe 19 métodos; os 7 cobrem J-15.1
+(`setProtected`, `setLifecycle`, `flagForReview`, `resolveReview`,
+`reinforce`, `compact`, `restore`), mais `repoMaintenance`/`agingCandidates`
+em manutenção administrativa.
+
+**J-14 — schema/parsers puros:** `protected_writer_only` é
+rejeitado em `okf.ts:43-44` com `journal-derived-rights`; `cold-missing-cooled-at`
+diagnóstico em `maintenance.ts:180`; `transitionLifecycle` (`:165-176`)
+aplica `cooled_at` em cold e o remove em active; ID determinístico de
+Review via SHA-256 de `(noteId, kind, source, rule_version)`
+(`maintenance.ts:120-128`); `blocksRecall` em `:158` decide quem trava
+default recall (cinco dos sete kinds); `upsertReview` (`:131-147`)
+preserva `flagged_at` original em re-flag; `reopenReview` (`:150-156`)
+preserva `flagged_at` e zera `resolved_at`. Tudo confere com §J-14.
+
+**Bug J-14.A (clarificação de redação em §5.1)** — A enum Percival
+descrita em §5.1 (9 valores: `isolation_90d`, etc.) é da **referência
+externa**, não do código. A enum `ReviewKind` adotada em
+`packages/positronic-journal/src/maintenance.ts:6-14` traz 7 valores
+(`contradiction`, `stale`, `duplicate`, `unsupported`, `low-confidence`,
+`superseded`, `incomplete`). A redação anterior ("enum ReviewKind
+conferido possui nove") era ambígua — soava como enum do código que não
+é. Reescrito para deixar claro que a enum Percival é conceitual da
+referência e o código adota outra taxonomia de 7 valores.
+
+**J-15 — operações de manutenção:** `access.ts:35` lista `repoMaintenance`
+como mutation exposta; `:136-146` aplica `journal_protect`/`journal_lifecycle`/
+`journal_review`/`journal_reinforce`/`journal_restore`/`journal_compact`
+em `JournalAccess`. `CompactRequest` em `note.ts:104-110` traz `dryRun`,
+`sources`, `synthesis`. `compact` em `bundle-store.ts:1066-1085` recusa
+quando `input.dryRun` (read-only) e exige `principal.compact` agent-only.
+`maintenance-dispatcher.ts:12-13` trava `coldDays: 90`, `archiveDays: 180`,
+e o comentário `:132` referencia a regra "Six calendar months remains a
+lower bound for substitution (ADR 0026)", confirmando §J-15.3. `service.ts`
+expõe os 7 métodos da J-15.1 com `@capability` ausente (rotas server-only
+via `JournalAccess`), conforme registrado em 8.1.17.
 
 Sem nova ADR alocada; próximo ID livre permanece `0029`.
 
