@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução em curso, v17. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); **J-5.5/J-7.x/J-8.x adicionáveis entregues** (Bloco B testes, F.1 `LegacyJournalScanner`, F.2 `Inventory.scan/exportScan`, G.1 `Reconciliation.verifyBundle`, G.2 `Reconciliation.replay` puro dry-run). J-11/J-12/J-13 ainda propostos. Bloco A (MemoryJournalAdapter), Bloco C (JournalOutbox), Bloco D.4 (lock), Bloco E (archive/restore) e Bloco G.5 (HTTP `/positronic/journal/reconcile`) seguem condicionados ao gate G2. Bridge/replay J-7/J-8 runtime, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance permanecem fora do escopo entregue. Corte de produção continua condicionado a G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano de execução detalhada registrado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Status:** execução em curso, v18. G0/E1, J-1, J-2, J-3, J-4, J-5 (parcial), J-6, J-7 (parcial), J-8 (parcial) e J-9 verificados em ambiente privado; **J-10 concluído** (dispatcher, skill, handoff durável, idempotência, ACL por destino e flag gate `POSITRONIC_JOURNAL_OKF=1`); **J-5.5/J-7.x/J-8.x adicionáveis entregues** (Bloco B testes, F.1 `LegacyJournalScanner`, F.2 `Inventory.scan/exportScan`, G.1 `Reconciliation.verifyBundle`, G.2 `Reconciliation.replay` puro dry-run); **J-11 entregue** (template `journaling-workflow`, módulo `CampaignNotes` com `evaluateMateriality`/`composeContent`/`dedupDecision`, 11 testes determinísticos). J-12/J-13 ainda propostos. Bloco A (MemoryJournalAdapter), Bloco C (JournalOutbox), Bloco D.4 (lock), Bloco E (archive/restore) e Bloco G.5 (HTTP `/positronic/journal/reconcile`) seguem condicionados ao gate G2. Bridge/replay J-7/J-8 runtime, conversor/Memory bridge piloto, retenção J-16 e bridge Heartbeat↔Maintenance permanecem fora do escopo entregue. Corte de produção continua condicionado a G2. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano de execução detalhada registrado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -377,11 +377,11 @@ Implementação privada concluída em 2026-10-14 (v15). Cada item abaixo é refe
 
 ### J-11 — Escrita Agêntica Após Campanhas
 
-- [ ] **J-11.1** Criar template global `journaling-workflow` no padrão existente.
-- [ ] **J-11.2** Critério leve: três ou mais chamadas úteis disparam avaliação, não escrita obrigatória. Decisão, hipótese revisada, verificação, bloqueio ou handoff material justificam nota; perguntas simples e narração repetitiva não.
-- [ ] **J-11.3** Descrever resultado, razão/evidência e próxima ação; deduplicar por campanha/resultado. Uma chamada `note.append`, sem upsert manual duplicado.
-- [ ] **J-11.4** Preservar fonte/operator text como dado; tipo da nota descreve quem compôs o conteúdo. `verified` só recebe evento de verificação real.
-- [ ] **J-11.5** Testar discovery e tools deterministicamente; comportamento heurístico do LLM exige cenários de aceitação, não um teste fictício "três tools sempre carrega skill".
+- [x] **J-11.1** Criar template global `journaling-workflow` no padrão existente. Ver [`SKILL.md`](../../share/templates/global-skills/journaling-workflow/SKILL.md).
+- [x] **J-11.2** Critério leve: três ou mais chamadas úteis disparam avaliação, não escrita obrigatória. Decisão, hipótese revisada, verificação, bloqueio ou handoff material justificam nota; perguntas simples e narração repetitiva não. Ver `evaluateMateriality` em [`campaign-notes.ts`](../../../source/opencode/packages/positronic-journal/src/campaign-notes.ts); o floor de 3 está exposto como `USEFUL_CALL_EVALUATE_FLOOR` e os testes pinam a assimetria (escrita mesmo abaixo do floor quando há outcome material com artefact observável).
+- [x] **J-11.3** Descrever resultado, razão/evidência e próxima ação; deduplicar por campanha/resultado. Uma chamada `note.append`, sem upsert manual duplicado. Ver `composeContent`, `composeBody` e `dedupDecision` no mesmo módulo; `requestKey(input)` é determinístico e idempotente por `(sessionID, goalID, outcome, startedAt, finishedAt)`.
+- [x] **J-11.4** Preservar fonte/operator text como dado; tipo da nota descreve quem compôs o conteúdo. `verified` só recebe evento de verificação real. Ver `actor` em `Material` (literais `Agent|Operator|GlobalAgent|AgentVerification|AgentInsight`) e os testes que verificam a presença de `JournalEntry:<actor>` no `type` e a recusa de `verified` como tag automática.
+- [x] **J-11.5** Testar discovery e tools deterministicamente; comportamento heurístico do LLM exige cenários de aceitação, não um teste fictício "três tools sempre carrega skill". Ver 11 cenários em [`campaign-notes.test.ts`](../../../source/opencode/packages/positronic-journal/test/campaign-notes.test.ts) cobrindo floor, materialidade, dedup, payload limit, schema strict e rejeição de `campaignId` client-inventado.
 
 ### J-12 — Instrução Global e Instalação
 
@@ -922,6 +922,71 @@ escopo até autorização do operador, conforme §9 do Stage II.
 **Conferência documental:** esta entrada atualiza o status do plano
 principal para v17, registra a entrega adicionável e mantém G2 como
 barreira para qualquer escrita em HOME real.
+
+### 8.1.9 Registro de Execução — J-11 (2026-10-14)
+
+Entrega adicionável do workflow agêntico, sem dependência de G2 e sem
+escrita em HOME real. Marca todas as 5 caixas (J-11.1..J-11.5) e mantém a
+tool agêntica em si (J-15) fora do escopo desta entrega.
+
+**J-11.1 — Template global `journaling-workflow`:** criado
+[`SKILL.md`](../../share/templates/global-skills/journaling-workflow/SKILL.md)
+no padrão dos demais templates em `positronic/share/templates/global-skills/`.
+Frontmatter com `name` e `description`; corpo cobre (a) sinal "avalia, não
+obriga", (b) `journal_request`+`journal_append` com `requestId` durável,
+(c) dedup por `(sessionID, goalID, outcome, startedAt, finishedAt)`,
+(d) tratamento de erro `committed: false` via `journal_operation`,
+(e) skip material como resposta operacional, não nota explicativa. Carregar
+a skill **não** amplia grants nem credita verificação.
+
+**J-11.2 — Avaliação de materialidade (pura):** função
+`evaluateMateriality(activity, material)` em
+[`campaign-notes.ts`](../../../source/opencode/packages/positronic-journal/src/campaign-notes.ts)
+expõe o piso de 3 chamadas úteis como `USEFUL_CALL_EVALUATE_FLOOR` (e o
+helper interno `EVALUATE_SIGNAL_MIN_USEFUL_CALLS`). O piso é **trigger
+de avaliação, não gate de escrita**: outcome material com artefact
+observável escreve mesmo abaixo do piso; `verification` sem artefact é
+sempre skip; ausência de outcome material é sempre skip.
+
+**J-11.3 — Composição e dedup:** `composeContent(input)` produz
+`Note.Content` bounded; `composeBody(input)` delimita fronteira da
+campanha + outcome line + evidência (em bullets) + próxima ação + aviso
+sobre o `type`. `dedupDecision(input)` retorna `(key, requestId)`;
+`requestKey` é `fingerprint("campaign:" + campaignKey)` e a chave
+`campaignKey` é `fingerprint(JSON.stringify([version, sessionID, goalID,
+outcome, startedAt, finishedAt]))` — não aceita `campaignId` livre do
+cliente. `composeContent` lança `Note.fail("payload-too-large",
+"campaign-body-limit")` quando o body ultrapassa `LIMITS.documentBytes`.
+
+**J-11.4 — Ator e `verified`:** `Material.actor` é literal de 5 valores
+(`Agent`, `Operator`, `GlobalAgent`, `AgentVerification`, `AgentInsight`);
+o `type` da nota é `JournalEntry:<actor>` (e não `verified`, que fica
+reservado a evento real). Testes pinam a presença de `JournalEntry:Agent`
+e `JournalEntry:Operator` no `type` e a ausência de `verified` em
+`tags`. Texto de fonte/operador é preservado como dado dentro do
+`body`, não como inferência.
+
+**J-11.5 — Testes determinísticos:** 11 cenários em
+[`campaign-notes.test.ts`](../../../source/opencode/packages/positronic-journal/test/campaign-notes.test.ts):
+floor exposto, `composeContent` com `JournalEntry:Agent`/Operator,
+escrita para outcome material com artefact, escrita abaixo do piso,
+recusa de `verification` sem artefact, estabilidade da `campaignKey`
+para inputs estruturados equivalentes, variação da `campaignKey` por
+sessionID/goalID/outcome/finishedAt, idempotência de `dedupDecision`,
+limite de payload, schema strict com `onExcessProperty: "error"`.
+
+**Verificação final:**
+
+| Alvo | Comando | Resultado |
+|---|---|---|
+| Pacote @positronic/journal | `bun test` | 81 pass / 0 fail / 302 expect() em 13 arquivos |
+| Pacote @positronic/journal | `bun run typecheck` (`tsgo --noEmit`) | exit 0 |
+
+**Pendências inalteradas:** a tool agêntica
+`journal_campaign_append` (ou equivalente) e a integração com o runtime
+servidor continuam fora do escopo até J-15. J-12 (instrução no template
+`AGENTS.md` e seed no HOME) também segue pendente, conforme §3.2 e §8.2
+do plano.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
 
