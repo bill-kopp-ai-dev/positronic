@@ -387,17 +387,17 @@ Implementação privada concluída em 2026-10-14 (v15). Cada item abaixo é refe
 ### J-12 — Instrução Global e Instalação
 
 - [x] **J-12.1** Acrescentar instrução curta no [template AGENTS.md](../../share/templates/identity/AGENTS.md) para avaliar `journaling-workflow` ao final de campanha relevante, antes do encerramento. Regra adicionada na seção "Action and persistence" do template: três chamadas úteis são sinal para avaliar (não obrigação de escrever); nota única de campanha apenas quando o outcome é material e `journal_append` é permitido pela policy vigente; carregar a skill **não** amplia grants.
-- [x] **J-12.2** Usar o seed genérico existente: destino `$POSITRONIC_HOME/global-skills/`, diretórios `0700`, arquivos `0600`. Ver [`seed-templates.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/seed-templates.ts): `DIRECTORY_MODE = 0o700`, `FILE_MODE = 0o600`, `seedSkill` cria `${POSITRONIC_HOME}/global-skills/<name>/SKILL.md` aplicando modos via `mkdir({mode})` + `chmod` (e `ensureRoot` no diretório raiz). `seedAll` itera `BUNDLED_SKILLS = ["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow"]`.
+- [x] **J-12.2** Usar o seed genérico existente: destino `$POSITRONIC_HOME/global-skills/`, diretórios `0700`, arquivos `0600`. Ver [`seed-templates.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/seed-templates.ts): `DIRECTORY_MODE = 0o700`, `FILE_MODE = 0o600`, `seedSkill` cria `${POSITRONIC_HOME}/global-skills/<name>/SKILL.md` aplicando modos via `mkdir({mode})` + `chmod` (e `ensureRoot` no diretório raiz). `seedAll` itera `BUNDLED_SKILLS = ["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow", "memory-maintenance", "memory-care"]` (5 skills na entrega atual; a lista inicial do plano previa 3 e foi expandida para incluir `memory-maintenance` e `memory-care`).
 - [x] **J-12.3** Não sobrescrever skills/AGENTS instalados. Disponibilizar atualização explícita com diff/consentimento; alterar template não atualiza HOME existente sozinho. `seedSkill` retorna `outcome: "skipped"` quando o arquivo já existe (preservando edição local). `upgradeSkill(home, skill, proposed, { confirm })` nunca escreve sem `confirm: true`; `upgradeAll` é proposal-only e devolve `{ identical, absent, results }` para revisão do operador.
-- [x] **J-12.4** Validar seed em HOME temporário, preservação de edição local e discovery. Não executar script shell por `bun` como se fosse gerador. 12 cenários determinísticos em [`seed-templates.test.ts`](../../../source/opencode/packages/positronic-skill-workshop/test/seed-templates.test.ts) usando `mkdtemp`/`tmpdir` (HOME isolado por teste): modos 0700/0600, preservação de edição local via `outcome: "skipped"`, rejeição de home relativo + nome inválido, defesa path-traversal em `_testing.assertUnderRoot`, seedAll com 3 skills bundled, discovery em HOME vazio e pós-seed, `upgradeDiff` (idêntico vs. adicionado/removido), `upgradeSkill` sem `confirm` (no-write) e com `confirm` (write + 0600), `upgradeAll` no-write. Sem script `bun run` que invoque shell.
+- [x] **J-12.4** Validar seed em HOME temporário, preservação de edição local e discovery. Não executar script shell por `bun` como se fosse gerador. 12 cenários determinísticos em [`seed-templates.test.ts`](../../../source/opencode/packages/positronic-skill-workshop/test/seed-templates.test.ts) usando `mkdtemp`/`tmpdir` (HOME isolado por teste): modos 0700/0600, preservação de edição local via `outcome: "skipped"`, rejeição de home relativo + nome inválido, defesa path-traversal em `_testing.assertUnderRoot`, seedAll com 5 skills bundled (atualmente), discovery em HOME vazio e pós-seed, `upgradeDiff` (idêntico vs. adicionado/removido), `upgradeSkill` sem `confirm` (no-write) e com `confirm` (write + 0600), `upgradeAll` no-write. Sem script `bun run` que invoque shell.
 
 ### J-13 — Formato do Snapshot Dream
 
 - [x] **J-13.1** Função pura `toDreamSnapshotNote` recebe `DreamSnapshot.Projection` (campos `completionID`, `operationID`, `attempt`, `sourceSessionID`, `projectKey?`, `action`, `state`, `phase`, `createdAt`, `finishedAt`, `processed`, `batches?`, `analysisCalls?`, `result?`, `resumable`, `diagnostic?`). `Parse unknown` recusa payloads com campos extras. Ver [`dream-snapshot.ts`](../../../source/opencode/packages/positronic-journal/src/dream-snapshot.ts) e teste `dream-snapshot.test.ts`.
 - [x] **J-13.2** `totalSources` é público (vide `sources.length`), `processed` é binário por destino e `batches`/`analysisCalls` só aparecem para projeções de uma única fonte; outros casos mostram `unavailable for this access class`. Não há placeholders zero.
 - [x] **J-13.3** Nota `JournalEntry:DreamSystem`; `generated.by: process:positronic-dream-journal:<sourceSessionID>` (via `principal.id` em `dream-journal.ts`); tags `dream`, `dream:<state>`, `auto:heartbeat`.
-- [x] **J-13.4** `occurred_at = projection.finishedAt` (`dream-snapshot.ts:51`). Validador rejeita `finishedAt < createdAt` e datas inválidas (caso `cancelled` lança erro). Snapshot é bounded: `Buffer.byteLength(content.body) > 6000` lança `payload-too-large/dream-snapshot-limit`.
-- [x] **J-13.5** Idempotência via `DreamSnapshot.requestKey(completionID, destination)` (`dream-snapshot.ts:16-17`). Default proposto cobre `create|update|recreate` no `Projection`; `delete` produz `none` com skipped operacional em `dream-dispatcher.ts:74-79`. Result preservado (`published|no-op|no-sources`). Auto-feedback **não** existe: a skill global o proíbe explicitamente (`journaling-dream-worker/SKILL.md`).
+- [x] **J-13.4** `occurred_at = projection.finishedAt` (`dream-snapshot.ts:54`). Validador rejeita `finishedAt < createdAt` e datas inválidas (caso `cancelled` lança erro). Snapshot é bounded: `Buffer.byteLength(content.body) > 6000` lança `payload-too-large/dream-snapshot-limit`.
+- [x] **J-13.5** Idempotência via `DreamSnapshot.requestKey(completionID, destination)` (`dream-snapshot.ts:39-40`). Default proposto cobre `create|update|recreate` no `Projection`; `delete` produz `none` com skipped operacional em `dream-dispatcher.ts:102-104` (operational skip via `administrative-delete`/`no-verified-source`). Result preservado (`published|no-op|no-sources`). Auto-feedback **não** existe: a skill global o proíbe explicitamente (`journaling-dream-worker/SKILL.md`).
 
 ## 5. Gestão de Memória — J-14 a J-17
 
@@ -1383,6 +1383,43 @@ não `:85`. Corrigido.
 e 105 conclusões entre ticks + restart)`" não refletia os 12 testes
 existentes. Atualizado para `12/12` com casos de morte
 (reserved/terminal/handoff) e ordem por publicação.
+
+Sem nova ADR alocada; próximo ID livre permanece `0029`.
+
+### 8.1.19 Auditoria — J-11/J-12/J-13 (2026-10-15)
+
+Auditoria estática de J-11 (escrita agêntica), J-12 (instalação global)
+e J-13 (formato do snapshot Dream). Cobertura revalidada:
+`campaign-notes.test.ts` (11/11 — confere com a contagem de §J-11.5),
+`campaign-tool.test.ts` (5/5), `seed-templates.test.ts` (12/12) e
+`dream-snapshot.test.ts` (2/2). `BUNDLED_SKILLS` em `seed-templates.ts:231`
+confirma os 5 templates atualmente no escopo de seed.
+
+**Bug J-12.A** — `seed-templates.ts:91` trazia o ternário
+`outcome: existing === content ? "skipped" : "skipped"`, com ambos os
+ramos idênticos. Era código morto/desnecessariamente confuso: a função
+já tinha saído cedo quando `existing === null`, então a comparação não
+afetava o resultado. Simplificado para `outcome: "skipped"`. Sem
+mudança de comportamento; 12/12 testes permanecem verdes.
+
+**Bug J-12.B** — §J-12.2 e §J-12.4 declaravam `BUNDLED_SKILLS` com 3
+skills. O array em `seed-templates.ts:231` foi expandido para 5
+(`journaling-workflow`, `journaling-dream-worker`,
+`memory-navigation-workflow`, `memory-maintenance`, `memory-care`).
+Texto do plano atualizado para refletir a lista real e mencionar a
+expansão.
+
+**Bug J-13.A** — §J-13.4 citava `dream-snapshot.ts:51` para
+`occurred_at = projection.finishedAt`. A linha real é `:54`; `:51` é o
+`type: "JournalEntry:DreamSystem"`. Corrigido.
+
+**Bug J-13.B** — §J-13.5 citava `dream-snapshot.ts:16-17` para
+`DreamSnapshot.requestKey`. A definição real está em `:39-40`. Corrigido.
+
+**Bug J-13.C** — §J-13.5 citava `dream-dispatcher.ts:74-79` para o
+operational skip `delete → none`. O código que faz essa distinção está
+em `:102-104` (`op.action === "delete" ? "administrative-delete" :
+!op.sources.length ? "no-verified-source" : undefined`). Corrigido.
 
 Sem nova ADR alocada; próximo ID livre permanece `0029`.
 
