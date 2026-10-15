@@ -19,7 +19,7 @@ export async function serviceFixture(options: Parameters<typeof Journal.make>[1]
   const journal = Journal.make(paths, { now: () => clock.at, enabled: () => true, ...options })
   const layer = Layer.merge(LayerNode.compile(FSUtil.node), Layer.succeed(Projects.Service, projects))
   const run = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service | Projects.Service>) =>
-    Effect.runPromise(effect.pipe(Effect.provide(layer)))
+    Effect.runPromise(effect.pipe(Effect.provide(layer))) as Promise<A>
   return {
     root,
     paths,

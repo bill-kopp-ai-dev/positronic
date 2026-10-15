@@ -7,7 +7,8 @@ import { AgentV2 } from "@opencode-ai/core/agent"
 import { PermissionV2 } from "@opencode-ai/core/permission"
 import { Note } from "@positronic/journal"
 import { JournalAccess } from "./access"
-import { Read, Request, Append, Update, Operation, Reinforce, FlagReview, SetLifecycle, Compact } from "./tool-contracts"
+import { Read, Request, Append, Update, Operation, Reinforce, FlagReview, SetLifecycle, Compact, CampaignAppend } from "./tool-contracts"
+import { CampaignTool } from "@positronic/journal"
 
 const failure = (error: unknown) =>
   new Tool.Failure({ message: error instanceof Note.Error ? `Journal: ${error.code}` : "Journal operation failed" })
@@ -210,6 +211,26 @@ export const layer = Layer.effectDiscard(
                   { operationId: input.operationId, requestId: input.requestId },
                   yield* actor(ctx, input.target),
                 ),
+              )
+            }).pipe(Effect.mapError(failure)),
+        }),
+        journal_campaign_append: Tool.make({
+          description:
+            "End-of-campaign agêntic tool: combine evaluateMateriality + composeContent into a single deterministic decision. Use it instead of orchestrating journal_request + journal_append for journaling-workflow campaigns. Returns the campaignKey/dedupKey/content; if the decision is 'skip' the content is omitted unless `forced: true` is supplied. Authorization is revalidated and the result is never another principal's.",
+          input: CampaignAppend,
+          output: Schema.String,
+          execute: (input, ctx) =>
+            Effect.gen(function* () {
+              // We resolve the principal for journal_append/journal_request at this
+              // layer so the tool returns a usable handle when the agent chooses to
+              // dispatch the resulting content. The decision helper itself is pure.
+              yield* actor(ctx, input.target, "journal_append")
+              return JSON.stringify(
+                CampaignTool.planCampaign({
+                  activity: input.activity,
+                  material: input.material,
+                  ...(input.forced !== undefined ? { forced: input.forced } : {}),
+                }),
               )
             }).pipe(Effect.mapError(failure)),
         }),

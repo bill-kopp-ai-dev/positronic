@@ -1,5 +1,5 @@
 import { Schema } from "effect"
-import { Note } from "@positronic/journal"
+import { CampaignTool, Note } from "@positronic/journal"
 
 export const Read = Schema.Struct({
   target: Note.TargetName,
@@ -34,5 +34,8 @@ export const SetLifecycle = Schema.Struct({ target: Note.TargetName, noteId: Not
   parseOptions: { onExcessProperty: "error" },
 })
 export const Compact = Schema.Struct({ target: Note.TargetName, ...Note.CompactRequest.fields }).annotate({
+  parseOptions: { onExcessProperty: "error" },
+})
+export const CampaignAppend = Schema.Struct({ target: Note.TargetName, ...CampaignTool.CampaignAppendInput.fields }).annotate({
   parseOptions: { onExcessProperty: "error" },
 })
