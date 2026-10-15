@@ -3,7 +3,7 @@ import { chmod, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Effect } from "effect"
-import { BundleStore, Okf, Schema } from "@positronic/journal"
+import { BundleStore, Okf, Note, Schema } from "@positronic/journal"
 import { GlobalAgent } from "@positronic/global-agent"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
@@ -26,6 +26,8 @@ test("context reads canonical authorized notes with budgets, exclusions and fres
       project: () => Effect.succeed({ key: "demo", projectKey: "demo", displayName: "Demo" }),
       sessionProject: (session) => (session === "project" ? Effect.succeed("demo") : Effect.succeed(undefined)),
     })
+    ;(access as unknown as { reconcile: unknown }).reconcile = () =>
+      Effect.fail(Note.fail("disabled", "reconcile-not-available-in-fixture"))
     const actor = { invoker: "agent" as const, sessionID: "writer" }
     const append = async (
       title: string,

@@ -13,7 +13,7 @@ import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { Projects } from "@positronic/projects"
 import { Paths } from "@positronic/projects"
 import { Config } from "@/config/config"
-import { Journal } from "@positronic/journal"
+import { Journal, Reconciliation } from "@positronic/journal"
 import { JournalAccess } from "@/positronic/journal/access"
 import { makeJournalHandlers, legacyComposite, legacyEnvelope } from "./journal"
 import { asJournalError } from "../groups/journal"
@@ -492,6 +492,66 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           }),
         ),
       )
+    })
+
+    const journalReconcile = Effect.fn("PositronicHttpApi.journalReconcile")(function* (ctx: {
+      params: { keyOrName: string }
+      payload: {
+        sourceHash: string
+        inventoryReportPath: string
+        reviewedAt: string
+        inventoryScan: {
+          target: { home: string; relativePath?: string }
+          entries: ReadonlyArray<{
+            position: number
+            timestamp: number
+            author: string
+            body: string
+            references: readonly string[]
+            document: string
+            documentHash: string
+            noteId: string
+          }>
+          sourceHash: string
+          format: string
+          scannedAt: string
+        }
+        dryRun: boolean
+      }
+    }) {
+      const result = yield* journalAccess
+        .reconcile(
+          ctx.params.keyOrName,
+          {
+            sourceHash: ctx.payload.sourceHash,
+            inventoryReportPath: ctx.payload.inventoryReportPath,
+            reviewedAt: ctx.payload.reviewedAt,
+            inventoryScan:
+              ctx.payload.inventoryScan as unknown as Reconciliation.ApplyInput["inventoryScan"],
+            dryRun: ctx.payload.dryRun,
+          },
+          { invoker: "operator" },
+        )
+        .pipe(Effect.mapError(asJournalError))
+      return {
+        sourceHash: result.sourceHash,
+        dryRun: result.dryRun,
+        reviewedAt: result.reviewedAt,
+        published: result.published,
+        skipped: result.skipped,
+        rejected: result.rejected,
+        projections: result.projections.map((item) => {
+          const base = {
+            noteId: item.noteId,
+            operationId: item.operationId,
+            documentRevision: item.documentRevision,
+            destination: item.destination,
+            requestKey: item.requestKey,
+          }
+          if ("reason" in item && typeof item.reason === "string") return { ...base, action: item.action, reason: item.reason }
+          return { ...base, action: item.action }
+        }),
+      }
     })
 
     const formatGoal = (
@@ -1284,6 +1344,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("identity", identity)
       .handle("updateIdentity", updateIdentity)
       .handle("journalEntries", journalEntries)
+      .handle("journalReconcile", journalReconcile)
       .handle("journalNoteList", journalHttp.list)
       .handle("journalNoteSearch", journalHttp.search)
       .handle("journalNoteRead", journalHttp.read)

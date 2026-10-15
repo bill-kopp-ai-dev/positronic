@@ -41,6 +41,8 @@ it.live("V2 journal tools persist through the authority using session credential
       sessionProject: (id) => (id === "ses_test" ? Effect.succeed(undefined) : Effect.fail(Note.fail("forbidden"))),
       authorize: () => Effect.succeed({ action: "allow", scope: "global", trust: "full" }),
     })
+    ;(access as unknown as { reconcile: unknown }).reconcile = () =>
+      Effect.fail(Note.fail("disabled", "reconcile-not-available-in-fixture"))
     let registered: Readonly<Record<string, Tool.AnyTool>> = {}
     let blocked = false
     const permissions: unknown[] = []

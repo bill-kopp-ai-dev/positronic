@@ -4,7 +4,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { SessionStore } from "@opencode-ai/core/session/store"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
-import { Journal, JournalOutbox, JournalSync, Note } from "@positronic/journal"
+import { Journal, JournalOutbox, JournalSync, Note, Reconciliation } from "@positronic/journal"
 import { Paths, Projects } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
 import { Session } from "@/session/session"
@@ -44,6 +44,7 @@ interface Dependencies {
     | "compact"
     | "restore"
     | "operation"
+    | "reconcile"
   >
   readonly project: (key: string) => Effect.Effect<Note.Target, Note.Error>
   readonly sessionProject: (sessionID: string) => Effect.Effect<string | undefined, Note.Error>
@@ -76,7 +77,7 @@ export function make(deps: Dependencies) {
   const context = Effect.fn("JournalAccess.context")(function* (
     key: string,
     actor: Actor,
-    operation: "read" | "append" | "update" | "archive" | "request" | "protect" | "lifecycle" | "review" | "resolveReview" | "reinforce" | "compact" | "restore" | "maintenance",
+    operation: "read" | "append" | "update" | "archive" | "request" | "protect" | "lifecycle" | "review" | "resolveReview" | "reinforce" | "compact" | "restore" | "maintenance" | "reconcile",
   ) {
     // The role gate precedes target resolution; an operator cannot probe a target through content writes.
     const compactArchive = actor.invoker === "runtime" && operation === "archive" && actor.delegation?.task === "journal-compact"
@@ -93,6 +94,7 @@ export function make(deps: Dependencies) {
       return yield* Note.fail("forbidden", "operator-only")
     if (operation === "restore" && actor.invoker !== "operator") return yield* Note.fail("forbidden", "operator-only")
     if (operation === "maintenance" && actor.invoker !== "operator") return yield* Note.fail("forbidden", "operator-only")
+    if (operation === "reconcile" && actor.invoker !== "operator") return yield* Note.fail("forbidden", "operator-only")
     if (operation === "reinforce" && actor.invoker !== "agent") return yield* Note.fail("forbidden", "agent-only")
     if (operation === "compact" && actor.invoker !== "agent") return yield* Note.fail("forbidden", "agent-only")
     if (actor.invoker === "agent" && !actor.sessionID) return yield* Note.fail("forbidden", "session-required")
@@ -137,6 +139,7 @@ export function make(deps: Dependencies) {
       restore: permitted("journal_restore"),
       maintenance: permitted("journal_maintenance"),
       compact: permitted("journal_compact"),
+      reconcile: permitted("journal_reconcile"),
     })
     const principal: Note.Principal = {
       id: actor.invoker === "operator" ? "operator" : `session:${actor.sessionID}`,
@@ -154,6 +157,7 @@ export function make(deps: Dependencies) {
       restore: actor.invoker === "operator" && grants.restore,
       maintenance: actor.invoker === "operator" && grants.maintenance,
       compact: actor.invoker === "agent" && grants.compact,
+      reconcile: actor.invoker === "operator" && grants.reconcile,
       authorizationRevision: Journal.fingerprint(
         JSON.stringify([actor.invoker, actor.sessionID, target.key, grants, actor.inheritedRules]),
       ),
@@ -181,6 +185,7 @@ export function make(deps: Dependencies) {
               restore: permitted("journal_restore"),
               maintenance: permitted("journal_maintenance"),
               compact: permitted("journal_compact"),
+              reconcile: permitted("journal_reconcile"),
             })
             return (yield* administrative()) === stats && JSON.stringify(latest) === JSON.stringify(grants)
           }),
@@ -200,13 +205,15 @@ export function make(deps: Dependencies) {
               : operation === "compact"
                 ? principal.compact
               : operation === "request"
-                ? principal.append || principal.update || principal.archive || principal.setProtected || principal.setLifecycle || principal.review || principal.reinforce || principal.restore || principal.compact
+                ? principal.append || principal.update || principal.archive || principal.setProtected || principal.setLifecycle || principal.review || principal.reinforce || principal.restore || principal.compact || principal.reconcile
                 : operation === "read"
                   ? true
                   : operation === "restore"
                     ? principal.restore
                     : operation === "maintenance"
                       ? principal.maintenance
+                      : operation === "reconcile"
+                        ? principal.reconcile
                     : principal[operation]
     if (!operationGrant) return yield* Note.fail("forbidden")
     return { target, principal }
@@ -530,6 +537,49 @@ export function make(deps: Dependencies) {
       context(key, actor, "read").pipe(
         Effect.flatMap((ctx) => deps.journal.operation(ctx.target, query, ctx.principal)),
       ),
+    reconcile: (
+      key: string,
+      input: Omit<Reconciliation.ApplyInput, "journal" | "principal" | "target" | "home">,
+      actor: Actor,
+    ) => {
+      const reconcileJournal = deps.journal.reconcile?.bind(deps.journal)
+      if (!reconcileJournal)
+        return Effect.fail(Note.fail("disabled", "reconcile-not-available"))
+      return context(key, actor, "reconcile").pipe(
+        Effect.flatMap((ctx) =>
+          Effect.tryPromise({
+            try: () =>
+              reconcileJournal({
+                ...input,
+                home: Paths.resolvePositronicPaths().home,
+                target: ctx.target,
+                principal: ctx.principal,
+              }) as unknown as Promise<Reconciliation.ApplyResult>,
+            catch: (cause) => {
+              if (cause instanceof Note.Error) return cause
+              if (cause && typeof cause === "object" && "code" in cause) {
+                const reasonValue = (cause as { reason?: unknown }).reason
+                const reason: Note.Error["reason"] =
+                  reasonValue === "io" ||
+                  reasonValue === "invalid-input" ||
+                  reasonValue === "not-found" ||
+                  reasonValue === "conflict" ||
+                  reasonValue === "forbidden" ||
+                  reasonValue === "payload-too-large" ||
+                  reasonValue === "journal-full" ||
+                  reasonValue === "corrupt" ||
+                  reasonValue === "legacy-journal" ||
+                  reasonValue === "disabled"
+                    ? reasonValue
+                    : "io"
+                return Note.fail(reason, String((cause as { code: unknown }).code))
+              }
+              return Note.fail("io", "reconcile-unavailable")
+            },
+          }),
+        ),
+      )
+    },
   }
 }
 export type Interface = ReturnType<typeof make>

@@ -81,6 +81,8 @@ function makeFixture(home: string) {
       sessions.has(id) ? Effect.succeed(sessions.get(id)) : Effect.fail(Note.fail("forbidden", "session-unavailable")),
     authorize: policy.authorize,
   })
+  ;(access as unknown as { reconcile: unknown }).reconcile = () =>
+    Effect.fail(Note.fail("disabled", "reconcile-not-available-in-fixture"))
   const prompts: unknown[] = []
   return { home, store, access, sessions, prompts }
 }

@@ -9,6 +9,7 @@ import { McpSchema, Projection } from "@positronic/mcp-docker"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Schema as HeartbeatSchema } from "@positronic/heartbeat"
+import { Reconciliation } from "@positronic/journal"
 import { WorkspaceRoutingQueryFields } from "../middleware/workspace-routing"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
@@ -25,6 +26,7 @@ export const PositronicPaths = {
   context: "/experimental/positronic/context",
   identity: "/experimental/positronic/agent/identity",
   journal: "/experimental/positronic/journal/:keyOrName",
+  journalReconcile: "/experimental/positronic/journal/:keyOrName/reconcile",
   goal: "/experimental/positronic/goal/:sessionID",
   goalCreate: "/experimental/positronic/goal/:sessionID/create",
   goalEdit: "/experimental/positronic/goal/:sessionID/edit",
@@ -172,6 +174,54 @@ const IdentityUpdateRequest = Schema.Struct({
 }).annotate({ identifier: "PositronicAgentIdentityUpdate" })
 
 const JournalListResponse = LegacyJournal
+
+const JournalReconcileRequestSchema = Schema.Struct({
+  sourceHash: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
+  inventoryReportPath: Schema.String,
+  reviewedAt: Schema.String,
+  inventoryScan: Schema.Struct({
+    target: Schema.Struct({
+      home: Schema.String,
+      relativePath: Schema.optional(Schema.String),
+    }),
+    entries: Schema.Array(
+      Schema.Struct({
+        position: Schema.Number,
+        timestamp: Schema.Number,
+        author: Schema.String,
+        body: Schema.String,
+        references: Schema.Array(Schema.String),
+        document: Schema.String,
+        documentHash: Schema.String,
+        noteId: Schema.String,
+      }),
+    ),
+    sourceHash: Schema.String,
+    format: Schema.String,
+    scannedAt: Schema.String,
+  }),
+  dryRun: Schema.Boolean,
+}).annotate({ identifier: "PositronicJournalReconcileRequest" })
+
+const JournalReconcileResponseSchema = Schema.Struct({
+  sourceHash: Schema.String,
+  dryRun: Schema.Boolean,
+  reviewedAt: Schema.String,
+  published: Schema.Number,
+  skipped: Schema.Number,
+  rejected: Schema.Number,
+  projections: Schema.Array(
+    Schema.Struct({
+      noteId: Schema.String,
+      operationId: Schema.String,
+      action: Schema.Literals(["created", "skipped", "rejected"]),
+      documentRevision: Schema.String,
+      destination: Schema.String,
+      requestKey: Schema.String,
+      reason: Schema.optional(Schema.String),
+    }),
+  ),
+}).annotate({ identifier: "PositronicJournalReconcileResult" })
 
 const GoalSchema = Schema.Struct({
   schemaVersion: Schema.Literal(1),
@@ -851,6 +901,19 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "List journal entries",
             description:
               "Deprecated composite reader; use journal note list/read. Preserved during the coordinated OKF cutover with a bounded authorized adapter.",
+          }),
+        ),
+        HttpApiEndpoint.post("journalReconcile", PositronicPaths.journalReconcile, {
+          params: ProjectKeyOrNamePath,
+          payload: JournalReconcileRequestSchema,
+          success: described(JournalReconcileResponseSchema, "Positronic journal reconcile result"),
+          error: JournalErrors,
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.journal.reconcile",
+            summary: "Apply a reviewed reconciliation manifest to a journal bundle",
+            description:
+              "Operator-only. Default `dryRun` is true: the endpoint returns the projected actions without publishing notes. The applied manifest must hold a `journal_reconcile` capability grant; `journal_maintenance` alone is insufficient. The wire shape is fixed; idempotency follows the manifest `sourceHash` and the per-note `already-present` probe.",
           }),
         ),
         HttpApiEndpoint.get("goalStatus", PositronicPaths.goal, {
