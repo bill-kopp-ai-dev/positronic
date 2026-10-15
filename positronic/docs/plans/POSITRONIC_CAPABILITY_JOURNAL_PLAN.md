@@ -336,7 +336,7 @@ de J-7/J-8/J-9/J-P4 e do aceite integrado J-5.5. Nenhum HOME real foi convertido
 
 ### J-8 — Conversão Manual e Reconciliação
 
-- [x] **J-8.1 — pause gate concluído; revisão humana do inventário pendente** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle. Pause gate operator-only implementado e testado em [`service.test.ts`](../../../source/opencode/packages/positronic-journal/test/service.test.ts) (5/5) — commit [`8a9a16243`](../../../source/opencode/). Backup/listing coberto em [`legacy-inventory.test.ts`](../../../source/opencode/packages/positronic-journal/test/legacy-inventory.test.ts). A revisão humana das 117 entradas dos 4 bundles (passo §10 do plano detalhado) e a autorização operacional de execução em HOME real seguem fora do escopo deste gate.
+- [x] **J-8.1 — pause gate concluído; revisão humana do inventário pendente** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle. Pause gate operator-only implementado e testado em [`pause-gate.test.ts`](../../../source/opencode/packages/positronic-journal/test/pause-gate.test.ts) (5/5) — commit [`8a9a16243`](../../../source/opencode/). Backup/listing coberto em [`inventory.test.ts`](../../../source/opencode/packages/positronic-journal/test/inventory.test.ts). A revisão humana das 117 entradas dos 4 bundles (passo §10 do plano detalhado) e a autorização operacional de execução em HOME real seguem fora do escopo deste gate.
 - [x] **J-8.2** Converter cada entrada uma vez, preservando acontecimento, autoria como dado de origem, referências e IDs únicos; não inventar verificação.
 - [x] **J-8.3** Validar conformance/contagens; liberar formato novo e executar reconciliação autorizada com dry-run e revisão do inventário. Cobertura em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) (4/4) — dry-run, apply idempotente, source-hash drift, document hash divergence. Commit [`8a9a16243`](../../../source/opencode/) + `Reconciliation.apply` journal-injectable em [`aa81ad9db`](../../../source/opencode/).
 - [x] **J-8.4** Reconciliação em J-7 indexa arquivos existentes e produz projeções idempotentes. Não re-appendar arquivos convertidos nem gerar segunda nota. Cobertura em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) — apply idempotente + drift de hashes cobrem a não-reaplicação e a unicidade de projeções. Commit [`8a9a16243`](../../../source/opencode/).
@@ -1299,6 +1299,53 @@ edge — exatamente a regra J-7.4. Identidade estável entre sessões
 
 Nenhuma regressão introduzida; nenhuma ADR nova precisou ser alocada;
 próximo ID livre permanece `0029`. O link quebrado de J-5.5 foi a
+única correção material desta varredura.
+
+### 8.1.17 Auditoria — J-8/J-9 (2026-10-15)
+
+Auditoria estática de J-8 (conversão manual e reconciliação) e J-9
+(documentação da capability final). Os itens marcados em §J-8..§J-9
+foram conferidos contra o código atual.
+
+**J-8:** o pause gate operator-only está em
+`packages/positronic-journal/src/pause.ts`, com `isPausedSync`,
+`setPause`, lock em `<home>/journal-state/pause.lock` (modo 0600,
+propriedade verificada por uid). `convertLegacyEntries` em
+`migration.ts` é um helper puro que valida posições únicas e nunca
+publica um bundle. `bundle-store.ts:338` recusa o novo API com
+`legacy-conversion-required` quando o `JOURNAL.md` legado existe.
+`Inventory.scan`/`exportBackup`/`exportScan` operam contra HOME
+explícita e nunca gravam no HOME real sem `convertedAt` revisado.
+`Reconciliation.apply` em `reconciliation.ts` é idempotente e rejeita
+drift de hash de fonte. README do pacote (linhas 259-325) traz o
+playbook J-8 com 6 passos numerados e o procedimento de rollback.
+Cobertura: `pause-gate.test.ts` (5/5 pause), `inventory.test.ts` (7/7),
+`reconciliation-apply.test.ts` (4/4), commit `8a9a16243` +
+`aa81ad9db`. O link em §J-8.1 apontava para `service.test.ts` e
+`legacy-inventory.test.ts`; ambos estavam errados (o pause-gate vive
+em `pause-gate.test.ts` e o inventário em `inventory.test.ts`); os
+dois links foram corrigidos.
+
+**J-9:** `journal.md` documenta as 12 capabilities com `@capability`
+no `service.ts` (`note.read`, `note.history`, `note.list`,
+`note.search`, `note.append`, `note.update`, `note.delete`,
+`note.index`, `storage.stats`, `note.request`, `note.operation`,
+`reconcile`). O `runtimeStatus` no topo do documento já menciona
+J-15 (lifecycle/archive/restore/compaction) e J-16 (cadência,
+delegação, disco), atendendo a regra J-9.2 sobre "operações
+adicionais". Os 7 métodos J-15 (`setProtected`, `setLifecycle`,
+`flagForReview`, `resolveReview`, `reinforce`, `compact`, `restore`)
+não têm `@capability` no `service.ts` porque são operações
+server-only expostas via `JournalAccess` no pacote `opencode`
+(capacidades `journal_protect`, `journal_lifecycle`,
+`journal_review`, `journal_reinforce`, `journal_compact`,
+`journal_restore`); a regra J-9.1 sobre "anotações implementadas de
+`note.*`" não obriga incluí-los no `journal.md`. `docs:capabilities:check`
+permanece verde. Os links do `journal.md` para ADRs (`0023`, `0026`,
+`0027`) batem com a numeração do `docs/decisions/README.md`.
+
+Nenhuma regressão introduzida; nenhuma ADR nova precisou ser alocada;
+próximo ID livre permanece `0029`. O link quebrado de §J-8.1 foi a
 única correção material desta varredura.
 
 ### 8.2 Dossiês de Execução dos 21 Épicos
