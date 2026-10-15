@@ -26,6 +26,7 @@ interface Dependencies {
     Journal.Interface,
     | "request"
     | "noteRead"
+    | "noteHistory"
     | "noteSource"
     | "noteList"
     | "noteSearch"
@@ -393,6 +394,10 @@ export function make(deps: Dependencies) {
           ),
         ),
       ),
+    noteHistory: (key: string, noteId: string, query: Note.HistoryQuery, actor: Actor) =>
+      context(key, actor, "read").pipe(
+        Effect.flatMap((ctx) => deps.journal.noteHistory(ctx.target, noteId, query, ctx.principal)),
+      ),
     noteList: (key: string, filter: Note.Filter, actor: Actor) =>
       context(key, actor, "read").pipe(
         Effect.flatMap((ctx) => deps.journal.noteList(ctx.target, filter, ctx.principal)),
@@ -406,7 +411,36 @@ export function make(deps: Dependencies) {
         Effect.flatMap((ctx) => deps.journal.noteIndex(ctx.target, filter, ctx.principal)),
       ),
     storageStats: (key: string, actor: Actor) =>
-      context(key, actor, "maintenance").pipe(Effect.flatMap((ctx) => deps.journal.storageStats(ctx.target, ctx.principal))),
+      context(key, actor, "maintenance").pipe(
+        Effect.flatMap((ctx) =>
+          Effect.gen(function* () {
+            // Storage authorization runs before reading any global inventory or graph status.
+            const result = yield* deps.journal.storageStats(ctx.target, ctx.principal)
+            if (!deps.sourceStatus) return result
+            const graphSync = { pending: 0, synced: 0, unavailable: 0, coverage: "partial" as const }
+            for (const archive of [false, true]) {
+              let cursor: string | undefined
+              do {
+                const page = yield* deps.journal.noteList(
+                  ctx.target,
+                  { archive, limit: Note.LIMITS.page, cursor },
+                  ctx.principal,
+                )
+                for (const item of page.items) graphSync[yield* memoryStatus(ctx.target, item.noteId, ctx.principal)]++
+                cursor = page.nextCursor
+              } while (cursor)
+            }
+            if (
+              ctx.principal.revalidate &&
+              !(yield* Effect.tryPromise({
+                try: ctx.principal.revalidate,
+                catch: () => Note.fail("forbidden", "authorization-changed"),
+              }))
+            ) return yield* Note.fail("forbidden", "authorization-changed")
+            return { ...result, graphSync }
+          }),
+        ),
+      ),
     repoMaintenance: (key: string, input: Note.RepoMaintenanceRequest, actor: Actor) =>
       context(key, actor, "maintenance").pipe(Effect.flatMap((ctx) => deps.journal.repoMaintenance(ctx.target, input, ctx.principal))),
     agingCandidates: (key: string, actor: Actor) =>

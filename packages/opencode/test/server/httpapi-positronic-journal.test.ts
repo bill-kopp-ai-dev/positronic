@@ -106,6 +106,7 @@ const handlers = HttpApiBuilder.group(api, "journal", (handlers) =>
       .handle("journalNoteList", http.list)
       .handle("journalNoteSearch", http.search)
       .handle("journalNoteRead", http.read)
+      .handle("journalNoteHistory", http.history)
       .handle("journalNoteAppend", http.append)
       .handle("journalNoteUpdate", http.update)
       .handle("journalNoteArchive", http.archive)
@@ -181,6 +182,61 @@ const append = (fixture: ReturnType<typeof makeFixture>, body = "private marker"
   })
 
 describe("Journal HTTP and access authority", () => {
+  it.live(
+    "Journal Navigator renders and maintains notes through an authenticated TCP server, recovers a lost reply and clears revoked data",
+    () =>
+      Effect.gen(function* () {
+        const fixture = yield* Fixture
+        const handle = yield* fixture.access.request("global", agent)
+        yield* fixture.access.noteAppend(
+          "global",
+          {
+            requestId: handle.requestId,
+            ifAbsent: true,
+            input: {
+              type: "JournalEntry:Agent",
+              title: "Remote acceptance",
+              body: "Remote authenticated terminal · 日本語",
+            },
+          },
+          agent,
+        )
+        const server = yield* HttpServer.HttpServer
+        if (server.address._tag !== "TcpAddress") throw new Error("TCP test server required")
+        const port = server.address.port
+        const child = yield* Effect.acquireRelease(
+          Effect.sync(() =>
+            Bun.spawn(["bun", "run", "test/fixture/journal-remote.tsx"], {
+              cwd: join(import.meta.dir, "../../../tui"),
+              env: {
+                ...process.env,
+                POSITRONIC_JOURNAL_TEST_SERVER: `http://127.0.0.1:${port}`,
+                POSITRONIC_JOURNAL_TEST_POLICY: join(fixture.home, "policy.json"),
+              },
+              stdout: "pipe",
+              stderr: "pipe",
+            }),
+          ),
+          (child) =>
+            Effect.sync(() => {
+              if (child.exitCode === null) child.kill()
+            }),
+        )
+        const [exit, output, errors] = yield* Effect.promise(() =>
+          Promise.all([child.exited, new Response(child.stdout).text(), new Response(child.stderr).text()]),
+        )
+        expect(errors).toBe("")
+        expect(exit).toBe(0)
+        expect(JSON.parse(output)).toMatchObject({
+          success: true,
+          lostReply: true,
+          mutations: 7,
+          lookups: 1,
+          revoked: true,
+        })
+      }),
+  )
+
   it.live("maintenance delegation cannot bypass policy or the operator role gate", () => Effect.gen(function* () {
     const fixture = yield* Fixture
     const saved = yield* append(fixture)
@@ -198,6 +254,24 @@ describe("Journal HTTP and access authority", () => {
       expectedRevision: saved.documentRevision, protected: false, confirmation: "UNPROTECT JOURNAL NOTE", reason: "forged" }, delegated).pipe(Effect.exit))._tag).toBe("Failure")
   }))
 
+  it.live("graph statistics have partial coverage and discard global inventory if grants change during sampling", () => Effect.gen(function* () {
+    const fixture = yield* Fixture
+    yield* append(fixture)
+    let revokeOnSample = false
+    let revoked = false
+    const access = JournalAccess.make({
+      journal: fixture.store,
+      project: () => Effect.fail(Note.fail("not-found")),
+      sessionProject: () => Effect.succeed(undefined),
+      authorize: () => Effect.succeed({ action: revoked ? "deny" as const : "allow" as const, scope: "global", trust: "full" }),
+      sourceStatus: () => Effect.sync(() => { if (revokeOnSample) revoked = true; return "synced" as const }),
+    })
+    const stats = yield* access.storageStats("global", operator)
+    expect(stats.graphSync).toEqual({ synced: 1, pending: 0, unavailable: 0, coverage: "partial" })
+    revokeOnSample = true
+    const failure = yield* Effect.flip(access.storageStats("global", operator))
+    expect(failure).toMatchObject({ reason: "forbidden", code: "authorization-changed" })
+  }))
   it.live("project maintenance does not authorize a private global disk inventory", () => Effect.gen(function* () {
     const fixture = yield* Fixture
     yield* Effect.promise(() => writeFile(join(fixture.home, "policy.json"), JSON.stringify({ trust: "default", default: "deny",

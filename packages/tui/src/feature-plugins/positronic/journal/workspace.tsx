@@ -8,6 +8,9 @@ import { useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { clip } from "../memory/presentation"
 import { createJournalNavigation, FILTERS } from "./navigation"
+import { createJournalActions, type Action } from "./actions"
+import { createJournalInspection } from "./inspection"
+import { ConfirmationPanel, HealthPanel, LifecyclePanel } from "./panels"
 import { describeError, sanitize } from "./presentation"
 
 export function JournalWorkspace(props: { api: TuiPluginApi }) {
@@ -18,8 +21,13 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
   const navigation = createJournalNavigation(api, Note.isTargetName(initial) ? initial : "global")
   const dimensions = useTerminalDimensions()
   const [focus, setFocus] = createSignal<"list" | "detail">("list")
-  const [mode, setMode] = createSignal<"browse" | "search" | "target" | "help">("browse")
-  const [section, setSection] = createSignal<"body" | "document">("body")
+  const [mode, setMode] = createSignal<"browse" | "search" | "target" | "help" | "health">("browse")
+  const [section, setSection] = createSignal<"body" | "document" | "lifecycle">("body")
+  const inspection = createJournalInspection(api, navigation, () => section() === "lifecycle" && mode() === "browse")
+  const mutations = createJournalActions(api, navigation, () => {
+    inspection.invalidate()
+    if (mode() === "health") void inspection.health(true)
+  })
   const [search, setSearch] = createSignal("")
   const [destination, setDestination] = createSignal("")
   const [inputError, setInputError] = createSignal("")
@@ -82,6 +90,10 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
 
   function back() {
     if (api.ui.dialog.open) return
+    if (mutations.dialog()) {
+      mutations.cancel()
+      return
+    }
     if (mode() !== "browse") {
       if (mode() === "search") navigation.setText(search().trim().slice(0, 1024))
       input?.blur()
@@ -97,7 +109,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
   }
 
   function move(amount: number) {
-    if (focus() === "detail" || mode() === "help") {
+    if (focus() === "detail" || mode() === "help" || mode() === "health") {
       scroll?.scrollBy(amount)
       return
     }
@@ -106,8 +118,17 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
   }
 
   const guard = (action: () => void) => () => {
-    if (api.ui.dialog.open || mode() !== "browse") return
+    if (api.ui.dialog.open || mutations.dialog() || mode() !== "browse") return
     action()
+  }
+  function refresh() {
+    navigation.refresh()
+    mutations.inspect()
+    if (mode() === "health" || inspection.stats()) void inspection.health(true)
+  }
+  function begin(action: Action) {
+    if (api.ui.dialog.open || mode() !== "browse" || mutations.dialog()) return
+    mutations.begin(action)
   }
   const actions = {
     close: back,
@@ -122,7 +143,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
     previousPage: guard(() => navigation.previous()),
     firstPage: guard(() => navigation.first()),
     refresh: () => {
-      if (!api.ui.dialog.open) navigation.refresh()
+      if (!api.ui.dialog.open) refresh()
     },
     search: guard(() => {
       setFocus("list")
@@ -133,6 +154,33 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
       setMode("target")
     }),
     help: guard(() => setMode("help")),
+    health: () => {
+      if (api.ui.dialog.open || mutations.dialog() || !["browse", "health"].includes(mode())) return
+      if (mode() === "health") {
+        setMode("browse")
+        return
+      }
+      setMode("health")
+      void inspection.health()
+    },
+    cool: () => begin("cool"),
+    activate: () => begin("activate"),
+    flag: () => begin("flag"),
+    resolve: () => begin("resolve"),
+    protect: () => begin("protect"),
+    unprotect: () => begin("unprotect"),
+    archive: () => begin("archive"),
+    restore: () => begin("restore"),
+    history: guard(() => {
+      if (section() === "lifecycle") inspection.firstHistory()
+    }),
+    nextHistory: guard(() => {
+      if (section() === "lifecycle") inspection.nextHistory()
+    }),
+    lifecycle: guard(() => {
+      setFocus("detail")
+      setSection("lifecycle")
+    }),
     body: guard(() => {
       if (focus() === "detail") setSection("body")
     }),
@@ -151,42 +199,56 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
     ),
   }
   useBindings(() => {
-    const bindings = api.ui.dialog.open
-      ? []
-      : mode() === "search" || mode() === "target"
-        ? [
-            ["escape", "close"],
-            ["return", "submit"],
-            ["f5", "refresh"],
-          ]
-        : mode() === "help"
+    const bindings =
+      api.ui.dialog.open || mutations.dialog()
+        ? []
+        : mode() === "search" || mode() === "target"
           ? [
               ["escape", "close"],
-              ["j,down", "next"],
-              ["k,up", "previous"],
-              ["pagedown", "scrollNext"],
-              ["pageup", "scrollPrevious"],
+              ["return", "submit"],
               ["f5", "refresh"],
             ]
-          : [
-              ["escape", "close"],
-              ["j,down", "next"],
-              ["k,up", "previous"],
-              ["return", "open"],
-              ["tab,shift+tab", "focus"],
-              ["n", "nextPage"],
-              ["b", "previousPage"],
-              ["home", "firstPage"],
-              ["f5", "refresh"],
-              ["/", "search"],
-              ["p", "target"],
-              ["?", "help"],
-              ["[", "body"],
-              ["]", "document"],
-              ["pagedown", "scrollNext"],
-              ["pageup", "scrollPrevious"],
-              ...FILTERS.map((_, index) => [String(index + 1), `filter${index}`]),
-            ]
+          : mode() === "help" || mode() === "health"
+            ? [
+                ["escape", "close"],
+                ["j,down", "next"],
+                ["k,up", "previous"],
+                ["pagedown", "scrollNext"],
+                ["pageup", "scrollPrevious"],
+                ["f5", "refresh"],
+                ["s", "health"],
+              ]
+            : [
+                ["escape", "close"],
+                ["j,down", "next"],
+                ["k,up", "previous"],
+                ["return", "open"],
+                ["tab,shift+tab", "focus"],
+                ["n", "nextPage"],
+                ["b", "previousPage"],
+                ["home", "firstPage"],
+                ["f5", "refresh"],
+                ["/", "search"],
+                ["t", "target"],
+                ["p", "protect"],
+                ["shift+p", "unprotect"],
+                ["c", "cool"],
+                ["a", "activate"],
+                ["r", "flag"],
+                ["shift+r", "resolve"],
+                ["shift+x", "archive"],
+                ["shift+u", "restore"],
+                ["s", "health"],
+                ["h", "history"],
+                ["shift+h", "nextHistory"],
+                ["?", "help"],
+                ["[", "body"],
+                ["]", "lifecycle"],
+                ["o", "document"],
+                ["pagedown", "scrollNext"],
+                ["pageup", "scrollPrevious"],
+                ...FILTERS.map((_, index) => [String(index + 1), `filter${index}`]),
+              ]
     return {
       priority: 1,
       commands: Object.entries(actions).map(([name, run]) => ({ name: `journal-navigator.${name}`, title: name, run })),
@@ -206,211 +268,309 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
         mode() === "search" || mode() === "target"
           ? "Enter apply · Esc return · F5 refresh"
           : focus() === "detail"
-            ? "↑↓ scroll · [ body · ] document · Tab list · Esc back"
-            : "Enter read · / search · p target · n/b page · F5 · ?",
+            ? "[ body · ] lifecycle · o OKF · s health · ? help"
+            : "Enter read · / search · t target · s health · F5 · ?",
         width(),
       )}
     >
-      <text flexShrink={0} wrapMode="none" fg={api.theme.current.primary}>
-        {clip(
-          FILTERS.map(
-            (filter, index) => `${index + 1} ${navigation.filter() === filter ? `[${filter}]` : filter}`,
-          ).join(" · "),
-          width(),
-        )}
-      </text>
-      <text flexShrink={0} wrapMode="none">
-        {clip(status(), width())}
-      </text>
-      <Show when={navigation.notice()}>
-        <text flexShrink={0} fg={api.theme.current.warning}>
-          {clip(navigation.notice(), width())}
-        </text>
-      </Show>
-      <Show when={navigation.text() && mode() !== "search"}>
-        <text flexShrink={0} wrapMode="none">
-          {clip(`Search: ${sanitize(navigation.text())}`, width())}
-        </text>
-      </Show>
-      <Show when={mode() === "search" || mode() === "target"}>
-        <box flexDirection="row" flexShrink={0}>
-          <text>{mode() === "search" ? "Search: " : "Target: "}</text>
-          <input
-            ref={(value) => {
-              input = value
-              value.focus()
-            }}
-            value={mode() === "search" ? search() : destination()}
-            placeholder={mode() === "search" ? "Search all authorized notes" : "global or registered project key/name"}
-            flexGrow={1}
-            onInput={(value) =>
-              mode() === "search" ? setSearch(value.slice(0, 1024)) : setDestination(value.slice(0, 255))
-            }
-            focusedTextColor={api.theme.current.text}
-            cursorColor={api.theme.current.primary}
-          />
-        </box>
-      </Show>
-      <Show when={inputError()}>
-        <text flexShrink={0} fg={api.theme.current.error}>
-          {inputError()}
-        </text>
-      </Show>
-      <Show when={navigation.error()}>
-        <text flexShrink={0} fg={api.theme.current.error}>
-          {describeError(navigation.error())}
-        </text>
-      </Show>
       <Show
-        when={mode() === "help"}
+        when={!mutations.dialog()}
         fallback={
-          <box flexDirection="row" flexGrow={1} minHeight={0}>
-            <Show when={wide() || focus() === "list"}>
-              <box
-                width={wide() ? listWidth() : "100%"}
-                minHeight={0}
-                flexDirection="column"
-                flexShrink={0}
-                paddingRight={wide() ? 1 : 0}
-                onSizeChange={function (this: BoxRenderable) {
-                  setListHeight(this.height)
-                }}
-                onMouseScroll={(event) => {
-                  if (mode() !== "browse" || api.ui.dialog.open || !event.scroll) return
-                  setFocus("list")
-                  move(event.scroll.direction === "up" ? -1 : event.scroll.direction === "down" ? 1 : 0)
-                  event.stopPropagation()
-                }}
-              >
-                <text flexShrink={0} fg={focus() === "list" ? api.theme.current.primary : api.theme.current.textMuted}>
-                  Notes · {focus() === "list" ? "focused" : "Tab to focus"}
-                </text>
-                <Show when={!navigation.loading() && navigation.page() && !items().length}>
-                  <text>No matching authorized notes.</text>
-                </Show>
-                <For each={visible()}>
-                  {(item) => (
-                    <box
-                      flexDirection="column"
-                      height={2}
-                      flexShrink={0}
-                      backgroundColor={
-                        item.noteId === navigation.selectedID() ? api.theme.current.backgroundElement : undefined
-                      }
-                      onMouseDown={() => {
-                        if (mode() !== "browse" || api.ui.dialog.open) return
-                        navigation.select(item.noteId)
-                        setFocus("detail")
-                      }}
-                    >
-                      <text
-                        wrapMode="none"
-                        fg={
-                          item.noteId === navigation.selectedID() ? api.theme.current.primary : api.theme.current.text
-                        }
-                      >
-                        {clip(
-                          `${item.noteId === navigation.selectedID() ? "▶" : " "} ${sanitize(item.title)}`,
-                          listWidth() - 1,
-                        )}
-                      </text>
-                      <text wrapMode="none" fg={api.theme.current.textMuted}>
-                        {clip(
-                          `${item.lifecycle}${item.protected ? " · protected" : ""}${item.pendingReview ? " · review pending" : ""}${item.archived ? " · archived" : ""}`,
-                          listWidth() - 1,
-                        )}
-                      </text>
-                    </box>
-                  )}
-                </For>
-                <text flexShrink={0} fg={api.theme.current.textMuted} wrapMode="none">
-                  {clip(
-                    `${items().length ? start() + 1 : 0}–${Math.min(items().length, start() + rowCount())} / ${items().length} loaded${navigation.page()?.nextCursor ? " · n next" : ""}${navigation.hasPrevious() ? " · b back" : ""}`,
-                    listWidth() - 1,
-                  )}
-                </text>
-              </box>
-            </Show>
-            <Show when={wide() || focus() === "detail"}>
-              <box
-                flexDirection="column"
-                flexGrow={1}
-                minHeight={0}
-                minWidth={0}
-                border={wide() ? ["left"] : false}
-                borderColor={api.theme.current.borderSubtle}
-                paddingLeft={wide() ? 1 : 0}
-              >
-                <text flexShrink={0} fg={api.theme.current.primary}>
-                  Read only · {section() === "body" ? "Body" : "Canonical OKF document"}
-                </text>
-                <Show when={navigation.detailLoading()}>
-                  <text>Loading note...</text>
-                </Show>
-                <Show when={navigation.detailError()}>
-                  <text fg={api.theme.current.error}>{describeError(navigation.detailError())}</text>
-                </Show>
-                <scrollbox
-                  ref={(value) => {
-                    scroll = value
-                  }}
-                  flexGrow={1}
-                  minHeight={0}
-                  contentOptions={{ paddingRight: 1 }}
-                  scrollX={false}
-                >
-                  <Show
-                    when={navigation.detail()}
-                    fallback={
-                      <Show when={!navigation.detailLoading() && !navigation.detailError()}>
-                        <text>Select a note to read.</text>
-                      </Show>
-                    }
-                  >
-                    {(detail) => (
-                      <box flexDirection="column">
-                        <text fg={api.theme.current.primary}>{sanitize(detail().summary.title)}</text>
-                        <text>
-                          {sanitize(detail().summary.type)} · {sanitize(detail().summary.generatedAt)}
-                        </text>
-                        <text>noteId: {detail().summary.noteId}</text>
-                        <text>revision: {detail().summary.documentRevision}</text>
-                        <text>
-                          {detail().summary.lifecycle} · {detail().summary.status}
-                          {detail().summary.protected ? " · protected" : ""}
-                          {detail().summary.pendingReview ? " · review pending" : ""}
-                          {detail().summary.archived ? " · archived" : ""}
-                        </text>
-                        <text fg={api.theme.current.warning}>
-                          Sync: {detail().syncStatus} · index {detail().projectionStatus.index} · memory{" "}
-                          {detail().projectionStatus.memory}
-                        </text>
-                        <text marginTop={1}>{sanitize(section() === "body" ? detail().body : detail().document)}</text>
-                      </box>
-                    )}
-                  </Show>
-                </scrollbox>
-              </box>
-            </Show>
-          </box>
+          <Show when={mutations.dialog()} keyed>
+            {(value) => (
+              <ConfirmationPanel
+                api={api}
+                value={value}
+                detail={navigation.detail}
+                actions={mutations}
+                refresh={refresh}
+              />
+            )}
+          </Show>
         }
       >
-        <scrollbox
-          ref={(value) => {
-            scroll = value
-          }}
-          flexGrow={1}
-          minHeight={0}
+        <text flexShrink={0} wrapMode="none" fg={api.theme.current.primary}>
+          {clip(
+            FILTERS.map(
+              (filter, index) => `${index + 1} ${navigation.filter() === filter ? `[${filter}]` : filter}`,
+            ).join(" · "),
+            width(),
+          )}
+        </text>
+        <text flexShrink={0} wrapMode="none">
+          {clip(status(), width())}
+        </text>
+        <Show when={mutations.notice()}>
+          <text flexShrink={0} fg={api.theme.current.warning}>
+            {clip(mutations.notice(), width())}
+          </text>
+        </Show>
+        <Show
+          when={mutations
+            .operations()
+            .filter((item) => item.target === navigation.target())
+            .at(-1)}
         >
-          <text>{`Journal Navigator · help
+          {(operation) => (
+            <text flexShrink={0} fg={api.theme.current.warning}>
+              {clip(`${operation().action} ${operation().noteId}: ${operation().message}`, width())}
+            </text>
+          )}
+        </Show>
+        <Show when={navigation.notice()}>
+          <text flexShrink={0} fg={api.theme.current.warning}>
+            {clip(navigation.notice(), width())}
+          </text>
+        </Show>
+        <Show when={navigation.text() && mode() !== "search"}>
+          <text flexShrink={0} wrapMode="none">
+            {clip(`Search: ${sanitize(navigation.text())}`, width())}
+          </text>
+        </Show>
+        <Show when={mode() === "search" || mode() === "target"}>
+          <box flexDirection="row" flexShrink={0}>
+            <text>{mode() === "search" ? "Search: " : "Target: "}</text>
+            <input
+              ref={(value) => {
+                input = value
+                value.focus()
+              }}
+              value={mode() === "search" ? search() : destination()}
+              placeholder={
+                mode() === "search" ? "Search all authorized notes" : "global or registered project key/name"
+              }
+              flexGrow={1}
+              onInput={(value) =>
+                mode() === "search" ? setSearch(value.slice(0, 1024)) : setDestination(value.slice(0, 255))
+              }
+              focusedTextColor={api.theme.current.text}
+              cursorColor={api.theme.current.primary}
+            />
+          </box>
+        </Show>
+        <Show when={inputError()}>
+          <text flexShrink={0} fg={api.theme.current.error}>
+            {inputError()}
+          </text>
+        </Show>
+        <Show when={navigation.error()}>
+          <text flexShrink={0} fg={api.theme.current.error}>
+            {describeError(navigation.error())}
+          </text>
+        </Show>
+        <Show
+          when={mode() !== "health"}
+          fallback={
+            <HealthPanel
+              api={api}
+              inspection={inspection}
+              scrollRef={(value) => {
+                scroll = value
+              }}
+            />
+          }
+        >
+          <Show
+            when={mode() === "help"}
+            fallback={
+              <box flexDirection="row" flexGrow={1} minHeight={0}>
+                <Show when={wide() || focus() === "list"}>
+                  <box
+                    width={wide() ? listWidth() : "100%"}
+                    minHeight={0}
+                    flexDirection="column"
+                    flexShrink={0}
+                    paddingRight={wide() ? 1 : 0}
+                    onSizeChange={function (this: BoxRenderable) {
+                      setListHeight(this.height)
+                    }}
+                    onMouseScroll={(event) => {
+                      if (mode() !== "browse" || api.ui.dialog.open || !event.scroll) return
+                      setFocus("list")
+                      move(event.scroll.direction === "up" ? -1 : event.scroll.direction === "down" ? 1 : 0)
+                      event.stopPropagation()
+                    }}
+                  >
+                    <text
+                      flexShrink={0}
+                      fg={focus() === "list" ? api.theme.current.primary : api.theme.current.textMuted}
+                    >
+                      Notes · {focus() === "list" ? "focused" : "Tab to focus"}
+                    </text>
+                    <Show when={!navigation.loading() && navigation.page() && !items().length}>
+                      <text>No matching authorized notes.</text>
+                    </Show>
+                    <For each={visible()}>
+                      {(item) => (
+                        <box
+                          flexDirection="column"
+                          height={2}
+                          flexShrink={0}
+                          backgroundColor={
+                            item.noteId === navigation.selectedID() ? api.theme.current.backgroundElement : undefined
+                          }
+                          onMouseDown={() => {
+                            if (mode() !== "browse" || api.ui.dialog.open) return
+                            navigation.select(item.noteId)
+                            setFocus("detail")
+                          }}
+                        >
+                          <text
+                            wrapMode="none"
+                            fg={
+                              item.noteId === navigation.selectedID()
+                                ? api.theme.current.primary
+                                : api.theme.current.text
+                            }
+                          >
+                            {clip(
+                              `${item.noteId === navigation.selectedID() ? "▶" : " "} ${sanitize(item.title)}`,
+                              listWidth() - 1,
+                            )}
+                          </text>
+                          <text wrapMode="none" fg={api.theme.current.textMuted}>
+                            {clip(
+                              `${item.lifecycle}${item.protected ? " · protected" : ""}${item.pendingReview ? " · review pending" : ""}${item.archived ? " · archived" : ""}`,
+                              listWidth() - 1,
+                            )}
+                          </text>
+                        </box>
+                      )}
+                    </For>
+                    <text flexShrink={0} fg={api.theme.current.textMuted} wrapMode="none">
+                      {clip(
+                        `${items().length ? start() + 1 : 0}–${Math.min(items().length, start() + rowCount())} / ${items().length} loaded${navigation.page()?.nextCursor ? " · n next" : ""}${navigation.hasPrevious() ? " · b back" : ""}`,
+                        listWidth() - 1,
+                      )}
+                    </text>
+                  </box>
+                </Show>
+                <Show when={wide() || focus() === "detail"}>
+                  <box
+                    flexDirection="column"
+                    flexGrow={1}
+                    minHeight={0}
+                    minWidth={0}
+                    border={wide() ? ["left"] : false}
+                    borderColor={api.theme.current.borderSubtle}
+                    paddingLeft={wide() ? 1 : 0}
+                  >
+                    <text flexShrink={0} fg={api.theme.current.primary}>
+                      {section() === "body"
+                        ? "Read only · Body"
+                        : section() === "document"
+                          ? "Read only · Canonical OKF document"
+                          : "Lifecycle and reviews · maintenance"}
+                    </text>
+                    <Show when={navigation.detailLoading()}>
+                      <text>Loading note...</text>
+                    </Show>
+                    <Show when={navigation.detailError()}>
+                      <text fg={api.theme.current.error}>{describeError(navigation.detailError())}</text>
+                    </Show>
+                    <scrollbox
+                      ref={(value) => {
+                        scroll = value
+                      }}
+                      flexGrow={1}
+                      minHeight={0}
+                      contentOptions={{ paddingRight: 1 }}
+                      scrollX={false}
+                    >
+                      <Show
+                        when={navigation.detail()}
+                        fallback={
+                          <Show when={!navigation.detailLoading() && !navigation.detailError()}>
+                            <text>Select a note to read.</text>
+                          </Show>
+                        }
+                      >
+                        {(detail) => (
+                          <box flexDirection="column">
+                            <text fg={api.theme.current.primary}>{sanitize(detail().summary.title)}</text>
+                            <text>
+                              {sanitize(detail().summary.type)} · {sanitize(detail().summary.generatedAt)}
+                            </text>
+                            <text>noteId: {detail().summary.noteId}</text>
+                            <text>revision: {detail().summary.documentRevision}</text>
+                            <text>
+                              {detail().summary.lifecycle} · {detail().summary.status}
+                              {detail().summary.protected ? " · protected" : ""}
+                              {detail().summary.pendingReview ? " · review pending" : ""}
+                              {detail().summary.archived ? " · archived" : ""}
+                            </text>
+                            <text fg={api.theme.current.warning}>
+                              Sync: {detail().syncStatus} · index {detail().projectionStatus.index} · memory{" "}
+                              {detail().projectionStatus.memory}
+                            </text>
+                            <Show
+                              when={section() === "lifecycle"}
+                              fallback={
+                                <text marginTop={1}>
+                                  {sanitize(section() === "body" ? detail().body : detail().document)}
+                                </text>
+                              }
+                            >
+                              <LifecyclePanel detail={detail()} inspection={inspection} />
+                              <For
+                                each={mutations
+                                  .operations()
+                                  .filter(
+                                    (item) =>
+                                      item.target === navigation.target() && item.noteId === detail().summary.noteId,
+                                  )}
+                              >
+                                {(operation) => (
+                                  <box flexDirection="column">
+                                    <text>
+                                      {operation.action}: {operation.message}
+                                    </text>
+                                    <Show when={operation.requestId}>
+                                      <text>requestId (status lookup): {operation.requestId}</text>
+                                    </Show>
+                                    <Show when={operation.result}>
+                                      <text>
+                                        operationId: {operation.result?.operationId} · state {operation.result?.state} ·
+                                        sync {operation.result?.syncStatus}
+                                      </text>
+                                    </Show>
+                                  </box>
+                                )}
+                              </For>
+                            </Show>
+                          </box>
+                        )}
+                      </Show>
+                    </scrollbox>
+                  </box>
+                </Show>
+              </box>
+            }
+          >
+            <scrollbox
+              ref={(value) => {
+                scroll = value
+              }}
+              flexGrow={1}
+              minHeight={0}
+            >
+              <text>{`Journal Navigator · help
 
 1 Active · 2 Cold · 3 Protected · 4 Pending Review · 5 Archived
 Filters overlap. Search applies to the complete authorized journal.
 / Search incrementally · Enter/Esc keep search
-p Choose global or a registered project key/name
+t Choose global or a registered project key/name
 j/k or arrows Select note · Enter Read detail
 Tab / Shift+Tab Switch list and detail
-[ Body · ] Canonical document, including sources and links
+[ Content · ] Lifecycle, reviews, rights and journal audit
+o Canonical OKF document, including sources and links
+c Cool · a Reactivate · r Flag review · R Resolve/reopen review
+p Protect · P Unprotect · X Archive · U Restore archived note
+s Storage statistics / aging diagnostics · h/H first/next audit page
+Actions require current rights, reason and exact revision.
+Protection, archive and restore also require typed note identity.
+F5 inspects uncertain commits using the same requestId.
+Protected notes remain reviewable; related actions are suggestions.
 ↑↓ / PageUp / PageDown Scroll detail
 n Next page · b Previous page · Home First page
 F5 Refresh and reauthorize · Esc Back / return to origin
@@ -419,7 +579,9 @@ Pages contain up to 50 notes. Use n to load more history.
 Back navigation keeps the last 32 pages; Home restarts the list.
 Content and links are displayed as inert text.
 Use /journal-add in a session to request a new note.`}</text>
-        </scrollbox>
+            </scrollbox>
+          </Show>
+        </Show>
       </Show>
     </Frame>
   )

@@ -111,6 +111,16 @@ export type CompactRequest = Schema.Schema.Type<typeof CompactRequest>
 export const StorageStats = Schema.Struct({
   target: Key,
   notes: Schema.Number,
+  active: Schema.Number,
+  cold: Schema.Number,
+  sampledAt: DateTime,
+  countsCoverage: Schema.Literal("exact"),
+  graphSync: Schema.Struct({
+    pending: Schema.Number,
+    synced: Schema.Number,
+    unavailable: Schema.Number,
+    coverage: Schema.Literals(["partial", "unavailable"]),
+  }),
   archived: Schema.Number,
   protected: Schema.Number,
   pendingReview: Schema.Number,
@@ -196,12 +206,70 @@ export const RepoMaintenanceResult = Schema.Struct({
   projectionStatus: ProjectionStatus,
 })
 export type RepoMaintenanceResult = Schema.Schema.Type<typeof RepoMaintenanceResult>
+// Additive read DTOs. Missing management metadata on older servers grants no actions.
+export const ManagementRights = Schema.Struct({
+  setProtected: Schema.Boolean,
+  setLifecycle: Schema.Boolean,
+  flagForReview: Schema.Boolean,
+  resolveReview: Schema.Boolean,
+  restore: Schema.Boolean,
+})
+export const ReviewView = Schema.Struct({
+  id: Schema.String.check(Schema.isPattern(/^review-[a-f0-9]{64}$/)),
+  kind: Schema.String,
+  status: Schema.Literals(["pending", "acknowledged", "resolved"]),
+  confidence: Schema.Number,
+  reason: Schema.String,
+  source: Schema.String,
+  ruleVersion: Schema.String,
+  flaggedAt: DateTime,
+  resolvedAt: Schema.optional(DateTime),
+  relatedActions: Schema.Array(Schema.String),
+})
+export const Management = Schema.Struct({
+  rights: ManagementRights,
+  operationalRevision: Schema.Number,
+  importance: Schema.Number,
+  useCount: Schema.Number,
+  reinforcementCount: Schema.Number,
+  lastUsedAt: Schema.optional(DateTime),
+  lastReinforcedAt: Schema.optional(DateTime),
+  lastConfirmedAt: Schema.optional(DateTime),
+  policyVersion: Schema.String,
+  agingReasons: Schema.Array(Schema.String),
+  reviews: Schema.Array(ReviewView).check(Schema.isMaxLength(32)),
+})
+export const HistoryQuery = Schema.Struct({
+  cursor: Schema.optional(RequestID),
+  limit: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: 20 }))),
+}).annotate({ parseOptions: { onExcessProperty: "error" } })
+export type HistoryQuery = Schema.Schema.Type<typeof HistoryQuery>
+export const AuditEntry = Schema.Struct({
+  id: Schema.String,
+  kind: Schema.String,
+  actor: Schema.String,
+  at: DateTime,
+  reason: Schema.optional(Schema.String),
+  before: Schema.optional(Schema.String),
+  after: Schema.String,
+  revisionBefore: Schema.optional(Revision),
+  revisionAfter: Schema.optional(Revision),
+  aggregatedCount: Schema.Number,
+})
+export const History = Schema.Struct({
+  items: Schema.Array(AuditEntry).check(Schema.isMaxLength(20)),
+  total: Schema.Number,
+  generation: Revision,
+  nextCursor: Schema.optional(RequestID),
+})
+export type History = Schema.Schema.Type<typeof History>
 export const Rights = Schema.Struct({ read: Schema.Boolean, update: Schema.Boolean, archive: Schema.Boolean })
 export const Detail = Schema.Struct({
   summary: Summary,
   document: Schema.String,
   body: Schema.String,
   effectiveRights: Rights,
+  management: Schema.optional(Management),
   syncStatus: Schema.Literals(["pending", "synced", "unavailable"]),
   projectionStatus: ProjectionStatus,
 })

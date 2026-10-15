@@ -114,6 +114,17 @@ export const journalEndpoints = [
       summary: "Read an exact authorized journal document",
     }),
   ),
+  HttpApiEndpoint.get("journalNoteHistory", `${root}/notes/:noteId/history`, {
+    params: note,
+    query: Note.HistoryQuery,
+    success: Note.History,
+    error: JournalErrors,
+  }).annotateMerge(
+    OpenApi.annotations({
+      identifier: "experimental.positronic.project.journal.note.history",
+      summary: "Read authorized journal audit with bounded pagination",
+    }),
+  ),
   HttpApiEndpoint.post("journalNoteProtection", `${root}/notes/:noteId/protection`, {
     params: note,
     payload: Note.SetProtected,

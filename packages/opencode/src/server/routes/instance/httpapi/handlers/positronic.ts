@@ -1348,6 +1348,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("journalNoteList", journalHttp.list)
       .handle("journalNoteSearch", journalHttp.search)
       .handle("journalNoteRead", journalHttp.read)
+      .handle("journalNoteHistory", journalHttp.history)
       .handle("journalNoteAppend", journalHttp.append)
       .handle("journalNoteUpdate", journalHttp.update)
       .handle("journalNoteArchive", journalHttp.archive)

@@ -135,3 +135,43 @@ test("client validates shared schemas, response byte limits and terminal control
   await expect(journalApi.list(large, "global", {}, controller.signal)).rejects.toBeInstanceOf(JournalRequestError)
   expect(sanitize("\u001b]52;c;secret\u0007safe\u001b[31m red\u001b[0m\u009b\r\n日本語")).toBe("safe red\n日本語")
 })
+
+test("two thousand notes can be traversed with one cached page; report synthetic page latency", async () => {
+  const notes = Array.from({ length: 2000 }, (_, index) => JournalFixtures.summary(index))
+  const samples: number[] = []
+  const { app, navigation } = await mount(async (path) => {
+    const url = new URL(path, "http://journal.test")
+    if (!url.search) return Response.json(JournalFixtures.detail(notes[Number(url.pathname.split("-").at(-1))]))
+    const offset = Number(url.searchParams.get("cursor") ?? 0)
+    return Response.json({
+      ...JournalFixtures.page(notes.slice(offset, offset + 50), offset < 1950 ? String(offset + 50) : undefined),
+      total: notes.length,
+    })
+  })
+  try {
+    await JournalFixtures.until(() => !!navigation.detail())
+    for (let page = 1; page < 40; page++) {
+      const started = performance.now()
+      navigation.next()
+      await JournalFixtures.until(() => navigation.detail()?.summary.noteId === `note-${page * 50}`)
+      samples.push(performance.now() - started)
+      expect(navigation.page()?.items).toHaveLength(50)
+    }
+    expect(navigation.page()?.nextCursor).toBeUndefined()
+    expect(navigation.position()).toBe(40)
+    const sorted = samples.toSorted((a, b) => a - b)
+    console.log(
+      "J-21 synthetic pagination",
+      JSON.stringify({
+        corpus: notes.length,
+        pages: 40,
+        cachedSummaries: 50,
+        cachedDetails: 1,
+        medianMs: Number(sorted[Math.floor(sorted.length / 2)].toFixed(2)),
+        p95Ms: Number(sorted[Math.floor(sorted.length * 0.95)].toFixed(2)),
+      }),
+    )
+  } finally {
+    app.renderer.destroy()
+  }
+})

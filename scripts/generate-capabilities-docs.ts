@@ -189,7 +189,7 @@ function parseCapabilities(source: string, filename: string): readonly Capabilit
 
 function renderCapabilityDocument(source: (typeof sources)[number], capabilities: readonly Capability[]): string {
   if (capabilities.length === 0) throw new Error(`${source.file}: no @capability TSDoc tags found`)
-  const adrs = [...new Set(capabilities.map((capability) => capability.adr))]
+  const adrs = [...new Set(capabilities.flatMap((capability) => capability.adr.split(/[,\s]+/)))]
   const namespace =
     "namespace" in source
       ? source.namespace
@@ -223,7 +223,12 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
       `- **Schema de input:** \`${capability.input}\``,
       `- **Schema de output:** \`${capability.output}\``,
       ...(adrs.length > 1
-        ? [`- **ADR:** [${capability.adr}](../decisions/${capability.adr}-${adrSlug(capability.adr)}.md)`]
+        ? [
+            `- **ADR:** ${capability.adr
+              .split(/[,\s]+/)
+              .map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`)
+              .join(", ")}`,
+          ]
         : []),
       "",
       "```ts",

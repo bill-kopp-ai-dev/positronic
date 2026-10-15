@@ -1,0 +1,248 @@
+/** @jsxImportSource @opentui/solid */
+import { expect, test } from "bun:test"
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { testRender } from "@opentui/solid"
+import { createJournalNavigation } from "../../../src/feature-plugins/positronic/journal/navigation"
+import {
+  allowed,
+  createJournalActions,
+  typedConfirmation,
+  type Action,
+} from "../../../src/feature-plugins/positronic/journal/actions"
+import { JournalFixtures } from "./journal-fixtures"
+
+async function mount(transport?: (path: string, init?: RequestInit) => Promise<Response>) {
+  const calls: { path: string; method?: string; body?: Record<string, unknown>; signal?: AbortSignal | null }[] = []
+  let value = JournalFixtures.managedDetail()
+  let invalidations = 0
+  const api = {
+    async request(path: string, init?: RequestInit) {
+      calls.push({
+        path,
+        method: init?.method,
+        body: typeof init?.body === "string" ? JSON.parse(init.body) : undefined,
+        signal: init?.signal,
+      })
+      if (transport) return transport(path, init)
+      if (path.endsWith("/requests"))
+        return Response.json({ requestId: "signed-handle", expiresAt: Date.now() + 100_000 })
+      if (init?.method === "POST") return Response.json(JournalFixtures.mutation())
+      if (path.includes("operations?")) return Response.json(JournalFixtures.mutation())
+      return Response.json(
+        path.includes("?") ? JournalFixtures.page([value.summary, JournalFixtures.summary(1)]) : value,
+      )
+    },
+  } as TuiPluginApi
+  let navigation!: ReturnType<typeof createJournalNavigation>
+  let actions!: ReturnType<typeof createJournalActions>
+  const app = await testRender(() => {
+    navigation = createJournalNavigation(api, "global")
+    actions = createJournalActions(api, navigation, () => invalidations++)
+    return <box />
+  })
+  await JournalFixtures.until(() => !!navigation.detail())
+  return {
+    app,
+    navigation,
+    actions,
+    calls,
+    invalidations: () => invalidations,
+    setDetail: (detail: typeof value) => {
+      value = detail
+    },
+  }
+}
+
+test.each(["cool", "activate", "flag", "resolve", "protect", "unprotect", "archive", "restore"] as const)(
+  "%s sends only its canonical mutation with pinned identity/revision and signed handle",
+  async (action) => {
+    const view = await mount()
+    try {
+      const detail = JournalFixtures.managedDetail({
+        ...JournalFixtures.summary(),
+        lifecycle: action === "activate" ? "cold" : "active",
+        protected: action === "unprotect",
+        archived: action === "restore",
+      })
+      view.setDetail(detail)
+      view.navigation.refresh()
+      await JournalFixtures.until(
+        () => JSON.stringify(view.navigation.detail()?.summary) === JSON.stringify(detail.summary),
+      )
+      view.actions.begin(action)
+      const dialog = view.actions.dialog()!
+      expect(dialog.noteId).toBe("note-0")
+      await view.actions.confirm("operator decision", typedConfirmation(dialog) ?? "", "stale")
+      const mutations = view.calls.filter((call) => call.method === "POST" && !call.path.endsWith("/requests"))
+      expect(mutations).toHaveLength(1)
+      expect(mutations[0].body).toMatchObject({
+        requestId: "signed-handle",
+        expectedRevision: "a".repeat(64),
+        reason: "operator decision",
+      })
+      expect(mutations[0].body).not.toHaveProperty("invoker")
+      expect(mutations[0].body).not.toHaveProperty("input")
+      const expected =
+        action === "cool" || action === "activate"
+          ? "lifecycle"
+          : action === "protect" || action === "unprotect"
+            ? "protection"
+            : action === "flag"
+              ? "reviews"
+              : action === "resolve"
+                ? `reviews/review-${"c".repeat(64)}/resolve`
+                : action
+      expect(mutations[0].path).toEndWith(`/global/notes/note-0/${expected}`)
+      expect(view.actions.operations()[0].result?.committed).toBe(true)
+      expect(view.actions.operations()[0].message).toContain("sync pending")
+      expect(view.invalidations()).toBe(1)
+    } finally {
+      view.app.renderer.destroy()
+    }
+  },
+)
+
+test("protected notes remain reviewable; missing rights and archived state disable conflicting actions", () => {
+  const protectedNote = JournalFixtures.managedDetail({ ...JournalFixtures.summary(), protected: true })
+  expect(allowed(protectedNote, "flag")).toBe(true)
+  expect(allowed(protectedNote, "resolve")).toBe(true)
+  expect(allowed(protectedNote, "archive")).toBe(false)
+  expect(allowed(protectedNote, "cool")).toBe(false)
+  for (const action of [
+    "cool",
+    "activate",
+    "flag",
+    "resolve",
+    "protect",
+    "unprotect",
+    "archive",
+    "restore",
+  ] as Action[])
+    expect(allowed(JournalFixtures.detail(), action)).toBe(false)
+})
+
+test("selection/project changes cancel a confirmation and a pending handle cannot dispatch its old target", async () => {
+  let reserve: ((response: Response) => void) | undefined
+  const mutations: string[] = []
+  const view = await mount(async (path, init) => {
+    if (path.endsWith("requests"))
+      return new Promise<Response>((resolve) => {
+        reserve = resolve
+      })
+    if (init?.method === "POST") {
+      mutations.push(path)
+      return Response.json(JournalFixtures.mutation())
+    }
+    return Response.json(
+      path.includes("?")
+        ? JournalFixtures.page([JournalFixtures.summary(), JournalFixtures.summary(1)])
+        : JournalFixtures.managedDetail(JournalFixtures.summary(Number(path.split("-").at(-1)))),
+    )
+  })
+  try {
+    view.actions.begin("archive")
+    const sending = view.actions.confirm("retire", "ARCHIVE note-0", "stale")
+    await JournalFixtures.until(() => !!reserve)
+    view.navigation.select("note-1")
+    await JournalFixtures.until(() => !view.actions.dialog())
+    reserve!(Response.json({ requestId: "handle", expiresAt: Date.now() + 100_000 }))
+    await sending
+    expect(mutations).toHaveLength(0)
+    await JournalFixtures.until(() => view.navigation.detail()?.summary.noteId === "note-1")
+    view.actions.begin("flag")
+    view.navigation.setTarget("project-b")
+    await JournalFixtures.until(() => !view.actions.dialog())
+    expect(mutations).toHaveLength(0)
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("wrong typed identity sends nothing; concurrent CAS/protection conflict reloads without retry", async () => {
+  let denied = false
+  const view = await mount(async (path, init) => {
+    if (path.endsWith("requests")) return Response.json({ requestId: "handle", expiresAt: Date.now() + 100_000 })
+    if (init?.method === "POST") {
+      denied = true
+      return Response.json({ reason: "conflict", code: "revision-changed" }, { status: 409 })
+    }
+    return Response.json(
+      path.includes("?")
+        ? JournalFixtures.page()
+        : JournalFixtures.managedDetail({
+            ...JournalFixtures.summary(),
+            protected: denied,
+            documentRevision: (denied ? "b" : "a").repeat(64),
+          }),
+    )
+  })
+  try {
+    view.actions.begin("archive")
+    await view.actions.confirm("retire", "ARCHIVE wrong-note", "stale")
+    expect(view.calls.some((call) => call.method === "POST")).toBe(false)
+    await view.actions.confirm("retire", "ARCHIVE note-0", "stale")
+    await JournalFixtures.until(() => view.navigation.detail()?.summary.protected === true)
+    expect(view.actions.operations()[0].state).toBe("rejected")
+    expect(view.actions.operations()[0].message).toContain("Conflict")
+    expect(view.calls.filter((call) => call.path.endsWith("archive"))).toHaveLength(1)
+    view.actions.begin("archive")
+    expect(view.actions.dialog()).toBeUndefined()
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("refresh during a mutation preserves its transport; timeout after commit consults the same request without another mutation", async () => {
+  let complete: ((response: Response) => void) | undefined
+  const view = await mount(async (path, init) => {
+    if (path.endsWith("requests"))
+      return Response.json({ requestId: "original-request", expiresAt: Date.now() + 100_000 })
+    if (init?.method === "POST")
+      return new Promise<Response>((resolve) => {
+        complete = resolve
+      })
+    if (path.includes("operations?")) return Response.json(JournalFixtures.mutation())
+    return Response.json(path.includes("?") ? JournalFixtures.page() : JournalFixtures.managedDetail())
+  })
+  try {
+    view.actions.begin("archive")
+    const sending = view.actions.confirm("retire", "ARCHIVE note-0", "stale")
+    await JournalFixtures.until(() => !!complete)
+    view.navigation.refresh()
+    const write = view.calls.find((call) => call.path.endsWith("archive"))!
+    expect(write.signal?.aborted).toBe(false)
+    complete!(Response.json({ code: "io" }, { status: 500 }))
+    await sending
+    expect(view.actions.operations()[0].state).toBe("done")
+    expect(view.calls.filter((call) => call.path.endsWith("archive"))).toHaveLength(1)
+    expect(view.calls.filter((call) => call.path.endsWith("requests"))).toHaveLength(1)
+    expect(view.calls.some((call) => call.path.includes("requestId=original-request"))).toBe(true)
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test("uncertain commit remains blocked and F5 inspection after access revocation never repeats the mutation", async () => {
+  let unknown = true
+  const view = await mount(async (path, init) => {
+    if (path.endsWith("requests")) return Response.json({ requestId: "handle", expiresAt: Date.now() + 100_000 })
+    if (init?.method === "POST") throw new DOMException("timeout", "TimeoutError")
+    if (path.includes("operations?"))
+      return unknown ? Response.json({ code: "forbidden" }, { status: 403 }) : Response.json(JournalFixtures.mutation())
+    return Response.json(path.includes("?") ? JournalFixtures.page() : JournalFixtures.managedDetail())
+  })
+  try {
+    view.actions.begin("archive")
+    await view.actions.confirm("retire", "ARCHIVE note-0", "stale")
+    expect(view.actions.operations()[0].state).toBe("unknown")
+    await JournalFixtures.until(() => !!view.navigation.detail())
+    view.actions.begin("archive")
+    expect(view.actions.dialog()).toBeUndefined()
+    unknown = false
+    view.actions.inspect()
+    await JournalFixtures.until(() => view.actions.operations()[0].state === "done")
+    expect(view.calls.filter((call) => call.method === "POST")).toHaveLength(2)
+  } finally {
+    view.app.renderer.destroy()
+  }
+})

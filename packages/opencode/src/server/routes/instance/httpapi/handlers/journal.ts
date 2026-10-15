@@ -56,6 +56,9 @@ export function makeJournalHandlers(access: JournalAccess.Interface) {
       access.noteSearch(ctx.params.keyOrName, filter(ctx.query), operator).pipe(Effect.mapError(asJournalError)),
     read: (ctx: Ref) =>
       access.noteRead(ctx.params.keyOrName, ctx.params.noteId, operator).pipe(Effect.mapError(asJournalError)),
+    history: (ctx: Ref & { query: Note.HistoryQuery }) =>
+      access
+        .noteHistory(ctx.params.keyOrName, ctx.params.noteId, ctx.query, operator).pipe(Effect.mapError(asJournalError)),
     append: (ctx: Target & { payload: Note.Append }) =>
       access.noteAppend(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
     update: (ctx: Ref & { payload: Note.Update }) =>

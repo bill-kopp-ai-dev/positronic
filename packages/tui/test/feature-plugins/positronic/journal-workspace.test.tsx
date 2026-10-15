@@ -1,67 +1,7 @@
 /** @jsxImportSource @opentui/solid */
 import { expect, test } from "bun:test"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
-import { testRender, useRenderer } from "@opentui/solid"
-import { OpencodeKeymapProvider } from "../../../src/keymap"
-import { JournalWorkspace } from "../../../src/feature-plugins/positronic/journal/workspace"
 import { JournalFixtures } from "./journal-fixtures"
-import { Fixtures } from "./__fixtures__"
-
-async function mount(
-  options: {
-    width?: number
-    height?: number
-    request?: TuiPluginApi["request"]
-  } = {},
-) {
-  const calls: { path: string; method?: string }[] = []
-  const navigations: { name: string; params?: Record<string, unknown> }[] = []
-  const notes = Array.from({ length: 2000 }, (_, index) => JournalFixtures.summary(index))
-  function Harness() {
-    const keymap = createDefaultOpenTuiKeymap(useRenderer())
-    const api = {
-      ...Fixtures.api,
-      route: {
-        current: {
-          name: "journal-navigator",
-          params: { returnRoute: { name: "session", params: { sessionID: "origin" } } },
-        },
-        navigate: (name: string, params?: Record<string, unknown>) => navigations.push({ name, params }),
-      },
-      ui: { dialog: { open: false } },
-      async request(path: string, init?: RequestInit) {
-        calls.push({ path, method: init?.method })
-        if (options.request) return options.request(path, init)
-        const url = new URL(path, "http://journal.test")
-        if (!url.search) return Response.json(JournalFixtures.detail(notes[Number(url.pathname.split("-").at(-1))]))
-        const offset = Number(url.searchParams.get("cursor") ?? "0")
-        if (url.searchParams.get("text")) return Response.json(JournalFixtures.page([notes[1999]]))
-        return Response.json({
-          ...JournalFixtures.page(notes.slice(offset, offset + 50), offset < 1950 ? String(offset + 50) : undefined),
-          total: 2000,
-        })
-      },
-    } as unknown as TuiPluginApi
-    return (
-      <OpencodeKeymapProvider keymap={keymap}>
-        <JournalWorkspace api={api} />
-      </OpencodeKeymapProvider>
-    )
-  }
-  const app = await testRender(() => <Harness />, { width: options.width ?? 120, height: options.height ?? 36 })
-  async function frame() {
-    await new Promise<void>((resolve) => setTimeout(resolve, 10))
-    await app.renderOnce()
-    return app.captureCharFrame()
-  }
-  async function key(value: string) {
-    app.mockInput.pressKey(value)
-    if (value === "\u001b") await new Promise<void>((resolve) => setTimeout(resolve, 50))
-    return frame()
-  }
-  return { app, calls, navigations, frame, key }
-}
+import { JournalHarness } from "./journal-harness"
 
 test.each([
   { width: 60, height: 20 },
@@ -70,7 +10,7 @@ test.each([
   { width: 120, height: 36 },
   { width: 140, height: 60 },
 ])("bounded note layout at $width x $height and full detail by keyboard", async (size) => {
-  const view = await mount(size)
+  const view = await JournalHarness.mount(size)
   try {
     await JournalFixtures.until(() => view.calls.length === 2)
     const list = await view.frame()
@@ -83,7 +23,7 @@ test.each([
     expect(detail).toContain("noteId: note-0")
     expect(detail.replace(/[\s│█▀]/g, "")).toContain(`revision:${"a".repeat(64)}`)
     expect(detail).toContain("Sync: pending")
-    const document = await view.key("]")
+    const document = await view.key("o")
     expect(document).toContain("Canonical OKF document")
     expect(document + (await view.key("\u001b[6~"))).toContain("Source")
     expect(view.calls.every((call) => !call.method || call.method === "GET")).toBe(true)
@@ -93,7 +33,7 @@ test.each([
 })
 
 test("resize keeps selection and return route; next page replaces list instead of accumulating it", async () => {
-  const view = await mount()
+  const view = await JournalHarness.mount()
   try {
     await JournalFixtures.until(() => view.calls.length === 2)
     await view.key("j")
@@ -117,7 +57,7 @@ test("resize keeps selection and return route; next page replaces list instead o
 })
 
 test("input captures shortcut letters/numbers and search reaches a note outside the first page", async () => {
-  const view = await mount({ width: 80, height: 24 })
+  const view = await JournalHarness.mount({ width: 80, height: 24 })
   try {
     await JournalFixtures.until(() => view.calls.length === 2)
     await view.key("/")
@@ -146,7 +86,7 @@ test.each([
   { reason: "disabled", code: "journal-okf-disabled", status: 409, label: "capability disabled" },
   { reason: "io", code: "disk-failed", status: 500, label: "Journal request failed" },
 ])("explicit $reason state without rendering server diagnostics", async (failure) => {
-  const view = await mount({
+  const view = await JournalHarness.mount({
     request: async () => Response.json({ ...failure, message: "secret path/token" }, { status: failure.status }),
   })
   try {
@@ -161,7 +101,7 @@ test.each([
 
 test("loading and empty are explicit and target input changes the authenticated API target", async () => {
   let complete: ((response: Response) => void) | undefined
-  const view = await mount({
+  const view = await JournalHarness.mount({
     request: () =>
       new Promise<Response>((resolve) => {
         complete = resolve
@@ -173,7 +113,7 @@ test("loading and empty are explicit and target input changes the authenticated 
     complete!(Response.json(JournalFixtures.page([])))
     await JournalFixtures.until(() => view.calls.length === 1)
     expect(await view.frame()).toContain("No matching authorized notes")
-    await view.key("p")
+    await view.key("t")
     // The selector starts with the current target.
     for (let index = 0; index < 6; index++) view.app.mockInput.pressKey("\u007f")
     for (const character of "project-b") view.app.mockInput.pressKey(character)
@@ -186,7 +126,7 @@ test("loading and empty are explicit and target input changes the authenticated 
 })
 
 test("long note content scrolls fully and mouse selection stays within the bounded list", async () => {
-  const view = await mount({
+  const view = await JournalHarness.mount({
     request: async (path) => {
       if (path.includes("?"))
         return Response.json(

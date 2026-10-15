@@ -16,6 +16,16 @@ export interface Interface {
    * @adr 0023
    */
   readonly noteRead: BundleJournalStore["noteRead"]
+  /**
+   * Reads authorized journal maintenance events and retained aggregates with bounded pagination; excludes note bodies and request handles.
+   * @capability experimental.positronic.project.journal.note.history
+   * @invoker operator, agent
+   * @input { target: Note.Target, noteId: string, query: Note.HistoryQuery, principal: Note.Principal }
+   * @output Note.History
+   * @example const history = yield* journal.noteHistory(target, noteId, { limit: 20 }, principal)
+   * @adr 0026
+   */
+  readonly noteHistory: BundleJournalStore["noteHistory"]
   /** Server-only source projection primitive; callers must resolve and revalidate JournalAccess first. */
   readonly noteSource: BundleJournalStore["noteSource"]
   /**
@@ -164,6 +174,7 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
   return {
     request: notes.request.bind(notes),
     noteRead: notes.noteRead.bind(notes),
+    noteHistory: notes.noteHistory.bind(notes),
     noteSource: notes.noteSource.bind(notes),
     noteList: notes.noteList.bind(notes),
     noteSearch: notes.noteSearch.bind(notes),

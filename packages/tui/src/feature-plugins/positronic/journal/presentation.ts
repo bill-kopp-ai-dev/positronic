@@ -12,8 +12,17 @@ export function describeError(cause: unknown) {
     return "Legacy journal: manual OKF conversion required."
   if (cause.reason === "corrupt") return "Corrupt journal storage. Operator review required."
   if (cause.reason === "disabled") return "Journal OKF unavailable: capability disabled on this server."
+  if (cause.status === 409) return "Conflict: journal changed. F5 reload and review the current revision."
   if (cause.status === 404) return "Journal resource unavailable for this principal."
   if (cause.code === "invalid-response" || cause.code === "response-limit")
     return "Journal response incompatible or exceeds the client limit."
   return "Journal request failed. F5 retry."
+}
+
+export function bytes(value: number) {
+  return value < 1024
+    ? `${value} B`
+    : value < 1024 * 1024
+      ? `${(value / 1024).toFixed(1)} KiB`
+      : `${(value / 1024 / 1024).toFixed(1)} MiB`
 }

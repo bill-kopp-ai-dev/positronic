@@ -613,7 +613,72 @@ export class BundleJournalStore {
           ),
         )
         .catch(() => false)
+      const rights = {
+        setProtected: principal.invoker === "operator" && !!principal.setProtected && !record.archived,
+        setLifecycle:
+          !!principal.setLifecycle && principal.invoker !== "runtime" && !record.protected && !record.archived,
+        flagForReview: !!principal.review && principal.invoker !== "runtime" && !record.archived,
+        resolveReview: !!principal.review && principal.invoker === "operator" && !record.archived,
+        restore: !!principal.restore && principal.invoker === "operator" && record.archived,
+      }
+      const operational = Maintenance.operational(record.maintenance)
+      const confirmations = (
+        Array.isArray(accepted.metadata.verified) ? accepted.metadata.verified : [accepted.metadata.verified]
+      )
+        .flatMap((item) =>
+          item && typeof item === "object" && !Array.isArray(item) && typeof item.at === "string" ? [item.at] : [],
+        )
+        .toSorted((a, b) => Date.parse(a) - Date.parse(b))
+      const suggested: { [action: string]: boolean } = {
+        inspect: true,
+        read: true,
+        protect: rights.setProtected && !record.protected,
+        unprotect: rights.setProtected && record.protected,
+        cool: rights.setLifecycle && accepted.summary.lifecycle !== "cold",
+        activate: rights.setLifecycle && accepted.summary.lifecycle !== "active",
+        review: rights.flagForReview,
+        resolve: rights.resolveReview,
+        archive: principal.archive && !record.protected && !record.archived,
+        restore: rights.restore,
+      }
       return {
+        management: {
+          rights,
+          operationalRevision: record.version,
+          importance: operational.importance,
+          useCount: operational.use_count,
+          reinforcementCount: operational.reinforcement_count,
+          ...(operational.last_used_at ? { lastUsedAt: operational.last_used_at } : {}),
+          ...(operational.last_reinforced_at ? { lastReinforcedAt: operational.last_reinforced_at } : {}),
+          ...(confirmations.length ? { lastConfirmedAt: confirmations.at(-1)! } : {}),
+          policyVersion: operational.policy_version,
+          agingReasons: [
+            ...Maintenance.diagnostics(accepted.metadata),
+            ...(record.protected ? ["protected-spared"] : []),
+            ...(record.archived
+              ? ["archived-history"]
+              : accepted.summary.lifecycle === "cold"
+                ? ["cold"]
+                : accepted.summary.status === "deprecated"
+                  ? ["deprecated"]
+                  : []),
+          ],
+          reviews: (Array.isArray(accepted.metadata.review) ? accepted.metadata.review : []).map((value) => {
+            const review = Maintenance.validateReview(value)
+            return {
+              id: review.id,
+              kind: review.kind,
+              status: review.status,
+              confidence: review.confidence,
+              reason: review.reason,
+              source: review.source,
+              ruleVersion: review.rule_version,
+              flaggedAt: review.flagged_at,
+              ...(review.resolved_at ? { resolvedAt: review.resolved_at } : {}),
+              relatedActions: review.related_actions.filter((action) => suggested[action] === true),
+            }
+          }),
+        },
         summary: accepted.summary,
         document: accepted.document,
         body: accepted.body,
@@ -624,6 +689,77 @@ export class BundleJournalStore {
         },
         syncStatus: "pending" as const,
         projectionStatus: { index: indexed ? ("current" as const) : ("pending" as const), memory: "pending" as const },
+      }
+    }, principal)
+  }
+  noteHistory(target: Note.Target, noteId: string, raw: Note.HistoryQuery, principal: Note.Principal) {
+    return this.run(async () => {
+      const query = Schema.decodeUnknownSync(Note.HistoryQuery)(raw)
+      const state = await this.load(target)
+      const record = this.record(state, noteId, principal)
+      await this.accepted(target, record)
+      const entries = [
+        ...(state.maintenanceEventSummaries ?? [])
+          .filter((summary) => summary.note_id === noteId)
+          .map((summary) => ({ event: summary.last_event, count: summary.count })),
+        ...(state.maintenanceEvents ?? [])
+          .filter((event) => event.note_id === noteId)
+          .map((event) => ({ event, count: 1 })),
+      ]
+        .toReversed()
+        .toSorted((a, b) => b.event.at.localeCompare(a.event.at))
+      const generation = fingerprint(
+        JSON.stringify([
+          target.key,
+          noteId,
+          principal.id,
+          principal.authorizationRevision,
+          state.generation,
+          record.version,
+        ]),
+      )
+      const cursor = query.cursor
+        ? Schema.decodeUnknownSync(Schema.Struct({ generation: Note.Revision, offset: Schema.Number }))(
+            Schema.decodeUnknownSync(Schema.UnknownFromJsonString)(
+              Buffer.from(query.cursor, "base64url").toString("utf8"),
+            ),
+          )
+        : undefined
+      if (
+        cursor &&
+        (cursor.generation !== generation ||
+          !Number.isSafeInteger(cursor.offset) ||
+          cursor.offset < 0 ||
+          cursor.offset > entries.length)
+      )
+        throw Note.fail("conflict", "cursor-stale")
+      const offset = cursor?.offset ?? 0
+      const items = entries.slice(offset, offset + (query.limit ?? 20)).map(({ event, count }) => {
+        const operation = state.operations.find((item) => item.maintenanceEvent?.id === event.id)
+        return {
+          id: event.id,
+          kind: event.kind,
+          actor: event.actor,
+          at: event.at,
+          ...(event.reason ? { reason: event.reason } : {}),
+          ...(event.before !== undefined ? { before: event.before } : {}),
+          after: event.after,
+          ...(operation?.before ? { revisionBefore: operation.before.revision } : {}),
+          ...(operation ? { revisionAfter: operation.after.revision } : {}),
+          aggregatedCount: count,
+        }
+      })
+      return {
+        items,
+        total: entries.length,
+        generation,
+        ...(offset + items.length < entries.length
+          ? {
+              nextCursor: Buffer.from(JSON.stringify({ generation, offset: offset + items.length })).toString(
+                "base64url",
+              ),
+            }
+          : {}),
       }
     }, principal)
   }
@@ -821,11 +957,15 @@ export class BundleJournalStore {
       let pendingReview = 0
       let protectedCount = 0
       let archived = 0
+      let active = 0
+      let cold = 0
       for (const record of records) {
         const note = await this.accepted(target, record)
         if (record.protected) protectedCount++
         if (record.archived) archived++
-        if (note.summary.pendingReview) pendingReview++
+        else if (note.summary.lifecycle === "active") active++
+        else cold++
+        if (Array.isArray(note.metadata.review) && note.metadata.review.some((review) => Maintenance.validateReview(review).status === "pending")) pendingReview++
       }
       const index = await Promise.resolve()
         .then(() => NoteIndex.read(this.indexPath(target), state.bundleId))
@@ -840,6 +980,11 @@ export class BundleJournalStore {
       return {
         target: target.key,
         notes: records.length - archived,
+        active,
+        cold,
+        sampledAt: new Date(this.now()).toISOString(),
+        countsCoverage: "exact" as const,
+        graphSync: { pending: 0, synced: 0, unavailable: records.length, coverage: "unavailable" as const },
         archived,
         protected: protectedCount,
         pendingReview,

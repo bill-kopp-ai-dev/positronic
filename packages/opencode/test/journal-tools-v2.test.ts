@@ -70,7 +70,12 @@ it.live("V2 journal tools persist through the authority using session credential
       "journal_request",
       "journal_append",
       "journal_update",
+      "journal_reinforce",
+      "journal_compact",
+      "journal_flag_review",
+      "journal_set_lifecycle",
       "journal_operation",
+      "journal_campaign_append",
     ])
     const ctx: Tool.Context = {
       sessionID: SessionSchema.ID.make("ses_test"),
