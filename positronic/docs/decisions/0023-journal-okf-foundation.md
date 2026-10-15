@@ -75,3 +75,22 @@ Não executar esta release sobre um HOME legado como se a conversão já tivesse
 ocorrido: suspender writers e usar J-8/G2 antes da atualização coordenada. A
 release anterior continua sendo o leitor para inventário/conversão. Rollback
 precisa preservar também notas novas, estado e outbox, conforme o plano.
+
+## Extensões de manutenção J-14
+
+O OKF aceita opcionalmente proteção, lifecycle, `cooled_at`, `occurred_at` e
+reviews validadas. Parse e leitura permanecem puros: defaults não são gravados,
+e `cold` sem data requer diagnóstico e reparo explícito com timestamp fornecido.
+Reviews têm identidade estável por nota/kind/fonte/versão da regra; contradição,
+staleness, duplicação, falta de suporte e supersedência bloqueiam recall padrão.
+`protected_writer_only` é inválido como frontmatter: direitos continuam sendo
+projeção server-owned.
+
+O state operacional mantém schema v1 e adiciona blocos opcionais para contadores
+limitados de uso/reforço, importância, versão da política e histórico de
+transições. Esses campos não alteram revisão documental nem são materializados
+por leitura. O log é bounded e pode compactar histórico em sumários por nota e
+tipo; ao atingir limites sem compactação possível, a operação falha com
+diagnóstico. J-14 não habilita endpoints nem writers de manutenção; autorização,
+transações e persistência durante mutações pertencem a J-15. Os valores iniciais
+de importance/decay permanecem sujeitos à calibração de J-P5.

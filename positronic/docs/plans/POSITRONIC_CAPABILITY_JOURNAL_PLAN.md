@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução autorizada em fixtures, v21. J-1..J-4, J-6, J-9..J-13 permanecem entregues conforme registros anteriores. J-7.1/.2/.4/.7 recebeu bridge server-side, outbox/recovery lazy com retry apenas enquanto houver pendências, projeção de edges só por links explícitos e status agregado; J-5.5 foi ampliado com fixture de backup/conversão/dry-run e integração real do runtime Graphify. J-8.1 tem scanner/inventário/backup isolados e J-8.3/.4 têm verificação e reconciliação dry-run/idempotente. Permanecem abertos: aceite J-5.5 com piloto convertido, preview integrado e falha real da bridge; J-7.3 restore e retry durável de retract, J-7.6 cenários adversariais completos; revisão do inventário real; J-8.3/.4 aplicação por reconciliação autorizada e endpoint G.5. Essas ações de dados continuam sob G2 e precisam de HOME/alvo/inventário revisado. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
+- **Status:** execução autorizada em fixtures, v22. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-7.1/.2/.4/.7 recebeu bridge server-side, outbox/recovery lazy com retry apenas enquanto houver pendências, projeção de edges só por links explícitos e status agregado; J-5.5 foi ampliado com fixture de backup/conversão/dry-run e integração real do runtime Graphify. J-8.1 tem scanner/inventário/backup isolados e J-8.3/.4 têm verificação e reconciliação dry-run/idempotente. Permanecem abertos: aceite J-5.5 com piloto convertido, preview integrado e falha real da bridge; J-7.3 restore e retry durável de retract, J-7.6 cenários adversariais completos; revisão do inventário real; J-8.3/.4 aplicação por reconciliação autorizada e endpoint G.5. Essas ações de dados continuam sob G2 e precisam de HOME/alvo/inventário revisado. Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
 - **Data:** 2026-10-14.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
@@ -432,13 +432,13 @@ Proteção é veto a descarte, não inclusão obrigatória de todo conteúdo pro
 
 ### J-14 — Schema e Estado de Manutenção
 
-- [ ] **J-14.1** Adicionar extensões opcionais `protected`, `lifecycle`, `cooled_at`, `review` e metadados de revisão/acontecimento.
-- [ ] **J-14.2** Parser puro: sem clock implícito nem gravação em reads. `cold` sem data é diagnóstico/reparo explícito persistido uma vez; não renovar TTL em cada parse.
-- [ ] **J-14.3** Transição para cold grava `cooled_at`; retornar active limpa. Datas ISO com offset, validadas; nunca usar `mtime` ou sufixo do arquivo para idade.
-- [ ] **J-14.4** Review com ID estável, kind, status, confidence, reason, origem, datas e related_actions. Deduplicar por nota/kind/fonte/versão da regra, não por novo timestamp. Definir taxonomia própria com sinal de contradição e efeito explícito na elegibilidade do recall; os nove kinds Percival são referência, não enum final obrigatório.
-- [ ] **J-14.5** `reopen` preserva flagged_at e registra reopened_at. Recomendações são dados, não comandos executáveis.
-- [ ] **J-14.6** Definir estado de reforço/uso limitado e revisão da política. Ausência de campo novo usa default lógico sem poluir round-trip.
-- [ ] **J-14.7** Não serializar `protected_writer_only` como falsa autorização; direitos efetivos são projeção calculada pelo servidor.
+- [x] **J-14.1** Extensões OKF opcionais `protected`, `lifecycle`, `cooled_at`, `review`, `occurred_at` e metadados estruturados de revisão.
+- [x] **J-14.2** Parser puro sem clock/gravação. `cold` sem data permanece diagnóstico explícito (`cold-missing-cooled-at`) e só é reparado com timestamp fornecido.
+- [x] **J-14.3** Transição pura exige data ISO válida; cold define `cooled_at` e active o remove. Nenhuma idade deriva de `mtime` ou nome do arquivo.
+- [x] **J-14.4** Review validado, com ID determinístico por nota/kind/fonte/rule version, status, confiança, razão, origem, datas e ações como dados. Taxonomia própria separa bloqueios de recall, incluindo contradição; entradas repetidas preservam `flagged_at`.
+- [x] **J-14.5** Reopen preserva `flagged_at`, registra `reopened_at` e não executa recomendações.
+- [x] **J-14.6** Estado operacional server-owned opcional cobre uso, reforço, importância e policy version, com limites; defaults lógicos não são serializados em leituras. Eventos de transição têm ator, before/after e log bounded com sumário compacto.
+- [x] **J-14.7** `protected_writer_only` é rejeitado como metadado; direitos efetivos continuam projeção do servidor.
 
 ### J-15 — Manutenção Autorizada e Transações
 
@@ -1321,6 +1321,17 @@ Troca de skill/policy version não gera um segundo snapshot da mesma conclusão/
 
 **Saída/aceite:** reads não mudam TTL, regra repetida deduplica e a mesma política/clock produz o mesmo resultado.
 
+**Registro de execução (2026-10-14):** `@positronic/journal/src/maintenance.ts`
+define contratos puros para review, transições de lifecycle, estado operacional e
+log bounded de eventos. `Okf` valida extensões e datas reais sem inserir valores
+em parse/serialize; `cold` incompleto é diagnóstico explícito. O estado JSON v1
+aceita os novos blocos como campos opcionais compatíveis, sem materializar
+defaults durante leitura. Review com conflito, stale, duplicate, unsupported ou
+superseded bloqueia recall padrão; low-confidence e incomplete permanecem
+revisáveis sem esse veto. O baseline de importance/decay ainda precisa ser
+calibrado em J-P5, e J-15 conectará esses contratos às mutações autorizadas e à
+persistência de eventos em transições reais. Nenhuma mutação foi habilitada aqui.
+
 #### Execução de J-15 — Operações e Compactação
 
 **Entrada:** J-14, ACL/CAS/outbox, política de reforço e delegações autorizadas.
@@ -1609,6 +1620,8 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v14 — 2026-10-14** | Início parcial de J-10: handoff durável e ordenado por tentativa para conclusões de operações globais. Dispatcher, projeções autorizadas, checkpoints J-16 e append J-13 continuam pendentes |
 | **v15 — 2026-10-14** | Conclusão de J-10: dispatcher (`dream-dispatcher.ts`), capability server (`dream-journal.ts`), CLI `positronic heartbeat journalize-dream {status,enable,pause}`, skill global `journaling-dream-worker`, integração com o prompt Heartbeat (`global-adapter.ts`) e snapshot determinístico (`dream-snapshot.ts`). Idempotência via `requestKey(completionID, destination)`, ACL de projeção por destino, gate `POSITRONIC_JOURNAL_OKF=1`, ADR 0025 registrada. Cobertura em `test/journal-dream.test.ts` (105 conclusões entre ticks + ACL privada) e `test/cli/positronic-dream-journal.test.ts` (consent/backfill/CLI). Bridge J-16 e produção permanecem fora |
 | **v16 — 2026-10-14** | Plano detalhado da etapa II publicado em [`POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md`](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md). Sequência A→H cobre J-7.1/2/4/6/7, J-7.3, J-8.1, J-8.3/4 e o aceite J-5.5 em fixture, **sem autorização para execução automática**. Gate G2 preservado (apenas diretórios temporários, sem HOME real). Push único após H.5 |
+| **v17 — 2026-10-14** | J-14 schema privado: validação OKF das extensões/lifecycle/reviews, IDs e transições puras, defaults e eventos operacionais bounded compatíveis com state v1. Regras J-P5 permanecem provisórias; mutações autorizadas e persistência em runtime entram em J-15 |
+| **v22 — 2026-10-14** | Execução de J-14 no código: schemas e helpers puros para lifecycle/review/operational state, compatibilidade aditiva do state v1, limites e compactação de eventos; typecheck do pacote passou; testes não executados nesta rodada |
 
 Problemas corrigidos:
 
