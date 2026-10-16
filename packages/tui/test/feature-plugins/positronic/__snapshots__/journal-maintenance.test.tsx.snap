@@ -20,7 +20,7 @@ exports[`maintenance terminal snapshots at 60 x 20: list 1`] = `
 │                                                          │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│     Enter read · / search · t target · s health · F5 · ? │
+│   Enter read · / search · t target · m move · s health … │
 "
 `;
 
@@ -44,7 +44,7 @@ exports[`maintenance terminal snapshots at 60 x 20: lifecycle 1`] = `
 │ │Last evidence reinforcement: 2026-10-13T12:00:00Z     │ │
 │ └──────────────────────────────────────────────────────┘ │
 │──────────────────────────────────────────────────────────│
-│         [ body · ] lifecycle · o OKF · s health · ? help │
+│   [ body · ] lifecycle · o OKF · m move · s health · ? … │
 "
 `;
 
@@ -68,7 +68,7 @@ exports[`maintenance terminal snapshots at 60 x 20: health 1`] = `
 │ Observed Memory/shared storage: 19.5 KiB · Memory quota  │
 │ not enforced                                             │
 │──────────────────────────────────────────────────────────│
-│         [ body · ] lifecycle · o OKF · s health · ? help │
+│   [ body · ] lifecycle · o OKF · m move · s health · ? … │
 "
 `;
 
@@ -92,7 +92,7 @@ exports[`maintenance terminal snapshots at 60 x 20: confirmation 1`] = `
 │ Reason (required):                                       │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│         [ body · ] lifecycle · o OKF · s health · ? help │
+│   [ body · ] lifecycle · o OKF · m move · s health · ? … │
 "
 `;
 
@@ -116,7 +116,7 @@ exports[`maintenance terminal snapshots at 60 x 20: typed identity 1`] = `
 │ Typed confirmation:                                      │
 │                                                          │
 │──────────────────────────────────────────────────────────│
-│         [ body · ] lifecycle · o OKF · s health · ? help │
+│   [ body · ] lifecycle · o OKF · m move · s health · ? … │
 "
 `;
 
@@ -144,7 +144,7 @@ exports[`maintenance terminal snapshots at 80 x 24: list 1`] = `
 │                                                                              │
 │                                                                              │
 │──────────────────────────────────────────────────────────────────────────────│
-│                         Enter read · / search · t target · s health · F5 · ? │
+│                Enter read · / search · t target · m move · s health · F5 · ? │
 "
 `;
 
@@ -172,7 +172,7 @@ exports[`maintenance terminal snapshots at 80 x 24: lifecycle 1`] = `
 │ │                                                                          │ │
 │ └──────────────────────────────────────────────────────────────────────────┘ │
 │──────────────────────────────────────────────────────────────────────────────│
-│                             [ body · ] lifecycle · o OKF · s health · ? help │
+│                    [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -200,7 +200,7 @@ exports[`maintenance terminal snapshots at 80 x 24: health 1`] = `
 │                                                                              │
 │ Aging diagnostics · aging-diagnostic-v1 · 1 candidates · 0 protected spared  │
 │──────────────────────────────────────────────────────────────────────────────│
-│                             [ body · ] lifecycle · o OKF · s health · ? help │
+│                    [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -228,7 +228,7 @@ exports[`maintenance terminal snapshots at 80 x 24: confirmation 1`] = `
 │ Reason (required):                                                           │
 │                                                                              │
 │──────────────────────────────────────────────────────────────────────────────│
-│                             [ body · ] lifecycle · o OKF · s health · ? help │
+│                    [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -256,7 +256,7 @@ exports[`maintenance terminal snapshots at 80 x 24: typed identity 1`] = `
 │ Typed confirmation:                                                          │
 │                                                                              │
 │──────────────────────────────────────────────────────────────────────────────│
-│                             [ body · ] lifecycle · o OKF · s health · ? help │
+│                    [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -284,7 +284,7 @@ exports[`maintenance terminal snapshots at 100 x 24: list 1`] = `
 │                                                                                                  │
 │                                                                                                  │
 │──────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                             Enter read · / search · t target · s health · F5 · ? │
+│                                    Enter read · / search · t target · m move · s health · F5 · ? │
 "
 `;
 
@@ -312,7 +312,7 @@ exports[`maintenance terminal snapshots at 100 x 24: lifecycle 1`] = `
 │ │Reviews · confidence is the flag author's estimate                                            │ │
 │ └──────────────────────────────────────────────────────────────────────────────────────────────┘ │
 │──────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                 [ body · ] lifecycle · o OKF · s health · ? help │
+│                                        [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -340,7 +340,7 @@ exports[`maintenance terminal snapshots at 100 x 24: health 1`] = `
 │                                                                                                  │
 │ Aging diagnostics · aging-diagnostic-v1 · 1 candidates · 0 protected spared                      │
 │──────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                 [ body · ] lifecycle · o OKF · s health · ? help │
+│                                        [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -368,7 +368,7 @@ exports[`maintenance terminal snapshots at 100 x 24: confirmation 1`] = `
 │ Reason (required):                                                                               │
 │                                                                                                  │
 │──────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                 [ body · ] lifecycle · o OKF · s health · ? help │
+│                                        [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -396,7 +396,7 @@ exports[`maintenance terminal snapshots at 100 x 24: typed identity 1`] = `
 │ Typed confirmation:                                                                              │
 │                                                                                                  │
 │──────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                 [ body · ] lifecycle · o OKF · s health · ? help │
+│                                        [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -436,7 +436,7 @@ exports[`maintenance terminal snapshots at 120 x 36: list 1`] = `
 │                                 │                                                                                    │
 │                                 │                                                                                    │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                 Enter read · / search · t target · s health · F5 · ? │
+│                                                        Enter read · / search · t target · m move · s health · F5 · ? │
 "
 `;
 
@@ -476,7 +476,7 @@ exports[`maintenance terminal snapshots at 120 x 36: lifecycle 1`] = `
 │                                 │                                                                                    │
 │                                 │                                                                                    │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                     [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                            [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -516,7 +516,7 @@ exports[`maintenance terminal snapshots at 120 x 36: health 1`] = `
 │                                                                                                                      │
 │                                                                                                                      │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                     [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                            [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -556,7 +556,7 @@ exports[`maintenance terminal snapshots at 120 x 36: confirmation 1`] = `
 │ Reason (required):                                                                                                   │
 │                                                                                                                      │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                     [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                            [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -596,7 +596,7 @@ exports[`maintenance terminal snapshots at 120 x 36: typed identity 1`] = `
 │ Typed confirmation:                                                                                                  │
 │                                                                                                                      │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                     [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                            [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -660,7 +660,7 @@ exports[`maintenance terminal snapshots at 140 x 60: list 1`] = `
 │                                      │                                                                                                   │
 │                                      │                                                                                                   │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                     Enter read · / search · t target · s health · F5 · ? │
+│                                                                            Enter read · / search · t target · m move · s health · F5 · ? │
 "
 `;
 
@@ -724,7 +724,7 @@ exports[`maintenance terminal snapshots at 140 x 60: lifecycle 1`] = `
 │                                      │                                                                                                   │
 │                                      │                                                                                                   │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                         [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                                                [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -788,7 +788,7 @@ exports[`maintenance terminal snapshots at 140 x 60: health 1`] = `
 │                                                                                                                                          │
 │                                                                                                                                          │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                         [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                                                [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -852,7 +852,7 @@ exports[`maintenance terminal snapshots at 140 x 60: confirmation 1`] = `
 │ Reason (required):                                                                                                                       │
 │                                                                                                                                          │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                         [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                                                [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;
 
@@ -916,6 +916,6 @@ exports[`maintenance terminal snapshots at 140 x 60: typed identity 1`] = `
 │ Typed confirmation:                                                                                                                      │
 │                                                                                                                                          │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                                                                         [ body · ] lifecycle · o OKF · s health · ? help │
+│                                                                                [ body · ] lifecycle · o OKF · m move · s health · ? help │
 "
 `;

@@ -79,6 +79,46 @@ test("input captures shortcut letters/numbers and search reaches a note outside 
   }
 })
 
+test("m opens the separate category picker and Enter only opens review", async () => {
+  const view = await JournalHarness.mount({ width: 80, height: 24 })
+  try {
+    await JournalFixtures.until(() => view.calls.length === 2)
+    await view.key("\r")
+    await view.key("m")
+    expect(await view.frame()).toContain("Move note · choose a destination")
+    const picker = await view.key("\u001b[B")
+    expect(picker).toContain("Cold")
+    const review = await view.key("\r")
+    expect(review).toContain("Destination: Cold")
+    expect(review).toContain("MOVE Cold note-0")
+    expect(view.calls.every((call) => !call.method || call.method === "GET")).toBe(true)
+    expect(await view.key("\u001b")).toContain("Journal Navigator")
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
+test.each([
+  { width: 60, height: 20 },
+  { width: 80, height: 24 },
+  { width: 100, height: 24 },
+  { width: 120, height: 36 },
+  { width: 140, height: 60 },
+])("move picker and review render within $width x $height", async (size) => {
+  const view = await JournalHarness.mount(size)
+  try {
+    await JournalFixtures.until(() => view.calls.length === 2)
+    await view.key("m")
+    expect(await view.frame()).toContain("Move note · choose a destination")
+    const review = await view.key("\r")
+    expect(review).toContain("Review destination")
+    expect(review).toContain("MOVE Active note-0")
+    expect(view.calls.every((call) => !call.method || call.method === "GET")).toBe(true)
+  } finally {
+    view.app.renderer.destroy()
+  }
+})
+
 test.each([
   { reason: "forbidden", code: "read-denied", status: 403, label: "Access forbidden" },
   { reason: "corrupt", code: "invalid-state", status: 500, label: "Corrupt journal storage" },

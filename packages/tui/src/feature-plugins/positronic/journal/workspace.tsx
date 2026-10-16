@@ -12,6 +12,7 @@ import { createJournalActions, type Action } from "./actions"
 import { createJournalInspection } from "./inspection"
 import { ConfirmationPanel, HealthPanel, LifecyclePanel } from "./panels"
 import { describeError, sanitize } from "./presentation"
+import { MovePanel, MovePicker } from "./move-panel"
 
 export function JournalWorkspace(props: { api: TuiPluginApi }) {
   const api = props.api
@@ -21,7 +22,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
   const navigation = createJournalNavigation(api, Note.isTargetName(initial) ? initial : "global")
   const dimensions = useTerminalDimensions()
   const [focus, setFocus] = createSignal<"list" | "detail">("list")
-  const [mode, setMode] = createSignal<"browse" | "search" | "target" | "help" | "health">("browse")
+  const [mode, setMode] = createSignal<"browse" | "search" | "target" | "help" | "health" | "move">("browse")
   const [section, setSection] = createSignal<"body" | "document" | "lifecycle">("body")
   const inspection = createJournalInspection(api, navigation, () => section() === "lifecycle" && mode() === "browse")
   const mutations = createJournalActions(api, navigation, () => {
@@ -92,6 +93,10 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
     if (api.ui.dialog.open) return
     if (mutations.dialog()) {
       mutations.cancel()
+      return
+    }
+    if (mutations.moveDialog()) {
+      mutations.cancelMove()
       return
     }
     if (mode() !== "browse") {
@@ -171,6 +176,14 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
     unprotect: () => begin("unprotect"),
     archive: () => begin("archive"),
     restore: () => begin("restore"),
+    move: guard(() => {
+      if (!navigation.detail() || navigation.detailLoading()) {
+        mutations.beginMove("Active")
+        mutations.cancelMove()
+        return
+      }
+      setMode("move")
+    }),
     history: guard(() => {
       if (section() === "lifecycle") inspection.firstHistory()
     }),
@@ -200,7 +213,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
   }
   useBindings(() => {
     const bindings =
-      api.ui.dialog.open || mutations.dialog()
+      api.ui.dialog.open || mutations.dialog() || mutations.moveDialog()
         ? []
         : mode() === "search" || mode() === "target"
           ? [
@@ -208,6 +221,8 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
               ["return", "submit"],
               ["f5", "refresh"],
             ]
+          : mode() === "move"
+            ? []
           : mode() === "help" || mode() === "health"
             ? [
                 ["escape", "close"],
@@ -238,6 +253,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
                 ["shift+r", "resolve"],
                 ["shift+x", "archive"],
                 ["shift+u", "restore"],
+                ["m", "move"],
                 ["s", "health"],
                 ["h", "history"],
                 ["shift+h", "nextHistory"],
@@ -267,28 +283,21 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
       keymap={clip(
         mode() === "search" || mode() === "target"
           ? "Enter apply · Esc return · F5 refresh"
+          : mode() === "move"
+            ? "j/k choose destination · Enter review · Esc return"
           : focus() === "detail"
-            ? "[ body · ] lifecycle · o OKF · s health · ? help"
-            : "Enter read · / search · t target · s health · F5 · ?",
+            ? "[ body · ] lifecycle · o OKF · m move · s health · ? help"
+            : "Enter read · / search · t target · m move · s health · F5 · ?",
         width(),
       )}
     >
-      <Show
-        when={!mutations.dialog()}
-        fallback={
-          <Show when={mutations.dialog()} keyed>
-            {(value) => (
-              <ConfirmationPanel
-                api={api}
-                value={value}
-                detail={navigation.detail}
-                actions={mutations}
-                refresh={refresh}
-              />
-            )}
-          </Show>
-        }
-      >
+      <Show when={!mutations.dialog() && !mutations.moveDialog()} fallback={
+        <Show when={mutations.dialog()} keyed fallback={<Show when={mutations.moveDialog()} keyed>{(value) =>
+          <MovePanel api={api} value={value} detail={mutations.moveDetail} actions={mutations} refresh={mutations.refreshMove} />
+        }</Show>}>
+          {(value) => <ConfirmationPanel api={api} value={value} detail={navigation.detail} actions={mutations} refresh={refresh} />}
+        </Show>
+      }>
         <text flexShrink={0} wrapMode="none" fg={api.theme.current.primary}>
           {clip(
             FILTERS.map(
@@ -370,6 +379,8 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
             />
           }
         >
+          <Show when={mode() !== "move"} fallback={<Show when={navigation.detail()}>{(detail) => <MovePicker api={api} detail={detail()}
+            refresh={refresh} cancel={() => setMode("browse")} choose={(value) => { setMode("browse"); mutations.beginMove(value) }} />}</Show> }>
           <Show
             when={mode() === "help"}
             fallback={
@@ -574,12 +585,17 @@ Protected notes remain reviewable; related actions are suggestions.
 ↑↓ / PageUp / PageDown Scroll detail
 n Next page · b Previous page · Home First page
 F5 Refresh and reauthorize · Esc Back / return to origin
+m Select a destination category and review effects before mutation.
+Categories overlap; protection and pending reviews are preserved.
+Each change requires a reason and MOVE <Destination> <noteId>.
+Restore commits first; reread and confirm any remaining effect separately.
 
 Pages contain up to 50 notes. Use n to load more history.
 Back navigation keeps the last 32 pages; Home restarts the list.
 Content and links are displayed as inert text.
 Use /journal-add in a session to request a new note.`}</text>
             </scrollbox>
+          </Show>
           </Show>
         </Show>
       </Show>

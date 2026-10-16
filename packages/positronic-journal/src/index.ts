@@ -1,5 +1,6 @@
 export * as Paths from "./paths"
 export * as Note from "./note"
+export * as Transitions from "./transitions"
 export * as Okf from "./okf"
 export * as BundleStore from "./bundle-store"
 export * as Schema from "./schema"

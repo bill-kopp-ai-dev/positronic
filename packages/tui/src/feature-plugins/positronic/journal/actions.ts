@@ -1,10 +1,21 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import { Note } from "@positronic/journal/note"
+import * as Transitions from "@positronic/journal/transitions"
 import { createEffect, createSignal, onCleanup } from "solid-js"
 import { journalApi, JournalRequestError, type Detail } from "./api"
 import type { createJournalNavigation } from "./navigation"
 
-export type Action = "cool" | "activate" | "flag" | "resolve" | "protect" | "unprotect" | "archive" | "restore"
+export type Action = "cool" | "activate" | "flag" | "resolve" | "protect" | "unprotect" | "archive" | "restore" | "move"
+export type MoveConfirmation = {
+  target: string
+  noteId: string
+  destination: Transitions.Destination
+  revision: string
+  operationalRevision?: number
+  /** Set after Restore when the note may leave the current filtered page. */
+  pinned?: boolean
+  restoredFirst?: boolean
+}
 export type Confirmation = {
   action: Action
   target: string
@@ -14,6 +25,7 @@ export type Confirmation = {
 }
 type Operation = Confirmation & {
   key: symbol
+  moveStep?: string
   requestId?: string
   result?: Note.Mutation
   state: "sending" | "unknown" | "checking" | "done" | "rejected"
@@ -57,6 +69,8 @@ export function createJournalActions(
   connections.set(api, state)
   const [operations, setOperations] = state
   const [dialog, setDialog] = createSignal<Confirmation>()
+  const [moveDialog, setMoveDialog] = createSignal<MoveConfirmation>()
+  const [moveDetail, setMoveDetail] = createSignal<Detail>()
   const [notice, setNotice] = createSignal("")
   const controllers = new Set<AbortController>()
   let disposed = false
@@ -79,6 +93,11 @@ export function createJournalActions(
       (!value.reviewId || detail.management?.reviews.some((review) => review.id === value.reviewId))
     )
   }
+  function moveCurrent(value: MoveConfirmation, detail = navigation.detail()) {
+    return !!detail && navigation.target() === value.target && (value.pinned || navigation.selectedID() === value.noteId) &&
+      detail.summary.noteId === value.noteId && detail.summary.documentRevision === value.revision &&
+      detail.management?.operationalRevision === value.operationalRevision
+  }
   function reload(operation: Operation) {
     if (disposed || operation.target !== navigation.target()) return
     invalidate()
@@ -89,7 +108,9 @@ export function createJournalActions(
     update(operation, {
       result: value,
       state: value.committed ? "done" : "unknown",
-      message: value.committed ? `Committed · sync ${value.syncStatus}` : `${value.state} · inspect with F5`,
+      message: value.committed
+        ? `${operation.moveStep ? `${operation.moveStep} committed · ` : "Committed · "}sync ${value.syncStatus}`
+        : `${operation.moveStep ? `${operation.moveStep}: ` : ""}${value.state} · inspect with F5`,
     })
     reload(operation)
   }
@@ -125,6 +146,13 @@ export function createJournalActions(
       setNotice("Confirmation cancelled: target, revision or rights changed.")
     }
   })
+  createEffect(() => {
+    const value = moveDialog()
+    if (value && (navigation.target() !== value.target || (!value.pinned && navigation.selectedID() !== value.noteId))) {
+      setMoveDialog(undefined)
+      setNotice("Move review cancelled: target or note selection changed.")
+    }
+  })
   onCleanup(() => {
     disposed = true
     for (const controller of controllers) controller.abort()
@@ -134,10 +162,149 @@ export function createJournalActions(
   })
   return {
     dialog,
+    moveDialog,
+    moveDetail,
     notice,
     operations,
     busy: () => busy(navigation.target(), navigation.selectedID() ?? ""),
     cancel: () => setDialog(undefined),
+    cancelMove: () => setMoveDialog(undefined),
+    refreshMove() {
+      const value = moveDialog()
+      if (!value) return
+      navigation.refresh()
+      const controller = new AbortController()
+      controllers.add(controller)
+      void journalApi.detail(api, value.target, value.noteId, controller.signal).then((detail) => {
+        if (moveDialog() !== value) return
+        if (detail.summary.documentRevision !== value.revision || detail.management?.operationalRevision !== value.operationalRevision) {
+          setMoveDialog(undefined)
+          setNotice("Move review cancelled: revision or effective rights changed. Reopen and review again.")
+          return
+        }
+        setMoveDetail(detail)
+      }).catch(() => {
+        setMoveDialog(undefined)
+        setNotice("Move review cancelled: current authorized detail could not be reloaded.")
+      }).finally(() => controllers.delete(controller))
+    },
+    beginMove(destination: Transitions.Destination) {
+      const detail = navigation.detail()
+      if (!detail) {
+        setNotice("Load an authorized note detail before opening move.")
+        return
+      }
+      if (busy(navigation.target(), detail.summary.noteId)) {
+        setNotice("This note has an unfinished operation. F5 inspect its status.")
+        return
+      }
+      if (operations().filter((item) => !["done", "rejected"].includes(item.state)).length >= 8) {
+        setNotice("Eight operations await inspection. F5 inspect before starting another.")
+        return
+      }
+      setNotice("")
+      setMoveDetail(detail)
+      setMoveDialog({ target: navigation.target(), noteId: detail.summary.noteId, destination,
+        revision: detail.summary.documentRevision, operationalRevision: detail.management?.operationalRevision })
+    },
+    async confirmMove(reason: string, typed: string, flagKind: Note.FlagReview["kind"], confidence: number) {
+      const value = moveDialog()
+      const detail = moveDetail()
+      if (!value || !detail || !moveCurrent(value, detail) || busy(value.target, value.noteId)) return
+      const plan = Transitions.planTransition(detail, value.destination,
+        value.destination === "Pending Review" ? { kind: flagKind, confidence } : undefined)
+      if (plan.state === "no-change") {
+        setMoveDialog(undefined)
+        setNotice(`${value.noteId} is already in ${value.destination}; no change.`)
+        return
+      }
+      if (plan.state !== "ready" && plan.state !== "restore-first") {
+        setNotice(`Move blocked: ${plan.reason}.`)
+        return
+      }
+      if (!reason.trim() || reason.length > 1024 || typed !== `MOVE ${value.destination} ${value.noteId}`) return
+      const step = plan.state === "ready" ? plan.steps[0] : plan.step
+      if (!step) return
+      const missing = Transitions.grantsFor(step, detail)
+      if (missing.length) {
+        setNotice(`Move blocked: ${missing.join(", ")}.`)
+        return
+      }
+      const operation: Operation = { action: "move", target: value.target, noteId: value.noteId,
+        revision: value.revision, moveStep: step.kind, key: Symbol(), state: "sending", message: "Reserving request..." }
+      setOperations((items) => [...items.filter((item) => !["done", "rejected"].includes(item.state)).slice(-7), operation])
+      const controller = new AbortController()
+      controllers.add(controller)
+      try {
+        const handle = await journalApi.handle(api, value.target, controller.signal)
+        const refreshed = await journalApi.detail(api, value.target, value.noteId, controller.signal)
+        if (disposed || moveDialog() !== value || !moveCurrent(value, moveDetail()) ||
+          refreshed.summary.documentRevision !== value.revision ||
+          refreshed.management?.operationalRevision !== value.operationalRevision) {
+          update(operation, { state: "rejected", message: "Cancelled before mutation: note revision or rights changed." })
+          return
+        }
+        const confirmedPlan = Transitions.planTransition(refreshed, value.destination,
+          value.destination === "Pending Review" ? { kind: flagKind, confidence } : undefined)
+        const confirmedStep = confirmedPlan.state === "ready" ? confirmedPlan.steps[0] :
+          confirmedPlan.state === "restore-first" ? confirmedPlan.step : undefined
+        if (!confirmedStep || JSON.stringify(confirmedStep) !== JSON.stringify(step) || Transitions.grantsFor(confirmedStep, refreshed).length) {
+          update(operation, { state: "rejected", message: "Cancelled before mutation: plan or effective rights changed." })
+          return
+        }
+        setMoveDialog(undefined)
+        update(operation, { requestId: handle.requestId, message: "Sending confirmed destination step..." })
+        const base = { requestId: handle.requestId, expectedRevision: refreshed.summary.documentRevision, reason: reason.trim() }
+        const path = step.kind === "SetLifecycle" ? "lifecycle" : step.kind === "SetProtected" ? "protection" :
+          step.kind === "FlagReview" ? "reviews" : step.kind === "Archive" ? "archive" : "restore"
+        const payload = step.kind === "SetLifecycle" ? { ...base, lifecycle: step.lifecycle } :
+          step.kind === "SetProtected" ? { ...base, protected: true, confirmation: "PROTECT JOURNAL NOTE" } :
+          step.kind === "FlagReview" ? { ...base, kind: step.flagKind, confidence: step.confidence,
+            source: "operator:journal-navigator", ruleVersion: "journal-tui-v1", relatedActions: [] } : base
+        await journalApi.mutate(api, value.target, value.noteId, path, payload, controller.signal).then(
+          async (response) => {
+            result(operation, response)
+            if (response.committed && step.kind === "Restore" && !disposed) {
+              const after = await journalApi.detail(api, value.target, value.noteId, controller.signal).catch(() => undefined)
+              if (!after) {
+                setNotice("Restore committed. Current detail could not be reloaded; no later effect was sent. Reopen and review again.")
+                return
+              }
+              if (after.summary.archived) {
+                setNotice("Restore committed, but the authorized reread still reports Archived. No later effect was sent; refresh and review again.")
+                return
+              }
+              const remaining = Transitions.planTransition(after, value.destination,
+                undefined)
+              if (remaining.state === "ready" || (remaining.state === "blocked" && remaining.reason === "flag-input-required")) {
+                setMoveDialog({ target: value.target, noteId: value.noteId, destination: value.destination,
+                  revision: after.summary.documentRevision, operationalRevision: after.management?.operationalRevision, pinned: true, restoredFirst: true })
+                setMoveDetail(after)
+                setNotice("Restore committed. Review the current note and confirm the remaining effect separately.")
+              } else if (remaining.state === "no-change") {
+                setNotice(`Restore committed; ${value.destination} is already satisfied. No later mutation was sent.`)
+              } else if (remaining.state === "blocked") {
+                setNotice(`Restore committed; remaining effect blocked: ${remaining.reason}.`)
+              }
+            }
+          },
+          async (cause: unknown) => {
+            if (cause instanceof JournalRequestError && ([400, 413].includes(cause.status) ||
+              ["revision-changed", "note-protected", "note-archived", "note-not-archived", "lifecycle-unchanged", "protection-unchanged"].includes(cause.code))) {
+              update(operation, { state: "rejected", message: cause.status === 409 ? "Conflict: reload and review again." : "Action rejected. Reload and check current rights." })
+              reload(operation)
+              return
+            }
+            update(operation, { state: "unknown", message: "Commit unknown. Inspecting the same request..." })
+            if (!disposed) await inspect(operation)
+          },
+        )
+      } catch {
+        update(operation, { state: "rejected", message: "Preflight failed; no mutation sent. F5 reauthorize." })
+      } finally {
+        controllers.delete(controller)
+      }
+    },
     begin(action: Action, reviewId?: string) {
       const detail = navigation.detail()
       if (!detail || !allowed(detail, action)) {
