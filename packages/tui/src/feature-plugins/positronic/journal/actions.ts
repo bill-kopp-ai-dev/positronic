@@ -148,9 +148,25 @@ export function createJournalActions(
   })
   createEffect(() => {
     const value = moveDialog()
-    if (value && (navigation.target() !== value.target || (!value.pinned && navigation.selectedID() !== value.noteId))) {
+    if (!value) return
+    const detail = moveDetail()
+    if (navigation.target() !== value.target) {
       setMoveDialog(undefined)
-      setNotice("Move review cancelled: target or note selection changed.")
+      setNotice("Move review cancelled: target changed.")
+      return
+    }
+    if (!value.pinned && navigation.selectedID() !== value.noteId) {
+      setMoveDialog(undefined)
+      setNotice("Move review cancelled: note selection changed.")
+      return
+    }
+    if (detail && (
+      detail.summary.noteId !== value.noteId ||
+      detail.summary.documentRevision !== value.revision ||
+      detail.management?.operationalRevision !== value.operationalRevision
+    )) {
+      setMoveDialog(undefined)
+      setNotice("Move review cancelled: revision or effective rights changed. F5 reloads.")
     }
   })
   onCleanup(() => {
@@ -165,6 +181,7 @@ export function createJournalActions(
     moveDialog,
     moveDetail,
     notice,
+    setNotice,
     operations,
     busy: () => busy(navigation.target(), navigation.selectedID() ?? ""),
     cancel: () => setDialog(undefined),

@@ -58,7 +58,7 @@ test.each([
   }
 })
 
-test("dialog captures typed action shortcuts and commits only the confirmed action; review choices capture Tab", async () => {
+test("dialog captures typed action shortcuts and commits only the confirmed action; review fields use Tab and arrows", async () => {
   const writes: { path: string; input: Record<string, unknown> }[] = []
   const view = await JournalHarness.mount({
     request: (path, init) => {
@@ -85,7 +85,10 @@ test("dialog captures typed action shortcuts and commits only the confirmed acti
     await view.key("r")
     expect(await view.frame()).toContain("Kind: stale")
     await view.key("\t")
+    expect(await view.frame()).toContain("Kind: stale · ←→ choose")
+    await view.key("\u001b[C")
     expect(await view.frame()).toContain("Kind: contradiction")
+    await view.key("\u001b[Z")
     view.app.mockInput.typeText("review needed")
     await view.key("\r")
     await JournalFixtures.until(() => writes.length === 4)

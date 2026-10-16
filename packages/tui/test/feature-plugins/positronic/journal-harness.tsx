@@ -52,6 +52,8 @@ export async function mount(
   async function frame() {
     await new Promise<void>((resolve) => setTimeout(resolve, 10))
     await app.renderOnce()
+    await new Promise<void>((resolve) => setTimeout(resolve, 10))
+    await app.renderOnce()
     return app.captureCharFrame()
   }
   async function key(value: string) {
