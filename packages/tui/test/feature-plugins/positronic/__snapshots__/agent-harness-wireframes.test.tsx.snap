@@ -1,46 +1,45 @@
 // Bun Snapshot v1, https://bun.sh/docs/test/snapshots
 
-exports[`Agent Harness 60x20: tabs, full source, Unicode, long path and help 1`] = `
-"│ ❮ Agent Harness                     [? help · esc close] │
+exports[`Agent Harness 60x20: semantic tabs, Markdown, Unicode, responsive outline and help 1`] = `
+"│ ❮ Agent Harness                     [Global · Read only] │
 │──────────────────────────────────────────────────────────│
-│ ▸1 AGENTS.md  2 SOUL.md  3 USER.md                       │
-│ /fixture/very-long-server-path/to/the/operator/state/    │
-│ AGENTS.md                                                │
-│ Read only · write 8000 UTF-16 units                      │
-│ # Olá 🐱                                               █ │
-│ <!-- literal comment -->                               █ │
+│                                                          │
+│  ▸1 Rules    2 Identity    3 Operator                    │
+│                                                          │
+│  AGENTS.md · Rules                                       │
+│  How the agent should work                               │
+│                                                          │
 │                                                        █ │
-│ - instructions                                         █ │
-│ long line long line long line long line long line long █ │
-│ line long line long line long line long line long line █ │
-│ long line long line long line long line long line long   │
-│ line long line long line long line                       │
-│                                                          │
-│                                                          │
-│                                                          │
-│                                                          │
+│  Olá 🐱                                                █ │
+│                                                        █ │
+│  - instructions long line long line long line long     █ │
+│    line long line long line long line long line long   ▀ │
+│    line long line long line long line long line long     │
+│    line long line long line long line long line long     │
+│    line long line                                        │
 │──────────────────────────────────────────────────────────│
-│           global         e edit · R refresh · 1/2/3 tabs │
+│ Within limit · 4%                             Reading 0% │
+│ 1–3 Tabs · / Search · v Source                           │
+│ R Refresh · ? Help · Esc Back                            │
 "
 `;
 
-exports[`Agent Harness 80x24: tabs, full source, Unicode, long path and help 1`] = `
-"│ ❮ Agent Harness                                         [? help · esc close] │
+exports[`Agent Harness 80x24: semantic tabs, Markdown, Unicode, responsive outline and help 1`] = `
+"│ ❮ Agent Harness                                         [Global · Read only] │
 │──────────────────────────────────────────────────────────────────────────────│
-│ ▸1 AGENTS.md  2 SOUL.md  3 USER.md                                           │
-│ /fixture/very-long-server-path/to/the/operator/state/AGENTS.md               │
-│ Read only · write 8000 UTF-16 units                                          │
-│ # Olá 🐱                                                                   █ │
-│ <!-- literal comment -->                                                   █ │
-│                                                                            █ │
-│ - instructions                                                             █ │
-│ long line long line long line long line long line long line long line long █ │
-│ line long line long line long line long line long line long line long line █ │
-│ long line long line long line long line long line                          █ │
-│                                                                            █ │
-│                                                                            ▀ │
+│                                                                              │
+│  ▸1 Rules    2 Identity    3 Operator                                        │
+│                                                                              │
+│  AGENTS.md · Rules                                                           │
+│  How the agent should work                                                   │
 │                                                                              │
 │                                                                              │
+│  Olá 🐱                                                                      │
+│                                                                              │
+│  - instructions long line long line long line long line long line long       │
+│    line long line long line long line long line long line long line long     │
+│    line long line long line long line long line long line long line long     │
+│    line                                                                      │
 │                                                                              │
 │                                                                              │
 │                                                                              │
@@ -48,33 +47,33 @@ exports[`Agent Harness 80x24: tabs, full source, Unicode, long path and help 1`]
 │                                                                              │
 │                                                                              │
 │──────────────────────────────────────────────────────────────────────────────│
-│                     global                   e edit · R refresh · 1/2/3 tabs │
+│ Within limit · 4%                                               Reading 100% │
+│ 1–3 Tabs · / Search · v Source · R Refresh · ? Help · Esc                    │
 "
 `;
 
-exports[`Agent Harness 120x40: tabs, full source, Unicode, long path and help 1`] = `
-"│ ❮ Agent Harness                                                                                 [? help · esc close] │
+exports[`Agent Harness 120x40: semantic tabs, Markdown, Unicode, responsive outline and help 1`] = `
+"│ ❮ Agent Harness                                                                                 [Global · Read only] │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│ ▸1 AGENTS.md  2 SOUL.md  3 USER.md                                                                                   │
-│ /fixture/very-long-server-path/to/the/operator/state/AGENTS.md                                                       │
-│ Read only · write 8000 UTF-16 units                                                                                  │
-│ # Olá 🐱                                                                                                           █ │
-│ <!-- literal comment -->                                                                                           █ │
-│                                                                                                                    █ │
-│ - instructions                                                                                                     █ │
-│ long line long line long line long line long line long line long line long line long line long line long line long █ │
-│ line long line long line long line long line long line long line long line long line                               █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    █ │
-│                                                                                                                    ▀ │
+│                                                                                                                      │
+│  ▸1 Rules · AGENTS.md    2 Identity · SOUL.md    3 Operator · USER.md                                                │
+│                                                                                                                      │
+│  AGENTS.md · Rules                                                                                                   │
+│  How the agent should work                                                                                           │
+│                                                                                                                      │
+│                                                                                                                      │
+│  SECTIONS · [ / ]              Olá 🐱                                                                                │
+│                                                                                                                      │
+│  ▸ Olá 🐱                      - instructions long line long line long line long line long line long line long       │
+│                                  line long line long line long line long line long line long line long line long     │
+│                                  line long line long line long line long line long line                              │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
 │                                                                                                                      │
@@ -92,6 +91,61 @@ exports[`Agent Harness 120x40: tabs, full source, Unicode, long path and help 1`
 │                                                                                                                      │
 │                                                                                                                      │
 │──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
-│                                         global                                       e edit · R refresh · 1/2/3 tabs │
+│ Within limit · 4%                                                                                       Reading 100% │
+│ 1–3 Tabs · / Search · n/N Matches · [ ] Sections · v Source · R Refresh · ? Help · Esc                               │
+"
+`;
+
+exports[`Agent Harness 180x50: semantic tabs, Markdown, Unicode, responsive outline and help 1`] = `
+"│ ❮ Agent Harness                                                                                                                                             [Global · Read only] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                                                                                                  │
+│  ▸1 Rules · AGENTS.md    2 Identity · SOUL.md    3 Operator · USER.md                                                                                                            │
+│                                                                                                                                                                                  │
+│  AGENTS.md · Rules                                                                                                                                                               │
+│  How the agent should work                                                                                                                                                       │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│  SECTIONS · [ / ]                                      Olá 🐱                                                                                                                    │
+│                                                                                                                                                                                  │
+│  ▸ Olá 🐱                                              - instructions long line long line long line long line long line long line long line long line                            │
+│                                                          long line long line long line long line long line long line long line long line long line                               │
+│                                                          long line long line long line                                                                                           │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│                                                                                                                                                                                  │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ Within limit · 4%                                                                                                                                                   Reading 100% │
+│ 1–3 Tabs · / Search · n/N Matches · [ ] Sections · v Source · R Refresh · ? Help · Esc                                                                                           │
 "
 `;

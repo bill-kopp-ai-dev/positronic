@@ -1,11 +1,10 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-import type { ScrollBoxRenderable } from "@opentui/core"
-import { createMemo, createSignal, onCleanup, onMount, Show } from "solid-js"
+import { createSignal, onCleanup, onMount } from "solid-js"
 import { createStore } from "solid-js/store"
 import { useRoute } from "../../../context/route"
 import { openEditor } from "../../../editor"
-import { Frame, navigateToReturnRoute } from "../projects/frame"
+import { navigateToReturnRoute } from "../projects/frame"
 import {
   DOCUMENTS,
   FILENAMES,
@@ -16,7 +15,9 @@ import {
   type HarnessDocument,
 } from "./api"
 import { useHarnessBindings, type Mode } from "./bindings"
-import { HarnessPreview, HarnessTabs, RecoveryPreview } from "./tabs"
+import { createHarnessReader } from "./reader"
+import { HarnessScreen } from "./screen"
+export { HarnessScreen } from "./screen"
 
 type Entry = { document?: HarnessDocument; loading: boolean; error?: string }
 type Draft = { base: HarnessDocument; value: string }
@@ -44,7 +45,9 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
     setEntries(id, { loading: true, error: undefined })
     const result = await readDocument(api, id).then(
       (document) => ({ document }),
-      (error: unknown) => ({ error: error instanceof HarnessRequestError ? error.message : "Unable to read document" }),
+      (error: unknown) => ({
+        error: error instanceof HarnessRequestError ? error.message : "Unable to read document",
+      }),
     )
     if (!lifecycle.alive || generation !== generations[id]) return
     if ("error" in result) {
@@ -105,10 +108,12 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
     if (result._tag !== "ok") {
       setStatus(
         result._tag === "exit"
-          ? "Editor cancelled; no write"
+          ? "Editor cancelled; document unchanged"
           : result._tag === "spawn-error"
-            ? "Unable to start editor"
-            : result.message,
+            ? "Unable to start the editor. Check VISUAL/EDITOR in Help"
+            : result._tag === "no-editor"
+              ? "Set VISUAL or EDITOR to open an editor (for example, nvim). ? Help"
+              : result.message,
       )
       setMode("browse")
       return
@@ -122,7 +127,7 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
     const next = { base, value: result.value }
     setDraft(next)
     if (next.value.length > base.writeLimit) {
-      setStatus(`Draft exceeds ${base.writeLimit} UTF-16 units; e to reduce and reconcile`)
+      setStatus(`Draft exceeds ${base.writeLimit} UTF-16 units. e Recover and reduce`)
       setMode("browse")
       return
     }
@@ -141,9 +146,9 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
       ++generations[next.base.id]
       setEntries(next.base.id, { document: saved.document, loading: false, error: undefined })
       setDraft(undefined)
-      setStatus("Saved — applied on the next turn")
+      setStatus(`${saved.document.filename} saved. Changes apply on the next turn.`)
       const refreshed = await load(next.base.id)
-      if (lifecycle.alive && !refreshed) setStatus("Saved; unable to refresh — R retry")
+      if (lifecycle.alive && !refreshed) setStatus("Document saved; unable to refresh. R Retry")
     } else {
       setStatus(saved.error.message)
       // A response can be lost after publication. GET can establish that the
@@ -152,7 +157,7 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
         const current = await load(next.base.id)
         if (lifecycle.alive && current?.exists && current.content === next.value) {
           setDraft(undefined)
-          setStatus("Draft content is already persisted on the server")
+          setStatus("Draft content is already saved on the server")
         }
       }
     }
@@ -206,6 +211,9 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
     help() {
       if (!busy()) setMode("help")
     },
+    search() {
+      if (mode() === "browse") setMode("search")
+    },
     dispose() {
       lifecycle.alive = false
       DOCUMENTS.forEach((id) => {
@@ -218,7 +226,7 @@ export function createHarnessController(api: TuiPluginApi, editor = openEditor) 
 export function AgentHarnessLayout(props: { api: TuiPluginApi }) {
   const route = useRoute()
   const state = createHarnessController(props.api)
-  const scroll = { box: undefined as ScrollBoxRenderable | undefined, positions: { agents: 0, soul: 0, user: 0 } }
+  const reader = createHarnessReader(state)
   const removeGuard = route.guard((destination) => state.navigate(() => route.navigate(destination)))
   onCleanup(() => {
     removeGuard()
@@ -227,18 +235,19 @@ export function AgentHarnessLayout(props: { api: TuiPluginApi }) {
   onMount(() => {
     void state.load("agents")
   })
-  function select(id: DocumentId) {
-    if (state.blocked()) return
-    if (scroll.box) scroll.positions[state.active()] = scroll.box.scrollTop
-    state.select(id)
-    queueMicrotask(() => {
-      scroll.box?.scrollTo(scroll.positions[id])
-    })
-  }
+  useHarnessCommands(props.api, state, reader)
+  return <HarnessScreen api={props.api} state={state} reader={reader} select={reader.select} />
+}
+
+export function useHarnessCommands(
+  api: TuiPluginApi,
+  state: ReturnType<typeof createHarnessController>,
+  reader: ReturnType<typeof createHarnessReader>,
+) {
   useHarnessBindings(state.mode, {
-    tab1: () => select("agents"),
-    tab2: () => select("soul"),
-    tab3: () => select("user"),
+    tab1: () => reader.select("agents"),
+    tab2: () => reader.select("soul"),
+    tab3: () => reader.select("user"),
     edit: () => {
       void state.edit()
     },
@@ -246,111 +255,15 @@ export function AgentHarnessLayout(props: { api: TuiPluginApi }) {
       void state.refresh()
     },
     help: state.help,
-    close: () => navigateToReturnRoute(props.api),
+    close: () => navigateToReturnRoute(api),
     confirm: state.confirm,
     cancel: state.cancel,
+    source: reader.toggleSource,
+    search: state.search,
+    nextMatch: () => reader.moveMatch(1),
+    previousMatch: () => reader.moveMatch(-1),
+    nextSection: () => reader.moveSection(1),
+    previousSection: () => reader.moveSection(-1),
+    clearSearch: () => reader.query(""),
   })
-  return (
-    <HarnessScreen
-      api={props.api}
-      state={state}
-      select={select}
-      scrollRef={(box) => {
-        scroll.box = box
-      }}
-    />
-  )
-}
-
-export function HarnessScreen(props: {
-  api: TuiPluginApi
-  state: ReturnType<typeof createHarnessController>
-  select: (id: DocumentId) => void
-  scrollRef?: (box: ScrollBoxRenderable) => void
-}) {
-  const state = props.state
-  const current = createMemo(() => state.entries[state.active()])
-  const recovery = () => state.mode() === "reconcile"
-  return (
-    <Frame
-      api={props.api}
-      title="Agent Harness"
-      compact
-      status={state.busy() ? "Working…" : "global"}
-      headerHint={state.busy() ? "working" : "? help · esc close"}
-      keymap={
-        state.mode() === "browse"
-          ? "e edit · R refresh · 1/2/3 tabs"
-          : state.mode() === "busy"
-            ? ""
-            : state.mode() === "help"
-              ? "? / q / esc back"
-              : "y confirm · n / esc cancel"
-      }
-    >
-      <Show when={state.status()}>
-        <text flexShrink={0} wrapMode="word">
-          {state.status()}
-        </text>
-      </Show>
-      <HarnessTabs api={props.api} active={state.active()} blocked={state.blocked()} select={props.select} />
-      <text flexShrink={0} wrapMode="word" fg={props.api.theme.current.textMuted}>
-        {current().document?.path ?? FILENAMES[state.active()]}
-      </text>
-      <Show when={current().document}>
-        {(document) => (
-          <text flexShrink={0} fg={props.api.theme.current.textMuted}>
-            {document().editable ? "Local host editing" : "Read only"} · write {document().writeLimit} UTF-16 units
-            {document().content.length > document().writeLimit ? " · over write limit: reduce to save" : ""}
-          </text>
-        )}
-      </Show>
-      <Show when={state.mode() === "help"}>
-        <text flexShrink={0}>1/2/3 or click: document · e: edit with VISUAL/EDITOR (e.g. nvim).</text>
-        <text flexShrink={0}>Save :wq · cancel :cq · :q! without prior :w makes no changes.</text>
-        <text flexShrink={0}>After :w, :q! can publish the saved draft. Changes apply next turn.</text>
-        <text flexShrink={0}>R refresh · arrows/PageUp/PageDown/Home/End scroll · q/esc return.</text>
-        <text flexShrink={0}>
-          Conflicts retain a draft in memory. e shows base/draft/current; confirm a new base, then reconcile in the
-          editor. Crash/exit loses drafts.
-        </text>
-      </Show>
-      <Show when={state.mode() === "create"}>
-        <text flexShrink={0}>
-          Create the absent {FILENAMES[state.active()]} by editing? Empty result creates nothing. y / n
-        </text>
-      </Show>
-      <Show when={recovery()}>
-        <text flexShrink={0}>
-          Review original, draft and current below. Use CURRENT as the new base and reconcile manually in the editor? y
-          / n
-        </text>
-      </Show>
-      <Show when={state.mode() === "discard"}>
-        <text flexShrink={0} fg={props.api.theme.current.warning}>
-          Discard the retained draft and leave? y / n
-        </text>
-      </Show>
-      <Show when={state.draft() && !recovery()}>
-        <text flexShrink={0} fg={props.api.theme.current.warning}>
-          Draft retained — e recover · R inspect server · tabs locked
-        </text>
-      </Show>
-      <scrollbox ref={props.scrollRef} flexGrow={1} minHeight={0} focused={state.mode() === "browse" || recovery()}>
-        <Show
-          when={recovery() && state.draft()}
-          fallback={
-            <HarnessPreview
-              api={props.api}
-              document={current().document}
-              loading={current().loading}
-              error={current().error}
-            />
-          }
-        >
-          <RecoveryPreview base={state.draft()!.base.content} draft={state.draft()!.value} current={state.pending()} />
-        </Show>
-      </scrollbox>
-    </Frame>
-  )
 }

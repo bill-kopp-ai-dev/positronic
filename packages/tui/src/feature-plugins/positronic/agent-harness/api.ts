@@ -25,20 +25,20 @@ export class HarnessRequestError extends Error {
           ? "Authentication required"
           : status === 403
             ? messages["operator-required"]
-            : "Harness request failed; retain the draft and refresh"),
+            : "Request failed. Retain the draft and refresh"),
     )
   }
 }
 const messages: Record<string, string> = {
   "operator-required": "Read only: editing requires the local host channel",
-  revision: "Document changed. Draft retained; press e to reconcile manually",
-  path: "Server refused a symlink or non-regular harness path",
-  "write-limit": "Write limit exceeded; reduce the draft before saving",
+  revision: "Document changed on the server. Draft retained; e Review conflict",
+  path: "Server refused a symlink or non-regular file",
+  "write-limit": "Write limit exceeded. Reduce the draft before saving",
   "too-large": "Document or request exceeds the size limit",
   encoding: "Document must contain valid UTF-8",
-  "invalid-input": "Invalid harness document request",
+  "invalid-input": "Invalid document request",
   busy: "Storage is busy. Draft retained; try recovery later",
-  io: "Storage failed. Draft retained; try recovery later",
+  io: "Storage failed. Any draft has been retained; try again",
   transport: "Response unavailable. Checking the server; draft retained",
 }
 async function request(

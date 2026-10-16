@@ -1,8 +1,24 @@
 import type { Accessor } from "solid-js"
 import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 
-export type Mode = "browse" | "busy" | "help" | "create" | "reconcile" | "discard"
-type Action = "tab1" | "tab2" | "tab3" | "edit" | "refresh" | "help" | "close" | "confirm" | "cancel"
+export type Mode = "browse" | "busy" | "help" | "search" | "create" | "reconcile" | "discard"
+type Action =
+  | "tab1"
+  | "tab2"
+  | "tab3"
+  | "edit"
+  | "refresh"
+  | "help"
+  | "close"
+  | "confirm"
+  | "cancel"
+  | "source"
+  | "search"
+  | "nextMatch"
+  | "previousMatch"
+  | "nextSection"
+  | "previousSection"
+  | "clearSearch"
 type Binding = { key: string; action: Action; desc: string }
 const confirm: readonly Binding[] = [
   { key: "y", action: "confirm", desc: "Confirm" },
@@ -10,15 +26,25 @@ const confirm: readonly Binding[] = [
 ]
 const bindings: Record<Mode, readonly Binding[]> = {
   browse: [
-    { key: "1", action: "tab1", desc: "Show AGENTS.md" },
-    { key: "2", action: "tab2", desc: "Show SOUL.md" },
-    { key: "3", action: "tab3", desc: "Show USER.md" },
+    { key: "1", action: "tab1", desc: "Show Rules (AGENTS.md)" },
+    { key: "2", action: "tab2", desc: "Show Identity (SOUL.md)" },
+    { key: "3", action: "tab3", desc: "Show Operator (USER.md)" },
     { key: "e", action: "edit", desc: "Edit or recover draft" },
-    { key: "shift+r", action: "refresh", desc: "Refresh current document" },
-    { key: "?", action: "help", desc: "Harness help" },
-    { key: "q,escape", action: "close", desc: "Close Agent Harness" },
+    { key: "shift+r", action: "refresh", desc: "Refresh document" },
+    { key: "v", action: "source", desc: "Toggle Reading/Source" },
+    { key: "/", action: "search", desc: "Search document" },
+    { key: "n", action: "nextMatch", desc: "Next matching block" },
+    { key: "shift+n", action: "previousMatch", desc: "Previous matching block" },
+    { key: "]", action: "nextSection", desc: "Next section" },
+    { key: "[", action: "previousSection", desc: "Previous section" },
+    { key: "?", action: "help", desc: "Agent Harness help" },
+    { key: "q,escape", action: "close", desc: "Return to previous screen" },
   ],
   busy: [],
+  search: [
+    { key: "return,escape", action: "cancel", desc: "Finish search" },
+    { key: "ctrl+u", action: "clearSearch", desc: "Clear search" },
+  ],
   help: [{ key: "?,q,escape", action: "cancel", desc: "Close help" }],
   create: confirm,
   reconcile: confirm,

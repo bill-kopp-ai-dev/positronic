@@ -70,7 +70,7 @@ test("editor save targets the captured document, refetches and never queries tok
   expect(f.server.puts).toEqual([{ id: "agents", body: { content: "edited\r\n", expectedRevision: "a".repeat(64) } }])
   expect(f.state.active()).toBe("agents")
   expect(f.state.draft()).toBeUndefined()
-  expect(f.state.status()).toContain("Saved")
+  expect(f.state.status()).toContain("AGENTS.md saved")
   expect(f.server.reads).toBe(2)
 })
 for (const result of [
@@ -148,7 +148,7 @@ test("lost response reconciles by GET without repeating the write", async () => 
   f.server.lost = true
   await f.state.edit()
   expect(f.server.puts).toHaveLength(1)
-  expect(f.state.status()).toContain("already persisted")
+  expect(f.state.status()).toContain("already saved")
   expect(f.state.draft()).toBeUndefined()
 })
 for (const status of [409, 500, 503]) {
@@ -260,7 +260,7 @@ test("published save followed by failed GET is distinct from failed PUT", async 
     async () => ok("draft"),
   )
   await state.edit()
-  expect(state.status()).toContain("Saved; unable to refresh")
+  expect(state.status()).toContain("Document saved; unable to refresh")
   expect(state.draft()).toBeUndefined()
   expect(state.entries.agents.document?.content).toBe("draft")
 })

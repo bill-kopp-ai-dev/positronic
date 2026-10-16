@@ -60,6 +60,7 @@ export function Frame(props: {
   keymap?: string
   headerHint?: string
   compact?: boolean
+  footer?: JSX.Element
   children: JSX.Element
 }): JSX.Element {
   return (
@@ -115,9 +116,13 @@ export function Frame(props: {
         borderColor={props.api.theme.current.borderActive ?? props.api.theme.current.primary}
         backgroundColor={props.api.theme.current.backgroundPanel}
       >
-        <text fg={props.api.theme.current.textMuted}>{props.hint ?? ""}</text>
-        <text fg={props.api.theme.current.text}>{props.status ?? ""}</text>
-        <text fg={props.api.theme.current.textMuted}>{props.keymap ?? ""}</text>
+        {props.footer ?? (
+          <>
+            <text fg={props.api.theme.current.textMuted}>{props.hint ?? ""}</text>
+            <text fg={props.api.theme.current.text}>{props.status ?? ""}</text>
+            <text fg={props.api.theme.current.textMuted}>{props.keymap ?? ""}</text>
+          </>
+        )}
       </box>
     </box>
   )

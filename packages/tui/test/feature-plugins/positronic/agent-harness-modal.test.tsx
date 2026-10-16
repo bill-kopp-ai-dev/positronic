@@ -30,6 +30,13 @@ test("palette/modal typing cannot trigger harness edit, tabs or close underneath
       help() {},
       confirm() {},
       cancel() {},
+      source() {},
+      search() {},
+      nextMatch() {},
+      previousMatch() {},
+      nextSection() {},
+      previousSection() {},
+      clearSearch() {},
     })
     return <box />
   }
