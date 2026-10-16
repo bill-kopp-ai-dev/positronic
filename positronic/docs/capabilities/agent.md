@@ -2,10 +2,10 @@
 # Global Agent capabilities
 
 Owner: `@positronic/global-agent`
-Registry namespace: `experimental.positronic.agent.identity.*`
+Registry namespace: `experimental.positronic.agent.*`
 ADR: [0017](../decisions/0017-global-agent-runtime.md)
 Source: [`packages/positronic-global-agent/src/service.ts`](../../../source/opencode/packages/positronic-global-agent/src/service.ts)
-Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+Runtime status: Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.
 
 ## `experimental.positronic.agent.identity.read`
 
@@ -21,12 +21,36 @@ yield* globalAgent.context()
 
 ## `experimental.positronic.agent.identity.edit`
 
-Operator-only mutation surface for SOUL.md; retains the prior revision before replacing it.
+Trusted host mutation for SOUL.md; HTTP requires LocalOperator, including trusted host plugins. Retains the prior revision before replacing it.
 
 - **Quem invoca:** `operator-only`
-- **Schema de input:** `SOUL.md string up to 6000 characters`
+- **Schema de input:** `SOUL.md string up to 6000 UTF-16 units`
 - **Schema de output:** `updated identity and version snapshot`
 
 ```ts
 yield* globalAgent.writeSoul("Act deliberately.")
+```
+
+## `experimental.positronic.agent.harness.read`
+
+Full persisted harness document; missing is distinct from empty. No directory creation.
+
+- **Quem invoca:** `system`, `operator`
+- **Schema de input:** `fixed document ID: agents | soul | user`
+- **Schema de output:** `full UTF-8 document, path, SHA-256 revision and runtime/write limits`
+
+```ts
+yield* globalAgent.readHarnessDocument("agents")
+```
+
+## `experimental.positronic.agent.harness.edit`
+
+Trusted host mutation. HTTP requires LocalOperator (including trusted host plugins).
+
+- **Quem invoca:** `operator-only`
+- **Schema de input:** `fixed document ID, content and required expectedRevision (SHA-256 or null)`
+- **Schema de output:** `published document; exact prior snapshot; conflict retains the caller draft`
+
+```ts
+yield* globalAgent.writeHarnessDocument("user", { content: "Preferences", expectedRevision: null })
 ```

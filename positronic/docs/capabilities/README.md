@@ -108,6 +108,8 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.dream.runs` | operator | [dream.md](./dream.md) |
 | `experimental.positronic.agent.identity.read` | system, operator | [agent.md](./agent.md) |
 | `experimental.positronic.agent.identity.edit` | operator-only | [agent.md](./agent.md) |
+| `experimental.positronic.agent.harness.read` | system, operator | [agent.md](./agent.md) |
+| `experimental.positronic.agent.harness.edit` | operator-only | [agent.md](./agent.md) |
 
 ## Regeneração
 

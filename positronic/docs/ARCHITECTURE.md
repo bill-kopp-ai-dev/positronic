@@ -47,7 +47,7 @@ Positronic HTTP      OpenCode V2 runtime
 | Projetos e journal | `@positronic/projects`, `@positronic/journal` | CLI, HTTP e TUI |
 | Goals e schedules | `@positronic/goal`, `@positronic/schedule` | CLI, HTTP e integração V2 |
 | Policy | `@positronic/policy-hierarchy` | hierarquia, permissões V2 e audit log |
-| Identidade/remoto | `@positronic/global-agent` | SOUL/USER, snapshots, tokens, rate limit e auditoria |
+| Identidade/remoto | `@positronic/global-agent` | Harness AGENTS/SOUL/USER, CAS, snapshots, lock por HOME, tokens, rate limit e auditoria |
 | MCP Docker | `@positronic/mcp-docker` | manifest pinned, ativação por projeto e broker |
 | Workshop | `@positronic/skill-workshop` | staging e publicação humana |
 | Memória/Dream | `@positronic/memory-graphify`, Dream | Graphify/SQLite e consolidação em background |
@@ -126,6 +126,18 @@ usa os ultimos 8 KiB, sem carregar todos os journals, tokens ou logs.
 - Tokens são armazenados como hash, têm janela de 120 requests por minuto e
   mutações usam lock entre processos.
 
+### Agent Harness
+
+`/agent-harness` lê e edita os três documentos globais pelo servidor conectado,
+com abas, preview integral e editor externo VISUAL/EDITOR. PUT novo e legado
+exigem o canal em processo `ServerAuth.LocalOperator`, que inclui plugins
+confiáveis do host; HTTP attach, inclusive localhost, fica somente leitura.
+Os destinos são fixos, revisões usam SHA-256, substituições guardam snapshots
+exatos e FileLock serializa mutações por HOME físico. Os rascunhos ficam em
+memória em caso de falha; reconciliar usa nova base confirmada, sem force-save.
+A releitura por turno e os orçamentos de contexto V1/V2 são preservados.
+Detalhes e evidências no [plano Agent Harness](./plans/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
+
 ## Current Limitations
 
 - Ativação/desativação MCP e aprovação de skills não invalidam caches de uma
@@ -143,7 +155,9 @@ Execute testes e typecheck por pacote, nunca testes da raiz:
 cd source/opencode
 bun --cwd packages/positronic-mcp-docker test test/service.test.ts
 bun --cwd packages/positronic-memory-graphify test test/service.test.ts
-bun --cwd packages/positronic-global-agent test test/service.test.ts
+bun --cwd packages/positronic-global-agent test test/
+bun --cwd packages/tui test test/feature-plugins/positronic/agent-harness- test/editor.test.ts
+bun --cwd packages/opencode test test/server/httpapi-positronic-harness.test.ts test/system-context/positronic.test.ts
 bun --cwd packages/opencode test test/dream.test.ts test/server/httpapi-authorization.test.ts
 bun --cwd packages/opencode typecheck
 ```

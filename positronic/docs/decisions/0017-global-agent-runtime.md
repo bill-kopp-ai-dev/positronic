@@ -71,7 +71,7 @@ Plano: [GLOBAL_AGENT_HOME](../plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN
   de headers, host ou URL e nao e aplicado a requisicoes HTTP do listener.
 - Rate limits sao deliberadamente locais ao processo e reiniciam com o servidor.
 - O Web UI herdado permanece utilizavel e PWA-ready quando servido por HTTPS;
-  F2.7 adiciona a rota TUI `/agent`.
+  A entrada publica TUI e `/agent-harness`; a rota interna permanece `agent`.
 
 ## Alternatives Considered
 
@@ -98,3 +98,47 @@ provider neutro autorizado no servidor, vinculado ao ator/sessão e relido por
 turno V1/V2; sem provider não há histórico. O orçamento é de 8 KiB de UTF-8 após
 escape XML. Conteúdo é agêntico; operador solicita via /journal-add. Corte de
 produção ainda depende de G2, sem conversão ou fallback automático.
+
+## Atualização Agent Harness (2026-10-16)
+
+Autorizada pelo operador ao solicitar a execução do
+[plano Agent Harness](../plans/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
+A TUI apresenta abas AGENTS.md, SOUL.md e USER.md, sem consultar tokens. O editor
+externo abre uma cópia temporária privada; o servidor resolve os três destinos
+fixos no seu próprio POSITRONIC_HOME. A operação é global e independe de sessão
+ou projeto ativo. Neovim/LazyVim usa VISUAL antes de EDITOR e os overrides XDG
+existentes; esta entrega não instala nem configura o editor.
+
+GET/PUT `/experimental/positronic/agent/harness/:document` preservam o contrato
+legado de identidade. GET distingue ausência, vazio, erro e tamanho excessivo;
+não cria diretórios. A revisão é SHA-256 dos bytes persistidos, ou null quando
+ausente. PUT exige expectedRevision (inclusive null na criação) e limita AGENTS
+a 8.000 unidades UTF-16 e SOUL/USER a 6.000. O teto de leitura é 1 MiB; UTF-8
+inválido e surrogates isolados são recusados. BOM, CRLF e newline não são
+normalizados. Os limites e o truncamento do contexto por turno permanecem iguais.
+
+Substituições guardam bytes exatos anteriores em identity/versions, com prefixo
+AGENTS-/SOUL-/USER-, timestamp e sufixo aleatório; criar ausente não inventa um
+snapshot anterior. Temporário e snapshots usam 0600, novos diretórios 0700,
+com publicação via rename. Um lock FileLock por HOME físico serializa escritores
+cooperantes entre processos, inclusive o PUT legado de SOUL. A raiz configurada
+pode ser um symlink confiável; componentes abaixo dela não podem ser symlinks,
+e os documentos precisam ser arquivos regulares. Escritas externas sem esse
+lock ainda podem disputar a publicação. Hash não detecta ABA, rename garante
+visibilidade atômica, e durabilidade contra queda de energia não é prometida.
+
+Os dois PUTs exigem ServerAuth.LocalOperator **antes de I/O privado**. Esse
+contexto é atribuído por Server.fetchLocal, nunca por HTTP, localhost, bearer,
+Basic, URL ou credencial MCP. Inclui plugins em processo que usam fetchLocal:
+é autoridade do canal confiável do host, sem prova de presença humana ou
+isolamento desses plugins. A restrição no PUT legado é uma mudança deliberada
+de compatibilidade. Nenhuma nova ferramenta agêntica expõe essa mutação.
+Leitura remota segue a autenticação atual: pode ser anônima quando não há senha
+configurada nem tokens ativos, sempre com editable=false.
+
+Conflito ou erro mantém rascunho em memória. Refresh não muda sua base;
+reconciliação exige revisar base/rascunho/atual e confirmar a nova base antes de
+reabrir o editor. Resposta de PUT perdida exige GET para verificar o conteúdo,
+sem repetição automática. Um guard interno de navegação impede sair durante
+operação e pede descarte explícito com rascunho. Crash/encerramento abrupto
+perde o rascunho; não há persistência ou merge automático.
