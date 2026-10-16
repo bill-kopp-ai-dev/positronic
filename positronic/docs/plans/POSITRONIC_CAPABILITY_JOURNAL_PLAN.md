@@ -2086,3 +2086,14 @@ Achados adicionais corrigidos na revisão v9 (prevalecem sobre descrições hist
 - Adapter legado tem janela/limite explícitos; compactação separa grants de escrita agêntica e arquivo delegado; Global Agent recebe provider autorizado sem importar o runtime para seu pacote.
 
 As revisões v7–v9 especificaram trabalho futuro onde não havia primitiva pronta, sem alterar runtime ou migrar dados. A execução autorizada posterior está registrada na v10 e na seção 8.1.1.
+
+## Correção de projeções — issue 0013 (2026-10-16)
+
+O [plano de recuperação Journal Memory](./POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md)
+corrige a ponte já implementada: claim imediato por intenção, recuperação com
+permissões herdadas atuais do agente, diagnósticos aditivos, composição por revisão
+nas respostas e atualização autorizada do Navigator sem F5. Página/índice agregam
+apenas a página retornada; saúde agrega o conjunto autorizado. Ausência de geração,
+intenção inexistente e falha terminal deixam de aparentar fila ativa indistinta.
+A revisão da ADR 0024 formaliza essa semântica sem migração física ou ativação dos
+gates de produção. Resultados e limites pertencem ao plano de correção.

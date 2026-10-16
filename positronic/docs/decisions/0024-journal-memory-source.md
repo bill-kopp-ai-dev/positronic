@@ -78,3 +78,35 @@ as decisões de manutenção/retenção sem mudar a identidade de `Origin.file`.
   duas escritas autoritativas sem atomicidade.
 - Inferir edges por título ou tags: rejeitado porque não representa referência
   explícita e combina fatos sem evidência.
+
+## Revisão da issue 0013 (2026-10-16)
+
+A disponibilidade da projeção e a existência de uma intenção recuperável são
+informações distintas. Os três estados públicos são preservados com diagnóstico
+aditivo em `projectionStatus.memoryDiagnostic`: `queued`, `retrying`, `synced`,
+`not-enqueued`, `failed`, `unavailable`, `ineligible` ou `stale`, indicação de retry
+automático e, quando aplicável, tentativas/próximo retry. Não expor mensagens
+arbitrárias de backend ou payloads da outbox.
+
+A ausência da geração global passa a ser explicitamente `memory: unavailable`;
+ela não apaga intenções recuperáveis nem confirma publicação. Ausência de intenção,
+falha terminal e fonte inelegível não representam uma fila ativa. Esse diagnóstico
+substitui a descrição anterior que conservava `pending` indistintamente na ausência
+da geração. Leituras não criam Memory, não convertem documentos nem reenfileiram
+entradas dead.
+
+O claim imediato de uma mutação se restringe à sua intenção. Recuperação compartilhada
+recompõe o agente e suas permissões atuais no Location da sessão, compara a revisão
+de autorização persistida e revalida a fonte antes de publicar. Não usar a autoridade
+da última mutação para processar fontes de outras sessões/projetos. Trabalho de
+recuperação pertence ao escopo do servidor e não bloqueia a publicação do serviço.
+
+`syncStatus` tem precedência de índice pendente; só é `synced` com índice current e
+Memory confirmada. Páginas/índices agregam apenas os itens da página devolvida;
+saúde agrega o conjunto autorizado e conserva cobertura parcial, ou unavailable
+quando não consegue observar Memory. Diagnósticos agregados não expõem identidades.
+O Navigator reconsulta projeções recuperáveis sem F5, reautoriza os reads e exige
+releitura se documento ou revisão operacional mudaram.
+
+Plano e verificações: [Journal Memory recovery](../plans/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
+Esta revisão não libera gates de produção nem autoriza replay do HOME real.

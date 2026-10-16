@@ -355,3 +355,30 @@ Fontes de implementação: [CLI Heartbeat](../../source/opencode/packages/openco
 [runtime](../../source/opencode/packages/opencode/src/positronic/journal/maintenance-runtime.ts),
 [JournalAccess](../../source/opencode/packages/opencode/src/positronic/journal/access.ts),
 [disco](../../source/opencode/packages/positronic-journal/src/disk.ts).
+
+## Diagnóstico de projeção Memory — issue 0013
+
+Commit canônico e publicação Memory têm confirmações distintas. No Navigator,
+`projectionStatus.memoryDiagnostic` diferencia fila (`queued`), retry após falha
+(`retrying`), publicação confirmada (`synced`), ausência de intenção (`not-enqueued`),
+falha terminal (`failed`), indisponibilidade global (`unavailable`), fonte não elegível
+(`ineligible`) e revisão divergente (`stale`). `retryable` informa se existe trabalho
+recuperável; disponibilidade global pode ser falsa mesmo com retry agendado.
+
+A tela aberta acompanha trabalho recuperável por consultas autorizadas e limitadas;
+conclusão da publicação não exige F5. Mudança de revisão ou falha de reautorização
+invalida a leitura exibida; F5 obtém novamente o contexto atual. Uma atualização
+apenas da projeção preserva seleção, scroll e texto de confirmação.
+
+Sem intenção ou com falha terminal, revisar a fonte e o diagnóstico operacional.
+Não repetir um append já committed nem alterar diretamente status/publication markers.
+Memory ausente requer revisão do status e da criação administrativa existente;
+abrir Journal não cria geração. Notas cold, arquivadas, deprecated, com revisão
+bloqueadora ou suprimidas não participam do recall padrão.
+
+Saúde agrega notas autorizadas ativas e arquivadas, expõe retry/falha/ausência de
+intenção e mostra sua cobertura. Página e índice agregam apenas os itens devolvidos,
+portanto seus indicadores não certificam o bundle inteiro. Diagnósticos não contêm
+corpos nem mensagens arbitrárias do backend.
+
+Detalhes e resultados estão no [plano de correção](./plans/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
