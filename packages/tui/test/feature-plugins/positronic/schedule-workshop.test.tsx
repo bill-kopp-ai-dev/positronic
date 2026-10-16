@@ -205,7 +205,7 @@ test("schedule detail shows stale approval and the reauthorization step", async 
   try {
     await app.renderOnce()
     expect(app.captureCharFrame()).toContain("Authorization: approval-stale")
-    expect(app.captureCharFrame()).toContain("positronic schedule authorize mail")
+    expect(app.captureCharFrame()).toContain("reauthorize in the CLI")
   } finally {
     app.renderer.destroy()
   }

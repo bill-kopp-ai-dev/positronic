@@ -1,9 +1,8 @@
 /** @jsxImportSource @opentui/solid */
 import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
-import { TextAttributes } from "@opentui/core"
-import { createResource, For, Match, Show, Switch } from "solid-js"
+import { Match, Switch } from "solid-js"
 import type { BuiltinTuiPlugin } from "../builtins"
-import { Frame, useCloseRoute } from "./projects/frame"
+import { AgentHarnessLayout } from "./agent-harness/layout"
 import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
@@ -11,11 +10,6 @@ import { McpLayout, type McpSection } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
 import { ScheduleWorkshopLayout } from "./schedules/layout"
 import { JournalWorkspace } from "./journal/workspace"
-type AgentResponse = {
-  identity: { soul?: string; user?: string }
-  tokens: { id: string; label?: string; createdAt: string; revokedAt?: string }[]
-}
-
 const ROUTES = [
   "projects",
   "journal-navigator",
@@ -37,59 +31,17 @@ function titleCase(name: string): string {
 
 const TITLE_OVERRIDES: Record<string, string> = {
   mcp: "MCP",
+  agent: "Agent Harness",
 }
 
 function routeTitle(route: string): string {
   return TITLE_OVERRIDES[route] ?? titleCase(route)
 }
 
-async function request<T>(api: TuiPluginApi, path: string): Promise<T> {
-  const response = await api.request(path)
-  if (!response.ok) throw new Error(`${response.status} ${response.statusText}`)
-  return (await response.json()) as T
-}
-
 function sessionID(api: TuiPluginApi) {
   const value: Record<string, unknown> | undefined =
     "params" in api.route.current ? api.route.current.params : undefined
   return typeof value?.sessionID === "string" ? value.sessionID : undefined
-}
-
-function Loading(props: { error?: unknown }) {
-  return (
-    <text fg={props.error ? "red" : undefined}>
-      {props.error ? `Unable to load: ${String(props.error)}` : "Loading..."}
-    </text>
-  )
-}
-
-function AgentView(props: { api: TuiPluginApi }) {
-  useCloseRoute(props.api)
-  const [data] = createResource(async () => ({
-    identity: await request<AgentResponse["identity"]>(props.api, "/experimental/positronic/agent/identity"),
-    tokens: (await request<{ tokens: AgentResponse["tokens"] }>(props.api, "/experimental/positronic/agent/tokens"))
-      .tokens,
-  }))
-  return (
-    <Frame api={props.api} title="Global Agent">
-      <Show when={data()} fallback={<Loading error={data.error} />}>
-        <text attributes={TextAttributes.BOLD}>SOUL</text>
-        <text>{data()!.identity.soul ?? "not configured"}</text>
-        <Show when={data()!.identity.user}>
-          <text attributes={TextAttributes.BOLD}>USER</text>
-          <text>{data()!.identity.user}</text>
-        </Show>
-        <text attributes={TextAttributes.BOLD}>Remote tokens</text>
-        <For each={data()!.tokens}>
-          {(token) => (
-            <text>
-              {token.label ?? "unlabeled"} ({token.id}) {token.revokedAt ? "revoked" : "active"}
-            </text>
-          )}
-        </For>
-      </Show>
-    </Frame>
-  )
 }
 
 function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] }) {
@@ -117,7 +69,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
         <SkillsLayout api={props.api} />
       </Match>
       <Match when={props.route === "agent"}>
-        <AgentView api={props.api} />
+        <AgentHarnessLayout api={props.api} />
       </Match>
     </Switch>
   )
@@ -144,6 +96,10 @@ const tui: TuiPlugin = async (api) => {
         run() {
           if (route === "mcp") return openMcp(api, "overview")
           const current = api.route.current
+          if (route === "agent" && current.name === "agent") {
+            api.ui.dialog.clear()
+            return
+          }
           const params: Record<string, unknown> | undefined = "params" in current ? current.params : undefined
           const origin =
             route === "journal-navigator" &&

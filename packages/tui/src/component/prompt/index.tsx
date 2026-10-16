@@ -51,7 +51,7 @@ import { createFadeIn } from "../../util/signal"
 import { DialogSkill } from "../dialog-skill"
 import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
 import { useArgs } from "../../context/args"
-import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
+import { OPENCODE_BASE_MODE, matchCommandSlash, useCommandSlashes, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
 import { useTuiConfig } from "../../config"
 import { usePromptWorkspace } from "./workspace"
 import { usePromptMove } from "./move"
@@ -145,6 +145,7 @@ export function Prompt(props: PromptProps) {
   let anchor: BoxRenderable
   const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
 
+  const commandSlashes = useCommandSlashes()
   const leader = useLeaderActive()
   const local = useLocal()
   const args = useArgs()
@@ -447,6 +448,7 @@ export function Prompt(props: PromptProps) {
               project.instance.directory() ||
               paths.cwd,
           })
+          if (result._tag === "read-error") toast.show({ message: result.message, variant: "error" })
           if (result._tag !== "ok") return
           const content = result.value
           const normalized = normalizePromptContent(content)
@@ -959,6 +961,17 @@ export function Prompt(props: PromptProps) {
     if (workspace.creating() || move.creating()) return false
     if (auto()?.visible) return false
     if (!store.prompt.input) return false
+    // Opening a local tool must not require a model, create a session or send
+    // the colliding legacy server command to the agent.
+    const slash = store.mode === "normal" ? matchCommandSlash(commandSlashes(), store.prompt.input) : undefined
+    if (slash) {
+      input.extmarks.clear()
+      input.clear()
+      setStore("prompt", { input: "", parts: [] })
+      setStore("extmarkToPartIndex", new Map())
+      slash.onSelect?.()
+      return true
+    }
     const agent = local.agent.current()
     if (!agent) return false
     const trimmed = store.prompt.input.trim()

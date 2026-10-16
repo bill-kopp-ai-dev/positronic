@@ -2786,6 +2786,53 @@ export type PositronicContext = {
   payload: string
 }
 
+export type PositronicHarnessDocument = {
+  id: "agents" | "soul" | "user"
+  filename: string
+  path: string
+  exists: boolean
+  content: string
+  revision: string
+  runtimeLimit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  writeLimit: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  editable: boolean
+}
+
+export type HarnessInvalid = {
+  reason: string
+  message: string
+}
+
+export type HarnessForbidden = {
+  reason: string
+  message: string
+}
+
+export type HarnessConflict = {
+  reason: string
+  message: string
+}
+
+export type HarnessTooLarge = {
+  reason: string
+  message: string
+}
+
+export type HarnessUnavailable = {
+  reason: string
+  message: string
+}
+
+export type HarnessStorage = {
+  reason: string
+  message: string
+}
+
+export type PositronicHarnessWrite = {
+  content: string
+  expectedRevision: string
+}
+
 export type PositronicAgentIdentity = {
   soul?: string
   user?: string
@@ -10853,6 +10900,13 @@ export type ExperimentalPositronicProjectJournalNoteSearchResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -10940,6 +10994,13 @@ export type ExperimentalPositronicProjectJournalNoteListResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11013,6 +11074,13 @@ export type ExperimentalPositronicProjectJournalNoteAppendResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11121,6 +11189,13 @@ export type ExperimentalPositronicProjectJournalNoteReadResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11195,6 +11270,13 @@ export type ExperimentalPositronicProjectJournalNoteUpdateResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11334,6 +11416,13 @@ export type ExperimentalPositronicProjectJournalNoteSetProtectedResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11401,6 +11490,13 @@ export type ExperimentalPositronicProjectJournalNoteSetLifecycleResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11472,6 +11568,13 @@ export type ExperimentalPositronicProjectJournalNoteFlagForReviewResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11541,6 +11644,13 @@ export type ExperimentalPositronicProjectJournalNoteResolveReviewResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11609,6 +11719,13 @@ export type ExperimentalPositronicProjectJournalNoteReinforceResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11675,6 +11792,13 @@ export type ExperimentalPositronicProjectJournalNoteRestoreResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11741,6 +11865,13 @@ export type ExperimentalPositronicProjectJournalNoteDeleteResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11809,6 +11940,13 @@ export type ExperimentalPositronicProjectJournalNoteIndexResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -11871,6 +12009,9 @@ export type ExperimentalPositronicProjectJournalNoteStorageStatsResponses = {
       synced: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
       unavailable: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
       coverage: "partial" | "unavailable"
+      diagnostics?: {
+        [key: string]: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
     archived: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
     protected: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
@@ -12032,6 +12173,13 @@ export type ExperimentalPositronicProjectJournalNoteRepoMaintenanceResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -12114,6 +12262,13 @@ export type ExperimentalPositronicProjectJournalNoteCompactResponses = {
       projectionStatus: {
         index: "current" | "pending"
         memory: "pending" | "synced" | "unavailable"
+        memoryDiagnostic?: {
+          state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+          retryable: boolean
+          available?: boolean
+          attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+          nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        }
       }
     }
     sources: Array<{
@@ -12241,6 +12396,13 @@ export type ExperimentalPositronicProjectJournalOperationByRequestResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -12303,6 +12465,13 @@ export type ExperimentalPositronicProjectJournalOperationGetResponses = {
     projectionStatus: {
       index: "current" | "pending"
       memory: "pending" | "synced" | "unavailable"
+      memoryDiagnostic?: {
+        state: "queued" | "retrying" | "synced" | "not-enqueued" | "failed" | "unavailable" | "ineligible" | "stale"
+        retryable: boolean
+        available?: boolean
+        attempts?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        nextRetryAt?: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
     }
   }
 }
@@ -12660,6 +12829,104 @@ export type ExperimentalPositronicContextGetResponses = {
 export type ExperimentalPositronicContextGetResponse =
   ExperimentalPositronicContextGetResponses[keyof ExperimentalPositronicContextGetResponses]
 
+export type ExperimentalPositronicAgentHarnessReadData = {
+  body?: never
+  path: {
+    document: "agents" | "soul" | "user"
+  }
+  query?: never
+  url: "/experimental/positronic/agent/harness/{document}"
+}
+
+export type ExperimentalPositronicAgentHarnessReadErrors = {
+  /**
+   * HarnessInvalid | InvalidRequestError
+   */
+  400: HarnessInvalid | InvalidRequestError
+  /**
+   * HarnessForbidden
+   */
+  403: HarnessForbidden
+  /**
+   * HarnessConflict
+   */
+  409: HarnessConflict
+  /**
+   * HarnessTooLarge
+   */
+  413: HarnessTooLarge
+  /**
+   * HarnessStorage
+   */
+  500: HarnessStorage
+  /**
+   * HarnessUnavailable
+   */
+  503: HarnessUnavailable
+}
+
+export type ExperimentalPositronicAgentHarnessReadError =
+  ExperimentalPositronicAgentHarnessReadErrors[keyof ExperimentalPositronicAgentHarnessReadErrors]
+
+export type ExperimentalPositronicAgentHarnessReadResponses = {
+  /**
+   * PositronicHarnessDocument
+   */
+  200: PositronicHarnessDocument
+}
+
+export type ExperimentalPositronicAgentHarnessReadResponse =
+  ExperimentalPositronicAgentHarnessReadResponses[keyof ExperimentalPositronicAgentHarnessReadResponses]
+
+export type ExperimentalPositronicAgentHarnessEditData = {
+  body?: PositronicHarnessWrite
+  path: {
+    document: "agents" | "soul" | "user"
+  }
+  query?: never
+  url: "/experimental/positronic/agent/harness/{document}"
+}
+
+export type ExperimentalPositronicAgentHarnessEditErrors = {
+  /**
+   * HarnessInvalid | InvalidRequestError
+   */
+  400: HarnessInvalid | InvalidRequestError
+  /**
+   * HarnessForbidden
+   */
+  403: HarnessForbidden
+  /**
+   * HarnessConflict
+   */
+  409: HarnessConflict
+  /**
+   * HarnessTooLarge
+   */
+  413: HarnessTooLarge
+  /**
+   * HarnessStorage
+   */
+  500: HarnessStorage
+  /**
+   * HarnessUnavailable
+   */
+  503: HarnessUnavailable
+}
+
+export type ExperimentalPositronicAgentHarnessEditError =
+  ExperimentalPositronicAgentHarnessEditErrors[keyof ExperimentalPositronicAgentHarnessEditErrors]
+
+export type ExperimentalPositronicAgentHarnessEditResponses = {
+  /**
+   * PositronicHarnessDocument
+   */
+  200: PositronicHarnessDocument
+}
+
+export type ExperimentalPositronicAgentHarnessEditResponse =
+  ExperimentalPositronicAgentHarnessEditResponses[keyof ExperimentalPositronicAgentHarnessEditResponses]
+
 export type ExperimentalPositronicAgentIdentityReadData = {
   body?: never
   path?: never
@@ -12700,13 +12967,29 @@ export type ExperimentalPositronicAgentIdentityEditData = {
 
 export type ExperimentalPositronicAgentIdentityEditErrors = {
   /**
-   * Bad request
+   * HarnessInvalid | InvalidRequestError
    */
-  400: BadRequestError
+  400: HarnessInvalid | InvalidRequestError
   /**
-   * InternalServerError
+   * HarnessForbidden
    */
-  500: EffectHttpApiErrorInternalServerError
+  403: HarnessForbidden
+  /**
+   * HarnessConflict
+   */
+  409: HarnessConflict
+  /**
+   * HarnessTooLarge
+   */
+  413: HarnessTooLarge
+  /**
+   * HarnessStorage
+   */
+  500: HarnessStorage
+  /**
+   * HarnessUnavailable
+   */
+  503: HarnessUnavailable
 }
 
 export type ExperimentalPositronicAgentIdentityEditError =

@@ -22,6 +22,21 @@ export type PluginRoute = {
 
 export type Route = HomeRoute | SessionRoute | PluginRoute
 
+export function createNavigationGuards() {
+  const guards = new Set<(route: Route) => boolean>()
+  return {
+    add(guard: (route: Route) => boolean) {
+      guards.add(guard)
+      return () => {
+        guards.delete(guard)
+      }
+    },
+    allows(route: Route) {
+      return [...guards].every((guard) => guard(route))
+    },
+  }
+}
+
 export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
   name: "Route",
   init: (props: { initialRoute?: Route }) => {
@@ -30,12 +45,14 @@ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
       props.initialRoute ?? initialRoute(startup.initialRoute) ?? { type: "home" },
     )
 
+    const guards = createNavigationGuards()
     return {
+      guard: guards.add,
       get data() {
         return store
       },
       navigate(route: Route) {
-        setStore(reconcile(route))
+        if (guards.allows(route)) setStore(reconcile(route))
       },
     }
   },

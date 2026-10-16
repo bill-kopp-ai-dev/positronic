@@ -1,3 +1,4 @@
+import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 import { Authorization } from "../middleware/authorization"
 import { memoryEndpoints, MemoryErrors } from "./memory"
@@ -168,10 +169,6 @@ const IdentityResponse = Schema.Struct({
   soul: Schema.optional(Schema.String),
   user: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicAgentIdentity" })
-
-const IdentityUpdateRequest = Schema.Struct({
-  soul: Schema.String,
-}).annotate({ identifier: "PositronicAgentIdentityUpdate" })
 
 const JournalListResponse = LegacyJournal
 
@@ -868,6 +865,7 @@ export const PositronicApi = HttpApi.make("positronic")
               "Rebuild the global agent context payload (SOUL/USER identity, project metadata, active project capsule).",
           }),
         ),
+        ...harnessEndpoints,
         HttpApiEndpoint.get("identity", PositronicPaths.identity, {
           success: described(IdentityResponse, "Positronic agent identity"),
           error: HttpApiError.InternalServerError,
@@ -881,13 +879,13 @@ export const PositronicApi = HttpApi.make("positronic")
         HttpApiEndpoint.put("updateIdentity", PositronicPaths.identity, {
           payload: IdentityUpdateRequest,
           success: described(IdentityResponse, "Updated Positronic agent identity"),
-          error: HttpApiError.InternalServerError,
+          error: HarnessErrors,
         }).annotateMerge(
           OpenApi.annotations({
             identifier: "experimental.positronic.agent.identity.edit",
             summary: "Update agent SOUL",
             description:
-              "Operator-only identity mutation. The previous SOUL.md revision is retained under $POSITRONIC_HOME/identity/versions.",
+              "Trusted local host channel only (including trusted plugins); HTTP attach cannot write. The previous SOUL.md revision is retained under $POSITRONIC_HOME/identity/versions.",
           }),
         ),
         HttpApiEndpoint.get("journalEntries", PositronicPaths.journal, {

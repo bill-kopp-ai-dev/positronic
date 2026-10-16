@@ -26,6 +26,8 @@ const sources = [
     slug: "journal",
     owner: "@positronic/journal",
     title: "Project journal capabilities",
+    // Preserve the existing Navigator guidance through generation.
+    appendix: "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../plans/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n",
     namespace: "experimental.positronic.project.journal",
     runtimeStatus:
       "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.",
@@ -95,8 +97,10 @@ const sources = [
   {
     file: "packages/positronic-global-agent/src/service.ts",
     slug: "agent",
+    namespace: "experimental.positronic.agent",
     owner: "@positronic/global-agent",
     title: "Global Agent capabilities",
+    runtimeStatus: "Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.",
   },
 ] as const
 
@@ -236,7 +240,7 @@ function renderCapabilityDocument(source: (typeof sources)[number], capabilities
       "```",
       "",
     ]),
-  ].join("\n")
+  ].join("\n") + ("appendix" in source ? source.appendix : "")
 }
 
 function renderIndex(capabilities: readonly Capability[]): string {

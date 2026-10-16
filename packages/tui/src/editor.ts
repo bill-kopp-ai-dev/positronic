@@ -1,6 +1,6 @@
 import type { CliRenderer } from "@opentui/core"
-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
-import { mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
+import { constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+import { mkdtemp, open, rm, writeFile } from "node:fs/promises"
 import os from "node:os"
 import path from "node:path"
 import { spawn } from "node:child_process"
@@ -27,6 +27,8 @@ export type OpenEditorInput = {
    * private temporary directory.
    */
   filename?: string
+  /** Optional read-back byte cap; no cap for existing callers. */
+  maxBytes?: number
 }
 
 export type OpenEditorResult =
@@ -34,6 +36,7 @@ export type OpenEditorResult =
   | { readonly _tag: "no-editor"; readonly message: string }
   | { readonly _tag: "exit"; readonly code: number | null; readonly signal: NodeJS.Signals | null }
   | { readonly _tag: "spawn-error"; readonly cause: Error }
+  | { readonly _tag: "read-error"; readonly message: string }
 
 export function normalizePromptContent(content: string) {
   if (content.endsWith("\r\n")) {
@@ -53,7 +56,8 @@ export function normalizePromptContent(content: string) {
  * Open an external editor (`$VISUAL` || `$EDITOR`) on a tmp file seeded
  * with `value`. The result is a discriminated union: callers MUST
  * handle `no-editor` (missing env var), `exit` (non-zero exit / SIGINT)
- * and `spawn-error` (the editor binary does not exist). On `ok` the
+ * `spawn-error` (the editor binary does not exist), and `read-error`
+ * (missing, invalid or oversized draft). On `ok` the
  * returned `value` is the file contents; on every other branch the
  * renderer is already resumed and the tmp file already removed.
  *
@@ -95,25 +99,23 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
   input.renderer.suspend()
   input.renderer.currentRenderBuffer.clear()
   try {
-    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>(
-      (resolve, reject) => {
-        const parts = editor.split(" ")
-        // The suspended renderer has released its stdin listener and raw
-        // mode, so a terminal editor must inherit that stream while it owns
-        // the TTY. Connecting fd 0 to /dev/null leaves Vim/Neovim unable to
-        // read input or terminal capability responses.
-        const child = spawn(parts[0]!, [...parts.slice(1), file], {
-          cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
-          stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
-          env: editorEnvironment(),
-          shell: process.platform === "win32",
-        })
-        child.on("error", reject)
-        child.on("exit", (code, signal) => {
-          resolve({ code, signal })
-        })
-      },
-    ).catch((cause: unknown) => {
+    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+      const parts = editor.split(" ")
+      // The suspended renderer has released its stdin listener and raw
+      // mode, so a terminal editor must inherit that stream while it owns
+      // the TTY. Connecting fd 0 to /dev/null leaves Vim/Neovim unable to
+      // read input or terminal capability responses.
+      const child = spawn(parts[0]!, [...parts.slice(1), file], {
+        cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
+        stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
+        env: editorEnvironment(),
+        shell: process.platform === "win32",
+      })
+      child.on("error", reject)
+      child.on("exit", (code, signal) => {
+        resolve({ code, signal })
+      })
+    }).catch((cause: unknown) => {
       return { __spawnError: cause instanceof Error ? cause : new Error(String(cause)) }
     })
     if ("__spawnError" in exit) {
@@ -129,10 +131,15 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
         signal: exit.signal,
       } satisfies OpenEditorResult
     }
-    // The editor might delete the tmp file (e.g. `:!rm $FILE` in
-    // vim); in that case there is nothing to read back, so we report
-    // an empty edit rather than throwing.
-    const value = await readFile(file, "utf8").catch(() => "")
+    const read = await readDraft(file, input.maxBytes).then(
+      (value) => ({ _tag: "ok" as const, value }),
+      () => ({
+        _tag: "read-error" as const,
+        message: "Unable to read editor draft: require a regular UTF-8 file within the size limit",
+      }),
+    )
+    if (read._tag === "read-error") return read
+    const value = read.value
     return { _tag: "ok", value, tmpfile: file } satisfies OpenEditorResult
   } finally {
     await rm(directory, { recursive: true, force: true }).catch(() => {})
@@ -140,6 +147,33 @@ export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResu
     input.renderer.resume()
     input.renderer.requestRender()
   }
+}
+
+async function readDraft(file: string, maxBytes?: number): Promise<string> {
+  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
+  return Promise.resolve()
+    .then(async () => {
+      const info = await handle.stat()
+      if (!info.isFile()) throw new Error("Not a regular file")
+      if (maxBytes !== undefined && info.size > maxBytes) throw new Error("Draft too large")
+      // Read at most cap+1, including when the file grows after stat.
+      const bytes =
+        maxBytes === undefined
+          ? await handle.readFile()
+          : await (async () => {
+              const buffer = Buffer.alloc(maxBytes + 1)
+              let length = 0
+              while (length < buffer.length) {
+                const result = await handle.read(buffer, length, buffer.length - length, null)
+                if (!result.bytesRead) break
+                length += result.bytesRead
+              }
+              if (length > maxBytes) throw new Error("Draft too large")
+              return buffer.subarray(0, length)
+            })()
+      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
+    })
+    .finally(() => handle.close())
 }
 
 function normalizeExtension(extension: string | undefined): string {
@@ -174,7 +208,12 @@ function editorEnvironment(): NodeJS.ProcessEnv {
 }
 
 /** @deprecated — use {@link openEditor} and handle the discriminated result. */
-export async function openEditorLegacy(input: { value: string; renderer: CliRenderer; cwd?: string; stdin?: EditorStdio }) {
+export async function openEditorLegacy(input: {
+  value: string
+  renderer: CliRenderer
+  cwd?: string
+  stdin?: EditorStdio
+}) {
   const result = await openEditor(input)
   if (result._tag !== "ok") return undefined
   return result.value

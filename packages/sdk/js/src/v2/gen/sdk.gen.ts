@@ -38,6 +38,10 @@ import type {
   ExperimentalConsoleSwitchOrgResponses,
   ExperimentalControlPlaneMoveSessionErrors,
   ExperimentalControlPlaneMoveSessionResponses,
+  ExperimentalPositronicAgentHarnessEditErrors,
+  ExperimentalPositronicAgentHarnessEditResponses,
+  ExperimentalPositronicAgentHarnessReadErrors,
+  ExperimentalPositronicAgentHarnessReadResponses,
   ExperimentalPositronicAgentIdentityEditErrors,
   ExperimentalPositronicAgentIdentityEditResponses,
   ExperimentalPositronicAgentIdentityReadErrors,
@@ -353,6 +357,7 @@ import type {
   PositronicGoalEditRequest,
   PositronicGoalLimitsUpdateRequest,
   PositronicGoalPauseRequest,
+  PositronicHarnessWrite,
   PositronicHeartbeatSetRequest,
   PositronicJournalReconcileRequest,
   PositronicMcpProfileRequest,
@@ -3087,6 +3092,68 @@ export class Context extends HeyApiClient {
   }
 }
 
+export class Harness extends HeyApiClient {
+  /**
+   * Read a complete global harness document
+   */
+  public read<ThrowOnError extends boolean = false>(
+    parameters: {
+      document: "agents" | "soul" | "user"
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "path", key: "document" }] }])
+    return (options?.client ?? this.client).get<
+      ExperimentalPositronicAgentHarnessReadResponses,
+      ExperimentalPositronicAgentHarnessReadErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/agent/harness/{document}",
+      ...options,
+      ...params,
+    })
+  }
+
+  /**
+   * Edit a global harness document with revision checking
+   *
+   * Trusted local host channel only, including trusted host plugins. HTTP attach is read only. Retains exact previous bytes before atomic publication.
+   */
+  public edit<ThrowOnError extends boolean = false>(
+    parameters: {
+      document: "agents" | "soul" | "user"
+      positronicHarnessWrite?: PositronicHarnessWrite
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "document" },
+            { key: "positronicHarnessWrite", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).put<
+      ExperimentalPositronicAgentHarnessEditResponses,
+      ExperimentalPositronicAgentHarnessEditErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/agent/harness/{document}",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+}
+
 export class Identity extends HeyApiClient {
   /**
    * Read agent identity
@@ -3104,7 +3171,7 @@ export class Identity extends HeyApiClient {
   /**
    * Update agent SOUL
    *
-   * Operator-only identity mutation. The previous SOUL.md revision is retained under $POSITRONIC_HOME/identity/versions.
+   * Trusted local host channel only (including trusted plugins); HTTP attach cannot write. The previous SOUL.md revision is retained under $POSITRONIC_HOME/identity/versions.
    */
   public edit<ThrowOnError extends boolean = false>(
     parameters?: {
@@ -3146,6 +3213,11 @@ export class Tokens extends HeyApiClient {
 }
 
 export class Agent extends HeyApiClient {
+  private _harness?: Harness
+  get harness(): Harness {
+    return (this._harness ??= new Harness({ client: this.client }))
+  }
+
   private _identity?: Identity
   get identity(): Identity {
     return (this._identity ??= new Identity({ client: this.client }))

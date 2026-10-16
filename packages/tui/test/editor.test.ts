@@ -196,7 +196,7 @@ test("removes the tmp file even when the read-back fails", async () => {
   process.env.EDITOR = script
   try {
     const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
-    expect(result._tag).toBe("ok")
+    expect(result._tag).toBe("read-error")
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
@@ -289,4 +289,46 @@ exit 0
   } finally {
     await rm(dir, { recursive: true, force: true }).catch(() => {})
   }
+})
+
+for (const [label, command] of [
+  ["directory", 'rm "$1"; mkdir "$1"'],
+  ["symlink", 'rm "$1"; ln -s /dev/null "$1"'],
+  ["invalid UTF-8", "printf '\\377' > \"$1\""],
+  ["oversize", 'printf 12345 > "$1"'],
+] as const) {
+  test(`rejects ${label} editor output and resumes renderer`, async () => {
+    const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
+    const script = path.join(dir, "invalid.sh")
+    await writeFile(script, `#!/bin/sh\n${command}\n`, { mode: 0o755 })
+    delete process.env.VISUAL
+    process.env.EDITOR = script
+    let resumed = 0
+    const renderer = {
+      async idle() {},
+      suspend() {},
+      resume() {
+        resumed++
+      },
+      requestRender() {},
+      currentRenderBuffer: { clear() {} },
+    } as unknown as Parameters<typeof openEditor>[0]["renderer"]
+    const result = await openEditor({ value: "seed", renderer, maxBytes: 4 })
+    expect(result._tag).toBe("read-error")
+    expect(resumed).toBe(1)
+    await rm(dir, { recursive: true, force: true })
+  })
+}
+
+test("preserves BOM, CRLF and Unicode without normalization", async () => {
+  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
+  const script = path.join(dir, "unchanged.sh")
+  await writeFile(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 })
+  process.env.VISUAL = script
+  process.env.EDITOR = "/does/not/exist"
+  const value = "\uFEFF# Olá 🐱\r\n"
+  const result = await openEditor({ value, renderer: fakeRenderer(), maxBytes: 1024 })
+  expect(result._tag).toBe("ok")
+  if (result._tag === "ok") expect(result.value).toBe(value)
+  await rm(dir, { recursive: true, force: true })
 })

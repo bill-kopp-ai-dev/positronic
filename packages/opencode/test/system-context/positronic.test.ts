@@ -1,3 +1,6 @@
+import { JournalAccess } from "../../src/positronic/journal/access"
+import { MemoryRecall } from "../../src/positronic/memory/recall"
+import { Note } from "@positronic/journal"
 import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
@@ -13,9 +16,18 @@ import { PositronicSystemContext } from "../../src/system-context/positronic"
 import { testEffect } from "../lib/effect"
 
 const payload = Ref.makeUnsafe("<positronic_global_agent>original</positronic_global_agent>")
+// Harness regression isolates unrelated Journal/Memory placement services.
+const contextDependencies = [
+  [MemoryRecall.node, Layer.mock(MemoryRecall.Service)({ load: () => Effect.succeed(undefined) })],
+  [
+    JournalAccess.node,
+    Layer.mock(JournalAccess.Service)({ noteList: () => Effect.fail(Note.fail("forbidden", "test-no-authority")) }),
+  ],
+] as const
 const nodes = LayerNode.group([SystemContextRegistry.node, SystemContextExtension.installNode])
 const it = testEffect(
   AppNodeBuilder.build(nodes, [
+    ...contextDependencies,
     [
       GlobalAgent.node,
       Layer.mock(GlobalAgent.Service)({
@@ -40,6 +52,7 @@ describe("PositronicSystemContext", () => {
       const journal = join(paths.home, "journals", "global", "JOURNAL.md")
       await writeFile(journal, "HISTORICO_ORIGINAL")
       const layer = AppNodeBuilder.build(nodes, [
+        ...contextDependencies,
         [GlobalAgent.node, GlobalAgent.makeLayer(paths)],
         [Projects.node, Projects.makeLayer(paths)],
         [SystemContextExtension.node, PositronicSystemContext.node],
@@ -54,9 +67,15 @@ describe("PositronicSystemContext", () => {
           expect(initial).toContain("PREFERENCIAS_GLOBAIS")
           expect(initial).not.toContain("HISTORICO_ORIGINAL")
           expect(initial).toContain("<positronic_active_project>none</positronic_active_project>")
-          yield* Effect.promise(() => writeFile(join(paths.home, "identity", "SOUL.md"), "IDENTIDADE_ATUALIZADA"))
+          const agent = GlobalAgent.make(paths)
+          for (const id of ["agents", "soul", "user"] as const) {
+            const original = yield* agent.readHarnessDocument(id)
+            yield* agent.writeHarnessDocument(id, { content: `${id}_ATUALIZADO`, expectedRevision: original.revision })
+          }
           const updated = (yield* registry.loadTurn(input)).join("\n")
-          expect(updated).toContain("IDENTIDADE_ATUALIZADA")
+          expect(updated).toContain("soul_ATUALIZADO")
+          expect(updated).toContain("agents_ATUALIZADO")
+          expect(updated).toContain("user_ATUALIZADO")
           expect(updated).not.toContain("IDENTIDADE_GLOBAL")
         }).pipe(Effect.provide(layer)),
       )

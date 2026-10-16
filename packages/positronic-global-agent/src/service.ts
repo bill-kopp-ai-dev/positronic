@@ -1,11 +1,10 @@
-import { mkdir, rename, writeFile } from "node:fs/promises"
-import { dirname, join } from "node:path"
-import { randomBytes } from "node:crypto"
-import { Context, Effect, Layer, Schema, Semaphore } from "effect"
+import { Context, Effect, Layer, Schema } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Capsule, Paths, Projects } from "@positronic/projects"
-import { agentsPath, soulPath, soulVersionsPath, userPath } from "./paths"
+import { agentsPath, soulPath, userPath } from "./paths"
+
+import { Harness } from "./harness"
 
 const MAX_IDENTITY_CHARS = 6_000
 const MAX_CAPSULE_CHARS = 8_000
@@ -34,15 +33,38 @@ export interface Interface {
   /** Returns the current identity files without exposing their version snapshots. */
   readonly identity: () => Effect.Effect<Identity>
   /**
-   * Operator-only mutation surface for SOUL.md; retains the prior revision before replacing it.
+   * Trusted host mutation for SOUL.md; HTTP requires LocalOperator, including trusted host plugins. Retains the prior revision before replacing it.
    * @capability experimental.positronic.agent.identity.edit
    * @invoker operator-only
-   * @input SOUL.md string up to 6000 characters
+   * @input SOUL.md string up to 6000 UTF-16 units
    * @output updated identity and version snapshot
    * @example yield* globalAgent.writeSoul("Act deliberately.")
    * @adr 0017
    */
-  readonly writeSoul: (soul: string) => Effect.Effect<Identity, IdentityError>
+  readonly writeSoul: (soul: string) => Effect.Effect<Identity, Harness.Error>
+  /**
+   * Full persisted harness document; missing is distinct from empty. No directory creation.
+   * @capability experimental.positronic.agent.harness.read
+   * @invoker system, operator
+   * @input fixed document ID: agents | soul | user
+   * @output full UTF-8 document, path, SHA-256 revision and runtime/write limits
+   * @example yield* globalAgent.readHarnessDocument("agents")
+   * @adr 0017
+   */
+  readonly readHarnessDocument: (id: Harness.DocumentId) => Effect.Effect<Harness.Document, Harness.Error>
+  /**
+   * Trusted host mutation. HTTP requires LocalOperator (including trusted host plugins).
+   * @capability experimental.positronic.agent.harness.edit
+   * @invoker operator-only
+   * @input fixed document ID, content and required expectedRevision (SHA-256 or null)
+   * @output published document; exact prior snapshot; conflict retains the caller draft
+   * @example yield* globalAgent.writeHarnessDocument("user", { content: "Preferences", expectedRevision: null })
+   * @adr 0017
+   */
+  readonly writeHarnessDocument: (
+    id: Harness.DocumentId,
+    input: Harness.WriteInput,
+  ) => Effect.Effect<Harness.Document, Harness.Error>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/GlobalAgent") {}
@@ -60,7 +82,6 @@ export class IdentityError extends Schema.TaggedErrorClass<IdentityError>()("Pos
 }) {}
 
 export const make = (paths: Paths.PositronicPaths): Interface => {
-  const writeSemaphore = Semaphore.makeUnsafe(1)
   const identity = Effect.fn("GlobalAgent.identity")(function* () {
     const [soul, user] = yield* Effect.all([
       readIdentityFile(soulPath(paths.home)),
@@ -71,38 +92,11 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
 
   return {
     identity,
+    readHarnessDocument: (id) => Harness.readDocument(paths.home, id),
+    writeHarnessDocument: (id, input) => Harness.writeDocument(paths.home, id, input),
     writeSoul: Effect.fn("GlobalAgent.writeSoul")(function* (soul) {
-      if (soul.length > MAX_IDENTITY_CHARS) {
-        return yield* new IdentityError({ message: `SOUL.md must not exceed ${MAX_IDENTITY_CHARS} characters` })
-      }
-      return yield* writeSemaphore.withPermits(1)(
-        Effect.gen(function* () {
-          const path = soulPath(paths.home)
-          const previous = yield* readIdentityFile(path)
-          yield* Effect.tryPromise({
-            try: async () => {
-              await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-              if (previous !== undefined) {
-                const versions = soulVersionsPath(paths.home)
-                await mkdir(versions, { recursive: true, mode: 0o700 })
-                await writeFile(
-                  join(
-                    versions,
-                    `SOUL-${new Date().toISOString().replaceAll(/[:.]/g, "-")}-${randomBytes(6).toString("hex")}.md`,
-                  ),
-                  previous,
-                  { encoding: "utf8", mode: 0o600 },
-                )
-              }
-              const temporary = `${path}.${randomBytes(6).toString("hex")}.tmp`
-              await writeFile(temporary, soul, { encoding: "utf8", mode: 0o600 })
-              await rename(temporary, path)
-            },
-            catch: (cause) => new IdentityError({ message: cause instanceof Error ? cause.message : String(cause) }),
-          })
-          return yield* identity()
-        }),
-      )
+      yield* Harness.writeDocument(paths.home, "soul", { content: soul, expectedRevision: null }, true)
+      return yield* identity()
     }),
     context: Effect.fn("GlobalAgent.context")(function* (input?: { scope?: "global"; journal?: JournalProvider }) {
       const fs = yield* FSUtil.Service

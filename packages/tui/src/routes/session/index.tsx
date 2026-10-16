@@ -982,7 +982,7 @@ export function Session() {
 
           if (options.openWithoutSaving) {
             // Just open in editor without saving
-            await openEditor({
+            const result = await openEditor({
               renderer,
               value: transcript,
               cwd:
@@ -990,6 +990,7 @@ export function Session() {
                 project.instance.directory() ||
                 paths.cwd,
             })
+            if (result._tag === "read-error") toast.show({ message: result.message, variant: "error" })
           } else {
             const exportDir = paths.cwd
             const filename = options.filename.trim()
@@ -1006,6 +1007,7 @@ export function Session() {
                 project.instance.directory() ||
                 paths.cwd,
             })
+            if (result._tag === "read-error") toast.show({ message: result.message, variant: "error" })
             if (result._tag === "ok") {
               await writeExport(filepath, result.value)
             }

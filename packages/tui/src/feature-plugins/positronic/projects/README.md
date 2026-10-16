@@ -178,6 +178,7 @@ type OpenEditorResult =
   | { _tag: "no-editor"; message: string }
   | { _tag: "exit"; code: number | null; signal: NodeJS.Signals | null }
   | { _tag: "spawn-error"; cause: Error }
+  | { _tag: "read-error"; message: string }
 ```
 
 The renderer is always resumed in `finally`, even when the subsequent

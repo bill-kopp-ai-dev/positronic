@@ -396,6 +396,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     if (result._tag !== "ok") {
       if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
       else if (result._tag === "exit") setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      else if (result._tag === "read-error") setEditStatus({ _tag: "error", message: result.message })
       else if (result._tag === "spawn-error") setEditStatus({ _tag: "spawn-error", message: result.cause.message })
       return
     }
@@ -463,6 +464,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
     if (result._tag !== "ok") {
       if (result._tag === "no-editor") setEditStatus({ _tag: "no-editor", message: result.message })
       else if (result._tag === "exit") setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      else if (result._tag === "read-error") setEditStatus({ _tag: "error", message: result.message })
       else if (result._tag === "spawn-error") setEditStatus({ _tag: "spawn-error", message: result.cause.message })
       return
     }

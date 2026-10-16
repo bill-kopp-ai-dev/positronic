@@ -458,6 +458,10 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
       setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
       return
     }
+    if (result._tag === "read-error") {
+      setEditStatus({ _tag: "error", message: result.message })
+      return
+    }
     setEditStatus({ _tag: "spawn-error", message: result.cause.message })
   }
 
@@ -547,6 +551,8 @@ export function SkillsLayout(props: { api: TuiPluginApi }) {
         setEditStatus({ _tag: "no-editor", message: result.message })
       } else if (result._tag === "exit") {
         setEditStatus({ _tag: "exit", code: result.code, signal: result.signal })
+      } else if (result._tag === "read-error") {
+        setEditStatus({ _tag: "error", message: result.message })
       } else {
         setEditStatus({ _tag: "spawn-error", message: result.cause.message })
       }

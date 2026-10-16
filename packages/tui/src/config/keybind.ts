@@ -234,7 +234,7 @@ export const Definitions = {
   positronic_mcp: keybind("ctrl+shift+m", "Open Positronic MCP Docker"),
   positronic_workshop: keybind("ctrl+shift+k", "Open Positronic skill workshop"),
   positronic_memory_navigator: keybind("ctrl+shift+e", "Open Positronic Memory Navigator"),
-  positronic_agent: keybind("ctrl+shift+a", "Open Positronic global agent"),
+  positronic_agent: keybind("ctrl+shift+a", "Open Agent Harness"),
 
   which_key_toggle: keybind("ctrl+alt+k", "Toggle which-key panel"),
   which_key_layout_toggle: keybind("ctrl+alt+shift+k", "Switch which-key layout"),

@@ -1,3 +1,4 @@
+import { makeHarnessHandlers } from "./harness"
 import { JournalContext } from "@/positronic/journal/context"
 import { MemoryAccess } from "@/positronic/memory/access"
 import { MemoryRuntime } from "@/positronic/memory/runtime"
@@ -454,11 +455,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return yield* globalAgent.identity().pipe(Effect.mapError(asInternal))
     })
 
-    const updateIdentity = Effect.fn("PositronicHttpApi.updateIdentity")(function* (ctx: {
-      payload: { soul: string }
-    }) {
-      return yield* globalAgent.writeSoul(ctx.payload.soul).pipe(Effect.mapError(asInternal))
-    })
+    const harness = makeHarnessHandlers(globalAgent)
 
     const journalEntries = Effect.fn("PositronicHttpApi.journalEntries")(function* (ctx: {
       params: { keyOrName: string }
@@ -1342,7 +1339,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("writeProjectFile", writeProjectFile)
       .handle("globalContext", globalContext)
       .handle("identity", identity)
-      .handle("updateIdentity", updateIdentity)
+      .handleRaw("updateIdentity", harness.legacy)
+      .handle("harnessDocument", harness.read)
+      .handleRaw("writeHarnessDocument", harness.write)
       .handle("journalEntries", journalEntries)
       .handle("journalReconcile", journalReconcile)
       .handle("journalNoteList", journalHttp.list)

@@ -158,7 +158,7 @@ export function ScheduleWorkshopLayout(props: { api: TuiPluginApi }) {
       const editor = await editSchedulePrompt(props.api, name, previous?.prompt ?? current.schedule.prompt)
       if (editor._tag !== "ok") {
         setNotice(
-          editor._tag === "no-editor"
+          (editor._tag === "no-editor" || editor._tag === "read-error")
             ? editor.message
             : editor._tag === "exit"
               ? "Editor cancelled."

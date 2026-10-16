@@ -297,6 +297,26 @@ describe("global agent", () => {
     }
   })
 
+  test("V1 reloads every harness document after CAS writes without restarting the service", async () => {
+    const { paths, root } = await setup()
+    try {
+      const projects = Projects.make(paths)
+      const agent = make(paths)
+      expect(await run(agent.context(), projects)).toContain("not configured")
+      for (const id of ["agents", "soul", "user"] as const) {
+        const initial = await Effect.runPromise(agent.readHarnessDocument(id))
+        await Effect.runPromise(
+          agent.writeHarnessDocument(id, { content: `  ${id}_V1_UPDATED  `, expectedRevision: initial.revision }),
+        )
+      }
+      const context = await run(agent.context(), projects)
+      for (const id of ["agents", "soul", "user"]) expect(context).toContain(`${id}_V1_UPDATED`)
+      expect(context).not.toContain("  agents_V1_UPDATED  ") // runtime trim remains intact
+    } finally {
+      await rm(root, { recursive: true, force: true })
+    }
+  })
+
   test("stores only token hashes and enforces revocation", async () => {
     const { home, paths, root } = await setup()
     try {

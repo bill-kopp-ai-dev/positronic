@@ -257,6 +257,12 @@ export function useCommandShortcut(command: string): Accessor<string> {
   )
 }
 
+/** Local TUI slashes take precedence over colliding server prompt commands. */
+export function matchCommandSlash(entries: readonly CommandSlashEntry[], input: string) {
+  const name = input.trim()
+  return entries.find((entry) => entry.display.trim() === name || entry.aliases?.includes(name))
+}
+
 export function useCommandSlashes(): Accessor<readonly CommandSlashEntry[]> {
   const keymap = useOpencodeKeymap()
   const entries = useKeymapSelector((keymap: OpenTuiKeymap) =>

@@ -1,0 +1,97 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`Agent Harness 60x20: tabs, full source, Unicode, long path and help 1`] = `
+"│ ❮ Agent Harness                     [? help · esc close] │
+│──────────────────────────────────────────────────────────│
+│ ▸1 AGENTS.md  2 SOUL.md  3 USER.md                       │
+│ /fixture/very-long-server-path/to/the/operator/state/    │
+│ AGENTS.md                                                │
+│ Read only · write 8000 UTF-16 units                      │
+│ # Olá 🐱                                               █ │
+│ <!-- literal comment -->                               █ │
+│                                                        █ │
+│ - instructions                                         █ │
+│ long line long line long line long line long line long █ │
+│ line long line long line long line long line long line █ │
+│ long line long line long line long line long line long   │
+│ line long line long line long line                       │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│──────────────────────────────────────────────────────────│
+│           global         e edit · R refresh · 1/2/3 tabs │
+"
+`;
+
+exports[`Agent Harness 80x24: tabs, full source, Unicode, long path and help 1`] = `
+"│ ❮ Agent Harness                                         [? help · esc close] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▸1 AGENTS.md  2 SOUL.md  3 USER.md                                           │
+│ /fixture/very-long-server-path/to/the/operator/state/AGENTS.md               │
+│ Read only · write 8000 UTF-16 units                                          │
+│ # Olá 🐱                                                                   █ │
+│ <!-- literal comment -->                                                   █ │
+│                                                                            █ │
+│ - instructions                                                             █ │
+│ long line long line long line long line long line long line long line long █ │
+│ line long line long line long line long line long line long line long line █ │
+│ long line long line long line long line long line                          █ │
+│                                                                            █ │
+│                                                                            ▀ │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                     global                   e edit · R refresh · 1/2/3 tabs │
+"
+`;
+
+exports[`Agent Harness 120x40: tabs, full source, Unicode, long path and help 1`] = `
+"│ ❮ Agent Harness                                                                                 [? help · esc close] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▸1 AGENTS.md  2 SOUL.md  3 USER.md                                                                                   │
+│ /fixture/very-long-server-path/to/the/operator/state/AGENTS.md                                                       │
+│ Read only · write 8000 UTF-16 units                                                                                  │
+│ # Olá 🐱                                                                                                           █ │
+│ <!-- literal comment -->                                                                                           █ │
+│                                                                                                                    █ │
+│ - instructions                                                                                                     █ │
+│ long line long line long line long line long line long line long line long line long line long line long line long █ │
+│ line long line long line long line long line long line long line long line long line                               █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    █ │
+│                                                                                                                    ▀ │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                         global                                       e edit · R refresh · 1/2/3 tabs │
+"
+`;

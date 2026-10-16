@@ -5,7 +5,7 @@ import { Catalog } from "./catalog"
 import { CommandV2 } from "./command"
 import { Config } from "./config"
 import { LayerNode } from "./effect/layer-node"
-import { Node } from "./effect/app-node"
+import { makeGlobalNode, Node } from "./effect/app-node"
 import { FileMutation } from "./file-mutation"
 import { FileSystem } from "./filesystem"
 import { FileSystemSearch } from "./filesystem/search"
@@ -88,28 +88,35 @@ export function buildLocationServiceMap(
 ): Layer.Layer<LocationServiceMap.Service> {
   return Layer.effect(
     LocationServiceMap.Service,
-    LayerMap.make(
-      (ref: Location.Ref) => {
-        const allReplacements = replacements.concat([[Location.node, Location.boundNode(ref)]])
-        // Apply replacements during hoist, not afterward: replacements can
-        // introduce new tagged dependencies (Location.boundNode depends on
-        // Project), and the hoist walk is the only pass that can still slice
-        // those back out.
-        const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
-
-        return LayerNode.compile(location.node).pipe(
-          Layer.fresh,
-          Layer.tap(() =>
-            Effect.logInfo("booting location services", {
-              directory: ref.directory,
-              workspaceID: ref.workspaceID,
-            }),
-          ),
-          Layer.provide(LayerNode.compile(location.hoisted)),
-        )
-      },
-      { idleTimeToLive: "60 minutes" },
-    ),
+    Effect.gen(function* () {
+      const locations: LayerMap.LayerMap<Location.Ref, LocationServices, LocationError> = yield* LayerMap.make(
+        (ref: Location.Ref) => {
+          // Global extensions can depend on the owning map (for example
+          // Journal recovery). Bind that dependency to this map rather than
+          // recursively constructing a second one while loading a Location.
+          const mapNode = makeGlobalNode({
+            service: LocationServiceMap.Service,
+            layer: Layer.succeed(LocationServiceMap.Service, locations),
+            deps: [],
+          })
+          const allReplacements = replacements.concat([
+            [Location.node, Location.boundNode(ref)],
+            [LocationServiceMap.node, mapNode],
+          ])
+          // Replacements can introduce tagged dependencies; apply before hoist.
+          const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
+          return LayerNode.compile(location.node).pipe(
+            Layer.fresh,
+            Layer.tap(() =>
+              Effect.logInfo("booting location services", { directory: ref.directory, workspaceID: ref.workspaceID }),
+            ),
+            Layer.provide(LayerNode.compile(location.hoisted)),
+          )
+        },
+        { idleTimeToLive: "60 minutes" },
+      )
+      return locations
+    }),
   )
 }
 
