@@ -30,7 +30,7 @@ O binário de desenvolvimento continua sendo `opencode` (fork de
 representa o **pai** de `Projects/`, portanto não deve apontar para
 `$HOME/Projects`. A TUI atual registra `/projects-navigator`,
 `/journal`, `/goal-workshop`, `/schedule-workshop`, `/heartbeat-monitor`,
-`/mcp`, `/skill-workshop`, `/memory` e `/agent`; confirme os aliases em
+`/mcp`, `/skill-workshop`, `/memory` e `/agent-harness`; confirme os aliases em
 [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx)
 antes de automatizar comandos.
 

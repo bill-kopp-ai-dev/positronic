@@ -36,7 +36,7 @@ Positronic HTTP      OpenCode V2 runtime
   política de autenticação do servidor: Basic quando configurado, ou bearer
   token quando há tokens ativos.
 - A TUI tem rotas `/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`,
-  `/skill-workshop`, `/memory-navigator` e `/agent`, com atalhos
+  `/skill-workshop`, `/memory-navigator` e `/agent-harness`, com atalhos
   Ctrl+Shift+P/J/G/S/M/K/E/A.
 
 ## Ownership
