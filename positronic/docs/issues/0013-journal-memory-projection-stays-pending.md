@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | Correção implementada e validada em fixtures; correlação das notas relatadas depende do caminho do HOME isolado. |
+| Status | Resolvida: runtime corrigido; 115 revisões atuais projetadas e publicadas; duas supressões preservadas. Uma divergência histórica do manifesto numa nota `cold` ficou registrada para auditoria separada. |
 | Severidade | Alta para descarte indevido de intenções de projeção; média para inconsistência dos indicadores. Não foi demonstrada perda do documento canônico. |
 | Projeto | `alternative-positronic`; runtime no submódulo `source/opencode` |
 | Componentes | `@positronic/journal`: outbox, sync, bundle-store e contratos; `JournalAccess`/`MemoryAccess` no servidor; Journal Navigator na TUI |
@@ -129,29 +129,35 @@ mesmo que o servidor termine a publicação depois.
 O painel de saúde tem cache, mas não atualização periódica própria. A renderização
 dos valores recebidos funciona; sua aquisição e invalidação são parte da lacuna.
 
-## Investigação pendente das notas relatadas
+## Remediação executada no bundle importado
 
-Examinar o HOME efetivamente usado pelo relato, inicialmente em leitura,
-sem reenfileirar, alterar ACL ou criar Memory:
+A auditoria somente leitura confirmou que o bundle atual tem 117 registros,
+nenhuma intenção em `journal_outbox`, duas supressões e uma geração Graphify
+disponível. As duas amostras da issue estão ativas e elegíveis pelos metadados;
+seus estados ACL precisam ser revalidados durante a aplicação. O relatório de
+integridade anterior já conferiu hashes e documentos canônicos.
 
-1. Identificar `target`, `bundleId`, `noteId`, revisão canônica aceita e
-   elegibilidade atual. Não usar título ou data como identidade da fonte.
-2. Verificar geração/backend da Memory global desse HOME e condições de acesso
-   da fonte, sem descobrir/importar grafos locais legados.
-3. Correlacionar `sourceId × sourceRevision` com as entradas em
-   `journal-state/outbox.sqlite`: revisão de autorização, `status`, `published`,
-   tentativas, `last_error`, `next_retry_at`, lease e supressão/retração.
-4. Distinguir ausência de intenção para a revisão atual, retry devido/futuro,
-   lease em andamento, falha definitiva, revisão antiga, fonte inelegível,
-   publicação confirmada e resposta TUI desatualizada.
-5. Comparar detalhe, listagem e saúde pela mesma instância do servidor.
-   Registrar apenas diagnósticos necessários, sem corpos, tokens ou payloads privados.
+O comando local `positronic journal projection-repair` foi implementado com
+simulação por padrão, aplicação explícita, autorização/revisão revalidadas por
+fonte, exclusão de supressões e grupos sequenciais limitados. A simulação
+encontrou 115 notas ativas elegíveis e nenhuma supressão entre elas. O piloto
+terminou `synced`; o lote terminou com **115/115 `sent` e `published = 1`**.
+As duas supressões seguem registradas, e a nota arquivada e a nota `cold` não
+foram enfileiradas. As 115 revisões antes/depois são idênticas; os 117 arquivos
+canônicos atuais correspondem às revisões do estado Journal. Os detalhes da
+execução estão no [plano de auditoria e projeção](../plans/POSITRONIC_JOURNAL_IMPORT_MEMORY_REPAIR_PLAN.md).
 
-Não atribuir o caso ao defeito do lote sem essa correlação. Se houver notas sem
-intenção, identificar o writer/caminho de origem e eventual janela entre commit
-canônico e enqueue. Recuperação/backfill de fontes registradas exige desenho
-explícito, revalidação de autoridade e respeito às supressões; não fazer descoberta
-automática por diretório nem replay irrestrito de entradas `dead`.
+Os nós, evidências e supports das duas amostras estão na geração Graphify ativa,
+com visibilidade `session` preservada. A consulta de Memory do operador não as
+retorna por esse filtro; isso não contradiz o acknowledgement da projeção nem
+autoriza ampliar seus grants.
+
+Na verificação de integridade, 116 dos 117 hashes atuais coincidiram com o
+manifesto original de importação. A única divergência é de uma nota `cold`, fora
+do lote: o arquivo atual confere com sua revisão atual no Journal, a divergência
+já constava do snapshot anterior à aplicação e não foi causada pela projeção.
+Essa proveniência histórica fica como auditoria separada; não reativar nem
+projetar essa fonte como parte desta issue.
 
 ## Escopo de correção
 
@@ -182,9 +188,9 @@ automática por diretório nem replay irrestrito de entradas `dead`.
    ou decisão arquitetural exige atualização das ADRs afetadas. Alterações HTTP
    exigem regeneração dos clientes pelo fluxo do projeto.
 
-Sem migração automática, alteração no HOME real ou chamada LLM paga necessária
-para este escopo. O documento canônico continua independente da disponibilidade
-da projeção. `synced` exige acknowledgement e publicação durável da revisão pertinente.
+A correção do runtime não exige migração de schema nem reescrita do documento
+canônico. O follow-up de projeção usa o plano de reparo acima. `synced` exige
+acknowledgement e publicação durável da revisão pertinente.
 
 ## Critérios de aceite
 
@@ -192,7 +198,7 @@ da projeção. `synced` exige acknowledgement e publicação durável da revisã
 - [x] Validar o caminho feliz integrado com SQLite, HTTP/CLI e restart.
 - [x] Reproduzir com a outbox real o descarte de A ao usar callback fixado em B.
 - [x] Confirmar `pending` sem entrada/recuperação e ausência de atualização automática na TUI.
-- [ ] Correlacionar as notas do relato com suas revisões, entradas e geração Memory.
+- [x] Correlacionar as duas amostras com revisões atuais, ausência de intents e geração Memory; a autorização será revalidada na execução do lote.
 - [x] Regressão pelo caminho real de `JournalAccess`: backlog de A seguido de mutação
       de B não invalida A; cobrir múltiplos projetos/sessões e revogação.
 - [x] Testes deterministas distinguem ausência de intenção, retry transitório,
@@ -256,9 +262,18 @@ um banco de sessões persistente. A antiga variável `POSITRONIC_MEMORY_TEST_BAC
 não selecionava o backend nesse caminho; por isso o resultado histórico acima foi
 corrigido para Graphify. A nova matriz testa Graphify e SQLite explicitamente.
 
-A correlação das amostras Percival/cevap-unesp permanece pendente: o relato não
-informa o caminho da fixture original. Isso não equivale a afirmar que as amostras
-sofreram o defeito do claim; a investigação continua somente leitura.
+A auditoria somente leitura do HOME local encontrou as duas amostras no bundle
+global de 117 notas. Ambas seguem ativas e elegíveis pelos metadados atuais, mas
+`journal_outbox` não tem intenções; o bundle possui ainda duas supressões que
+correspondem a uma nota `cold` e uma arquivada. A geração Graphify global está
+disponível. Isso confirma ausência de enqueue para as revisões atuais e explica
+o estado pendente observado após a importação, sem atribuí-lo ao defeito do claim
+compartilhado.
+
+A integridade dos 117 documentos foi conferida contra o estado atual antes do
+encerramento; os arquivos canônicos não mudaram durante a projeção. O relatório
+versionado não reproduz corpos. A diferença de um hash contra o manifesto
+original está documentada no plano de execução para investigação independente.
 
 ## Referências
 
@@ -279,3 +294,6 @@ sofreram o defeito do claim; a investigação continua somente leitura.
 | 2026-10-16 | Código e testes refutam a hipótese inicial. Identificados defeito do lote compartilhado, estados indistintos e falta de atualização automática. |
 | 2026-10-16 | Issue reformulada a pedido do operador; runtime e dados das notas relatadas permanecem sem alteração nesta revisão. |
 | 2026-10-16 | Plano criado e correção implementada; matriz de processo agora fixa os backends e a persistência da sessão. Validação concluída: 263 testes e 37 snapshots; limites registrados no plano. |
+| 2026-10-16 | HOME global auditado em modo somente leitura: 117 registros, outbox vazia, duas supressões preservadas e geração Graphify disponível; criado plano para projetar apenas fontes ativas revalidadas. |
+| 2026-10-16 | Comando local de reparo adicionado; simulação encontrou 115 fontes ativas. Piloto e lote concluíram com 115 revisões `synced`, `sent` e `published`; duas supressões preservadas. Os documentos canônicos não foram alterados. |
+| 2026-10-16 | Auditoria final registrou 1 divergência preexistente entre o hash de importação e uma nota `cold`; o arquivo confere com a revisão atual e ficou fora da projeção. Investigar a proveniência separadamente. |
