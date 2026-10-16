@@ -419,6 +419,20 @@ export class Outbox {
     return this.sourceProjection(sourceId, sourceRevision).memory
   }
 
+  sourceIsSuppressed(sourceId: string): boolean {
+    if (!existsSync(this.path)) return false
+    const db = this.open()
+    try {
+      return !!db.query<{ present: number }, [string]>(
+        "SELECT 1 AS present FROM journal_source_state WHERE source_id = ? AND state = 'suppressed' LIMIT 1",
+      ).get(sourceId)
+    } catch {
+      throw unavailable()
+    } finally {
+      db.close()
+    }
+  }
+
   sourceProjection(sourceId: string, sourceRevision: string): Note.MemoryProjection {
     if (!existsSync(this.path))
       return { memory: "unavailable", memoryDiagnostic: { state: "not-enqueued", retryable: false } }

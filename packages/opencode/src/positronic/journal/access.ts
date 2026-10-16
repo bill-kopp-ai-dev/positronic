@@ -75,6 +75,7 @@ interface Dependencies {
     revision?: string,
   ) => Effect.Effect<Note.MemoryProjection, Note.Error>
   readonly memoryAvailable?: () => Effect.Effect<boolean, Note.Error>
+  readonly sourceIsSuppressed?: (sourceId: string) => Effect.Effect<boolean, Note.Error>
   readonly retractSource?: (
     source: import("@positronic/journal").JournalSource.SourceDescription,
     actor: Actor,
@@ -454,6 +455,21 @@ export function make(deps: Dependencies) {
           ),
         ),
       ),
+    /** Local operator-only repair path; it revalidates the exact active revision before enqueue. */
+    reproject: (key: string, noteId: string, expectedRevision: string, actor: Actor) =>
+      Effect.gen(function* () {
+        if (key !== "global" || actor.invoker !== "operator") return yield* Note.fail("forbidden", "journal-reproject-operator-only")
+        const ctx = yield* context(key, actor, "read")
+        const detail = yield* deps.journal.noteRead(ctx.target, noteId, ctx.principal)
+        if (detail.summary.documentRevision !== expectedRevision) return yield* Note.fail("conflict", "journal-reproject-revision-changed")
+        const source = yield* deps.journal.noteSource(ctx.target, noteId, ctx.principal)
+        if (source.sourceRevision !== expectedRevision) return yield* Note.fail("conflict", "journal-reproject-revision-changed")
+        if (yield* (deps.sourceIsSuppressed?.(source.sourceId) ?? Effect.succeed(false)))
+          return yield* Note.fail("forbidden", "journal-reproject-suppressed")
+        yield* revalidate(ctx.principal)
+        yield* sync(ctx.target, noteId, ctx.principal, actor)
+        return yield* memoryProjection(ctx.target, noteId, ctx.principal, detail.summary.documentRevision)
+      }),
     noteHistory: (key: string, noteId: string, query: Note.HistoryQuery, actor: Actor) =>
       context(key, actor, "read").pipe(
         Effect.flatMap((ctx) => deps.journal.noteHistory(ctx.target, noteId, query, ctx.principal)),
@@ -844,7 +860,7 @@ export const layer = Layer.effect(
       }).pipe(Effect.asVoid)
     const graphConnections: NonNullable<Dependencies["graphConnections"]> = (source, actor) =>
       memory.journalConnections(source, memoryActor(actor)).pipe(Effect.mapError(() => Note.fail("io", "journal-graph-query-unavailable")))
-    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceProjection, memoryAvailable, retractSource, suppressSource, restoreSource, graphConnections })
+    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceProjection, memoryAvailable, sourceIsSuppressed: (sourceId) => Effect.try({ try: () => outbox.sourceIsSuppressed(sourceId), catch: () => Note.fail("io", "journal-outbox-unavailable") }), retractSource, suppressSource, restoreSource, graphConnections })
     const recoveryActor = (sessionID: string | undefined, target?: Note.Target, expectedRevision?: string) => Effect.gen(function* () {
       if (target && expectedRevision) {
         const operator: Actor = { invoker: "operator" }

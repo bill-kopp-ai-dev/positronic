@@ -88,6 +88,49 @@ test("authorized responses share revision-scoped projections, terminal diagnosti
   ).toBe("pending")
 })
 
+test("local reproject revalidates the canonical revision and never clears a source suppression", async () => {
+  await using tmp = await tmpdir()
+  const store = new BundleStore.BundleJournalStore({ home: tmp.path, enabled: () => true })
+  const outbox = new JournalOutbox.Outbox(join(tmp.path, "journal-state", "outbox.sqlite"))
+  let syncs = 0
+  let allowSync = false
+  const access = JournalAccess.make({
+    journal: store,
+    project: () => Effect.fail(Note.fail("not-found")),
+    sessionProject: () => Effect.succeed(undefined),
+    authorize: () => Effect.succeed({ action: "allow", scope: "global", trust: "full" }),
+    sourceIsSuppressed: (sourceId) => Effect.sync(() => outbox.sourceIsSuppressed(sourceId)),
+    sourceProjection: (target, noteId, principal) => store.noteSource(target, noteId, principal).pipe(
+      Effect.map((source) => outbox.sourceProjection(source.sourceId, source.sourceRevision)),
+    ),
+    syncSource: (target, noteId, principal) => allowSync ? Effect.tryPromise({ try: async () => {
+      const source = await Effect.runPromise(store.noteSource(target, noteId, principal))
+      const entry = await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })
+      outbox.markSent(entry.id, "evidence")
+      outbox.markPublished(entry.id)
+      syncs++
+    }, catch: () => Note.fail("io", "fixture-sync-failed") }) : Effect.void,
+  })
+  const operator = { invoker: "operator" as const }
+  const handle = await Effect.runPromise(access.request("global", agent))
+  const saved = await Effect.runPromise(access.noteAppend("global", {
+    requestId: handle.requestId,
+    ifAbsent: true,
+    input: { type: "JournalEntry:Agent", title: "Repair test", body: "Stable source." },
+  }, agent))
+  allowSync = true
+  const synced = await Effect.runPromise(access.reproject("global", saved.noteId, saved.documentRevision, operator))
+  expect(synced.memory).toBe("synced")
+  expect(syncs).toBe(1)
+  await expect(Effect.runPromise(access.reproject("global", saved.noteId, "0".repeat(64), operator))).rejects.toMatchObject({ code: "journal-reproject-revision-changed" })
+  const ctx = await Effect.runPromise(access.resolveContext("global", operator, "read"))
+  const source = await Effect.runPromise(store.noteSource(ctx.target, saved.noteId, ctx.principal))
+  outbox.suppressSource(source.sourceId, "fixture suppression")
+  await expect(Effect.runPromise(access.reproject("global", saved.noteId, saved.documentRevision, operator))).rejects.toMatchObject({ code: "journal-reproject-suppressed" })
+  expect(syncs).toBe(1)
+  expect((await Effect.runPromise(store.noteRead(ctx.target, saved.noteId, ctx.principal))).summary.documentRevision).toBe(saved.documentRevision)
+})
+
 test("a committed compaction synthesis is projected even when source archive awaits a graph recheck", async () => {
   await using tmp = await tmpdir()
   const clock = { at: Date.parse("2025-01-01T00:00:00Z") }
