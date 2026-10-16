@@ -1,7 +1,7 @@
-/agent
+/agent-harness
 
-The operator invoked `/agent`. Describe the active global-agent context using
-`experimental.positronic.agent.context`: whether SOUL.md and USER.md are
+The operator invoked `/agent-harness`. Describe the active global-agent harness
+using `experimental.positronic.agent.context`: whether SOUL.md and USER.md are
 configured, the registered projects (name, trust, and active state), and the
 active project's path when one is selected.
 

@@ -26,7 +26,7 @@ import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
 import PROMPT_POSITRONIC_SCHEDULE_WORKSHOP from "./template/positronic/schedule-workshop.txt"
 import PROMPT_POSITRONIC_HEARTBEAT from "./template/positronic/heartbeat.txt"
 import PROMPT_POSITRONIC_HB from "./template/positronic/hb.txt"
-import PROMPT_POSITRONIC_AGENT from "./template/positronic/agent.txt"
+import PROMPT_POSITRONIC_AGENT_HARNESS from "./template/positronic/agent-harness.txt"
 import PROMPT_POSITRONIC_SKILL_LIST from "./template/positronic/skill-list.txt"
 import PROMPT_POSITRONIC_SKILL_SHOW from "./template/positronic/skill-show.txt"
 import PROMPT_POSITRONIC_SKILL_CREATE from "./template/positronic/skill-create.txt"
@@ -93,7 +93,7 @@ export const Positronic = {
   SCHEDULE_WORKSHOP: "schedule-workshop",
   HEARTBEAT: "heartbeat",
   HB: "heartbeat",
-  AGENT: "agent",
+  AGENT_HARNESS: "agent-harness",
   SKILL_LIST: "skill-list",
   SKILL_SHOW: "skill-show",
   SKILL_CREATE: "skill-create",
@@ -319,12 +319,12 @@ const layer = Layer.effect(
         template: PROMPT_POSITRONIC_HB,
         hints: hints(PROMPT_POSITRONIC_HB),
       }
-      commands[Positronic.AGENT] = {
-        name: Positronic.AGENT,
+      commands[Positronic.AGENT_HARNESS] = {
+        name: Positronic.AGENT_HARNESS,
         description: "show global agent identity and project context",
         source: "command",
-        template: PROMPT_POSITRONIC_AGENT,
-        hints: hints(PROMPT_POSITRONIC_AGENT),
+        template: PROMPT_POSITRONIC_AGENT_HARNESS,
+        hints: hints(PROMPT_POSITRONIC_AGENT_HARNESS),
       }
       commands[Positronic.SKILL_LIST] = {
         name: Positronic.SKILL_LIST,
