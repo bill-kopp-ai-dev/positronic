@@ -228,10 +228,11 @@ journal quando houver recusa. `Esc` preserva o retorno à sessão de origem.
 | Tecla | Contexto e operação |
 |---|---|
 | `t` | Selecionar global ou projeto registrado; substitui o antigo `p` de J-18 |
-| `1..4`, `5` | Lista: Active, Cold, Protected, Pending Review, Archived |
+| `1..4`, `5` | Lista: Active, Cold, Protected, Needs review, Archived |
 | `/`, `j/k`, setas, `Enter` | Busca no servidor, seleção e detalhe |
 | `Tab`, `Shift+Tab` | Alternar lista/detalhe |
-| `[`, `]`, `o` | Conteúdo, ciclo/revisões/auditoria, documento OKF |
+| `[`, `]`, `i`, `o` | Content (Markdown), Activity (ciclo/revisões/auditoria), Technical (IDs/revisões/sync), documento OKF |
+| `Ctrl+U` | Limpar busca aplicada ou o campo de busca |
 | `n`, `b`, `Home` | Próxima página, anterior, primeira |
 | `c`, `a` | Esfriar, reativar |
 | `m` | Abrir seletor de destino: Active, Cold, Protected, Pending Review ou Archived |
@@ -243,20 +244,48 @@ journal quando houver recusa. `Esc` preserva o retorno à sessão de origem.
 | `F5` | Atualizar, reautorizar e consultar commits incertos |
 | `?`, `Esc` | Ajuda, voltar |
 
+Em terminais a partir de 120 colunas, a lista ocupa aproximadamente 35% da
+área (36–60 colunas); em 80×24, Enter abre o detalhe e Esc retorna à lista,
+preservando busca e seleção. O título completo fica no detalhe e o corpo tem
+largura de leitura de até 96 colunas. Markdown é renderizado com links inertes,
+inclusive em tabelas; OKF continua disponível como documento literal. As datas
+`Generated` identificam geração/importação do documento, sem atribuí-las ao
+evento legado. Metadados completos ficam em Technical.
+
+O escopo permanece visível no cabeçalho; `t` aceita `global` ou nome/chave de
+projeto registrado. A busca é incremental no servidor; Enter **e Esc** ao sair
+da edição preservam a consulta. `Ctrl+U` limpa a consulta. A lista distingue
+janela visível, itens carregados e total autorizado da consulta, sem estimar
+totais das demais categorias. Filtros vazios, busca vazia, carregamento e falha
+apresentam orientações distintas. Esc fecha primeiro um painel temporário,
+depois volta à lista e finalmente à rota de origem.
+
+Saúde (`s`) separa Notes, Storage, Synchronization e Review candidates, com
+blocos empilhados em telas menores. Barras numéricas distinguem uso do escopo
+e total Journal; Memory é apenas observada. Cobertura, amostra/cache e política
+aparecem separadamente. Candidatos usam títulos já carregados por leitura
+autorizada, quando disponíveis; os demais usam noteId. Os diagnósticos não
+atestam validade factual. `?` organiza navegação, leitura, ações e recuperação.
+
 O seletor `m` usa `j/k` ou setas e Enter apenas abre a revisão. As categorias
 são sobrepostas: Active/Cold representam ciclo de vida; Protected e Pending
 Review podem coexistir com ambos. O menu não desprotege nem resolve revisões.
 Cada efeito mutante exige motivo e a frase `MOVE <Destination> <noteId>`.
-Pending Review exige kind explícito e confiança inicial 0.5, ajustável com
-`Shift+Tab`; `Tab` escolhe o kind. Ao mover uma nota arquivada, Restore é
-confirmado primeiro; depois a nota é relida diretamente e qualquer efeito
+O filtro `Needs review` usa o destino canônico `Pending Review` na confirmação.
+Pending Review exige kind explícito e confiança inicial 0.5. `Tab`/`Shift+Tab`
+alternam o foco entre motivo, tipo e confiança; as setas escolhem os valores.
+O seletor mostra efeito, destino já satisfeito e bloqueios calculados com o
+planner e os direitos atuais, sem inferir autorização da categoria. Ao mover
+uma nota arquivada, Restore é confirmado primeiro; depois a nota é relida diretamente e qualquer efeito
 restante exige nova revisão e confirmação. Se não autorizado, permanece
 restaurada e o resultado parcial é informado.
 
-Os diálogos existentes capturam letras/números; `Tab` escolhe o tipo de flag ou a revisão,
-e `Shift+Tab` escolhe confiança da flag ou estado da revisão. Motivo é
-obrigatório. Para proteção, desproteção, arquivo e restore individuais, Enter avança para
-uma confirmação como `ARCHIVE <noteId>`, fixando alvo/revisão. Troca de
+Os formulários capturam letras/números no campo de texto. `Tab`/`Shift+Tab`
+alternam campos com foco visível; `←`/`→` (ou `↑`/`↓`) escolhem tipo/revisão
+e confiança/estado. Motivo é obrigatório. `PageUp`/`PageDown` rolam a revisão
+sem sair do formulário. A etapa de identidade mostra a frase integral, com
+destino canônico e noteId completo, sem abreviação. Para proteção, desproteção,
+arquivo e restore individuais, Enter avança para uma confirmação como `ARCHIVE <noteId>`, fixando alvo/revisão. Troca de
 seleção/projeto ou revisão/direitos atualizados cancela a confirmação. O
 servidor revalida permissões e CAS. Notas protegidas continuam legíveis e
 revisáveis, conforme os grants; esfriar e arquivar ficam bloqueados.
@@ -266,7 +295,7 @@ da sincronização. `committed` com sync pending não é falha. Em timeout ou
 resposta incerta, consulta `/operations?requestId=...`, sem reenviar mutação
 ou criar outra intenção. F5 repete a consulta; a nota fica bloqueada para
 nova mutação enquanto o resultado for desconhecido. Até oito operações ficam
-em memória por conexão, inclusive ao reabrir a rota. O detalhe de ciclo mostra
+em memória por conexão, inclusive ao reabrir a rota. A aba Activity mostra
 requestId/operationId para consulta pela CLI; após encerrar o processo, use o
 handle já registrado para inspecionar o resultado. Abortar HTTP não desfaz
 um commit. Revogação que impede consulta mantém o resultado como desconhecido.

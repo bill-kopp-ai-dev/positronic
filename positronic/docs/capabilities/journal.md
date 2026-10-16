@@ -162,3 +162,16 @@ Applies a previously validated reconciliation against the live bundle store. The
 ```ts
 const result = yield* journal.reconcile({ input })
 ```
+
+
+### Apresentação do Navigator (UX, 2026-10-16)
+
+O `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos
+metadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).
+O filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva
+o destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.
+Formulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,
+contagens da consulta e saúde estruturada preservam autorização, paginação,
+CAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.
+Ver [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e
+[evidências de UX](../plans/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).
