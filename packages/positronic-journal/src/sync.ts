@@ -21,12 +21,14 @@ export async function drain(input: {
   readonly adapter: Adapter
   readonly now?: () => number
   readonly limit?: number
+  /** Scope an immediate drain to its own intention; recovery may drain the shared backlog. */
+  readonly id?: string
   readonly leaseMs?: number
   readonly retryBaseMs?: number
   readonly retryMaxMs?: number
 }): Promise<DrainResult> {
   const now = input.now ?? Date.now
-  const entries = input.outbox.claimDue({ now: now(), limit: input.limit, leaseMs: input.leaseMs })
+  const entries = input.outbox.claimDue({ now: now(), limit: input.limit, leaseMs: input.leaseMs, id: input.id })
   const result = { committed: 0, skipped: 0, deferred: 0, failed: 0 }
   for (const entry of entries) {
     try {

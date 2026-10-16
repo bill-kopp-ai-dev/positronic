@@ -7,10 +7,10 @@ import { journalApi, JournalRequestError } from "../../../src/feature-plugins/po
 import { sanitize } from "../../../src/feature-plugins/positronic/journal/presentation"
 import { JournalFixtures } from "./journal-fixtures"
 
-async function mount(request: TuiPluginApi["request"]) {
+async function mount(request: TuiPluginApi["request"], pollMs?: number) {
   let navigation: ReturnType<typeof createJournalNavigation> | undefined
   const app = await testRender(() => {
-    navigation = createJournalNavigation({ request } as TuiPluginApi, "global")
+    navigation = createJournalNavigation({ request } as TuiPluginApi, "global", pollMs)
     return <box />
   })
   if (!navigation) throw new Error("Navigation fixture missing")
@@ -174,4 +174,107 @@ test("two thousand notes can be traversed with one cached page; report synthetic
   } finally {
     app.renderer.destroy()
   }
+})
+
+
+test("background publication updates projection without replacing content, selection or paging", async () => {
+  let synced = false
+  let calls = 0
+  const projection = () => ({ index: "current" as const, memory: synced ? "synced" as const : "pending" as const,
+    memoryDiagnostic: { state: synced ? "synced" as const : "retrying" as const, retryable: !synced } })
+  const { app, navigation } = await mount(async (path) => {
+    calls++
+    return Response.json(path.includes("?") ? { ...JournalFixtures.page(), projectionStatus: projection() } : {
+      ...JournalFixtures.managedDetail(), syncStatus: synced ? "synced" : "pending", projectionStatus: projection(),
+    })
+  }, 10)
+  try {
+    await JournalFixtures.until(() => !!navigation.detail())
+    const body = navigation.detail()?.body
+    const selected = navigation.selectedID()
+    synced = true
+    await JournalFixtures.until(() => navigation.detail()?.syncStatus === "synced")
+    expect(navigation.detail()?.body).toBe(body)
+    expect(navigation.selectedID()).toBe(selected)
+    expect(navigation.position()).toBe(1)
+    expect(navigation.page()?.projectionStatus.memory).toBe("synced")
+    const stopped = calls
+    await Bun.sleep(30) // Verify terminal status cancels further polling intervals.
+    expect(calls).toBe(stopped)
+  } finally { app.renderer.destroy() }
+})
+
+test("a late projection response cannot overwrite another selected note", async () => {
+  let release: ((response: Response) => void) | undefined
+  let signal: AbortSignal | null | undefined
+  let reads = 0
+  const initial = JournalFixtures.managedDetail()
+  const pending = { ...initial, projectionStatus: { index: "current", memory: "pending", memoryDiagnostic: { state: "queued", retryable: true } } }
+  const { app, navigation } = await mount(async (path, init) => {
+    if (path.includes("?")) return Response.json(JournalFixtures.page([JournalFixtures.summary(), JournalFixtures.summary(1)]))
+    if (path.endsWith("note-1")) return Response.json(JournalFixtures.managedDetail(JournalFixtures.summary(1)))
+    if (++reads === 1) return Response.json(pending)
+    signal = init?.signal
+    return new Promise<Response>((resolve) => { release = resolve })
+  }, 10)
+  try {
+    await JournalFixtures.until(() => !!release)
+    navigation.select("note-1")
+    expect(signal?.aborted).toBeTrue()
+    release?.(Response.json({ ...initial, syncStatus: "synced" }))
+    await JournalFixtures.until(() => navigation.detail()?.summary.noteId === "note-1")
+    expect(navigation.detail()?.summary.noteId).toBe("note-1")
+  } finally { app.renderer.destroy() }
+})
+
+test("background reauthorization failure clears previously authorized data", async () => {
+  let denied = false
+  const { app, navigation } = await mount(async (path) => {
+    if (denied) return Response.json({ code: "read-denied" }, { status: 403 })
+    return Response.json(path.includes("?") ? JournalFixtures.page() : {
+      ...JournalFixtures.managedDetail(), projectionStatus: { index: "current", memory: "pending", memoryDiagnostic: { state: "queued", retryable: true } },
+    })
+  }, 10)
+  try {
+    await JournalFixtures.until(() => !!navigation.detail())
+    denied = true
+    await JournalFixtures.until(() => !!navigation.detailError())
+    expect(navigation.detail()).toBeUndefined()
+    expect(navigation.page()).toBeUndefined()
+  } finally { app.renderer.destroy() }
+})
+
+test("a changed document during polling requires an explicit authorized reread", async () => {
+  let changed = false
+  const { app, navigation } = await mount(async (path) => Response.json(path.includes("?") ? JournalFixtures.page() : {
+    ...JournalFixtures.managedDetail({ ...JournalFixtures.summary(), documentRevision: (changed ? "b" : "a").repeat(64) }),
+    projectionStatus: { index: "current", memory: "pending", memoryDiagnostic: { state: "retrying", retryable: true } },
+  }), 10)
+  try {
+    await JournalFixtures.until(() => !!navigation.detail())
+    changed = true
+    await JournalFixtures.until(() => !!navigation.detailError())
+    expect(navigation.detail()).toBeUndefined()
+    expect(navigation.notice()).toContain("F5 reload")
+  } finally { app.renderer.destroy() }
+})
+
+test("disposing the route aborts an in-flight projection sample", async () => {
+  let sampled = false
+  let signal: AbortSignal | null | undefined
+  let release: ((response: Response) => void) | undefined
+  const { app } = await mount(async (path, init) => {
+    if (path.includes("?")) return Response.json(JournalFixtures.page())
+    if (sampled) {
+      signal = init?.signal
+      return new Promise<Response>((resolve) => { release = resolve })
+    }
+    sampled = true
+    return Response.json({ ...JournalFixtures.managedDetail(), projectionStatus: { index: "current", memory: "pending",
+      memoryDiagnostic: { state: "queued", retryable: true } } })
+  }, 10)
+  await JournalFixtures.until(() => !!release)
+  app.renderer.destroy()
+  expect(signal?.aborted).toBeTrue()
+  release?.(Response.json(JournalFixtures.managedDetail()))
 })

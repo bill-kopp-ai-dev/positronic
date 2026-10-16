@@ -59,3 +59,20 @@ export function usageBar(used: number, limit: number) {
   const filled = Math.min(16, Math.round(ratio * 16))
   return `[${"█".repeat(filled)}${"░".repeat(16 - filled)}] ${limit > 0 ? Math.round(ratio * 100) + "%" : "limit unavailable"}`
 }
+
+export function memoryDiagnostic(value?: Note.MemoryDiagnostic) {
+  if (!value) return ""
+  const messages: Record<Note.MemoryDiagnostic["state"], string> = {
+    queued: "Memory queued; synchronization will retry automatically.",
+    retrying: "Memory retry scheduled after a projection failure.",
+    synced: "Memory publication confirmed.",
+    "not-enqueued": "Memory has no projection intent for this revision. Operator review required.",
+    failed: "Memory projection stopped after a terminal failure. Operator review required.",
+    unavailable: "Global Memory unavailable. Check Memory status.",
+    ineligible: "This note is not eligible for Memory recall (lifecycle, archive, review or suppression).",
+    stale: "Memory status belongs to another revision. F5 reload and review.",
+  }
+  return messages[value.state] +
+    (value.available === false && value.state !== "unavailable" ? " Global Memory unavailable." : "") +
+    (value.state === "unavailable" && value.retryable ? " Automatic retry remains scheduled." : "")
+}

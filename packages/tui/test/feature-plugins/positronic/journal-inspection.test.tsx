@@ -102,3 +102,42 @@ test("audit is fetched only in lifecycle tab, pages replace cached rows and stal
     app.renderer.destroy()
   }
 })
+
+test("visible health follows recoverable work and stops at terminal status or when hidden", async () => {
+  const [visible, setVisible] = createSignal(false)
+  let synced = false
+  let samples = 0
+  let inspection!: ReturnType<typeof createJournalInspection>
+  const api = { request: async (path: string) => {
+    if (path.endsWith("/storage")) {
+      samples++
+      return Response.json({ ...JournalFixtures.stats(), graphSync: {
+        pending: synced ? 0 : 1, synced: synced ? 1 : 0, unavailable: 0, coverage: "partial",
+        diagnostics: synced ? { synced: 1 } : { retrying: 1, recoverable: 1 },
+      } })
+    }
+    if (path.endsWith("aging-candidates")) return Response.json({ items: [], protectedSpared: [], policyVersion: "v1" })
+    return Response.json(path.includes("?") ? JournalFixtures.page() : JournalFixtures.managedDetail())
+  } } as TuiPluginApi
+  const app = await testRender(() => {
+    const navigation = createJournalNavigation(api, "global")
+    inspection = createJournalInspection(api, navigation, () => false, visible, 10)
+    return <box />
+  })
+  try {
+    await inspection.health()
+    expect(samples).toBe(1)
+    setVisible(true)
+    synced = true
+    await JournalFixtures.until(() => inspection.stats()?.graphSync.synced === 1)
+    const stopped = samples
+    await Bun.sleep(30) // Terminal status must cancel the next polling interval.
+    expect(samples).toBe(stopped)
+    synced = false
+    await inspection.health(true)
+    setVisible(false)
+    const hidden = samples
+    await Bun.sleep(30)
+    expect(samples).toBe(hidden)
+  } finally { app.renderer.destroy() }
+})

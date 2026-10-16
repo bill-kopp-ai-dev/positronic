@@ -13,7 +13,7 @@ const filters: Record<Filter, Note.Filter> = {
   Archived: { archive: true },
 }
 
-export function createJournalNavigation(api: TuiPluginApi, initialTarget: string) {
+export function createJournalNavigation(api: TuiPluginApi, initialTarget: string, pollMs = 2_000) {
   const [target, setTarget] = createSignal(initialTarget)
   const [filter, setFilter] = createSignal<Filter>("Active")
   const [text, setText] = createSignal("")
@@ -30,8 +30,79 @@ export function createJournalNavigation(api: TuiPluginApi, initialTarget: string
   let listRequest: AbortController | undefined
   let detailRequest: AbortController | undefined
   let disposed = false
+  let projectionRequest: AbortController | undefined
+  let projectionTimer: ReturnType<typeof setTimeout> | undefined
+  const recoverable = (projection?: Note.ProjectionStatus) =>
+    projection?.index === "pending" || projection?.memoryDiagnostic?.retryable === true
+
+  function stopPolling() {
+    if (projectionTimer) clearTimeout(projectionTimer)
+    projectionTimer = undefined
+    projectionRequest?.abort()
+    projectionRequest = undefined
+  }
+
+  function schedulePolling() {
+    if (disposed || (!recoverable(detail()?.projectionStatus) && !recoverable(page()?.projectionStatus))) return
+    if (projectionTimer) clearTimeout(projectionTimer)
+    projectionTimer = setTimeout(() => {
+      projectionTimer = undefined
+      void pollProjection()
+    }, Math.max(pollMs, Math.min(30_000,
+      (detail()?.projectionStatus.memoryDiagnostic?.nextRetryAt ?? 0) - Date.now(),
+    )))
+  }
+
+  async function pollProjection() {
+    const previous = detail()
+    const previousPage = page()
+    if (disposed || !previous || !previousPage || loading() || detailLoading()) return
+    const destination = target()
+    const controller = new AbortController()
+    projectionRequest = controller
+    const current = () => !disposed && projectionRequest === controller && !controller.signal.aborted &&
+      target() === destination && detail() === previous && page() === previousPage
+    const query = { ...filters[filter()], ...(text() ? { text: text() } : {}), cursor: history().at(-1) }
+    const results = await Promise.allSettled([
+      journalApi.detail(api, destination, previous.summary.noteId, controller.signal),
+      journalApi.list(api, destination, query, controller.signal),
+    ])
+    if (!current()) return
+    const exact = results[0]
+    const listed = results[1]
+    if (exact.status === "rejected" || listed.status === "rejected") {
+      const cause = exact.status === "rejected" ? exact.reason : listed.status === "rejected" ? listed.reason : undefined
+      // Never keep previously authorized content after an unsuccessful reauthorization.
+      batch(() => {
+        setDetail(undefined)
+        setPage(undefined)
+        setDetailError(cause)
+        setError(cause)
+      })
+      return
+    }
+    if (exact.value.summary.documentRevision !== previous.summary.documentRevision ||
+      exact.value.management?.operationalRevision !== previous.management?.operationalRevision ||
+      listed.value.generation !== previousPage.generation) {
+      batch(() => {
+        setDetail(undefined)
+        setPage(undefined)
+        setDetailError(new JournalRequestError(409, "revision-changed"))
+        setNotice("Journal changed. F5 reload and review the current revision.")
+      })
+      return
+    }
+    batch(() => {
+      setDetail({ ...previous, syncStatus: exact.value.syncStatus, projectionStatus: exact.value.projectionStatus,
+        effectiveRights: exact.value.effectiveRights, management: exact.value.management })
+      setPage({ ...previousPage, projectionStatus: listed.value.projectionStatus })
+    })
+    projectionRequest = undefined
+    schedulePolling()
+  }
 
   function select(noteId: string | undefined) {
+    stopPolling()
     detailRequest?.abort()
     const controller = new AbortController()
     detailRequest = controller
@@ -47,7 +118,10 @@ export function createJournalNavigation(api: TuiPluginApi, initialTarget: string
       .detail(api, target(), noteId, controller.signal)
       .then(
         (value) => {
-          if (current()) setDetail(value)
+          if (current()) {
+            setDetail(value)
+            schedulePolling()
+          }
         },
         (cause: unknown) => {
           if (current()) setDetailError(cause)
@@ -61,6 +135,7 @@ export function createJournalNavigation(api: TuiPluginApi, initialTarget: string
   async function load(cursor?: string, preserve?: string, refresh = false) {
     const previousID = selectedID()
     let recovered = false
+    stopPolling()
     listRequest?.abort()
     detailRequest?.abort()
     const controller = new AbortController()
@@ -140,6 +215,7 @@ export function createJournalNavigation(api: TuiPluginApi, initialTarget: string
   })
   onCleanup(() => {
     disposed = true
+    stopPolling()
     listRequest?.abort()
     detailRequest?.abort()
   })

@@ -13,7 +13,7 @@ import {
   type TextChunk,
 } from "@opentui/core"
 import type { Detail } from "./api"
-import { sanitize } from "./presentation"
+import { memoryDiagnostic, sanitize } from "./presentation"
 
 export function JournalContent(props: { api: TuiPluginApi; content: string; document: boolean }) {
   const renderer = useRenderer()
@@ -97,6 +97,9 @@ export function TechnicalPanel(props: { detail: Detail }) {
         Sync: {props.detail.syncStatus} · index {props.detail.projectionStatus.index} · memory{" "}
         {props.detail.projectionStatus.memory}
       </text>
+      <Show when={props.detail.projectionStatus.memoryDiagnostic}>
+        {(diagnostic) => <text>{memoryDiagnostic(diagnostic())}</text>}
+      </Show>
     </box>
   )
 }

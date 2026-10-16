@@ -64,3 +64,20 @@ describe("Journal outbox replay", () => {
     expect(outbox.status()).toMatchObject({ pending: 0, dead: 1, lastError: "source-or-authorization-changed" })
   })
 })
+
+test("an immediate drain claims only its own intent and leaves another project's backlog recoverable", async () => {
+  const outbox = new JournalOutbox.Outbox(join(root, "state.sqlite"))
+  const first = await outbox.enqueue({ source, authorizationRevision: "auth-1", createdAt: 10 })
+  const other = { ...source, projectKey: "project-b", sourceId: "other-source", noteId: "other-note" }
+  const second = await outbox.enqueue({ source: other, authorizationRevision: "auth-2", createdAt: 20 })
+  expect(await JournalSync.drain({
+    outbox, id: second.id, now: () => 100,
+    adapter: {
+      current: async () => ({ source: other, authorizationRevision: "auth-2" }),
+      commit: async () => "evidence-b",
+    },
+  })).toMatchObject({ committed: 1, skipped: 0 })
+  expect(outbox.status()).toMatchObject({ pending: 1, sent: 1, dead: 0 })
+  expect(outbox.hasRecoverable()).toBeTrue()
+  expect(outbox.claimDue({ id: first.id, now: 100 })[0]).toMatchObject({ id: first.id, attempts: 1 })
+})

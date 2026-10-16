@@ -1,6 +1,6 @@
 import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 import type { Note } from "@positronic/journal/note"
-import { batch, createEffect, createSignal, onCleanup } from "solid-js"
+import { batch, createEffect, createMemo, createSignal, onCleanup } from "solid-js"
 import { journalApi, JournalRequestError } from "./api"
 import type { createJournalNavigation } from "./navigation"
 
@@ -8,6 +8,8 @@ export function createJournalInspection(
   api: TuiPluginApi,
   navigation: ReturnType<typeof createJournalNavigation>,
   showingHistory: () => boolean,
+  showingHealth: () => boolean = () => false,
+  pollMs = 2_000,
 ) {
   const [stats, setStats] = createSignal<Note.StorageStats>()
   const [aging, setAging] = createSignal<Note.AgingCandidates>()
@@ -23,17 +25,19 @@ export function createJournalInspection(
   let context = navigation.target()
   let disposed = false
 
-  async function health(force = false) {
+  async function health(force = false, background = false) {
     if (!force && (loading() || (stats() && Date.now() - sampled < 30_000))) return
     const target = navigation.target()
     healthRequest?.abort()
     const controller = new AbortController()
     healthRequest = controller
-    const current = () => !disposed && healthRequest === controller && target === navigation.target()
+    const current = () => !disposed && healthRequest === controller && !controller.signal.aborted && target === navigation.target()
     batch(() => {
       setLoading(true)
-      setStats(undefined)
-      setAging(undefined)
+      if (!background) {
+        setStats(undefined)
+        setAging(undefined)
+      }
       setError(undefined)
       setAgingError(undefined)
     })
@@ -43,8 +47,16 @@ export function createJournalInspection(
     ])
     if (!current()) return
     batch(() => {
-      results[0].status === "fulfilled" ? setStats(results[0].value) : setError(results[0].reason)
-      results[1].status === "fulfilled" ? setAging(results[1].value) : setAgingError(results[1].reason)
+      if (results[0].status === "fulfilled") setStats(results[0].value)
+      else {
+        setStats(undefined)
+        setError(results[0].reason)
+      }
+      if (results[1].status === "fulfilled") setAging(results[1].value)
+      else {
+        setAging(undefined)
+        setAgingError(results[1].reason)
+      }
       sampled = Date.now()
       setLoading(false)
     })
@@ -100,17 +112,29 @@ export function createJournalInspection(
     })
     sampled = 0
   })
+  const historyRevision = createMemo(() => {
+    const detail = navigation.detail()
+    return detail ? `${detail.summary.documentRevision}:${detail.management?.operationalRevision ?? ""}` : undefined
+  })
   createEffect(() => {
     const show = showingHistory()
     navigation.target()
     navigation.selectedID()
-    const detail = navigation.detail()
+    const detail = historyRevision()
     if (show && detail) void loadHistory()
     if (!detail || !show) {
       historyRequest?.abort()
       setHistory(undefined)
       setHistoryError(undefined)
     }
+  })
+  createEffect(() => {
+    const visible = showingHealth()
+    const sampledStats = stats()
+    if (!visible) return
+    if (!sampledStats || !(sampledStats.graphSync.pending > 0 || (sampledStats.graphSync.diagnostics?.recoverable ?? 0) > 0)) return
+    const timer = setTimeout(() => { void health(true, true) }, pollMs)
+    onCleanup(() => clearTimeout(timer))
   })
   onCleanup(() => {
     disposed = true

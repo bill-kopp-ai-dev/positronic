@@ -1,15 +1,22 @@
-import { Context, Effect, Layer, Scope } from "effect"
+import { Cause, Context, Effect, Layer, Scope } from "effect"
 import { join } from "node:path"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { SessionStore } from "@opencode-ai/core/session/store"
+import { AgentV2 } from "@opencode-ai/core/agent"
+import { PluginV2 } from "@opencode-ai/core/plugin"
+import { LocationServiceMap } from "@opencode-ai/core/location-service-map"
 import { SessionSchema } from "@opencode-ai/core/session/schema"
 import { Journal, JournalOutbox, JournalSync, Note, Reconciliation } from "@positronic/journal"
 import { Paths, Projects } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
 import { Session } from "@/session/session"
+import { Agent } from "@/agent/agent"
+import { Project } from "@/project/project"
+import { InstanceRef } from "@/effect/instance-ref"
 import { SessionID } from "@/session/schema"
 import { MemoryAccess } from "../memory/access"
+import { MemoryRuntime } from "../memory/runtime"
 
 /** Constructed only by authenticated handlers and tool execution contexts. */
 export interface Actor {
@@ -61,6 +68,13 @@ interface Dependencies {
     noteId: string,
     principal: Note.Principal,
   ) => Effect.Effect<"pending" | "synced" | "unavailable", Note.Error>
+  readonly sourceProjection?: (
+    target: Note.Target,
+    noteId: string,
+    principal: Note.Principal,
+    revision?: string,
+  ) => Effect.Effect<Note.MemoryProjection, Note.Error>
+  readonly memoryAvailable?: () => Effect.Effect<boolean, Note.Error>
   readonly retractSource?: (
     source: import("@positronic/journal").JournalSource.SourceDescription,
     actor: Actor,
@@ -223,9 +237,44 @@ export function make(deps: Dependencies) {
     deps.syncSource?.(target, noteId, principal, actor).pipe(
       Effect.catchCause((cause) => Effect.logError("journal projection sync failed", { cause })),
     ) ?? Effect.void
+  const revalidate = (principal: Note.Principal) => principal.revalidate
+    ? Effect.tryPromise({ try: principal.revalidate, catch: () => Note.fail("forbidden", "authorization-changed") }).pipe(
+      Effect.flatMap((valid) => valid ? Effect.void : Effect.fail(Note.fail("forbidden", "authorization-changed"))),
+    ) : Effect.void
+  const availability = () => deps.memoryAvailable?.().pipe(Effect.catch(() => Effect.succeed(false))) ?? Effect.succeed(true)
+  const memoryProjection = (target: Note.Target, noteId: string, principal: Note.Principal, revision?: string, available?: boolean) =>
+    Effect.gen(function* () {
+      const projection: Note.MemoryProjection = yield* (deps.sourceProjection?.(target, noteId, principal, revision) ??
+        (deps.sourceStatus?.(target, noteId, principal).pipe(Effect.map((memory) => ({ memory }))) ??
+          Effect.succeed({ memory: "pending" as const }))).pipe(
+        Effect.catch(() => Effect.succeed<Note.MemoryProjection>({
+          memory: "unavailable", memoryDiagnostic: { state: "unavailable", retryable: false },
+        })),
+      )
+      if (projection.memoryDiagnostic?.state === "ineligible" || projection.memoryDiagnostic?.state === "stale") return projection
+      const ready = available ?? (yield* availability())
+      if (!ready) return {
+        memory: "unavailable" as const,
+        memoryDiagnostic: {
+          ...projection.memoryDiagnostic,
+          state: projection.memoryDiagnostic && !projection.memoryDiagnostic.retryable && projection.memoryDiagnostic.state !== "synced"
+            ? projection.memoryDiagnostic.state : "unavailable" as const,
+          retryable: projection.memoryDiagnostic?.retryable ?? false, available: false,
+        },
+      }
+      return projection
+    }).pipe(Effect.tap(() => revalidate(principal)))
   const memoryStatus = (target: Note.Target, noteId: string, principal: Note.Principal) =>
-    deps.sourceStatus?.(target, noteId, principal).pipe(Effect.catch(() => Effect.succeed("unavailable" as const))) ??
-    Effect.succeed("pending" as const)
+    memoryProjection(target, noteId, principal).pipe(Effect.map((projection) => projection.memory))
+  const pageProjection = (target: Note.Target, page: Note.Page, principal: Note.Principal) =>
+    Effect.gen(function* () {
+      const available = yield* availability()
+      const sources = yield* Effect.forEach(page.items, (item) =>
+        memoryProjection(target, item.noteId, principal, item.documentRevision, available),
+      )
+      yield* revalidate(principal)
+      return { ...page, projectionStatus: Note.aggregateProjection(page.projectionStatus.index, sources) }
+    })
   const compactWithContext = Effect.fn("JournalAccess.compactWithContext")(function* (
     key: string,
     target: Note.Target,
@@ -278,23 +327,24 @@ export function make(deps: Dependencies) {
       Object.fromEntries(sources.map((source) => [source.noteId, source.graphConnections])),
       principal,
     )
+    yield* sync(target, mutation.noteId, principal, actor)
+    const projectedMutation = yield* mutationStatus(target, mutation.noteId, principal, mutation)
     const activeSources = sources.filter((source) => !source.archived)
     if (activeSources.some((source) => source.graphConnections === undefined || source.graphConnections !== 0))
       return {
         state: "archive-pending" as const,
         planRevision,
         operationId: mutation.operationId,
-        synthesis: mutation,
+        synthesis: projectedMutation,
         estimatedReductionBytes,
         sources: sources.map((source) => ({ ...source, graphConnections: source.graphConnections ?? null })),
       }
-    yield* sync(target, mutation.noteId, principal, actor)
     if ((yield* memoryStatus(target, mutation.noteId, principal)) !== "synced")
       return {
         state: "synthesis-pending" as const,
         planRevision,
         operationId: mutation.operationId,
-        synthesis: mutation,
+        synthesis: projectedMutation,
         estimatedReductionBytes,
         sources: sources.map((source) => ({ ...source, graphConnections: source.graphConnections ?? null })),
       }
@@ -316,7 +366,7 @@ export function make(deps: Dependencies) {
         state: "archive-pending" as const,
         planRevision,
         operationId: mutation.operationId,
-        synthesis: mutation,
+        synthesis: projectedMutation,
         estimatedReductionBytes,
         sources: refreshed,
       }
@@ -372,14 +422,17 @@ export function make(deps: Dependencies) {
       state: completed.every((source) => source.archived) ? ("completed" as const) : ("archive-pending" as const),
       planRevision,
       operationId: mutation.operationId,
-      synthesis: mutation,
+      synthesis: projectedMutation,
       estimatedReductionBytes,
       sources: completed,
     }
   })
   const mutationStatus = (target: Note.Target, noteId: string, principal: Note.Principal, result: Note.Mutation) =>
-    memoryStatus(target, noteId, principal).pipe(
-      Effect.map((memory) => ({ ...result, syncStatus: memory, projectionStatus: { ...result.projectionStatus, memory } })),
+    memoryProjection(target, noteId, principal, result.documentRevision).pipe(
+      Effect.map((memory) => {
+        const projectionStatus = { ...result.projectionStatus, ...memory }
+        return { ...result, syncStatus: Note.syncStatus(projectionStatus), projectionStatus }
+      }),
     )
   return {
     /** Server-only resolver used by the durable bridge to reconstruct and revalidate the original session. */
@@ -391,8 +444,11 @@ export function make(deps: Dependencies) {
         Effect.flatMap((ctx) =>
           deps.journal.noteRead(ctx.target, noteId, ctx.principal).pipe(
             Effect.flatMap((detail) =>
-              memoryStatus(ctx.target, noteId, ctx.principal).pipe(
-                Effect.map((memory) => ({ ...detail, syncStatus: memory, projectionStatus: { ...detail.projectionStatus, memory } })),
+              memoryProjection(ctx.target, noteId, ctx.principal, detail.summary.documentRevision).pipe(
+                Effect.map((memory) => {
+                  const projectionStatus = { ...detail.projectionStatus, ...memory }
+                  return { ...detail, syncStatus: Note.syncStatus(projectionStatus), projectionStatus }
+                }),
               ),
             ),
           ),
@@ -404,24 +460,38 @@ export function make(deps: Dependencies) {
       ),
     noteList: (key: string, filter: Note.Filter, actor: Actor) =>
       context(key, actor, "read").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteList(ctx.target, filter, ctx.principal)),
+        Effect.flatMap((ctx) => deps.journal.noteList(ctx.target, filter, ctx.principal).pipe(
+          Effect.flatMap((page) => pageProjection(ctx.target, page, ctx.principal)),
+        )),
       ),
     noteSearch: (key: string, filter: Note.Filter, actor: Actor) =>
       context(key, actor, "read").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteSearch(ctx.target, filter, ctx.principal)),
+        Effect.flatMap((ctx) => deps.journal.noteSearch(ctx.target, filter, ctx.principal).pipe(
+          Effect.flatMap((page) => pageProjection(ctx.target, page, ctx.principal)),
+        )),
       ),
     noteIndex: (key: string, filter: Note.Filter, actor: Actor) =>
       context(key, actor, "read").pipe(
-        Effect.flatMap((ctx) => deps.journal.noteIndex(ctx.target, filter, ctx.principal)),
+        Effect.flatMap((ctx) => Effect.gen(function* () {
+          // Both primitives use the same authorized cursor; never compose status from another page generation.
+          const result = yield* deps.journal.noteIndex(ctx.target, filter, ctx.principal)
+          const page = yield* deps.journal.noteList(ctx.target, filter, ctx.principal)
+          if (page.generation !== result.generation) return yield* Note.fail("conflict", "cursor-stale")
+          const projected = yield* pageProjection(ctx.target, page, ctx.principal)
+          return { ...result, projectionStatus: projected.projectionStatus }
+        })),
       ),
     storageStats: (key: string, actor: Actor) =>
       context(key, actor, "maintenance").pipe(
         Effect.flatMap((ctx) =>
           Effect.gen(function* () {
             // Storage authorization runs before reading any global inventory or graph status.
-            const result = yield* deps.journal.storageStats(ctx.target, ctx.principal)
-            if (!deps.sourceStatus) return result
-            const graphSync = { pending: 0, synced: 0, unavailable: 0, coverage: "partial" as const }
+            const result: Note.StorageStats = yield* deps.journal.storageStats(ctx.target, ctx.principal)
+            if (!deps.sourceStatus && !deps.sourceProjection) return result
+            const available = yield* availability()
+            const diagnostics: Record<string, number> = {}
+            const graphSync = { pending: 0, synced: 0, unavailable: 0, coverage: available ? "partial" as const : "unavailable" as const }
+
             for (const archive of [false, true]) {
               let cursor: string | undefined
               do {
@@ -430,7 +500,15 @@ export function make(deps: Dependencies) {
                   { archive, limit: Note.LIMITS.page, cursor },
                   ctx.principal,
                 )
-                for (const item of page.items) graphSync[yield* memoryStatus(ctx.target, item.noteId, ctx.principal)]++
+                for (const item of page.items) {
+                  const projection = yield* memoryProjection(ctx.target, item.noteId, ctx.principal, item.documentRevision, available)
+                  graphSync[projection.memory]++
+                  if (projection.memoryDiagnostic) {
+                    const state = projection.memoryDiagnostic.state
+                    diagnostics[state] = (diagnostics[state] ?? 0) + 1
+                    if (projection.memoryDiagnostic.retryable) diagnostics.recoverable = (diagnostics.recoverable ?? 0) + 1
+                  }
+                }
                 cursor = page.nextCursor
               } while (cursor)
             }
@@ -441,7 +519,12 @@ export function make(deps: Dependencies) {
                 catch: () => Note.fail("forbidden", "authorization-changed"),
               }))
             ) return yield* Note.fail("forbidden", "authorization-changed")
-            return { ...result, graphSync }
+            const total = graphSync.pending + graphSync.synced + graphSync.unavailable
+            return { ...result, graphSync: {
+              ...graphSync,
+              coverage: !available || (total > 0 && diagnostics.unavailable === total) ? "unavailable" as const : "partial" as const,
+              ...(deps.sourceProjection ? { diagnostics } : {}),
+            } }
           }),
         ),
       ),
@@ -472,7 +555,7 @@ export function make(deps: Dependencies) {
     noteDelete: (key: string, noteId: string, input: Note.Archive, actor: Actor) =>
       context(key, actor, "archive").pipe(
         Effect.flatMap((ctx) =>
-          deps.retractSource
+          (deps.retractSource
             ? deps.journal.noteSource(ctx.target, noteId, ctx.principal).pipe(
                 Effect.flatMap((source) =>
                   (deps.suppressSource?.(source, input.reason) ?? Effect.void).pipe(
@@ -497,7 +580,9 @@ export function make(deps: Dependencies) {
                     : Effect.fail(cause),
                 ),
               )
-            : deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal),
+            : deps.journal.noteDelete(ctx.target, noteId, input, ctx.principal)).pipe(
+            Effect.flatMap((result) => mutationStatus(ctx.target, noteId, ctx.principal, result)),
+          ),
         ),
       ),
     setProtected: (key: string, noteId: string, input: Note.SetProtected, actor: Actor) =>
@@ -573,7 +658,9 @@ export function make(deps: Dependencies) {
       ),
     operation: (key: string, query: { operationId?: string; requestId?: string }, actor: Actor) =>
       context(key, actor, "read").pipe(
-        Effect.flatMap((ctx) => deps.journal.operation(ctx.target, query, ctx.principal)),
+        Effect.flatMap((ctx) => deps.journal.operation(ctx.target, query, ctx.principal).pipe(
+          Effect.flatMap((result) => mutationStatus(ctx.target, result.noteId, ctx.principal, result)),
+        )),
       ),
     reconcile: (
       key: string,
@@ -628,10 +715,14 @@ export const layer = Layer.effect(
     const journal = yield* Journal.Service
     const projects = yield* Projects.Service
     const sessions = yield* Session.Service
+    const legacyAgents = yield* Agent.Service
+    const legacyProjects = yield* Project.Service
     const v2 = yield* SessionStore.Service
+    const locations = yield* LocationServiceMap.Service
     const policy = yield* Policy.Service
     const fs = yield* FSUtil.Service
     const memory = yield* MemoryAccess.Service
+    const memoryStorage = yield* MemoryRuntime.Storage
     const outbox = new JournalOutbox.Outbox(join(Paths.resolvePositronicPaths().home, "journal-state", "outbox.sqlite"))
     const project = (key: string) =>
       Effect.gen(function* () {
@@ -681,10 +772,11 @@ export const layer = Layer.effect(
         const source = yield* journal.noteSource(target, noteId, principal)
         yield* Effect.tryPromise({
           try: async () => {
-            await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })
+            const queued = await outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision })
             outbox.restoreSource(source.sourceId, source.sourceRevision)
             await JournalSync.drain({
               outbox,
+              id: queued.id,
               adapter: {
                 current: async (entry) => {
                   if (principal.revalidate && !(await principal.revalidate())) return undefined
@@ -716,13 +808,24 @@ export const layer = Layer.effect(
           catch: () => Note.fail("io", "journal-bridge-unavailable"),
         })
       }).pipe(Effect.asVoid)
-    const sourceStatus: NonNullable<Dependencies["sourceStatus"]> = (target, noteId, principal) =>
+    const sourceProjection: NonNullable<Dependencies["sourceProjection"]> = (target, noteId, principal, revision) =>
       journal.noteSource(target, noteId, principal).pipe(
-        Effect.flatMap((source) =>
-          Effect.try({ try: () => outbox.sourceStatus(source.sourceId, source.sourceRevision), catch: () => Note.fail("io", "journal-outbox-unavailable") }),
-        ),
-        Effect.catch(() => Effect.succeed("unavailable" as const)),
+        Effect.flatMap((source) => {
+          if (revision && source.sourceRevision !== revision)
+            return Effect.succeed<Note.MemoryProjection>({ memory: "unavailable", memoryDiagnostic: { state: "stale", retryable: false } })
+          return Effect.try({ try: () => outbox.sourceProjection(source.sourceId, source.sourceRevision), catch: () => Note.fail("io", "journal-outbox-unavailable") })
+        }),
+        Effect.catch((cause) => Effect.succeed<Note.MemoryProjection>({
+          memory: "unavailable", memoryDiagnostic: {
+            state: cause.code === "journal-source-ineligible" ? "ineligible" : "unavailable", retryable: false,
+          },
+        })),
       )
+    const memoryAvailable = () => memoryStorage.global().pipe(
+      Effect.flatMap((storage) => storage.manifest()),
+      Effect.map((manifest) => !!manifest.generation),
+      Effect.mapError(() => Note.fail("io", "journal-memory-unavailable")),
+    )
     const suppressSource: NonNullable<Dependencies["suppressSource"]> = (source, reason) =>
       Effect.try({ try: () => outbox.suppressSource(source.sourceId, reason), catch: () => Note.fail("io", "journal-outbox-unavailable") }).pipe(
         Effect.tap(() => Effect.sync(scheduleRecovery)),
@@ -741,19 +844,52 @@ export const layer = Layer.effect(
       }).pipe(Effect.asVoid)
     const graphConnections: NonNullable<Dependencies["graphConnections"]> = (source, actor) =>
       memory.journalConnections(source, memoryActor(actor)).pipe(Effect.mapError(() => Note.fail("io", "journal-graph-query-unavailable")))
-    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceStatus, retractSource, suppressSource, restoreSource, graphConnections })
+    const access = make({ journal, project, sessionProject, authorize: policy.authorize, syncSource, sourceProjection, memoryAvailable, retractSource, suppressSource, restoreSource, graphConnections })
+    const recoveryActor = (sessionID: string | undefined, target?: Note.Target, expectedRevision?: string) => Effect.gen(function* () {
+      if (target && expectedRevision) {
+        const operator: Actor = { invoker: "operator" }
+        const ctx = yield* access.resolveContext(target.key, operator, "read").pipe(Effect.catch(() => Effect.succeed(undefined)))
+        if (ctx?.principal.authorizationRevision === expectedRevision) return operator
+      }
+      if (!sessionID) return yield* Note.fail("forbidden", "journal-recovery-authority-unavailable")
+      // V1 and V2 share Session storage, but their Agent permission sets differ.
+      // Accept only a current server-owned candidate that matches the persisted authority.
+      const legacy = yield* sessions.get(SessionID.make(sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      if (legacy) {
+        const owned = yield* legacyProjects.fromDirectory(legacy.directory)
+        const agent = yield* (legacy.agent ? legacyAgents.get(legacy.agent) : legacyAgents.defaultInfo()).pipe(
+          Effect.provideService(InstanceRef, { directory: legacy.directory, worktree: owned.sandbox, project: owned.project }),
+        )
+        if (agent) {
+          const actor: Actor = { invoker: "agent", sessionID, inheritedRules: agent.permission }
+          if (!target || !expectedRevision) return actor
+          const ctx = yield* access.resolveContext(target.key, actor, "read").pipe(Effect.catch(() => Effect.succeed(undefined)))
+          if (ctx?.principal.authorizationRevision === expectedRevision) return actor
+        }
+      }
+      const session = yield* v2.get(SessionSchema.ID.make(sessionID)).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      if (!session) return yield* Note.fail("forbidden", "journal-recovery-authority-unavailable")
+      const inheritedRules = yield* Effect.gen(function* () {
+        const plugins = yield* PluginV2.Service
+        yield* plugins.wait(PluginV2.ID.make("config-agent")).pipe(Effect.timeout("10 seconds"))
+        const agents = yield* AgentV2.Service
+        const agent = yield* agents.resolve(session.agent)
+        if (!agent) return yield* Note.fail("forbidden", "journal-recovery-agent-unavailable")
+        return agent.permissions.map((rule) => ({ permission: rule.action, pattern: rule.resource, action: rule.effect }))
+      }).pipe(Effect.provide(locations.get(session.location)), Effect.mapError(() => Note.fail("io", "journal-recovery-agent-unavailable")))
+      return { invoker: "agent" as const, sessionID, inheritedRules }
+    })
     const drainPending = () =>
       Effect.tryPromise({
-        try: async () => {
+        try: async (signal) => {
           await JournalSync.drain({
             outbox,
             adapter: {
               current: async (entry) => {
-                if (!entry.source.sessionID) return undefined
-                const actor: Actor = { invoker: "agent", sessionID: entry.source.sessionID }
                 const target = entry.source.projectKey
                   ? await Effect.runPromise(project(entry.source.projectKey))
                   : { key: "global", displayName: "Global" }
+                const actor = await Effect.runPromise(recoveryActor(entry.source.sessionID, target, entry.authorizationRevision), { signal })
                 const ctx = await Effect.runPromise(access.resolveContext(target.key, actor, "read"))
                 if (ctx.principal.authorizationRevision !== entry.authorizationRevision) return undefined
                 if (ctx.principal.revalidate && !(await ctx.principal.revalidate())) return undefined
@@ -761,11 +897,10 @@ export const layer = Layer.effect(
                 return { source: current, authorizationRevision: ctx.principal.authorizationRevision }
               },
               commit: async (source, authorizationRevision) => {
-                if (!source.sessionID) throw Note.fail("forbidden", "journal-session-provenance-missing")
-                const actor: Actor = { invoker: "agent", sessionID: source.sessionID }
                 const target = source.projectKey
                   ? await Effect.runPromise(project(source.projectKey))
                   : { key: "global", displayName: "Global" }
+                const actor = await Effect.runPromise(recoveryActor(source.sessionID, target, authorizationRevision), { signal })
                 const ctx = await Effect.runPromise(access.resolveContext(target.key, actor, "read"))
                 if (ctx.principal.authorizationRevision !== authorizationRevision)
                   throw Note.fail("forbidden", "journal-authorization-revoked")
@@ -786,7 +921,7 @@ export const layer = Layer.effect(
           for (const pending of outbox.pendingRetractions()) {
             const source = pending.source
             if (!source.sessionID) continue
-            const actor: Actor = { invoker: "agent", sessionID: source.sessionID }
+            const actor = await Effect.runPromise(recoveryActor(source.sessionID), { signal })
             const target = source.projectKey
               ? await Effect.runPromise(project(source.projectKey)).catch(() => undefined)
               : { key: "global", displayName: "Global" }
@@ -811,7 +946,8 @@ export const layer = Layer.effect(
           }
         },
         catch: (cause) => (cause instanceof Note.Error ? cause : Note.fail("io", "journal-recovery-unavailable")),
-      }).pipe(Effect.catchCause((cause) => Effect.logError("journal outbox recovery failed", { cause })))
+      }).pipe(Effect.catchCause((cause) => Cause.hasInterruptsOnly(cause)
+        ? Effect.void : Effect.logError("journal outbox recovery failed", { cause })))
     const scope = yield* Scope.Scope
     let recoveryTimer: ReturnType<typeof setTimeout> | undefined
     let closing = false
@@ -827,14 +963,19 @@ export const layer = Layer.effect(
       recoveryTimer = setTimeout(() => {
         recoveryTimer = undefined
         if (closing) return
-        void Effect.runPromise(drainPending()).finally(scheduleRecovery)
+        startRecovery()
       }, 60_000)
       recoveryTimer.unref()
     }
-    yield* drainPending()
-    scheduleRecovery()
+    const startRecovery = () => {
+      Effect.runFork(drainPending().pipe(Effect.ensuring(Effect.sync(scheduleRecovery)), Effect.forkIn(scope)))
+    }
+    // Location services can depend on JournalAccess. Recover only after this layer is published.
+    const startupTimer = setTimeout(() => { if (!closing) startRecovery() }, 0)
+    startupTimer.unref()
     yield* Scope.addFinalizer(scope, Effect.sync(() => {
       closing = true
+      clearTimeout(startupTimer)
       if (recoveryTimer) clearTimeout(recoveryTimer)
     }))
     return access
@@ -843,6 +984,6 @@ export const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: Service,
   layer,
-  deps: [Journal.node, Projects.node, Policy.node, Session.node, SessionStore.node, FSUtil.node, MemoryAccess.node],
+  deps: [Journal.node, Projects.node, Policy.node, Session.node, SessionStore.node, FSUtil.node, MemoryAccess.node, MemoryRuntime.node, LocationServiceMap.node, Agent.node, Project.node],
 })
 export * as JournalAccess from "./access"

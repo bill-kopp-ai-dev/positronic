@@ -323,6 +323,17 @@ export function HealthPanel(props: {
                   Graph: {stats().graphSync.pending} pending · {stats().graphSync.synced} synced ·{" "}
                   {stats().graphSync.unavailable} unavailable
                 </text>
+                <Show when={stats().graphSync.diagnostics}>
+                  {(diagnostics) => (
+                    <box flexDirection="column">
+                      <text>Retrying {diagnostics().retrying ?? 0} · Failed {diagnostics().failed ?? 0} · No intent {diagnostics()["not-enqueued"] ?? 0}</text>
+                      <text>Ineligible {diagnostics().ineligible ?? 0} · Memory unavailable {diagnostics().unavailable ?? 0} · Stale {diagnostics().stale ?? 0}</text>
+                      <Show when={(diagnostics().failed ?? 0) + (diagnostics()["not-enqueued"] ?? 0) > 0}>
+                        <text>Operator review required; these notes have no automatic retry.</text>
+                      </Show>
+                    </box>
+                  )}
+                </Show>
                 <text>
                   Graph coverage: {stats().graphSync.coverage} · Index coverage:{" "}
                   {Math.round(stats().indexCoverage * 100)}%

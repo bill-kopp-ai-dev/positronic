@@ -119,3 +119,35 @@ describe("durable Journal outbox", () => {
     ).rejects.toThrow()
   })
 })
+
+test("projection diagnostics distinguish missing, queued, retrying, failed, superseded and suppressed revisions", async () => {
+  const box = new JournalOutbox.Outbox(path)
+  expect(box.sourceProjection(source.sourceId, source.sourceRevision)).toMatchObject({
+    memory: "unavailable", memoryDiagnostic: { state: "not-enqueued", retryable: false },
+  })
+  const queued = await box.enqueue({ source, authorizationRevision: "auth-1", createdAt: 10 })
+  expect(box.sourceProjection(source.sourceId, source.sourceRevision)).toMatchObject({
+    memory: "pending", memoryDiagnostic: { state: "queued", retryable: true, attempts: 0 },
+  })
+  box.claimDue({ now: 10 })
+  box.retry(queued.id, "private backend error must not escape", 100)
+  const retrying = box.sourceProjection(source.sourceId, source.sourceRevision)
+  expect(retrying).toMatchObject({
+    memory: "pending", memoryDiagnostic: { state: "retrying", retryable: true, nextRetryAt: 100, attempts: 1 },
+  })
+  expect(JSON.stringify(retrying)).not.toContain("private backend")
+  box.markDead(queued.id, "permanent failure")
+  expect(box.sourceProjection(source.sourceId, source.sourceRevision)).toMatchObject({
+    memory: "unavailable", memoryDiagnostic: { state: "failed", retryable: false },
+  })
+  expect(box.hasRecoverable()).toBeFalse()
+  const newer = { ...source, sourceRevision: "c".repeat(64) }
+  const next = await box.enqueue({ source: newer, authorizationRevision: "auth-1" })
+  box.markSent(next.id, "evidence-new")
+  expect(box.sourceStatus(newer.sourceId, newer.sourceRevision)).toBe("pending")
+  box.markPublished(next.id)
+  expect(box.sourceStatus(newer.sourceId, newer.sourceRevision)).toBe("synced")
+  expect(box.sourceProjection(source.sourceId, source.sourceRevision).memoryDiagnostic?.state).toBe("stale")
+  box.suppressSource(source.sourceId, "cooled")
+  expect(box.sourceProjection(newer.sourceId, newer.sourceRevision).memoryDiagnostic?.state).toBe("ineligible")
+})

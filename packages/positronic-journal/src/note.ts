@@ -108,6 +108,15 @@ export const CompactRequest = Schema.Struct({
   synthesis: Content,
 }).annotate({ parseOptions: { onExcessProperty: "error" } })
 export type CompactRequest = Schema.Schema.Type<typeof CompactRequest>
+/** Safe projection diagnostics; never include backend error messages or private payloads. */
+export const MemoryDiagnostic = Schema.Struct({
+  state: Schema.Literals(["queued", "retrying", "synced", "not-enqueued", "failed", "unavailable", "ineligible", "stale"]),
+  retryable: Schema.Boolean,
+  available: Schema.optional(Schema.Boolean),
+  attempts: Schema.optional(Schema.Number),
+  nextRetryAt: Schema.optional(Schema.Number),
+})
+export type MemoryDiagnostic = Schema.Schema.Type<typeof MemoryDiagnostic>
 export const StorageStats = Schema.Struct({
   target: Key,
   notes: Schema.Number,
@@ -120,6 +129,7 @@ export const StorageStats = Schema.Struct({
     synced: Schema.Number,
     unavailable: Schema.Number,
     coverage: Schema.Literals(["partial", "unavailable"]),
+    diagnostics: Schema.optional(Schema.Record(Schema.String, Schema.Number)),
   }),
   archived: Schema.Number,
   protected: Schema.Number,
@@ -191,7 +201,23 @@ export type Summary = Schema.Schema.Type<typeof Summary>
 export const ProjectionStatus = Schema.Struct({
   index: Schema.Literals(["current", "pending"]),
   memory: Schema.Literals(["pending", "synced", "unavailable"]),
+  memoryDiagnostic: Schema.optional(MemoryDiagnostic),
 })
+export type ProjectionStatus = Schema.Schema.Type<typeof ProjectionStatus>
+export type MemoryProjection = Pick<ProjectionStatus, "memory" | "memoryDiagnostic">
+
+export function syncStatus(projection: ProjectionStatus) {
+  return projection.index === "pending" ? "pending" as const : projection.memory
+}
+
+/** The aggregate describes only the authorized sources supplied by the caller. */
+export function aggregateProjection(index: ProjectionStatus["index"], sources: readonly MemoryProjection[]): ProjectionStatus {
+  const pending = sources.find((source) => source.memory === "pending")
+  const unavailable = sources.find((source) => source.memoryDiagnostic?.state === "failed") ??
+    sources.find((source) => source.memory === "unavailable")
+  const recoverable = sources.find((source) => source.memoryDiagnostic?.retryable)
+  return { index, ...(pending ?? recoverable ?? unavailable ?? { memory: "synced" as const }) }
+}
 export const RepoMaintenanceResult = Schema.Struct({
   target: Key,
   dryRun: Schema.Boolean,

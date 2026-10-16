@@ -191,7 +191,7 @@ export class Outbox {
     }
   }
 
-  claimDue(input: { readonly now?: number; readonly leaseMs?: number; readonly limit?: number } = {}): Entry[] {
+  claimDue(input: { readonly now?: number; readonly leaseMs?: number; readonly limit?: number; readonly id?: string } = {}): Entry[] {
     if (!existsSync(this.path)) return []
     const now = input.now ?? Date.now()
     const leaseUntil = now + (input.leaseMs ?? 30_000)
@@ -200,9 +200,9 @@ export class Outbox {
     try {
       let entries: Entry[] = []
       db.transaction(() => {
-        const due = db.query<{ id: string }, [number, number, number]>(
-          "SELECT id FROM journal_outbox WHERE (status = 'pending' OR (status = 'sent' AND published = 0)) AND next_retry_at <= ? AND lease_until <= ? ORDER BY created_at, id LIMIT ?",
-        ).all(now, now, limit)
+        const due = db.query<{ id: string }, [number, number, string | null, string | null, number]>(
+          "SELECT id FROM journal_outbox WHERE (status = 'pending' OR (status = 'sent' AND published = 0)) AND next_retry_at <= ? AND lease_until <= ? AND (? IS NULL OR id = ?) ORDER BY created_at, id LIMIT ?",
+        ).all(now, now, input.id ?? null, input.id ?? null, limit)
         const update = db.query("UPDATE journal_outbox SET attempts = attempts + 1, lease_until = ? WHERE id = ? AND (status = 'pending' OR (status = 'sent' AND published = 0))")
         for (const row of due) update.run(leaseUntil, row.id)
         entries = due.map((row) => this.readOne(db, row.id)!).filter(Boolean)
@@ -415,19 +415,44 @@ export class Outbox {
     }
   }
 
-  sourceStatus(sourceId: string, sourceRevision: string): "pending" | "synced" {
-    if (!existsSync(this.path)) return "pending"
+  sourceStatus(sourceId: string, sourceRevision: string) {
+    return this.sourceProjection(sourceId, sourceRevision).memory
+  }
+
+  sourceProjection(sourceId: string, sourceRevision: string): Note.MemoryProjection {
+    if (!existsSync(this.path))
+      return { memory: "unavailable", memoryDiagnostic: { state: "not-enqueued", retryable: false } }
     const db = this.open()
-    try {
-      const row = db.query<{ status: Status; published: number }, [string, string]>(
-        "SELECT status, published FROM journal_outbox WHERE source_id = ? AND source_revision = ? ORDER BY rowid DESC LIMIT 1",
-      ).get(sourceId, sourceRevision)
-      return row?.status === "sent" && row.published === 1 ? "synced" : "pending"
-    } catch {
-      throw unavailable()
-    } finally {
-      db.close()
-    }
+    return Effect.runSync(Effect.try({
+      try: () => {
+        const suppressed = db.query<{ state: string }, [string]>(
+          "SELECT state FROM journal_source_state WHERE source_id = ?",
+        ).get(sourceId)
+        if (suppressed?.state === "suppressed")
+          return { memory: "unavailable", memoryDiagnostic: { state: "ineligible", retryable: false } } as const
+        const row = db.query<{
+          status: Status; published: number; revision: string; attempts: number; error: string | null; retryAt: number
+        }, [string]>(
+          "SELECT status, published, source_revision AS revision, attempts, last_error AS error, next_retry_at AS retryAt FROM journal_outbox WHERE source_id = ? ORDER BY rowid DESC LIMIT 1",
+        ).get(sourceId)
+        if (!row)
+          return { memory: "unavailable", memoryDiagnostic: { state: "not-enqueued", retryable: false } } as const
+        if (row.revision !== sourceRevision)
+          return { memory: "unavailable", memoryDiagnostic: { state: "stale", retryable: false } } as const
+        if (row.status === "dead")
+          return { memory: "unavailable", memoryDiagnostic: { state: "failed", retryable: false, attempts: row.attempts } } as const
+        if (row.status === "sent" && row.published === 1)
+          return { memory: "synced", memoryDiagnostic: { state: "synced", retryable: false } } as const
+        return {
+          memory: "pending",
+          memoryDiagnostic: {
+            state: row.error ? "retrying" : "queued", retryable: true,
+            attempts: row.attempts, nextRetryAt: row.retryAt,
+          },
+        } as const
+      },
+      catch: () => unavailable(),
+    }).pipe(Effect.ensuring(Effect.sync(() => db.close())), Effect.orDie))
   }
 
   private change(id: string, work: (db: Database) => Entry): Entry {

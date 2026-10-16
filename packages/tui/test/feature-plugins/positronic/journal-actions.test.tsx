@@ -11,7 +11,7 @@ import {
 } from "../../../src/feature-plugins/positronic/journal/actions"
 import { JournalFixtures } from "./journal-fixtures"
 
-async function mount(transport?: (path: string, init?: RequestInit) => Promise<Response>) {
+async function mount(transport?: (path: string, init?: RequestInit) => Promise<Response>, pollMs?: number) {
   const calls: { path: string; method?: string; body?: Record<string, unknown>; signal?: AbortSignal | null }[] = []
   let value = JournalFixtures.managedDetail()
   let invalidations = 0
@@ -36,7 +36,7 @@ async function mount(transport?: (path: string, init?: RequestInit) => Promise<R
   let navigation!: ReturnType<typeof createJournalNavigation>
   let actions!: ReturnType<typeof createJournalActions>
   const app = await testRender(() => {
-    navigation = createJournalNavigation(api, "global")
+    navigation = createJournalNavigation(api, "global", pollMs)
     actions = createJournalActions(api, navigation, () => invalidations++)
     return <box />
   })
@@ -295,4 +295,25 @@ test("uncertain commit remains blocked and F5 inspection after access revocation
   } finally {
     view.app.renderer.destroy()
   }
+})
+
+
+test("background revocation cancels confirmations and discards cached Move detail", async () => {
+  let denied = false
+  const view = await mount(async (path) => denied
+    ? Response.json({ code: "read-denied" }, { status: 403 })
+    : Response.json(path.includes("?") ? JournalFixtures.page() : {
+      ...JournalFixtures.managedDetail(), projectionStatus: { index: "current", memory: "pending",
+        memoryDiagnostic: { state: "queued", retryable: true } },
+    }), 10)
+  try {
+    view.actions.beginMove("Cold")
+    expect(view.actions.moveDetail()).toBeDefined()
+    denied = true
+    await JournalFixtures.until(() => !!view.navigation.detailError())
+    expect(view.actions.dialog()).toBeUndefined()
+    expect(view.actions.moveDialog()).toBeUndefined()
+    expect(view.actions.moveDetail()).toBeUndefined()
+    expect(view.calls.every((call) => !call.method || call.method === "GET")).toBeTrue()
+  } finally { view.app.renderer.destroy() }
 })

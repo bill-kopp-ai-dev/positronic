@@ -11,7 +11,7 @@ import { createJournalNavigation, FILTERS } from "./navigation"
 import { createJournalActions, type Action } from "./actions"
 import { createJournalInspection } from "./inspection"
 import { ConfirmationPanel, HealthPanel, LifecyclePanel } from "./panels"
-import { describeError, sanitize, filterLabel, noteContext, noteState } from "./presentation"
+import { describeError, sanitize, filterLabel, noteContext, noteState, memoryDiagnostic } from "./presentation"
 import { MovePanel, MovePicker } from "./move-panel"
 import { JournalContent, TechnicalPanel, JournalHelp } from "./reading"
 
@@ -25,7 +25,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
   const [focus, setFocus] = createSignal<"list" | "detail">("list")
   const [mode, setMode] = createSignal<"browse" | "search" | "target" | "help" | "health" | "move">("browse")
   const [section, setSection] = createSignal<"body" | "document" | "lifecycle" | "technical">("body")
-  const inspection = createJournalInspection(api, navigation, () => section() === "lifecycle" && mode() === "browse")
+  const inspection = createJournalInspection(api, navigation, () => section() === "lifecycle" && mode() === "browse", () => mode() === "health")
   const mutations = createJournalActions(api, navigation, () => {
     inspection.invalidate()
     if (mode() === "health") void inspection.health(true)
@@ -71,10 +71,13 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
     const timer = setTimeout(() => navigation.setText(value), 250)
     onCleanup(() => clearTimeout(timer))
   })
+  const body = createMemo(() => navigation.detail()?.body ?? "")
+  const document = createMemo(() => navigation.detail()?.document ?? "")
+  const contentRevision = createMemo(() => navigation.detail()?.summary.documentRevision)
   createEffect(() => {
     navigation.selectedID()
     section()
-    navigation.detail()
+    contentRevision()
     scroll?.scrollTo(0)
   })
 
@@ -629,7 +632,12 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
                                 {noteState(detail().summary)} · {noteContext(detail().summary)}
                               </text>
                               <Show when={detail().syncStatus !== "synced"}>
-                                <text fg={api.theme.current.warning}>Sync: {detail().syncStatus}</text>
+                                <box flexDirection="column">
+                                  <text fg={api.theme.current.warning}>Sync: {detail().syncStatus}</text>
+                                  <Show when={detail().projectionStatus.memoryDiagnostic}>
+                                    <text fg={api.theme.current.textMuted}>{memoryDiagnostic(detail().projectionStatus.memoryDiagnostic)}</text>
+                                  </Show>
+                                </box>
                               </Show>
                               <Show
                                 when={section() === "lifecycle"}
@@ -639,7 +647,7 @@ export function JournalWorkspace(props: { api: TuiPluginApi }) {
                                     fallback={
                                       <JournalContent
                                         api={api}
-                                        content={section() === "body" ? detail().body : detail().document}
+                                        content={section() === "body" ? body() : document()}
                                         document={section() === "document"}
                                       />
                                     }

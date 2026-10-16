@@ -72,7 +72,7 @@ async function act(keyName: string, action: string) {
   }
   await visible("Committed")
   // Wait until the response-triggered reload has obtained the fresh detail.
-  if (action !== "cool" && action !== "archive" && action !== "restore") await visible("revision:")
+  if (action !== "cool" && action !== "archive" && action !== "restore") await visible("Remote authenticated terminal")
 }
 try {
   await visible("Remote acceptance")
@@ -80,11 +80,11 @@ try {
     headers: { authorization: "Bearer ptok_valid" },
   }).then((response) => response.json())
   noteId = page.items[0].noteId
-  await visible("revision:")
+  await visible("Remote authenticated terminal")
   await act("c", "cool")
   await key("2")
   await visible("Remote acceptance")
-  await visible("revision:")
+  await visible("Remote authenticated terminal")
   await act("p", "protect")
   const before = calls.filter((call) => call.method === "POST").length
   await key("X")
@@ -96,7 +96,7 @@ try {
   await act("X", "archive")
   await key("5")
   await visible("Remote acceptance")
-  await visible("revision:")
+  await visible("Remote authenticated terminal")
   await act("U", "restore")
   // Restore preserves the original cold lifecycle; recover it through Cold.
   await key("2")
@@ -104,7 +104,7 @@ try {
   await key("]")
   await JournalFixtures.until(() => calls.some((call) => call.path.includes("/history?")))
   await key("s")
-  await visible("disk coverage partial")
+  await visible("Observed Memory/shared storage")
   await Bun.write(
     policy,
     JSON.stringify({ trust: "full", rules: [{ permission: "journal_provenance", pattern: "*", action: "deny" }] }),

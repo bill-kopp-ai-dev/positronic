@@ -135,6 +135,14 @@ export function createJournalActions(
       .finally(() => controllers.delete(controller))
   }
   createEffect(() => {
+    if (!navigation.detailError() && !navigation.error()) return
+    const confirming = !!dialog() || !!moveDialog()
+    setDialog(undefined)
+    setMoveDialog(undefined)
+    setMoveDetail(undefined)
+    if (confirming) setNotice("Confirmation cancelled: current authorized detail is unavailable. F5 reloads.")
+  })
+  createEffect(() => {
     const value = dialog()
     if (
       value &&
