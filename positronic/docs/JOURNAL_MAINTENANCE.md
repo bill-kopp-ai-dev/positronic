@@ -234,6 +234,7 @@ journal quando houver recusa. `Esc` preserva o retorno à sessão de origem.
 | `[`, `]`, `o` | Conteúdo, ciclo/revisões/auditoria, documento OKF |
 | `n`, `b`, `Home` | Próxima página, anterior, primeira |
 | `c`, `a` | Esfriar, reativar |
+| `m` | Abrir seletor de destino: Active, Cold, Protected, Pending Review ou Archived |
 | `r`, `R` | Sinalizar, resolver/reconhecer/reabrir uma revisão |
 | `p`, `P` | Proteger, desproteger |
 | `X`, `U` | Arquivar, restaurar nota arquivada |
@@ -242,9 +243,19 @@ journal quando houver recusa. `Esc` preserva o retorno à sessão de origem.
 | `F5` | Atualizar, reautorizar e consultar commits incertos |
 | `?`, `Esc` | Ajuda, voltar |
 
-Os diálogos capturam letras/números; `Tab` escolhe o tipo de flag ou a revisão,
+O seletor `m` usa `j/k` ou setas e Enter apenas abre a revisão. As categorias
+são sobrepostas: Active/Cold representam ciclo de vida; Protected e Pending
+Review podem coexistir com ambos. O menu não desprotege nem resolve revisões.
+Cada efeito mutante exige motivo e a frase `MOVE <Destination> <noteId>`.
+Pending Review exige kind explícito e confiança inicial 0.5, ajustável com
+`Shift+Tab`; `Tab` escolhe o kind. Ao mover uma nota arquivada, Restore é
+confirmado primeiro; depois a nota é relida diretamente e qualquer efeito
+restante exige nova revisão e confirmação. Se não autorizado, permanece
+restaurada e o resultado parcial é informado.
+
+Os diálogos existentes capturam letras/números; `Tab` escolhe o tipo de flag ou a revisão,
 e `Shift+Tab` escolhe confiança da flag ou estado da revisão. Motivo é
-obrigatório. Para proteção, desproteção, arquivo e restore, Enter avança para
+obrigatório. Para proteção, desproteção, arquivo e restore individuais, Enter avança para
 uma confirmação como `ARCHIVE <noteId>`, fixando alvo/revisão. Troca de
 seleção/projeto ou revisão/direitos atualizados cancela a confirmação. O
 servidor revalida permissões e CAS. Notas protegidas continuam legíveis e

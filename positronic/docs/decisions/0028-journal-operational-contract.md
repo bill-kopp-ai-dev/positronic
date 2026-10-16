@@ -19,6 +19,14 @@ O [contrato de manutenção](../JOURNAL_MAINTENANCE.md) consolida a operação
 implementada e seus limites. Mudanças futuras de autoridade, quota ou retenção
 exigem atualização das decisões e dos gates pertinentes antes de ativação.
 
+O Navigator pode compor no cliente as primitivas existentes de ciclo de vida,
+proteção, revisão, archive e restore para apresentar destinos de categoria.
+Cada mutação permanece uma intenção autorizada independente, com motivo,
+revisões e handle próprios. Restore de nota arquivada requer releitura e nova
+confirmação antes de qualquer efeito restante; nenhum passo publicado é
+desfeito automaticamente. Essa regra operacional não introduz grant, endpoint,
+transação batch ou mudança de política.
+
 ### Fonte, edição e publicação
 
 O documento OKF e o estado privado aceito são canônicos. `Origin.file` identifica

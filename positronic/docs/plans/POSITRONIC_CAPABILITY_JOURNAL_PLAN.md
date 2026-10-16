@@ -2040,6 +2040,7 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 
 | **v29 — 2026-10-15** | J-18 entregue: `/journal-navigator` e alias `/journal`, módulo TUI com API/schema de notas, filtros/busca server-side, paginação/cache bounded, seleção por identidade, cancelamento e retorno, layout responsivo e estados de falha/sync explícitos. Testes OpenTUI e typecheck do pacote; detalhes e falha preexistente de Schedules no relatório J-18. J-19..J-21/G5 e gates de HOME real permanecem pendentes |
 | **v30 — 2026-10-15** | J-19–J-21/G5 em HOME isolado: ações autorizadas com CAS e confirmação, status consultável sem repetir intenção, auditoria paginada, saúde bounded e prioridade/uso/confirmação separados, docs/keymap e 25 snapshots; renderer integrado a HTTP autenticado por tokens de fixture. Falha preexistente de Schedules documentada; gates operacionais de HOME real/retenção/purge permanecem pendentes. [Relatório](../reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md) |
+| **v31 — 2026-10-16** | Implementação autorizada localmente do menu de categorias `m` com planejador puro, confirmação MOVE, direitos por passo, Restore-first e relida/reconfirmação. Typecheck Journal/TUI e testes focados/integral do pacote Journal registrados no plano de execução da feature. Aceite manual em fixture, regressão TUI completa e gates operacionais permanecem pendentes; nenhum HOME real, commit ou push. |
 
 Problemas corrigidos:
 
