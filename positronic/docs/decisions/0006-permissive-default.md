@@ -74,6 +74,14 @@ Equivalente OpenCode: `--dangerously-skip-permissions` + `--auto`, mas por proje
 
 ### 4. Precedência (4 níveis)
 
+O lançador de desenvolvimento inicializa `$POSITRONIC_HOME/policy.json`, quando
+ausente, com o mesmo template permissivo dos projetos (`trust: "full"`,
+`default: "allow"`). Políticas existentes não são substituídas. Essa
+inicialização é necessária porque `permission` e `trust_default` do arquivo
+OpenCode não inicializam a política persistida consultada por Journal e Memory.
+O modo permissivo não ativa Journal OKF nem converte journals legados; o gate
+operacional da ADR 0023 continua separado.
+
 ```text
 global <project <workspace <session
 explicit deny > explicit allow > ask > inherit

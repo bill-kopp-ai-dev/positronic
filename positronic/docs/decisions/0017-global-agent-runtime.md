@@ -65,6 +65,10 @@ Plano: [GLOBAL_AGENT_HOME](../plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN
 
 - Nao ha daemon paralelo, sincronizacao de estado ou credenciais duplicadas.
 - Um token ativo torna a superficie remota autenticada mesmo sem Basic auth.
+- A TUI e a CLI locais usam um contexto de operador transmitido somente pelo
+  canal em processo, sem senha ou token. A TUI usa esse canal mesmo quando abre
+  um listener com `--port`, `--hostname` ou mDNS. O contexto local nao e derivado
+  de headers, host ou URL e nao e aplicado a requisicoes HTTP do listener.
 - Rate limits sao deliberadamente locais ao processo e reiniciam com o servidor.
 - O Web UI herdado permanece utilizavel e PWA-ready quando servido por HTTPS;
   F2.7 adiciona a rota TUI `/agent`.

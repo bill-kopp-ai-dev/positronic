@@ -138,3 +138,41 @@ As ADRs 0026/0027 preservam ausência de purge e defaults opt-in. A
 [ADR 0028](./0028-journal-operational-contract.md) e o
 [contrato operacional](../JOURNAL_MAINTENANCE.md) consolidam autoridade,
 pause/revogação, estados, saturação protegida e limites de recuperação.
+
+## Ativação local autorizada do global vazio (2026-10-15)
+
+O operador autorizou explicitamente ativar OKF no journal global vazio de
+`/home/bill/.positronic`, preservando os quatro journals legados de projetos
+sem conversão. O comando instalado em `/home/bill/.local/bin/positronic`
+exporta `POSITRONIC_JOURNAL_OKF=1` para esse HOME quando a variável não tem
+valor explícito; `POSITRONIC_JOURNAL_OKF=0` continua desativando o recurso.
+Outros HOMEs conservam sua configuração explícita.
+
+O lançador versionado inicializa a política global ausente com o template
+permissivo previsto na ADR 0006. O opt-in local não altera o default do código
+compartilhado. O store continua recusando `JOURNAL.md` legado com
+`legacy-conversion-required`. Esta autorização não inclui conversão, replay
+ou liberação do gate G2 dos quatro journals existentes.
+
+## Autorização de consolidação local das 117 entradas (2026-10-15)
+
+Após o inventário dos quatro journals, o operador autorizou explicitamente
+converter suas 117 entradas para o bundle `global` deste HOME de testes.
+Esta autorização posterior inclui a remoção dos quatro `JOURNAL.md` antigos
+e da cópia histórica de reparo após conferência integral da importação, sem
+retenção de backups. É uma exceção local à retenção prevista para o piloto;
+não altera a política de retenção do produto nem autoriza purge de notas OKF.
+
+A consolidação preserva separadamente cada posição de entrada, inclusive
+conteúdo repetido, autor, timestamp, referências e identificação/caminho do
+projeto de origem. A conversão é preparada fora do HOME real e publicada sob
+o lock compartilhado do Journal, com writers pausados. O manifesto privado
+de correspondência guarda hashes e proveniência em
+`journal-state/global/import-manifest.json`; não contém cópias dos corpos.
+As revisões aceitas são registradas explicitamente e o índice é reconstruído
+pelo store. Acesso inicial é do operador local sujeito à política vigente;
+sessões históricas sem identidade autenticada não recebem grants inventados.
+
+O aceite desta operação local não declara o gate G2 inteiro concluído nem
+confirma sincronização com Memory; essa projeção permanece explicitamente
+pendente até replay autorizado e confirmado.

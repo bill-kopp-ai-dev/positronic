@@ -39,6 +39,17 @@ umask 077
 mkdir -p "$POSITRONIC_HOME/identity" "$POSITRONIC_HOME/journals/global" "$POSITRONIC_HOME/global-skills" \
   "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR"
 
+# Journal and Memory authorize against persisted Positronic policy, rather
+# than opencode.jsonc. Apply the same initial profile used by new projects
+# to the global scope. Preserve every existing operator policy, including
+# dangling symlinks; noclobber also prevents replacing a concurrent creation.
+if [[ ! -e "$POSITRONIC_HOME/policy.json" && ! -L "$POSITRONIC_HOME/policy.json" ]]; then
+  (
+    set -o noclobber
+    cat "$repo/positronic/share/templates/project/policy.json" > "$POSITRONIC_HOME/policy.json"
+  )
+fi
+
 # F3.1.scaffold — seed approved global skills from the versioned
 # templates into $POSITRONIC_HOME. This is a minimal installer used
 # during development: each skill ships as a directory

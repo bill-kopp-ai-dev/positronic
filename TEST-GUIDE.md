@@ -106,14 +106,38 @@ Na maquina de Bill isso resulta em `/home/bill/.positronic`; em prod,
 `$HOME/.positronic` no home do usuario alvo, nunca `~/home/.positronic`.
 Overrides absolutos continuam suportados.
 
+Na primeira execução sem `$POSITRONIC_HOME/policy.json`, o lançador copia o
+template permissivo dos projetos para essa política global, com modo privado
+e sem substituir um arquivo existente. `permission`/`trust_default` na config
+OpenCode não substituem essa política. Sem ela, Journal pode retornar
+`Journal resource unavailable for this principal` porque a decisão efetiva
+é `ask` e a leitura HTTP não tem um canal para confirmar essa permissão.
+O gate `POSITRONIC_JOURNAL_OKF=1` é independente dessa autorização e continua
+opt-in, conforme a ADR 0023.
+
+Em 2026-10-15, o operador autorizou esse opt-in para o global vazio em
+`/home/bill/.positronic`: o wrapper local `~/.local/bin/positronic` o exporta
+para esse HOME nas próximas execuções. Reinicie a TUI para carregar a mudança.
+Posteriormente, o operador autorizou consolidar as 117 entradas dos quatro
+journals legados no global e remover os arquivos antigos sem backups neste
+HOME de testes. A conversão foi executada, com proveniência de projeto e
+manifesto privado preservados; veja o [registro da migração](positronic/docs/reports/POSITRONIC_JOURNAL_GLOBAL_IMPORT_2026-10-15.md).
+Os dois aceites estão registrados na ADR 0023. O lançador versionado mantém
+o default desativado para instalações sem opt-in.
+
 ```text
 ~/.positronic/
   AGENTS.md                         # instrucoes globais opcionais
   identity/SOUL.md                  # identidade opcional
   identity/USER.md                  # preferencias opcionais
   identity/versions/                # revisoes de SOUL via API
-  journals/global/JOURNAL.md         # historico global opcional
-  journals/<projectKey>/JOURNAL.md   # historico separado por projeto
+  journals/global/notes/<noteId>.md # notas globais OKF
+  journals/global/index.md          # índice derivado
+  journals/global/_archive/         # notas arquivadas, se houver
+  journals/<projectKey>/notes/      # bundles separados por projeto, se usados
+  journal-state/global/state.json   # identidade, revisões aceitas e ACL
+  journal-state/global/state.sqlite # índice reconstruível do global
+  journal-state/global/import-manifest.json # correspondência da migração local
   state.json                       # projeto ativo
   runtime/                         # dados e configuracao upstream isolados
 ~/Projects/<nome>/.positronic/      # capsula e indice SQLite do projeto
@@ -163,6 +187,12 @@ positronic
 
 Na primeira execucao, conecte um provider pela TUI com `/connect`. As
 credenciais ficam no runtime isolado do Positronic. Para sair, use `Ctrl+C`.
+
+A TUI local abre sem senha ou token, inclusive quando existem tokens de acesso
+remoto. Seu canal interno usa o contexto do operador local; `--port`,
+`--hostname` ou mDNS podem abrir um listener, mas a TUI continua usando esse
+canal. A autenticação configurada continua exigida para clientes HTTP remotos
+e `positronic attach`.
 
 As rotas Positronic podem ser abertas pelo palette ou pelos atalhos
 `Ctrl+Shift+P/J/G/S/M/K/E/A`. O slash `/projects-navigator` (canônico
@@ -1028,6 +1058,14 @@ registra renderer 60x20, 80x24, 100x24, 120x36, 140x60, Unicode/notas longas,
 corpus de 2000 itens, mouse/teclado e integração TCP autenticada com HOME
 isolado. O [contrato de manutenção](positronic/docs/JOURNAL_MAINTENANCE.md#journal-navigator)
 contém o keymap completo e as restrições.
+
+Para validar o transporte local completo, execute
+`bun test test/cli/tui/worker.test.ts` em `source/opencode/packages/opencode`. O teste
+usa estado temporário, tokens remotos ativos e os dois cenários de senha
+remota; verifica a inicialização dos serviços por diretório, lista/busca com
+`directory` na URL, leitura, histórico e manutenção com consulta pelo requestId.
+Os parâmetros de roteamento são aceitos pelo HTTP e removidos antes da
+validação dos filtros do Journal; parâmetros desconhecidos continuam recusados.
 
 ### Goal
 
