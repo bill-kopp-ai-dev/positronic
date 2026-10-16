@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN
 
-- **Status:** implementado e validado em fixture; sem commit ou publicacao solicitados.
+- **Status:** implementado, validado em fixture e publicado nos branches `main` e `fork-tracking-main`.
 - **Data:** 2026-10-16.
 - **Fase:** refinamento da superficie de operador do Global Agent (F2).
 - **Owners:** `@positronic/global-agent`, `packages/opencode`, `@opencode-ai/tui`.
@@ -784,7 +784,7 @@ Nao apagar `identity/versions`, recriar templates nem copiar bancos.
 - [x] Gates de implementacao passam, geracao e idempotente e smoke isolado tem
       evidencia registrada; check contra indice e feito ao preparar o commit.
 - [x] ADR, capabilities geradas, guia existente e plano refletem a entrega real.
-- [x] Politica de publicacao respeitada: sem commit/push solicitados, nenhum publicado; sem estado privado.
+- [x] Commits e push executados apos solicitacao explicita, seguindo o fluxo do submodulo; sem estado privado.
 
 ## 12. Decisoes aprovadas pelo operador (2026-10-16)
 
@@ -815,9 +815,10 @@ Nao apagar `identity/versions`, recriar templates nem copiar bancos.
 
 Contrato aprovado pela solicitacao explicita de executar este plano. Baseline:
 superprojeto `9150e7bc8f468bed7f403965ee7bc3db9abdcb50`, fork
-`33af7b95f22fbacba2cdea6597a2012f9321d58a`. O plano era untracked e o fork
-estava limpo. A entrega permanece no working tree, sem novo SHA, staging,
-commit ou push. Nenhum documento do harness no HOME real foi lido ou alterado.
+`33af7b95f22fbacba2cdea6597a2012f9321d58a`. O fork estava limpo antes da
+implementacao. Documentacao publicada no commit `992f7c29f` do `main`; codigo
+publicado no commit `2500932b3` de `fork-tracking-main`, com o gitlink atualizado
+no `main`. Nenhum documento do harness no HOME real foi lido ou alterado.
 
 **Implementacao:** quatro modulos da TUI, servico diagnostico/persistencia em
 `packages/positronic-global-agent/src/harness.ts`, contratos em
