@@ -122,6 +122,7 @@ function authorize<A, E, R>(
   tokens: Tokens.Interface,
 ) {
   return Effect.gen(function* () {
+    if (yield* ServerAuth.LocalOperator) return yield* effect
     if (new URL(request.url, "http://localhost").pathname === "/experimental/positronic/mcp/managed/command") {
       const supplied = request.headers["x-positronic-operator"]
       if (!supplied) return yield* unauthorized()
@@ -152,6 +153,7 @@ function validateRawCredential<A, E, R>(
   tokens: Tokens.Interface,
 ) {
   return Effect.gen(function* () {
+    if (yield* ServerAuth.LocalOperator) return yield* effect
     const bearer = bearerFromRequest(request)
     if (bearer) {
       const status = yield* tokens.authenticate({ token: bearer }).pipe(Effect.catch(() => Effect.succeed("deny" as const)))
@@ -225,6 +227,7 @@ export const serverAuthorizationLayer = Layer.effect(
     const tokens = yield* Tokens.Service
     return ServerAuthorization.of((effect) =>
       Effect.gen(function* () {
+        if (yield* ServerAuth.LocalOperator) return yield* effect
         const request = yield* HttpServerRequest.HttpServerRequest
         const bearer = bearerFromRequest(request)
         if (bearer) {

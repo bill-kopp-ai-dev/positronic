@@ -2813,6 +2813,50 @@ export type PositronicJournalList = {
   }>
 }
 
+export type PositronicJournalReconcileRequest = {
+  sourceHash: string
+  inventoryReportPath: string
+  reviewedAt: string
+  inventoryScan: {
+    target: {
+      home: string
+      relativePath?: string
+    }
+    entries: Array<{
+      position: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      timestamp: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      author: string
+      body: string
+      references: Array<string>
+      document: string
+      documentHash: string
+      noteId: string
+    }>
+    sourceHash: string
+    format: string
+    scannedAt: string
+  }
+  dryRun: boolean
+}
+
+export type PositronicJournalReconcileResult = {
+  sourceHash: string
+  dryRun: boolean
+  reviewedAt: string
+  published: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  skipped: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  rejected: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+  projections: Array<{
+    noteId: string
+    operationId: string
+    action: "created" | "skipped" | "rejected"
+    documentRevision: string
+    destination: string
+    requestKey: string
+    reason?: string
+  }>
+}
+
 export type PositronicGoal = {
   schemaVersion: 1
   id: string
@@ -10735,6 +10779,8 @@ export type ExperimentalPositronicProjectJournalNoteSearchData = {
     keyOrName: string
   }
   query?: {
+    directory?: string
+    workspace?: string
     limit?: string
     cursor?: string
     text?: string
@@ -10806,7 +10852,7 @@ export type ExperimentalPositronicProjectJournalNoteSearchResponses = {
     nextCursor?: string
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -10820,6 +10866,8 @@ export type ExperimentalPositronicProjectJournalNoteListData = {
     keyOrName: string
   }
   query?: {
+    directory?: string
+    workspace?: string
     limit?: string
     cursor?: string
     text?: string
@@ -10891,7 +10939,7 @@ export type ExperimentalPositronicProjectJournalNoteListResponses = {
     nextCursor?: string
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -10961,10 +11009,10 @@ export type ExperimentalPositronicProjectJournalNoteAppendResponses = {
     state: "prepared" | "committed" | "interrupted"
     documentRevision: string
     operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    syncStatus: "pending"
+    syncStatus: "pending" | "synced" | "unavailable"
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -11039,10 +11087,40 @@ export type ExperimentalPositronicProjectJournalNoteReadResponses = {
       update: boolean
       archive: boolean
     }
-    syncStatus: "pending"
+    management?: {
+      rights: {
+        setProtected: boolean
+        setLifecycle: boolean
+        flagForReview: boolean
+        resolveReview: boolean
+        restore: boolean
+      }
+      operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      importance: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      useCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      reinforcementCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      lastUsedAt?: string
+      lastReinforcedAt?: string
+      lastConfirmedAt?: string
+      policyVersion: string
+      agingReasons: Array<string>
+      reviews: Array<{
+        id: string
+        kind: string
+        status: "pending" | "acknowledged" | "resolved"
+        confidence: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        reason: string
+        source: string
+        ruleVersion: string
+        flaggedAt: string
+        resolvedAt?: string
+        relatedActions: Array<string>
+      }>
+    }
+    syncStatus: "pending" | "synced" | "unavailable"
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -11113,16 +11191,496 @@ export type ExperimentalPositronicProjectJournalNoteUpdateResponses = {
     state: "prepared" | "committed" | "interrupted"
     documentRevision: string
     operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    syncStatus: "pending"
+    syncStatus: "pending" | "synced" | "unavailable"
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
 
 export type ExperimentalPositronicProjectJournalNoteUpdateResponse =
   ExperimentalPositronicProjectJournalNoteUpdateResponses[keyof ExperimentalPositronicProjectJournalNoteUpdateResponses]
+
+export type ExperimentalPositronicProjectJournalNoteHistoryData = {
+  body?: never
+  path: {
+    keyOrName: string
+    noteId: string
+  }
+  query?: {
+    directory?: string
+    workspace?: string
+    cursor?: string
+    limit?: string
+  }
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/history"
+}
+
+export type ExperimentalPositronicProjectJournalNoteHistoryErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteHistoryError =
+  ExperimentalPositronicProjectJournalNoteHistoryErrors[keyof ExperimentalPositronicProjectJournalNoteHistoryErrors]
+
+export type ExperimentalPositronicProjectJournalNoteHistoryResponses = {
+  /**
+   * Success
+   */
+  200: {
+    items: Array<{
+      id: string
+      kind: string
+      actor: string
+      at: string
+      reason?: string
+      before?: string
+      after: string
+      revisionBefore?: string
+      revisionAfter?: string
+      aggregatedCount: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    }>
+    total: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    generation: string
+    nextCursor?: string
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteHistoryResponse =
+  ExperimentalPositronicProjectJournalNoteHistoryResponses[keyof ExperimentalPositronicProjectJournalNoteHistoryResponses]
+
+export type ExperimentalPositronicProjectJournalNoteSetProtectedData = {
+  body?: {
+    requestId: string
+    expectedRevision: string
+    protected: boolean
+    confirmation: "PROTECT JOURNAL NOTE" | "UNPROTECT JOURNAL NOTE"
+    reason: string
+  }
+  path: {
+    keyOrName: string
+    noteId: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/protection"
+}
+
+export type ExperimentalPositronicProjectJournalNoteSetProtectedErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteSetProtectedError =
+  ExperimentalPositronicProjectJournalNoteSetProtectedErrors[keyof ExperimentalPositronicProjectJournalNoteSetProtectedErrors]
+
+export type ExperimentalPositronicProjectJournalNoteSetProtectedResponses = {
+  /**
+   * Success
+   */
+  200: {
+    operationId: string
+    noteId: string
+    committed: boolean
+    state: "prepared" | "committed" | "interrupted"
+    documentRevision: string
+    operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    syncStatus: "pending" | "synced" | "unavailable"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteSetProtectedResponse =
+  ExperimentalPositronicProjectJournalNoteSetProtectedResponses[keyof ExperimentalPositronicProjectJournalNoteSetProtectedResponses]
+
+export type ExperimentalPositronicProjectJournalNoteSetLifecycleData = {
+  body?: {
+    requestId: string
+    expectedRevision: string
+    lifecycle: "active" | "cold"
+    reason: string
+  }
+  path: {
+    keyOrName: string
+    noteId: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/lifecycle"
+}
+
+export type ExperimentalPositronicProjectJournalNoteSetLifecycleErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteSetLifecycleError =
+  ExperimentalPositronicProjectJournalNoteSetLifecycleErrors[keyof ExperimentalPositronicProjectJournalNoteSetLifecycleErrors]
+
+export type ExperimentalPositronicProjectJournalNoteSetLifecycleResponses = {
+  /**
+   * Success
+   */
+  200: {
+    operationId: string
+    noteId: string
+    committed: boolean
+    state: "prepared" | "committed" | "interrupted"
+    documentRevision: string
+    operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    syncStatus: "pending" | "synced" | "unavailable"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteSetLifecycleResponse =
+  ExperimentalPositronicProjectJournalNoteSetLifecycleResponses[keyof ExperimentalPositronicProjectJournalNoteSetLifecycleResponses]
+
+export type ExperimentalPositronicProjectJournalNoteFlagForReviewData = {
+  body?: {
+    requestId: string
+    expectedRevision: string
+    kind: "contradiction" | "stale" | "duplicate" | "unsupported" | "low-confidence" | "superseded" | "incomplete"
+    confidence: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    reason: string
+    source: string
+    ruleVersion: string
+    relatedActions: Array<string>
+  }
+  path: {
+    keyOrName: string
+    noteId: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/reviews"
+}
+
+export type ExperimentalPositronicProjectJournalNoteFlagForReviewErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteFlagForReviewError =
+  ExperimentalPositronicProjectJournalNoteFlagForReviewErrors[keyof ExperimentalPositronicProjectJournalNoteFlagForReviewErrors]
+
+export type ExperimentalPositronicProjectJournalNoteFlagForReviewResponses = {
+  /**
+   * Success
+   */
+  200: {
+    operationId: string
+    noteId: string
+    committed: boolean
+    state: "prepared" | "committed" | "interrupted"
+    documentRevision: string
+    operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    syncStatus: "pending" | "synced" | "unavailable"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteFlagForReviewResponse =
+  ExperimentalPositronicProjectJournalNoteFlagForReviewResponses[keyof ExperimentalPositronicProjectJournalNoteFlagForReviewResponses]
+
+export type ExperimentalPositronicProjectJournalNoteResolveReviewData = {
+  body?: {
+    requestId: string
+    expectedRevision: string
+    reviewId: string
+    status: "acknowledged" | "resolved" | "pending"
+    reason: string
+  }
+  path: {
+    keyOrName: string
+    noteId: string
+    reviewId: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/reviews/{reviewId}/resolve"
+}
+
+export type ExperimentalPositronicProjectJournalNoteResolveReviewErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteResolveReviewError =
+  ExperimentalPositronicProjectJournalNoteResolveReviewErrors[keyof ExperimentalPositronicProjectJournalNoteResolveReviewErrors]
+
+export type ExperimentalPositronicProjectJournalNoteResolveReviewResponses = {
+  /**
+   * Success
+   */
+  200: {
+    operationId: string
+    noteId: string
+    committed: boolean
+    state: "prepared" | "committed" | "interrupted"
+    documentRevision: string
+    operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    syncStatus: "pending" | "synced" | "unavailable"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteResolveReviewResponse =
+  ExperimentalPositronicProjectJournalNoteResolveReviewResponses[keyof ExperimentalPositronicProjectJournalNoteResolveReviewResponses]
+
+export type ExperimentalPositronicProjectJournalNoteReinforceData = {
+  body?: {
+    requestId: string
+    expectedRevision: string
+    evidence: string
+    source: string
+    ruleVersion: string
+  }
+  path: {
+    keyOrName: string
+    noteId: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/reinforcement"
+}
+
+export type ExperimentalPositronicProjectJournalNoteReinforceErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteReinforceError =
+  ExperimentalPositronicProjectJournalNoteReinforceErrors[keyof ExperimentalPositronicProjectJournalNoteReinforceErrors]
+
+export type ExperimentalPositronicProjectJournalNoteReinforceResponses = {
+  /**
+   * Success
+   */
+  200: {
+    operationId: string
+    noteId: string
+    committed: boolean
+    state: "prepared" | "committed" | "interrupted"
+    documentRevision: string
+    operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    syncStatus: "pending" | "synced" | "unavailable"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteReinforceResponse =
+  ExperimentalPositronicProjectJournalNoteReinforceResponses[keyof ExperimentalPositronicProjectJournalNoteReinforceResponses]
+
+export type ExperimentalPositronicProjectJournalNoteRestoreData = {
+  body?: {
+    requestId: string
+    expectedRevision: string
+    reason: string
+  }
+  path: {
+    keyOrName: string
+    noteId: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/notes/{noteId}/restore"
+}
+
+export type ExperimentalPositronicProjectJournalNoteRestoreErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteRestoreError =
+  ExperimentalPositronicProjectJournalNoteRestoreErrors[keyof ExperimentalPositronicProjectJournalNoteRestoreErrors]
+
+export type ExperimentalPositronicProjectJournalNoteRestoreResponses = {
+  /**
+   * Success
+   */
+  200: {
+    operationId: string
+    noteId: string
+    committed: boolean
+    state: "prepared" | "committed" | "interrupted"
+    documentRevision: string
+    operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    syncStatus: "pending" | "synced" | "unavailable"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteRestoreResponse =
+  ExperimentalPositronicProjectJournalNoteRestoreResponses[keyof ExperimentalPositronicProjectJournalNoteRestoreResponses]
 
 export type ExperimentalPositronicProjectJournalNoteDeleteData = {
   body?: {
@@ -11179,10 +11737,10 @@ export type ExperimentalPositronicProjectJournalNoteDeleteResponses = {
     state: "prepared" | "committed" | "interrupted"
     documentRevision: string
     operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    syncStatus: "pending"
+    syncStatus: "pending" | "synced" | "unavailable"
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -11196,6 +11754,8 @@ export type ExperimentalPositronicProjectJournalNoteIndexData = {
     keyOrName: string
   }
   query?: {
+    directory?: string
+    workspace?: string
     limit?: string
     cursor?: string
     text?: string
@@ -11248,13 +11808,326 @@ export type ExperimentalPositronicProjectJournalNoteIndexResponses = {
     nextCursor?: string
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
 
 export type ExperimentalPositronicProjectJournalNoteIndexResponse =
   ExperimentalPositronicProjectJournalNoteIndexResponses[keyof ExperimentalPositronicProjectJournalNoteIndexResponses]
+
+export type ExperimentalPositronicProjectJournalNoteStorageStatsData = {
+  body?: never
+  path: {
+    keyOrName: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/storage"
+}
+
+export type ExperimentalPositronicProjectJournalNoteStorageStatsErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteStorageStatsError =
+  ExperimentalPositronicProjectJournalNoteStorageStatsErrors[keyof ExperimentalPositronicProjectJournalNoteStorageStatsErrors]
+
+export type ExperimentalPositronicProjectJournalNoteStorageStatsResponses = {
+  /**
+   * Success
+   */
+  200: {
+    target: string
+    notes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    active: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    cold: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    sampledAt: string
+    countsCoverage: "exact"
+    graphSync: {
+      pending: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      synced: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      unavailable: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      coverage: "partial" | "unavailable"
+    }
+    archived: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    protected: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    pendingReview: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    bytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    limitBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    availableBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    indexCoverage: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    disk: {
+      categories: Array<{
+        category: string
+        enforcement: "journal" | "observed"
+        apparentBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        allocatedBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        files: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }>
+      journalBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      observedBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      allocatedBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      reservedBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      availableBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      coverage: "partial"
+      memoryQuotaEnforced: false
+      retention: "retain-all-until-policy"
+      policy: {
+        warnBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        criticalBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        hardBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        totalBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+        recoveryBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      }
+      pressure: "normal" | "warn" | "critical" | "hard"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteStorageStatsResponse =
+  ExperimentalPositronicProjectJournalNoteStorageStatsResponses[keyof ExperimentalPositronicProjectJournalNoteStorageStatsResponses]
+
+export type ExperimentalPositronicProjectJournalNoteAgingCandidatesData = {
+  body?: never
+  path: {
+    keyOrName: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/aging-candidates"
+}
+
+export type ExperimentalPositronicProjectJournalNoteAgingCandidatesErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteAgingCandidatesError =
+  ExperimentalPositronicProjectJournalNoteAgingCandidatesErrors[keyof ExperimentalPositronicProjectJournalNoteAgingCandidatesErrors]
+
+export type ExperimentalPositronicProjectJournalNoteAgingCandidatesResponses = {
+  /**
+   * Success
+   */
+  200: {
+    items: Array<{
+      noteId: string
+      documentRevision: string
+      lifecycle: "active" | "cold"
+      protected: boolean
+      reason: "cold" | "deprecated"
+    }>
+    protectedSpared: Array<{
+      noteId: string
+      documentRevision: string
+    }>
+    policyVersion: string
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteAgingCandidatesResponse =
+  ExperimentalPositronicProjectJournalNoteAgingCandidatesResponses[keyof ExperimentalPositronicProjectJournalNoteAgingCandidatesResponses]
+
+export type ExperimentalPositronicProjectJournalNoteRepoMaintenanceData = {
+  body?: {
+    dryRun?: boolean
+    action?: "rebuild-index"
+  }
+  path: {
+    keyOrName: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/maintenance"
+}
+
+export type ExperimentalPositronicProjectJournalNoteRepoMaintenanceErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteRepoMaintenanceError =
+  ExperimentalPositronicProjectJournalNoteRepoMaintenanceErrors[keyof ExperimentalPositronicProjectJournalNoteRepoMaintenanceErrors]
+
+export type ExperimentalPositronicProjectJournalNoteRepoMaintenanceResponses = {
+  /**
+   * Success
+   */
+  200: {
+    target: string
+    dryRun: boolean
+    action: "inspect" | "rebuild-index"
+    performed: boolean
+    bytesBefore: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    bytesAfter: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    limitBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    availableBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    purgeEnabled: false
+    policyStatus: "retention-policy-required"
+    projectionStatus: {
+      index: "current" | "pending"
+      memory: "pending" | "synced" | "unavailable"
+    }
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteRepoMaintenanceResponse =
+  ExperimentalPositronicProjectJournalNoteRepoMaintenanceResponses[keyof ExperimentalPositronicProjectJournalNoteRepoMaintenanceResponses]
+
+export type ExperimentalPositronicProjectJournalNoteCompactData = {
+  body?: {
+    requestId: string
+    dryRun?: boolean
+    sources: Array<{
+      noteId: string
+      expectedRevision: string
+    }>
+    synthesis: {
+      type: string
+      title?: string
+      description?: string
+      tags?: Array<string>
+      status?: "draft" | "stable" | "deprecated"
+      occurred_at?: string
+      body: string
+    }
+  }
+  path: {
+    keyOrName: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/compactions"
+}
+
+export type ExperimentalPositronicProjectJournalNoteCompactErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicProjectJournalNoteCompactError =
+  ExperimentalPositronicProjectJournalNoteCompactErrors[keyof ExperimentalPositronicProjectJournalNoteCompactErrors]
+
+export type ExperimentalPositronicProjectJournalNoteCompactResponses = {
+  /**
+   * Success
+   */
+  200: {
+    state: "preview" | "synthesis-pending" | "archive-pending" | "completed"
+    planRevision: string
+    estimatedReductionBytes: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+    operationId?: string
+    synthesis?: {
+      operationId: string
+      noteId: string
+      committed: boolean
+      state: "prepared" | "committed" | "interrupted"
+      documentRevision: string
+      operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
+      syncStatus: "pending" | "synced" | "unavailable"
+      projectionStatus: {
+        index: "current" | "pending"
+        memory: "pending" | "synced" | "unavailable"
+      }
+    }
+    sources: Array<{
+      noteId: string
+      documentRevision: string
+      sourceBytes: number
+      graphConnections: number
+      archived: boolean
+    }>
+  }
+}
+
+export type ExperimentalPositronicProjectJournalNoteCompactResponse =
+  ExperimentalPositronicProjectJournalNoteCompactResponses[keyof ExperimentalPositronicProjectJournalNoteCompactResponses]
 
 export type ExperimentalPositronicProjectJournalRequestData = {
   body?: {
@@ -11316,6 +12189,8 @@ export type ExperimentalPositronicProjectJournalOperationByRequestData = {
     keyOrName: string
   }
   query: {
+    directory?: string
+    workspace?: string
     requestId: string
   }
   url: "/experimental/positronic/journal/{keyOrName}/operations"
@@ -11362,10 +12237,10 @@ export type ExperimentalPositronicProjectJournalOperationByRequestResponses = {
     state: "prepared" | "committed" | "interrupted"
     documentRevision: string
     operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    syncStatus: "pending"
+    syncStatus: "pending" | "synced" | "unavailable"
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -11424,10 +12299,10 @@ export type ExperimentalPositronicProjectJournalOperationGetResponses = {
     state: "prepared" | "committed" | "interrupted"
     documentRevision: string
     operationalRevision: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-    syncStatus: "pending"
+    syncStatus: "pending" | "synced" | "unavailable"
     projectionStatus: {
       index: "current" | "pending"
-      memory: "pending"
+      memory: "pending" | "synced" | "unavailable"
     }
   }
 }
@@ -11895,6 +12770,55 @@ export type ExperimentalPositronicJournalListResponses = {
 
 export type ExperimentalPositronicJournalListResponse =
   ExperimentalPositronicJournalListResponses[keyof ExperimentalPositronicJournalListResponses]
+
+export type ExperimentalPositronicJournalReconcileData = {
+  body?: PositronicJournalReconcileRequest
+  path: {
+    keyOrName: string
+  }
+  query?: never
+  url: "/experimental/positronic/journal/{keyOrName}/reconcile"
+}
+
+export type ExperimentalPositronicJournalReconcileErrors = {
+  /**
+   * JournalInvalid | InvalidRequestError
+   */
+  400: JournalInvalid | InvalidRequestError
+  /**
+   * JournalForbidden
+   */
+  403: JournalForbidden
+  /**
+   * JournalMissing
+   */
+  404: JournalMissing
+  /**
+   * JournalConflict
+   */
+  409: JournalConflict
+  /**
+   * JournalTooLarge
+   */
+  413: JournalTooLarge
+  /**
+   * JournalInternal
+   */
+  500: JournalInternal
+}
+
+export type ExperimentalPositronicJournalReconcileError =
+  ExperimentalPositronicJournalReconcileErrors[keyof ExperimentalPositronicJournalReconcileErrors]
+
+export type ExperimentalPositronicJournalReconcileResponses = {
+  /**
+   * Positronic journal reconcile result
+   */
+  200: PositronicJournalReconcileResult
+}
+
+export type ExperimentalPositronicJournalReconcileResponse =
+  ExperimentalPositronicJournalReconcileResponses[keyof ExperimentalPositronicJournalReconcileResponses]
 
 export type ExperimentalPositronicGoalClearData = {
   body?: never

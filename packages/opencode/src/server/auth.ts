@@ -21,6 +21,9 @@ export class Config extends ConfigService.Service<Config>()("@opencode/ServerAut
 
 export type Info = Context.Service.Shape<typeof Config>
 
+// Set only by the in-process operator entrypoint, never by an HTTP header or URL.
+export const LocalOperator = Context.Reference<boolean>("@opencode/LocalOperator", { defaultValue: () => false })
+
 export function required(config: Info) {
   return Option.isSome(config.password) && config.password.value !== ""
 }

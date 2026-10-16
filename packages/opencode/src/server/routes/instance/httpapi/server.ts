@@ -316,7 +316,16 @@ export function createRoutes(
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
   const locationServiceMapV2 = buildLocationServiceMap([
     [SystemContextExtension.node, PositronicSystemContext.node],
-    [SystemContextExtension.installNode, LayerNode.group([MemoryToolsV2.node, JournalToolsV2.node])],
+    [
+      SystemContextExtension.installNode,
+      // Replacements must preserve both the source identity and its location tag.
+      LayerNode.make({
+        name: SystemContextExtension.installNode.name,
+        tag: SystemContextExtension.installNode.tag,
+        layer: Layer.empty,
+        deps: [MemoryToolsV2.node, JournalToolsV2.node],
+      }),
+    ],
   ])
 
   return Layer.mergeAll(

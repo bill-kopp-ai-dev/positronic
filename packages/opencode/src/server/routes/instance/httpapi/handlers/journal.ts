@@ -7,9 +7,13 @@ type Target = { params: { keyOrName: string } }
 type Ref = { params: { keyOrName: string; noteId: string } }
 const operator = { invoker: "operator" } as const
 const filter = (query: Schema.Schema.Type<typeof JournalQuery>): Note.Filter => ({
-  ...query,
+  limit: query.limit,
+  cursor: query.cursor,
+  text: query.text,
+  lifecycle: query.lifecycle,
   protected: query.protected === undefined ? undefined : query.protected === "true",
   archive: query.archive === undefined ? undefined : query.archive === "true",
+  reviewStatus: query.reviewStatus,
 })
 
 /** HTTP compatibility only; no legacy wrapper is added to Journal.Service. */
@@ -58,7 +62,8 @@ export function makeJournalHandlers(access: JournalAccess.Interface) {
       access.noteRead(ctx.params.keyOrName, ctx.params.noteId, operator).pipe(Effect.mapError(asJournalError)),
     history: (ctx: Ref & { query: Note.HistoryQuery }) =>
       access
-        .noteHistory(ctx.params.keyOrName, ctx.params.noteId, ctx.query, operator).pipe(Effect.mapError(asJournalError)),
+        .noteHistory(ctx.params.keyOrName, ctx.params.noteId, { limit: ctx.query.limit, cursor: ctx.query.cursor }, operator)
+        .pipe(Effect.mapError(asJournalError)),
     append: (ctx: Target & { payload: Note.Append }) =>
       access.noteAppend(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
     update: (ctx: Ref & { payload: Note.Update }) =>
@@ -98,6 +103,6 @@ export function makeJournalHandlers(access: JournalAccess.Interface) {
         .operation(ctx.params.keyOrName, { operationId: ctx.params.operationId }, operator)
         .pipe(Effect.mapError(asJournalError)),
     byRequest: (ctx: Target & { query: { requestId: string } }) =>
-      access.operation(ctx.params.keyOrName, ctx.query, operator).pipe(Effect.mapError(asJournalError)),
+      access.operation(ctx.params.keyOrName, { requestId: ctx.query.requestId }, operator).pipe(Effect.mapError(asJournalError)),
   }
 }

@@ -1,6 +1,7 @@
 import { Schema } from "effect"
 import { HttpApiEndpoint, OpenApi } from "effect/unstable/httpapi"
 import { Note } from "@positronic/journal"
+import { WorkspaceRoutingQueryFields } from "../middleware/workspace-routing"
 
 const fields = { reason: Schema.String, code: Schema.String, message: Schema.String }
 export class JournalInvalid extends Schema.ErrorClass<JournalInvalid>("JournalInvalid")(fields, {
@@ -70,6 +71,7 @@ const target = Schema.Struct({ keyOrName: Note.TargetName })
 const note = Schema.Struct({ keyOrName: Note.TargetName, noteId: Note.ID })
 const review = Schema.Struct({ keyOrName: Note.TargetName, noteId: Note.ID, reviewId: Schema.String.check(Schema.isPattern(/^review-[a-f0-9]{64}$/)) })
 export const JournalQuery = Schema.Struct({
+  ...WorkspaceRoutingQueryFields,
   limit: Schema.optional(
     Schema.NumberFromString.check(Schema.isInt(), Schema.isBetween({ minimum: 1, maximum: Note.LIMITS.page })),
   ),
@@ -116,7 +118,9 @@ export const journalEndpoints = [
   ),
   HttpApiEndpoint.get("journalNoteHistory", `${root}/notes/:noteId/history`, {
     params: note,
-    query: Note.HistoryQuery,
+    query: Schema.Struct({ ...WorkspaceRoutingQueryFields, ...Note.HistoryQuery.fields }).annotate({
+      parseOptions: { onExcessProperty: "error" },
+    }),
     success: Note.History,
     error: JournalErrors,
   }).annotateMerge(
@@ -240,7 +244,9 @@ export const journalEndpoints = [
   ),
   HttpApiEndpoint.get("journalOperationByRequest", `${root}/operations`, {
     params: target,
-    query: Schema.Struct({ requestId: Note.RequestID }).annotate({ parseOptions: { onExcessProperty: "error" } }),
+    query: Schema.Struct({ ...WorkspaceRoutingQueryFields, requestId: Note.RequestID }).annotate({
+      parseOptions: { onExcessProperty: "error" },
+    }),
     success: Note.Mutation,
     error: JournalErrors,
   }).annotateMerge(
