@@ -1,0 +1,65 @@
+# Revisão de F3 contra o código atual
+
+- Data: 2026-10-17.
+- Superprojeto: `d4769a17baa93ababd7635641f7e1442dfbc5169`.
+- Fork `source/opencode`: `83ac953e4599944b195feb43cb4f57d80467eb8f`.
+- O fork estava sem modificações locais. As alterações documentais das duas
+  revisões anteriores foram preservadas.
+- Método: inspeção estática de entrypoints, handlers, schemas, persistência,
+  scripts, workflows, templates, drivers e testes existentes. Nenhuma suíte,
+  build, CLI do produto ou serviço foi executado; nenhum HOME real foi consultado.
+- Alvo atualizado: [plano F3](../plans/POSITRONIC_F3_EXECUTION_PLAN.md).
+
+## Achados e correções de planejamento
+
+| ID | Código observado | Correção em F3 |
+|---|---|---|
+| C01 | [`attach.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/attach.ts) já registra `attach <url>`, TUI e mini, seleção de diretório/sessão e Basic por `ServerAuth.headers`. Não há opção bearer/header nesse comando. | Reconhecer cliente remoto existente; completar integração bearer e aceite cross-host, sem planejar novo cliente do zero. |
+| C02 | [`installation/index.ts`](../../../source/opencode/packages/opencode/src/installation/index.ts), [`upgrade.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/upgrade.ts) e [`cli/upgrade.ts`](../../../source/opencode/packages/opencode/src/cli/upgrade.ts) consultam/instalam OpenCode (`anomalyco/opencode`, `opencode-ai`, Homebrew). Worker TUI chama verificação; patch pode atualizar se permitido. | Adaptar ou bloquear caminhos explícito e automático antes de distribuir. `autoupdate: false`/`OPENCODE_DISABLE_AUTOUPDATE` só contêm o automático; não redirecionam o comando explícito. |
+| C03 | [`positronic-dev.sh`](../../scripts/positronic-dev.sh) cria raízes/XDG, policy ausente e skills, mas não copia AGENTS/SOUL/USER nem cria `identity/versions`. Usa checkout/Bun. | Seed de identidade e instalação sem checkout são trabalho F3.1, não capacidades já oferecidas pelo launcher. |
+| C04 | Mesmo launcher faz check-then-install e `chmod 700` em diretório de skill existente; [`seed-templates.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/seed-templates.ts) também usa read-then-write/chmod. | Exigir criação exclusiva e preservação de symlinks/modos na implementação F3; não atribuir essas garantias aos helpers atuais. |
+| C05 | Há nove templates globais e sete espelhos em `assets`, todos os sete byte a byte iguais. [`meta-skill.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/meta-skill.ts)/`bundledContent` leem paths via `import.meta.dir`. [`capsule.ts`](../../../source/opencode/packages/positronic-projects/src/capsule.ts) procura checkout ou override. [`build.ts`](../../../source/opencode/packages/opencode/script/build.ts) não inclui cópia/embed explícito desses assets. | Empacotar e resolver assets no executável instalado; ausência pode gerar string vazia/fallback. Smoke `--version` não prova disponibilidade do bootstrap. Não reutilizar contagem histórica 12. |
+| C06 | [`Config.loadGlobal`](../../../source/opencode/packages/opencode/src/config/config.ts) lê `config.json`, `opencode.json`, `opencode.jsonc` em `Global.Path.config`; `OPENCODE_CONFIG` entra em `get()` por instância. [`MemoryRuntime`](../../../source/opencode/packages/opencode/src/positronic/memory/runtime.ts) usa `getGlobalStrict`. | Definir configuração global efetiva sob o XDG isolado; apontar só `OPENCODE_CONFIG` não configura o backend/recall Memory global. |
+| C07 | [`opencode.example.jsonc`](../../opencode.example.jsonc) diz que backend é ignorado e conserva exemplos antigos de fallback/root/flags. [`PositronicExperimental`](../../../source/opencode/packages/core/src/v1/config/config.ts) tipa Memory e preserva outros campos JSON; [`paths.ts`](../../../source/opencode/packages/positronic-projects/src/paths.ts) usa env/HOME. Não foram encontrados leitores dos campos ilustrativos `home`, `projects_root`, `trust_default`, `auto_append_on_completion` ou `no_progress_threshold`. | Revisar config distribuída conforme leitores reais; não prometer migração/fallback/ativação por campo apenas aceito no JSON. Dream global default false vem de settings CAS; recall do config global. |
+| C08 | [`ManagedServers.previewTransition`](../../../source/opencode/packages/positronic-mcp-docker/src/managed.ts) retorna source/destination profiles completos; [`McpTransitionPreview`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts) serializa `ServerConfig`, incluindo `env`. | Registrar lacuna contra a ADR 0004-ter: prévias podem transportar segredos inline. Omitir valores de credenciais no contrato público e preservar vínculo privado/CAS antes do aceite. Nenhum segredo real foi consultado. |
+| C09 | `applyTransition` e `delete` copiam arquivos de configuração para snapshots privados; `ServerConfig.env` admite valores inline. | Corrigir a afirmação de snapshots sem credenciais. Backups podem conter esses valores, exigem tratamento privado; não incluem os conteúdos dos mounts nem as imagens. |
+| C10 | [`BundleJournalStore`](../../../source/opencode/packages/positronic-journal/src/bundle-store.ts) filtra `state.operations` por `prepared || expiresAt > now` em restore/manutenção/escrita (linhas 1184, 1411, 1502 do snapshot). | Lacuna de conformidade com ADR 0030: terminais expirados ainda são coletados implicitamente. Corrigir antes de anunciar retenção indefinida do estado; expiração de handle não autoriza coleta. |
+| C11 | `repoMaintenance` retorna `purgeEnabled: false` e `policyStatus: retention-policy-required`; [`note.ts`](../../../source/opencode/packages/positronic-journal/src/note.ts) fixa esse literal no schema. | Purge está bloqueado, mas diagnóstico de política pendente está desatualizado após ADR 0030. Alinhar contrato/consumidores, sem habilitar purge. |
+| C12 | [`memory-dream-smoke/run.ts`](../../../tests/integration/memory-dream-smoke/run.ts) envia `ref.context.scope=project`, payload antigo de upsert e CLI sem target/origin. [`MemoryContracts.Save`](../../../source/opencode/packages/opencode/src/positronic/memory/contracts.ts) exige version 3/target global; [`positronic-memory.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-memory.ts) exige `--target global --origin-scope`. | Atualizar o driver para MG antes de repetir com Bun fixado; trocar só Bun não resolve incompatibilidade de contrato. |
+| C13 | Driver Percival v2 existe em [`source/opencode/tests/integration/mcp-local-image-smoke/percival-v2.ts`](../../../source/opencode/tests/integration/mcp-local-image-smoke/percival-v2.ts), não em `tests/` da raiz. `packages/opencode/scripts/global-agent-home-post-install.ts` não existe. | Corrigir path/cwd do reuso R9; declarar driver F3B como entrega a criar, sem anunciar comando disponível. |
+| C14 | [`routes.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/routes.tsx) registra `/skill-workshop`, `/projects-navigator`, `/journal-navigator` (alias `/journal`), `/goal-workshop`, `/schedule-workshop`, `/heartbeat-monitor`, `/mcp`, `/agent-harness`; Memory tem plugin próprio. `/skills-navigator` não está registrado. | Fechar nomes públicos atuais; remover ambiguidade importada de cabeçalho histórico, sem renomear o runtime nesta revisão. |
+| C15 | [`skills/layout.tsx`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/layout.tsx) já separa coleções/seleções, refaz show após 409, usa fresh.content em reload e draft em keep-draft, com expectedMtime. | Reconhecer essas partes implementadas mesmo com rascunho funcional sem fechamento; não assumir todos os épicos nem reabrir como placeholders. |
+| C16 | [`index.ts`](../../../source/opencode/packages/opencode/src/index.ts) registra CLI `opencode`/Positronic. [`mcp.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/mcp.ts) incorpora `mcp server`; `mcp-docker server` também existe. [`positronic-projects.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-projects.ts) em bootstrap-only imprime orientação, sem iniciar sessão/modelo. | Publicar comandos reais; wrapper `positronic` ainda é entrega de distribuição. Não confundir CLI bootstrap-only com execução conversacional automática. |
+| C17 | [`Inventory.exportBackup`](../../../source/opencode/packages/positronic-journal/src/inventory.ts) comprime um Journal legado inventariado; não captura OKF/ACL/outbox. [`export.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/export.ts)/[`import.ts`](../../../source/opencode/packages/opencode/src/cli/cmd/import.ts) operam sessão JSON. | Explicitar escopo de primitivas existentes e ausência de backup/restore integral. Não atribuir CLI genérica de export/import de produto nem snapshot coordenado a essas rotinas. |
+| C18 | [`projection-repair`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-journal.ts) é local/global, limite 1–115, default dry-run; mesmo dry-run escreve snapshot privado de auditoria. [`journalHttp`](../../../source/opencode/packages/opencode/src/cli/cmd/positronic-journal-note.ts) usa HTTP, `POSITRONIC_SERVER_URL` e `POSITRONIC_TOKEN`/Basic. | Doctor read-only não pode chamar repair por inferência. Documentar servidor/credenciais e limite do comando; não confundir dry-run com ausência de I/O. |
+| C19 | [`authorization.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts) aceita bearer/Basic; sem credenciais configuradas pode liberar APIs. UI pública tem exceções. Harness exige `LocalOperator`; MCP exige `x-positronic-operator`, validado contra `mcp/operator.token`. TUI tenta arquivo local e pode pedir token em sessão. | F3B 401 vale para API protegida com auth configurada, não todo HTTP. Separar auth remota, administração MCP e canal local; confirmar recusa de MCP sem credencial própria. |
+| C20 | [`Tokens.authenticate`](../../../source/opencode/packages/positronic-global-agent/src/tokens.ts) devolve rate_limited após 120 requests/minuto; middleware o mapeia para 401. `ServerAuth.headers` gera apenas Basic. | Não prometer 429 nem cliente bearer já integrado. Validar limite/revogação com o transporte efetivo. |
+| C21 | [`check.yml`](../../../.github/workflows/check.yml) não inicializa submódulo explicitamente e converte falhas de format/lint/typecheck em sucesso por echo. [`package.json`](../../../package.json) tem gates de raiz apenas informativos. | Pipeline F3 deve buscar gitlink fixo e propagar falhas dos comandos reais; CI sanity/root check não prova build/typecheck aceitos. |
+| C22 | [`install`](../../../source/opencode/install) ainda usa APP=opencode/URLs upstream; [`build.ts`](../../../source/opencode/packages/opencode/script/build.ts) produz bin/opencode, OPENCODE_VERSION/CHANNEL e tag vX; [`publish.yml`](../../../source/opencode/.github/workflows/publish.yml) restringe jobs a anomalyco/opencode. Não há unit/installer/release Positronic versionados nos caminhos auditados. | F3.1–F3.3 continuam entregas de adaptação e distribuição. Fixar identidade/versão/canal, assets, release e serviço, preservando convenções técnicas upstream necessárias. |
+| C23 | Auditoria Policy/Tokens/MCP escreve [`logs/audit.jsonl`](../../../source/opencode/packages/positronic-mcp-docker/src/paths.ts); [`GlobalStorage.audit`](../../../source/opencode/packages/opencode/src/positronic/memory/global-storage.ts) usa `memory/audit.jsonl`. | Inventário/backup/rotação devem cobrir destinos reais e semânticas distintas, sem confundir log com estado canônico Journal. Writers existentes não provam cobertura de toda capability. |
+
+## Contratos confirmados na inspeção
+
+Foram encontrados resolver HOME/projetos, seleção por sessão e orphans;
+endpoints/handlers clone/analyze; guard global de skills; APIs Harness com
+LocalOperator/CAS; integração MCP de refresh/authorize/recordResult; Memory
+global sem fallback contextual; defaults Dream/recall desligados e budgets
+limitados; opt-in OKF; schedules com blocked/uncertain e acknowledgement
+explícito de possível duplicação; integração dos loops no servidor; preservação
+do exit code específico no catch global. Essas presenças não comprovam smoke,
+segurança integral ou aceite em produção da build candidata.
+
+Os sete espelhos de skills foram comparados como bytes de arquivos do
+repositório; nove templates globais foram enumerados. Essa conferência de
+assets não executa o agente nem certifica discovery no binário compilado.
+
+## Critério para o plano revisado
+
+C02/C05/C06/C08/C10/C21 exigem correção ou tratamento explícito na candidata
+antes de anunciar as respectivas garantias de distribuição, configuração,
+privacidade, retenção e validação. A ADR 0030 e a ADR 0004-ter continuam
+normativas; esta auditoria não as adapta ao defeito encontrado.
+
+F3.0/F3A/F3B permanecem abertos. As entregas anteriores continuam reconhecidas
+nos limites de suas evidências. Nenhum dado local de execução anterior foi
+revalidado por esta leitura de código.
