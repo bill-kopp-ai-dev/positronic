@@ -104,5 +104,7 @@ export function makeJournalHandlers(access: JournalAccess.Interface) {
         .pipe(Effect.mapError(asJournalError)),
     byRequest: (ctx: Target & { query: { requestId: string } }) =>
       access.operation(ctx.params.keyOrName, { requestId: ctx.query.requestId }, operator).pipe(Effect.mapError(asJournalError)),
+    reconcile: (ctx: Target & { payload: Omit<import("@positronic/journal").Reconciliation.ApplyInput, "journal" | "principal" | "target" | "home"> }) =>
+      access.reconcile(ctx.params.keyOrName, ctx.payload, operator).pipe(Effect.mapError(asJournalError)),
   }
 }

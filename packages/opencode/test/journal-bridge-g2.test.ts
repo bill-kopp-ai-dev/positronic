@@ -11,13 +11,16 @@ import {
   Note,
   Schema as NoteSchema,
 } from "@positronic/journal"
+import { MemoryEvidence } from "@positronic/memory-graphify"
+import { GlobalStorage } from "../src/positronic/memory/global-storage"
 import { GlobalAgent } from "@positronic/global-agent"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import { Paths, Projects } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
-import { JournalAccess } from "../src/positronic/journal/access"
+import { JournalAccess, completeSourceRetraction } from "../src/positronic/journal/access"
 import { JournalContext } from "../src/positronic/journal/context"
+import { admin } from "../../positronic-memory-graphify/test/fixture/global-corpus"
 
 let home: string
 
@@ -48,6 +51,124 @@ afterEach(async () => {
  *      the newly committed body bytes within the configured ceiling.
  */
 describe("J-5.5 — gate G2 acceptance matrix", () => {
+  test("SQLite recovery retries a retract after the memory write but before outbox acknowledgement", async () => {
+    const state = join(home, "retract-recovery")
+    const storage = new GlobalStorage({ home: state }, { backend: "sqlite" })
+    await Effect.runPromise(storage.createEmpty((await Effect.runPromise(storage.manifest())).revision))
+    const source = {
+      bundleId: "bundle-r11",
+      noteId: "note-r11",
+      sourceId: "source-r11",
+      sourceRevision: "a".repeat(64),
+      projectKey: "A",
+      sessionID: "session-shared",
+      access: "project" as const,
+      observedAt: "2026-10-17T12:00:00.000Z",
+      title: "R11 retract recovery",
+      summary: "synthetic recovery source",
+      content: "synthetic journal evidence",
+      metadata: { "journal.entry": "true" },
+      links: [],
+    }
+    const origin: MemoryEvidence.Origin = {
+      version: 1,
+      kind: "file",
+      id: source.sourceId,
+      projectKey: source.projectKey,
+      sessionID: source.sessionID,
+      resolution: "verified",
+    }
+    const nodeID = MemoryEvidence.observationID(origin, "journal/r11", source.noteId)
+    const support = (evidenceID: string, content: string) => ({
+      version: 1 as const,
+      id: MemoryEvidence.supportID(evidenceID, { type: "node" as const, nodeID }),
+      evidenceID,
+      target: { type: "node" as const, nodeID },
+      access: { visibility: "project" as const },
+      content,
+    })
+    const evidence = (id: string, evidenceOrigin: MemoryEvidence.Origin, sourceRevision: string) => ({
+      version: 1 as const,
+      id: MemoryEvidence.evidenceID(evidenceOrigin, sourceRevision, "r11-fixture-v1"),
+      revision: "server-owned",
+      origin: evidenceOrigin,
+      sourceRevision,
+      fingerprint: `fixture-${id}`,
+      extractorVersion: "r11-fixture-v1",
+      observedAt: source.observedAt,
+      validity: "valid" as const,
+      access: { visibility: "project" as const },
+    })
+    const journalEvidence = evidence(source.sourceId, origin, source.sourceRevision)
+    const independentOrigin: MemoryEvidence.Origin = {
+      version: 1,
+      kind: "session",
+      id: "independent-r11",
+      projectKey: source.projectKey,
+      sessionID: source.sessionID,
+      resolution: "verified",
+    }
+    const independentEvidence = evidence("independent-r11", independentOrigin, "b".repeat(64))
+    const journalWrite = await Effect.runPromise(storage.mutate((lease) => Effect.gen(function* () {
+      const committed = yield* lease.memory.commit({
+        ifAbsent: true,
+        evidence: journalEvidence,
+        nodes: [{
+          id: nodeID,
+          domain: "journal/r11",
+          semanticKey: source.noteId,
+          kind: "observation",
+          origin,
+          revision: "server-owned",
+          createdAt: source.observedAt,
+          updatedAt: source.observedAt,
+        }],
+        supports: [support(journalEvidence.id, "journal support")],
+      }, admin)
+      yield* lease.memory.commit({
+        ifAbsent: true,
+        evidence: independentEvidence,
+        nodes: [],
+        supports: [support(independentEvidence.id, "independent support")],
+      }, admin)
+      return committed
+    })))
+
+    const outboxPath = join(home, "retract-recovery.sqlite")
+    const outbox = new JournalOutbox.Outbox(outboxPath)
+    const queued = await outbox.enqueue({ source, authorizationRevision: "fixture" })
+    outbox.markSent(queued.id, journalEvidence.id)
+    outbox.markPublished(queued.id)
+    outbox.suppressSource(source.sourceId, "synthetic archive")
+
+    // Simulate process death after the SQLite Memory retraction but before
+    // the outbox's durable acknowledgement.
+    await Effect.runPromise(storage.mutate((lease) => lease.memory.retract(
+      journalEvidence.id,
+      journalWrite.evidenceRevision,
+      admin,
+      true,
+    )))
+    const restartedOutbox = new JournalOutbox.Outbox(outboxPath)
+    const pending = restartedOutbox.pendingRetractions()
+    expect(pending).toHaveLength(1)
+    await completeSourceRetraction({
+      outbox: restartedOutbox,
+      source: pending[0]!.source,
+      reason: pending[0]!.reason,
+      retract: (recovered) => Effect.runPromise(storage.mutate((lease) => Effect.gen(function* () {
+        const current = yield* lease.memory.evidenceForOrigin({ ...origin, id: recovered.sourceId }, admin)
+        for (const item of current.filter((item) => item.validity === "valid"))
+          yield* lease.memory.retract(item.id, item.revision, admin, true)
+      }))),
+    })
+    expect(restartedOutbox.pendingRetractions()).toHaveLength(0)
+    expect(restartedOutbox.sourceIsSuppressed(source.sourceId)).toBeTrue()
+    const visible = await Effect.runPromise(storage.read((lease) => lease!.memory.query(admin)))
+    expect(visible.nodes.some((item) => item.contributions.some((part) => part.content === "journal support"))).toBeFalse()
+    expect(visible.nodes.some((item) => item.contributions.some((part) => part.content === "independent support"))).toBeTrue()
+  })
+
   test("1. drained sources move from pending to sent when the bridge is reachable", async () => {
     const outbox = new JournalOutbox.Outbox(join(home, "state.sqlite"))
     const source = {

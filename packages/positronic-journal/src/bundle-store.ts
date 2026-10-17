@@ -770,7 +770,8 @@ export class BundleJournalStore {
       const record = this.record(state, noteId, principal)
       await this.accepted(target, record)
       return { bundleId: state.bundleId, noteId, sourceId: JournalSource.stableSourceID(state.bundleId, noteId),
-        ...(target.projectKey ? { projectKey: target.projectKey } : {}), sessionID: record.sessionID }
+        ...(target.projectKey ? { projectKey: target.projectKey } : {}),
+        ...(record.sessionID === "operator" ? {} : { sessionID: record.sessionID }) }
     }, principal)
   }
   noteSource(target: Note.Target, noteId: string, principal: Note.Principal) {
@@ -781,7 +782,7 @@ export class BundleJournalStore {
       return JournalSource.describeSource({
         bundleId: state.bundleId,
         projectKey: target.projectKey,
-        sessionID: record.sessionID,
+        ...(record.sessionID === "operator" ? {} : { sessionID: record.sessionID }),
         detail: {
           summary: accepted.summary,
           document: accepted.document,
@@ -1056,6 +1057,13 @@ export class BundleJournalStore {
 
   noteAppend(target: Note.Target, input: Note.Append, principal: Note.Principal) {
     return this.mutate(target, undefined, "append", input, principal)
+  }
+  /** Internal import primitive: preserves the validated identity assigned by an inventory manifest. */
+  noteAppendAtId(target: Note.Target, noteId: string, input: Note.Append, principal: Note.Principal) {
+    if (principal.invoker !== "operator" || !principal.reconcile || !principal.append)
+      return Effect.fail(Note.fail("forbidden", "journal-import-grant-required"))
+    const id = Schema.decodeUnknownSync(Note.ID)(noteId)
+    return this.mutate(target, undefined, "append", input, principal, undefined, id, true)
   }
   noteUpdate(target: Note.Target, noteId: string, input: Note.Update, principal: Note.Principal) {
     return this.mutate(target, noteId, "update", input, principal)
@@ -1441,9 +1449,11 @@ export class BundleJournalStore {
       readonly sources: readonly Note.CompactSource[]
       readonly graphConnections: Readonly<{ [noteId: string]: number | undefined }>
     },
+    requestedNoteId?: string,
+    internalImport = false,
   ) {
     return this.run(async () => {
-      if (principal.invoker === "operator" && kind !== "archive") throw Note.fail("forbidden", "agent-content-only")
+      if (principal.invoker === "operator" && kind !== "archive" && !internalImport) throw Note.fail("forbidden", "agent-content-only")
       if (JournalPause.isPausedSync(this.home) && principal.invoker !== "operator")
         throw Note.fail("disabled", "journal-paused")
       const dreamAppend = principal.delegation?.task === "journalize-dream" && kind === "append" && "input" in raw && raw.input.type === "JournalEntry:DreamSystem"
@@ -1459,7 +1469,7 @@ export class BundleJournalStore {
       if (compaction && (kind !== "append" || principal.invoker !== "agent" || !principal.compact))
         throw Note.fail("forbidden", "agent-compact-only")
       await this.revalidate(principal)
-      if (kind !== "archive" && !principal.sessionID) throw Note.fail("forbidden", "session-required")
+      if (kind !== "archive" && !principal.sessionID && !internalImport) throw Note.fail("forbidden", "session-required")
       const input =
         kind === "append"
           ? Schema.decodeUnknownSync(Note.Append)(raw)
@@ -1472,7 +1482,11 @@ export class BundleJournalStore {
         state.bundleId = crypto.randomUUID()
         state.createdAt = this.now()
       }
-      const hash = fingerprint(JSON.stringify([kind, noteId, input, compaction?.sources]))
+      const hash = fingerprint(JSON.stringify(
+        requestedNoteId === undefined
+          ? [kind, noteId, input, compaction?.sources]
+          : [kind, noteId, requestedNoteId, input, compaction?.sources],
+      ))
       const previous = state.operations.find(
         (item) => item.requestId === input.requestId && item.principalID === principal.id,
       )
@@ -1534,6 +1548,7 @@ export class BundleJournalStore {
       const id =
         noteId ??
         previous?.after.noteId ??
+        requestedNoteId ??
         `${at.slice(0, 10).replace(/-/g, "")}-${at.slice(11, 19).replace(/:/g, "")}-${slug}-${crypto.randomUUID().slice(0, 12)}`
       if (content?.occurred_at && !Okf.validDate(content.occurred_at)) throw Note.fail("invalid-input", "journal-date")
       const document = content
@@ -1571,7 +1586,7 @@ export class BundleJournalStore {
         noteId: id,
         path: kind === "archive" ? `_archive/${at.slice(0, 7).replace("-", "")}/${id}.md` : `notes/${id}.md`,
         revision: fingerprint(document),
-        sessionID: before?.sessionID ?? principal.sessionID!,
+        sessionID: before?.sessionID ?? principal.sessionID ?? principal.id,
         principalID: before?.principalID ?? principal.id,
         protected: before?.protected ?? false,
         archived: kind === "archive",

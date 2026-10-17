@@ -1,13 +1,16 @@
 import { NodeHttpServer } from "@effect/platform-node"
 import { describe, expect, spyOn } from "bun:test"
 import yargs from "yargs/yargs"
-import { mkdtemp, rm, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { Context, Effect, Layer, Option, Schema } from "effect"
 import { HttpApi, HttpApiBuilder, HttpApiEndpoint, HttpApiGroup } from "effect/unstable/httpapi"
 import { HttpClient, HttpClientRequest, HttpRouter, HttpServer } from "effect/unstable/http"
-import { BundleStore, Note } from "@positronic/journal"
+import { BundleStore, Inventory, Journal, JournalOutbox, JournalSource, Note, Reconciliation } from "@positronic/journal"
+import { MemoryEvidence, MemoryGraph } from "@positronic/memory-graphify"
+import { GlobalStorage } from "../../src/positronic/memory/global-storage"
+import { admin } from "../../../positronic-memory-graphify/test/fixture/global-corpus"
 import { Paths } from "@positronic/projects"
 import { Policy } from "@positronic/policy-hierarchy"
 import { Tokens } from "@positronic/global-agent"
@@ -23,6 +26,11 @@ import {
   asJournalError,
   LegacyJournal,
 } from "../../src/server/routes/instance/httpapi/groups/journal"
+import {
+  JournalReconcileRequestSchema,
+  JournalReconcileResponseSchema,
+  Positronic,
+} from "../../src/server/routes/instance/httpapi/groups/positronic"
 import { Authorization, authorizationLayer } from "../../src/server/routes/instance/httpapi/middleware/authorization"
 import {
   SchemaErrorMiddleware,
@@ -40,6 +48,12 @@ const api = HttpApi.make("journal-test")
     HttpApiGroup.make("journal")
       .add(
         ...journalEndpoints,
+        HttpApiEndpoint.post("reconcile", Positronic.PositronicPaths.journalReconcile, {
+          params: Schema.Struct({ keyOrName: Note.ID }),
+          payload: JournalReconcileRequestSchema,
+          success: JournalReconcileResponseSchema,
+          error: JournalErrors,
+        }),
         HttpApiEndpoint.get("legacy", "/experimental/positronic/journal/:keyOrName", {
           params: Schema.Struct({ keyOrName: Note.ID }),
           success: LegacyJournal,
@@ -62,17 +76,23 @@ const api = HttpApi.make("journal-test")
   )
   .middleware(SchemaErrorMiddleware)
 
-function makeFixture(home: string) {
+function makeFixture(home: string, syncSource?: Parameters<typeof JournalAccess.make>[0]["syncSource"]) {
   const paths = Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home })
   const store = new BundleStore.BundleJournalStore({ home, enabled: () => true })
+  const journal = Journal.make(paths, { enabled: () => true })
   const policy = Policy.make(paths)
   const sessions = new Map<string, string | undefined>([
     ["ses_writer", undefined],
     ["ses_other", undefined],
     ["ses_project", "demo"],
   ])
+  const syncCalls: string[] = []
+  const syncState: { current: typeof syncSource } = { current: syncSource }
   const access = JournalAccess.make({
-    journal: store,
+    journal: { ...store, ...journal },
+    home,
+    syncSource: (target, noteId, principal, actor) =>
+      syncState.current?.(target, noteId, principal, actor) ?? Effect.sync(() => { syncCalls.push(noteId) }),
     project: (key) =>
       key === "demo" || key === "demo.v1"
         ? Effect.succeed({ key: "demo", projectKey: "demo", projectRoot: join(home, "project"), displayName: "Demo" })
@@ -81,10 +101,17 @@ function makeFixture(home: string) {
       sessions.has(id) ? Effect.succeed(sessions.get(id)) : Effect.fail(Note.fail("forbidden", "session-unavailable")),
     authorize: policy.authorize,
   })
-  ;(access as unknown as { reconcile: unknown }).reconcile = () =>
-    Effect.fail(Note.fail("disabled", "reconcile-not-available-in-fixture"))
   const prompts: unknown[] = []
-  return { home, store, access, sessions, prompts }
+  return {
+    home,
+    store,
+    access,
+    sessions,
+    prompts,
+    syncCalls,
+    policy,
+    setSyncSource: (next: typeof syncSource) => { syncState.current = next },
+  }
 }
 class Fixture extends Context.Service<Fixture, ReturnType<typeof makeFixture>>()("JournalTestFixture") {}
 const fixtureLayer = Layer.effect(
@@ -124,6 +151,7 @@ const handlers = HttpApiBuilder.group(api, "journal", (handlers) =>
       .handle("journalRequest", http.request)
       .handle("journalOperation", http.operation)
       .handle("journalOperationByRequest", http.byRequest)
+      .handle("reconcile", http.reconcile)
       .handle("session", (ctx) => Effect.succeed({ id: ctx.params.id, directory: fixture.home }))
       .handle("prompt", (ctx) =>
         Effect.sync(() => {
@@ -182,6 +210,190 @@ const append = (fixture: ReturnType<typeof makeFixture>, body = "private marker"
   })
 
 describe("Journal HTTP and access authority", () => {
+  it.live("reconcile HTTP enforces persisted grants, dry-runs, applies by manifest identity and rejects drift", () =>
+    Effect.gen(function* () {
+      const fixture = yield* Fixture
+      const sourceHome = join(fixture.home, "legacy-source")
+      yield* Effect.promise(() => mkdir(sourceHome, { recursive: true }))
+      yield* Effect.promise(() => writeFile(join(sourceHome, "JOURNAL.md"), [
+        "## 2026-10-14T09:00:00Z · operator",
+        "",
+        "R11 synthetic HTTP import entry.",
+        "",
+      ].join("\n")))
+      const scan = yield* Effect.promise(() => Inventory.scan({ home: sourceHome }, { convertedAt: "2026-10-14T12:00:00Z" }))
+      const reportPath = join(fixture.home, "inventory-report.json")
+      yield* Effect.promise(() => Inventory.exportScan({ ...scan, destination: reportPath }))
+      const payload = {
+        sourceHash: scan.sourceHash,
+        inventoryReportPath: reportPath,
+        reviewedAt: "2026-10-14T12:05:00Z",
+        inventoryScan: scan,
+        dryRun: true,
+      }
+      expect(() => Schema.decodeUnknownSync(JournalReconcileRequestSchema)(payload)).not.toThrow()
+      const rules = ["journal_read", "journal_provenance", "journal_append", "journal_maintenance"].map((permission) =>
+        ({ permission, pattern: "*", action: "allow" as const }))
+      yield* Effect.promise(() => writeFile(join(fixture.home, "policy.json"), JSON.stringify({ trust: "default", default: "deny", rules })))
+      const denied = yield* post(`${root}/reconcile`, payload)
+      expect(denied.status).toBe(403)
+
+      rules.push({ permission: "journal_reconcile", pattern: "*", action: "allow" })
+      yield* Effect.promise(() => writeFile(join(fixture.home, "policy.json"), JSON.stringify({ trust: "default", default: "deny", rules })))
+      const granted = yield* fixture.access.resolveContext("global", operator, "reconcile")
+      expect(granted.principal).toMatchObject({ append: true, reconcile: true, maintenance: true })
+      const dryRun = yield* post(`${root}/reconcile`, payload)
+      expect(dryRun.status).toBe(200)
+      expect(yield* dryRun.json).toMatchObject({ dryRun: true, published: 0, skipped: 1, rejected: 0 })
+      expect(fixture.syncCalls).toEqual([])
+
+      const applied = yield* post(`${root}/reconcile`, { ...payload, dryRun: false })
+      expect(applied.status).toBe(200)
+      const result = Schema.decodeUnknownSync(JournalReconcileResponseSchema)(yield* applied.json)
+      expect(result).toMatchObject({ dryRun: false, published: 1, skipped: 0, rejected: 0 })
+      expect(result.projections[0]?.noteId).toBe(scan.entries[0]?.noteId)
+      expect(fixture.syncCalls).toEqual([scan.entries[0]?.noteId])
+      const repeated = yield* post(`${root}/reconcile`, { ...payload, dryRun: false })
+      expect(repeated.status).toBe(200)
+      expect(yield* repeated.json).toMatchObject({ published: 0, skipped: 1, rejected: 0 })
+      expect(fixture.syncCalls).toHaveLength(1)
+
+      const drift = yield* post(`${root}/reconcile`, { ...payload, sourceHash: "0".repeat(64), dryRun: false })
+      expect(drift.status).toBe(409)
+      const listing = yield* fixture.access.noteList("global", {}, operator)
+      expect(listing.items).toHaveLength(1)
+      expect(listing.items[0]?.noteId).toBe(scan.entries[0]?.noteId)
+    }),
+  )
+
+  for (const backend of ["sqlite", "graphify"] as const) it.live(`${backend}: five-entry Stage II import bridges in 3→1→5→2→4 order and keeps evidence identity on replay`, () =>
+    Effect.gen(function* () {
+      const fixture = yield* Fixture
+      const sourceHome = join(fixture.home, "legacy-five")
+      yield* Effect.promise(() => mkdir(sourceHome, { recursive: true }))
+      yield* Effect.promise(() => writeFile(join(sourceHome, "JOURNAL.md"), [1, 2, 3, 4, 5].flatMap((index) => [
+        `## 2026-10-14T${String(8 + index).padStart(2, "0")}:00:00Z · operator`,
+        "",
+        `R11 five-entry evidence ${index}.`,
+        "",
+      ]).join("\n")))
+      const scan = yield* Effect.promise(() => Inventory.scan({ home: sourceHome }, { convertedAt: "2026-10-14T14:00:00Z" }))
+      expect(scan.entries).toHaveLength(5)
+      const reportPath = join(fixture.home, "five-inventory.json")
+      yield* Effect.promise(() => Inventory.exportScan({ ...scan, destination: reportPath }))
+      const stagedBundle = join(fixture.home, "staged-five")
+      yield* Effect.promise(() => mkdir(join(stagedBundle, "notes"), { recursive: true }))
+      yield* Effect.promise(() => Promise.all(scan.entries.map((entry) =>
+        writeFile(join(stagedBundle, "notes", `${entry.noteId}.md`), entry.document))))
+
+      const memory = new GlobalStorage({ home: join(fixture.home, "memory-state") }, { backend })
+      yield* memory.createEmpty((yield* memory.manifest()).revision)
+      const outboxPath = join(fixture.home, "journal-state", "stage-two-outbox.sqlite")
+      yield* Effect.promise(() => mkdir(join(fixture.home, "journal-state"), { recursive: true, mode: 0o700 }))
+      const outbox = new JournalOutbox.Outbox(outboxPath)
+      const synced: string[] = []
+      const attempted: string[] = []
+      fixture.setSyncSource((target, noteId, principal) =>
+        Effect.gen(function* () {
+          yield* Effect.sync(() => attempted.push(noteId))
+          const source = yield* fixture.store.noteSource(target, noteId, principal)
+          const origin: MemoryEvidence.Origin = {
+            version: 1,
+            kind: "file",
+            id: source.sourceId,
+            resolution: "verified",
+          }
+          const domain = `journal/${MemoryGraph.fingerprint(source.bundleId)}`
+          const nodeID = MemoryEvidence.observationID(origin, domain, source.noteId)
+          const evidenceID = MemoryEvidence.evidenceID(origin, source.sourceRevision, "journal-okf-v1")
+          const targetRef = { type: "node" as const, nodeID }
+          const queued = yield* Effect.tryPromise({ try: () => outbox.enqueue({ source, authorizationRevision: principal.authorizationRevision }), catch: () => Note.fail("io") })
+          yield* memory.mutate((lease) => lease.memory.commit({
+            ifAbsent: true,
+            evidence: {
+              version: 1,
+              id: evidenceID,
+              revision: "server-owned",
+              origin,
+              sourceRevision: source.sourceRevision,
+              fingerprint: MemoryGraph.fingerprint([source.sourceId, source.sourceRevision]),
+              extractorVersion: "journal-okf-v1",
+              observedAt: source.observedAt,
+              validity: "valid",
+              access: { visibility: "global" },
+            },
+            nodes: [{
+              id: nodeID,
+              domain,
+              semanticKey: source.noteId,
+              origin,
+              kind: "observation",
+              revision: "server-owned",
+              createdAt: source.observedAt,
+              updatedAt: source.observedAt,
+            }],
+            supports: [{
+              version: 1,
+              id: MemoryEvidence.supportID(evidenceID, targetRef),
+              evidenceID,
+              target: targetRef,
+              access: { visibility: "global" },
+              content: source.content,
+              metadata: { source: "journal", noteId: source.noteId },
+            }],
+          }, admin).pipe(Effect.mapError(() => Note.fail("io", "fixture-memory-commit"))))
+          yield* Effect.sync(() => {
+            outbox.markSent(queued.id, evidenceID)
+            outbox.markPublished(queued.id)
+            synced.push(noteId)
+          })
+        }).pipe(Effect.mapError(() => Note.fail("io", "fixture-bridge"))),
+      )
+
+      const operatorContext = yield* fixture.access.resolveContext("global", operator, "reconcile")
+      const order = [2, 0, 4, 1, 3]
+      const orderedScan = { ...scan, entries: order.map((position) => scan.entries.find((entry) => entry.position === position)!) }
+      const payload = {
+        sourceHash: scan.sourceHash,
+        inventoryReportPath: reportPath,
+        reviewedAt: "2026-10-14T14:05:00Z",
+        inventoryScan: orderedScan,
+        dryRun: true,
+      }
+      const dryRun = yield* post(`${root}/reconcile`, payload)
+      expect(dryRun.status).toBe(200)
+      expect(yield* dryRun.json).toMatchObject({ dryRun: true, published: 0, skipped: 5, rejected: 0 })
+      expect(synced).toEqual([])
+
+      const applied = yield* post(`${root}/reconcile`, { ...payload, dryRun: false })
+      expect(applied.status).toBe(200)
+      const result = Schema.decodeUnknownSync(JournalReconcileResponseSchema)(yield* applied.json)
+      expect(result).toMatchObject({ dryRun: false, published: 5, skipped: 0, rejected: 0 })
+      expect(result.projections.map((item) => item.noteId)).toEqual(orderedScan.entries.map((entry) => entry.noteId))
+      expect(attempted).toEqual(orderedScan.entries.map((entry) => entry.noteId))
+      expect(synced).toEqual(orderedScan.entries.map((entry) => entry.noteId))
+      const beforeReplay = yield* memory.read((lease) => lease!.memory.evidenceInventory(admin))
+      expect(beforeReplay).toHaveLength(5)
+
+      const replay = yield* Effect.promise(() => Reconciliation.replayFromInventory({
+        inventoryScan: orderedScan,
+        bundlePath: stagedBundle,
+        inventoryReportPath: reportPath,
+        reviewedAt: "2026-10-14T14:06:00Z",
+      }))
+      expect(replay.projections.map((item) => item.action)).toEqual(Array(5).fill("skip"))
+      const repeated = yield* post(`${root}/reconcile`, { ...payload, dryRun: false })
+      expect(yield* repeated.json).toMatchObject({ published: 0, skipped: 5, rejected: 0 })
+      expect(synced).toHaveLength(5)
+      const afterReplay = yield* memory.read((lease) => lease!.memory.evidenceInventory(admin))
+      expect(afterReplay.map((item) => item.id).sort()).toEqual(beforeReplay.map((item) => item.id).sort())
+      expect(afterReplay.map((item) => item.sourceRevision).sort()).toEqual(
+        beforeReplay.map((item) => item.sourceRevision).sort(),
+      )
+      expect(operatorContext.principal).toMatchObject({ append: true, reconcile: true, maintenance: true })
+    }),
+  )
+
   it.live(
     "Journal Navigator renders and maintains notes through an authenticated TCP server, recovers a lost reply and clears revoked data",
     () =>

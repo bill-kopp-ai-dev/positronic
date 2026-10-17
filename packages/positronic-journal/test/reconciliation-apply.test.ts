@@ -7,6 +7,17 @@ import { serviceFixture, agent } from "./fixture/service"
 function makeDocument(body: string, type = "Entry") {
   return Okf.serialize({ type, title: type, status: "stable", generated: { at: "2026-10-14T15:00:00Z" } }, body)
 }
+const operator: Note.Principal = {
+  id: "operator",
+  invoker: "operator",
+  read: true,
+  provenance: true,
+  append: true,
+  update: false,
+  archive: false,
+  reconcile: true,
+  authorizationRevision: "fixture",
+}
 
 describe("J-8.3/.4 — reconciliation apply with idempotent manifest", () => {
   test("dry-run reports all entries without publishing", async () => {
@@ -47,7 +58,7 @@ describe("J-8.3/.4 — reconciliation apply with idempotent manifest", () => {
       journal: Journal.make(f.paths, { now: () => f.clock.at, enabled: () => true }) as unknown as import("../src/bundle-store").BundleJournalStore,
       home: f.paths.home,
       target,
-      principal: agent,
+      principal: operator,
       sourceHash: scan.sourceHash,
       inventoryReportPath: reportPath,
       reviewedAt: "2026-10-14T16:00:00Z",
@@ -97,7 +108,7 @@ describe("J-8.3/.4 — reconciliation apply with idempotent manifest", () => {
       journal: journal as unknown as import("../src/bundle-store").BundleJournalStore,
       home: f.paths.home,
       target,
-      principal: agent,
+      principal: operator,
       sourceHash: scan.sourceHash,
       inventoryReportPath: reportPath,
       reviewedAt: "2026-10-14T16:00:00Z",
@@ -112,7 +123,7 @@ describe("J-8.3/.4 — reconciliation apply with idempotent manifest", () => {
       journal: journal as unknown as import("../src/bundle-store").BundleJournalStore,
       home: f.paths.home,
       target,
-      principal: agent,
+      principal: operator,
       sourceHash: scan.sourceHash,
       inventoryReportPath: reportPath,
       reviewedAt: "2026-10-14T16:00:00Z",
@@ -123,10 +134,12 @@ describe("J-8.3/.4 — reconciliation apply with idempotent manifest", () => {
     // mutation result and the action marker classifies it as
     // skipped. Idempotency at the journal level means no second note
     // is created.
-    expect(result2.published + result2.skipped).toBe(entries.length)
-    const list = await Effect.runPromise(journal.noteList(target, {}, agent))
+    expect(result2).toMatchObject({ published: 0, skipped: entries.length, rejected: 0 })
+    expect(result2.projections.map((item) => item.action)).toEqual(Array(entries.length).fill("skipped"))
+    const list = await Effect.runPromise(journal.noteList(target, {}, operator))
     const matches = list.items.filter((item) => entries.some((entry) => entry.noteId === item.noteId))
-    expect(matches.length).toBeLessThanOrEqual(entries.length)
+    expect(matches.map((item) => item.noteId).sort()).toEqual(entries.map((entry) => entry.noteId).sort())
+    expect(list.items).toHaveLength(entries.length)
   })
 
   test("source-hash drift between scan and report rejects apply", async () => {
@@ -162,6 +175,46 @@ describe("J-8.3/.4 — reconciliation apply with idempotent manifest", () => {
         dryRun: false,
       }),
     ).rejects.toMatchObject({ reason: "conflict", code: "apply-source-hash-drift" })
+  })
+
+  test("per-entry manifest hash drift against the scan is rejected before publishing", async () => {
+    await using f = await serviceFixture()
+    const target: Note.Target = { key: "global", displayName: "Global" }
+    const entries = JournalMigration.convertLegacyEntries({
+      sourceHash: "1".repeat(64),
+      entries: [{ position: 0, timestamp: 1791990000000, author: "operator", body: "manifest hash", references: [] }],
+      convertedAt: "2026-10-14T15:00:00Z",
+    })
+    const reportPath = join(f.root, "inventory-report.json")
+    await writeFile(reportPath, JSON.stringify({
+      schema: "positronic/inventory-report@v1",
+      sourceHash: "1".repeat(64),
+      entryCount: entries.length,
+      entries: entries.map((entry) => ({
+        noteId: entry.noteId,
+        position: entry.position,
+        documentHash: "2".repeat(64),
+      })),
+    }))
+    const journal = Journal.make(f.paths, { now: () => f.clock.at, enabled: () => true })
+    await expect(Reconciliation.apply({
+      journal: journal as unknown as import("../src/bundle-store").BundleJournalStore,
+      home: f.paths.home,
+      target,
+      principal: agent,
+      sourceHash: "1".repeat(64),
+      inventoryReportPath: reportPath,
+      reviewedAt: "2026-10-14T16:00:00Z",
+      inventoryScan: {
+        target: { home: f.paths.home },
+        entries,
+        sourceHash: "1".repeat(64),
+        format: "v1-markdown-marker",
+        scannedAt: "2026-10-14T15:00:00Z",
+      },
+      dryRun: false,
+    })).rejects.toMatchObject({ reason: "conflict", code: "apply-manifest-drift" })
+    expect((await f.run(journal.noteList(target, {}, agent))).items).toHaveLength(0)
   })
 
   test("document hash divergence in the scan rejects the entry", async () => {

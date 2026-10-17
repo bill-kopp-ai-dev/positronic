@@ -2737,6 +2737,28 @@ export type PositronicProjectList = {
   }>
 }
 
+export type EffectHttpApiErrorConflict = {
+  _tag: "Conflict"
+}
+
+export type ServiceUnavailableError = {
+  _tag: "ServiceUnavailableError"
+  message: string
+  service?: string
+}
+
+export type PositronicProjectCloneAnalysis = {
+  defaultBranch: string
+  remoteUrl: string
+  headCommit: string
+  isClean: boolean
+  inferredStack: Array<string>
+  inferredVerify: Array<string>
+  hasGitignore: boolean
+  hasReadme: boolean
+  hasLicense: boolean
+}
+
 export type PositronicOpenedProjects = {
   projects: Array<PositronicProjectSummary>
 }
@@ -2748,10 +2770,6 @@ export type PositronicCloseProject = {
 export type PositronicDeleteProject = {
   deleted: true
   path: string
-}
-
-export type EffectHttpApiErrorConflict = {
-  _tag: "Conflict"
 }
 
 export type PositronicTreeNode = {
@@ -2871,16 +2889,13 @@ export type PositronicJournalReconcileRequest = {
     }
     entries: Array<{
       position: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      timestamp: number | "NaN" | "Infinity" | "-Infinity" | "Infinity" | "-Infinity" | "NaN"
-      author: string
-      body: string
-      references: Array<string>
+      sourceHash: string
       document: string
       documentHash: string
       noteId: string
     }>
     sourceHash: string
-    format: string
+    format: "v1-markdown-marker" | "v1-heading" | "v1-frontmatter"
     scannedAt: string
   }
   dryRun: boolean
@@ -3749,12 +3764,6 @@ export type ConflictError = {
   _tag: "ConflictError"
   message: string
   resource?: string
-}
-
-export type ServiceUnavailableError = {
-  _tag: "ServiceUnavailableError"
-  message: string
-  service?: string
 }
 
 export type MessageNotFoundError = {
@@ -12510,6 +12519,95 @@ export type ExperimentalPositronicProjectListResponses = {
 export type ExperimentalPositronicProjectListResponse =
   ExperimentalPositronicProjectListResponses[keyof ExperimentalPositronicProjectListResponses]
 
+export type ExperimentalPositronicProjectCloneData = {
+  body?: {
+    url: string
+    name?: string
+    displayName?: string
+    instructions?: string
+    trust?: "full" | "minimal" | "default"
+    git?: {
+      enabled?: boolean
+      commitInitial?: boolean
+      authorName?: string
+      authorEmail?: string
+      branch?: string
+      recurseSubmodules?: boolean
+    }
+    analyze?: boolean
+    skipBootstrap?: boolean
+    overwriteEmpty?: boolean
+  }
+  path?: never
+  query?: never
+  url: "/experimental/positronic/projects/clone"
+}
+
+export type ExperimentalPositronicProjectCloneErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * Conflict
+   */
+  409: EffectHttpApiErrorConflict
+  /**
+   * InternalServerError
+   */
+  500: EffectHttpApiErrorInternalServerError
+  /**
+   * ServiceUnavailableError
+   */
+  503: ServiceUnavailableError
+}
+
+export type ExperimentalPositronicProjectCloneError =
+  ExperimentalPositronicProjectCloneErrors[keyof ExperimentalPositronicProjectCloneErrors]
+
+export type ExperimentalPositronicProjectCloneResponses = {
+  /**
+   * Cloned Positronic project
+   */
+  200: PositronicProjectSummary
+}
+
+export type ExperimentalPositronicProjectCloneResponse =
+  ExperimentalPositronicProjectCloneResponses[keyof ExperimentalPositronicProjectCloneResponses]
+
+export type ExperimentalPositronicProjectCloneAnalyzeData = {
+  body?: {
+    projectRoot: string
+  }
+  path?: never
+  query?: never
+  url: "/experimental/positronic/projects/clone/analyze"
+}
+
+export type ExperimentalPositronicProjectCloneAnalyzeErrors = {
+  /**
+   * BadRequest | InvalidRequestError
+   */
+  400: EffectHttpApiErrorBadRequest | InvalidRequestError
+  /**
+   * InternalServerError
+   */
+  500: EffectHttpApiErrorInternalServerError
+}
+
+export type ExperimentalPositronicProjectCloneAnalyzeError =
+  ExperimentalPositronicProjectCloneAnalyzeErrors[keyof ExperimentalPositronicProjectCloneAnalyzeErrors]
+
+export type ExperimentalPositronicProjectCloneAnalyzeResponses = {
+  /**
+   * Positronic project clone analysis
+   */
+  200: PositronicProjectCloneAnalysis
+}
+
+export type ExperimentalPositronicProjectCloneAnalyzeResponse =
+  ExperimentalPositronicProjectCloneAnalyzeResponses[keyof ExperimentalPositronicProjectCloneAnalyzeResponses]
+
 export type ExperimentalPositronicProjectInfoData = {
   body?: never
   path: {
@@ -13054,7 +13152,7 @@ export type ExperimentalPositronicJournalListResponses = {
 export type ExperimentalPositronicJournalListResponse =
   ExperimentalPositronicJournalListResponses[keyof ExperimentalPositronicJournalListResponses]
 
-export type ExperimentalPositronicJournalReconcileData = {
+export type ExperimentalPositronicProjectJournalReconcileData = {
   body?: PositronicJournalReconcileRequest
   path: {
     keyOrName: string
@@ -13063,7 +13161,7 @@ export type ExperimentalPositronicJournalReconcileData = {
   url: "/experimental/positronic/journal/{keyOrName}/reconcile"
 }
 
-export type ExperimentalPositronicJournalReconcileErrors = {
+export type ExperimentalPositronicProjectJournalReconcileErrors = {
   /**
    * JournalInvalid | InvalidRequestError
    */
@@ -13090,18 +13188,18 @@ export type ExperimentalPositronicJournalReconcileErrors = {
   500: JournalInternal
 }
 
-export type ExperimentalPositronicJournalReconcileError =
-  ExperimentalPositronicJournalReconcileErrors[keyof ExperimentalPositronicJournalReconcileErrors]
+export type ExperimentalPositronicProjectJournalReconcileError =
+  ExperimentalPositronicProjectJournalReconcileErrors[keyof ExperimentalPositronicProjectJournalReconcileErrors]
 
-export type ExperimentalPositronicJournalReconcileResponses = {
+export type ExperimentalPositronicProjectJournalReconcileResponses = {
   /**
    * Positronic journal reconcile result
    */
   200: PositronicJournalReconcileResult
 }
 
-export type ExperimentalPositronicJournalReconcileResponse =
-  ExperimentalPositronicJournalReconcileResponses[keyof ExperimentalPositronicJournalReconcileResponses]
+export type ExperimentalPositronicProjectJournalReconcileResponse =
+  ExperimentalPositronicProjectJournalReconcileResponses[keyof ExperimentalPositronicProjectJournalReconcileResponses]
 
 export type ExperimentalPositronicGoalClearData = {
   body?: never

@@ -29,6 +29,7 @@ export interface Actor {
   readonly revalidateDelegation?: () => Promise<boolean>
 }
 interface Dependencies {
+  readonly home?: string
   readonly journal: Pick<
     Journal.Interface,
     | "request"
@@ -87,6 +88,17 @@ interface Dependencies {
     source: import("@positronic/journal").JournalSource.SourceDescription,
     actor: Actor,
   ) => Effect.Effect<number | undefined, Note.Error>
+}
+
+/** Retracts first and acknowledges the durable suppression only after success. */
+export async function completeSourceRetraction(input: {
+  readonly outbox: JournalOutbox.Outbox
+  readonly source: import("@positronic/journal").JournalSource.SourceDescription
+  readonly reason: string
+  readonly retract: (source: import("@positronic/journal").JournalSource.SourceDescription, reason: string) => Promise<unknown>
+}): Promise<void> {
+  await input.retract(input.source, input.reason)
+  input.outbox.markSourceRetracted(input.source.sourceId, input.source.sourceRevision)
 }
 
 export function make(deps: Dependencies) {
@@ -163,7 +175,11 @@ export function make(deps: Dependencies) {
       sessionID: actor.sessionID,
       stats,
       ...grants,
-      append: actor.invoker === "agent" && grants.append,
+      // Operator imports are permitted only through `reconcile`, with both
+      // maintenance and append grants. Direct noteAppend remains agent-only
+      // at the operation role gate above.
+      append:
+        (actor.invoker === "agent" || (actor.invoker === "operator" && grants.reconcile && stats)) && grants.append,
       update: actor.invoker === "agent" && grants.update,
       archive: (actor.invoker === "operator" || compactArchive || maintenanceArchive) && grants.archive,
       setProtected: actor.invoker === "operator" && grants.setProtected,
@@ -692,7 +708,7 @@ export function make(deps: Dependencies) {
             try: () =>
               reconcileJournal({
                 ...input,
-                home: Paths.resolvePositronicPaths().home,
+                home: deps.home ?? Paths.resolvePositronicPaths().home,
                 target: ctx.target,
                 principal: ctx.principal,
               }) as unknown as Promise<Reconciliation.ApplyResult>,
@@ -717,7 +733,17 @@ export function make(deps: Dependencies) {
               }
               return Note.fail("io", "reconcile-unavailable")
             },
-          }),
+          }).pipe(
+            Effect.flatMap((result) =>
+              input.dryRun
+                ? Effect.succeed(result)
+                : Effect.forEach(
+                    result.projections.filter((item) => item.action === "created"),
+                    (item) => sync(ctx.target, item.noteId, ctx.principal, actor),
+                    { concurrency: 1 },
+                  ).pipe(Effect.as(result)),
+            ),
+          ),
         ),
       )
     },
@@ -853,8 +879,12 @@ export const layer = Layer.effect(
       Effect.tryPromise({
         try: async () => {
           outbox.suppressSource(source.sourceId, reason)
-          await Effect.runPromise(memory.journalRetract(source, memoryActor(actor), reason))
-          outbox.markSourceRetracted(source.sourceId, source.sourceRevision)
+          await completeSourceRetraction({
+            outbox,
+            source,
+            reason,
+            retract: (current, detail) => Effect.runPromise(memory.journalRetract(current, memoryActor(actor), detail)),
+          })
         },
         catch: () => Note.fail("io", "journal-bridge-retract-unavailable"),
       }).pipe(Effect.asVoid)
@@ -936,12 +966,14 @@ export const layer = Layer.effect(
           })
           for (const pending of outbox.pendingRetractions()) {
             const source = pending.source
-            if (!source.sessionID) continue
-            const actor = await Effect.runPromise(recoveryActor(source.sessionID), { signal })
             const target = source.projectKey
               ? await Effect.runPromise(project(source.projectKey)).catch(() => undefined)
               : { key: "global", displayName: "Global" }
             if (!target) continue
+            const actor = await Effect.runPromise(
+              recoveryActor(source.sessionID, target, pending.authorizationRevision),
+              { signal },
+            )
             const ctx = await Effect.runPromise(access.resolveContext(target.key, actor, "read")).catch(() => undefined)
             if (!ctx) continue
             const current = await Effect.runPromise(journal.noteSource(target, source.noteId, ctx.principal).pipe(
@@ -954,8 +986,12 @@ export const layer = Layer.effect(
             }
             if (current.code !== "journal-source-ineligible") continue
             try {
-              await Effect.runPromise(memory.journalRetract(source, memoryActor(actor), pending.reason))
-              outbox.markSourceRetracted(source.sourceId, source.sourceRevision)
+              await completeSourceRetraction({
+                outbox,
+                source,
+                reason: pending.reason,
+                retract: (current, detail) => Effect.runPromise(memory.journalRetract(current, memoryActor(actor), detail)),
+              })
             } catch {
               // Keep the durable suppression pending; a later recovery tick retries with current grants.
             }

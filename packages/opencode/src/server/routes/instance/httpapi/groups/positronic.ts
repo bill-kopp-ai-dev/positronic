@@ -190,7 +190,7 @@ const IdentityResponse = Schema.Struct({
 
 const JournalListResponse = LegacyJournal
 
-const JournalReconcileRequestSchema = Schema.Struct({
+export const JournalReconcileRequestSchema = Schema.Struct({
   sourceHash: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
   inventoryReportPath: Schema.String,
   reviewedAt: Schema.String,
@@ -202,23 +202,20 @@ const JournalReconcileRequestSchema = Schema.Struct({
     entries: Schema.Array(
       Schema.Struct({
         position: Schema.Number,
-        timestamp: Schema.Number,
-        author: Schema.String,
-        body: Schema.String,
-        references: Schema.Array(Schema.String),
+        sourceHash: Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/)),
         document: Schema.String,
         documentHash: Schema.String,
         noteId: Schema.String,
       }),
     ),
     sourceHash: Schema.String,
-    format: Schema.String,
+    format: Schema.Literals(["v1-markdown-marker", "v1-heading", "v1-frontmatter"]),
     scannedAt: Schema.String,
   }),
   dryRun: Schema.Boolean,
 }).annotate({ identifier: "PositronicJournalReconcileRequest" })
 
-const JournalReconcileResponseSchema = Schema.Struct({
+export const JournalReconcileResponseSchema = Schema.Struct({
   sourceHash: Schema.String,
   dryRun: Schema.Boolean,
   reviewedAt: Schema.String,

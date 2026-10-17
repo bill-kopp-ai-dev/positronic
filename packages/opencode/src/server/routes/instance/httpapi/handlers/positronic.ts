@@ -14,7 +14,7 @@ import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { Projects } from "@positronic/projects"
 import { Paths } from "@positronic/projects"
 import { Config } from "@/config/config"
-import { Journal, Reconciliation } from "@positronic/journal"
+import { Journal } from "@positronic/journal"
 import { JournalAccess } from "@/positronic/journal/access"
 import { makeJournalHandlers, legacyComposite, legacyEnvelope } from "./journal"
 import { asJournalError } from "../groups/journal"
@@ -550,35 +550,19 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           target: { home: string; relativePath?: string }
           entries: ReadonlyArray<{
             position: number
-            timestamp: number
-            author: string
-            body: string
-            references: readonly string[]
+            sourceHash: string
             document: string
             documentHash: string
             noteId: string
           }>
           sourceHash: string
-          format: string
+          format: "v1-markdown-marker" | "v1-heading" | "v1-frontmatter"
           scannedAt: string
         }
         dryRun: boolean
       }
     }) {
-      const result = yield* journalAccess
-        .reconcile(
-          ctx.params.keyOrName,
-          {
-            sourceHash: ctx.payload.sourceHash,
-            inventoryReportPath: ctx.payload.inventoryReportPath,
-            reviewedAt: ctx.payload.reviewedAt,
-            inventoryScan:
-              ctx.payload.inventoryScan as unknown as Reconciliation.ApplyInput["inventoryScan"],
-            dryRun: ctx.payload.dryRun,
-          },
-          { invoker: "operator" },
-        )
-        .pipe(Effect.mapError(asJournalError))
+      const result = yield* journalHttp.reconcile({ params: ctx.params, payload: ctx.payload })
       return {
         sourceHash: result.sourceHash,
         dryRun: result.dryRun,

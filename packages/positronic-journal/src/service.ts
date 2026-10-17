@@ -172,6 +172,7 @@ export const make = (paths: Paths.PositronicPaths, options: Pick<Options, "now" 
   const reconcile: Interface["reconcile"] = (input) =>
     import("./reconciliation").then(({ Reconciliation }) => Reconciliation.apply({ ...input, journal: notes }))
   return {
+    noteAppendAtId: notes.noteAppendAtId.bind(notes),
     request: notes.request.bind(notes),
     noteRead: notes.noteRead.bind(notes),
     noteHistory: notes.noteHistory.bind(notes),

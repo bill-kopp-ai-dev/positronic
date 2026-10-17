@@ -30,6 +30,7 @@ export interface Input {
 }
 export interface Retraction {
   readonly source: SourceDescription
+  readonly authorizationRevision: string
   readonly reason: string
 }
 export interface Limits {
@@ -382,8 +383,8 @@ export class Outbox {
     if (!existsSync(this.path)) return []
     const db = this.open()
     try {
-      return db.query<{ payload: string; reason: string | null }, [number]>(
-        `SELECT o.payload AS payload, s.reason AS reason
+      return db.query<{ payload: string; authorizationRevision: string; reason: string | null }, [number]>(
+        `SELECT o.payload AS payload, o.authorization_revision AS authorizationRevision, s.reason AS reason
          FROM journal_source_state s
          JOIN journal_outbox o ON o.source_id = s.source_id AND o.source_revision = s.suppressed_revision
          WHERE s.state = 'suppressed' AND s.suppressed_revision IS NOT NULL AND s.retracted_at IS NULL
@@ -391,6 +392,7 @@ export class Outbox {
          ORDER BY s.changed_at, s.source_id LIMIT ?`,
       ).all(Math.max(1, Math.min(100, Math.trunc(limit)))).map((row) => ({
         source: JSON.parse(row.payload) as SourceDescription,
+        authorizationRevision: row.authorizationRevision,
         reason: row.reason ?? "journal source archived",
       }))
     } catch {

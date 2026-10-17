@@ -268,6 +268,8 @@ export interface ApplyResult {
 export async function apply(input: ApplyInput): Promise<ApplyResult> {
   if (!input.journal) throw Note.fail("disabled", "apply-missing-journal")
   if (!/^[a-f0-9]{64}$/.test(input.sourceHash)) throw Note.fail("invalid-input", "apply-source-hash")
+  if (input.sourceHash !== input.inventoryScan.sourceHash)
+    throw Note.fail("conflict", "apply-source-hash-drift")
   if (!Okf.validDate(input.reviewedAt)) throw Note.fail("invalid-input", "apply-reviewed-at")
   const report = await readInventoryReport(input.inventoryReportPath)
   if (report.sourceHash !== input.inventoryScan.sourceHash)
@@ -283,7 +285,7 @@ export async function apply(input: ApplyInput): Promise<ApplyResult> {
     report.entries.length !== input.inventoryScan.entries.length ||
     report.entries.some((item) => {
       const entry = byPosition.get(item.position)
-      return !entry || entry.noteId !== item.noteId || entry.documentHash !== entry.documentHash
+      return !entry || entry.noteId !== item.noteId || entry.documentHash !== item.documentHash
     })
   ) throw Note.fail("conflict", "apply-manifest-drift")
   // Validate the supplied entries against `validateManifest` so that
@@ -396,7 +398,7 @@ export async function apply(input: ApplyInput): Promise<ApplyResult> {
         input: contentInput,
       }
       const result = await Effect.runPromise(
-        input.journal!.noteAppend(input.target, appendInput, input.principal) as Effect.Effect<
+        input.journal!.noteAppendAtId(input.target, entry.noteId, appendInput, input.principal) as Effect.Effect<
           { documentRevision: string },
           Note.Error
         >,

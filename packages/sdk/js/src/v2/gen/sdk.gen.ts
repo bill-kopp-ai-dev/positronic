@@ -98,8 +98,6 @@ import type {
   ExperimentalPositronicHeartbeatSetResponses,
   ExperimentalPositronicJournalListErrors,
   ExperimentalPositronicJournalListResponses,
-  ExperimentalPositronicJournalReconcileErrors,
-  ExperimentalPositronicJournalReconcileResponses,
   ExperimentalPositronicMcpApplyProjectSelectionErrors,
   ExperimentalPositronicMcpApplyProjectSelectionResponses,
   ExperimentalPositronicMcpApplyScopeTransitionErrors,
@@ -162,6 +160,10 @@ import type {
   ExperimentalPositronicMemoryUpsertResponses,
   ExperimentalPositronicPolicyAuthorizeErrors,
   ExperimentalPositronicPolicyAuthorizeResponses,
+  ExperimentalPositronicProjectCloneAnalyzeErrors,
+  ExperimentalPositronicProjectCloneAnalyzeResponses,
+  ExperimentalPositronicProjectCloneErrors,
+  ExperimentalPositronicProjectCloneResponses,
   ExperimentalPositronicProjectCloseErrors,
   ExperimentalPositronicProjectCloseResponses,
   ExperimentalPositronicProjectDeleteErrors,
@@ -212,6 +214,8 @@ import type {
   ExperimentalPositronicProjectJournalOperationByRequestResponses,
   ExperimentalPositronicProjectJournalOperationGetErrors,
   ExperimentalPositronicProjectJournalOperationGetResponses,
+  ExperimentalPositronicProjectJournalReconcileErrors,
+  ExperimentalPositronicProjectJournalReconcileResponses,
   ExperimentalPositronicProjectJournalRequestErrors,
   ExperimentalPositronicProjectJournalRequestResponses,
   ExperimentalPositronicProjectListErrors,
@@ -2823,6 +2827,45 @@ export class Journal extends HeyApiClient {
     })
   }
 
+  /**
+   * Apply a reviewed reconciliation manifest to a journal bundle
+   *
+   * Operator-only. Default `dryRun` is true: the endpoint returns the projected actions without publishing notes. The applied manifest must hold a `journal_reconcile` capability grant; `journal_maintenance` alone is insufficient. The wire shape is fixed; idempotency follows the manifest `sourceHash` and the per-note `already-present` probe.
+   */
+  public reconcile<ThrowOnError extends boolean = false>(
+    parameters: {
+      keyOrName: string
+      positronicJournalReconcileRequest?: PositronicJournalReconcileRequest
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "path", key: "keyOrName" },
+            { key: "positronicJournalReconcileRequest", map: "body" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectJournalReconcileResponses,
+      ExperimentalPositronicProjectJournalReconcileErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/journal/{keyOrName}/reconcile",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
+  }
+
   private _note?: Note
   get note(): Note {
     return (this._note ??= new Note({ client: this.client }))
@@ -2831,6 +2874,36 @@ export class Journal extends HeyApiClient {
   private _operation?: Operation2
   get operation(): Operation2 {
     return (this._operation ??= new Operation2({ client: this.client }))
+  }
+}
+
+export class Clone extends HeyApiClient {
+  /**
+   * Analyze Positronic project clone
+   *
+   * Inspect a direct child of $POSITRONIC_PROJECTS/Projects/. Existing symlink targets and paths outside the registry are rejected; missing paths return the analyzer's empty fallback.
+   */
+  public analyze<ThrowOnError extends boolean = false>(
+    parameters?: {
+      projectRoot?: string
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams([parameters], [{ args: [{ in: "body", key: "projectRoot" }] }])
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectCloneAnalyzeResponses,
+      ExperimentalPositronicProjectCloneAnalyzeErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/clone/analyze",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
   }
 }
 
@@ -2921,6 +2994,66 @@ export class Project extends HeyApiClient {
       ExperimentalPositronicProjectListErrors,
       ThrowOnError
     >({ url: "/experimental/positronic/projects", ...options })
+  }
+
+  /**
+   * Clone Positronic project
+   *
+   * Clone a git repository under $POSITRONIC_PROJECTS/Projects/ and scaffold its capsule.
+   */
+  public clone<ThrowOnError extends boolean = false>(
+    parameters?: {
+      url?: string
+      name?: string
+      displayName?: string
+      instructions?: string
+      trust?: "full" | "minimal" | "default"
+      git?: {
+        enabled?: boolean
+        commitInitial?: boolean
+        authorName?: string
+        authorEmail?: string
+        branch?: string
+        recurseSubmodules?: boolean
+      }
+      analyze?: boolean
+      skipBootstrap?: boolean
+      overwriteEmpty?: boolean
+    },
+    options?: Options<never, ThrowOnError>,
+  ) {
+    const params = buildClientParams(
+      [parameters],
+      [
+        {
+          args: [
+            { in: "body", key: "url" },
+            { in: "body", key: "name" },
+            { in: "body", key: "displayName" },
+            { in: "body", key: "instructions" },
+            { in: "body", key: "trust" },
+            { in: "body", key: "git" },
+            { in: "body", key: "analyze" },
+            { in: "body", key: "skipBootstrap" },
+            { in: "body", key: "overwriteEmpty" },
+          ],
+        },
+      ],
+    )
+    return (options?.client ?? this.client).post<
+      ExperimentalPositronicProjectCloneResponses,
+      ExperimentalPositronicProjectCloneErrors,
+      ThrowOnError
+    >({
+      url: "/experimental/positronic/projects/clone",
+      ...options,
+      ...params,
+      headers: {
+        "Content-Type": "application/json",
+        ...options?.headers,
+        ...params.headers,
+      },
+    })
   }
 
   /**
@@ -3069,6 +3202,11 @@ export class Project extends HeyApiClient {
   private _journal?: Journal
   get journal(): Journal {
     return (this._journal ??= new Journal({ client: this.client }))
+  }
+
+  private _clone?: Clone
+  get clone2(): Clone {
+    return (this._clone ??= new Clone({ client: this.client }))
   }
 
   private _file?: File
@@ -3252,45 +3390,6 @@ export class Journal2 extends HeyApiClient {
       url: "/experimental/positronic/journal/{keyOrName}",
       ...options,
       ...params,
-    })
-  }
-
-  /**
-   * Apply a reviewed reconciliation manifest to a journal bundle
-   *
-   * Operator-only. Default `dryRun` is true: the endpoint returns the projected actions without publishing notes. The applied manifest must hold a `journal_reconcile` capability grant; `journal_maintenance` alone is insufficient. The wire shape is fixed; idempotency follows the manifest `sourceHash` and the per-note `already-present` probe.
-   */
-  public reconcile<ThrowOnError extends boolean = false>(
-    parameters: {
-      keyOrName: string
-      positronicJournalReconcileRequest?: PositronicJournalReconcileRequest
-    },
-    options?: Options<never, ThrowOnError>,
-  ) {
-    const params = buildClientParams(
-      [parameters],
-      [
-        {
-          args: [
-            { in: "path", key: "keyOrName" },
-            { key: "positronicJournalReconcileRequest", map: "body" },
-          ],
-        },
-      ],
-    )
-    return (options?.client ?? this.client).post<
-      ExperimentalPositronicJournalReconcileResponses,
-      ExperimentalPositronicJournalReconcileErrors,
-      ThrowOnError
-    >({
-      url: "/experimental/positronic/journal/{keyOrName}/reconcile",
-      ...options,
-      ...params,
-      headers: {
-        "Content-Type": "application/json",
-        ...options?.headers,
-        ...params.headers,
-      },
     })
   }
 }
