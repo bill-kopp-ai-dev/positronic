@@ -132,6 +132,19 @@ export interface Interface {
    */
   readonly list: () => Effect.Effect<readonly ProjectListItem[], RegistryErrorOrFs, Requirements>
   /**
+   * Lists existing project directories whose capsule cannot be loaded.
+   * Missing project paths are not discovered; this reports only directories
+   * present in the configured registry.
+   *
+   * @capability experimental.positronic.project.list.orphans
+   * @invoker operator, agent
+   * @input none
+   * @output readonly { projectRoot: string, issue: string }[]
+   * @example const orphans = yield* registry.orphans()
+   * @adr 0007
+   */
+  readonly orphans: () => Effect.Effect<readonly { projectRoot: string; issue: string }[], RegistryErrorOrFs, Requirements>
+  /**
    * Resolves a project name, key, or absolute path and returns its capsule summary.
    *
    * @capability experimental.positronic.project.info
@@ -217,8 +230,11 @@ export interface Interface {
    */
   readonly clone: (input: Clone.CloneInput) => Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements>
   /**
-   * Read-only introspection of a freshly-cloned (or any) Positronic
-   * project tree. Produces a `CloneAnalysis` used by the
+   * Read-only introspection of a project directory directly under the
+   * configured `$POSITRONIC_PROJECTS/Projects/` registry. Missing
+   * direct-child paths retain the empty `CloneAnalysis` fallback; paths
+   * outside the registry and symlink targets are rejected. Produces a
+   * `CloneAnalysis` used by the
    * `project-bootstrap` skill to pre-fill questions 5 (stack) and 6
    * (verify commands) when the slash was `/projects-clone`.
    *
@@ -406,6 +422,14 @@ export class RegistryImpl implements Interface {
       items.sort((a, b) => a.projectRoot.localeCompare(b.projectRoot))
       return items
     })
+  }
+
+  orphans(): Effect.Effect<readonly { projectRoot: string; issue: string }[], RegistryErrorOrFs, Requirements> {
+    return this.list().pipe(
+      Effect.map((items) =>
+        items.flatMap((item) => (item.issue !== undefined ? [{ projectRoot: item.projectRoot, issue: item.issue }] : [])),
+      ),
+    )
   }
 
   owners(): Effect.Effect<readonly { projectKey: string; projectRoot: string }[], RegistryErrorOrFs, Requirements> {
@@ -647,12 +671,47 @@ export class RegistryImpl implements Interface {
   }
 
   analyzeClone(input: { projectRoot: string }): Effect.Effect<Clone.CloneAnalysis, RegistryErrorOrFs, Requirements> {
-    // `analyzeClonedRepo` is total (`Effect<_, never, FSUtil.Service>`):
-    // every code path returns a `CloneAnalysis` even when the tree
-    // looks nothing like any known stack or the repo is corrupt.
-    // We expose this method as `Effect<_, RegistryErrorOrFs, _>` so
-    // callers stay symmetric with the other capability methods.
-    return Clone.analyzeClonedRepo(input)
+    const projectsRoot = Paths.projectsRoot(this.paths)
+    const projectRoot = resolve(input.projectRoot)
+    if (!Paths.isDirectChild(projectsRoot, projectRoot)) {
+      return Effect.fail(
+        new RegistryError({
+          reason: "outside-root",
+          path: projectRoot,
+          message: `project analysis must stay directly under ${projectsRoot}`,
+        }),
+      )
+    }
+
+    // Remote callers may request analysis for a missing directory; the
+    // analyzer intentionally returns its empty fallback for that case.
+    // Existing targets must be real, direct registry children so a symlink
+    // cannot turn this read-only API into arbitrary filesystem inspection.
+    return Effect.gen(function* () {
+      const canonical = yield* Effect.tryPromise({
+        try: async () => {
+          const stat = await lstat(projectRoot)
+          if (stat.isSymbolicLink()) {
+            throw new RegistryError({ reason: "outside-root", path: projectRoot, message: "symlink paths are rejected" })
+          }
+          const [root, target] = await Promise.all([realpath(projectsRoot), realpath(projectRoot)])
+          if (!Paths.isDirectChild(root, target)) {
+            throw new RegistryError({ reason: "outside-root", path: projectRoot, message: "path is outside project root" })
+          }
+          return target
+        },
+        catch: (cause) => cause,
+      }).pipe(
+        Effect.catch((cause) => {
+          if (cause instanceof RegistryError) return Effect.fail(cause)
+          if (cause && typeof cause === "object" && "code" in cause && cause.code === "ENOENT") {
+            return Effect.succeed(projectRoot)
+          }
+          return Effect.fail(ioError(projectRoot, cause))
+        }),
+      )
+      return yield* Clone.analyzeClonedRepo({ projectRoot: canonical })
+    })
   }
 
   open(projectKeyOrName: string): Effect.Effect<ProjectSummary, RegistryErrorOrFs, Requirements> {

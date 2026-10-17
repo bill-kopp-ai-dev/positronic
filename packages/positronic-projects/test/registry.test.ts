@@ -70,6 +70,40 @@ describe("registry", () => {
     expect(list).toEqual([])
   })
 
+  test("orphans() reports only existing directories without valid capsules", async () => {
+    const { projectsRoot, paths } = await setup()
+    const registry = new RegistryImpl(paths)
+    await run(registry.create({ name: "valid" }))
+    const broken = join(projectsRoot, "broken")
+    await mkdir(broken)
+
+    expect(await run(registry.orphans())).toEqual([
+      { projectRoot: broken, issue: expect.any(String) },
+    ])
+  })
+
+  test("analyzeClone() confines existing paths and preserves fallback for missing registry children", async () => {
+    const { projectsRoot, paths } = await setup()
+    const registry = new RegistryImpl(paths)
+    const missing = await run(registry.analyzeClone({ projectRoot: join(projectsRoot, "missing") }))
+    expect(missing).toMatchObject({
+      defaultBranch: "main",
+      remoteUrl: "(no origin)",
+      inferredStack: [],
+      inferredVerify: [],
+    })
+
+    const outside = await run(registry.analyzeClone({ projectRoot: paths.home }).pipe(Effect.exit))
+    expect(outside._tag).toBe("Failure")
+
+    const target = join(projectsRoot, "linked")
+    const external = join(paths.home, "external")
+    await mkdir(external)
+    await symlink(external, target)
+    const linked = await run(registry.analyzeClone({ projectRoot: target }).pipe(Effect.exit))
+    expect(linked._tag).toBe("Failure")
+  })
+
   test("list() skips non-directory entries", async () => {
     const { projectsRoot, paths } = await setup()
     await writeFile(join(projectsRoot, "scratch.txt"), "ignore me")

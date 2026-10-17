@@ -35,6 +35,7 @@ import * as InstanceState from "@/effect/instance-state"
 import { InstanceHttpApi } from "../api"
 import { requireMcpOperator } from "../middleware/authorization"
 import type { McpManagedCommand, McpTransitionChoices, McpTransitionApply } from "../groups/positronic"
+import { ServiceUnavailableError } from "../errors"
 import { discoverManagedTools } from "../mcp-discovery"
 
 const asInternal = (cause: unknown): HttpApiError.InternalServerError => {
@@ -137,6 +138,41 @@ const asDeleteError = (
     if (message.includes("delete refused")) {
       return new HttpApiError.Conflict({})
     }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
+const asCloneError = (
+  cause: unknown,
+): HttpApiError.BadRequest | HttpApiError.Conflict | HttpApiError.InternalServerError | ServiceUnavailableError => {
+  if (cause && typeof cause === "object" && "_tag" in cause) {
+    const tag = cause._tag
+    const reason = "reason" in cause && typeof cause.reason === "string" ? cause.reason : undefined
+    if (tag === "ProjectCloneError") {
+      if (reason === "invalid-url") return new HttpApiError.BadRequest({})
+      if (reason === "already-exists") return new HttpApiError.Conflict({})
+      if (reason === "git-missing") return new ServiceUnavailableError({ message: "git is not available", service: "git" })
+    }
+    if (tag === "ProjectRegistryError") {
+      if (reason === "outside-root") return new HttpApiError.BadRequest({})
+      if (reason === "already-exists") return new HttpApiError.Conflict({})
+    }
+  }
+  return new HttpApiError.InternalServerError({})
+}
+
+const asCloneAnalyzeError = (
+  cause: unknown,
+): HttpApiError.BadRequest | HttpApiError.InternalServerError => {
+  if (
+    cause &&
+    typeof cause === "object" &&
+    "_tag" in cause &&
+    cause._tag === "ProjectRegistryError" &&
+    "reason" in cause &&
+    cause.reason === "outside-root"
+  ) {
+    return new HttpApiError.BadRequest({})
   }
   return new HttpApiError.InternalServerError({})
 }
@@ -406,6 +442,19 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     }) {
       yield* projects.restore()
       return yield* projects.delete(ctx.params.keyOrName).pipe(Effect.mapError(asDeleteError))
+    })
+
+    const cloneProject = Effect.fn("PositronicHttpApi.cloneProject")(function* (ctx: {
+      payload: Projects.Clone.CloneInput
+    }) {
+      yield* projects.restore()
+      return yield* projects.clone(ctx.payload).pipe(Effect.mapError(asCloneError))
+    })
+
+    const cloneProjectAnalyze = Effect.fn("PositronicHttpApi.cloneProjectAnalyze")(function* (ctx: {
+      payload: { projectRoot: string }
+    }) {
+      return yield* projects.analyzeClone(ctx.payload).pipe(Effect.mapError(asCloneAnalyzeError))
     })
 
     const projectTree = Effect.fn("PositronicHttpApi.projectTree")(function* (ctx: {
@@ -1334,6 +1383,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("openProject", openProject)
       .handle("closeProject", closeProject)
       .handle("deleteProject", deleteProject)
+      .handle("cloneProject", cloneProject)
+      .handle("cloneProjectAnalyze", cloneProjectAnalyze)
       .handle("projectTree", projectTree)
       .handle("readProjectFile", readProjectFile)
       .handle("writeProjectFile", writeProjectFile)

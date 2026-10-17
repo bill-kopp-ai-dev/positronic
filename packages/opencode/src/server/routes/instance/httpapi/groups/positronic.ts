@@ -9,12 +9,14 @@ import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "e
 import { McpSchema, Projection } from "@positronic/mcp-docker"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
+import { Projects } from "@positronic/projects"
 import { Schema as HeartbeatSchema } from "@positronic/heartbeat"
 import { Reconciliation } from "@positronic/journal"
 import { WorkspaceRoutingQueryFields } from "../middleware/workspace-routing"
 import { InstanceContextMiddleware } from "../middleware/instance-context"
 import { WorkspaceRoutingMiddleware } from "../middleware/workspace-routing"
 import { described } from "./metadata"
+import { ServiceUnavailableError } from "../errors"
 
 export const PositronicPaths = {
   projects: "/experimental/positronic/projects",
@@ -22,6 +24,8 @@ export const PositronicPaths = {
   project: "/experimental/positronic/projects/:keyOrName",
   openProject: "/experimental/positronic/projects/:keyOrName/open",
   deleteProject: "/experimental/positronic/projects/:keyOrName/delete",
+  cloneProject: "/experimental/positronic/projects/clone",
+  cloneProjectAnalyze: "/experimental/positronic/projects/clone/analyze",
   projectTree: "/experimental/positronic/projects/:keyOrName/tree",
   projectFile: "/experimental/positronic/projects/:keyOrName/file",
   context: "/experimental/positronic/context",
@@ -99,6 +103,20 @@ const ProjectSummarySchema = Schema.Struct({
   stats: ProjectStatsSchema,
   description: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicProjectSummary" })
+
+const CloneAnalysisSchema = Schema.Struct({
+  defaultBranch: Schema.String,
+  remoteUrl: Schema.String,
+  headCommit: Schema.String,
+  isClean: Schema.Boolean,
+  inferredStack: Schema.Array(Schema.String),
+  inferredVerify: Schema.Array(Schema.String),
+  hasGitignore: Schema.Boolean,
+  hasReadme: Schema.Boolean,
+  hasLicense: Schema.Boolean,
+}).annotate({ identifier: "PositronicProjectCloneAnalysis" })
+
+const CloneAnalyzeInputSchema = Schema.Struct({ projectRoot: Schema.String })
 
 const ProjectListResponse = Schema.Struct({
   items: Schema.Array(
@@ -758,6 +776,29 @@ export const PositronicApi = HttpApi.make("positronic")
             identifier: "experimental.positronic.project.list",
             summary: "List Positronic projects",
             description: "Enumerate every project capsule under $POSITRONIC_PROJECTS/Projects.",
+          }),
+        ),
+        HttpApiEndpoint.post("cloneProject", PositronicPaths.cloneProject, {
+          payload: Projects.Clone.CloneInput,
+          success: described(ProjectSummarySchema, "Cloned Positronic project"),
+          error: [HttpApiError.BadRequest, HttpApiError.Conflict, HttpApiError.InternalServerError, ServiceUnavailableError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.clone",
+            summary: "Clone Positronic project",
+            description: "Clone a git repository under $POSITRONIC_PROJECTS/Projects/ and scaffold its capsule.",
+          }),
+        ),
+        HttpApiEndpoint.post("cloneProjectAnalyze", PositronicPaths.cloneProjectAnalyze, {
+          payload: CloneAnalyzeInputSchema,
+          success: described(CloneAnalysisSchema, "Positronic project clone analysis"),
+          error: [HttpApiError.BadRequest, HttpApiError.InternalServerError],
+        }).annotateMerge(
+          OpenApi.annotations({
+            identifier: "experimental.positronic.project.clone.analyze",
+            summary: "Analyze Positronic project clone",
+            description:
+              "Inspect a direct child of $POSITRONIC_PROJECTS/Projects/. Existing symlink targets and paths outside the registry are rejected; missing paths return the analyzer's empty fallback.",
           }),
         ),
         HttpApiEndpoint.get("infoProject", PositronicPaths.project, {

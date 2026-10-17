@@ -13,6 +13,7 @@ export const PositronicProjectsCommand = cmd({
   builder: (yargs: Argv) =>
     yargs
       .command(PositronicProjectsListCommand)
+      .command(PositronicProjectsOrphansCommand)
       .command(PositronicProjectsInfoCommand)
       .command(PositronicProjectsOpenCommand)
       .command(PositronicProjectsCloseCommand)
@@ -113,6 +114,22 @@ export const PositronicProjectsListCommand = effectCmd({
         console.log(`  ${item.projectRoot}: ${item.issue}`)
       }
     }
+  }),
+})
+
+export const PositronicProjectsOrphansCommand = effectCmd({
+  command: "orphans",
+  describe: "list project directories with unreadable or missing capsules",
+  instance: false,
+  handler: Effect.fn("Cli.positronic.projects.orphans")(function* () {
+    const items = yield* withCliError(
+      Effect.gen(function* () {
+        const svc = yield* Projects.Service
+        yield* svc.restore()
+        return yield* svc.orphans()
+      }),
+    )
+    console.log(JSON.stringify(items, null, 2))
   }),
 })
 
