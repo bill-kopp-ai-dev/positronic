@@ -1,19 +1,25 @@
-# Plan — Capability residuals: `project.*` + `skill.*` (F1.x / F4.x)
+# Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` (F1.x / F4.x / F5.x)
 
 - **Status:** rascunho (consolidação pós-auditoria 2026-10-17)
 - **Date:** 2026-10-17
-- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + colaboradores por item
+- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + `@positronic/mcp-docker` + `@positronic/schedule` + colaboradores por item
 - **Capability namespaces:**
   - `experimental.positronic.project.*`
   - `experimental.positronic.skill.*` (`workshop.*` + `manage.*`)
+  - `experimental.positronic.mcp.*`
+  - `experimental.positronic.schedule.*`
 - **ADRs vigentes:**
   [0004-ter — MCP local broker](../decisions/0004-ter-mcp-local-broker.md),
   [0007 — Projects registry](../decisions/0007-projects-registry.md),
+  [0010 — Schedules](../decisions/0010-schedules.md),
+  [0011 — Policy hierarchy](../decisions/0011-policy-hierarchy.md),
+  [0013 — Skill workshop](../decisions/0013-skill-workshop.md),
   [0018 — Skill management](../decisions/0018-skill-management.md),
-  [0013 — Skill workshop](../decisions/0013-skill-workshop.md)
+  [0020 — Schedule run authorization](../decisions/0020-schedule-run-authorization.md)
 - **Capability documents:**
   [`../capabilities/mcp-docker.md`](../capabilities/mcp-docker.md),
   [`../capabilities/project.md`](../capabilities/project.md),
+  [`../capabilities/schedule.md`](../capabilities/schedule.md),
   [`../capabilities/skill-workshop.md`](../capabilities/skill-workshop.md),
   [`../capabilities/skill-manage.md`](../capabilities/skill-manage.md),
   [`../capabilities/skills.md`](../capabilities/skills.md)
@@ -25,6 +31,9 @@
   - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — ADR 0019 (R8)
   - [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — aceite operacional (R9)
   - [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — `tools/list` 3 servidores + reconexão (R9)
+  - [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — smoke externo (R10)
+  - [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) — smoke TUI (R10)
+  - [SCHEDULE_PREAPPROVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) — smoke holístico grants (R10)
 
 ## Contexto e motivação
 
@@ -45,10 +54,21 @@ pass / 59 expect, `packages/tui/test/.../skills-wireframes.test.tsx` com
 | [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; 8 gaps saneados em 2026-09-22; 4 "Próximas etapas" revisadas: 3 resolvidas, 1 backlog (ADR 0019 — `process.exitCode` preservation) → **delegado aqui** |
 | [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | v2 concluída; E0-E4 entregues (managed/HTTP/TUI 28+14+2 testes verdes, 4 endpoints `preview-apply` tipados); 1 item genuíno (aceite operacional ponta a ponta dos 4 servidores pela TUI real) → **delegado aqui** |
 | [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) | implementação concluída; mecanismo `refreshKey` de atualização sem reinício implementado; 1 item genuíno (`tools/list` para AgentMail/Deep Research/Notes + reconexão em sessão ativa) → **delegado aqui** |
+| [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) | Implementação 100% entregue (`runtime.ts:42` libera sessão global, log estruturado, 3 testes de regressão cobrindo global-aceita / outro-rejeita / deny-projeto); 1 item genuíno (smoke com ferramenta externa real em vez de `bash/pwd` local) → **delegado aqui** |
+| [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) | Implementação 100% entregue (`bindings.ts` sem `n`, `a → grants`, modo `grants-view` + painel `grants-view.tsx`, `editSchedulePrompt` preservado, empty-state/footer/help alinhados); 1 item genuíno (smoke manual UX do fluxo `a` + edição + retry + delete na TUI real) → **delegado aqui** |
+| [SCHEDULE_PREAPPROVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) | 5 épicos 100% entregues (fingerprint de grants, contexto Effect por run, `blocked` recuperável, retry explícito por `runID`, audit sem payload); 1 item genuíno (smoke holístico dos 6 cenários encadeados de grants/bloqueio/retry/audit com provider real) → **delegado aqui** |
 
-Os cinco planos com pendências remanescentes foram arquivados em
+Os três planos com pendências remanescentes (`schedule.*`) foram
+agrupados em **um único item R10** porque compartilham a mesma
+fixture-base (sessão global + projectPath + grant aprovado) e porque
+um único ensaio encadeado na mesma fixture exerce todos os caminhos
+de uma vez. Os testes automatizados (34 do package + 7 do HTTP + 13
+da TUI) já cobrem mecanicamente cada comportamento; o smoke agregador
+de R10 confirma apenas a composição UX/operacional.
+
+Os planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
-os **9 itens em aberto** que sobraram da auditoria, com priorização
+os **10 itens em aberto** que sobraram da auditoria, com priorização
 sugerida.
 
 ## Escopo
@@ -64,6 +84,7 @@ sugerida.
 7. Smoke pós-instalador do resolver padrão (PROJECTS_DEFAULT_PATH, delegado ao F3)
 8. ADR 0019 — `process.exitCode` preservation como efeito da `FormatError` global (SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2)
 9. Smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa (consolidado dos itens em aberto de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7)
+10. Smoke operacional ponta-a-ponta dos 3 planos de schedule (ISSUE_0008, SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL, SCHEDULE_PREAPPROVAL) num único ensaio encadeado em fixture com grant `bash`-externo observável
 
 ### Fora
 
@@ -71,6 +92,7 @@ sugerida.
 - Implementação do installer F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
 - Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
 - Smoke de `tools/list` para Khan Calendar do SCOPE_TRANSITION_PLAN §6 (já executado em 2026-10-02).
+- Implementação dos 3 cenários dos planos de schedule: `runtime.ts:42` libera sessão global, `bindings.ts` mapeia `a → grants`, fingerprint `authorizationFingerprint` em `authorization.ts:4-22` — todos já entregues e cobertos por 54 testes automatizados (`34 + 7 + 13`). R10 é o gap UX/operacional, não técnico.
 
 ## Itens em aberto
 
@@ -500,6 +522,119 @@ backlog por mais tempo.
 
 ---
 
+### R10. Smoke operacional ponta-a-ponta dos 3 planos de schedule
+
+**Origem (consolidação multi-plano):**
+- [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — "Validação operacional pendente" (smoke com ferramenta externa em sessão global + `projectPath`).
+- [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) — "Smoke manual confirma os fluxos operacionais acima" (TUI `/schedule-workshop` sem `n`, `a` read-only, retry `Shift+R`, edição com confirmação de invalidação).
+- [SCHEDULE_PREAPPROVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) — "Smoke manual operacional da seção 5 passa" (6 cenários encadeados: trust minimal, grants aprovados, isolamento entre schedules, deny explícito, edição de prompt, audit sem payload).
+
+**Consolidação:** este item unifica três pendências reais que tratam
+do mesmo gap operacional sob ângulos complementares (sessão global
++ TUI + grants audit). Um único ensaio encadeado na mesma fixture
+exerce os três caminhos de uma vez, sem precisar rodar 3 sessões
+separadas de smoke.
+
+**Prioridade:** P3 (backlog operacional). Sem bloqueio técnico — só
+exige operador + provider real (ou ferramenta observável como
+`touch`/`echo` em arquivo) + TUI funcional.
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ `runtime.ts:42` libera disparo quando `target.projectID === ProjectV2.ID.global`, sem renunciar à checagem de outro projeto (ver `runtime.ts:42-54`).
+- ✅ Log estruturado em rejeições de escopo inclui `scheduleID`, `runID`, `sessionProjectID`, `relativePath` (`runtime.ts:45-51`).
+- ✅ TUI `/schedule-workshop`: `bindings.ts` sem `n`, `a → grants`, modo `grants-view` apenas com `escape`/`ctrl+c`/`q` (`bindings.ts:15-20`); `grants-view.tsx` implementado (`layout.tsx:105-120, 379-391`); `editSchedulePrompt` preservado em `edit.ts` e referenciado por `layout.tsx:158`.
+- ✅ Grants revision-bound via `authorizationFingerprint` em `authorization.ts:4-22`; contexto Effect por run via `ScheduleAuthorization` service em `authorization-context.ts`; run `blocked` recuperável (teste `removed Markdown grants produce a diagnosed blocked run…` em `httpapi-positronic-schedule.test.ts:363`); retry explícito preservando `runID` (`retry` em `schedulesApi` + `shift+r → retryBlocked` em `bindings.ts:35` + `layout.tsx:122-148`).
+- ✅ Audit sem payload: log de `policy-deny`, `policy-ask`, `grants-absent`, `approval-stale` em `runtime.ts:76-85`; cobertura automatizada em `test "project deny blocks a scheduled tool in a global session"` (linha 308 do HTTP test).
+- ✅ Testes automatizados: 34 pass / 106 expect em `positronic-schedule` (plano PREAPPROVAL declarava 31), 7 pass / 55 expect em `httpapi-positronic-schedule.test.ts` (cobre os 3 cenários do ISSUE_0008 + 4 do PREAPPROVAL), 13 pass / 80 expect em `schedule-workshop.test.tsx` (cobre fluxos do CREATE_REMOVAL).
+- ❌ Smoke operacional real (operador + provider externo ou `touch` observável): disparou uma agenda com `--project-path` + grant externo e observou o efeito real.
+- ❌ Smoke UX manual da TUI: abriu `/schedule-workshop` numa sessão Positronic e validou a sequência `a` (read-only) → `e` (com `invalidate <name>`) → `Shift+R` (retry com `retry-possible-duplicate`) → `x` (delete).
+- ❌ Smoke holístico dos 6 cenários do PREAPPROVAL encadeados numa única fixture com `trust: minimal` e grants minimais.
+
+**Pendências atuais:**
+
+- [ ] Fixture única com sessão `global` + projeto local + provider
+      stub (ou `touch /tmp/positronic-marker` via `bash` como
+      side-effect observável, conforme teste 308 do HTTP suite já
+      cobre o `deny` com `bash`).
+- [ ] Encadear 6 cenários do PREAPPROVAL + 3 do ISSUE_0008 +
+      fluxo UX do CREATE_REMOVAL numa única corrida:
+      1. Criar schedule A (email/Bash externo) e B (bash) com
+         `trust: minimal`.
+      2. Disparar A sem grant → confirmar `blocked` visível em
+         TUI (`runs` → "blocked, awaiting approval"), audit
+         inclui `policy-ask` + `scheduleID` + `runID`.
+      3. Aprovar grant mínimo de A; confirmar que B **não**
+         herda e que chamada manual na mesma sessão **não**
+         herda (teste de isolamento).
+      4. Adicionar `deny = bash` na policy do projeto; disparar
+         B → confirmar `skipped` terminal com `policy-deny` +
+         audit com `scope: project`.
+      5. Editar prompt de A com grant aprovado → exigir
+         `invalidate <name>`; gravar e revalidar que A fica
+         `approval-stale` (fingerprint desatualizado).
+      6. Disparar A em sessão `global` com `--project-path
+         /tmp/foo` (escopo de projeto, não da sessão) →
+         confirmar `succeeded` (teste 214 do HTTP já valida
+         isolado).
+      7. Abrir TUI `/schedule-workshop` na mesma fixture:
+         navegar, `a` em schedule A → confirmar painel de
+         grants read-only com texto "stored grants" + aviso
+         de fingerprint; `Esc` fecha.
+      8. `Shift+R` em schedule B → se houver run `uncertain`,
+         exigir digitação `retry-possible-duplicate`.
+      9. `x` em schedule A → exigir digitação `delete <name>`
+         antes de remover.
+      10. Inspecionar `audit.jsonl` e validar ausência de
+          prompt/email/cred (apenas IDs, permission, pattern,
+          action, scope, scheduleID, runID).
+- [ ] Documentar smoke em `TEST-GUIDE.md` (quando aplicável) ou em
+      `reports/POSITRONIC_SCHEDULE_SMOKE_2026-MM-DD.md` com data,
+      commit hash, IDs de schedule/run e transcrição das 10
+      observações.
+- [ ] Marcar `[x]` as últimas checkboxes `[ ]` nos planos de
+      origem: `ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md`
+      "Resultado da verificação" + "Próximas passos", e
+      `SCHEDULE_PREAPPROVAL_PLAN.md` §6 e
+      `SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md` §4.
+
+**Critério de aceite:**
+
+- Relatório publicado em `positronic/docs/reports/` com data e
+  commit hash descrevendo as 10 observações + transcrição do
+  `audit.jsonl` final (redigido).
+- As 3 últimas checkboxes `[ ]` dos planos arquivados marcados
+  `[x]` com referência ao relatório.
+- `bun test packages/positronic-schedule/test/` continua 34/34
+  verde (sanity check pós-smoke).
+
+**O que precisamos para fechar:**
+
+1. **Fixture única** (`packages/opencode/test/fixture/schedule-smoke.ts` ou
+   equivalente ad-hoc) com sessão `global`, projeto local git,
+   provider stub (`TestLLMServer` + ferramenta `touch`) e
+   política `trust: minimal`.
+2. **Driver de smoke** que execute os 10 passos em
+   `packages/opencode/scripts/schedule-smoke.ts` (reutilizável
+   como `bun run scripts:schedule-smoke`).
+3. **Relatório** registrado em `positronic/docs/reports/` com data
+   e commit hash.
+4. **Atualização dos planos arquivados** marcando as checkboxes
+   finais como `[x]` e referenciando o relatório.
+
+**Recomendação:** P3 genuíno, sem owner atual. Executar quando
+houver demanda de schedule em produção (operador quiser validar
+cadeia completa) ou como parte do gate operacional do F3.
+**Não há código novo a entregar** — todos os mecanismos já foram
+implementados e cobertos por testes automatizados. O gap é puramente
+operacional/UX.
+
+Vincular a um subprojeto de "schedule acceptance testing" ou ao gate
+do F3. Estimativa: ~1h para fixture + driver + relatório (acima do
+qual já estaria em produção).
+
+---
+
 ## Definition of Done
 
 - [ ] R1 implementado com testes e ADR 0007 §6 atualizada.
@@ -516,6 +651,11 @@ backlog por mais tempo.
       com data, commit hash e IDs de imagem; `tools/list` validado
       para os 4; reconexão em sessão ativa comprovada para pelo
       menos Khan Calendar e Notes.
+- [ ] R10 (smoke operacional ponta-a-ponta dos 3 planos de schedule)
+      registrado em `positronic/docs/reports/` com data, commit hash
+      e transcrição redigida do `audit.jsonl`; últimas checkboxes
+      `[ ]` dos 3 planos de schedule arquivados marcadas como `[x]`
+      com referência ao relatório.
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
 - [ ] `bun run docs:capabilities:check` passa sem drift.
 - [ ] Cap doc regenerada com os novos capabilities
@@ -524,7 +664,7 @@ backlog por mais tempo.
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
       como comentário neste plan (com data e commit hash).
 
-> Itens R1-R9 continuam `[ ]` aguardando owner + data alvo. Promover
+> Itens R1-R10 continuam `[ ]` aguardando owner + data alvo. Promover
 > para `[x]` somente após commit de entrega específico.
 > Última auditoria: 2026-10-17.
 
@@ -538,6 +678,7 @@ backlog por mais tempo.
 | R7 (smoke F3) | ~30min | baixo | installer F3 | Aguardar F3 |
 | R8 (ADR 0019) | ~2-4h | baixo | nenhum | Backlog editorial |
 | R9 (smoke E2E MCP 4) | ~4-8h + docker daemon | médio | credenciais + sessão | Backlog F5.5 / demanda real |
+| R10 (smoke operacional schedule) | ~1h (acima do qual já está em produção) | baixo | operador + TUI + provider | Backlog operacional; gate do F3 ou demanda real |
 
 ## Rollback / plano B
 
@@ -552,6 +693,11 @@ backlog por mais tempo.
   código novo, apenas exercita fluxos existentes. Se algum smoke
   revelar regressão, a regressão já existia e o smoke atuou como
   detector.
+- R10 (smoke operacional schedule): rollback trivial; smoke é
+  puramente operacional/UX (fixture + driver + relatório). Se
+  revelar regressão, o código subjacente (54 testes automatizados)
+  deveria ter pego; smoke atua como detector de gaps de UX não
+  cobertos por teste de render.
 
 ## Status atual e histórico
 
@@ -582,6 +728,23 @@ backlog por mais tempo.
   Percival Bench em sessão Positronic ativa). Plano agregador agora
   cobre **9 itens em aberto** distribuídos por 3 capabilities
   (`project.*` R1-R7, `skill.*` R8, `mcp.*` R9).
+- **2026-10-17 (quarta janela)** — Expansão do plano para agregar
+  Schedule. Arquivados:
+  [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md)
+  (implementação 100% entregue; smoke externo delegado aqui),
+  [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md)
+  (TUI sem `n` + `grants-view` implementado; smoke UX delegado aqui)
+  e
+  [SCHEDULE_PREAPPROVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md)
+  (5 épicos 100% entregues; smoke holístico delegado aqui). Os
+  três itens foram consolidados em **R10** porque compartilham
+  fixture-base (sessão global + projectPath + grant aprovado) e
+  podem ser exercitados em um único ensaio encadeado. Plano
+  agregador agora cobre **10 itens em aberto** distribuídos por
+  4 capabilities (`project.*` R1-R7, `skill.*` R8, `mcp.*` R9,
+  `schedule.*` R10). Cobertura automatizada conferida: 34 testes
+  do package `positronic-schedule`, 7 do HTTP schedule test e 13
+  da TUI `schedule-workshop.test.tsx` — todos verdes.
 
 ## Referências cruzadas
 
@@ -595,11 +758,18 @@ backlog por mais tempo.
 - [MCP_SCOPE_TRANSITION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — implementação concluída (`refreshKey` mechanism); `tools/list` 3 servidores + reconexão delegados aqui.
 - [POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION (arquivado)](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) — baseline histórica do smoke oficial dos 4 servidores (registry OCI local); base para restaurar `tests/smoke_stdio.py` (R9).
 - [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — dependência do item R7.
+- [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — implementação 100% entregue; smoke externo delegado aqui (R10).
+- [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) — TUI sem `n` + `grants-view`; smoke UX delegado aqui (R10).
+- [SCHEDULE_PREAPPROVAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) — 5 épicos entregues; smoke holístico delegado aqui (R10).
 - [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).
+- [ADR 0010](../decisions/0010-schedules.md) — ADR vigente (schedules base; atualizada em 2026-10-04 com semântica de sessão global).
+- [ADR 0011](../decisions/0011-policy-hierarchy.md) — ADR vigente (policy hierarchy).
 - [ADR 0018](../decisions/0018-skill-management.md) — ADR vigente (skills F4).
 - [ADR 0013](../decisions/0013-skill-workshop.md) — ADR vigente (skill workshop base).
+- [ADR 0020](../decisions/0020-schedule-run-authorization.md) — ADR vigente (grants revision-bound + contexto Effect por run).
 - [capabilities/mcp-docker.md](../capabilities/mcp-docker.md) — capability document regenerável (MCP v2).
 - [capabilities/project.md](../capabilities/project.md) — capability document regenerável.
+- [capabilities/schedule.md](../capabilities/schedule.md) — capability document regenerável (`experimental.positronic.schedule.*` + autorizações de tools).
 - [capabilities/skill-workshop.md](../capabilities/skill-workshop.md) e [capabilities/skill-manage.md](../capabilities/skill-manage.md) — capability documents regeneráveis (F4).
 - [capabilities/skills.md](../capabilities/skills.md) — visão geral manual (F4).

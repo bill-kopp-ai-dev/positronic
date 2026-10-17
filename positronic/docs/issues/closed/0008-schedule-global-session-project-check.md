@@ -194,7 +194,7 @@ Caso 1 exija refactor estrutural (e.g., porque a leitura de `projectID` da sess�
 
 ## Resolução implementada
 
-O [plano de execução](../plans/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md)
+O [plano de execução](../plans/closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md)
 detalha o contrato e a verificação. O runtime identifica uma sessão global pelo
 `projectID`, sem inferir seu escopo pelo diretório. O `projectPath` aprovado da
 agenda é propagado ao contexto transitório do run para que trigger e ferramentas

@@ -1,11 +1,36 @@
 # Remoção da criação e da edição de grants na TUI Schedule Workshop
 
-- **Status:** implementado; verificações automatizadas concluídas; smoke manual pendente
-- **Data:** 2026-10-04
+- **Status:** arquivado (2026-10-17); implementação 100% entregue; smoke UX manual consolidado como **R10** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r10-smoke-operacional-ponta-a-ponta-dos-3-planos-de-schedule)
+- **Data:** 2026-10-04 (criação) → 2026-10-17 (arquivamento)
 - **Escopo:** TUI `packages/tui`, template do slash `/schedule-workshop` e testes associados
 - **Namespace:** `experimental.positronic.schedule.*` (inalterado)
 - **Plano pai:** [Schedule Workshop](./POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_PLAN.md)
 - **Contratos vigentes:** [ADR 0010](../decisions/0010-schedules.md), [ADR 0011](../decisions/0011-policy-hierarchy.md) e [capability schedule](../capabilities/schedule.md)
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada confirmou que
+> SC0, SC1, SC2 e SC3 foram entregues:
+>
+> - **SC0:** `bindings.ts:22` não tem mais `n → create`; `browse.tsx`
+>   removido "Press n"; `api.ts` sem `schedulesApi.create/.authorize`;
+>   `types.ts` sem `CreateInput`; `actions.ts` removido
+>   (sem `timingFor`/`collectGrants`/`createDraft` em `schedules/*.ts`).
+> - **SC1:** `Mode = "...grants-view"` em
+>   [`types.ts:45`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/schedules/types.ts);
+>   `grants-view.tsx` implementado;
+>   `bindings.ts:15-20` só tem `escape`/`ctrl+c`/`q` em
+>   `grants-view`; `layout.tsx:105-120` (open/cancel) +
+>   `layout.tsx:379-391` (Match).
+> - **SC2:** footer atualizado (`bindings.ts:32` `a view stored grants`),
+>   help/help-card sem `n create` (`layout.tsx:333` aponta para CLI),
+>   empty state atualizado, template do slash `/schedule-workshop.txt`
+>   cita `positronic schedule add` e `/schedule-add`.
+> - **SC3:** 13 testes do `schedule-workshop.test.tsx` passam (80 expect):
+>   inclui stored grants panel + loading/error, refetch ignora troca de
+>   seleção, grants key sem seleção inerte, footer/help/help-card, retry
+>   com confirmação quando `uncertain`.
+>
+> Smoke UX manual consolidado em **R10** (junto com `ISSUE_0008` e
+> `SCHEDULE_PREAPPROVAL`) porque compartilham fixture-base.
 
 ## §0. Decisão e motivo
 
@@ -113,7 +138,7 @@ Os testes foram executados de dentro do package, sem rodar testes da raiz do sub
 - [x] Footer, help, empty state e slash apontam para vias reais de criação e edição.
 - [x] Filtro e retry continuam usando `dialog`; edição, pausa, retomada, exclusão e Heartbeats não regridem.
 - [x] Teste focado e typecheck dos packages alterados passam.
-- [ ] Smoke manual confirma os fluxos operacionais acima.
+- [ ] Smoke manual confirma os fluxos operacionais acima. → **delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r10-smoke-operacional-ponta-a-ponta-dos-3-planos-de-schedule) item R10.**
 
 ## §5. Riscos e limites
 

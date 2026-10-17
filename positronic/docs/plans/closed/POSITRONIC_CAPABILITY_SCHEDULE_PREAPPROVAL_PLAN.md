@@ -1,12 +1,49 @@
 # Schedule: automações pré-aprovadas e recuperação de bloqueios
 
-- **Status:** implementação concluída; smoke operacional pendente
-- **Data:** 2026-10-04
+- **Status:** arquivado (2026-10-17); 5 épicos 100% entregues; smoke operacional consolidado como **R10** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r10-smoke-operacional-ponta-a-ponta-dos-3-planos-de-schedule) (consolidada também com `ISSUE_0008_GLOBAL_SESSION_SCHEDULE` e `SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL`)
+- **Data:** 2026-10-04 (criação) → 2026-10-17 (arquivamento)
 - **Capability:** `experimental.positronic.schedule.*` e autorizações de tools
 - **Decisões relacionadas:** [ADR 0010 — Schedules](../decisions/0010-schedules.md), [ADR 0011 — Policy Hierarchy](../decisions/0011-policy-hierarchy.md), [ADR 0006 — Permissive Default](../decisions/0006-permissive-default.md)
 - **Modelo aprovado:** [ADR 0020 — Schedule run authorization](../decisions/0020-schedule-run-authorization.md)
 - **Contrato atual:** [schedule.md](../capabilities/schedule.md), [policy.md](../capabilities/policy.md)
-- **Issue de referência:** [0007 — schedule wake session not firing](../issues/0007-schedule-wake-session-not-firing.md)
+- **Issue de referência:** [0007 — schedule wake session not firing](../issues/closed/0007-schedule-wake-session-not-firing.md)
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada confirmou
+> que todos os épicos 1-5 foram entregues e validados:
+>
+> - **Épico 1 (modelo de autorização):** `authorization.ts:4-22`
+>   define `authorizationFingerprint` sobre `id`, `name`, `kind`,
+>   `trigger`, `prompt`, `cron`, `intervalMs`, `runAt`, `projectKey`,
+>   `projectPath`, `sessionID`, `skill`, `grants`; `authorizationState`
+>   retorna `current` / `approval-stale` / `grants-absent`.
+> - **Épico 2 (autorização limitada ao run):** `runtime.ts:117-123`
+>   provê `ScheduleAuthorization` Effect service por run (não
+>   persistente); `policy-decision.test.ts` cobre `ask`/`allow`/`deny`
+>   com schedule ID + run ID.
+> - **Épico 3 (consentimento informado):** `layout.tsx:150-198` exige
+>   `invalidate <name>` quando prompt muda com grant atual; CLI e HTTP
+>   (`scheduleAuthorization` endpoint) seguem o mesmo contrato.
+> - **Épico 4 (bloqueio recuperável + retry):** `runtime.ts:124-132`
+>   converte `ask` em `blocked` e `deny` em terminal `skipped` (visível
+>   em TUI como `runs: blocked, awaiting approval`); `retryBlocked()`
+>   em `layout.tsx:122-148` exige `retry-possible-duplicate` quando
+>   `uncertain`, preservando o mesmo `runID`.
+> - **Épico 5 (contratos, migração, doc):** capability
+>   `experimental.positronic.schedule.*` regenerada; ADR 0010, ADR 0011
+>   e ADR 0020 vigentes; `schedule.md` lista `authorization`,
+>   `audit`, `update-prompt`, `authorization` como surface
+>   autorizada.
+>
+> **Testes verdes:** 34 pass / 106 expect no package
+> `positronic-schedule` (plano declarava 31), 7 pass / 55 expect no
+> `httpapi-positronic-schedule.test.ts`, 13 pass / 80 expect no
+> `schedule-workshop.test.tsx`. Typecheck escopado passa. Audit sem
+> payload conferido no teste "project deny blocks a scheduled tool in
+> a global session" (`httpapi-positronic-schedule.test.ts:308`).
+>
+> **R10** consolida o smoke operacional holístico dos 6 cenários
+> encadeados da seção 5, junto com o ISSUE_0008 (smoke externo) e o
+> CREATE_REMOVAL (smoke UX TUI).
 
 ## 1. Contexto e motivação
 
@@ -214,7 +251,7 @@ Casos essenciais:
 - [x] CLI, TUI, API, docs e migrações concordam sobre o contrato.
 - [x] Testes automatizados, typecheck escopado e geração/verificação de docs
   passam.
-- [ ] Smoke manual operacional da seção 5 passa.
+- [ ] Smoke manual operacional da seção 5 passa. → **delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r10-smoke-operacional-ponta-a-ponta-dos-3-planos-de-schedule) item R10.**
 - [x] Issue 0007 e este plano registram a implementação e resultados; commits
   serão vinculados quando forem criados.
 

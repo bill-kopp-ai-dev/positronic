@@ -1,9 +1,32 @@
 # Issue 0008 — agendas que acordam sessões globais
 
-- **Status:** implementação concluída; validação operacional pendente
-- **Data:** 2026-10-04
-- **Issue:** [0008 — global session project check](../issues/0008-schedule-global-session-project-check.md)
+- **Status:** arquivado (2026-10-17); implementação 100% entregue; única pendência genuína (smoke externo observável) consolidada como **R10** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r10-smoke-operacional-ponta-a-ponta-dos-3-planos-de-schedule) (consolidada também com `SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL` e `SCHEDULE_PREAPPROVAL`)
+- **Data:** 2026-10-04 (criação) → 2026-10-17 (arquivamento)
+- **Issue:** [0008 — global session project check](../issues/closed/0008-schedule-global-session-project-check.md)
 - **Decisões:** [ADR 0010](../decisions/0010-schedules.md), [ADR 0011](../decisions/0011-policy-hierarchy.md), [ADR 0020](../decisions/0020-schedule-run-authorization.md)
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada confirmou que os
+> 4 itens de "Próximos passos" foram entregues e validados:
+>
+> - ✅ Guarda `target.value.projectID !== ProjectV2.ID.global` aplicada
+>   em [`runtime.ts:42`](../../../source/opencode/packages/opencode/src/schedule/runtime.ts).
+> - ✅ Log estruturado com `sessionProjectID` e `relativePath` em
+>   rejeições de escopo (`runtime.ts:45-51`).
+> - ✅ Teste de regressão "wake_session accepts a global session outside
+>   the schedule project" em
+>   `packages/opencode/test/server/httpapi-positronic-schedule.test.ts:214`
+>   valida que sessão `global` com `--project-path` em subdiretório
+>   dispara normalmente.
+> - ✅ Rejeição preservada: "wake_session still rejects a session from
+>   another project" (`httpapi-positronic-schedule.test.ts:265`).
+> - ✅ `project deny blocks a scheduled tool in a global session`
+>   (`httpapi-positronic-schedule.test.ts:308`) valida precedência
+>   `deny > allow` mesmo com grant de schedule aprovado.
+>
+> 7 testes do `httpapi-positronic-schedule.test.ts` passam (linhas 40,
+> 127, 170, 214, 265, 308, 363). Typecheck de `packages/opencode` passa.
+> ADR 0010 já documenta a semântica de sessão global; CLI registra a
+> distinção sem alterar o runtime.
 
 ## Objetivo e contrato
 

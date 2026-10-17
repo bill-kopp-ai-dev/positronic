@@ -109,6 +109,6 @@ could authorize unrelated manual work in the same session.
 
 ## References
 
-- [Schedule preapproval plan](../plans/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md)
+- [Schedule preapproval plan](../plans/closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md)
 - [ADR 0010 — Schedules](./0010-schedules.md)
 - [ADR 0011 — Policy Hierarchy](./0011-policy-hierarchy.md)

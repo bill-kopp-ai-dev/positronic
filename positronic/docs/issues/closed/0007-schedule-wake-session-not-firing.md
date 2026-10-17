@@ -270,7 +270,7 @@ original do dispatcher. [ADR 0020](../decisions/0020-schedule-run-authorization.
 define grants explícitos por schedule revision, contexto de policy limitado ao
 run, `blocked` recuperável para `ask`, `uncertain` para efeitos ambíguos e
 retry explícito. O plano de implementação está em
-[POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md](../plans/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md).
+[POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md](../plans/closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md).
 
 ## Quando reabrir / quando reabrir similar
 
