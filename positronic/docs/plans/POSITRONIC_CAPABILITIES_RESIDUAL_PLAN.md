@@ -55,7 +55,7 @@
   - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW3.1 agente-evaluation (R12)
   - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates G2/purge/retenção (R13); importação e integridade das 117 resolvidas localmente, sem atestar revisão semântica humana
   - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — D.6 + regressão completa + verificações globais concluídos em R14
-  - [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — smoke pós-instalador F3 (F3B = antigo R15)
+  - [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — smoke pós-instalador F3 movido ao plano F3 (F3B = antigo R15)
 
 ## Contexto e motivação
 
@@ -86,7 +86,7 @@ resultados de uma nova execução integral. A tabela foi ampliada posteriormente
 | [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) | SW0-SW2 e SW4 concluídos; SW3 parcialmente (seed, descoberta, AUTOCOMPLETE, slash ausente); **item genuíno**: SW3.1 avaliação supervisionada de uso pelo agente (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) → **delegado aqui** |
 | [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) | Épicos implementados em fixtures; R13.2/R13.4 decididos pela ADR 0030. G2 completo permanece aberto em R13.1; R13.3 resolvido para importação/revisão local das 117. |
 | [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Runtime do menu `m`/confirm `MOVE` e Restore-first aceito em fixture HOME temporária; regressão TUI, matriz adversarial, snapshots e verificações globais concluídos em R14. Relatório: [POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17](../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md). **R14 concluído; sem operação em HOME de produção.** |
-| [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | Runtime final + identity + harness + templates + `positronic-dev.sh` + HOME real + cap doc implementados. 42 testes verdes / 234 expect / 0 fail no package `positronic-global-agent`; consumido em 3 lugares (`system.ts:85`, `system-context/positronic.ts:20`, `positronic.ts:347`). **Item genuíno**: smoke pós-instalador F3 do agente global em HOME real com 10 pontos de aceite (presença de `~/.positronic/{AGENTS.md, identity/{SOUL,USER}.md, policy.json, global-skills/<12 templates>}`, runtime isolado, prompt legado + V2 recebendo injeção `<positronic_global_agent>` em cada turno, HTTP rejeitando `writeSoul` sem `LocalOperator`, preservação de `~/.local/share/positronic`, `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo) → **delegado aqui** |
+| [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | Runtime final + identity + harness + templates + `positronic-dev.sh` + HOME real + cap doc implementados. 42 testes verdes / 234 expect / 0 fail no package `positronic-global-agent`; consumido em 3 lugares (`system.ts:85`, `system-context/positronic.ts:20`, `positronic.ts:347`). **Item genuíno**: smoke pós-instalador F3 do agente global em HOME real com 10 pontos de aceite (presença de `~/.positronic/{AGENTS.md, identity/{SOUL,USER}.md, policy.json, global-skills/<12 templates>}`, runtime isolado, prompt legado + V2 recebendo injeção `<positronic_global_agent>` em cada turno, HTTP rejeitando `writeSoul` sem `LocalOperator`, preservação de `~/.local/share/positronic`, `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo) → **movido para F3B no plano F3** |
 
 Os três planos com pendências remanescentes (`schedule.*`) foram
 agrupados em **um único item R10** porque compartilham a mesma
@@ -104,9 +104,9 @@ agrupados porque compartilham a mesma fixture-base (HOME temporário,
 renderer OpenTUI autenticado, Graphify + SQLite), LLM provider real
 quando aplicável, e relatórios consolidados em `reports/`.
 
-A consolidação de **`agent.*`** (R15) foi feita por último porque o
-único item genuíno (smoke pós-instalador F3) só pode ser fechado
-quando o instalador F3 existir. Toda a implementação runtime,
+A consolidação de **`agent.*`** (antigo R15) foi feita por último porque o
+único aceite pendente (smoke pós-instalador F3) só pode ser fechado quando o
+instalador F3 existir. Esse gate foi movido para F3B no plano F3. Toda a implementação runtime,
 identity, harness, templates, cap doc e HOME real já está 100%
 entregue e coberta por 42 testes verdes do package
 `positronic-global-agent`.
@@ -125,11 +125,12 @@ legados; a revisão atual não inspecionou nem alterou HOME real.
 
 Os planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
-as **11 entregas consolidadas neste plano**, equivalentes a **14 unidades de
+as **10 entregas consolidadas neste plano**, equivalentes a **13 unidades de
 acompanhamento** quando R13 é desdobrado em quatro. R1 está concluída e R13.3
-já foi resolvido para a importação local documentada: restam **11 unidades
-abertas**. F3A foi movida para o DoD do plano F3; F3B permanece neste plano
-como aceite residual pós-instalador.
+já foi resolvido para a importação local documentada; considerando também os
+itens com DoD concluído, restam **7 unidades abertas**. F3A e F3B foram
+movidas para o plano F3; F3B permanece como gate de produto dependente do
+installer, fora do escopo residual deste documento.
 
 ## Escopo
 
@@ -145,12 +146,13 @@ como aceite residual pós-instalador.
 8. Avaliação supervisionada (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) da skill `memory-navigation-workflow` deployada em HOME (SW3.1 do plano original)
 9. Gates remanescentes do Journal: G2 completo por HOME e decisões de purge/retenção. R13.3 registra a importação local já autorizada e conferida; quota individual já é aprovada nas ADRs 0023/0027, sem hard limit conjunto.
 10. Aceite completo do menu `m`/`MOVE` do Navigator (D.6 + regressão completa da TUI + verificações globais typecheck/capabilities/diff + cobertura adversarial completa §6.2 + cobertura visual completa §6.3) num único ensaio encadeado em fixture
-11. Smoke pós-instalador F3 do agente global em HOME real (**F3B** = antigo R15; 10 pontos de aceite: AGENTS/SOUL/USER/policy.json; templates da release, 12 no baseline; runtime isolado; contexto global nos prompts legado e V2; autenticação e `LocalOperator`; preservação do estado antigo e limites do override de HOME)
-
 ### Fora
 
 - Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN, todos os 6 P-items da issue 0013 com 263 testes verdes, **todos os 5 itens de implementação do GLOBAL_AGENT_HOME_PLAN com 42 testes verdes do package `positronic-global-agent`**).
 - Implementação do instalador F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
+- Aceite F3B do agente global: movido integralmente para
+  [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md), junto
+  ao DoD do installer.
 - Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
 - Smoke de `tools/list` para Khan Calendar do SCOPE_TRANSITION_PLAN §6 (já executado em 2026-10-02).
 - Reimplementação dos mecanismos de schedule: sessão global, `a → grants` e `authorizationFingerprint` já existem, com baseline anterior de 54 testes (`34 + 7 + 13`). R10 mantém aceite operacional e diagnóstico da execução HTTP conjunta; a contagem histórica não dispensa esse diagnóstico.
@@ -1117,88 +1119,20 @@ produção continua sujeito à autorização e aos gates da fase F3.
 
 ---
 
-### F3B. F3 Acceptance Gate — sub-item `agent.*` (antigo R15)
+### F3B. F3 Acceptance Gate — sub-item `agent.*` (antigo R15) — movido para F3
 
-> **Nota editorial (2026-10-17 — nona janela — revisão profunda; atualizado
-> em 2026-10-17):** este item rastreia o antigo R15 ("smoke pós-instalador
-> F3 do agente global em HOME real"). F3B compartilha com o aceite F3A,
-> agora no plano F3, o pré-requisito externo (installer F3), mas permanece
-> uma entrega residual independente. R15 é preservado no
-> [§"Índice remissivo R-original"](#índice-remissivo-r-original-r1-r15).
-
-**Origem:**
-- [CAPABILITY_GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — §"Compatibilidade" declara: *"O instalador F3 ainda nao existe: seu smoke test fica como aceite pendente."*
-
-**Prioridade:** P3 (operacional; bloqueia o rollout para produção
-do instalador F3 mas não a implementação subjacente — toda a
-infraestrutura runtime, identity, AGENTS, journals, capability
-document e templates já está 100% entregue e testada).
-
-**Estado da implementação (auditoria 2026-10-17):**
-
-- ✅ `GlobalAgent.Service` (`@positronic/global-agent/src/service.ts:14-217`) implementa `context()`, `identity()`, `writeSoul`, `readHarnessDocument` e `writeHarnessDocument` com capacidade de identity leitura + edição trust-bound (CAS, SHA-256, symlink-safe, surrogate-safe). TSDoc anota `@capability experimental.positronic.agent.identity.read`.
-- ✅ Capability document [`agent.md`](../capabilities/agent.md) gerada e indexada em [`capabilities/README.md`](../capabilities/README.md). `bun run docs:capabilities:check` passa verde.
-- ✅ Templates deployados em `positronic/share/templates/identity/`: `AGENTS.md` (120 linhas, 6.5KB), `SOUL.md` (3.9KB), `USER.md` (3.1KB). Versões em `share/templates/global-skills/` (12 skills).
-- ✅ `positronic/scripts/positronic-dev.sh:5,10,26-29,39,59-79` exporta `POSITRONIC_HOME`, isola runtime em `runtime/{data,config,state,cache,tmp}`, semeia skills globais via `seed_global_skills` (instalação com `install -m 600`, sem overwrite).
-- ✅ HOME real existe desde 2026-09-23: `~/.positronic/AGENTS.md` (5.7KB), `~/.positronic/identity/SOUL.md` (3.9KB), `~/.positronic/identity/USER.md` (3.8KB), `~/.positronic/policy.json` (80B), `~/.positronic/state.json` (94B), `~/.positronic/memory.sqlite` (57KB) — todos 0600.
-- ✅ Consumido em 3 lugares: `system.ts:85` (prompt legado), `system-context/positronic.ts:20` (System Context V2), `positronic.ts:347` (handler HTTP).
-- ✅ READMEs atualizados (`positronic/docs/MEMORY_DREAM.md`, `JOURNAL_MAINTENANCE.md`, `ARCHITECTURE.md` lista 0001-0017), ADR 0017 vigente.
-- ✅ Testes: **42 pass / 234 expect / 0 fail** em `bun test` no package `positronic-global-agent` (`service.test.ts` + `harness.test.ts`).
-- ❌ Smoke pós-instalador F3 (item genuíno): exige **HOME de usuário alvo** (não HOME temporário isolado), versão **instalada** do launcher (não dev script), e TUI real para confirmar `~/.positronic/` final com os 12 templates de skill + AGENTS/SOUL/USER + policy.json.
-
-**Pendências atuais:**
-
-- [ ] Entrega de uma versão candidata do [instalador F3](./POSITRONIC_F3_EXECUTION_PLAN.md) — **pré-requisito externo**; o aceite ocorre antes de declarar F3 concluída.
-- [ ] Reusar harness ou driver de smoke em `packages/opencode/scripts/global-agent-home-post-install.ts` (`bun scripts/global-agent-home-post-install.ts` no package `opencode`) para instalação autorizada, TUI real, contexto, estrutura final, identidade e preservação de arquivos preexistentes.
-- [ ] Pontos de aceite do smoke pós-instalador:
-  1. `~/.positronic/AGENTS.md` semeado do template em destino novo; arquivo preexistente preservado byte a byte.
-  2. `~/.positronic/identity/SOUL.md` + `USER.md` semeados quando ausentes; personalizações existentes preservadas.
-  3. `~/.positronic/policy.json` instalado com `noclobber` (sem sobrescrever policy do operador).
-  4. Skills do conjunto de templates da release (12 no baseline auditado), sem overwrite, novos arquivos 0600 e diretórios 0700.
-  5. `~/.positronic/runtime/{data,config,state,cache,tmp}/` criados e isolados.
-  6. TUI abre, prompt legado recebe `<positronic_global_agent>...</positronic_global_agent>` injetado em cada turno.
-  7. System Context V2 também recebe a injeção; observar payload/provider na fixture, sem pressupor endpoint de debug inexistente.
-  8. HTTP sem autenticação → 401; HTTP autenticado sem `LocalOperator` → 403 na escrita SOUL/harness. Apenas canal local confiável in-process recebe `LocalOperator`; localhost/bearer não o concedem.
-  9. Estado antigo em `~/.local/share/positronic` permanece intocado.
-  10. Override `POSITRONIC_HOME=$HOME/.local/share/positronic` seleciona o
-      estado antigo; verificar compatibilidade antes do uso e documentar
-      rollback. O override não desfaz seed, migra dados nem garante leitura
-      de layouts Journal/Memory legados pela build atual.
-- [ ] Relatório em `positronic/docs/reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md` com data, commit hash, cópia das 10 observações + estrutura de `~/.positronic/` final (redigida/sanitizada).
-- [ ] Atualizar a pendência em prosa de §"Compatibilidade" do plano original,
-      com nota "Smoke pós-instalador F3 verificado" e referência ao relatório.
-
-**Critério de aceite:**
-
-- Relatório em `reports/` com data, commit hash do instalador F3,
-  10 pontos de aceite confirmados.
-- Pendência de §"Compatibilidade" resolvida em prosa, com referência ao relatório.
-- §"Validação" do plano original (testes V2 + `docs:capabilities:check`)
-  permanece verde.
-- Typecheck escopado de `positronic-global-agent` e `positronic-projects`
-  continua passando.
-
-**O que precisamos para fechar:**
-
-1. Conclusão do instalador F3 (pré-requisito).
-2. Driver de smoke reutilizável (~100 linhas, baseado em
-   `Runtime/Driver` ou `E2ETestRuntime` se existir).
-3. Relatório com 10 pontos de aceite.
-
-**Recomendação:** P3 genuíno, sem owner atual. Executar como
-gate após a entrega de uma versão candidata do instalador, antes do fechamento F3.
-F3A já está integrado ao DoD do
-[`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md).
-Manter F3B aberto neste plano enquanto a versão candidata não estiver
-disponível.
-Estimativa inicial de smoke + relatório: ~1-2h, sujeita ao ambiente alvo.
+> **Movido para** [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md),
+> seção F3B e Definition of Done do installer. O contrato integral, os 10
+> pontos de aceite, pré-requisitos, critério de aceite e efeitos/controles
+> estão registrados lá. R15 permanece neste índice apenas como remissão
+> histórica para F3B no plano F3.
 
 ---
 
 ## Macro: "Fechamento de plano arquivado"
 
 > **Adicionado em 2026-10-17 (nona janela — revisão profunda).**
-> Os itens R10, R11, R12, R14, F3B (antigo R15) seguem o mesmo
+> Os itens R10, R11, R12 e R14 seguem o mesmo
 > padrão operacional de fechamento:
 
 1. Reusar fixtures existentes; criar driver de smoke apenas se necessário em
@@ -1206,7 +1140,8 @@ Estimativa inicial de smoke + relatório: ~1-2h, sujeita ao ambiente alvo.
    `bun scripts/<nome>.ts` no package `opencode`; aliases `scripts:*`
    exigem registro prévio em `package.json`).
 2. Execução do smoke no ambiente exigido pelo item: fixtures em HOME
-   temporário para R10/R11/R12/R14; instalação autorizada em HOME alvo para F3B.
+   temporário para R10/R11/R12/R14. F3B segue os procedimentos de execução
+   e controle registrados no plano F3.
 3. Relatório em `positronic/docs/reports/POSITRONIC_<NOME>_2026-MM-DD.md`
    com data, commit hash, observações e transcrições sanitizadas.
 4. Atualizar os critérios comprovados e as pendências em prosa no plano
@@ -1220,10 +1155,11 @@ específicos continuam em cada item individual.
 ## Sequência lógica de execução (por fase)
 
 > **Adicionado em 2026-10-17 (nona janela — revisão profunda).**
-> Revisão final: 12 entregas consolidadas, 15 unidades de acompanhamento
-> e 14 abertas (R13.3 resolvido localmente). As seis frentes abaixo
-> são agrupamentos, não bloqueios sequenciais. R9/R10/R12/R14 e fixtures
-> R11 podem avançar sem aguardar o installer F3.
+> Revisão atualizada em 2026-10-17 após mover F3B para o plano F3: 10
+> entregas consolidadas, 13 unidades de acompanhamento e 7 abertas, conforme
+> os estados do DoD (incluindo R1, R8, R13.2–R13.4 e R14 concluídos). As
+> frentes abaixo são agrupamentos, não bloqueios sequenciais. R9/R10/R12/R14
+> e fixtures R11 podem avançar sem aguardar o installer F3.
 
 ### Fase 0 — Formalização do contrato CLI e regressão (sem ordem)
 
@@ -1270,26 +1206,14 @@ explícitas; a autorização atual cobre somente o preflight read-only.
 sintéticas revisadas. Modificar a identidade material em R11.1 exige
 decisão prévia; operações em HOME real exigem R13.1 e escopo autorizado.
 
-### Fase 4 — Aceite residual F3B (P3, dependente do installer F3)
+### Fase 4 — Smokes independentes do installer F3
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
-| F4.1 | **F3B** Smoke pós-instalador F3 do agente global (`agent.*`) | Operacional | 1-2h | **F3 installer** |
-
-O F3A foi movido para o Definition of Done do
-[`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md).
-F3B continua neste plano como aceite operacional separado, com o mesmo
-pré-requisito de uma versão candidata do installer F3. Executá-lo antes do
-fechamento F3 e registrar o relatório especificado em F3B.
-
-### Fase 5 — Smokes independentes do installer F3
-
-| # | Item | Tipo | Esforço | Bloqueio |
-|---|---|---|---|---|
-| S5.1 | **R10** Smoke schedule (3 planos consolidados) | Operacional + diagnóstico | ~1h + diagnóstico HTTP a estimar | operador + provider + efeito observável |
-| S5.2 | **R12** Skill memory-navigator (SW3.1) | Operacional | 1-2h | provider LLM |
-| S5.3 | **R14** Aceite menu `m` Navigator | Concluído em 2026-10-17 | — | HOME temp + renderer autenticado |
-| S5.4 | **R9** Smoke E2E MCP 4 servidores | Operacional + fixtures | 4-8h | imagens locais + Docker + credenciais/fixtures |
+| S4.1 | **R10** Smoke schedule (3 planos consolidados) | Operacional + diagnóstico | ~1h + diagnóstico HTTP a estimar | operador + provider + efeito observável |
+| S4.2 | **R12** Skill memory-navigator (SW3.1) | Operacional | 1-2h | provider LLM |
+| S4.3 | **R14** Aceite menu `m` Navigator | Concluído em 2026-10-17 | — | HOME temp + renderer autenticado |
+| S4.4 | **R9** Smoke E2E MCP 4 servidores | Operacional + fixtures | 4-8h | imagens locais + Docker + credenciais/fixtures |
 
 **Justificativa:** não exigem entrega nova de runtime, mas podem exigir
 drivers e testes adicionais. Dependem dos recursos listados, não de F3
@@ -1311,7 +1235,7 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 > Mapa explícito das dependências cruzadas entre os itens
 > originalmente numerados R1-R15. A dependência R11.3 → R13.3 da
 > revisão anterior foi retirada: vale revisão da própria fixture, não
-> daquele inventário histórico. F3A pertence ao DoD F3; F3B exige installer;
+> daquele inventário histórico. F3A e F3B pertencem ao plano F3;
 > ações de R11 em HOME real exigem autorização específica R13.1.
 
 ```
@@ -1329,9 +1253,9 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
             ├── R11.2 (recovery retract após archive)
             ├── R11.3 (fixture sintética revisada; independente de R13.3)
             └── R11.4 (pipeline integrada; R11.1 resolvido)
-   Fase 4 ──┼── F3B (pré-requisito: F3 installer; F3A está no DoD F3)
+   Fase F3 ─┼── F3A + F3B (installer candidato; DoD do plano F3)
             │
-   Fase 5 ──┼── R10, R14, R12, R9 (todos independentes)
+   Fase 4 ──┼── R10, R14, R12, R9 (todos independentes)
             │
    Backlog ─┼── R1 (concluída em 2026-10-17; sem dependência F3)
 ```
@@ -1353,22 +1277,22 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 | R6 | **R3'.d** (mesclado) | `project.*` | Teste | Fase 1 (P1.2) |
 | R7 | **F3A** (movido para F3) | `project.*` | Operacional | F3.1 / DoD do installer |
 | R8 | **R8** (mantido) | cross-cutting | ADR + teste de CLI | Fase 0 (E1) |
-| R9 | **R9** (mantido) | `mcp.*` | Operacional | Fase 5 (S5.4) |
-| R10 | **R10** (mantido) | `schedule.*` | Operacional | Fase 5 (S5.1) |
+| R9 | **R9** (mantido) | `mcp.*` | Operacional | Fase 4 (S4.4) |
+| R10 | **R10** (mantido) | `schedule.*` | Operacional | Fase 4 (S4.1) |
 | R11 | **R11** (mantido) | `journal.*` | Código + operacional | Fase 3 (J3.1) |
-| R12 | **R12** (mantido) | `memory-navigation-workflow` | Operacional | Fase 5 (S5.2) |
+| R12 | **R12** (mantido) | `memory-navigation-workflow` | Operacional | Fase 4 (S4.2) |
 | R13.1 | **R13.1** (mantido) | `journal.*` | Humano | Fase 2 (J2.4) |
 | R13.2 | **R13.2** (decidido: purge rejeitado) | `journal.*` | ADR 0030 | concluído |
 | R13.3 | **R13.3** (resolvido localmente) | `journal.*` | Evidência de importação | Fase 2 (J2.1) |
 | R13.4 | **R13.4** (decidido: retenção indefinida) | `journal.*` | ADR 0030 | concluído |
-| R14 | **R14** (concluído em 2026-10-17) | `journal.*` | Aceite em fixture | Fase 5 (S5.3) |
-| R15 | **F3B** (mantido) | `agent.*` | Operacional | Fase 4 (F4.1) |
+| R14 | **R14** (concluído em 2026-10-17) | `journal.*` | Aceite em fixture | Fase 4 (S4.3) |
+| R15 | **F3B** (movido para o plano F3) | `agent.*` | Operacional | F3 / DoD do installer |
 
-**Total:** 15 itens antigos → 12 entregas após R3-R6 → R3', das quais 11
-permanecem neste plano após mover F3A para F3. F3A e F3B compartilham o
-pré-requisito do installer, mas são aceites em planos distintos. Expandindo
-R13: 14 unidades neste plano, das quais R13.3 resolvida localmente e 12
-abertas. Os quatro sub-itens
+**Total:** 15 itens antigos → 12 entregas após R3-R6 → R3', das quais 10
+permanecem neste plano após mover F3A e F3B para F3. Expandindo R13:
+13 unidades neste plano, das quais 7 permanecem abertas segundo o DoD atual.
+F3A e F3B compartilham o pré-requisito do installer e agora estão no plano F3.
+Os quatro sub-itens
 R11 são critérios internos, não novas unidades desse total.
 
 ## Definition of Done
@@ -1424,15 +1348,7 @@ R11 são critérios internos, não novas unidades desse total.
       `reports/POSITRONIC_STAGE_II_RECONCILE_2026-10-17.md`.
 - [ ] **R11** consolidado: fechar somente os marcos Stage II comprovados.
 
-### Fase 4 — Aceite residual F3B (P3, dependente de F3 installer)
-
-- [ ] **F3B** Smoke pós-instalador F3 do agente global (`agent.*`)
-      registrado em
-      `reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md`
-      com 10 pontos de aceite confirmados; pendência em prosa de
-      §"Compatibilidade" do plano original resolvida com remissão ao relatório.
-
-### Fase 5 — Smokes independentes do installer F3
+### Fase 4 — Smokes independentes do installer F3
 
 - [ ] **R10** (smoke operacional ponta-a-ponta dos 3 planos de
       schedule) registrado em `positronic/docs/reports/` com data,
@@ -1495,11 +1411,10 @@ R11 são critérios internos, não novas unidades desse total.
 | 2 | R13.4 (ADR política retenção/quota individual) | ~2-4h | baixo | nenhum | Em paralelo com R13.2 |
 | 2 | R13.1 (G2 autorização + aceite) | autorização ~30min; execução a estimar | médio | operador + alvo/ação definidos | Autorizar e demonstrar corte/replay/rollback específicos |
 | 3 | R11 (aceite Stage II reconcile) | ~6-8h | médio | fixture revisada; decisão se mudar contrato | Independente de R13.3 em fixture |
-| 4 | F3B (smoke F3 — global-agent) | ~1-2h | baixo | instalador F3 + HOME real | P3 backlog; bloqueador DoD F3 |
-| 5 | R10 (smoke operacional schedule) | ~1h + diagnóstico HTTP a estimar | médio | operador + TUI + provider + efeito observável | Backlog operacional; gate do F3 ou demanda real |
-| 5 | R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
-| 5 | R14 (aceite Navigator category-move) | Concluído | baixo | HOME temp + renderer | Aceite de fixture concluído; gates de produção seguem em F3 |
-| 5 | R9 (smoke E2E MCP v2, 4 servidores) | ~4-8h + Docker | médio | imagens/configuração v2 + credenciais/fixtures + sessão | Aceite do broker v2 / demanda real |
+| 4 | R10 (smoke operacional schedule) | ~1h + diagnóstico HTTP a estimar | médio | operador + TUI + provider + efeito observável | Backlog operacional; gate do F3 ou demanda real |
+| 4 | R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
+| 4 | R14 (aceite Navigator category-move) | Concluído | baixo | HOME temp + renderer | Aceite de fixture concluído; gates de produção seguem em F3 |
+| 4 | R9 (smoke E2E MCP v2, 4 servidores) | ~4-8h + Docker | médio | imagens/configuração v2 + credenciais/fixtures + sessão | Aceite do broker v2 / demanda real |
 | B1 | R1 (reconciliação upstream) | concluído | médio | nenhum | Entregue em 2026-10-17; ver relatório R1 |
 
 ## Rollback / plano B
@@ -1540,9 +1455,8 @@ R11 são critérios internos, não novas unidades desse total.
   do cleanup da fixture, sem mutações compensatórias automáticas.
 - F3B: instalação/seed e teste de escrita local podem alterar HOME.
   Preservar bytes/revisões preexistentes, definir cleanup explícito e usar
-  identidade de fixture para escrita. Override `POSITRONIC_HOME` seleciona
-  outro estado, não migra nem desfaz alterações; validar compatibilidade
-  antes de usar HOME antigo. Falhas podem estar no launcher ou no runtime.
+  identidade de fixture para escrita. O contrato e estes controles foram
+  movidos para F3B em `POSITRONIC_F3_EXECUTION_PLAN.md`.
 
 ## Status atual e histórico
 
@@ -1671,7 +1585,7 @@ registros não substituem os critérios atualizados na revisão final abaixo.
      handlers, handlers precisam de endpoints, smoke tests
      precisam dos dois). R3' mantém 4 sub-itens R3'.a-d para
      preservar a granularidade interna.
-  2. **R7 → F3A em F3; R15 → F3B neste plano.** Ambos compartilham o
+  2. **Naquela revisão: R7 → F3A em F3; R15 → F3B neste plano.** Ambos compartilham o
      pré-requisito do installer, mas são aceites distintos: F3A integra o
      DoD F3 e F3B permanece como gate residual do agente global.
   3. **Dependência R11.3 → R13.3 declarada.** R11.3
@@ -1756,6 +1670,17 @@ preexistente por `LocationServiceMap` não vinculado. R1 encerrada; restam
 13 unidades abertas, sem alterar o fechamento local e limitado de R13.3.
 Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_2026-10-17.md).
 
+### 2026-10-17 — F3B movido para o plano F3
+
+F3B (antigo R15, aceite pós-instalador do agente global) foi removido do
+escopo residual e incorporado integralmente ao
+[`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md), como
+gate próprio e item do DoD do installer. Os 10 critérios, pré-requisitos,
+relatório esperado e controles de efeitos em HOME foram transferidos. O
+índice R-original mantém R15 como remissão histórica. Após a transferência,
+este plano registra 10 entregas consolidadas, 13 unidades de acompanhamento e
+7 unidades abertas segundo o DoD; F3A e F3B ficam ambos sob o plano F3.
+
 ## Referências cruzadas
 
 - [PROJECTS_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) — plano guarda-chuva original (itens 1 e 2 concluídos; itens 3 e 4 delegados aqui).
@@ -1767,7 +1692,7 @@ Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_202
 - [MCP_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — v2 concluída (managed/HTTP/TUI); aceite operacional delegado aqui.
 - [MCP_SCOPE_TRANSITION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — implementação concluída (`refreshKey` mechanism); `tools/list` 3 servidores + reconexão delegados aqui.
 - [POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION (arquivado)](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) — baseline histórica do smoke oficial dos 4 servidores (registry OCI local); base para restaurar `tests/smoke_stdio.py` (R9).
-- [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — dependência de F3A/F3B (antigos R7/R15).
+- [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — F3A/F3B (antigos R7/R15) integrados ao DoD do installer.
 - [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — implementação 100% entregue; smoke externo delegado aqui (R10).
 - [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) — TUI sem `n` + `grants-view`; smoke UX delegado aqui (R10).
 - [SCHEDULE_PREAPPROVAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) — 5 épicos entregues; smoke holístico delegado aqui (R10).
@@ -1777,7 +1702,7 @@ Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_202
 - [CAPABILITY_JOURNAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — R13.2/R13.4 decididos na ADR 0030; G2 segue aberto em R13.1; R13.3 resolvido na importação local documentada.
 - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — planejador puro + menu `m`/`MOVE`; D.6 + regressão + verificações + cobertura integral concluídos em R14.
 - **2026-10-17 — R14 concluído:** aceite em HOME temporário autenticado; defeito Restore-first encontrado no smoke corrigido; 40 combinações adversariais, TUI completa, concorrência e gates globais verdes. Ver [relatório R14](../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md). Restam 12 unidades abertas após o fechamento de R14.
-- [GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — runtime entregue; smoke pós-instalador F3 delegado a F3B (antigo R15).
+- [GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — runtime entregue; smoke pós-instalador F3 acompanhado como F3B no plano F3 (antigo R15).
 - [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).
 - [ADR 0010](../decisions/0010-schedules.md) — ADR vigente (schedules base; atualizada em 2026-10-04 com semântica de sessão global).

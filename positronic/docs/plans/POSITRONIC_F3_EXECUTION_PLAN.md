@@ -102,6 +102,7 @@ os exemplos para o binário entregue.
      │   ├── SOUL.md                 <- copiado de templates/identity/SOUL.md
      │   ├── USER.md                 <- copiado de templates/identity/USER.md
      │   └── versions/                (mkdir vazio, mode 0o700)
+     ├── policy.json                 <- default global do runtime, se ausente
      ├── journals/global/             (mkdir, mode 0o700; JOURNAL.md criado
      │                                 na primeira escrita pelo agent runtime)
      └── global-skills/
@@ -120,7 +121,9 @@ os exemplos para o binário entregue.
      `positronic/share/templates/global-skills/<name>/SKILL.md`.
      Cada copia acontece somente se o destino ainda nao existe. Falha de copia
      nao deve abortar o install: registrar warning e seguir para o operador
-     popular manualmente.
+  popular manualmente. `policy.json` nao e copiado de um template de projeto:
+  criar o default global canonico somente quando ausente, preservando qualquer
+  policy existente byte a byte.
   5. Re-executa o install: nenhum dos arquivos acima deve ser sobrescrito
      (atributo `--preserve=timestamps,mode`; documentado no `doctor`).
   6. Validacao pos-install (smoke obrigatorio no Definition of Done):
@@ -130,6 +133,7 @@ os exemplos para o binário entregue.
      test -f "$HOME/.positronic/AGENTS.md"
      test -f "$HOME/.positronic/identity/SOUL.md"
      test -f "$HOME/.positronic/identity/USER.md"
+     test -f "$HOME/.positronic/policy.json"
      test -f "$HOME/.positronic/global-skills/skill-creator/SKILL.md"
      test -f "$HOME/.positronic/global-skills/project-bootstrap/SKILL.md"
      test -d "$HOME/.positronic/identity/versions"
@@ -138,10 +142,13 @@ os exemplos para o binário entregue.
      test "$(stat -c '%a' "$HOME/.positronic")" = 700
      test "$(stat -c '%a' "$HOME/.positronic/identity")" = 700
      test "$(stat -c '%a' "$HOME/.positronic/AGENTS.md")" = 600
+     test "$(stat -c '%a' "$HOME/.positronic/policy.json")" = 600
      # Re-executar install: nenhum dos arquivos foi sobrescrito
      EXPECTED_SHA="$(sha256sum "$HOME/.positronic/AGENTS.md" | cut -d' ' -f1)"
+     EXPECTED_POLICY_SHA="$(sha256sum "$HOME/.positronic/policy.json" | cut -d' ' -f1)"
      curl -fsSL https://alternative-positronic.dev/install | bash
      [ "$(sha256sum "$HOME/.positronic/AGENTS.md" | cut -d' ' -f1)" = "$EXPECTED_SHA" ]
+     [ "$(sha256sum "$HOME/.positronic/policy.json" | cut -d' ' -f1)" = "$EXPECTED_POLICY_SHA" ]
      ```
 - **Diretorio de projetos (contrato obrigatorio)**: sem override,
   `projects create <nome>` deve criar `$HOME/Projects/<nome>` no HOME do
@@ -323,6 +330,10 @@ em `[x]` sem distribuição e smoke. Para rastrear o trabalho feito:
       `projects create` em `$HOME/Projects/<nome>/`, descoberta por
       `projects list`, sem `Projects/Projects`, e cleanup restrito à cápsula
       criada pelo smoke. Atualizar o histórico do PROJECTS_DEFAULT_PATH_PLAN.
+- [ ] Aceite F3B do agente global registrado com data e SHA do commit do
+      installer candidato: smoke no HOME real do usuário alvo, com os 10
+      pontos de aceite definidos abaixo e relatório sanitizado. Preservar
+      estado e personalizações preexistentes.
 - [ ] Smoke com HOME temporario: conferir estado geral e upstream sob
       `.positronic`, criar AGENTS/SOUL/USER/journal global de teste e validar
       injeção V2 sem projeto ativo, hot reload e isolamento ao abrir/fechar
@@ -380,6 +391,70 @@ atualizado somente para este aceite.
 inicializar Git em `$HOME/Projects/<nome>`. Usar nome exclusivo, registrar
 artefatos e limpar apenas a cápsula criada pelo smoke, sem remover ou alterar
 projetos preexistentes.
+
+### F3B — F3 Acceptance Gate do agente global (`agent.*`, antigo R15)
+
+Este aceite integra o Definition of Done do installer F3. Sua execução depende
+de uma versão candidata do installer Positronic e ocorre antes de declarar F3
+concluída. Usar a versão instalada do launcher e o HOME real do usuário alvo;
+`positronic-dev.sh` e um HOME temporário não substituem este gate.
+
+**Origem:** [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)
+§“Compatibilidade” e antigo R15 do
+[plano residual](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
+
+**Pré-requisitos:**
+
+- Versão candidata identificada pelo SHA do commit do installer.
+- Harness ou driver reutilizável em
+  `packages/opencode/scripts/global-agent-home-post-install.ts`, executável
+  pelo package `opencode`, cobrindo instalação autorizada, TUI, contexto,
+  estrutura final, identidade e preservação de arquivos preexistentes.
+- HOME real do usuário alvo acessível para o smoke; registrar antes da
+  execução os arquivos e revisões que precisam permanecer intactos.
+
+**Pontos de aceite do smoke pós-instalação:**
+
+1. `~/.positronic/AGENTS.md` é semeado do template em destino novo; arquivo
+   preexistente permanece byte a byte igual.
+2. `~/.positronic/identity/SOUL.md` e `USER.md` são semeados quando ausentes;
+   personalizações existentes permanecem intactas.
+3. `~/.positronic/policy.json` é instalado com `noclobber`, sem sobrescrever
+   a policy do operador.
+4. Skills do conjunto de templates da release (12 no baseline auditado) são
+   semeadas sem overwrite; arquivos novos ficam em modo 0600 e diretórios em
+   modo 0700.
+5. `~/.positronic/runtime/{data,config,state,cache,tmp}/` é criado e isolado.
+6. A TUI abre e o prompt legado recebe
+   `<positronic_global_agent>...</positronic_global_agent>` em cada turno.
+7. System Context V2 também recebe a injeção; observar payload/provider na
+   fixture, sem pressupor endpoint de debug inexistente.
+8. HTTP sem autenticação retorna 401; HTTP autenticado sem `LocalOperator`
+   retorna 403 nas escritas de SOUL/harness. Somente canal local confiável
+   in-process recebe `LocalOperator`; localhost e bearer não o concedem.
+9. O estado antigo em `~/.local/share/positronic` permanece intocado.
+10. `POSITRONIC_HOME=$HOME/.local/share/positronic` seleciona o estado antigo;
+    verificar compatibilidade antes do uso e documentar rollback. O override
+    não desfaz seed, não migra dados e não garante leitura de layouts Journal/
+    Memory legados pela build atual.
+
+**Critério de aceite:**
+
+- Relatório em
+  `positronic/docs/reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md`,
+  com data, SHA do commit do installer, 10 observações e estrutura final de
+  `~/.positronic` sanitizada.
+- Os 10 pontos acima estão confirmados; eventual falha fica descrita como
+  bloqueio, sem marcar o gate como aceito.
+- §“Compatibilidade” do plano de origem registra o smoke e remete ao relatório.
+- Validação V2 e `bun run docs:capabilities:check` continuam verdes; typecheck
+  escopado de `positronic-global-agent` e `positronic-projects` passa.
+
+**Efeitos e controle:** instalação e seed escrevem em HOME; o teste também
+exerce escrita local de identidade. Antes do smoke, preservar bytes/revisões
+preexistentes, definir cleanup explícito e usar identidade própria para cada
+escrita de fixture. Override `POSITRONIC_HOME` seleciona outro estado; não
+migra nem desfaz alterações. Falhas podem estar no launcher ou no runtime.
 
 ## Riscos / Pendências
 
