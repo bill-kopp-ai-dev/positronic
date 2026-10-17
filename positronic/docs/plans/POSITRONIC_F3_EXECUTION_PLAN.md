@@ -2,7 +2,7 @@
 
 - **Status:** distribuição/operacionalização pendentes; pré-requisitos de runtime e templates entregues parcialmente
 - **Date:** 2026-09-18
-- **Revisão:** 2026-10-12 — [auditoria de desenvolvimento](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
+- **Revisão:** 2026-10-17 — incorporação dos aceites R9, R10, R11.4, R12 e R13.1 em F3.0; [auditoria de desenvolvimento de 2026-10-12](../reports/POSITRONIC_DEVELOPMENT_STATUS_2026-10-12.md)
 - **Phase:** F3
 - **Depends:** implementação F2 entregue; aceites operacionais F2 ainda
   pendentes e devem ser registrados antes do release
@@ -43,16 +43,16 @@ um script ou workflow upstream **não** equivale a release Positronic.
 - `@positronic/projects` já implementa scaffold a partir dos templates,
   Git init, flags `--skip-git`, `--skip-bootstrap` e
   `--bootstrap-only`, clone e exclusão; a
-  [criação interativa](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)
+  [criação interativa](./closed/POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)
   é trabalho paralelo entregue. Estes itens não dependem de reimplementação
   pelo instalador, mas seus smokes pós-instalação continuam abertos.
 - `@positronic/global-agent` já gerencia identidade e tokens com hash,
   rate limit e auditoria; o servidor possui auth HTTP e WebSocket upstream.
   Ainda falta comprovar uma experiência TUI remota e recursos Web/Mobile
   Positronic. Ver [plano do HOME](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
-- O caminho MCP vigente é o [broker local](./POSITRONIC_CAPABILITY_MCP_PLAN.md)
+- O caminho MCP vigente é o [broker local](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md)
   da [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md).
-  O antigo [F5 Catalog/Gateway](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
+  O antigo [F5 Catalog/Gateway](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
   está arquivado; catálogo público futuro é uma proposta de **distribuição**,
   não um pré-requisito para o runtime MCP local.
 
@@ -297,6 +297,154 @@ local; Graphify externo não é requisito obrigatório do CRUD.
 - Backup/restore: `alternative-positronic export` e `import`
 - Migration tools: entre versões do schema SQLite
 
+### F3.0 — Aceites operacionais herdados do plano de capabilities
+
+Esta seção incorpora os cinco itens que permaneciam abertos no plano residual:
+R9, R10, R11.4, R12 e R13.1. O histórico e a evidência anterior permanecem em
+[`closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md`](./closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md);
+os critérios abaixo são a fonte vigente para o trabalho restante.
+
+Há trabalho que o agente pode preparar ou executar em fixtures e há passos de
+aceite que dependem do operador, recursos reais ou decisões humanas. Marcar um
+item como parte de F3 não concede credenciais, não aprova efeitos externos e
+não autoriza leitura ou mutação em HOME real. Os itens F3.0.1–F3.0.5 devem
+ter evidências e relatórios próprios; fixtures não substituem aceite em
+ambiente real quando esse aceite é exigido.
+
+#### F3.0.1 — Smoke E2E MCP de quatro servidores (antigo R9)
+
+**Já comprovado:** o smoke v2 executou `initialize`, `tools/list` e uma
+chamada segura para AgentMail, Khan Calendar, Deep Research e Notes numa
+instância Positronic `serve` ativa. As mudanças Global → Local → Global
+alteraram `refreshKey` sem reiniciar o servidor. O relatório e o driver estão
+referenciados no plano residual arquivado e no `TEST-GUIDE.md`.
+
+**Trabalho restante:**
+
+- [ ] Criar fixture CI sem credenciais para AgentMail, Deep Research e Notes.
+      Conferir o transporte usado pela imagem AgentMail e os providers/retriever
+      HTTP de Deep Research; não pressupor IMAP. Usar vault fictício e
+      descartável para Notes. Separar claramente fixture de CI do smoke com
+      imagens/configurações reais.
+- [ ] Com Docker Engine ativo, percorrer pela TUI real cada servidor:
+      `install-local`, `configure`, `discover-tools`, revisar allowlist antes
+      de ativar, `activate`, alternar Global ↔ Local numa sessão Positronic
+      ativa, verificar tools disponíveis e chamadas sem reiniciar e executar
+      `delete` com confirmação tipada.
+- [ ] Registrar em `TEST-GUIDE.md` data, revisões e IDs das imagens, resultados
+      por servidor, transições de escopo e exclusões tipadas. Não registrar
+      credenciais ou conteúdo privado.
+
+**Responsabilidades:** fixture e documentação podem ser preparadas pelo
+agente. O percurso TUI requer operador, Docker Engine e revisão humana das
+allowlists/configurações antes da ativação.
+
+#### F3.0.2 — Smoke integrado de schedules (antigo R10)
+
+**Já comprovado:** houve smoke operacional parcial com `opencode serve`,
+provider local determinístico, ferramenta real com efeito observável, sessão
+global e TUI. A causa das falhas da suíte HTTP conjunta foi identificada e
+corrigida. Esses resultados não substituem o ensaio integrado abaixo.
+
+**Critério restante:** executar uma corrida encadeada em HOME/projeto
+temporários com sessão global, `projectPath`, `trust: minimal`, schedules A/B
+recorrentes, grants mínimos e efeito observável confinado à fixture. Cobrir:
+
+1. A bloqueia sem grant; TUI e audit mostram o bloqueio e os IDs do schedule/run.
+2. Grant mínimo de A não é herdado por B, outra ferramenta/pattern ou chamada
+   manual; retomar A por retry explícito preservando `runID`.
+3. B recebe grant próprio, mas regra `deny` do projeto a bloqueia como
+   `skipped`; verificar evento de audit com scope e IDs.
+4. Editar o prompt de A exige confirmação `invalidate`; aprovação antiga fica
+   obsoleta e bloqueia a execução.
+5. Remover o deny, reaprovar grants da definição atual, inspecionar o
+   fingerprint e pausar ocorrências extras.
+6. Na TUI, `a` mostra grants armazenados em modo somente leitura; `Shift+R`
+   retoma run bloqueado preservando ID; `x` exige confirmação tipada para
+   excluir. Exercitar separadamente estado `uncertain` e só então avaliar
+   `retry-possible-duplicate` após inspecionar o efeito.
+7. Confirmar os controles de outra sessão → `skipped`, schedule sem
+   `projectPath` → `blocked`, e ausência de prompt, email ou credenciais no
+   `audit.jsonl` sanitizado.
+
+Usar fixture/driver reutilizável e registrar provider utilizado, revisão-base,
+IDs de schedule/run, efeitos, auditoria e limites. O relatório deve atualizar
+as pendências dos três planos de origem. Não presumir avaliação semântica do
+LLM a partir de um provider determinístico.
+
+**Responsabilidades:** o agente pode preparar fixture, driver, relatório e
+executar o ensaio com efeitos locais descartáveis. O operador deve acompanhar
+o fluxo TUI e autorizar o provider e os efeitos escolhidos para o ensaio.
+
+#### F3.0.3 — Pipeline integrada Stage II do Journal (antigo R11.4)
+
+**Critério restante:** numa fixture sintética revisada, executar inventário →
+backup → conversão → verificação/dry-run → apply → bridge/replay em SQLite,
+com cinco entradas e replay na ordem 3→1→5→2→4. Repetir os contratos
+pertinentes em Graphify. A corrida deve usar `MemoryAccess` e o worker de
+recovery de produção; o harness atual injeta o adapter de bridge e não fecha
+esse critério.
+
+Registrar identidade por entrada e demonstrar que reorder/replay da mesma
+revisão não cria observação nova. Relatar dispatch, recovery, resultado final,
+comandos e limites em `reports/POSITRONIC_STAGE_II_RECONCILE_<data>.md`.
+Fixtures sintéticas não dependem de R13.1 nem autorizam acesso ao HOME do
+operador.
+
+**Responsabilidades:** execução em fixture e correções mecânicas são do
+agente; não há decisão humana pendente para o ensaio sintético, desde que
+nenhum HOME/corpus real seja usado.
+
+#### F3.0.4 — Avaliação supervisionada da skill de navegação (antigo R12)
+
+**Bloqueio humano:** escolher/autorizar um provider e modelo LLM real e
+disponibilizar a configuração efetiva para a fixture. A tentativa anterior
+não iniciou uma sessão LLM e não encontrou provider utilizável.
+
+Com essa configuração, usar HOME temporário e o mesmo grafo Memory global nos
+projetos A/B. Preparar nó factual, relação, Dream, journal e arquivo atual
+contraditório com proveniência e grants controlados. Executar os oito cenários
+do plano de origem: retomada com justificativa; discovery e carregamento da
+skill; leitura/navegação/journal conforme necessário; distinção entre
+histórico e estado atual; tarefa simples sem consulta compulsória; negação
+explícita sem bypass; nenhuma escrita/rebuild/delete; e repetição em B sem
+vazamento de evidências de A negadas, inclusive por busca, ID, contagem,
+travessia ou proveniência. Trocar projeto/diretório não altera storage nem
+concede/revoga grants.
+
+Publicar transcripts sanitizados, provider/modelo, conteúdo/revisão da skill,
+resultado individual dos cenários e limites em
+`reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_<data>.md`.
+
+**Responsabilidades:** o agente pode preparar fixture, harness e relatório;
+a escolha e autorização do provider/modelo dependem do operador. A avaliação
+não deve consultar dados do HOME real.
+
+#### F3.0.5 — Gate G2 de Journal em HOME real (antigo R13.1)
+
+Este é um gate humano e mutável. O preflight anterior encontrou as 117 notas
+já importadas, quatro arquivos legados removidos e nenhum backup criado; não
+verificou estado de pausa, projeção Memory atual ou snapshots externos. Não
+repetir conversão nem simular rollback sem fonte/backup verificável.
+
+**Antes de qualquer escrita:** o agente prepara um plano de recuperação
+revisado a partir de inspeção read-only, com HOME/alvo exatos, ações, fontes e
+destinos de backup, estado de pausa, corte coordenado, replay, validação de
+Memory, rollback que preserve notas posteriores ao corte, critérios de parada
+e cleanup. O operador revisa o plano e autoriza explicitamente cada alvo e
+ação mutável. A autorização por si só não fecha G2.
+
+**Critério de aceite após autorização:** executar e documentar para o alvo
+autorizado o corte coordenado, replay/integração Memory nos backends
+pertinentes e rollback demonstrado, com backup verificável e preservação de
+notas posteriores ao corte. Se não for possível demonstrar recuperação
+segura, manter G2 aberto e não mutar o HOME.
+
+**Responsabilidades:** preparar inventário read-only e proposta de recuperação
+é trabalho do agente. Autorizar o alvo/ações e decidir se aceita os riscos é
+responsabilidade do operador; execução mutável só ocorre dentro do escopo
+explicitamente autorizado.
+
 ## Definition of Done (F3)
 
 **Legenda da revisão:** o checklist abaixo é de **aceite de produto**.
@@ -348,12 +496,12 @@ em `[x]` sem distribuição e smoke. Para rastrear o trabalho feito:
       (mutuamente exclusivos via `.check()`). Validar o fluxo
       end-to-end via `/project-create foo` em HOME temporario +
       `bun dev` (smoke manual registrado no plan
-      [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)).
+      [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)).
 - [ ] Fase A da `projects create` tambem chama `Git.initGit` (fail-open)
       e cria `<root>/.git/` com `.gitignore` baseline. CLI expoe
       `--skip-git`, `--git-commit`, `--git-author-name`,
       `--git-author-email`, `--git-branch`. Plan:
-      [POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md).
+      [POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md).
 - [ ] Binários publicados para linux-x64, linux-arm64, darwin-arm64, darwin-x64
 - [ ] systemd --user unit funcional
 - [ ] Release CI dispara em push de tag e publica artefatos assinados
@@ -370,6 +518,23 @@ em `[x]` sem distribuição e smoke. Para rastrear o trabalho feito:
 - [ ] `alternative-positronic doctor` reporta issues conhecidas
 - [ ] Backup/restore preserva sessões + journal + memory graph
 - [ ] ADRs publicados para cada entrega principal (numeração contínua)
+- [ ] **F3.0.1 / R9 — MCP:** fixture sem credenciais criada; TUI real exercitada
+      nos quatro servidores; allowlists revisadas; `TEST-GUIDE.md` atualizado
+      com data, revisões, IDs de imagem e evidências sanitizadas.
+- [ ] **F3.0.2 / R10 — Schedules:** corrida integrada concluída; relatório e
+      três planos de origem atualizados com os critérios comprovados.
+- [ ] **F3.0.3 / R11.4 — Journal:** pipeline de cinco entradas e replay
+      3→1→5→2→4 executados com MemoryAccess e worker de recovery de produção,
+      em fixtures SQLite e Graphify; relatório publicado.
+- [ ] **F3.0.4 / R12 — Memory navigation:** provider/modelo real autorizado;
+      oito cenários executados em fixture compartilhada; transcripts
+      sanitizados e relatório publicados.
+- [ ] **F3.0.5 / R13.1 — G2 Journal:** plano de recuperação aprovado,
+      autorização específica por HOME/alvo/ação e aceite demonstrado com
+      backup verificável, corte, replay/Memory e rollback.
+- [ ] Gates de validação herdados: `./positronic/scripts/positronic-typecheck.sh`
+      e `bun run docs:capabilities:check` aprovados; não substituem os aceites
+      operacionais acima.
 
 ### F3A — F3 Acceptance Gate do resolver padrão (`project.*`, antigo R7)
 
@@ -380,7 +545,7 @@ F3.1, acima.
 
 **Origem:** [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md)
 §“Histórico” — última linha pendente; rastreado anteriormente como R7 no
-[plano residual](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
+[plano residual](./closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
 
 **Critério de aceite:** smoke pós-instalação executado no HOME real do
 usuário alvo, com resolver, criação e discovery confirmados; evidência
@@ -401,7 +566,7 @@ concluída. Usar a versão instalada do launcher e o HOME real do usuário alvo;
 
 **Origem:** [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)
 §“Compatibilidade” e antigo R15 do
-[plano residual](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
+[plano residual](./closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
 
 **Pré-requisitos:**
 
