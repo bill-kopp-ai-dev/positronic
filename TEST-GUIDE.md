@@ -1772,3 +1772,55 @@ nao misture refactors amplos com a correcao em validacao.
 10. Faca commit somente quando a correcao e sua validacao estiverem completas.
     Mantenha commits separados por problema para que uma regressao possa ser
     localizada e revertida sem afetar outros ajustes.
+
+## Smoke operacional MCP v2 do Percival (R9)
+
+**Executado em:** 2026-10-17
+
+**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r9-smoke-e2e-mcp-dos-4-servidores-do-percival-bench-em-sessão-positronic-ativa)
+
+**Revisões-base:** superprojeto `3676818e9`; submódulo `source/opencode` `5dd9fea3cb19e4b98112f29173cd1adf549c6fda` (o driver estava no worktree durante a execução).
+
+O driver `source/opencode/tests/integration/mcp-local-image-smoke/percival-v2.ts`
+carrega apenas os quatro servidores do registry v2 e lê suas configurações
+locais. Rode-o a partir de `source/opencode`:
+
+```bash
+bun tests/integration/mcp-local-image-smoke/percival-v2.ts \
+  "$HOME/.positronic/mcp/registry.json" \
+  "$HOME/.positronic/mcp/servers"
+```
+
+O script cria um HOME, projeto e servidor `opencode serve` Positronic
+temporários. Instala cada imagem, limita a allowlist a uma chamada segura,
+conecta à instância Positronic ativa, executa `initialize`/`tools/list`/chamada, transita
+Global → Local → Global sem reiniciar, verifica duas mudanças de `refreshKey` e
+exclui a instalação com confirmação tipada. O diretório temporário e os
+containers criados são removidos no final. Ele não altera o registry ou os
+containers existentes do operador.
+
+AgentMail e Deep Research usam os mounts de credenciais já configurados, sem
+copiar o conteúdo dos arquivos; Khan Calendar usa seu mount em modo somente
+leitura. Notes usa um vault vazio descartável, gravável só para inicialização.
+As chamadas externas ficam limitadas a `mail_get_status`,
+`khan_get_status`, `research_quick_search` com uma consulta pública fixa e
+`notes_get_status`. O driver não registra conteúdo retornado nem logs dos
+containers. Essa é uma execução operacional com rede e credenciais existentes,
+não uma fixture de CI sem credenciais.
+
+**Resultado em 2026-10-17:** 4/4 servidores passaram; cada um anunciou o
+conjunto esperado de tools e completou 3 chamadas seguras. A instância
+Positronic permaneceu `connected` em cada estado de escopo, os `refreshKey`s
+mudaram duas vezes por servidor e as quatro instalações temporárias foram
+removidas.
+
+| Servidor | Image ID | Tools anunciadas | Tool exercitada |
+|---|---|---:|---|
+| AgentMail | `sha256:e104ac7549510d4fff5c103c66f60ddc105b297dc4ee430801cd0bb6e1ecc104` | 24 | `mail_get_status` |
+| Khan Calendar | `sha256:55cd5a038d22e253693d1d0681e108f57b41f060ecbeb231dad3e2f7edd51914` | 12 | `khan_get_status` |
+| Deep Research | `sha256:265891c14514c809e9c05587549631426ef080219c03fde21e5d703623d3793d` | 5 | `research_quick_search` |
+| Notes | `sha256:ef4082ef13905cdaa0da23830bcc6c5b88ca3beb30074e11d56593d11a097460` | 12 | `notes_get_status` |
+
+O percurso de instalação/edição/escopo/exclusão pela TUI real e a fixture CI
+sem credenciais permanecem pendentes; o driver cobre a integração de runtime
+e de escopo por API.

@@ -5,7 +5,7 @@
 - **Capability:** `experimental.positronic.mcp.*` (F2)
 - **Plano pai:** [Capability MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) (arquivado em 2026-10-17)
 - **Decisão vigente:** [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md)
-- **Pendência delegada:** smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa — ver [CAPABILITIES_RESIDUAL_PLAN](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R9**.
+- **Pendência delegada:** aceite do percurso TUI real dos 4 servidores e fixture CI sem credenciais — ver [CAPABILITIES_RESIDUAL_PLAN](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R9**. Smoke de runtime e transição em sessão `serve` ativa registrado em `TEST-GUIDE.md`.
 
 > **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
 > código real confirmou que **todos os 6 itens do §7 (DoD)** foram
@@ -185,10 +185,15 @@ Aceite manual: usar servidores do Percival Bench, alternar ambos os sentidos, co
 
 > **Auditoria 2026-10-17:** o item `[ ]` "Confirmar `tools/list`
 > para os quatro servidores e atualização da sessão MCP ativa sem
-> reinício" permanece genuinamente em aberto e foi delegado para
+> reinício" foi delegado para
 > [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
-> item **R9** (consolidado com a pendência equivalente do plano
-> pai MCP_PLAN).
+> item **R9** (consolidado com a pendência equivalente do plano pai MCP_PLAN).
+
+> **Atualização R9 (2026-10-17):** smoke com as quatro imagens v2 passou
+> `initialize`, `tools/list`, chamada segura e mudanças de escopo numa instância
+> Positronic `serve` descartável ativa; evidências e limitações estão em
+> [`TEST-GUIDE.md`](../../../TEST-GUIDE.md#smoke-operacional-mcp-v2-do-percival-r9).
+> O aceite manual da TUI continua em R9.
 
 ## 7. Definition of Done
 
@@ -198,7 +203,7 @@ Aceite manual: usar servidores do Percival Bench, alternar ambos os sentidos, co
 - [x] O backend prepara os destinos, cria snapshot, bloqueia publicação durante recuperação e trata retries idempotentes.
 - [x] O detalhe separa escopo, ativação e disponibilidade por projeto e mostra ações contextuais de correção/recuperação.
 - [x] HTTP e CLI chamam o serviço seguro; ADR e documentação operacional foram atualizados. A geração do cliente foi executada; as rotas MCP experimentais são consumidas pela TUI via `api.request`, então não houve arquivos gerados a alterar.
-- [ ] **(delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item R9)** Confirmar `tools/list` para os quatro servidores e atualização da sessão MCP ativa sem reinício. O smoke isolado validou transições e rollback com as quatro imagens, mas não usou credenciais/mounts privados.
+- [x] **(evidência em [TEST-GUIDE.md](../../../TEST-GUIDE.md#smoke-operacional-mcp-v2-do-percival-r9); aceite TUI continua em R9)** Confirmar `tools/list` para os quatro servidores e atualização da sessão MCP ativa sem reinício. O smoke v2 usou mounts privados em modo seguro e tool allowlists reduzidas; não copiou credenciais nem dados privados para o repositório.
 
 ## 8. Rollback e plano B
 

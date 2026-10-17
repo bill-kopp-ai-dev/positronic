@@ -482,76 +482,69 @@ e operador humano em sessão Positronic.
   TUI em `mcp-{managed-api,route}.test.ts`.
 - ✅ `tools/list` para Khan Calendar validado em smoke isolado de
   2026-10-02 (vide [SCOPE_TRANSITION_PLAN §6](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)).
-- ❌ `tools/list` para AgentMail, Deep Research e Notes ainda não tem
-  registro sob o broker v2 atual. O bench F2.1 de 2026-09-30 já registrou
-  `initialize`, listagem e chamada real dos quatro; essa evidência histórica
-  não comprova a configuração v2 nem a transição de escopo atual.
-- ❌ Reconexão em sessão Positronic ativa não foi exercitada com
-  os 4 servidores do bench.
+- ✅ Smoke v2 atual executou `initialize`, `tools/list` e chamada segura
+  para AgentMail, Khan Calendar, Deep Research e Notes; Khan também conserva
+  a evidência isolada de 2026-10-02.
+- ✅ Instância Positronic `serve` descartável permaneceu ativa durante as
+  chamadas. Para os quatro servidores, o status MCP ficou `connected` e a
+  mudança Global → Local → Global trocou `refreshKey` duas vezes sem reiniciar
+  o servidor; a chamada segura passou nos três estados.
 - ❌ Smoke ponta a ponta via TUI real (instalação → ativação →
   edição → Global/Local → exclusão) para os 4 servidores não foi
   registrado.
-- ❌ Não foi localizado neste repositório um driver equivalente ao
-  `tests/smoke_stdio.py` citado no bench de Notes. A referência não prova
-  remoção deste checkout nem fornece um driver genérico para os quatro.
+- ✅ Driver parametrizável v2 criado em
+  `tests/integration/mcp-local-image-smoke/percival-v2.ts`; usa allowlist
+  mínima, HOME/projeto isolados e deleta as instalações de teste ao final.
+- ⚠️ Fixture CI sem credenciais para AgentMail/Deep Research e Notes ainda
+  não existe; a execução abaixo é o aceite operacional com as imagens locais
+  e referências privadas do operador.
 
-**Verificação local (2026-10-17):** as quatro imagens estão presentes no
-Docker Engine default (`agentmail` `e104ac754951`, `deep-research`
-`265891c14514`, `notes` `ef4082ef1390`, `khan-calendar`
-`55cd5a038d22`). `docker ps` também mostra servidores Percival ativos nesse
-daemon. Não foram iniciados, parados ou reconfigurados containers, nem alterado
-registry/ativação do operador. Docker Desktop está parado. Esse inventário não
-prova MCP `initialize`/`tools/list`, chamada via broker v2, sessão Positronic
-ativa ou transição de escopo; esses critérios continuam abertos. Recomenda-se
-prosseguir com HOME/projeto descartáveis e endpoints/credenciais stub para
-AgentMail e Deep Research, preservando os serviços ativos do operador.
+**Smoke operacional v2 (2026-10-17):** foi executado o driver documentado em
+[`TEST-GUIDE.md`](../../../TEST-GUIDE.md#smoke-operacional-mcp-v2-do-percival-r9)
+contra as quatro imagens já presentes no Docker Engine default. O HOME e o
+projeto Positronic foram descartáveis; AgentMail e Deep Research usaram as
+referências privadas configuradas, com mounts somente leitura. Khan Calendar
+também usou mount somente leitura. Notes usou vault vazio e temporário com
+permissão de escrita, removido no fim. Para cada servidor, `tools/list` anunciou
+a tool segura esperada e houve três chamadas (Global inicial, Local e Global
+final), com duas mudanças de `refreshKey`, conexão MCP `connected` na instância
+Positronic viva e exclusão tipada da instalação temporária. Nenhum arquivo de
+estado do operador foi alterado. Os containers Percival existentes continuaram
+ativos sem reinício ou reconfiguração.
 
-**Pendências atuais:**
+**Entregas concluídas:**
 
-- [ ] Localizar o script de Notes no projeto de origem ou reusar um
-      harness MCP existente; se necessário, criar equivalente Bun/Effect
-      em `tests/integration/mcp-bench/` parametrizável por imagem/servidor.
-- [ ] Adicionar fixture Docker que constrói AgentMail, Deep
-      Research e Notes sem credenciais reais (ex.: stubs de vault e
-      fixtures de rede).
-- [ ] Registrar no `TEST-GUIDE.md` seção `MCP v2 E2E (4
-      servidores)`, conforme padrão do `TEST-GUIDE.md §Gestão de Skills
-      (F4)`.
-- [ ] Executar smoke completo (initialize, `tools/list`, chamada
-      real) para os 4 servidores.
-- [ ] Exercitar sessão Positronic ativa: abrir sessão, instalar
-      servidor, chamar tool, mudar escopo, validar que tool fica
-      disponível/inacessível sem reinício (validar mudança de
-      `refreshKey` no `LocalMcpConfig` retornado).
-- [ ] Percorrer TUI real para cada servidor: instalação, edição
-      de mounts/tools, atribuição Global/Local, exclusão.
+- [x] Criar driver v2 parametrizável pelo registry/config do operador, com
+      allowlist mínima e estado temporário isolado.
+- [ ] Adicionar fixture CI sem credenciais para AgentMail, Deep Research e
+      Notes; distinguir essa fixture do smoke operacional com imagens reais.
+- [x] Registrar comando, imagens e resultados do smoke em `TEST-GUIDE.md`.
+- [x] Executar `initialize`, `tools/list` e chamada segura nos quatro
+      servidores; comprovar duas transições de escopo e reconexão em instância
+      Positronic `serve` ativa.
+- [ ] Percorrer TUI real para cada servidor: instalação, edição de mounts e
+      tools, atribuição Global/Local e exclusão tipada. Revisar as allowlists
+      antes da ativação.
 
 **Critério de aceite:**
 
-- Smoke completo registrado em `TEST-GUIDE.md` com data, commit
-  hash e IDs de imagem utilizados.
-- Driver MCP documentado e rodando para os quatro servidores,
-  distinguindo fixtures de rede de chamadas a serviços reais. Fixtures de CI
-  não substituem o aceite operacional com imagens e configuração v2 reais.
+- Smoke operacional registrado em `TEST-GUIDE.md` com data, revisões e IDs de
+  imagem utilizados.
+- Driver v2 documentado e executado nos quatro servidores. Fixture CI sem
+  credenciais permanece aberta e deve ser identificada separadamente do smoke
+  operacional com serviços reais.
 - TUI real exercitada para os 4 servidores; allowlists revisadas
   antes da ativação.
 - Mudança de escopo em sessão ativa (sem reinício) comprovada para
   os quatro servidores, com visibilidade e chamadas verificadas após cada mudança.
 
-**O que precisamos para fechar:**
+**O que falta para fechar:**
 
-1. **Reusar ou criar driver de smoke** (Bun/Effect) parametrizável por
-   imagem/servidor. Consultar o bench do Percival original
-   ([POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md §"Smoke
-   oficial"](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md))
-   como baseline dos comandos e resultados esperados; o script citado é de Notes.
-2. **Criar fixtures de vault/rede** que evitem credenciais reais
+1. **Criar fixtures de vault/rede** que evitem credenciais reais
    em CI. Para AgentMail, conferir o cliente/API da imagem auditada e
    substituir esse transporte, sem pressupor IMAP. Para Deep Research,
    conferir providers/retriever HTTP. Para Notes, usar vault fictício.
-3. **Documentar em `TEST-GUIDE.md`** a seção `MCP v2 E2E (4
-   servidores)` com referência ao plano pai e ao item R9.
-4. **Executar manualmente** (operador + docker daemon ativo):
+2. **Executar manualmente pela TUI real** (operador + Docker Engine ativo):
    - Para cada servidor: `install-local`, `configure`,
      `discover-tools`, revisar allowlist, `activate`.
    - Em sessão Positronic ativa: trocar escopo Global↔Local e
@@ -559,19 +552,19 @@ AgentMail e Deep Research, preservando os serviços ativos do operador.
      tools sem reinício.
    - Para cada servidor: `delete` com confirmação tipada.
 
-**Recomendação:** P3 genuíno, sem owner atual. Depende de:
+**Recomendação:** concluir o aceite restante na TUI com o mesmo HOME/projeto
+descartável e allowlists seguras. O smoke operacional v2 já comprova o broker,
+as imagens reais e a reconexão em processo Positronic ativo. Depois, criar a
+fixture CI sem credenciais em alteração separada. R9 permanece aberta até o
+percurso TUI ser exercitado.
 
-- disponibilidade de imagens locais v2 dos 4 servidores (o
-  Percival Bench original usava registry OCI local;
-  re-publicação ou migração para `local-image` precisa ser
-  validada);
-- fixtures que permitam automação sem credenciais reais;
-- tempo de operador + docker daemon ativo.
+Dependências que ainda restam:
 
-Vincular a um subprojeto de "MCP acceptance testing" ou ao gate
-operacional do F3 (se algum). Pode também aguardar demanda real:
-se nenhum operador usar MCP antes do F3 fechar, R9 pode ficar em
-backlog por mais tempo.
+- fixture de CI que não use credenciais ou dados reais;
+- percurso TUI com operador e Docker Engine ativo.
+
+As quatro imagens atuais são `local-image` e foram validadas pelo driver v2;
+as imagens antigas do bench OCI não são necessárias para esta execução.
 
 ---
 
