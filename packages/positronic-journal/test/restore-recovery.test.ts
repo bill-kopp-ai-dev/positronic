@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test"
-import { Journal, Note } from "../src"
+import { Journal, JournalSource, Note } from "../src"
 import { serviceFixture, agent } from "./fixture/service"
 
 /**
@@ -95,6 +95,28 @@ describe("J-7.3 — symmetric archive/restore", () => {
     expect(restored.operationalRevision).toBeGreaterThan(archived.operationalRevision)
     const detail = await f.run(f.journal.noteRead(target, saved.noteId, operator))
     expect(detail.summary.archived).toBe(false)
+  })
+
+  test("archive and restore preserve source identity for the unchanged material revision", async () => {
+    await using f = await serviceFixture()
+    const target: Note.Target = { key: "global", displayName: "Global" }
+    const saved = await appendNote(f, target, "Stable material source.")
+    const sourceBefore = JournalSource.describeSource({
+      bundleId: "fixture-global",
+      detail: await f.run(f.journal.noteRead(target, saved.noteId, operator)),
+      observedAt: "2026-10-17T12:00:00.000Z",
+    })
+    const archived = await archive(f, target, saved.noteId, saved.documentRevision, "test-archive")
+    const restored = await restore(f, target, saved.noteId, archived.documentRevision, "test-restore")
+    const sourceAfter = JournalSource.describeSource({
+      bundleId: "fixture-global",
+      detail: await f.run(f.journal.noteRead(target, saved.noteId, operator)),
+      observedAt: "2026-10-17T12:05:00.000Z",
+    })
+
+    expect(restored.documentRevision).toBe(saved.documentRevision)
+    expect(sourceAfter.sourceId).toBe(sourceBefore.sourceId)
+    expect(sourceAfter.sourceRevision).toBe(sourceBefore.sourceRevision)
   })
 
   test("restore on a non-archived note returns note-not-archived", async () => {

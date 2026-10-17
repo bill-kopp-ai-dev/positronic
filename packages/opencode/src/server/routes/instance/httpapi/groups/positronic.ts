@@ -949,7 +949,7 @@ export const PositronicApi = HttpApi.make("positronic")
           error: JournalErrors,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.journal.reconcile",
+            identifier: "experimental.positronic.project.journal.reconcile",
             summary: "Apply a reviewed reconciliation manifest to a journal bundle",
             description:
               "Operator-only. Default `dryRun` is true: the endpoint returns the projected actions without publishing notes. The applied manifest must hold a `journal_reconcile` capability grant; `journal_maintenance` alone is insufficient. The wire shape is fixed; idempotency follows the manifest `sourceHash` and the per-note `already-present` probe.",
