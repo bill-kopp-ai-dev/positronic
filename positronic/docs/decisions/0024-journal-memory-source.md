@@ -3,7 +3,7 @@
 - **Status:** Accepted para o contrato do adaptador; publicação e corte dependem do aceite G2.
 - **Date:** 2026-10-14
 - **Deciders:** operador + agente
-- **Companions:** ADRs [0022](./0022-global-memory-evidence.md), [0023](./0023-journal-okf-foundation.md) e plano [Capability Journal](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
+- **Companions:** ADRs [0022](./0022-global-memory-evidence.md), [0023](./0023-journal-okf-foundation.md) e plano [Capability Journal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
 
 ## Contexto
 
@@ -108,5 +108,5 @@ quando não consegue observar Memory. Diagnósticos agregados não expõem ident
 O Navigator reconsulta projeções recuperáveis sem F5, reautoriza os reads e exige
 releitura se documento ou revisão operacional mudaram.
 
-Plano e verificações: [Journal Memory recovery](../plans/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
+Plano e verificações: [Journal Memory recovery](../plans/closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
 Esta revisão não libera gates de produção nem autoriza replay do HOME real.

@@ -251,7 +251,7 @@ Acrescentar regressões e suites Memory afetadas pela implementação. As regres
 
 ## Execução da correção
 
-Plano: [Journal Memory — recuperação e observabilidade](../plans/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
+Plano: [Journal Memory — recuperação e observabilidade](../plans/closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md).
 A execução preserva os enums públicos com diagnóstico aditivo, restringe o claim
 imediato, recompõe a autoridade atual pelo fingerprint persistido (agente V1/V2 ou
 operador), uniformiza as respostas e atualiza o Navigator sem F5. Não há migração
@@ -277,14 +277,14 @@ original está documentada no plano de execução para investigação independen
 
 ## Referências
 
-- [Capability Journal](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md), especialmente
+- [Capability Journal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md), especialmente
   o registro da ponte J-7 e da recuperação da outbox; integração já implementada.
 - [Contrato de manutenção](../JOURNAL_MAINTENANCE.md).
 - [ADR 0022 — Memória global](../decisions/0022-global-memory-evidence.md).
 - [ADR 0024 — Journal como fonte Memory](../decisions/0024-journal-memory-source.md).
 - [ADR 0028 — Contrato operacional](../decisions/0028-journal-operational-contract.md).
 - [Plano UX do Journal Navigator](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_UX_PLAN.md)
-  e [plano de categorias/movimentação](../plans/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md).
+  e [plano de categorias/movimentação](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md).
 
 ## Histórico
 

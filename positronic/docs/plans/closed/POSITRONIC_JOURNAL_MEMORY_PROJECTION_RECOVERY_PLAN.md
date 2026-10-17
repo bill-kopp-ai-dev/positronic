@@ -1,9 +1,49 @@
 # Journal Memory — plano de correção da issue 0013
 
-- Data: 2026-10-16.
-- Origem: [issue 0013](../issues/0013-journal-memory-projection-stays-pending.md).
-- Estado: implementação e validação em fixtures concluídas; correlação das amostras originais pendente do caminho do HOME.
-- Escopo: corrigir a ponte existente, seus contratos de leitura e a atualização do Navigator.
+- **Status:** arquivado (2026-10-17); implementação 100% concluída e validada em fixtures; todos os P-items P1-P6 marcados [x]; **0 itens genuínos em aberto** (análogo a `ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md` arquivado sem item R); único limite documentado refere-se a **caminho de HOME isolado original** a ser fornecido pelo operador.
+- Data original do plano: 2026-10-16.
+- Origem: [issue 0013](../issues/closed/0013-journal-memory-projection-stays-pending.md).
+- Escopo original: corrigir a ponte existente, seus contratos de leitura e a atualização do Navigator.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada confirma
+> todas as entregas conforme tabela de resultados do §"Resultados
+> finais":
+>
+> - **P1** — contratos/diagnósticos (`memory: pending|synced|unavailable`
+>   + diagnóstico aditivo `queued|retrying|synced|not-enqueued|failed|
+>   unavailable|ineligible|stale`), claim restrito a ID da intenção
+>   enfileirada pela mutação, regressões reais de outbox. ✅
+> - **P2** — composição autorizada e diagnósticos no servidor;
+>   regressões HTTP/Memory. ✅
+> - **P3** — atualização automática e apresentação TUI; regressões
+>   de navegação, cancelamento, resposta atrasada, preservação de
+>   scroll/formulário e saúde. ✅
+> - **P4** — regeneração de clientes, typechecks e suites afetadas. ✅
+> - **P5** — smoke isolado com servidor real, Graphify/SQLite,
+>   retry/restart e diagnóstico de Memory ausente; relatório com
+>   alcance e limites. ✅
+> - **P6** — atualizar issue, plano Journal, ADR e contrato com
+>   resultados. ✅
+>
+> **263 testes aprovados, 37 snapshots e 1.488 expectativas**:
+>
+> - `@positronic/journal`: 146 testes / 568 expectativas
+> - Host (G2, projeções, manutenção, tools V2, contexto,
+>   reconcile, HTTP Journal, Memory global): 45 testes / 270
+>   expectativas
+> - TUI `journal-*.test.tsx`: 70 testes / 37 snapshots / 585
+>   expectativas
+> - Processo `cli/positronic-journal-integration.test.ts`:
+>   2 testes / 65 expectativas; Graphify/SQLite explícitos;
+>   passou em 84,28 s
+>
+> **Nenhum item genuíno está em aberto:** o limite documentado
+> ("correção das notas Percival e cevap-unesp não foi
+> correlacionada") refere-se a caminho de HOME isolado original
+> que não foi fornecido pelo relato — limit documentado no plano,
+> não há item técnico a delegar.
+>
+> Plano arquivado sem item R (paralelo a `ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN`).
 
 ## Decisões de implementação
 

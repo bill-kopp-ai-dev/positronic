@@ -2,7 +2,7 @@
 
 Data: 2026-10-15. Autorização: executar, em sequência, **J-19 — Ações de Ciclo
 de Vida**, **J-20 — Saúde, Reforço e Limites** e **J-21 — Documentação e
-Validação TUI**, conforme o [plano Journal](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+Validação TUI**, conforme o [plano Journal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
 
 ## J-19 — Manutenção
 

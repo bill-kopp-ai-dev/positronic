@@ -1,7 +1,7 @@
 # Journal — J-3/J-4 e integração privada J-5
 
 Data: 2026-10-14. Base: superproject `bf0daeb7`, fork `15ba189a`.
-Autorização: executar J-3, J-4 e J-5 do [plano Journal v12](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+Autorização: executar J-3, J-4 e J-5 do [plano Journal v12](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
 
 ## Resultado e limites
 

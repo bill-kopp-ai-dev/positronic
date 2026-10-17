@@ -1,9 +1,20 @@
 # POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN
 
-**Status:** execução privada autorizada em 2026-10-14; fixture acceptance parcial, G2 não liberado.
-**Modo:** implementação em andamento. A autorização cobre runtime e fixtures; a
-conversão de dados existentes continua exigindo inventário revisado e aceite G2,
-conforme [`positronic/AGENTS.md`](../../AGENTS.md) e ADRs vigentes.
+- **Status:** arquivado (2026-10-17); bridge ponta-a-ponta mínima + outbox/recovery/inventário/reconciliação dry-run implementados em fixture; itens genuínos remanescentes (restore com nova `evidenceID` + recovery retract após archive + `Reconciliation.apply` fora de dry-run + pipeline integrado) consolidados como **R11** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r11-smoke-técnico-mecânico-da-pipeline-stage-ii-do-journal)
+- **Data:** 2026-10-14 (criação) → 2026-10-17 (arquivamento)
+- **Modo:** execução privada autorizada em 2026-10-14; fixture acceptance parcial, G2 não liberado. A autorização cobre runtime e fixtures; a conversão de dados existentes continua exigindo inventário revisado e aceite G2, conforme [`positronic/AGENTS.md`](../../AGENTS.md) e ADRs vigentes.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada (§10 do plano) confirma as entregas parciais:
+>
+> - **Bloco A** entregue: `JournalAccess` chama `MemoryAccess.journalCommit` após ACL da nota; revalida sessão/revisão e filtra links para destinos existentes autorizados.
+> - **Bloco C/D parcial** entregue: `JournalOutbox` (`outbox.ts`) persiste intents, leases, tentativas, retry, dead-letter, supressão e publicação; worker server-scoped agenda recovery a cada 60 s enquanto houver pendências recuperáveis; outbox ausente é vazia, sem log de erro só por ausência. **Recovery de retract em falha após archive permanece aberto** (delegado como R11).
+> - **Bloco E parcial** entregue: archive oculta imediatamente revisões publicadas, tenta retrair evidências próprias, preserva supressão na barreira de rebuild. **Contrato de restore ainda não existe no serviço J-6** (delegado como R11); restaurar exige nota com nova revisão e evidência nova.
+> - **Bloco F/G dry-run** entregue: `Inventory.scan` aceita markers de `MarkdownJournalStore`, rejeita symlinks/UTF-8 inválido, escreve backup gzip+SHA-256 sem sobrescrever; `replayFromInventory` pula notas idênticas e falha em drift; **só dry-run**; `Reconciliation.apply` rodando fora de dry-run delegado como R11.
+> - **Bloco H parcial** entregue: teste fixture compõe inventário → backup → conversão staged → verificação → replay idempotente; integração server-side prova append→outbox→Graphify→publication marker; Graphify/SQLite têm testes da mesma barreira. **Pipeline integrado (Inventário→backup→convertido→reconciliação dry-run→replay→bridge→`Memory` final) em SQLite, em ordem 3→1→5→2→4 com mesmo `evidenceID` final delegado como R11**.
+>
+> Inventário real read-only: 4 arquivos legados (117 entradas entre 91, 1, 14, 11) lidos sem drift; relatório sanitizado em `/tmp/positronic-journal-inventory-review-20261014.json`; writers não foram pausados. **117 entradas aguardam revisão humana** (delegada como R13.3 do plano agregador).
+>
+> Tipo de autorização se mantém como **gate G2**; nenhum HOME real foi convertido.
 
 > **Gate G2 aplicado.** Toda escrita acontece em diretório temporário sob
 > `bun:test`/`os.tmpdir()`. Nenhum teste grava em `$POSITRONIC_HOME`,

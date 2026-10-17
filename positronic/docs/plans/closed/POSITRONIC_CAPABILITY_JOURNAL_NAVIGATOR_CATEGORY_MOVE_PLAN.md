@@ -1,7 +1,7 @@
 # POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN
 
-- **Status:** runtime implementado em v3, com typecheck e testes focados registrados. Aceite manual em fixture permanece pendente; HOME real, commit e push nao foram autorizados.
-- **Data:** 2026-10-16.
+- **Status:** arquivado (2026-10-17); runtime implementado em v3 com P.1..P.4 + T.1..T.10 + D.1..D.5 entregues; pendências genuínas remanescentes (D.6 aceite manual + regressão completa TUI + verificações globais + cobertura adversarial/visual integral) consolidadas como **R14** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r14-aceite-completo-do-menu-mmove-do-navigator)
+- **Data:** 2026-10-16 (criação) → 2026-10-17 (última revisão e arquivamento)
 - **Responsaveis:** `@positronic/journal` (planejador puro), `packages/tui` (menu e coordenacao cliente). Backend, CLI e transporte HTTP existentes permanecem sem alteracao de contrato.
 - **Decisoes do operador:** composicao no cliente; entrada em Pending Review sempre via flag; tecla `m` abre o menu.
 - **Capability:** reuso de `experimental.positronic.project.journal.note.*`, sem nova capability, grant, rota HTTP ou campo de `Note.Detail`.
@@ -232,7 +232,7 @@ Itens desmarcados sao futuros. A revisao deste plano nao marca runtime entregue.
 - [x] **D.3** Atualizar plano principal e indice de planos com status e evidencias reais. A entrada deste plano ja existe; nao duplicar.
 - [x] **D.4** Verificar capabilities geradas. Nao houve novo registro nem edicao manual de `journal.md`.
 - [x] **D.5** Registrar evidencias e limites abaixo; nenhum relatorio adicional foi criado.
-- [ ] **D.6** Obter aceite manual em HOME temporario. Producao e HOME real permanecem sujeitos aos gates atuais.
+- [ ] **D.6** Obter aceite manual em HOME temporario. Producao e HOME real permanecem sujeitos aos gates atuais. → **delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r14-aceite-completo-do-menu-mmove-do-navigator) item R14.1.**
 
 ## 6. Plano de verificacao
 
@@ -334,6 +334,18 @@ Nao declarar cobertura de operacao em HOME real nem economia fisica de disco.
 Commit/push nao sao criterios de conclusao funcional. Somente quando solicitados,
 publicar com hooks e verificacao de branches/SHAs do superprojeto e submodulo,
 sem force, bypass ou comandos destrutivos implicitos.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada confirma
+> as entregas conforme §5 (Checklist de implementação) e §6.5
+> (Evidências da execução):
+>
+> - **P.1..P.4** ✅: `Transitions.planTransition` (`transitions.ts:22-51`), `grantsFor()` (`transitions.ts:53-78`), 3/3 testes em `transitions.test.ts`, typecheck dos dois pacotes.
+> - **T.1..T.10** ✅: estado de menu separado das Confirmations, source-of-truth definida (modo `move` no workspace + signal `moveDialog`), fases picker/param/confirmação/envio/resultado parcial, `m` em browse, Restore-first com revalidação, F5 em menu/resultados incertos, motivos de bloqueio mostrados sem cor.
+> - **D.1..D.5** ✅: ADR 0028 atualizada (sem mudança de política); `JOURNAL_MAINTENANCE.md` sincronizado; plano principal + índice coerentes; capabilities verificadas (`bun run docs:capabilities:check` verde); evidências e limites registradas.
+>
+> **D.6 + regressão TUI completa + verificações globais + cobertura adversarial/visual integral delegado como R14.**
+>
+> 144 testes no package (bun test --only-failures zerado) + 24 HTTP testes verdes + 58 testes TUI focados (51+7) com 25 snapshots em 5 resoluções (60x20, 80x24, 100x24, 120x36, 140x60). Regressão completa TUI tem único `schedule-workshop.test.tsx` falhando preexistente (fora do escopo desta feature).
 
 ## 8. Rollback e riscos
 

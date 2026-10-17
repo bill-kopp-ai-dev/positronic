@@ -4,7 +4,7 @@
 - **Date:** 2026-10-14
 - **Phase:** Journal J-15 / J-16 / J-17
 - **Deciders:** operador
-- **Companions:** ADRs [0023](./0023-journal-okf-foundation.md), [0024](./0024-journal-memory-source.md); [plano Capability Journal](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
+- **Companions:** ADRs [0023](./0023-journal-okf-foundation.md), [0024](./0024-journal-memory-source.md); [plano Capability Journal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
 
 ## Contexto
 

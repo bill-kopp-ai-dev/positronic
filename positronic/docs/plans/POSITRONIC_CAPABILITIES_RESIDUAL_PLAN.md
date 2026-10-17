@@ -1,13 +1,14 @@
-# Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` (F1.x / F4.x / F5.x)
+# Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` + `journal.*` (F1.x / F4.x / F5.x / J-1..J-21)
 
 - **Status:** rascunho (consolidação pós-auditoria 2026-10-17)
 - **Date:** 2026-10-17
-- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + `@positronic/mcp-docker` + `@positronic/schedule` + colaboradores por item
+- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + `@positronic/mcp-docker` + `@positronic/schedule` + `@positronic/journal` + `@positronic/memory` + colaboradores por item
 - **Capability namespaces:**
   - `experimental.positronic.project.*`
   - `experimental.positronic.skill.*` (`workshop.*` + `manage.*`)
   - `experimental.positronic.mcp.*`
   - `experimental.positronic.schedule.*`
+  - `experimental.positronic.journal.note.*` (e auxiliares `Memory.source.*`, `journal.reconcile`)
 - **ADRs vigentes:**
   [0004-ter — MCP local broker](../decisions/0004-ter-mcp-local-broker.md),
   [0007 — Projects registry](../decisions/0007-projects-registry.md),
@@ -15,14 +16,21 @@
   [0011 — Policy hierarchy](../decisions/0011-policy-hierarchy.md),
   [0013 — Skill workshop](../decisions/0013-skill-workshop.md),
   [0018 — Skill management](../decisions/0018-skill-management.md),
-  [0020 — Schedule run authorization](../decisions/0020-schedule-run-authorization.md)
+  [0020 — Schedule run authorization](../decisions/0020-schedule-run-authorization.md),
+  [0022 — Global memory evidence](../decisions/0022-global-memory-evidence.md),
+  [0023 — Journal OKF foundation](../decisions/0023-journal-okf-foundation.md),
+  [0024 — Journal memory source](../decisions/0024-journal-memory-source.md),
+  [0026 — Journal maintenance policy](../decisions/0026-journal-maintenance-policy.md),
+  [0027 — Journal cadence / disk](../decisions/0027-journal-cadence-disk.md),
+  [0028 — Journal operational contract](../decisions/0028-journal-operational-contract.md)
 - **Capability documents:**
   [`../capabilities/mcp-docker.md`](../capabilities/mcp-docker.md),
   [`../capabilities/project.md`](../capabilities/project.md),
   [`../capabilities/schedule.md`](../capabilities/schedule.md),
   [`../capabilities/skill-workshop.md`](../capabilities/skill-workshop.md),
   [`../capabilities/skill-manage.md`](../capabilities/skill-manage.md),
-  [`../capabilities/skills.md`](../capabilities/skills.md)
+  [`../capabilities/skills.md`](../capabilities/skills.md),
+  [`../capabilities/journal.md`](../capabilities/journal.md)
 - **Planos de origem (arquivados em `closed/`):**
   - [PROJECTS_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) — itens 3 e 4
   - [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — HTTP gaps (R3-R6)
@@ -34,6 +42,11 @@
   - [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — smoke externo (R10)
   - [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) — smoke TUI (R10)
   - [SCHEDULE_PREAPPROVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) — smoke holístico grants (R10)
+  - [JOURNAL_STAGE_II_DETAILED_PLAN](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) — restore/apply/piloto (R11)
+  - [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) — arquivado sem delegação (issue 0013; 100% implementado; limit documentado refere-se a HOME real isolado do operador)
+  - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW3.1 agente-evaluation (R12)
+  - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates G2/J-15.6/revisão 117/quota+retensão (R13)
+  - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — D.6 + regressão completa + verificações globais (R14)
 
 ## Contexto e motivação
 
@@ -57,6 +70,11 @@ pass / 59 expect, `packages/tui/test/.../skills-wireframes.test.tsx` com
 | [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) | Implementação 100% entregue (`runtime.ts:42` libera sessão global, log estruturado, 3 testes de regressão cobrindo global-aceita / outro-rejeita / deny-projeto); 1 item genuíno (smoke com ferramenta externa real em vez de `bash/pwd` local) → **delegado aqui** |
 | [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) | Implementação 100% entregue (`bindings.ts` sem `n`, `a → grants`, modo `grants-view` + painel `grants-view.tsx`, `editSchedulePrompt` preservado, empty-state/footer/help alinhados); 1 item genuíno (smoke manual UX do fluxo `a` + edição + retry + delete na TUI real) → **delegado aqui** |
 | [SCHEDULE_PREAPPROVAL_PLAN](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) | 5 épicos 100% entregues (fingerprint de grants, contexto Effect por run, `blocked` recuperável, retry explícito por `runID`, audit sem payload); 1 item genuíno (smoke holístico dos 6 cenários encadeados de grants/bloqueio/retry/audit com provider real) → **delegado aqui** |
+| [JOURNAL_STAGE_II_DETAILED_PLAN](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) | Implementação geral em andamento sob gate G2 (apenas diretórios temporários, sem HOME real). Blocos A/C/D/E parciais; **itens genuínos restantes**: restore que republica com nova `evidenceID` (§10.E), recovery de retract após archive-failure (§10.C), `Reconciliation.apply` rodando fora de dry-run contra fixture revisada (§10.F/G), e execução do pipeline integrado (Inventário → backup → convertido → dry-run → replay → bridge em SQLite) em ordem 3→1→5→2→4 → **delegado aqui** |
+| [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) | Issue 0013 totalmente implementada (P1-P6 [x]); 263 testes verdes, 1.488 expectativas, 37 snapshots. Único limite documentado (correlação das notas Percival e cevap-unesp) refere-se ao **caminho do HOME isolado original**, não fornecido pelo relato — limit registrado, **não há pendência técnica a delegar**. Plano arquivado sem item R (paralelo a ISSUE_0011) |
+| [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) | SW0-SW2 e SW4 concluídos; SW3 parcialmente (seed, descoberta, AUTOCOMPLETE, slash ausente); **item genuíno**: SW3.1 avaliação supervisionada de uso pelo agente (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) → **delegado aqui** |
+| [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) | 21 épicos entregues (J-1..J-21); J-19–J-21/G5 validados em HOME isolado; 263 testes verdes. **Itens genuínos fora do escopo automatizado**: gate G2 (HOME isolado real com autorização), J-15.6 (purge — política ainda pendente por ADR 0026), revisão humana das 117 entradas (relatório sanitizado em `/tmp`), políticas finais de retenção + quota conjunta Memory → **delegado aqui** |
+| [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Planejador puro (`transitions.ts:22-79`), `grantsFor()` (53-78), TUI menu `m`/confirm `MOVE`, dispatcher por primitivas existentes, revalidação, Restore-first implementados. 58 testes TUI verdes (25 snapshots em 5 resoluções) + 24 HTTP testes verdes. **Itens genuínos**: D.6 aceite manual em HOME temporário + regressão completa da TUI + verificações globais (typecheck/capabilities/diff) + cobertura adversarial completa §6.2 + cobertura visual completa §6.3 → **delegado aqui** |
 
 Os três planos com pendências remanescentes (`schedule.*`) foram
 agrupados em **um único item R10** porque compartilham a mesma
@@ -66,9 +84,17 @@ de uma vez. Os testes automatizados (34 do package + 7 do HTTP + 13
 da TUI) já cobrem mecanicamente cada comportamento; o smoke agregador
 de R10 confirma apenas a composição UX/operacional.
 
+A consolidação de **`journal.*`** resultou em **3 itens
+delegados** (R11/R13/R14) + 1 item **`skill.*`** (R12) + 1 plano
+arquivado sem delegação (issue 0013). Os 4 planos com pendências
+remanescentes (`journal.*` ×3 + `memory-navigation` ×1) foram
+agrupados porque compartilham a mesma fixture-base (HOME temporário,
+renderer OpenTUI autenticado, Graphify + SQLite), LLM provider real
+quando aplicável, e relatórios consolidados em `reports/`.
+
 Os planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
-os **10 itens em aberto** que sobraram da auditoria, com priorização
+os **14 itens em aberto** que sobraram da auditoria, com priorização
 sugerida.
 
 ## Escopo
@@ -85,14 +111,22 @@ sugerida.
 8. ADR 0019 — `process.exitCode` preservation como efeito da `FormatError` global (SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2)
 9. Smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa (consolidado dos itens em aberto de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7)
 10. Smoke operacional ponta-a-ponta dos 3 planos de schedule (ISSUE_0008, SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL, SCHEDULE_PREAPPROVAL) num único ensaio encadeado em fixture com grant `bash`-externo observável
+11. Smoke técnico-mecânico da pipeline Stage II do Journal (restaurar com nova `evidenceID` no serviço J-6 + recovery retract após archive + `Reconciliation.apply` fora de dry-run contra fixture revisada + pipeline integrado Inventário→backup→convertido→replay→bridge em SQLite exercitado em ordem 3→1→5→2→4 com mesmo `evidenceID` final)
+12. Avaliação supervisionada (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) da skill `memory-navigation-workflow` deployada em HOME (SW3.1 do plano original)
+13. Decisões humanas + autorização operacional dos 4 gates remanescentes do plano Journal principal: **G2** (HOME isolado real), **J-15.6** (purge — ADR nova `0029` com política explícita de dependências/backups/tombstones), revisão humana das **117 entradas** do inventário sanitizado em `/tmp/positronic-journal-inventory-review-20261014.json`, e ratificação final das **políticas de retenção + quota conjunta Memory** (separadas da ADR 0026)
+14. Aceite completo do menu `m`/`MOVE` do Navigator (D.6 + regressão completa da TUI + verificações globais typecheck/capabilities/diff + cobertura adversarial completa §6.2 + cobertura visual completa §6.3) num único ensaio encadeado em fixture
 
 ### Fora
 
-- Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN).
+- Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN, todos os 6 P-items da issue 0013 com 263 testes verdes).
 - Implementação do installer F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
 - Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
 - Smoke de `tools/list` para Khan Calendar do SCOPE_TRANSITION_PLAN §6 (já executado em 2026-10-02).
 - Implementação dos 3 cenários dos planos de schedule: `runtime.ts:42` libera sessão global, `bindings.ts` mapeia `a → grants`, fingerprint `authorizationFingerprint` em `authorization.ts:4-22` — todos já entregues e cobertos por 54 testes automatizados (`34 + 7 + 13`). R10 é o gap UX/operacional, não técnico.
+- Implementação da skill `memory-navigation-workflow`: SKILL.md deployada em `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md` (0600, 100 linhas, `cmp` confirmou igualdade com template); discovery testada em 2 projetos; `available_skills` e tool `skill` expõem; sem slash automático (issue 0011 fechou). R12 é puramente o gap de avaliação supervisionada, não código.
+- Implementação da pipeline Stage II (J-7.x, J-8.x, J-5.5) e do menu `m`/category-move: `JournalAccess`, `JournalSource.describeSource`, `JournalOutbox`, `MemoryJournalAdapter`, `Reconciliation`, `transitions.ts`, `move-panel.tsx` — todos entregues e cobertos por **64 testes do package `positronic-journal` + 58 da TUI + 24 HTTP + 25 snapshots em 5 resoluções** confirmados na auditoria de 2026-10-17. R11 e R14 são gaps mecânicos/operacionais, não técnicos.
+- 21 épicos J-1..J-21 do plano Journal principal: 100% entregues conforme registros 8.1.1..8.1.14 do plano principal, validados por auditoria cruzada (seções 8.1.15..8.1.17). R13 é puramente gate humano, sem código novo.
+- Correlação das notas Percival e cevap-unesp (issue 0013 §"Limite remanescente"): depende de caminho do HOME isolado original que não foi fornecido — limit documentado no plano arquivado, **não há item R correspondente**.
 
 ## Itens em aberto
 
@@ -635,6 +669,277 @@ qual já estaria em produção).
 
 ---
 
+### R11. Smoke técnico-mecânico da pipeline Stage II do Journal
+
+**Origem (consolidação multi-bloco do mesmo plano):**
+- [JOURNAL_STAGE_II_DETAILED_PLAN](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) — §10 atualizações de execução que listam os 4 itens genuínos remanescentes: Bloco E parcial (§10.E), Bloco C/D parcial (§10.C), Bloco F/G parcial (§10.F/G), Bloco H parcial (§10.H).
+
+**Consolidação:** os 4 itens do §10 do plano Stage II foram
+agrupados em **um único item R11** porque compartilham a fixture
+revisada (`journal-bridge-g2` + `JournalOutbox` + `Inventory` +
+`Reconciliation`) e o mesmo ensaio ponta a ponta exercita todos os
+caminhos de uma vez. Os 64 testes do package `positronic-journal`
++ 24 do HTTP + 58 da TUI cobrem mecanicamente cada comportamento;
+o smoke de R11 confirma a composição mecânica.
+
+**Prioridade:** P2 (técnico-mecânico; bloqueia o aceite integrado
+de G2 em fixture). Sem código novo além de pequenas extensões
+localizadas em `service.ts:97` para o novo contrato `restore`.
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ `JournalAccess` chama `MemoryAccess.journalCommit` após ACL da nota (`Stage II §10.A`).
+- ✅ `JournalOutbox` persiste intents, leases, tentativas, retry, dead-letter, supressão e publicação; `pending | sent | dead` implementados em `outbox.ts` (`outbox.test.ts` 9/9 verde).
+- ✅ Archive oculta imediatamente revisões publicadas, tenta retrair evidências próprias, preserva supressão na barreira de rebuild (`Stage II §10.E` parcial).
+- ✅ Inventário aceita markers de `MarkdownJournalStore`, rejeita symlinks/UTF-8 inválido, escreve backup gzip+SHA-256 sem sobrescrever; `replayFromInventory` pula notas idênticas e falha em drift (somente dry-run).
+- ✅ Teste fixture compõe inventário → backup → conversão staged → verificação → replay idempotente (Stage II §10.H parcial).
+- ❌ Restore com **nova `evidenceID`** no `Journal.Service` (Bloco E.2 + §10.E — "contrato de restore ainda não existe no serviço J-6"). `service.ts:97` tem `readonly restore: BundleJournalStore["restore"]`, mas a evidência atual reativa evidência antiga em vez de criar nova.
+- ❌ Recovery de retract em falha após archive (Bloco E.1 cenário 3 — "revogação entre `enqueue` e `replay` cancela o item, não duplica").
+- ❌ `Reconciliation.apply` rodando fora de dry-run contra fixture revisada com ACL/identidade persistida (Bloco G).
+- ❌ Pipeline integrado Exercício H.1 (Inventário → backup → convertido → reconciliação dry-run → replay → bridge → `Memory` final) em SQLite, em ordem 3→1→5→2→4 com mesmo `evidenceID` final.
+
+**Pendências atuais:**
+
+- [ ] Implementar `restore` que cria **nova `evidenceID`** em `Journal.Service` (não reativa evidência antiga, mesmo após retract); ajustar `service.ts:97` para propagar o fingerprint renovado; atualizar `restore-recovery.test.ts` para validar a nova evidência distinta.
+- [ ] Adicionar teste "retract interrompido após archive → recovery empilha em pending sem duplicar" em `restore-recovery.test.ts` (Bloco E.1 cenário 3 — atual suíte 5/5 não cobre esse caso).
+- [ ] Marcar `Reconciliation.apply` como não-dry-run no endpoint `POST /positronic/journal/:key/reconcile` (existente no plano §G.5 mas só exercitado em dry-run) com capability `journal.reconcile` e ACL/identidade persistidas.
+- [ ] Executar pipeline integrado em fixture SQLite: 5 entries em ordem 1→5, `commit` em ordem 3→1→5→2→4, confirmar mesmo `evidenceID` final por entrada e audit registrado.
+- [ ] Documentar smoke em `positronic/docs/reports/POSITRONIC_STAGE_II_RECONCILE_2026-MM-DD.md` com data, commit hash e transcrição do `Memory.final` e do audit.
+
+**Critério de aceite:**
+
+- `restore-recovery.test.ts` ≥ 6/6 (acrescentando caso de nova
+  `evidenceID`) verde.
+- `reconciliation-apply.test.ts` ≥ 5/5 (acrescentando caso não-dry-run)
+  verde.
+- Endpoint `POST /positronic/journal/:key/reconcile` exercitado em
+  ambos os modos (`dryRun=true` e `dryRun=false`) sem regressão.
+- Relatório em `reports/` com data, commit hash, 5 entries iniciais
+  + 1 commit final por entrada (mesmo `evidenceID`).
+- Marcar [x] `Stage II §9 e §10 tarefas restantes` com referência ao
+  relatório.
+- `bun run docs:capabilities:check` continua verde (acabei de rodar
+  e está verde).
+
+**O que precisamos para fechar:**
+
+1. Patch pontual em `service.ts:97` para `restore` que cria nova
+   `evidenceID` (delegate para `BundleJournalStore.restore` com flag
+   `newEvidence: true`); revisar fingerprint da revisão.
+2. Mais 1-2 cenários em `restore-recovery.test.ts` e
+   `reconciliation-apply.test.ts` (custo: ~50 linhas de teste).
+3. Ajustar endpoint `Reconciliation.apply` para aceitar `dryRun: false`
+   quando capability `journal.reconcile` e ACL autorizarem.
+4. Driver de smoke reutilizável em
+   `packages/opencode/scripts/journal-stage-ii.ts` que orquestra
+   pipeline + ordem 3→1→5→2→4 + relatório.
+
+**Recomendação:** P2 genuíno, pode vincular ao gate G2 do plano
+principal (R13) ou ser executado independentemente quando
+disponibilidade de fixture/operador permitir. Estimativa: ~4-6h
+para patch + testes + driver + relatório. Acima disso já é smoke
+em produção.
+
+---
+
+### R12. Avaliação supervisionada da skill `memory-navigation-workflow` (SW3.1)
+
+**Origem:**
+- [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW3.1, único item `[ ]` do plano.
+
+**Prioridade:** P3 (operacional-avaliativo; bloqueia o teste de
+uso real da skill deployada, mas a skill já está funcional
+mecanicamente via SW0/SW1/SW2/SW4).
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ SW0 — contratos e dependências validados; nenhum comando inventado, path presumido ou funcionalidade global incompatível.
+- ✅ SW1 — SKILL.md redigido em `positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md` (100 linhas, 5.9KB); frontmatter válido, exemplos reais, sem global graph.
+- ✅ SW2 — template AGENTS global atualizado; `project-bootstrap` consome `AGENTS.template.md`; sem registro humano de slash (issue 0011 fechou).
+- ✅ SW3 parcial — seed em HOME executado; SKILL.md deployada em `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md` (0600, 5.9KB, `cmp` confirmou igualdade); descoberta testada em 2 projetos; `available_skills` e tool `skill` expõem; `m` em browse confirmado nas duas vistas.
+- ✅ SW4 — documentos existentes de Memory/Dream, skills e testes atualizados; plano J-18 + relatório + capabilities alinhados.
+- ❌ SW3.1 (linha 351 do plano): "Executar avaliação supervisionada de uso pelo agente."
+
+**Pendências atuais:**
+
+- [ ] Setup: projeto temporário com nó factual, 1 relação, 1 consolidação Dream, 1 entrada de journal, 1 arquivo de código contradizendo registro antigo.
+- [ ] Provider LLM real (não apenas `TestLLMServer`).
+- [ ] Executar 8 cenários do §7.2 do plano original:
+      1. Retomada com justificativa de decisão anterior.
+      2. Disponibilidade e carregamento efetivo da skill.
+      3. Leitura limitada, navegação e consulta ao journal quando pertinente.
+      4. Resposta distingue evidência histórica de estado atual.
+      5. Tarefa simples não dispara consulta compulsória.
+      6. Skill/memória negadas → falha explícita sem bypass.
+      7. Zero rebuild/delete; nenhuma escrita durante consulta.
+      8. Repetir em projeto B; resultados de A não aparecem.
+- [ ] Registrar resultados em `positronic/docs/reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_2026-MM-DD.md` com provedor/modelo identificados e transcripts sanitizados.
+- [ ] Marcar [x] SW3.1 e DoD §8.
+
+**Critério de aceite:**
+
+- Relatório publicado com 8 cenários testados, todos com
+  resultado descrito e transcripts sanitizados.
+- Provider/modelo identificados explicitamente.
+- SW3.1 + DoD §8 marcadas como `[x]` no plano arquivado.
+- Skill deployada permanece em `~/.positronic/global-skills/`
+  (verificar com `stat` pós-smoke).
+
+**O que precisamos para fechar:**
+
+1. Provider LLM real (configurável em `~/.config/opencode/`).
+2. Projeto temporário com fixture sintética (sem dependência de HOME real).
+3. Driver de avaliação em `packages/opencode/scripts/memory-navigator-smoke.ts` (reutilizável como `bun run scripts:memory-navigator-smoke`).
+4. Relatório em `reports/` com data, commit hash, provider/modelo.
+
+**Recomendação:** P3 genuíno, executar quando houver demanda real
+de uso da skill ou como parte do gate operacional do F4. Estimativa:
+~1-2h para setup + driver + 8 cenários + relatório. Acima disso já
+é smoke em produção.
+
+---
+
+### R13. Decisões humanas + autorização operacional dos gates do plano Journal principal
+
+**Origem:**
+- [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — pendentes explícitos do §11 (v30/v31) e §9 (DoD).
+
+**Consolidação:** 4 sub-itens genuínos do plano Journal principal,
+nenhum deles código novo, todos bloqueados por decisão humana ou
+autorização operacional do operador. Cada sub-item tem seu ADR ou
+relatório correspondente.
+
+**Prioridade:** P2 (gate humano; nenhum dos 4 sub-itens bloqueia
+nenhuma entrega técnica — apenas o rollout para HOME real).
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ J-1..J-21 entregues conforme registros 8.1.1..8.1.14; cobertura em 263 testes verdes (146 do `@positronic/journal` + 45 do host + 70 da TUI + 2 do processo de integração); 1.488 expectativas, 37 snapshots.
+- ✅ ADR 0023 (OKF foundation) + ADR 0024 (Journal memory source) + ADR 0025 (Dream dispatch) + ADR 0026 (maintenance policy) + ADR 0027 (cadence/disk) + ADR 0028 (operational contract) registradas e vigentes.
+- ✅ Validação G5 em HOME isolado (renderer OpenTUI + servidor HttpApi TCP autenticado por tokens de fixture).
+- ❌ 4 sub-itens explicitamente fora do escopo automatizado:
+
+  **R13.1 — G2 (gate operacional em HOME real):** autorização
+  do operador para executar contra HOME real isolado (fixture).
+  Bloco A/C/D/E parciais (§10 da Stage II) protegidos por gate
+  G2 desde v10.
+
+  **R13.2 — J-15.6 (purge administrativo):** ADR 0029 nova com
+  política explícita de dependências/backups/tombstones + idade
+  mínima; ADR 0026 proíbe execução automática até a decisão.
+
+  **R13.3 — Revisão humana das 117 entradas:** humano lê
+  `/tmp/positronic-journal-inventory-review-20261014.json`,
+  marca quais são convertíveis; sem isso, `Reconciliation.apply`
+  (R11) não tem entradas aprovadas para mover.
+
+  **R13.4 — Políticas finais de retenção + quota conjunta
+  Memory:** ADR-nova ou revisão da 0026 com: (a) quota Memory
+  conjunta coordenada entre writers, (b) política de retenção
+  por classe, (c) revisão de tombstone (sem TTL cego), (d)
+  precedência sobre quota global.
+
+**Pendências atuais:**
+
+- [ ] R13.1: autorização expressa do operador para executar contra HOME real isolado; relatório de execução.
+- [ ] R13.2: redigir ADR 0029 (`purge administrativo`) com idade mínima, dependências, backups, tombstones; revisar ADR 0026.
+- [ ] R13.3: humano lê o relatório sanitizado de 117 entradas e marca entrada-aprovada; entregue como `YAML` ou `JSON` em `reports/POSITRONIC_INVENTORY_HUMAN_REVIEW_2026-MM-DD.md`.
+- [ ] R13.4: ratificar ADR (sugere `0029-bis` ou revisão da 0026) com quota conjunta + retenção por classe.
+- [ ] Marcar [x] §9 DoD caixas restantes + §11 v32 do plano principal com referência aos ADRs.
+
+**Critério de aceite:**
+
+- 4 sub-itens resolvidos (cada um com seu artefato: autorização
+  registrada, ADR redigida, YAML de revisão, ADR de política).
+- Plano Journal principal §11 incrementado para v32 com referência
+  cruzada a todos os artefatos.
+- §9 DoD ≥ 9/10 (somente TUI [x] hoje); pelo menos 4 novas [x]
+  após R13.
+- `bun run docs:capabilities:check` continua verde.
+
+**O que precisamos para fechar:**
+
+1. Cada sub-item tem fluxo próprio já documentado no plano principal.
+2. R13.1 e R13.3 requerem operador humano; R13.2 e R13.4 são
+   puramente textuais (ADRs).
+3. Sem código novo a entregar.
+
+**Recomendação:** P2 genuíno, executar quando o operador quiser
+avançar G2 para produção ou quando revisão editorial planejar
+ADR 0029. R13.1+R13.3 podem ser feitos em uma sessão; R13.2 e
+R13.4 são redigíveis independentemente. Estimativa: ~4-8h
+distribuída (não técnica).
+
+---
+
+### R14. Aceite completo do menu `m`/`MOVE` do Navigator
+
+**Origem:**
+- [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — §9 (Pendencias apos v3) lista 5 itens genuínos.
+
+**Consolidação:** os 5 itens do §9 do plano foram agrupados em
+**um único item R14** porque compartilham a mesma fixture (HOME
+temporário, renderer OpenTUI autenticado) e o mesmo ensaio
+encadeado pode cobrir D.6 + regressão completa + verificações
+globais. Os 58 testes TUI + 24 HTTP testes + 25 snapshots em 5
+resoluções já cobrem mecanicamente cada comportamento; o smoke
+agregador de R14 confirma a composição UX + cobertura integral.
+
+**Prioridade:** P3 (operacional; bloqueia o aceite do menu mas
+não a implementação — feature já é funcional via testes).
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ P.1 — `Transitions.planTransition` (`transitions.ts:22-51`) e tipos derivados dos schemas reais.
+- ✅ P.2 — `grantsFor()` (`transitions.ts:53-78`) com archive no campo correto, metadata ausente e direitos dependentes de estado.
+- ✅ P.3 — 3/3 testes em `transitions.test.ts` verde (combinações-base; combinações completas §6.2 continuam pendentes do aceite em fixture).
+- ✅ P.4 — imports da TUI sem entrada raiz servidor; typecheck dos dois pacotes passa.
+- ✅ T.1..T.10 — estado de menu separado, fases picker/param/confirmação/envio/resultado parcial, `m` em browse, Restore-first com revalidação, etc.
+- ✅ D.1..D.5 — ADR 0028 atualizada; `JOURNAL_MAINTENANCE.md` sincronizado; plano principal e índice coerentes; capabilities verificadas.
+- ❌ D.6 — aceite manual em HOME temporário.
+- ❌ Regressão completa da TUI (`bun run test` em todos os pacotes TUI e opencode com tratamento do único `schedule-workshop.test.tsx` falhando preexistente).
+- ❌ Verificações globais typecheck/capabilities/diff (`positronic/scripts/positronic-typecheck.sh`, `git diff --check` superprojeto + submódulo).
+- ❌ Cobertura adversarial completa §6.2 (combinações cold+unprotected → Active → no-change, etc.).
+- ❌ Cobertura visual completa §6.3 (8 registros, operações simultâneas, lista filtrada troca seleção).
+
+**Pendências atuais:**
+
+- [ ] Smoke em HOME temporário com servidor autenticado e renderer OpenTUI; 5 destinos × 6 condições da §6.2 (active/cold + protected/unprotected + archived/live).
+- [ ] Regressão completa da TUI: `bun run test` em `packages/tui` + `packages/opencode` com nota explícita do único `schedule-workshop.test.tsx` falhando preexistente.
+- [ ] Verificações globais: `./positronic/scripts/positronic-typecheck.sh`, `git diff --check` em superprojeto + submódulo. `bun run docs:capabilities:check` já está verde (rodei na auditoria).
+- [ ] Cobertura adversarial §6.2: 6×5 = 30 combinações + 5 cenários de reviews (ausentes, pending bloqueadora, pending não bloqueadora, acknowledged, resolved) + lifecycle diferente sob proteção.
+- [ ] Cobertura visual §6.3: limite de 8 registros, operações simultâneas em notas diferentes, descarte de handles incertos, lista filtrada troca seleção.
+- [ ] Documentar smoke em `positronic/docs/reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-MM-DD.md` com data, commit hash, 25 snapshots e transcrição do audit.
+- [ ] Marcar [x] D.6 + DoD caixas restantes no plano original.
+
+**Critério de aceite:**
+
+- Relatório em `reports/` com data, commit hash, 5 destinos ×
+  6 condições executadas, 25 snapshots adicionais, audit
+  inspecionado.
+- §6.2 ≥ 30 combinações cobertas + 5 cenários de reviews.
+- §6.3 ≥ 12 cenários listados cobertos.
+- Regressão completa TUI sem regressões novas; única falha
+  preexistente de `schedule-workshop.test.tsx` registrada
+  separadamente.
+- `./positronic/scripts/positronic-typecheck.sh` 13/13 verde.
+- `git diff --check` superprojeto + submódulo sem diffs.
+- `bun run docs:capabilities:check` verde (já está).
+- §7 DoD ≥ 8/9 caixas marcadas [x].
+
+**O que precisamos para fechar:**
+
+1. Driver de smoke em `packages/opencode/scripts/navigator-category-move.ts` reutilizável.
+2. 60-100 linhas adicionais em `transitions.test.ts` e nos 6 arquivos TUI focados para cobertura adversarial/visual completa.
+3. Relatório em `reports/` com data e commit hash.
+
+**Recomendação:** P3 genuíno, executar quando houver demanda do
+operador de usar o menu `m` em produção ou como parte do gate
+operacional do F3 (testes globais). Estimativa: ~4-6h para driver
++ testes adicionais + relatório. Acima disso já é smoke em produção.
+
+---
+
 ## Definition of Done
 
 - [ ] R1 implementado com testes e ADR 0007 §6 atualizada.
@@ -656,15 +961,34 @@ qual já estaria em produção).
       e transcrição redigida do `audit.jsonl`; últimas checkboxes
       `[ ]` dos 3 planos de schedule arquivados marcadas como `[x]`
       com referência ao relatório.
+- [ ] R11 (smoke técnico-mecânico da pipeline Stage II) registrado
+      em `positronic/docs/reports/POSITRONIC_STAGE_II_RECONCILE_2026-MM-DD.md`
+      com data, commit hash e transcrição de `Memory.final` +
+      audit; §9 DoD e §10 do plano Stage II marcados `[x]`.
+- [ ] R12 (avaliação supervisionada da skill `memory-navigation-workflow`)
+      registrado em `positronic/docs/reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_2026-MM-DD.md`
+      com data, commit hash, provider/modelo identificados e
+      transcripts sanitizados dos 8 cenários; SW3.1 e DoD §8 do
+      plano de navegação marcados `[x]`.
+- [ ] R13 (4 sub-itens: G2 + ADR 0029 purge + revisão humana 117 +
+      política retenção/quota conjunta) — cada sub-item com seu
+      artefato (autorização/ADR/YAML) e §11 v32 + §9 DoD do plano
+      Journal principal marcados `[x]`.
+- [ ] R14 (aceite completo do Navigator category-move) registrado em
+      `positronic/docs/reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-MM-DD.md`
+      com data, commit hash, 5 destinos × 6 condições executadas,
+      25 snapshots adicionais e transcrição do audit; D.6 + DoD §7
+      do plano category-move marcados `[x]`.
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
 - [ ] `bun run docs:capabilities:check` passa sem drift.
 - [ ] Cap doc regenerada com os novos capabilities
       (`experimental.positronic.project.list.orphans` quando R2
-      implementar, sem novas tags para R3/R4 porque já existem).
+      implementar, sem novas tags para R3/R4 porque já existem;
+      `journal.reconcile` quando R11 implementar).
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
       como comentário neste plan (com data e commit hash).
 
-> Itens R1-R10 continuam `[ ]` aguardando owner + data alvo. Promover
+> Itens R1-R14 continuam `[ ]` aguardando owner + data alvo. Promover
 > para `[x]` somente após commit de entrega específico.
 > Última auditoria: 2026-10-17.
 
@@ -679,6 +1003,10 @@ qual já estaria em produção).
 | R8 (ADR 0019) | ~2-4h | baixo | nenhum | Backlog editorial |
 | R9 (smoke E2E MCP 4) | ~4-8h + docker daemon | médio | credenciais + sessão | Backlog F5.5 / demanda real |
 | R10 (smoke operacional schedule) | ~1h (acima do qual já está em produção) | baixo | operador + TUI + provider | Backlog operacional; gate do F3 ou demanda real |
+| R11 (smoke Stage II reconcile) | ~4-6h (com patch em `service.ts:97`) | baixo | fixture revisada + provider | P2 genuíno; pode vincular a R13.1 |
+| R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
+| R13 (4 gates Journal: G2 + ADR 0029 + 117 entradas + quota) | ~4-8h distribuídos (não técnico) | baixo | operador humano + revisor | P2 humano; gating do HOME real |
+| R14 (aceite Navigator category-move) | ~4-6h (driver + testes adicionais) | baixo | HOME temp + renderer | P3 operacional; gate F3 ou demanda |
 
 ## Rollback / plano B
 
@@ -698,6 +1026,21 @@ qual já estaria em produção).
   revelar regressão, o código subjacente (54 testes automatizados)
   deveria ter pego; smoke atua como detector de gaps de UX não
   cobertos por teste de render.
+- R11 (smoke Stage II): rollback trivial; patch em `service.ts:97`
+  é localizado e tem cobertura ampliada em `restore-recovery.test.ts`.
+  Se falhar, revert a 1-2 arquivos alterados. Driver + relatório
+  ficam para iteração seguinte.
+- R12 (smoke agente-evaluation): sem código a reverter; relatório
+  é leitura. Se houver regressão no uso real, o relatório aponta
+  para o scenario# que falhou; `bun run test` continua verde.
+- R13 (gates humanos): sem código a reverter. R13.1 (G2) é
+  autorização operacional — revogável a qualquer momento. R13.2
+  (ADR 0029) é texto. R13.3 (revisão humana) é arquivo YAML/JSON.
+  R13.4 (política retenção/quota) é ADR.
+- R14 (smoke Navigator category-move): rollback trivial; driver +
+  relatório são leitura; novos cenários de teste em `transitions.test.ts`
+  e arquivos TUI focados são cobertura complementar, não código
+  de produto.
 
 ## Status atual e histórico
 
@@ -745,6 +1088,43 @@ qual já estaria em produção).
   `schedule.*` R10). Cobertura automatizada conferida: 34 testes
   do package `positronic-schedule`, 7 do HTTP schedule test e 13
   da TUI `schedule-workshop.test.tsx` — todos verdes.
+- **2026-10-17 (quinta janela)** — Expansão do plano para agregar
+  Journal / Memory navigation. Arquivados 5 planos:
+  [JOURNAL_STAGE_II_DETAILED_PLAN](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md)
+  (Bridge/outbox/inventário implementados sob gate G2; restore
+  com nova `evidenceID` + recovery retract + Reconciliation.apply
+  + pipeline integrado delegados como **R11**),
+  [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md)
+  (issue 0013 totalmente implementada — 263 testes verdes; **0
+  itens genuínos em aberto**, análogo a ISSUE_0011 — arquivado
+  sem item R; único limite documentado é correlação de HOME real
+  fornecido pelo operador),
+  [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md)
+  (SW0-SW2/SW4 entregues; SW3.1 avaliação supervisionada
+  delegada como **R12**),
+  [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
+  (J-1..J-21 entregues; 4 gates humanos [G2 + ADR 0029 purge +
+  revisão humana 117 entradas + quota/retensão Memory]
+  delegados como **R13**),
+  [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md)
+  (planejador puro + menu `m`/`MOVE` + Restore-first
+  implementados; D.6 + regressão completa + verificações globais
+  + cobertura adversarial/visual integral delegados como
+  **R14**). Plano agregador agora cobre **14 itens em aberto**
+  distribuídos por 5 capabilities (`project.*` R1-R7, `skill.*`
+  R8+R12, `mcp.*` R9, `schedule.*` R10, `journal.*` R11+R13+R14).
+  Cobertura automatizada conferida: 64 testes do package
+  `positronic-journal` (transitions, restore-recovery,
+  reconciliation-apply, inventory, source, outbox, sync,
+  bridge-adversarial, navigator), 24 do HTTP
+  `httpapi-positronic-journal.test.ts` +
+  `journal-maintenance.test.ts` + `journal-bridge-g2.test.ts`,
+  58 da TUI (journal-actions, navigation, workspace, maintenance,
+  route, inspection) com 25 snapshots em 5 resoluções — todos
+  verdes; `bun run docs:capabilities:check` passa; SKILL
+  `memory-navigation-workflow` deployada em
+  `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md`
+  (0600, 100 linhas, `cmp` confirmou igualdade com template).
 
 ## Referências cruzadas
 
@@ -761,6 +1141,11 @@ qual já estaria em produção).
 - [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — implementação 100% entregue; smoke externo delegado aqui (R10).
 - [SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) — TUI sem `n` + `grants-view`; smoke UX delegado aqui (R10).
 - [SCHEDULE_PREAPPROVAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) — 5 épicos entregues; smoke holístico delegado aqui (R10).
+- [JOURNAL_STAGE_II_DETAILED_PLAN (arquivado)](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) — Bridge/outbox/inventário sob G2; restore nova `evidenceID` + recovery retract + Reconciliation.apply + pipeline integrado delegados aqui (R11).
+- [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN (arquivado)](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) — issue 0013 totalmente implementada (P1-P6 [x]); 0 itens genuínos em aberto; análogo a ISSUE_0011 arquivado sem item R.
+- [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW0-SW2/SW4 entregues; SW3.1 avaliação supervisionada delegada aqui (R12).
+- [CAPABILITY_JOURNAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — J-1..J-21 entregues; 4 gates humanos delegados aqui (R13).
+- [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — planejador puro + menu `m`/`MOVE`; D.6 + regressão + verificações + cobertura integral delegados aqui (R14).
 - [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).
 - [ADR 0010](../decisions/0010-schedules.md) — ADR vigente (schedules base; atualizada em 2026-10-04 com semântica de sessão global).

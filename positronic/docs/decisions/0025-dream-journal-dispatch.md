@@ -3,7 +3,7 @@
 - **Status:** Accepted para implementação privada opt-in de J-10.
 - **Date:** 2026-10-14
 - **Deciders:** operador + agente (execução completa de J-10 autorizada)
-- **Companions:** ADRs [0019](./0019-heartbeat.md), [0022](./0022-global-memory-evidence.md), [0023](./0023-journal-okf-foundation.md) e [plano Journal](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
+- **Companions:** ADRs [0019](./0019-heartbeat.md), [0022](./0022-global-memory-evidence.md), [0023](./0023-journal-okf-foundation.md) e [plano Journal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
 
 ## Contexto
 

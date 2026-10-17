@@ -1,7 +1,35 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** execução autorizada em fixtures, v30. **J-19–J-21 entregues e G5 validado em HOME isolado**: manutenção com direitos/CAS, auditoria paginada, saúde e renderer com HTTP autenticado; ver [relatório J-19–J-21](../reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md). J-18 entregue no workspace: Navigator paginado, filtros no servidor, detalhe OKF e aliases; ver [relatório J-18](../reports/POSITRONIC_JOURNAL_J18_EXECUTION_2026-10-15.md). J-17 ratificada documentalmente: [ADR 0028](../decisions/0028-journal-operational-contract.md) e [contrato de manutenção](../JOURNAL_MAINTENANCE.md), com autoridade/outbox, pause/revogação, estados, comandos reais e limites de retenção/recuperação. J-16 implementada e validada em ambiente privado: cadências independentes no Heartbeat existente, planos/checkpoints duráveis, delegação por ação, skills e diagnóstico/admissão de disco; ver [relatório J-16](./POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Compactação semanal produz propostas pending-agent; quota Memory conjunta e retenção física final permanecem condicionadas às decisões/gates correspondentes. J-1..J-4, J-6, J-9..J-14 permanecem entregues conforme registros anteriores. J-15 tem implementação completa em serviço, HTTP, CLI e tools onde autorizadas, incluindo repoMaintenance não destrutivo, reforço, compactação multi-nota, archive/restore e recuperação durável; a validação adversarial/semântica foi concluída em 2026-10-15 (J-15.2 7/7 protection-bypass; J-15.7 8/8 reinforce-semantic). Blocos 1–5 (2026-10-15) fecham no escopo J-1..J-17: J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 journal-bridge-g2), J-7.3 (5/5 restore-recovery), J-7.6 (4/4 bridge-adversarial), J-8.3/.4 (4/4 reconciliation-apply + Reconciliation.apply journal-injectable), J-8.1 pause gate operator-only (5/5 service), endpoint G.5 `/positronic/journal/:key/reconcile` operator-only. As decisões de expurgo, reinforce e compactação estão registradas na ADR 0026. Permanecem fora do escopo automatizado: revisão humana das 117 entradas e autorização operacional de execução em HOME real (gate G2); J-15.6 (purge administrativo). Nenhum dado de HOME real foi alterado. J-P4 formalizada na ADR 0024; **ADR 0025 — Handoff Dream e dispatcher Journal no Heartbeat** registrada (J-10); plano detalhado em [POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md](./POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md).
-- **Data:** 2026-10-15.
+- **Status:** arquivado (2026-10-17); 21 épicos J-1..J-21 entregues (v30 + v31); pendências remanescentes fora do escopo automatizado (gate G2, J-15.6 purge, revisão humana das 117 entradas, políticas finais de retenção + quota conjunta Memory) consolidadas como **R13** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r13-decisões-humanas--autorização-operacional-dos-gates-do-plano-journal-principal).
+- **Data:** 2026-10-04 (criação) → 2026-10-17 (última revisão e arquivamento).
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada (seções
+> 8.1.15..8.1.17) confirma entrega completa dos 21 épicos J-1..J-21
+> com 263 testes verdes, 1.488 expectativas, 37 snapshots, e
+> 6 ADRs vigentes (0023, 0024, 0025, 0026, 0027, 0028). **G5
+> validado em HOME isolado** com renderer OpenTUI e servidor HttpApi
+> TCP autenticado por tokens de fixture.
+>
+> Permanecem explicitamente fora do escopo automatizado (consolidados
+> como **R13.1, R13.2, R13.3, R13.4** no plano agregador):
+>
+> - **R13.1 (gate G2 em HOME real isolado):** autorização do
+>   operador para executar contra HOME real; execução controlada
+>   + relatório.
+> - **R13.2 (J-15.6 purge administrativo):** ADR 0029 nova com
+>   política explícita de dependências/backups/tombstones + idade
+>   mínima; ADR 0026 proíbe execução automática até a decisão.
+> - **R13.3 (revisão humana das 117 entradas):** humano lê
+>   `/tmp/positronic-journal-inventory-review-20261014.json` e marca
+>   quais são convertíveis; sem isso, R11 (`Reconciliation.apply`)
+>   não tem entradas aprovadas para mover.
+> - **R13.4 (políticas finais de retenção + quota conjunta Memory):**
+>   ADR-nova ou revisão da 0026 com quota conjunta coordenada
+>   entre writers, retenção por classe, tombstone (sem TTL cego),
+>   precedência sobre quota global.
+>
+> **Implementação técnica concluída; gate humano é o único gap.**
+> Nenhum dado de HOME real foi alterado.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
 - **Comando TUI:** `/journal-navigator` (pedido de execução J-18); rota interna `journal-navigator`, alias `/journal`.

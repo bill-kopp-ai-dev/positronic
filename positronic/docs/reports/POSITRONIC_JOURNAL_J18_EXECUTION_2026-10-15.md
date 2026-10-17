@@ -1,7 +1,7 @@
 # Journal — execução J-18
 
 Data: 2026-10-15. Escopo autorizado: **J-18 — Layout, Lista e Registro** do
-[plano Journal](../plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+[plano Journal](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
 
 ## Entrega
 

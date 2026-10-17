@@ -1,7 +1,7 @@
 # Plano de execucao - Skill global de navegacao da memoria
 
-- **Status:** plano revisado para o runtime Memory Navigator entregue; SW0-SW4 concluídos, pendência SW3 (smoke supervisionado com agente) registrada abaixo.
-- **Data:** 2026-10-12.
+- **Status:** arquivado (2026-10-17); SW0, SW1, SW2 e SW4 concluídos; SW3.1 (avaliação supervisionada de uso pelo agente) delegado como **R12** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r12-avaliação-supervisionada-da-skill-memory-navigation-workflow-sw31)
+- **Data:** 2026-10-12 (criação) → 2026-10-13 (última revisão MG6) → 2026-10-17 (arquivamento)
 - **Skill proposta:** `memory-navigation-workflow`.
 - **Owners:** templates Positronic, `@positronic/skill-workshop`, `@positronic/global-agent`, `@positronic/projects`, `packages/opencode`.
 - **Escopo:** orientacao operacional do agente, descoberta da skill e integracao com instrucoes globais/locais.
@@ -348,7 +348,7 @@ AGENTS global e local apontam para o mesmo nome descoberto.
 - [x] Testar permissao negada, skill ausente e descricao disponivel ao modelo.
 - [x] Testar ausencia de slash automatico e carregamento por tool ainda funcional.
 - [x] Validar exemplos com tools/CLI reais ou fixtures de contratos.
-- [ ] Executar avaliacao supervisionada de uso pelo agente.
+- [ ] Executar avaliacao supervisionada de uso pelo agente. → **delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r12-avaliação-supervisionada-da-skill-memory-navigation-workflow-sw31) item R12.**
 
 **Aceite:** skill realmente carregavel, isolamento preservado e comportamento
 demonstrado; existencia do arquivo nao conta como prova de uso. A avaliacao
@@ -500,6 +500,17 @@ para restaurar template e nunca executar limpeza generica de `.positronic`.
 Publicacao segue AGENTS do projeto e requer pedido explicito de commit/push.
 Superproject usa `main`; codigo do submodule usa `fork-tracking-main`. Conferir
 cwd, refspec e SHAs sem force ou bypass de hooks nao autorizados.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada confirma as
+> entregas conforme tabela de §10 ("Status e histórico"):
+>
+> - **SW0** ✅: revisão de interfaces Memory/Journal/Skill; validação de bootstrap local; alinhamento de exemplos com Memory Navigator; aprovação/instalação sem alterar HOME; revisão da issue 0011 e listagem apenas de lacunas concretas dos contratos Memory.
+> - **SW1** ✅: template `memory-navigation-workflow/SKILL.md` (100 linhas, 5.9KB) criado em `positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md`; frontmatter válido; sem segredos; prompt-injection revisado.
+> - **SW2** ✅: template AGENTS global atualizado; `project-bootstrap` consome `AGENTS.template.md`; nenhum slash automático (issue 0011 fechada); sem duplicação.
+> - **SW3 parcial** ✅: seed em HOME executado; SKILL.md deployada em `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md` (0600, 5.9KB, `cmp` confirmou igualdade com template); descoberta testada em 2 projetos; `available_skills` e tool `skill` expõem; sem slash automático; **SW3.1 (avaliação supervisionada com agente) permanece aberto** e foi delegado como **R12**.
+> - **SW4** ✅: documentos Memory/Dream/skills atualizados; índice de planos vinculado a Memory Navigator; capabilities alinhadas; diffs revisados; resultados e limites registrados.
+>
+> 2026-10-13: revisão após MG6; copia instalada descrevia grafo/tools por projeto. Workflow versionado ajustado ao grafo único em `$POSITRONIC_HOME/memory`; `install -m 600` atualizou a skill; `cmp` confirmou igualdade. Deploy concluído. **Avaliação supervisionada continua pendente** (delegada como R12).
 
 ## 10. Status e historico
 
