@@ -705,7 +705,7 @@ O que falta:
   - [`packages/opencode/src/command/template/positronic/goal.txt`](file:///home/bill/Projects/alternative-positronic/source/opencode/packages/opencode/src/command/template/positronic/goal.txt) — template imperativo reescrito em `e36dffaa5`
 - Documentação:
   - [`positronic/docs/decisions/0009-goals.md`](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0009-goals.md) — ADR 0009 com Amendments 1 e 2
-  - [`positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md) — plano de refatoração
+  - [`positronic/docs/plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md) — plano de refatoração
 - Issue anterior relacionada:
   - [Issue 0002 — `/project-create` falhava sem runtime HTTP](file:///home/bill/Projects/alternative-positronic/positronic/docs/issues/0002-project-create-server-unreachable.md) — formato de issue seguido nesta entrada; mesma classe de problema (Fase A do projeto, Fase B órfã)
 - Fontes externas (pesquisa 2026-09-24/25 — citada em "Pesquisa em fontes upstream"):

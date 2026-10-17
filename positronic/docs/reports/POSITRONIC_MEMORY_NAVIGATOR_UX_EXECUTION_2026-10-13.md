@@ -1,7 +1,7 @@
 # Execução — UX do Memory Navigator
 
 Data: 2026-10-13. Plano:
-[Memory Navigator UX](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md).
+[Memory Navigator UX](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_UX_PLAN.md).
 
 ## Entrega
 

@@ -1,6 +1,6 @@
 # Memoria global — superficies e recall MG4 (2026-10-13)
 
-MG4 do [plano de refatoracao global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
+MG4 do [plano de refatoracao global](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 implementada. O gate de autorizacao por principal e ausencia de fallback local
 foi verificado em fixtures Graphify e SQLite. O refinamento do Navigator segue
 na MG5; a matriz de coleta/recovery/Docker e o corte do runtime seguem na MG6.

@@ -145,7 +145,7 @@ terminou `synced`; o lote terminou com **115/115 `sent` e `published = 1`**.
 As duas supressões seguem registradas, e a nota arquivada e a nota `cold` não
 foram enfileiradas. As 115 revisões antes/depois são idênticas; os 117 arquivos
 canônicos atuais correspondem às revisões do estado Journal. Os detalhes da
-execução estão no [plano de auditoria e projeção](../plans/POSITRONIC_JOURNAL_IMPORT_MEMORY_REPAIR_PLAN.md).
+execução estão no [plano de auditoria e projeção](../plans/closed/POSITRONIC_JOURNAL_IMPORT_MEMORY_REPAIR_PLAN.md).
 
 Os nós, evidências e supports das duas amostras estão na geração Graphify ativa,
 com visibilidade `session` preservada. A consulta de Memory do operador não as
@@ -283,7 +283,7 @@ original está documentada no plano de execução para investigação independen
 - [ADR 0022 — Memória global](../decisions/0022-global-memory-evidence.md).
 - [ADR 0024 — Journal como fonte Memory](../decisions/0024-journal-memory-source.md).
 - [ADR 0028 — Contrato operacional](../decisions/0028-journal-operational-contract.md).
-- [Plano UX do Journal Navigator](../plans/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_UX_PLAN.md)
+- [Plano UX do Journal Navigator](../plans/closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_UX_PLAN.md)
   e [plano de categorias/movimentação](../plans/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md).
 
 ## Histórico

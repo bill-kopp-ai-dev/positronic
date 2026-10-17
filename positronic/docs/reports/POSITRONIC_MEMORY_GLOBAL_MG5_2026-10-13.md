@@ -1,6 +1,6 @@
 # Memoria global — Navigator TUI MG5 (2026-10-13)
 
-MG5 do [plano global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
+MG5 do [plano global](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 implementada. O gate foi exercitado com renderizacao OpenTUI, transporte SDK
 remoto autenticado, servidor HTTP real e fixtures isoladas Graphify/SQLite.
 O corte do runtime e a matriz de fontes/recovery nos dois backends seguem na MG6.

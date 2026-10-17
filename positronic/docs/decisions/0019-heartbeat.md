@@ -16,7 +16,7 @@ turnos; o scheduler de `@positronic/schedule` não despacha turnos.
 ## Decision
 
 Implementar `experimental.positronic.heartbeat.*` conforme o
-[plano global](../plans/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
+[plano global](../plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 Uma definição opt-in, em `heartbeats/heartbeat.md`, roda em uma sessão interna
 durável do agente no servidor local. O intervalo mínimo é 60 segundos. O CLI,
 HTTP, slash commands e TUI gerenciam a mesma definição.
@@ -47,6 +47,6 @@ o prompt. Clientes da API e CLI por sessão precisam adotar a sintaxe global.
 
 ## References
 
-- [Plano global](../plans/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md)
-- [Plano v1, histórico](../plans/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md)
+- [Plano global](../plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md)
+- [Plano v1, histórico](../plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md)
 - [ADR 0017](./0017-global-agent-runtime.md)

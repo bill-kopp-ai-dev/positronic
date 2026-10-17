@@ -1,7 +1,7 @@
 # ADR 0009 — Goals (`@positronic/goal`)
 
 - **Status:** Accepted (F1) — emendada em 2026-09-24 pelo plano
-  [`POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](../plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md).
+  [`POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`](../plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md).
   A lifecycle, completion evidence e defaults permanecem inalterados; a
   emenda altera apenas a superfície de operador, separando o slash
   conversacional `/goal` (create/edit) da TUI `/goal-workshop`

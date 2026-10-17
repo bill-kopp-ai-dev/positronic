@@ -73,7 +73,7 @@ Substituir o broker próprio por uma **camada fina** sobre `docker mcp` que mant
 
 ## Implementation
 
-Ver [Plano F5 — MCP Catalog Refactor](../plans/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) §Entregas F5.0–F5.6. O Gateway usa `docker mcp gateway run --profile <id>` por `stdio`; a configuração MCP do usuário prevalece em colisões. Nenhum `docker mcp tools call` direto recebe as garantias do gate Positronic.
+Ver [Plano F5 — MCP Catalog Refactor](../plans/closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) §Entregas F5.0–F5.6. O Gateway usa `docker mcp gateway run --profile <id>` por `stdio`; a configuração MCP do usuário prevalece em colisões. Nenhum `docker mcp tools call` direto recebe as garantias do gate Positronic.
 
 ## References
 

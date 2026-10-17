@@ -1,6 +1,6 @@
 # Memoria global — execucao MG2 (2026-10-13)
 
-MG2 do [plano global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
+MG2 do [plano global](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 executada por solicitacao do operador, conforme a
 [ADR 0022](../decisions/0022-global-memory-evidence.md). Inicializacao global sem
 importacao entregue e validada em Graphify/SQLite. Fontes, operacoes globais e

@@ -158,7 +158,7 @@ e exibe o estado publicado vazio.
 
 ## Resolução
 
-Plano executado: [criação de grafo sem sessões](../plans/POSITRONIC_MEMORY_EMPTY_CREATE_FIX_PLAN.md).
+Plano executado: [criação de grafo sem sessões](../plans/closed/POSITRONIC_MEMORY_EMPTY_CREATE_FIX_PLAN.md).
 ADR 0021, contrato da capability e plano do Navigator foram atualizados.
 A proteção de `recreate` vazio mantém o grafo existente; `update` sem fontes
 continua `no-op` e sem grafo continua conflito.

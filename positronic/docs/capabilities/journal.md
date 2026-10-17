@@ -174,4 +174,4 @@ Formulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptáve
 contagens da consulta e saúde estruturada preservam autorização, paginação,
 CAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.
 Ver [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e
-[evidências de UX](../plans/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).
+[evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).

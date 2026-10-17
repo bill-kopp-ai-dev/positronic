@@ -136,7 +136,7 @@ Os destinos são fixos, revisões usam SHA-256, substituições guardam snapshot
 exatos e FileLock serializa mutações por HOME físico. Os rascunhos ficam em
 memória em caso de falha; reconciliar usa nova base confirmada, sem force-save.
 A releitura por turno e os orçamentos de contexto V1/V2 são preservados.
-Detalhes e evidências no [plano Agent Harness](./plans/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
+Detalhes e evidências no [plano Agent Harness](./plans/closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
 
 ## Current Limitations
 

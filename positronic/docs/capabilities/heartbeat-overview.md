@@ -76,5 +76,5 @@ review any old session-specific wording before using it globally. The server
 prints a warning when it finds legacy Markdown definitions.
 
 See the [ADR](../decisions/0019-heartbeat.md), [global implementation
-plan](../plans/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md), and
+plan](../plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md), and
 [generated service contract](./heartbeat.md).

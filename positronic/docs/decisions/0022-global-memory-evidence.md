@@ -4,7 +4,7 @@
 - **Date:** 2026-10-13
 - **Deciders:** operador + agente
 - **Supersedes parcialmente:** ADRs 0014, 0015, 0016 e 0021 quanto a particionamento, autoridade, proveniencia e defaults
-- **Plano:** [Memory global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
+- **Plano:** [Memory global](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 
 A memória do agente tem um único contexto lógico global e gerações em
 `$POSITRONIC_HOME/memory`. HOME deriva de Paths no servidor; directory, registry

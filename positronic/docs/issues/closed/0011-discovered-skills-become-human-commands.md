@@ -104,7 +104,7 @@ acima sozinhos nao certificam todos os consumidores.
 
 ## Dependencias dos planos
 
-- [Memory Navigator](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
+- [Memory Navigator](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
 - [Workflow skill](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md).
 
 Esses planos passam a assumir o contrato corrigido como pre-requisito.

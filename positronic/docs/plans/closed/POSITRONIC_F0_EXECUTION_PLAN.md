@@ -133,7 +133,7 @@ Cada ADR segue o template positronic-dev:
 ### Etapa 6 — Validação
 
 **Output:** Documento de validação em
-`positronic/docs/plans/POSITRONIC_F0_VALIDATION.md`.
+`positronic/docs/plans/closed/POSITRONIC_F0_VALIDATION.md`.
 
 ```bash
 # Comandos da F0, não reexecutar o bootstrap de branch no checkout atual.
@@ -155,7 +155,7 @@ Cada ADR segue o template positronic-dev:
 - [x] Fork idêntico ao upstream no snapshot de validação da F0 (não atualmente)
 - [x] `docs/research/OPENCODE_FORKS_RESEARCH.md` mapeia forks maduros
 - [x] Planos F1, F2, F3 esboçados com critérios de aceite + cherry-pick map
-- [x] `docs/plans/POSITRONIC_F0_VALIDATION.md` registra execução
+- [x] `docs/plans/closed/POSITRONIC_F0_VALIDATION.md` registra execução
 
 > Nota de revisão: `bun run check` e os testes focados continuam gates
 úteis, mas "fork idêntico ao upstream" deixou de ser um critério aplicável

@@ -1,6 +1,6 @@
 # Execução Memory Navigator — 2026-10-12
 
-- **Plano:** [Memory Navigator](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
+- **Plano:** [Memory Navigator](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
 - **Decisão:** [ADR 0021](../decisions/0021-memory-dream-runtime.md), com revisão MN5–MN6; ADRs 0014–0016 também atualizadas.
 - **Operação:** [MEMORY_DREAM.md](../MEMORY_DREAM.md).
 - **Base observada:** superproject `021e092cd5f3c0919dc56b5ccdebcc5fc4d5759d`; submódulo `db9aadc7c30247237b6c673e962fe7721a61ecb6`.

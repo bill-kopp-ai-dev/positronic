@@ -151,7 +151,7 @@ LLM paga. Implementacao ainda sem commit/push.
 
 ## Referencia
 
-- [Plano Memory Navigator](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
+- [Plano Memory Navigator](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
 
 ## Historico
 

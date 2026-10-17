@@ -1,6 +1,6 @@
 # Memoria global — implementacao MG3 (2026-10-13)
 
-MG3 do [plano de refatoracao global](../plans/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
+MG3 do [plano de refatoracao global](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md)
 implementada no runtime do fork. A conexao das superfícies externas segue na
 MG4/MG5; os smokes e a matriz de recuperacao permanecem pendentes.
 

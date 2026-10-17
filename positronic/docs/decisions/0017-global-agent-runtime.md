@@ -102,7 +102,7 @@ produção ainda depende de G2, sem conversão ou fallback automático.
 ## Atualização Agent Harness (2026-10-16)
 
 Autorizada pelo operador ao solicitar a execução do
-[plano Agent Harness](../plans/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
+[plano Agent Harness](../plans/closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md).
 A TUI apresenta abas AGENTS.md, SOUL.md e USER.md, sem consultar tokens. O editor
 externo abre uma cópia temporária privada; o servidor resolve os três destinos
 fixos no seu próprio POSITRONIC_HOME. A operação é global e independe de sessão

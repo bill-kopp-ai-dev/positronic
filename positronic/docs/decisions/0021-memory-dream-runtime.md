@@ -165,7 +165,7 @@ quando uma ação é tentada. Evidências e limites estão no
 
 ## Criação sem sessões — issue 0010 (2026-10-13)
 
-O operador autorizou executar o [plano de correção](../plans/POSITRONIC_MEMORY_EMPTY_CREATE_FIX_PLAN.md).
+O operador autorizou executar o [plano de correção](../plans/closed/POSITRONIC_MEMORY_EMPTY_CREATE_FIX_PLAN.md).
 Uma cápsula registrada pode inicializar o grafo mesmo sem sessões elegíveis.
 `create` publica uma geração vazia com revisão nova e resultado `published`,
 sem análise LLM; updates posteriores podem populá-la. A publicação conserva

@@ -6,7 +6,7 @@
 > para comportamento e evidências atuais.
 
 - **Estado:** implementação MD0–MD7 entregue; gates locais aprovados.
-- **Plano:** [Memory + Dream](../plans/POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md).
+- **Plano:** [Memory + Dream](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_DREAM_PLAN.md).
 - **Decisão:** [ADR 0021](../decisions/0021-memory-dream-runtime.md), complementar a 0013/14/15/16.
 - **Operação:** [config, CLI, TUI e recuperação](../MEMORY_DREAM.md).
 - **Ambiente:** Linux 7.2.5-3-omarchy; Bun 1.4.2 (744846f84); Effect 4.0.0-beta.83.

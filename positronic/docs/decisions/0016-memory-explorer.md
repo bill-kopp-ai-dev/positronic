@@ -75,7 +75,7 @@ grafo e polling anteriores. O servidor mantém a autoridade sobre isolamento
 e permissões; abrir a tela não cria grafo nem inicia análise LLM.
 
 Implementação e evidências: seção 17 do
-[plano do Navigator](../plans/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
+[plano do Navigator](../plans/closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATOR_REFACTOR_PLAN.md).
 
 ## Contrato global aprovado — MG0 (2026-10-13)
 

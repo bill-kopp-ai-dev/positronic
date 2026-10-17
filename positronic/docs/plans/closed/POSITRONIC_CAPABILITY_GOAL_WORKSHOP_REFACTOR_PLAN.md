@@ -162,7 +162,7 @@ source/opencode/packages/
 
 positronic/docs/
 ├── decisions/0009-goals.md                          [edit]
-└── plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md [edit ao concluir]
+└── plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md [edit ao concluir]
 ```
 
 `positronic/docs/capabilities/goal.md` deve permanecer sem diff, pois o contrato do service não muda.
