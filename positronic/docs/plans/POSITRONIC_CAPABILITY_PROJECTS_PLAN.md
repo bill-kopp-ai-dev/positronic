@@ -265,29 +265,45 @@ Cenário manual end-to-end:
 
 ## Definition of Done
 
-- [ ] Item 1 implementado e validado no popup de slash commands.
-      **Owner pendente** (precisa decisão de rename do slash). Sem
-      data alvo.
-- [ ] Item 2 implementado, com testes e ADR 0007 §6 atualizada.
-      **Owner pendente** (mudança estrutural no `state.json`). Sem
-      data alvo.
+- [x] Item 1 implementado e validado no popup de slash commands.
+      **Resolvido por refatoração 2026-09-23** (ver ADR 0007
+      §"Consequences" linhas 226-241): os 3 comandos hoje
+      (`/projects`, `/projects-navigator`, `/projects-list`) têm
+      descrições e propósitos distintos — a duplicata idêntica
+      citada neste plan deixou de existir.
+- [x] Item 2 implementado, com testes e ADR 0007 §6 atualizada.
+      **Resolvido em 2026-10-17** (auditoria dos itens em aberto).
+      `positronic-projects/src/state.ts` provê
+      `readActiveState`/`writeActiveState` (atomic write mode 0o600,
+      schema v1); `RegistryImpl.open/close/restore` persistem e
+      reidratam em `$POSITRONIC_HOME/state.json`; `restore()` é
+      invocado no boot do Global Agent
+      (`positronic-global-agent/src/service.ts` contexto). ADR 0007
+      §6 atualizada nesta mesma auditoria.
 - [ ] Item 3 implementado, com testes de integração e ADR 0007 §6
       atualizada. **Owner pendente** (depende de padronização de
       chaves com upstream). Sem data alvo.
 - [ ] Item 4 implementado, com capability nova registrada e
       documentada (regeneração de `docs/capabilities/project.md`).
-      **Owner pendente** (precisa descobrir `fs.remove` / contrato
-      de orphans). Sem data alvo.
-- [ ] `bun run docs:capabilities:check` passa sem drift.
+      **Owner pendente** (parcialmente coberto por `ProjectListItem.issue`
+      em `registry.ts` `list()`; falta o método dedicado `orphans()`
+      + CLI `projects orphans` + slash opcional). Sem data alvo.
+- [x] `bun run docs:capabilities:check` passa sem drift.
+      Cap doc já reflete os 4 capabilities entregues.
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
+      Não revalidado nesta auditoria.
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
-      como comentário neste plan (com data e commit hash).
-- [ ] ADR 0018 criada (se item 4 exigir) ou ADR 0007 atualizada e
-      commitada.
+      como comentário neste plan (com data e commit hash). Itens
+      manuais que continuam aplicáveis: 3 (reconciliação upstream)
+      e 4 (`orphans`).
+- [x] ADR 0018 criada (se item 4 exigir) ou ADR 0007 atualizada e
+      commitada. ADR 0007 §6 atualizada para refletir
+      persistência em `state.json` (não mais "process-local").
 
-> Itens 1-4 continuam `[ ]` aguardando owner + data alvo. Promover
-> para `[x]` somente após commit de entrega específico.
-> Última auditoria: 2026-09-23.
+> Itens 1 e 2 concluídos em 2026-10-17 (auditoria dos itens em
+> aberto). Itens 3 e 4 continuam `[ ]` aguardando owner + data
+> alvo. Promover para `[x]` somente após commit de entrega
+> específico. Última auditoria: 2026-10-17.
 
 ## Rollback / plano B
 

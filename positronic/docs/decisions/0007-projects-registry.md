@@ -141,15 +141,37 @@ diretórios e links simbólicos usados como raiz de projeto. A validação compa
 
 ### 6. Active project tracking
 
-Em F1.1, o registry mantém um `Map<projectRoot, ProjectSummary>` em memória
-(process-local) — `open()` adiciona, `close()` remove, `opened()` lista.
+**Atualização 2026-10-17:** desde F1.x, o active set é **persistido** em
+`$POSITRONIC_HOME/state.json` (schema v1, mode 0o600, escrita atômica via
+`.tmp + rename` em `packages/positronic-projects/src/state.ts`). O registry
+mantém o `Map<projectRoot, ProjectSummary>` em memória como cache, mas:
 
-Persistência cross-session e integração com o upstream `Project.Service` (que
-já tem SQLite-backed tracking) fica para F1.x. Por ora:
+- `open()`/`close()` chamam `persistActiveProject` (`registry.ts`) que
+  escreve `{ schemaVersion: 1, activeProjectPath: string | undefined }`
+  em `state.json`.
+- `RegistryImpl.restore()` (`registry.ts` linhas 684-724) rehidrata o
+  `Map` a partir de `state.json` no boot: valida que o path ainda é
+  filho direto de `$POSITRONIC_PROJECTS/Projects/`, que o diretório
+  existe e que a capsule é válida; caso contrário, limpa o estado
+  persistido e retorna lista vazia (fail-safe).
+- `restore()` é invocado em
+  `packages/positronic-global-agent/src/service.ts` `context()`
+  (linha 104), então o active set sobrevive a restart do `opencode serve`.
 
-- `OPENCODE_PROJECT` env var continua sendo respeitado pelo upstream
-- O registry positronic adiciona uma camada paralela de "active set"
-- O agent central (`@positronic/global-agent` em F1.6) vai unificar
+Convenção de precedência (documentada; hoje só a primeira está
+implementada):
+
+1. **active state persistido** (`state.json.activeProjectPath`) — restaurado
+   no boot via `restore()`.
+2. **`OPENCODE_PROJECT` env var** — continua sendo respeitado pelo upstream
+   `Project.Service`. **Integração ainda pendente** entre as duas trilhas
+   (ver §"Consequences" abaixo e o item 3 do plano
+   `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`).
+3. **Nada** — active set vazio.
+
+O agent central (`@positronic/global-agent` em F1.6) é o caller de
+`restore()` e o ponto natural para a reconciliação com upstream
+(plan trackeado em `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md` item 3).
 
 ### 7. Wiring
 
@@ -241,10 +263,12 @@ F1.1 não implementa autorização separada — toda chamada vem do
   2026-09-22) e no `projects/README.md` no módulo da TUI.
 
 **Negativas**
-- Active project é process-local — não sobrevive a restart do `opencode serve`
-  (deferido para F1.x via persistência SQLite)
+- ~~Active project é process-local — não sobrevive a restart do `opencode serve`~~
+  (resolvido em 2026-10-17: persistência em `$POSITRONIC_HOME/state.json`
+  via `RegistryImpl.restore()` no boot do Global Agent; ver §6)
 - Sem reconciliação com o upstream `Project.Service` ainda — pode haver
-  divergência entre "upstream project" e "positronic project"
+  divergência entre "upstream project" e "positronic project" (trackeado
+  no item 3 do plano `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`)
 - ~~Sem TUI route ainda (F1.x)~~ — entregue em v1, ver Épicos 3–10 do
   plano `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`.
 - ~~Sem HTTP routes ainda (F1.x)~~ — entregues em v1:

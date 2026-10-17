@@ -565,10 +565,73 @@ git://host/owner/repo                               -> "repo"
   `[ ] Fase A da projects create tambem chama Git.initGit ...`
   stays green (we did not regress `create`).
 
+## Status atual e gaps em aberto (auditoria 2026-10-17)
+
+Auditoria cruzada entre este plano e o estado real do código
+confirmou que o capability está ~85% implementado. Mapeamento:
+
+| Componente do plano | Estado real |
+|---|---|
+| Módulo `clone.ts` (CloneInput, CloneError, CloneAnalysis, `cloneRepo`, `analyzeClonedRepo`, `deriveProjectNameFromUrl`, `validateCloneInput`) | ✅ entregue — `packages/positronic-projects/src/clone.ts` |
+| `RegistryImpl.clone()` integrado (fail-closed, `overwriteEmpty`, scaffold sobre clone, sem `initGit`) | ✅ entregue — `registry.ts` linhas 515-626 |
+| `RegistryImpl.analyzeClone()` integrado | ✅ entregue — `registry.ts` linhas 628-635 |
+| CLI `opencode projects clone <url>` com todos os flags do plano | ✅ entregue — `packages/opencode/src/cli/cmd/positronic-projects.ts` linha 520 |
+| CLI `opencode projects clone-analyze` | ✅ entregue — mesma CLI, linha 586 |
+| Slash `/projects-clone` + template | ✅ entregue — `command/index.ts` 238-243 + `template/positronic/projects-clone.txt` |
+| Yargs `.check()` (`--skip-git --git-commit` mutex, empty strings, `--bootstrap-only` rejeitado, `<url>` required) | ✅ entregue — `positronic-projects.ts` 476-500 |
+| `Git.writeGitignore` + `Git.commitBootstrap` separados (split do F3.2) | ✅ entregue — usados por `RegistryImpl.clone` |
+| `clone.test.ts` cobrindo clean target, already-exists, overwriteEmpty, invalid-url, trim, skip-git | ✅ entregue — `positronic-projects/test/clone.test.ts` |
+| Cap doc atualizado (`experimental.positronic.project.clone` + `clone.analyze`) | ✅ entregue — `positronic/docs/capabilities/project.md` 46-68 |
+| **Endpoints HTTP `POST /experimental/positronic/projects/clone` e `POST /clone/analyze`** | ❌ **NÃO EXISTEM** — `httpapi/groups/positronic.ts` só tem `projects`, `openedProjects`, `project`, `openProject`, `deleteProject`, `projectTree`, `projectFile` |
+
+**Gap real:** paridade HTTP. Hoje o CLI chama `RegistryImpl.clone()`
+diretamente, mas clients remotos (TUI server-mode, integrações
+externas) não têm como invocar `clone` ou `analyzeClone` por HTTP.
+Necessário:
+
+- Adicionar `POST /experimental/positronic/projects/clone` (input
+  `CloneInput`, output `ProjectSummary`, errors `invalid-url`,
+  `git-missing`, `already-exists`, `clone-failed`, `checkout-failed`,
+  `io`).
+- Adicionar `POST /experimental/positronic/projects/clone/analyze`
+  (input `{ projectRoot }`, output `CloneAnalysis`).
+- Mirror do handler em
+  `packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts`.
+- Atualizar `OpenApi.annotations` com `identifier`:
+  `experimental.positronic.project.clone` e
+  `experimental.positronic.project.clone.analyze`.
+- Smoke test HTTP em
+  `packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts`
+  (paralelo ao `httpapi-positronic-schedule.test.ts`).
+
+## Divergências menores entre plano e implementação
+
+- **Tooling de typecheck:** este plano (e o `POSITRONIC_CAPABILITY_PROJECTS_DELETE_PLAN.md` §6)
+  cita `bun turbo typecheck`. A diretriz vigente do repositório
+  (`positronic/AGENTS.md` §"Hook pre-push e typecheck") usa
+  `./positronic/scripts/positronic-typecheck.sh`, um wrapper focado
+  em Positronic que filtra workspaces do upstream não relacionados.
+  Smoke tests deste capability devem usar o wrapper, não o turbo
+  completo, para evitar SIGSEGV em workspaces
+  `@opencode-ai/console-function` (já observado).
+- **`deriveProjectNameFromUrl` export:** o plano fala em export
+  nomeado direto (`export function deriveProjectNameFromUrl`); a
+  implementação o expõe via `export * as Clone from "./clone"`, ou
+  seja, o caller faz `Clone.deriveProjectNameFromUrl(...)`. Sem
+  impacto funcional.
+- **`overwriteEmpty`:** o plano original não cita este flag (foi
+  adicionado durante a implementação para destravar clones em
+  diretórios vazios pre-existentes). Documentado em `clone.ts`.
+
 ## History
 
 - **2026-09-21** — Planning record created. Implementation deferred
   to a separate session after operator sign-off.
+- **2026-10-17** — Auditoria dos itens em aberto cruzou este plano
+  com o código real. Registry + CLI + slash + yargs + cap doc +
+  `clone.test.ts` confirmados como entregues. Endpoints HTTP
+  `cloneProject` e `cloneProjectAnalyze` adicionados como gap
+  explícito.
 
 ## References
 
