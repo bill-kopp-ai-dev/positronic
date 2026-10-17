@@ -124,7 +124,7 @@ Nao ha migracao automatica: quem usa o registry antigo pode manter
 `POSITRONIC_PROJECTS=$HOME/Projects`. Mover projetos altera suas projectKeys;
 capsulas existentes e journals nao sao movidos por esta correcao.
 `create` continua recusando diretorios existentes, sem sobrescrever repositorios.
-Plano: [diretorio padrao](../plans/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
+Plano: [diretorio padrao](../plans/closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
 
 Rejeita paths relativos, escapes `..`, diretórios que existem mas não são
 diretórios e links simbólicos usados como raiz de projeto. A validação compara
@@ -268,7 +268,11 @@ F1.1 não implementa autorização separada — toda chamada vem do
   via `RegistryImpl.restore()` no boot do Global Agent; ver §6)
 - Sem reconciliação com o upstream `Project.Service` ainda — pode haver
   divergência entre "upstream project" e "positronic project" (trackeado
-  no item 3 do plano `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`)
+  no item R1 do
+  [PROJECTS_RESIDUAL_PLAN](../plans/POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md);
+  plano original
+  [PROJECTS_PLAN](../plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
+  arquivado em 2026-10-17)
 - ~~Sem TUI route ainda (F1.x)~~ — entregue em v1, ver Épicos 3–10 do
   plano `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`.
 - ~~Sem HTTP routes ainda (F1.x)~~ — entregues em v1:

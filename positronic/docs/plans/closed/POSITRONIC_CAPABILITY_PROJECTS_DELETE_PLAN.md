@@ -6,7 +6,7 @@
 - **Capability namespace:** `experimental.positronic.project.delete` (novo)
 - **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
 - **Capability document:** [`../capabilities/project.md`](../capabilities/project.md)
-- **Plano de fase:** complementar a [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) (espaço deixado pelo §6 "Gaps persistidos") e a [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
+- **Plano de fase:** complementar a [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) (espaço deixado pelo §6 "Gaps persistidos") e a [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
 
 ## 1. Contexto e motivação
 
@@ -519,7 +519,7 @@ project WAL. Cannot be undone.
 
 ## 10. Referências cruzadas
 
-- [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
+- [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
   — plan guarda-chuva da capability.
 - [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) —
   fase de execução.

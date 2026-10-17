@@ -123,7 +123,7 @@ Antes de explorar bibliotecas e exemplos externos, há restrições
   ADR.
 - **Estado da sessão:** o "active project" é o `OPENCODE_PROJECT`
   upstream (reconciliado pelo item 3 do
-  [`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](../plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)).
+  [`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](../plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)).
   A TUI não deve ter uma cópia local — usar `experimental.positronic.project.opened`.
 - **Sem dependência do agente**: a TUI deve funcionar sem prompt do
   agente no loop. Inversão: o agente não deve ser necessário para
@@ -554,7 +554,7 @@ uso em cada modo estão documentados em
   semântica atual de `OPENCODE_PROJECT` (single-active upstream). O
   `OPENCODE_PROJECT` tem precedência; o registry positronic
   reconcilia (item 3 do
-  [`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](../plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)).
+  [`POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`](../plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)).
 - **Reload após edição**: **silencioso**. A TUI refaz
   `GET /experimental/positronic/projects/:keyOrName` automaticamente
   após o `$EDITOR` sair com exit 0 + `updateInstructions`/

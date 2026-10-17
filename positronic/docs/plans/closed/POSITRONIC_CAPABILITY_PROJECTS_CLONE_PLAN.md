@@ -1,9 +1,22 @@
 # Plan: `projects clone <linkGitHub>` — bring an external repo into a Positronic project
 
-Status: planning (2026-09-21).
+Status: arquivado (2026-10-17) — ~85% implementado; gaps HTTP delegados.
 Owner: positronic-projects.
 Drives: F3.1.scaffold-project, F3.2 (operator intent per project), future
 F3.4 (Skills Registry / project onboarding).
+Pendências delegadas: ver [POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md) itens **R3 (endpoint HTTP `cloneProject`)**, **R4 (endpoint HTTP `cloneProjectAnalyze`)**, **R5 (handler HTTP)** e **R6 (smoke test HTTP)**.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
+> código real confirmou que o `RegistryImpl.clone()`,
+> `analyzeClone()`, o CLI `projects clone`/`clone-analyze`, o slash
+> `/projects-clone`, os yargs `.check()`, o split `writeGitignore`+
+> `commitBootstrap` (F3.2), o `clone.test.ts` e o cap doc estão
+> entregues. Os 4 gaps remanescentes — endpoints HTTP
+> `cloneProject` e `cloneProjectAnalyze`, handler em
+> `httpapi/handlers/positronic.ts`, e smoke test HTTP em
+> `httpapi-positronic-projects-clone.test.ts` — foram delegados
+> para o plano residual. Este plano permanece em `closed/` como
+> referência histórica.
 
 ## Motivation
 
@@ -635,7 +648,7 @@ Necessário:
 
 ## References
 
-- [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
+- [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
 - [POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_INTERACTIVE_PLAN.md)
 - [POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_GIT_INIT_PLAN.md)
 - [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)

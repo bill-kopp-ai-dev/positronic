@@ -957,7 +957,7 @@ argumentos, **nao existe handler canonico**; o agente precisa
 interpretar.
 
 Comportamento esperado (a ser formalizado no item 5 do
-[POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./positronic/docs/plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)):
+[POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)):
 
 1. Substituicao do template: `$ARGUMENTS` fica vazio.
 2. Sem nome para resolver, o agente deve tratar como pedido para
@@ -997,7 +997,7 @@ Comportamento esperado (a ser formalizado no item 5 do
 - O registry positronic nao consulta `OPENCODE_PROJECT`: o active
   set e independente do upstream `Project.Service` e coexiste
   com ele. Reconciliacao esta planejada em
-  `positronic/docs/plans/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
+  `positronic/docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`
   item 3.
 
 ### Slash commands espelhados

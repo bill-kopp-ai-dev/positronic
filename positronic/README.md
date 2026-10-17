@@ -60,7 +60,7 @@ Projetos usam `$HOME/Projects/<nome>` por padrao em dev e prod, sem
 duplicar `Projects`. `POSITRONIC_PROJECTS`, quando explicito, continua sendo
 o pai do registry `Projects/`. O instalador F3 deve preservar esse contrato
 do runtime; nao ha migracao automatica de projetos existentes. Detalhes no
-[plano individual de paths](./docs/plans/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
+[plano individual de paths](./docs/plans/closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
 
 Herdadas do `positronic-dev` mas implementadas como extensões da base upstream:
 

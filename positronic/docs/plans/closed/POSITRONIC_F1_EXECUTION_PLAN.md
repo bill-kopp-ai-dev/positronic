@@ -63,7 +63,7 @@ Entregar o **fluxo vertical mínimo** do OS agent: o agente central conhece múl
 
 **Estado atual:** service, persistência de um projeto ativo, CLI, HTTP e
 TUI Projects implementados. A persistência do **conjunto** de projetos
-abertos e outros itens do [plano geral](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
+abertos e outros itens do [plano geral](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
 não devem ser inferidos da persistência de um projeto ativo.
 
 - Service: `Project.Service` (Effect Context)
@@ -196,7 +196,7 @@ loop de schedules no servidor e rotas TUI integrados. O teste histórico
 
 ## Extensões posteriores à F1
 
-- [Projects create/clone/delete](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md):
+- [Projects create/clone/delete](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md):
   criação com cápsula, Git e bootstrap interativo; clone e delete também
   estão no código, embora seus planos específicos conservem status antigos.
 - [Goal Workshop](./POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md):

@@ -6,7 +6,7 @@
 - **Capability namespace:** `experimental.positronic.project.create` (mudança de comportamento)
 - **Capability vigente:** [`../capabilities/project.md`](../capabilities/project.md)
 - **Planos relacionados:**
-  - [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
+  - [POSITRONIC_CAPABILITY_PROJECTS_PLAN.md](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
     (itens 1–5 já entregues; este plan é o item 6).
   - [POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md)
     (define a raiz canônica `$POSITRONIC_HOME/global-skills/<name>/SKILL.md`).

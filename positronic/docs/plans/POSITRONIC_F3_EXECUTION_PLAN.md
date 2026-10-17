@@ -149,7 +149,7 @@ os exemplos para o binário entregue.
   do instalador/root, cwd, prefixo de instalacao ou estado XDG como base.
   Nao exportar `POSITRONIC_PROJECTS=$HOME/Projects`: a variavel representa
   o pai de `Projects/`. Deixa-la ausente ou usar `$HOME`; preservar overrides
-  explicitos do operador. Ver [plano de paths](./POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
+  explicitos do operador. Ver [plano de paths](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
 - **Templates do projeto (F3.1.scaffold-project)** — `projects create
   <nome>` semeia `<projectRoot>/.positronic/{PROJECT.md, policy.json,
   project.json}` copiando de
@@ -160,7 +160,7 @@ os exemplos para o binário entregue.
   operador. Idempotente na instalação (não sobrescreve arquivos do
   operador). Override via `POSITRONIC_PROJECT_TEMPLATES_DIR`; sem o
   diretório, fallback para os literais hard-coded. Ver
-  [plano de projects](./POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) item
+  [plano de projects](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) item
   5 e
   [`packages/positronic-projects/src/capsule.ts`](../../../source/opencode/packages/positronic-projects/src/capsule.ts)
   (`projectTemplatesDir()`, `loadProjectTemplate`).

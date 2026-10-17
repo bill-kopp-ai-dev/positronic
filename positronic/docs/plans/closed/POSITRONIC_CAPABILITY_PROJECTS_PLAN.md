@@ -1,12 +1,21 @@
 # Plan — Capability `experimental.positronic.project.*`
 
-- **Status:** em execução
+- **Status:** arquivado (2026-10-17) — itens 1 e 2 concluídos; itens 3 e 4 delegados
 - **Date:** 2026-09-20
 - **Owner:** `@positronic/projects`
 - **Capability namespace:** `experimental.positronic.project.*`
 - **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
 - **Capability document:** [`../capabilities/project.md`](../capabilities/project.md)
 - **Plano de fase:** [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
+- **Pendências delegadas:** ver [POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md) itens **R1 (reconciliação upstream)** e **R2 (`orphans()`)**
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
+> código real confirmou que os itens 1 (duplicata `/projects`) e 2
+> (persistência `opened` em `state.json`) já estão entregues. Itens
+> 3 (reconciliação com `Project.Service` upstream) e 4 (capability
+> `experimental.positronic.project.list.orphans`) foram delegados
+> para o plano residual. Este plano permanece em `closed/` como
+> referência histórica da decisão.
 
 ## Contexto e motivação
 
