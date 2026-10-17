@@ -23,6 +23,7 @@ A tese central:
 | [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
 | [ADR 0013](./docs/decisions/0013-skill-workshop.md) | Skill Workshop: staging area para skills autorais por agentes | `@positronic/skill-workshop`; `proposal.json` imutável; atomic approve/reject |
 | [ADR 0018](./docs/decisions/0018-skill-management.md) | Skills management: hierarquia `/skill-*`, proteção assimétrica `--i-understand-this-is-global`, TUI robusta estilo `/projects` em `/skill-workshop` | `@positronic/skill-workshop/manage`; `assertGlobalMutationAcknowledged`; schema v2 compatível v1 |
+| [ADR 0029](./docs/decisions/0029-process-exitcode-preservation.md) | Preservar o exit code não-zero atribuído por `FormatError`/`CliError`; usar `1` somente como fallback | Catch global do CLI não sobrescreve códigos específicos; sem tabela global de reasons |
 
 ## Status atual
 

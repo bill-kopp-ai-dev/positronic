@@ -1,6 +1,6 @@
 # Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` + `journal.*` + `agent.*` (F1.x / F4.x / F5.x / J-1..J-21)
 
-- **Status:** em execução — R1 concluída em 2026-10-17; demais entregas abertas
+- **Status:** em execução — R1 e R8 concluídas em 2026-10-17; demais entregas abertas
 - **Date:** 2026-10-17
 - **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + `@positronic/mcp-docker` + `@positronic/schedule` + `@positronic/journal` + `@positronic/memory-graphify` + `@positronic/global-agent` + colaboradores por item
 - **Capability namespaces:**
@@ -28,7 +28,8 @@
   [0024 — Journal memory source](../decisions/0024-journal-memory-source.md),
   [0026 — Journal maintenance policy](../decisions/0026-journal-maintenance-policy.md),
   [0027 — Journal cadence / disk](../decisions/0027-journal-cadence-disk.md),
-  [0028 — Journal operational contract](../decisions/0028-journal-operational-contract.md)
+  [0028 — Journal operational contract](../decisions/0028-journal-operational-contract.md),
+  [0029 — CLI exit code preservation](../decisions/0029-process-exitcode-preservation.md)
 - **Capability documents:**
   [`../capabilities/agent.md`](../capabilities/agent.md),
   [`../capabilities/mcp-docker.md`](../capabilities/mcp-docker.md),
@@ -43,7 +44,7 @@
   - [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — HTTP gaps (R3' = antigos R3-R6 consolidados)
   - [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — smoke F3 (F3A = antigo R7)
   - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — arquivado sem delegação (100% implementado)
-  - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — proposta ADR 0029 + regressão de exit code em R8 (execução concluída; ratificação pendente)
+  - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — ADR 0029 aceita + regressão de exit code em R8
   - [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — aceite operacional (R9)
   - [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — `tools/list` 3 servidores + reconexão (R9)
   - [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — smoke externo (R10)
@@ -74,7 +75,7 @@ resultados de uma nova execução integral. A tabela foi ampliada posteriormente
 | [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) | ~85% implementado; gaps HTTP documentados → **delegados aqui** |
 | [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | Runtime concluído; smoke pós-instalador delegado ao F3 → **delegado aqui** |
 | [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) | 100% implementado; smoke de descoberta coberto por `test/cli/acp/skills.test.ts`. Arquivado em 2026-10-17 **sem delegação**. |
-| [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; proposta ADR 0029 + teste de regressão entregues em R8; ratificação pendente. |
+| [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; ADR 0029 aceita e teste de regressão entregues em R8. |
 | [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | v2 concluída; E0-E4 entregues (managed/HTTP/TUI 28+14+2 testes verdes, 4 endpoints `preview-apply` tipados); 1 item genuíno (aceite operacional ponta a ponta dos 4 servidores pela TUI real) → **delegado aqui** |
 | [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) | implementação concluída; mecanismo `refreshKey` de atualização sem reinício implementado; 1 item genuíno (`tools/list` para AgentMail/Deep Research/Notes + reconexão em sessão ativa) → **delegado aqui** |
 | [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) | Implementação 100% entregue (`runtime.ts:42` libera sessão global, log estruturado, 3 testes de regressão cobrindo global-aceita / outro-rejeita / deny-projeto); 1 item genuíno (smoke com ferramenta externa real em vez de `bash/pwd` local) → **delegado aqui** |
@@ -137,7 +138,7 @@ como aceite residual pós-instalador.
 1. Reconciliação com `Project.Service` upstream (PROJECTS_PLAN item 3)
 2. Capability `experimental.positronic.project.list.orphans` (PROJECTS_PLAN item 4)
 3. Parity HTTP de `clone` e `clone/analyze` (**R3'** = antigos R3+R4+R5+R6 consolidados num único PR; PROJECTS_CLONE_PLAN gaps 1-4)
-4. Proposta ADR 0029 de `process.exitCode` preservation + regressão subprocesso (R8; ratificação pendente)
+4. ADR 0029 aceita para preservação de `process.exitCode` + regressão subprocesso (R8 concluída)
 5. Smoke E2E MCP dos 4 servidores do Percival Bench sob broker v2 em sessão Positronic ativa (consolidado de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7; bench F2.1 anterior preservado como evidência histórica)
 6. Smoke operacional ponta-a-ponta dos 3 planos de schedule (ISSUE_0008, SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL, SCHEDULE_PREAPPROVAL) num único ensaio encadeado em fixture com grant `bash`-externo observável
 7. Aceite integrado da pipeline Stage II do Journal: semântica de restore/evidência, recovery da retração Memory, HTTP aplicado e pipeline/replay fora de ordem. `apply` e restore já existem; fixtures sintéticas não dependem do inventário das 117 entradas.
@@ -381,7 +382,7 @@ linhas (80 schemas/endpoint + 50 handlers + 150 testes).
 
 ---
 
-### R8. Proposta de ADR — `process.exitCode` preservation como efeito da `FormatError` global (executada; ratificação pendente)
+### R8. ADR — `process.exitCode` preservation como efeito da `FormatError` global (concluída; ADR aceita)
 
 **Origem:** SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2
 (2026-09-22 saneamento). Bug latente descoberto e corrigido durante o
@@ -395,23 +396,23 @@ cross-cutting.
 > **Nota editorial (2026-10-17):** a numeração anterior "ADR 0019"
 > foi inicialmente corrigida para "ADR 0029" — o slot `0019` está ocupado pela
 > [ADR 0019 — Heartbeat global](../decisions/0019-heartbeat.md)
-> (aceita em 2026-10-03). O slot `0029` foi alocado à proposta R8;
+> (aceita em 2026-10-03). O ID `0029` foi alocado à decisão R8;
 > `decisions/README.md` aponta agora `0030` como próximo livre. A proposta
 > purge R13.2 não deve presumir `0029-bis` e deve alocar seu ID próprio após
 > nova conferência do catálogo.
 
-**Prioridade:** P3 (backlog editorial). Decisão arquitetural,
-sem bloqueio.
+**Status:** concluída após aprovação da ADR 0029. Decisão arquitetural,
+sem alteração de runtime.
 
-**Problema:** o catch global preserva o exit code definido por
+**Risco original:** o catch global preserva o exit code definido por
 `FormatError`/`CliError`, usando 1 apenas quando ausente ou zero. Sem uma ADR que
-formalize o contrato, mudanças no CLI podem reintroduzir o bug. `CliError`
+formalizasse o contrato, mudanças no CLI poderiam reintroduzir o bug. `CliError`
 carrega um número opcional; não há mapeamento global de reasons como
 `invalid-input` ou `not-found` para exit codes.
 
-**Pendências atuais:**
+**Entregas concluídas:**
 
-- [x] Redigir proposta de ADR com número único a alocar no formato canônico do projeto
+- [x] Redigir a ADR com número único no formato canônico do projeto
       (Status, Date, Deciders, Context, Decision, Alternatives
       Considered, Consequences). Proposta em
       [`ADR 0029`](../decisions/0029-process-exitcode-preservation.md), no
@@ -423,8 +424,8 @@ carrega um número opcional; não há mapeamento global de reasons como
       `f446e9acd55952ce74e56bc5c7bed50e17b7b206` de 2026-09-22 registra a
       alteração de `process.exitCode = 1` para fallback que preserva o valor
       não-zero; a árvore atual mantém essa lógica.
-- [x] Indexar a proposta no catálogo de decisões. A referência em
-      `positronic/AGENTS.md` permanece condicionada à aprovação da ADR.
+- [x] Indexar a ADR aceita no catálogo de decisões e em
+      `positronic/AGENTS.md`.
 - [x] Adicionar regressão automatizada em
       `packages/opencode/test/cli/exit-code-preservation.test.ts`
       cobrindo o caminho real do catch: recusa global de skill → exit 4,
@@ -433,33 +434,20 @@ carrega um número opcional; não há mapeamento global de reasons como
       Testes que chamam somente `FormatError` não comprovam preservação pelo
       catch global.
 
-**Critério de aceite:**
+**Critérios de aceite atendidos:**
 
 - ADR criada em `positronic/docs/decisions/<NNNN>-process-exitcode-preservation.md`, com ID livre confirmado no catálogo.
-- ADR referenciada no AGENTS.md (se aprovada).
+- ADR referenciada no `AGENTS.md`.
 - Teste automatizado cobrindo os códigos 4, 2 e o fallback 1,
   sem inventar uma tabela global de reasons para códigos.
 
-**O que precisamos para fechar:**
-
-1. Investigar `FormatError` em `packages/opencode/src/cli/error.ts` e
-   `CliError`/`fail` em `packages/opencode/src/cli/effect-cmd.ts`.
-2. Investigar o catch global em `packages/opencode/src/index.ts`
-   linhas que hoje preservam o exit code (a correção do saneamento).
-3. Redigir a ADR e indexá-la.
-4. Adicionar teste automatizado de exit codes do CLI, incluindo catch global.
-
-**Recomendação:** backlog. Vincular ao trabalho de F3 (release
-pipeline) ou a um subprojeto de "polish & robustness". Não bloqueia
-nenhuma capability.
-
-**Execução em 2026-10-17:** ADR 0029 foi criada como proposta e indexada;
+**Execução em 2026-10-17:** ADR 0029 foi criada e indexada;
 regressão via subprocesso cobre 4, 2 e fallback 1 (3 pass). O commit de
 origem foi confirmado como
 `f446e9acd55952ce74e56bc5c7bed50e17b7b206`. A política já está implementada;
-nenhuma alteração de runtime foi necessária. R8 está executada como proposta;
-aprovação da ADR segue pendente e, por isso, ainda não foi adicionada a
-`positronic/AGENTS.md`.
+nenhuma alteração de runtime foi necessária. Após aprovação dos mantenedores,
+a ADR foi marcada como aceita e adicionada ao `positronic/AGENTS.md`. R8 está
+concluída.
 
 ---
 
@@ -1187,7 +1175,7 @@ específicos continuam em cada item individual.
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
-| E1 | **R8** Proposta ADR 0029 + regressão subprocesso | Editorial + teste | concluído em 2026-10-17 | ratificação da proposta |
+| E1 | **R8** ADR 0029 + regressão subprocesso | Editorial + teste | concluído em 2026-10-17 | nenhum |
 
 **Justificativa:** formalização editorial com regressão de exit codes
 para aceite. Não bloqueia outras frentes; alocar número de ADR somente
@@ -1337,9 +1325,8 @@ R11 são critérios internos, não novas unidades desse total.
 
 ### Fase 0 — Editorial
 
-- [x] **R8** proposta ADR exit code 0029 redigida e indexada, com regressão
-      subprocesso dos códigos 4/2/fallback 1; referência em AGENTS.md fica
-      condicionada à aprovação da proposta.
+- [x] **R8** ADR 0029 aceita e indexada em `AGENTS.md`, com regressão
+      subprocesso dos códigos 4/2/fallback 1.
 
 ### Fase 1 — Quick wins `project.*`
 
@@ -1443,7 +1430,7 @@ R11 são critérios internos, não novas unidades desse total.
 
 | Fase | Item | Esforço | Risco | Bloqueio | Recomendação |
 |---|---|---|---|---|---|
-| 0 | R8 (proposta ADR exit code + teste) | ~2-4h | baixo | nenhum | Backlog editorial (sem ordem) |
+| 0 | R8 (ADR exit code + teste) | concluído | baixo | nenhum | Aceita e documentada |
 | 1 | R2 (`orphans()`) | ~4h | baixo | decisão de escopo | Em paralelo com R3' |
 | 1 | R3' (parity HTTP clone + analyze) | ~6-8h | médio | autorização/confinamento remoto | **Próximo PR** |
 | 2 | R13.3 (importação/revisão local 117) | concluído | baixo | nenhum | Não repetir importação |
@@ -1470,7 +1457,7 @@ R11 são critérios internos, não novas unidades desse total.
   somente por `restore()`/estado do operador; registrar reversão normativa
   da ADR 0007. Não requer migração de dados: schema de `state.json` e
   identidades das capsules foram preservados.
-- R8 (proposta ADR exit code): não altera runtime; testes adicionados
+- R8 (ADR exit code): contrato já implementado; ADR e testes não alteram runtime
   não exigem rollback de dados.
 - R9: registrar inventário/configuração antes do ensaio, usar dados de
   fixture e definir cleanup de containers, instalações e mounts criados.
@@ -1719,7 +1706,7 @@ Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_202
 - [PROJECTS_CLONE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — ~85% implementado; gaps HTTP e de tooling delegados aqui.
 - [PROJECTS_DEFAULT_PATH_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — runtime concluído; smoke F3 delegado aqui.
 - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — 100% implementado, sem delegação.
-- [SKILLS_REFACTOR_EXECUTION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 concluído; proposta ADR 0029 + regressão entregues em R8; ratificação pendente.
+- [SKILLS_REFACTOR_EXECUTION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 concluído; ADR 0029 aceita + regressão entregues em R8.
 - [MCP_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — v2 concluída (managed/HTTP/TUI); aceite operacional delegado aqui.
 - [MCP_SCOPE_TRANSITION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — implementação concluída (`refreshKey` mechanism); `tools/list` 3 servidores + reconexão delegados aqui.
 - [POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION (arquivado)](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) — baseline histórica do smoke oficial dos 4 servidores (registry OCI local); base para restaurar `tests/smoke_stdio.py` (R9).

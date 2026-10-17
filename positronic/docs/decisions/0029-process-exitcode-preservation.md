@@ -1,6 +1,6 @@
 # ADR 0029: Preserve CLI exit codes through global error formatting
 
-- **Status:** Proposed
+- **Status:** Accepted
 - **Date:** 2026-10-17
 - **Phase:** F0
 - **Deciders:** Positronic maintainers
@@ -45,7 +45,7 @@ The CLI regression contract covers:
 2. **Map every error reason centrally to an exit code.** Rejected because
    `CliError` already carries the command's status and there is no agreed
    global taxonomy for reasons such as `invalid-input` or `not-found`.
-3. **Preserve the formatter-assigned code and use 1 as fallback.** Proposed;
+3. **Preserve the formatter-assigned code and use 1 as fallback.** Accepted;
    this matches the existing implementation and preserves explicit command
    contracts without introducing a global reason table.
 
