@@ -1,4 +1,4 @@
-# Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` + `journal.*` (F1.x / F4.x / F5.x / J-1..J-21)
+# Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` + `journal.*` + `agent.*` (F1.x / F4.x / F5.x / J-1..J-21)
 
 - **Status:** rascunho (consolidação pós-auditoria 2026-10-17)
 - **Date:** 2026-10-17
@@ -9,6 +9,7 @@
   - `experimental.positronic.mcp.*`
   - `experimental.positronic.schedule.*`
   - `experimental.positronic.journal.note.*` (e auxiliares `Memory.source.*`, `journal.reconcile`)
+  - `experimental.positronic.agent.identity.{read,edit}.harness.read.write`
 - **ADRs vigentes:**
   [0004-ter — MCP local broker](../decisions/0004-ter-mcp-local-broker.md),
   [0007 — Projects registry](../decisions/0007-projects-registry.md),
@@ -18,12 +19,14 @@
   [0018 — Skill management](../decisions/0018-skill-management.md),
   [0020 — Schedule run authorization](../decisions/0020-schedule-run-authorization.md),
   [0022 — Global memory evidence](../decisions/0022-global-memory-evidence.md),
+  [0017 — Global Agent runtime](../decisions/0017-global-agent-runtime.md),
   [0023 — Journal OKF foundation](../decisions/0023-journal-okf-foundation.md),
   [0024 — Journal memory source](../decisions/0024-journal-memory-source.md),
   [0026 — Journal maintenance policy](../decisions/0026-journal-maintenance-policy.md),
   [0027 — Journal cadence / disk](../decisions/0027-journal-cadence-disk.md),
   [0028 — Journal operational contract](../decisions/0028-journal-operational-contract.md)
 - **Capability documents:**
+  [`../capabilities/agent.md`](../capabilities/agent.md),
   [`../capabilities/mcp-docker.md`](../capabilities/mcp-docker.md),
   [`../capabilities/project.md`](../capabilities/project.md),
   [`../capabilities/schedule.md`](../capabilities/schedule.md),
@@ -47,6 +50,7 @@
   - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW3.1 agente-evaluation (R12)
   - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates G2/J-15.6/revisão 117/quota+retensão (R13)
   - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — D.6 + regressão completa + verificações globais (R14)
+  - [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — smoke pós-instalador F3 (R15)
 
 ## Contexto e motivação
 
@@ -75,6 +79,7 @@ pass / 59 expect, `packages/tui/test/.../skills-wireframes.test.tsx` com
 | [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) | SW0-SW2 e SW4 concluídos; SW3 parcialmente (seed, descoberta, AUTOCOMPLETE, slash ausente); **item genuíno**: SW3.1 avaliação supervisionada de uso pelo agente (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) → **delegado aqui** |
 | [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) | 21 épicos entregues (J-1..J-21); J-19–J-21/G5 validados em HOME isolado; 263 testes verdes. **Itens genuínos fora do escopo automatizado**: gate G2 (HOME isolado real com autorização), J-15.6 (purge — política ainda pendente por ADR 0026), revisão humana das 117 entradas (relatório sanitizado em `/tmp`), políticas finais de retenção + quota conjunta Memory → **delegado aqui** |
 | [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Planejador puro (`transitions.ts:22-79`), `grantsFor()` (53-78), TUI menu `m`/confirm `MOVE`, dispatcher por primitivas existentes, revalidação, Restore-first implementados. 58 testes TUI verdes (25 snapshots em 5 resoluções) + 24 HTTP testes verdes. **Itens genuínos**: D.6 aceite manual em HOME temporário + regressão completa da TUI + verificações globais (typecheck/capabilities/diff) + cobertura adversarial completa §6.2 + cobertura visual completa §6.3 → **delegado aqui** |
+| [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | Runtime final + identity + harness + templates + `positronic-dev.sh` + HOME real + cap doc implementados. 42 testes verdes / 234 expect / 0 fail no package `positronic-global-agent`; consumido em 3 lugares (`system.ts:85`, `system-context/positronic.ts:20`, `positronic.ts:347`). **Item genuíno**: smoke pós-instalador F3 do agente global em HOME real com 10 pontos de aceite (presença de `~/.positronic/{AGENTS.md, identity/{SOUL,USER}.md, policy.json, global-skills/<12 templates>}`, runtime isolado, prompt legado + V2 recebendo injeção `<positronic_global_agent>` em cada turno, HTTP rejeitando `writeSoul` sem `LocalOperator`, preservação de `~/.local/share/positronic`, `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo) → **delegado aqui** |
 
 Os três planos com pendências remanescentes (`schedule.*`) foram
 agrupados em **um único item R10** porque compartilham a mesma
@@ -92,9 +97,16 @@ agrupados porque compartilham a mesma fixture-base (HOME temporário,
 renderer OpenTUI autenticado, Graphify + SQLite), LLM provider real
 quando aplicável, e relatórios consolidados em `reports/`.
 
+A consolidação de **`agent.*`** (R15) foi feita por último porque o
+único item genuíno (smoke pós-instalador F3) só pode ser fechado
+quando o instalador F3 existir. Toda a implementação runtime,
+identity, harness, templates, cap doc e HOME real já está 100%
+entregue e coberta por 42 testes verdes do package
+`positronic-global-agent`.
+
 Os planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
-os **14 itens em aberto** que sobraram da auditoria, com priorização
+os **15 itens em aberto** que sobraram da auditoria, com priorização
 sugerida.
 
 ## Escopo
@@ -115,11 +127,12 @@ sugerida.
 12. Avaliação supervisionada (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) da skill `memory-navigation-workflow` deployada em HOME (SW3.1 do plano original)
 13. Decisões humanas + autorização operacional dos 4 gates remanescentes do plano Journal principal: **G2** (HOME isolado real), **J-15.6** (purge — ADR nova `0029` com política explícita de dependências/backups/tombstones), revisão humana das **117 entradas** do inventário sanitizado em `/tmp/positronic-journal-inventory-review-20261014.json`, e ratificação final das **políticas de retenção + quota conjunta Memory** (separadas da ADR 0026)
 14. Aceite completo do menu `m`/`MOVE` do Navigator (D.6 + regressão completa da TUI + verificações globais typecheck/capabilities/diff + cobertura adversarial completa §6.2 + cobertura visual completa §6.3) num único ensaio encadeado em fixture
+15. Smoke pós-instalador F3 do agente global em HOME real (10 pontos de aceite: presence de AGENTS/SOUL/USER/policy.json; 12 templates de skill; runtime isolado; TUI abrindo com injeção `globalAgent.context()` em prompt legado e V2; HTTP rejeitando `writeSoul` sem `LocalOperator`; preservação do estado antigo; `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo)
 
 ### Fora
 
-- Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN, todos os 6 P-items da issue 0013 com 263 testes verdes).
-- Implementação do installer F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
+- Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN, todos os 6 P-items da issue 0013 com 263 testes verdes, **todos os 5 itens de implementação do GLOBAL_AGENT_HOME_PLAN com 42 testes verdes do package `positronic-global-agent`**).
+- Implementação do instalador F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
 - Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
 - Smoke de `tools/list` para Khan Calendar do SCOPE_TRANSITION_PLAN §6 (já executado em 2026-10-02).
 - Implementação dos 3 cenários dos planos de schedule: `runtime.ts:42` libera sessão global, `bindings.ts` mapeia `a → grants`, fingerprint `authorizationFingerprint` em `authorization.ts:4-22` — todos já entregues e cobertos por 54 testes automatizados (`34 + 7 + 13`). R10 é o gap UX/operacional, não técnico.
@@ -940,6 +953,73 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
 
 ---
 
+### R15. Smoke pós-instalador F3 do agente global em HOME real
+
+**Origem:**
+- [CAPABILITY_GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — §"Compatibilidade" declara: *"O instalador F3 ainda nao existe: seu smoke test fica como aceite pendente."*
+
+**Prioridade:** P3 (operacional; bloqueia o rollout para produção
+do instalador F3 mas não a implementação subjacente — toda a
+infraestrutura runtime, identity, AGENTS, journals, capability
+document e templates já está 100% entregue e testada).
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ `GlobalAgent.Service` (`@positronic/global-agent/src/service.ts:14-217`) implementa `context()`, `identity()`, `writeSoul`, `readHarnessDocument` e `writeHarnessDocument` com capacidade de identity leitura + edição trust-bound (CAS, SHA-256, symlink-safe, surlrogate-safe). TSDoc anota `@capability experimental.positronic.agent.identity.read`.
+- ✅ Capability document [`agent.md`](../capabilities/agent.md) gerada e indexada em [`capabilities/README.md`](../capabilities/README.md:109). `bun run docs:capabilities:check` passa verde.
+- ✅ Templates deployados em `positronic/share/templates/identity/`: `AGENTS.md` (120 linhas, 6.5KB), `SOUL.md` (3.9KB), `USER.md` (3.1KB). Versões em `share/templates/global-skills/` (12 skills).
+- ✅ `positronic/scripts/positronic-dev.sh:5,10,26-29,39,59-79` exporta `POSITRONIC_HOME`, isola runtime em `runtime/{data,config,state,cache,tmp}`, semeia skills globais via `seed_global_skills` (instalação com `install -m 600`, sem overwrite).
+- ✅ HOME real existe desde 2026-09-23: `~/.positronic/AGENTS.md` (5.7KB), `~/.positronic/identity/SOUL.md` (3.9KB), `~/.positronic/identity/USER.md` (3.8KB), `~/.positronic/policy.json` (80B), `~/.positronic/state.json` (94B), `~/.positronic/memory.sqlite` (57KB) — todos 0600.
+- ✅ Consumido em 3 lugares: `system.ts:85` (prompt legado), `system-context/positronic.ts:20` (System Context V2), `positronic.ts:347` (handler HTTP).
+- ✅ READMEs atualizados (`positronic/docs/MEMORY_DREAM.md`, `JOURNAL_MAINTENANCE.md`, `ARCHITECTURE.md` lista 0001-0017), ADR 0017 vigente.
+- ✅ Testes: **42 pass / 234 expect / 0 fail** em `bun test` no package `positronic-global-agent` (`service.test.ts` + `harness.test.ts`).
+- ❌ Smoke pós-instalador F3 (item genuíno): exige **HOME de usuário alvo** (não HOME temporário isolado), versão **instalada** do launcher (não dev script), e TUI real para confirmar `~/.positronic/` final com os 12 templates de skill + AGENTS/SOUL/USER + policy.json.
+
+**Pendências atuais:**
+
+- [ ] Entrega do instalador F3 (`[POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)`) — **pré-requisito externo**.
+- [ ] Driver de smoke reutilizável em `packages/opencode/scripts/global-agent-home-post-install.ts` (executável como `bun run scripts:global-agent-home-post-install`) que: (a) invoca o instalador F3; (b) abre uma TUI real em HOME do usuário alvo (configurável); (c) executa um comando mínimo que dispare `globalAgent.context()`; (d) captura `~/.positronic/` final via `tree` ou similar; (e) compara estrutura esperada vs. atual; (f) executa uma chamada de identidade via HTTP para confirmar contratos.
+- [ ] Pontos de aceite do smoke pós-instalador:
+  1. `~/.positronic/AGENTS.md` presente e corresponde ao template vigente.
+  2. `~/.positronic/identity/SOUL.md` + `USER.md` presentes, vazios ou com fixtures.
+  3. `~/.positronic/policy.json` instalado com `noclobber` (sem sobrescrever policy do operador).
+  4. 12 templates em `~/.positronic/global-skills/` (`install -m 600`, chmod 700 nos diretórios).
+  5. `~/.positronic/runtime/{data,config,state,cache,tmp}/` criados e isolados.
+  6. TUI abre, prompt legado recebe `<positronic_global_agent>...</positronic_global_agent>` injetado em cada turno.
+  7. System Context V2 também recebe a injeção (verificar via endpoint de debug).
+  8. Mudar SOUL via HTTP requer `LocalOperator` (rejeitar 401 sem privilégio).
+  9. Estado antigo em `~/.local/share/positronic` permanece intocado.
+  10. `POSITRONIC_HOME=$HOME/.local/share/positronic` reverte comportamento (rollback documentado).
+- [ ] Relatório em `positronic/docs/reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md` com data, commit hash, cópia das 10 observações + estrutura de `~/.positronic/` final (redigida/sanitizada).
+- [ ] Marcar [x] §"Compatibilidade" do plano original + nota "Smoke pós-instalador F3 verificado" registrada com referência ao relatório.
+
+**Critério de aceite:**
+
+- Relatório em `reports/` com data, commit hash do instalador F3,
+  10 pontos de aceite confirmados.
+- §"Compatibilidade" do plano original marcada `[x]` com
+  referência ao relatório.
+- §"Validação" do plano original (testes V2 + `docs:capabilities:check`)
+  permanece verde.
+- Typecheck escopado de `positronic-global-agent` e `positronic-projects`
+  continua passando.
+
+**O que precisamos para fechar:**
+
+1. Conclusão do instalador F3 (pré-requisito).
+2. Driver de smoke reutilizável (~100 linhas, baseado em
+   `Runtime/Driver` ou `E2ETestRuntime` se existir).
+3. Relatório com 10 pontos de aceite.
+
+**Recomendação:** P3 genuíno, sem owner atual. Executar como
+último gate após o instalador F3 fechar — uma vez que F3 existir,
+este item é só um smoke de 1-2h. Pode ficar como **bloqueador do
+"DoD F3 concluído"** no `POSITRONIC_F3_EXECUTION_PLAN.md`, ou
+permanecer aqui como P3 backlog. Estimativa: ~1-2h (acima do qual
+já estaria em produção — basta smoke + relatório).
+
+---
+
 ## Definition of Done
 
 - [ ] R1 implementado com testes e ADR 0007 §6 atualizada.
@@ -979,6 +1059,11 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
       com data, commit hash, 5 destinos × 6 condições executadas,
       25 snapshots adicionais e transcrição do audit; D.6 + DoD §7
       do plano category-move marcados `[x]`.
+- [ ] R15 (smoke pós-instalador F3 do agente global) registrado em
+      `positronic/docs/reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md`
+      com data, commit hash do instalador F3 e 10 pontos de aceite
+      confirmados (§"Compatibilidade" do plano original marcado
+      `[x]`).
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
 - [ ] `bun run docs:capabilities:check` passa sem drift.
 - [ ] Cap doc regenerada com os novos capabilities
@@ -988,7 +1073,7 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
       como comentário neste plan (com data e commit hash).
 
-> Itens R1-R14 continuam `[ ]` aguardando owner + data alvo. Promover
+> Itens R1-R15 continuam `[ ]` aguardando owner + data alvo. Promover
 > para `[x]` somente após commit de entrega específico.
 > Última auditoria: 2026-10-17.
 
@@ -1007,6 +1092,7 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
 | R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
 | R13 (4 gates Journal: G2 + ADR 0029 + 117 entradas + quota) | ~4-8h distribuídos (não técnico) | baixo | operador humano + revisor | P2 humano; gating do HOME real |
 | R14 (aceite Navigator category-move) | ~4-6h (driver + testes adicionais) | baixo | HOME temp + renderer | P3 operacional; gate F3 ou demanda |
+| R15 (smoke pós-instalador F3 global-agent) | ~1-2h (acima do qual já em produção) | baixo | instalador F3 + HOME real | P3 backlog; bloqueador DoD F3 |
 
 ## Rollback / plano B
 
@@ -1041,6 +1127,11 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
   relatório são leitura; novos cenários de teste em `transitions.test.ts`
   e arquivos TUI focados são cobertura complementar, não código
   de produto.
+- R15 (smoke pós-instalador F3): rollback trivial; smoke é leitura
+  do HOME real pós-instalação, sem código novo. Se revelar regressão,
+  ela está no instalador F3 (pré-requisito) e não neste agregado.
+  `POSITRONIC_HOME=$HOME/.local/share/positronic` reverte para o
+  estado antigo (já documentado no plano original §"Compatibilidade").
 
 ## Status atual e histórico
 
@@ -1125,6 +1216,18 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
   `memory-navigation-workflow` deployada em
   `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md`
   (0600, 100 linhas, `cmp` confirmou igualdade com template).
+- **2026-10-17 (sexta janela)** — Expansão do plano com o último
+  plano da capability `agent.*`. Arquivado:
+  [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)
+  (100% implementado: `GlobalAgent.Service` com 5 métodos CAS/symlink/surragate-safe; templates `AGENTS.md`/`SOUL.md`/`USER.md` deployados em `positronic/share/templates/identity/`; HOME real existe desde 2026-09-23 com AGENTS/SOUL/USER/policy/state/memory.sqlite todos 0600; 42 testes verdes / 234 expect / 0 fail; consumido em 3 lugares — prompt legado, System Context V2 e HTTP handler). Único item genuíno (smoke pós-instalador F3 do agente global em HOME real, §"Compatibilidade") consolidado como **R15**.
+  Plano agregador agora cobre **15 itens em aberto** distribuídos
+  por **6 capabilities** (`project.*` R1-R7, `skill.*` R8+R12,
+  `mcp.*` R9, `schedule.*` R10, `journal.*` R11+R13+R14,
+  `agent.*` R15). O R15 é o **último bloqueador externo
+  conhecido** antes do instalador F3 fechar — toda a infraestrutura
+  runtime, identity, AGENTS, journals e capability document já está
+  entregue e validada em `bun run docs:capabilities:check` + 42
+  testes verdes do package `positronic-global-agent`.
 
 ## Referências cruzadas
 
@@ -1146,6 +1249,7 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
 - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW0-SW2/SW4 entregues; SW3.1 avaliação supervisionada delegada aqui (R12).
 - [CAPABILITY_JOURNAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — J-1..J-21 entregues; 4 gates humanos delegados aqui (R13).
 - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — planejador puro + menu `m`/`MOVE`; D.6 + regressão + verificações + cobertura integral delegados aqui (R14).
+- [GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — runtime + identity + harness + templates + HOME real + cap doc entregues; smoke pós-instalador F3 delegado aqui (R15).
 - [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).
 - [ADR 0010](../decisions/0010-schedules.md) — ADR vigente (schedules base; atualizada em 2026-10-04 com semântica de sessão global).
@@ -1153,8 +1257,10 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
 - [ADR 0018](../decisions/0018-skill-management.md) — ADR vigente (skills F4).
 - [ADR 0013](../decisions/0013-skill-workshop.md) — ADR vigente (skill workshop base).
 - [ADR 0020](../decisions/0020-schedule-run-authorization.md) — ADR vigente (grants revision-bound + contexto Effect por run).
+- [ADR 0017](../decisions/0017-global-agent-runtime.md) — ADR vigente (runtime do agente global + identity + harness).
 - [capabilities/mcp-docker.md](../capabilities/mcp-docker.md) — capability document regenerável (MCP v2).
 - [capabilities/project.md](../capabilities/project.md) — capability document regenerável.
 - [capabilities/schedule.md](../capabilities/schedule.md) — capability document regenerável (`experimental.positronic.schedule.*` + autorizações de tools).
 - [capabilities/skill-workshop.md](../capabilities/skill-workshop.md) e [capabilities/skill-manage.md](../capabilities/skill-manage.md) — capability documents regeneráveis (F4).
+- [capabilities/agent.md](../capabilities/agent.md) — capability document regenerável (`experimental.positronic.agent.identity.{read,edit}.harness.{read,write}`).
 - [capabilities/skills.md](../capabilities/skills.md) — visão geral manual (F4).

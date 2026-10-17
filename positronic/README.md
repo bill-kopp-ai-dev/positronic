@@ -54,7 +54,7 @@ upstream em `runtime/` dentro dessa raiz. Identidade e instrucoes globais
 entram no contexto mesmo sem projeto; journals sao selecionados por escopo.
 Capsulas/indices continuam em `<projeto>/.positronic/`. Nao ha migracao
 automatica do estado dev antigo. Ver
-[plano de persistencia](./docs/plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+[plano de persistencia](./docs/plans/closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
 
 Projetos usam `$HOME/Projects/<nome>` por padrao em dev e prod, sem
 duplicar `Projects`. `POSITRONIC_PROJECTS`, quando explicito, continua sendo

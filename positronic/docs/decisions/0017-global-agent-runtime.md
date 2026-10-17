@@ -61,7 +61,7 @@ AGENTS do repositorio continua sob a descoberta upstream por diretorio,
 distinta da selecao do projeto Positronic. O journal global e editavel
 pelo operador; nao se adiciona suporte a `journal append global` nesta rodada.
 Nao ha migracao automatica do antigo estado dev em `~/.local/share/positronic`.
-Plano: [GLOBAL_AGENT_HOME](../plans/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+Plano: [GLOBAL_AGENT_HOME](../plans/closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
 
 - Nao ha daemon paralelo, sincronizacao de estado ou credenciais duplicadas.
 - Um token ativo torna a superficie remota autenticada mesmo sem Basic auth.

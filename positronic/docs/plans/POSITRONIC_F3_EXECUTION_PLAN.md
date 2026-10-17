@@ -49,7 +49,7 @@ um script ou workflow upstream **não** equivale a release Positronic.
 - `@positronic/global-agent` já gerencia identidade e tokens com hash,
   rate limit e auditoria; o servidor possui auth HTTP e WebSocket upstream.
   Ainda falta comprovar uma experiência TUI remota e recursos Web/Mobile
-  Positronic. Ver [plano do HOME](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+  Positronic. Ver [plano do HOME](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
 - O caminho MCP vigente é o [broker local](./POSITRONIC_CAPABILITY_MCP_PLAN.md)
   da [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md).
   O antigo [F5 Catalog/Gateway](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
@@ -84,7 +84,7 @@ os exemplos para o binário entregue.
   Nao instalar dados em `~/home/.positronic` nem no HOME de root. Manter
   capsulas/indices nos projetos e journals separados por projectKey.
   Nao sobrescrever identidade existente. Ver
-  [plano do agente global](./POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
+  [plano do agente global](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md).
 - **Scaffolding de `$HOME/.positronic` (F3.1.scaffold)** — tarefa
   obrigatoria do instalador, executada apos deteccao de PATH e antes do
   primeiro `--check`:
