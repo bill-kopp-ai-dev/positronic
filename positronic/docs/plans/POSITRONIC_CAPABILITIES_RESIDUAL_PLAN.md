@@ -54,7 +54,7 @@
   - [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) — arquivado sem delegação (issue 0013; 100% implementado; limit documentado refere-se a HOME real isolado do operador)
   - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW3.1 agente-evaluation (R12)
   - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates G2/purge/retenção (R13); importação e integridade das 117 resolvidas localmente, sem atestar revisão semântica humana
-  - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — D.6 + regressão completa + verificações globais (R14)
+  - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — D.6 + regressão completa + verificações globais concluídos em R14
   - [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — smoke pós-instalador F3 (F3B = antigo R15)
 
 ## Contexto e motivação
@@ -85,7 +85,7 @@ resultados de uma nova execução integral. A tabela foi ampliada posteriormente
 | [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) | Issue 0013 totalmente implementada (P1-P6 [x]); 263 testes verdes, 1.488 expectativas, 37 snapshots. Único limite documentado (correlação das notas Percival e cevap-unesp) refere-se ao **caminho do HOME isolado original**, não fornecido pelo relato — limit registrado, **não há pendência técnica a delegar**. Plano arquivado sem item R (paralelo a ISSUE_0011) |
 | [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) | SW0-SW2 e SW4 concluídos; SW3 parcialmente (seed, descoberta, AUTOCOMPLETE, slash ausente); **item genuíno**: SW3.1 avaliação supervisionada de uso pelo agente (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) → **delegado aqui** |
 | [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) | Épicos implementados em fixtures; R13.2/R13.4 decididos pela ADR 0030. G2 completo permanece aberto em R13.1; R13.3 resolvido para importação/revisão local das 117. |
-| [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Planejador puro (`transitions.ts:22-79`), `grantsFor()` (53-78), TUI menu `m`/confirm `MOVE`, dispatcher por primitivas existentes, revalidação, Restore-first implementados. 58 testes TUI verdes (25 snapshots em 5 resoluções) + 24 HTTP testes verdes. **Itens genuínos**: D.6 aceite manual em HOME temporário + regressão completa da TUI + verificações globais (typecheck/capabilities/diff) + cobertura adversarial completa §6.2 + cobertura visual completa §6.3 → **delegado aqui** |
+| [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Runtime do menu `m`/confirm `MOVE` e Restore-first aceito em fixture HOME temporária; regressão TUI, matriz adversarial, snapshots e verificações globais concluídos em R14. Relatório: [POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17](../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md). **R14 concluído; sem operação em HOME de produção.** |
 | [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | Runtime final + identity + harness + templates + `positronic-dev.sh` + HOME real + cap doc implementados. 42 testes verdes / 234 expect / 0 fail no package `positronic-global-agent`; consumido em 3 lugares (`system.ts:85`, `system-context/positronic.ts:20`, `positronic.ts:347`). **Item genuíno**: smoke pós-instalador F3 do agente global em HOME real com 10 pontos de aceite (presença de `~/.positronic/{AGENTS.md, identity/{SOUL,USER}.md, policy.json, global-skills/<12 templates>}`, runtime isolado, prompt legado + V2 recebendo injeção `<positronic_global_agent>` em cada turno, HTTP rejeitando `writeSoul` sem `LocalOperator`, preservação de `~/.local/share/positronic`, `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo) → **delegado aqui** |
 
 Os três planos com pendências remanescentes (`schedule.*`) foram
@@ -96,10 +96,10 @@ de uma vez. A auditoria anterior registrou 34 testes do package, 7 HTTP
 e 13 da TUI. Essa cobertura não prova toda a composição; o histórico também
 preserva falhas da execução HTTP conjunta que R10 precisa diagnosticar.
 
-A consolidação de **`journal.*`** resultou em **3 itens
-delegados** (R11/R13/R14) + 1 item **`skill.*`** (R12) + 1 plano
-arquivado sem delegação (issue 0013). Os 4 planos com pendências
-remanescentes (`journal.*` ×3 + `memory-navigation` ×1) foram
+A consolidação de **`journal.*`** resultou em **2 itens remanescentes**
+(R11/R13); o aceite do Navigator foi concluído em R14. Somam-se 1 item
+**`skill.*`** (R12) e 1 plano arquivado sem delegação (issue 0013). Os 3 planos com
+pendências remanescentes (`journal.*` ×2 + `memory-navigation` ×1) foram
 agrupados porque compartilham a mesma fixture-base (HOME temporário,
 renderer OpenTUI autenticado, Graphify + SQLite), LLM provider real
 quando aplicável, e relatórios consolidados em `reports/`.
@@ -1050,7 +1050,7 @@ distribuída (não técnica).
 
 ---
 
-### R14. Aceite completo do menu `m`/`MOVE` do Navigator
+### R14. Aceite completo do menu `m`/`MOVE` do Navigator — concluído em 2026-10-17
 
 **Origem:**
 - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — §9 (Pendencias apos v3) lista 5 itens genuínos.
@@ -1060,8 +1060,9 @@ distribuída (não técnica).
 temporário, renderer OpenTUI autenticado) e o mesmo ensaio
 encadeado pode cobrir D.6 + regressão completa + verificações
 globais. Os 58 testes TUI + 24 HTTP testes + 25 snapshots em 5
-resoluções são evidências anteriores de cobertura parcial; R14 ainda
-exige a matriz adversarial/visual integral e o aceite do operador.
+resoluções eram evidências anteriores de cobertura parcial; o smoke autenticado,
+a matriz adversarial/visual e o aceite do operador foram concluídos e registrados
+no [relatório R14](../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md).
 
 **Prioridade:** P3 (operacional; bloqueia o aceite do menu mas
 não a implementação — feature já é funcional via testes).
@@ -1070,25 +1071,25 @@ não a implementação — feature já é funcional via testes).
 
 - ✅ P.1 — `Transitions.planTransition` (`transitions.ts:22-51`) e tipos derivados dos schemas reais.
 - ✅ P.2 — `grantsFor()` (`transitions.ts:53-78`) com archive no campo correto, metadata ausente e direitos dependentes de estado.
-- ✅ P.3 — 3/3 testes em `transitions.test.ts` verde (combinações-base; combinações completas §6.2 continuam pendentes do aceite em fixture).
+- ✅ P.3 — sete testes em `transitions.test.ts`; 40 combinações (5 destinos × 8 estados), cenários de reviews, grants e metadata ausente.
 - ✅ P.4 — imports da TUI sem entrada raiz servidor; typecheck dos dois pacotes passa.
 - ✅ T.1..T.10 — estado de menu separado, fases picker/param/confirmação/envio/resultado parcial, `m` em browse, Restore-first com revalidação, etc.
 - ✅ D.1..D.5 — ADR 0028 atualizada; `JOURNAL_MAINTENANCE.md` sincronizado; plano principal e índice coerentes; capabilities verificadas.
-- ❌ D.6 — aceite manual em HOME temporário.
-- ❌ Regressão completa TUI/opencode ainda não comprovada nesta revisão; falhas históricas não são presumidas atuais.
-- ❌ Verificações globais typecheck/capabilities/diff (`positronic/scripts/positronic-typecheck.sh`, `git diff --check` superprojeto + submódulo).
-- ❌ Cobertura adversarial completa §6.2 (combinações cold+unprotected → Active → no-change, etc.).
-- ❌ Cobertura visual completa §6.3 (8 registros, operações simultâneas, lista filtrada troca seleção).
+- ✅ D.6 — operador aceitou o fluxo no HOME temporário via renderer OpenTUI autenticado; evidência no relatório.
+- ✅ Regressão completa TUI: 676 passou, 1 skipped, 0 falhas; o HOME/state de teste foi isolado sob `/tmp`.
+- ✅ Verificações globais: typecheck 13/13, capabilities e `git diff --check` nos dois repositórios.
+- ✅ Cobertura adversarial §6.2: 40 estados, reviews bloqueadoras/não bloqueadoras e statuses históricos, grants parciais e metadata ausente.
+- ✅ Cobertura visual/concorrente §6.3: 25 snapshots focados em 5 resoluções, limite de oito operações e rejeição de um nono handle, seleção/revisão e Restore-first.
 
 **Pendências atuais:**
 
-- [ ] Smoke em HOME temporário com servidor autenticado e renderer OpenTUI; 5 destinos × 8 estados da §6.2 (active/cold × protected/unprotected × archived/live); identificar estados sintéticos não alcançáveis pelas operações atuais.
-- [ ] Regressão completa da TUI: `bun run test` em `packages/tui` + `packages/opencode`, registrando falhas efetivamente reproduzidas. A falha histórica de `schedule-workshop` não ocorreu no teste focado final (13 pass / 0 fail / 80 expectativas); isso não prova a suíte completa.
-- [ ] Verificações globais: `./positronic/scripts/positronic-typecheck.sh`, `git diff --check` em superprojeto + submódulo. `bun run docs:capabilities:check` já está verde (rodei na auditoria).
-- [ ] Cobertura adversarial §6.2: 8×5 = 40 combinações + 5 cenários de reviews (ausentes, pending bloqueadora, pending não bloqueadora, acknowledged, resolved) + lifecycle diferente sob proteção.
-- [ ] Cobertura visual §6.3: limite de 8 registros, operações simultâneas em notas diferentes, descarte de handles incertos, lista filtrada troca seleção.
-- [ ] Documentar smoke em `positronic/docs/reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-MM-DD.md` com data, commit hash, contagem real de snapshots e transcrição sanitizada do audit.
-- [ ] Marcar [x] D.6 + DoD caixas restantes no plano original.
+- [x] Smoke no HOME temporário autenticado; cinco destinos exercitados, Restore-first confirmado novamente e estados persistidos verificados por leitura autorizada. Matriz 5×8 executada como fixture sintética; archived+protected identificado como estado sintético defensivo.
+- [x] Regressão completa da TUI: 676 passou, 1 skipped, 0 falhas; sem regressões novas reproduzidas.
+- [x] Verificações globais: `positronic-typecheck.sh` 13/13, capabilities verde, diffs limpos no superprojeto e submódulo.
+- [x] Cobertura adversarial §6.2: 40 combinações, variantes de reviews e grants documentadas no relatório.
+- [x] Cobertura visual/concorrente §6.3: 25 snapshots focados em cinco resoluções; oito movimentos incertos simultâneos preservados e nono handle bloqueado.
+- [x] Relatório `reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md` registra SHAs-base, smoke, eventos de audit e contagens reais.
+- [x] D.6 e os nove critérios DoD do plano original marcados como aceitos em fixture.
 
 **Critério de aceite:**
 
@@ -1107,14 +1108,12 @@ não a implementação — feature já é funcional via testes).
 
 **O que precisamos para fechar:**
 
-1. Driver de smoke em `packages/opencode/scripts/navigator-category-move.ts` reutilizável.
-2. 60-100 linhas adicionais em `transitions.test.ts` e nos 6 arquivos TUI focados para cobertura adversarial/visual completa.
-3. Relatório em `reports/` com data e commit hash.
+Nenhuma pendência técnica de R14 permanece. O runner reutilizável é o teste
+integrado `packages/tui/test/fixture/journal-remote.tsx`, invocado pela suíte
+HTTP de `packages/opencode`; o relatório registra os SHAs-base e as evidências.
 
-**Recomendação:** P3 genuíno, executar quando houver demanda do
-operador de usar o menu `m` em produção ou como parte do gate
-operacional do F3 (testes globais). Estimativa: ~4-6h para driver
-+ testes adicionais + relatório; duração não altera a exigência de HOME temporário.
+**Estado:** concluído para fixture isolada. O uso em HOME real e gates de
+produção continua sujeito à autorização e aos gates da fase F3.
 
 ---
 
@@ -1289,7 +1288,7 @@ fechamento F3 e registrar o relatório especificado em F3B.
 |---|---|---|---|---|
 | S5.1 | **R10** Smoke schedule (3 planos consolidados) | Operacional + diagnóstico | ~1h + diagnóstico HTTP a estimar | operador + provider + efeito observável |
 | S5.2 | **R12** Skill memory-navigator (SW3.1) | Operacional | 1-2h | provider LLM |
-| S5.3 | **R14** Aceite menu `m` Navigator | Operacional | 4-6h | TUI real |
+| S5.3 | **R14** Aceite menu `m` Navigator | Concluído em 2026-10-17 | — | HOME temp + renderer autenticado |
 | S5.4 | **R9** Smoke E2E MCP 4 servidores | Operacional + fixtures | 4-8h | imagens locais + Docker + credenciais/fixtures |
 
 **Justificativa:** não exigem entrega nova de runtime, mas podem exigir
@@ -1362,7 +1361,7 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 | R13.2 | **R13.2** (decidido: purge rejeitado) | `journal.*` | ADR 0030 | concluído |
 | R13.3 | **R13.3** (resolvido localmente) | `journal.*` | Evidência de importação | Fase 2 (J2.1) |
 | R13.4 | **R13.4** (decidido: retenção indefinida) | `journal.*` | ADR 0030 | concluído |
-| R14 | **R14** (mantido) | `journal.*` | Operacional | Fase 5 (S5.3) |
+| R14 | **R14** (concluído em 2026-10-17) | `journal.*` | Aceite em fixture | Fase 5 (S5.3) |
 | R15 | **F3B** (mantido) | `agent.*` | Operacional | Fase 4 (F4.1) |
 
 **Total:** 15 itens antigos → 12 entregas após R3-R6 → R3', das quais 11
@@ -1445,9 +1444,9 @@ R11 são critérios internos, não novas unidades desse total.
       `reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_2026-MM-DD.md`;
       SW3.1 e critérios comprovados do DoD §8 atualizados, com isolamento
       por evidência autorizada no mesmo grafo global.
-- [ ] **R14** (aceite completo do Navigator category-move)
+- [x] **R14** (aceite completo do Navigator category-move)
       registrado em
-      `reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-MM-DD.md`;
+      `reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md`;
       D.6 + DoD §7 marcados `[x]`.
 - [ ] **R9** (smoke E2E MCP 4 servidores) registrado em
       `TEST-GUIDE.md` com data, commit hash e IDs de imagem;
@@ -1499,7 +1498,7 @@ R11 são critérios internos, não novas unidades desse total.
 | 4 | F3B (smoke F3 — global-agent) | ~1-2h | baixo | instalador F3 + HOME real | P3 backlog; bloqueador DoD F3 |
 | 5 | R10 (smoke operacional schedule) | ~1h + diagnóstico HTTP a estimar | médio | operador + TUI + provider + efeito observável | Backlog operacional; gate do F3 ou demanda real |
 | 5 | R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
-| 5 | R14 (aceite Navigator category-move) | ~4-6h (driver + testes adicionais) | baixo | HOME temp + renderer | P3 operacional; gate F3 ou demanda |
+| 5 | R14 (aceite Navigator category-move) | Concluído | baixo | HOME temp + renderer | Aceite de fixture concluído; gates de produção seguem em F3 |
 | 5 | R9 (smoke E2E MCP v2, 4 servidores) | ~4-8h + Docker | médio | imagens/configuração v2 + credenciais/fixtures + sessão | Aceite do broker v2 / demanda real |
 | B1 | R1 (reconciliação upstream) | concluído | médio | nenhum | Entregue em 2026-10-17; ver relatório R1 |
 
@@ -1776,7 +1775,8 @@ Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_202
 - [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN (arquivado)](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) — issue 0013 totalmente implementada (P1-P6 [x]); 0 itens genuínos em aberto; análogo a ISSUE_0011 arquivado sem item R.
 - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW0-SW2/SW4 entregues; SW3.1 avaliação supervisionada delegada aqui (R12).
 - [CAPABILITY_JOURNAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — R13.2/R13.4 decididos na ADR 0030; G2 segue aberto em R13.1; R13.3 resolvido na importação local documentada.
-- [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — planejador puro + menu `m`/`MOVE`; D.6 + regressão + verificações + cobertura integral delegados aqui (R14).
+- [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — planejador puro + menu `m`/`MOVE`; D.6 + regressão + verificações + cobertura integral concluídos em R14.
+- **2026-10-17 — R14 concluído:** aceite em HOME temporário autenticado; defeito Restore-first encontrado no smoke corrigido; 40 combinações adversariais, TUI completa, concorrência e gates globais verdes. Ver [relatório R14](../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md). Restam 12 unidades abertas após o fechamento de R14.
 - [GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — runtime entregue; smoke pós-instalador F3 delegado a F3B (antigo R15).
 - [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).

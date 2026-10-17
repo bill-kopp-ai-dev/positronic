@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN
 
-- **Status:** arquivado (2026-10-17); runtime implementado em v3 com P.1..P.4 + T.1..T.10 + D.1..D.5 entregues; pendências genuínas remanescentes (D.6 aceite manual + regressão completa TUI + verificações globais + cobertura adversarial/visual integral) consolidadas como **R14** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r14-aceite-completo-do-menu-mmove-do-navigator)
+- **Status:** arquivado e integralmente aceito em fixture (2026-10-17); P.1..P.4, T.1..T.10, D.1..D.6 e DoD §7 concluídos. O aceite operacional R14 está no [relatório](../../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md).
 - **Data:** 2026-10-16 (criação) → 2026-10-17 (última revisão e arquivamento)
 - **Responsaveis:** `@positronic/journal` (planejador puro), `packages/tui` (menu e coordenacao cliente). Backend, CLI e transporte HTTP existentes permanecem sem alteracao de contrato.
 - **Decisoes do operador:** composicao no cliente; entrada em Pending Review sempre via flag; tecla `m` abre o menu.
@@ -231,8 +231,8 @@ Itens desmarcados sao futuros. A revisao deste plano nao marca runtime entregue.
 - [x] **D.2** Atualizar tabela de teclas/ajuda, semantica nao exclusiva, confirmacao MOVE e Restore parcial em `JOURNAL_MAINTENANCE.md`.
 - [x] **D.3** Atualizar plano principal e indice de planos com status e evidencias reais. A entrada deste plano ja existe; nao duplicar.
 - [x] **D.4** Verificar capabilities geradas. Nao houve novo registro nem edicao manual de `journal.md`.
-- [x] **D.5** Registrar evidencias e limites abaixo; nenhum relatorio adicional foi criado.
-- [ ] **D.6** Obter aceite manual em HOME temporario. Producao e HOME real permanecem sujeitos aos gates atuais. → **delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r14-aceite-completo-do-menu-mmove-do-navigator) item R14.1.**
+- [x] **D.5** Registrar evidências, limites e resultado do aceite em `reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md`.
+- [x] **D.6** Obter aceite do operador em HOME temporário com renderer OpenTUI autenticado; HOME real e produção permanecem sujeitos aos gates atuais. → evidenciado no relatório R14.
 
 ## 6. Plano de verificacao
 
@@ -303,6 +303,16 @@ nao ignoradas nem atribuídas a terceiros sem diagnostico.
 - Verificacoes foram executadas sem alterar HOME real. Aceite manual em HOME temporario ainda pendente.
 - Nao foi alterada fonte do gerador de capabilities; o helper e importado via subpath `@positronic/journal/transitions`.
 
+### 6.6 Aceite R14 — 2026-10-17
+
+- Smoke autenticado em HOME temporário com `JournalWorkspace` real: seis mutations confirmadas abrangendo Active/Cold, Archive/Restore-first, Pending Review e Protected; seis `operationId`s, uma consulta do handle após resposta perdida e audit com lifecycle/archive/restore/protection/review.
+- Matriz `transitions.test.ts`: 40 combinações (cinco destinos × oito estados), sete testes e 101 expectativas. Archived+protected foi tratado como estado sintético defensivo.
+- TUI focada: 59 testes, 25 snapshots em 60×20, 80×24, 100×24, 120×36 e 140×60. Concorrência preservou oito handles incertos para notas distintas e bloqueou o nono.
+- TUI completa: 676 passaram, 1 ignorado, 0 falhas; 93 snapshots e 2.619 expectativas. `XDG_STATE_HOME=/tmp/positronic-r14-xdg-state` isolou os artefatos de teste no sandbox.
+- `positronic-journal`: 153 passaram, 0 falhas; HTTP/maintenance/bridge: 28 passaram, 0 falhas. Typecheck global 13/13, capabilities e `git diff --check` em ambos repositórios passaram.
+- O smoke revelou e corrigiu a ordem reativa após Restore: o detalhe autorizado relido agora é instalado antes da confirmação do passo restante.
+- SHAs-base: superprojeto `18ae17dc7fde01dc960d4c56b312564c7b074ae8`; submódulo `1169a01e039ea007a7bd72496f33e3571b21e58c`. O smoke usou working tree não commitada. Nenhum HOME real foi alterado.
+
 ### 6.4 Smoke isolado
 
 Usar harness/fixtures existentes e servidor autenticado com HOME/XDG/DB
@@ -321,15 +331,15 @@ Nao declarar cobertura de operacao em HOME real nem economia fisica de disco.
 
 ## 7. Definition of Done
 
-- [ ] Tabela normativa e protocolo implementados sem desprotecao/review implicitas.
-- [ ] Planejador puro, tipos, imports e direitos compatíveis com schemas atuais.
-- [ ] Menu descobrivel por m/ajuda, inputs isolados e confirmacoes completas.
-- [ ] Restore seguido de efeito confirmado apenas apos releitura e reautorizacao.
-- [ ] Unknown interrompe fluxo; handles preservados; nenhuma repeticao automatica de POST.
-- [ ] Resultados parciais e sync real visiveis; sem promessa de atomicidade.
-- [ ] Casos da secao 6 executados, resultados reais registrados e falhas residuais explicitadas.
-- [ ] Documentacao operacional, plano principal e indice coerentes; capabilities verificadas.
-- [ ] Aceite do operador em fixture obtido; nenhuma liberacao automatica de producao.
+- [x] Tabela normativa e protocolo implementados sem desprotecao/review implícitas.
+- [x] Planejador puro, tipos, imports e direitos compatíveis com schemas atuais.
+- [x] Menu descobrível por `m`/ajuda, inputs isolados e confirmações completas.
+- [x] Restore seguido de efeito confirmado apenas após releitura e reautorização.
+- [x] Unknown interrompe fluxo; handles preservados; nenhuma repetição automática de POST.
+- [x] Resultados parciais e sync real visíveis; sem promessa de atomicidade.
+- [x] Casos das seções 6.2–6.4 executados; resultados reais e limite de estados sintéticos registrados.
+- [x] Documentação operacional, plano principal e índice coerentes; capabilities verificadas.
+- [x] Aceite do operador em fixture obtido; nenhuma liberação automática de produção.
 
 Commit/push nao sao criterios de conclusao funcional. Somente quando solicitados,
 publicar com hooks e verificacao de branches/SHAs do superprojeto e submodulo,
@@ -370,3 +380,4 @@ Confirmacoes reduzem erros humanos, mas nao concedem autoridade.
 - **2026-10-16, v3:** operador autorizou implementacao local. Planejador puro, menu `m`, confirmacao `MOVE`, dispatch por primitivas existentes, revalidacao e Restore-first foram implementados; typechecks e testes registrados na secao 6.5. Aceite manual em fixture e verificacoes restantes seguem pendentes. Nenhum HOME real, commit ou push foi usado.
 - Corrigidos: continuidade apos unknown; efeitos implicitos de protecao/reviews; ordem impossivel de lifecycle; direitos em campo errado; Restore sem caminho; handlers/modos e confirmacoes incompletos; paths/comandos e contagens; expectativa indevida do gerador; links inexistentes e obrigacao de push.
 - Pendencias apos v3: aceite manual em HOME temporario; regressao completa da TUI; verificacoes HTTP/capabilities/typecheck global/diff; cobertura adversarial e visual integral da secao 6. Nenhum aceite operacional e inferido dos testes automatizados.
+- **2026-10-17, aceite R14:** D.6 e DoD §7 aceitos em fixture temporária. Smoke, cobertura, regressões, auditoria e correção Restore-first registrados na seção 6.6 e no [relatório R14](../../reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-10-17.md). Sem alteração do HOME real ou liberação de produção.
