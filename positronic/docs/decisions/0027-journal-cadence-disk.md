@@ -91,8 +91,9 @@ são observados separadamente, sem promessa de quota conjunta. Não há garantia
 sobre toda a VPS, snapshots do filesystem ou writes externos. O inventário
 rejeita symlinks e excesso de entradas em vez de declarar cobertura completa.
 
-Retenção física permanece **retain-all-until-policy**, conforme ADR 0026.
-Não há coleta automática de archive, backups, tombstones ou gerações, portanto
+Retenção física permanece **retain-all indefinidamente**, conforme a política
+por classe da [ADR 0030](./0030-journal-retention-and-purge-policy.md), que
+expande a ADR 0026. Não há coleta automática de archive, backups, tombstones ou gerações, portanto
 nenhum lease Memory é ignorado. Coleta futura pertence ao dono da geração.
 `VACUUM`, `git gc`, prune/reflog e criação automática de `.git` não são ações de
 housekeeping. Rebuild explícito do índice verifica orçamento temporário; arquivo

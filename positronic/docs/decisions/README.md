@@ -27,10 +27,11 @@
 | [0023](./0023-journal-okf-foundation.md) | Fundação privada Journal OKF: contratos, ACL e recovery | Accepted para G0/E1 e J-1; corte em G2 | 2026-10-14 | Journal G0/G1 |
 | [0024](./0024-journal-memory-source.md) | Journal como fonte de evidência na Memory global | Accepted para contrato do adaptador; publicação em G2 | 2026-10-14 | Journal J-7 |
 | [0025](./0025-dream-journal-dispatch.md) | Handoff Dream e dispatcher Journal no Heartbeat | Accepted para J-10 privado opt-in | 2026-10-14 | Journal J-10 |
-| [0026](./0026-journal-maintenance-policy.md) | Políticas de manutenção do Journal: expurgo, reinforce e compactação | Accepted; detalhes operacionais de retenção e limiar de conexões positivas pendentes | 2026-10-14 | Journal J-15/J-16/J-17 |
+| [0026](./0026-journal-maintenance-policy.md) | Políticas de manutenção do Journal: expurgo, reinforce e compactação | Accepted; retenção final complementada pela ADR 0030; limiar de conexões positivas pendente | 2026-10-14 | Journal J-15/J-16/J-17 |
 | [0027](./0027-journal-cadence-disk.md) | Cadências, delegação e disco do Journal | Accepted para J-16 privado opt-in; quota Memory observada e retenção conservadora | 2026-10-15 | Journal J-16 |
-| [0028](./0028-journal-operational-contract.md) | Contrato operacional de manutenção do Journal | Accepted para J-17 privado; gates de produção e retenção preservados | 2026-10-15 | Journal J-17 |
+| [0028](./0028-journal-operational-contract.md) | Contrato operacional de manutenção do Journal | Accepted para J-17 privado; gates de produção preservados; retenção definida pela ADR 0030 | 2026-10-15 | Journal J-17 |
 | [0029](./0029-process-exitcode-preservation.md) | Preservação do exit code através do formatador global do CLI | Accepted | 2026-10-17 | F0 |
+| [0030](./0030-journal-retention-and-purge-policy.md) | Retenção Journal sem purge físico | Accepted | 2026-10-17 | Journal R13.2/R13.4 |
 
 ## Convenções
 
@@ -45,4 +46,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0030`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0031`. Confirmar novamente os arquivos antes de alocar.

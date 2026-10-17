@@ -22,9 +22,10 @@ exclusão ou descarte automático de informação.
 - O procedimento deve verificar e tratar dependências e backups antes de
   remover dados. A existência de backup não equivale à confirmação de que a
   restauração e a reconciliação foram tratadas.
-- Nenhuma duração numérica de retenção, destino de backup ou janela de purge foi
-  definida nesta decisão. Até essa política operacional ser especificada, o
-  sistema retém os arquivos e pode oferecer inspeção/dry-run, sem exclusão.
+- Esta ADR não fixava duração numérica nem janela de purge; a política por
+  classe foi definida posteriormente na [ADR 0030](./0030-journal-retention-and-purge-policy.md).
+  O sistema retém os arquivos indefinidamente, sem exclusão automática.
+  Inspeção/dry-run não autoriza remoção.
 
 ### J-P5 — Reforço, importance e decay
 
@@ -63,12 +64,16 @@ backup/restore. Retenção final e validação semântica continuam condicionada
 aos gates pertinentes; ratificação documental não libera purge.
 
 J-P2 e J-P5 deixam de ser bloqueadores de decisão para os comportamentos
-limitados acima. A execução de purge continua bloqueada até haver política
-operacional de retenção com durações, backups, dependências e recuperação
-definidos. Compactação determinística pode calcular idade e grau autorizado;
+limitados acima. A execução de purge permanece rejeitada pela ADR 0030; uma
+proposta futura exige nova decisão, política operacional de retenção, backups,
+dependências e recuperação definidos. Compactação determinística pode calcular idade e grau autorizado;
 compactação substitutiva continua sujeita a validação semântica, CAS, arquivo
 durável e retomada segura. Candidatos com grau positivo aguardam um critério de
 seleção aprovado antes de qualquer ação automática.
+
+**Atualização pela ADR 0030 (2026-10-17):** purge físico foi rejeitado nesta
+revisão e a retenção por classe é indefinida. Qualquer mudança exige nova ADR;
+esta decisão não autoriza purge manual ou automático.
 
 ## Alternativas consideradas
 

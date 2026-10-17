@@ -74,8 +74,9 @@ compactar podem aumentar bytes e não garantem economia física.
 
 Mantêm-se os tetos e a reserva da ADR 0027. Quota aplicada cobre Journal;
 Memory/SQLite compartilhado são observados com cobertura parcial. Retenção
-física é `retain-all-until-policy`: sem purge, coleta de gerações, VACUUM ou gc
-implícitos. A coleta futura pertence ao dono do storage e respeita leases.
+física segue a política `retain-all` indefinida por classe da [ADR 0030](./0030-journal-retention-and-purge-policy.md): sem purge, coleta de gerações,
+VACUUM ou gc implícitos. A coleta futura pertence ao dono do storage e respeita
+leases.
 
 Backup precisa preservar documentos, identidade, ACL/revisões aceitas, intenções,
 outbox e manifestos pertinentes em cópia consistente e privada. Copiar apenas

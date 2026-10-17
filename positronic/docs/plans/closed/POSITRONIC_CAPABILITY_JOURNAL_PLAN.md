@@ -1,6 +1,6 @@
 # POSITRONIC_CAPABILITY_JOURNAL_PLAN
 
-- **Status:** arquivado (2026-10-17); 21 épicos J-1..J-21 entregues (v30 + v31); pendências remanescentes fora do escopo automatizado (gate G2, J-15.6 purge, revisão humana das 117 entradas, políticas finais de retenção + quota conjunta Memory) consolidadas como **R13** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r13-decisões-humanas--autorização-operacional-dos-gates-do-plano-journal-principal).
+- **Status:** arquivado (2026-10-17); 21 épicos J-1..J-21 entregues (v30 + v31); pendências remanescentes consolidadas como **R13** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r13-decisões-humanas--autorização-operacional-dos-gates-do-plano-journal-principal). R13.3 tem importação e revisão de integridade local registradas; R13.2/R13.4 foram decididos pela ADR 0030; gate G2 completo permanece aberto.
 - **Data:** 2026-10-04 (criação) → 2026-10-17 (última revisão e arquivamento).
 
 > **Nota de arquivamento (2026-10-17):** auditoria cruzada (seções
@@ -13,28 +13,30 @@
 > Permanecem explicitamente fora do escopo automatizado (consolidados
 > como **R13.1, R13.2, R13.3, R13.4** no plano agregador):
 >
-> - **R13.1 (gate G2 em HOME real isolado):** autorização do
->   operador para executar contra HOME real; execução controlada
->   + relatório.
-> - **R13.2 (J-15.6 purge administrativo):** ADR 0029 nova com
->   política explícita de dependências/backups/tombstones + idade
->   mínima; ADR 0026 proíbe execução automática até a decisão.
-> - **R13.3 (revisão humana das 117 entradas):** humano lê
->   `/tmp/positronic-journal-inventory-review-20261014.json` e marca
->   quais são convertíveis; sem isso, R11 (`Reconciliation.apply`)
->   não tem entradas aprovadas para mover.
-> - **R13.4 (políticas finais de retenção + quota conjunta Memory):**
->   ADR-nova ou revisão da 0026 com quota conjunta coordenada
->   entre writers, retenção por classe, tombstone (sem TTL cego),
->   precedência sobre quota global.
+> - **R13.1 (gate G2):** a importação local das 117 entradas em
+>   `/home/bill/.positronic` ocorreu em 2026-10-15. O relatório registra
+>   remoção dos quatro arquivos legados sem backup; falta o aceite G2 completo
+>   de replay/Memory e rollback definido no playbook. O gate não está aceito.
+> - **R13.2 (J-15.6 purge administrativo):** [ADR 0030](../../decisions/0030-journal-retention-and-purge-policy.md)
+>   registra a rejeição de purge físico nesta revisão; continua desativado.
+> - **R13.3 (importação/revisão local das 117 entradas):** concluído localmente
+>   conforme a [revisão da importação](../../reports/POSITRONIC_JOURNAL_GLOBAL_IMPORT_2026-10-15.md).
+>   Ela verifica integridade/conteúdo, sem declarar revisão semântica humana
+>   individual nem liberar rollout geral.
+> - **R13.4 (retenção por classe):** a ADR 0030 fixa retenção indefinida por
+>   classe, quotas individuais vigentes e nenhuma quota conjunta Memory. Não
+>   altera código nem autoriza coleta.
 >
-> **Implementação técnica concluída; gate humano é o único gap.**
-> Nenhum dado de HOME real foi alterado.
+> **Implementação técnica concluída; gates humanos de rollout e retenção seguem
+> abertos.** A importação local autorizada de 2026-10-15 alterou
+> `/home/bill/.positronic/journals/global` e removeu as quatro fontes legadas
+> sem backup, conforme o relatório GLOBAL_IMPORT. O aceite G2 completo não foi
+> demonstrado; esta revisão documental não alterou o HOME.
 - **Responsáveis:** `@positronic/journal`, `packages/opencode` (HTTP, CLI, tools, autorização, Memory/Dream), `@opencode-ai/tui` e templates globais.
 - **Namespace final:** `experimental.positronic.project.journal.note.*`. Os cinco métodos legados do `Journal.Service` serão removidos na entrega OKF; não serão mantidos como wrappers.
 - **Comando TUI:** `/journal-navigator` (pedido de execução J-18); rota interna `journal-navigator`, alias `/journal`.
-- **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md), [0024 — Fonte Journal na Memory](../decisions/0024-journal-memory-source.md), [0025 — Handoff Dream e dispatcher Journal no Heartbeat](../decisions/0025-dream-journal-dispatch.md), [0026 — Políticas de manutenção](../decisions/0026-journal-maintenance-policy.md), [0027 — Cadências, delegação e disco](../decisions/0027-journal-cadence-disk.md), [0028 — Contrato operacional de manutenção](../decisions/0028-journal-operational-contract.md).
-- **ADRs a redigir:** políticas operacionais finais de quota conjunta e retenção/purge, após ratificação pertinente. Delegação privada de manutenção está registrada na ADR 0027. Formato/autoridade/limites iniciais estão nas ADRs 0023/0024. `0009` já é Goals, `0010` já é Schedules; não criar `0009-journal-okf-format.md` nem assumir uma ADR `0010a`.
+- **ADRs vigentes:** [0008 — Journal](../decisions/0008-journal.md), [0005 — Projetos](../decisions/0005-project-organization.md), [0006 — Permissões](../decisions/0006-permissive-default.md), [0011 — Policy](../decisions/0011-policy-hierarchy.md), [0019 — Heartbeat](../decisions/0019-heartbeat.md), [0020 — Autorização de schedules](../decisions/0020-schedule-run-authorization.md), [0022 — Memória global](../decisions/0022-global-memory-evidence.md), [0023 — Fundação Journal OKF](../decisions/0023-journal-okf-foundation.md), [0024 — Fonte Journal na Memory](../decisions/0024-journal-memory-source.md), [0025 — Handoff Dream e dispatcher Journal no Heartbeat](../decisions/0025-dream-journal-dispatch.md), [0026 — Políticas de manutenção](../decisions/0026-journal-maintenance-policy.md), [0027 — Cadências, delegação e disco](../decisions/0027-journal-cadence-disk.md), [0028 — Contrato operacional de manutenção](../decisions/0028-journal-operational-contract.md), [0030 — Retenção sem purge físico](../decisions/0030-journal-retention-and-purge-policy.md).
+- **ADR 0030 aceita:** [retenção Journal sem purge físico](../../decisions/0030-journal-retention-and-purge-policy.md) decide R13.2/R13.4. A ADR 0029 pertence à preservação do exit code CLI.
 - **Documento da capability:** [journal.md](../capabilities/journal.md). Documentos gerados descrevem contratos do código; não devem ser editados como se as funcionalidades propostas já existissem.
 - **Planos relacionados:** [Memory global](./POSITRONIC_CAPABILITY_MEMORY_GLOBAL_REFACTOR_PLAN.md), [workflow de navegação](./POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md), [Heartbeat global](./POSITRONIC_CAPABILITY_HEARTBEAT_GLOBAL_PLAN.md).
 
@@ -364,7 +366,7 @@ de J-7/J-8/J-9/J-P4 e do aceite integrado J-5.5. Nenhum HOME real foi convertido
 
 ### J-8 — Conversão Manual e Reconciliação
 
-- [x] **J-8.1 — pause gate concluído; revisão humana do inventário pendente** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle. Pause gate operator-only implementado e testado em [`pause-gate.test.ts`](../../../source/opencode/packages/positronic-journal/test/pause-gate.test.ts) (5/5) — commit [`8a9a16243`](../../../source/opencode/). Backup/listing coberto em [`inventory.test.ts`](../../../source/opencode/packages/positronic-journal/test/inventory.test.ts). A revisão humana das 117 entradas dos 4 bundles (passo §10 do plano detalhado) e a autorização operacional de execução em HOME real seguem fora do escopo deste gate.
+- [x] **J-8.1 — pause gate e inventário técnico** Inventariar/exportar legado enquanto versão antiga está disponível; suspender writers e preservar backup em `journal-backups/`, fora do bundle. Pause gate operator-only implementado e testado em [`pause-gate.test.ts`](../../../source/opencode/packages/positronic-journal/test/pause-gate.test.ts) (5/5) — commit [`8a9a16243`](../../../source/opencode/). Backup/listing coberto em [`inventory.test.ts`](../../../source/opencode/packages/positronic-journal/test/inventory.test.ts). A conferência de integridade local das 117 entradas está no relatório GLOBAL_IMPORT; não declara revisão semântica humana individual nem libera G2 geral.
 - [x] **J-8.2** Converter cada entrada uma vez, preservando acontecimento, autoria como dado de origem, referências e IDs únicos; não inventar verificação.
 - [x] **J-8.3** Validar conformance/contagens; liberar formato novo e executar reconciliação autorizada com dry-run e revisão do inventário. Cobertura em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) (4/4) — dry-run, apply idempotente, source-hash drift, document hash divergence. Commit [`8a9a16243`](../../../source/opencode/) + `Reconciliation.apply` journal-injectable em [`aa81ad9db`](../../../source/opencode/).
 - [x] **J-8.4** Reconciliação em J-7 indexa arquivos existentes e produz projeções idempotentes. Não re-appendar arquivos convertidos nem gerar segunda nota. Cobertura em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) — apply idempotente + drift de hashes cobrem a não-reaplicação e a unicidade de projeções. Commit [`8a9a16243`](../../../source/opencode/).
@@ -642,7 +644,7 @@ Pendências não aprovadas por esta revisão:
 | ID | Decisão necessária para liberar o comportamento correspondente |
 |---|---|
 | J-P1 | Quotas finais por bundle e total journal/Memory/backups; reserva de recovery e limites de contexto. Defaults Percival são referência, não aumento já aprovado |
-| J-P2 | **Decidido pela ADR 0026:** purge desativado por padrão; política explícita deve tratar dependências e backups antes da exclusão. Durações de retenção, destino de backup e janela operacional de purge ainda precisam ser especificados; até lá, sem exclusão automática |
+| J-P2 | **Decidido pelas ADRs 0026 e 0030:** purge físico rejeitado nesta revisão e retenção indefinida por classe; qualquer proposta futura exige ADR própria, backups, dependências e recuperação definidos |
 | J-P3 | Delegação privada implementada nas ADRs 0025/0027: sessões fonte explícitas, snapshots Dream por conclusão/tentativa/destino e manutenção por ação/revisão, sem ampliar grants. Ativação de produção e escopos adicionais dependem dos gates pertinentes |
 | J-P5 | **Decidido pela ADR 0026:** reinforce registra contagem/evidências sem alterar importance; importance/decay só será avaliada com casos reais. Compactação é permitida após >6 meses desde a atualização material e considera grau do grafo; grau zero é não importante quando a consulta autorizada tem cobertura completa. Limiar para graus positivos e validação semântica continuam pendentes |
 
@@ -1183,7 +1185,7 @@ entre duas leituras por arquivo. Nenhum writer foi suspenso e nenhum backup,
 relatório ou bundle real foi escrito. O inventário precisa ser revisado antes
 de conversão.
 
-**Fechados após 2026-10-14 (Blocos 1–5):** J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 em [`journal-bridge-g2.test.ts`](../../../source/opencode/packages/positronic-journal/test/journal-bridge-g2.test.ts) — commit [`73173f933`](../../../source/opencode/), bump [`895dcbcbe`](file:///home/bill/Projects/alternative-positronic)); J-7.3 (archive + restore + retract recovery + ACL revocation, 5/5 em [`restore-recovery.test.ts`](../../../source/opencode/packages/positronic-journal/test/restore-recovery.test.ts) — commit [`eb1cf4fe2`](../../../source/opencode/)); J-7.6 (replay out of order, source revoked, cold during pending, concurrent replays, 4/4 em [`bridge-adversarial.test.ts`](../../../source/opencode/packages/positronic-journal/test/bridge-adversarial.test.ts) — commit [`eb1cf4fe2`](../../../source/opencode/)); J-8.3/.4 (dry-run, apply idempotente, source-hash drift, document hash divergence, 4/4 em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) + `Reconciliation.apply` journal-injectable — commits [`8a9a16243`](../../../source/opencode/) e [`aa81ad9db`](../../../source/opencode/)); endpoint G.5 `/positronic/journal/:key/reconcile` operator-only — commit [`a1a14218c`](../../../source/opencode/), bump [`1506c19da`](file:///home/bill/Projects/alternative-positronic). J-8.1 pause gate operator-only também concluído (5/5 em [`service.test.ts`](../../../source/opencode/packages/positronic-journal/test/service.test.ts)); a revisão humana das 117 entradas e a autorização operacional de execução em HOME real permanecem fora do escopo automatizado. J-15.2 (7/7 protection-bypass) e J-15.7 (8/8 reinforce-semantic) fecham a cobertura adversarial de J-15.
+**Fechados após 2026-10-14 (Blocos 1–5):** J-5.5 (piloto G2 — bridge replay/indisponibilidade/provider Global Agent com budget e preview integrado, 5/5 em [`journal-bridge-g2.test.ts`](../../../source/opencode/packages/positronic-journal/test/journal-bridge-g2.test.ts) — commit [`73173f933`](../../../source/opencode/), bump [`895dcbcbe`](file:///home/bill/Projects/alternative-positronic)); J-7.3 (archive + restore + retract recovery + ACL revocation, 5/5 em [`restore-recovery.test.ts`](../../../source/opencode/packages/positronic-journal/test/restore-recovery.test.ts) — commit [`eb1cf4fe2`](../../../source/opencode/)); J-7.6 (replay out of order, source revoked, cold during pending, concurrent replays, 4/4 em [`bridge-adversarial.test.ts`](../../../source/opencode/packages/positronic-journal/test/bridge-adversarial.test.ts) — commit [`eb1cf4fe2`](../../../source/opencode/)); J-8.3/.4 (dry-run, apply idempotente, source-hash drift, document hash divergence, 4/4 em [`reconciliation-apply.test.ts`](../../../source/opencode/packages/positronic-journal/test/reconciliation-apply.test.ts) + `Reconciliation.apply` journal-injectable — commits [`8a9a16243`](../../../source/opencode/) e [`aa81ad9db`](../../../source/opencode/)); endpoint G.5 `/positronic/journal/:key/reconcile` operator-only — commit [`a1a14218c`](../../../source/opencode/), bump [`1506c19da`](../../../source/opencode/). J-8.1 pause gate operator-only concluído; o relatório GLOBAL_IMPORT registra a revisão de integridade local das 117 entradas. G2 completo em HOME real e rollback permanecem abertos. J-15.2 (7/7 protection-bypass) e J-15.7 (8/8 reinforce-semantic) fecham a cobertura adversarial de J-15.
 
 **Verificação desta execução:** pacote `@positronic/journal`: 94 testes/363
 assertions e typecheck aprovados. `@positronic/memory-graphify`: 18/118 em
@@ -1238,9 +1240,10 @@ revogação. São 25 snapshots nas cinco resoluções, corpus sintético de 2000
 notas com uma página/detalhe em memória, concorrência e captura de atalhos.
 Os resultados e a falha preexistente de Schedules estão no
 [relatório J-19–J-21](../reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md).
-Isto não conclui o plano inteiro: revisão das 117 entradas, gate operacional
-G2 em HOME real, purge administrativo J-15.6 e políticas finais de retenção/
-quota conjunta continuam pendentes.
+Isto não conclui o plano inteiro: o aceite G2 em HOME real permanece pendente.
+Purge físico foi rejeitado nesta revisão e a política de retenção foi ratificada
+na ADR 0030. A revisão de integridade das 117 entradas foi registrada no relatório de importação;
+ela não equivale a revisão semântica humana individual.
 
 ### 8.1.15 Auditoria — J-1/J-2/J-3/J-4 (2026-10-15)
 
@@ -2069,6 +2072,9 @@ Commits/PRs serão feitos apenas quando solicitados pelo operador. Não arquivar
 | **v29 — 2026-10-15** | J-18 entregue: `/journal-navigator` e alias `/journal`, módulo TUI com API/schema de notas, filtros/busca server-side, paginação/cache bounded, seleção por identidade, cancelamento e retorno, layout responsivo e estados de falha/sync explícitos. Testes OpenTUI e typecheck do pacote; detalhes e falha preexistente de Schedules no relatório J-18. J-19..J-21/G5 e gates de HOME real permanecem pendentes |
 | **v30 — 2026-10-15** | J-19–J-21/G5 em HOME isolado: ações autorizadas com CAS e confirmação, status consultável sem repetir intenção, auditoria paginada, saúde bounded e prioridade/uso/confirmação separados, docs/keymap e 25 snapshots; renderer integrado a HTTP autenticado por tokens de fixture. Falha preexistente de Schedules documentada; gates operacionais de HOME real/retenção/purge permanecem pendentes. [Relatório](../reports/POSITRONIC_JOURNAL_J19_J21_EXECUTION_2026-10-15.md) |
 | **v31 — 2026-10-16** | Implementação autorizada localmente do menu de categorias `m` com planejador puro, confirmação MOVE, direitos por passo, Restore-first e relida/reconfirmação. Typecheck Journal/TUI e testes focados/integral do pacote Journal registrados no plano de execução da feature. Aceite manual em fixture, regressão TUI completa e gates operacionais permanecem pendentes; nenhum HOME real, commit ou push. |
+| **v32 — 2026-10-17** | R13 atualizado contra o relatório da importação real: R13.3 documenta importação e revisão de integridade das 117 entradas; G2 completo continua aberto porque o relatório registra remoção das fontes sem backup e Memory pendente. ADR 0030 proposta para decisão humana de purge/retenção; sem alteração de runtime ou HOME. |
+| **v33 — 2026-10-17** | Relatório R13 registra o limite de rollback do HOME já convertido e mantém G2 aberto. ADR 0030 aceita para R13.2/R13.4; nenhuma ação operacional no HOME nesta revisão. |
+| **v34 — 2026-10-17** | Operador ratificou R13.2/R13.4 e autorizou somente preflight read-only de R13.1. ADRs 0026–0028 e índices atualizados; replay, pausa e escrita seguem fora da autorização. |
 
 Problemas corrigidos:
 

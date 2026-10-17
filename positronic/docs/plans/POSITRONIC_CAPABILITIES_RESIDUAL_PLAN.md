@@ -84,7 +84,7 @@ resultados de uma nova execução integral. A tabela foi ampliada posteriormente
 | [JOURNAL_STAGE_II_DETAILED_PLAN](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) | Restore e apply não-dry-run implementados/testados. R11 mantém alinhamento da identidade material, recovery Memory, aceite HTTP aplicado e pipeline integrada. Importação local autorizada já ocorreu; G2 completo continua aberto. |
 | [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) | Issue 0013 totalmente implementada (P1-P6 [x]); 263 testes verdes, 1.488 expectativas, 37 snapshots. Único limite documentado (correlação das notas Percival e cevap-unesp) refere-se ao **caminho do HOME isolado original**, não fornecido pelo relato — limit registrado, **não há pendência técnica a delegar**. Plano arquivado sem item R (paralelo a ISSUE_0011) |
 | [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) | SW0-SW2 e SW4 concluídos; SW3 parcialmente (seed, descoberta, AUTOCOMPLETE, slash ausente); **item genuíno**: SW3.1 avaliação supervisionada de uso pelo agente (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) → **delegado aqui** |
-| [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) | Épicos implementados em fixtures; G2 completo e políticas purge/retenção continuam abertos. R13.3 resolvido para importação/revisão local autorizada das 117; quota individual já ratificada, sem hard limit conjunto. |
+| [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) | Épicos implementados em fixtures; R13.2/R13.4 decididos pela ADR 0030. G2 completo permanece aberto em R13.1; R13.3 resolvido para importação/revisão local das 117. |
 | [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Planejador puro (`transitions.ts:22-79`), `grantsFor()` (53-78), TUI menu `m`/confirm `MOVE`, dispatcher por primitivas existentes, revalidação, Restore-first implementados. 58 testes TUI verdes (25 snapshots em 5 resoluções) + 24 HTTP testes verdes. **Itens genuínos**: D.6 aceite manual em HOME temporário + regressão completa da TUI + verificações globais (typecheck/capabilities/diff) + cobertura adversarial completa §6.2 + cobertura visual completa §6.3 → **delegado aqui** |
 | [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) | Runtime final + identity + harness + templates + `positronic-dev.sh` + HOME real + cap doc implementados. 42 testes verdes / 234 expect / 0 fail no package `positronic-global-agent`; consumido em 3 lugares (`system.ts:85`, `system-context/positronic.ts:20`, `positronic.ts:347`). **Item genuíno**: smoke pós-instalador F3 do agente global em HOME real com 10 pontos de aceite (presença de `~/.positronic/{AGENTS.md, identity/{SOUL,USER}.md, policy.json, global-skills/<12 templates>}`, runtime isolado, prompt legado + V2 recebendo injeção `<positronic_global_agent>` em cada turno, HTTP rejeitando `writeSoul` sem `LocalOperator`, preservação de `~/.local/share/positronic`, `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo) → **delegado aqui** |
 
@@ -844,6 +844,21 @@ mecanicamente via SW0/SW1/SW2/SW4).
 - ✅ SW4 — documentos existentes de Memory/Dream, skills e testes atualizados; plano J-18 + relatório + capabilities alinhados.
 - ❌ SW3.1 (linha 351 do plano): "Executar avaliação supervisionada de uso pelo agente."
 
+**Tentativa de execução 2026-10-17:** R12 não iniciou os cenários do agente.
+Não havia provider/modelo LLM utilizável no ambiente: nenhuma variável de
+credencial de provider estava disponível, o `auth.json` local estava vazio,
+`~/.config/opencode/opencode.json` não declarava providers, e não foi encontrado
+executável local `ollama`, `llama-server` ou `lmstudio`. A consulta de portas
+locais foi bloqueada por permissões do sandbox, portanto não comprova ausência
+de um serviço local. O launcher global `/home/bill/.local/bin/positronic`
+resolveu para o launcher de desenvolvimento e, ao receber `--help`, tentou
+executar o seed em `~/.positronic`; falhou ao alterar permissões de
+`global-skills/docker-desktop` (`Read-only file system`) antes de iniciar o
+runtime. A avaliação foi interrompida sem sessão LLM. A verificação posterior
+de metadados mostrou que os diretórios relevantes do HOME mantinham datas de
+modificação anteriores à tentativa; nenhum conteúdo do operador foi usado na
+fixture. Ver [relatório da tentativa R12](../reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_2026-10-17.md).
+
 **Pendências atuais:**
 
 - [ ] Setup: HOME temporário com Memory global e projetos A/B; criar nó factual,
@@ -884,7 +899,9 @@ mecanicamente via SW0/SW1/SW2/SW4).
 
 1. Provider LLM real na configuração efetiva do launcher; o dev script
    isola `XDG_CONFIG_HOME` em `$POSITRONIC_HOME/runtime/config`, portanto
-   não pressupor leitura de `~/.config/opencode/`.
+   não pressupor leitura de `~/.config/opencode/`. A tentativa de 2026-10-17
+   confirmou que não há provider ou credencial disponível no ambiente; escolher
+   e configurar um provider autorizado antes de retomar.
 2. Projeto temporário com fixture sintética (sem dependência de HOME real).
 3. Reusar harness existente ou driver de avaliação em `packages/opencode/scripts/memory-navigator-smoke.ts` (`bun scripts/memory-navigator-smoke.ts` no package `opencode`).
 4. Relatório em `reports/` com data, commit hash, provider/modelo.
@@ -902,29 +919,42 @@ do provider e dos grants da fixture.
 - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — pendentes explícitos do §11 (v30/v31) e §9 (DoD).
 
 **Consolidação:** quatro unidades históricas de acompanhamento.
-R13.3 já foi resolvido no caso local documentado; R13.1/R13.2/R13.4
-permanecem gates operacionais ou decisões de política, sem aprovação
-automática de implementação destrutiva.
+R13.2/R13.4 foram decididos pela ADR 0030 em 2026-10-17; R13.3 foi resolvido
+no caso local documentado. R13.1 permanece como gate operacional em HOME real.
 
-**Prioridade:** P2. R13.1 condiciona ações em HOME real; R13.2/R13.4
-condicionam eventual mudança das políticas vigentes. Fixtures técnicas podem
-avançar sem essas decisões enquanto preservarem os contratos aprovados.
+**Prioridade:** P2. R13.1 condiciona ações em HOME real. R13.2/R13.4 têm
+decisões aceitas; fixtures técnicas podem avançar sob as políticas aprovadas.
 
 **Estado da implementação (auditoria 2026-10-17):**
 
 - ✅ J-1..J-21 entregues conforme registros 8.1.1..8.1.14; cobertura em 263 testes verdes (146 do `@positronic/journal` + 45 do host + 70 da TUI + 2 do processo de integração); 1.488 expectativas, 37 snapshots.
 - ✅ ADR 0023 (OKF foundation) + ADR 0024 (Journal memory source) + ADR 0025 (Dream dispatch) + ADR 0026 (maintenance policy) + ADR 0027 (cadence/disk) + ADR 0028 (operational contract) registradas e vigentes.
 - ✅ Validação G5 em HOME isolado (renderer OpenTUI + servidor HttpApi TCP autenticado por tokens de fixture).
-- Situação das quatro unidades de acompanhamento (três abertas e uma resolvida):
+- Situação das quatro unidades de acompanhamento (uma aberta e três resolvidas):
 
   **R13.1 — G2 (gate operacional em HOME real):** autorização
   específica por HOME/alvo/ação para corte coordenado, replay e rollback
   completo. HOME temporário de fixture não equivale a HOME real do operador.
   A importação local autorizada não concluiu G2 nem confirmou Memory.
 
-  **R13.2 — J-15.6 (purge administrativo):** proposta de ADR, número a alocar, com
-  política explícita de dependências/backups/tombstones + idade
-  mínima; ADR 0026 proíbe execução automática até a decisão.
+  **Preflight de metadados 2026-10-17:** o relatório R13 registra que
+  `/home/bill/.positronic` já recebeu as 117 notas, que os quatro arquivos
+  legados foram removidos e que nenhum backup foi criado. O inventário somente
+  de metadados encontrou `journals` com 118 arquivos/4 diretórios/213.797 bytes;
+  `journal_global` com 118/3/213.797; `journal_state` com 10/1/1.274.542;
+  `journal_state_global` com 3/0/650.820; `journal_backups` ausente; raiz
+  Memory e SQLite presentes; e `pause_lock` presente, sem ler seu conteúdo.
+  O estado de pausa, a projeção Memory atual e backups/snapshots externos não
+  foram verificados. O playbook J-8 exige backup verificável e rollback que
+  preserve as notas posteriores ao corte; portanto, o aceite G2 completo não
+  pode ser demonstrado pelo procedimento original nesse alvo. Reexecutar
+  conversão ou simular rollback sem fonte/backup seria inseguro. Recomendação:
+  não repetir a operação; manter R13.1 aberto até haver plano de recuperação
+  revisado e autorização explícita para alvo/ação.
+
+  **R13.2 — J-15.6 (purge administrativo):** a [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md)
+  rejeita purge físico nesta revisão; não define idade mínima porque nenhum
+  purge fica autorizado. ADRs 0026–0028 seguem vigentes com essa extensão.
 
   > **Nota editorial (2026-10-17):** a proposta de R13.2 **altera
   > a política vigente** das
@@ -942,6 +972,8 @@ avançar sem essas decisões enquanto preservarem os contratos aprovados.
   > Caso a reversão não seja aprovada, R13.2 pode fechar como
   > **rejeitado**, com decisão registrada; adiamento com consentimento
   > mantém a unidade aberta ou explicitamente fora do escopo de fechamento.
+  > A proposta conservadora foi ratificada na [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md);
+  > purge físico foi rejeitado nesta revisão, sem autorização de implementação. Ver [registro R13](../reports/POSITRONIC_JOURNAL_R13_2026-10-17.md).
   > J-15.6 já está marcado
   > como especificação entregue no plano de origem; execução de purge
   > continua desabilitada, coerente com a política vigente.
@@ -954,12 +986,11 @@ avançar sem essas decisões enquanto preservarem os contratos aprovados.
   semântica humana individual: se esta for exigida para um novo rollout,
   definir escopo próprio e autorização, não reabrir a conversão já executada.
 
-  **R13.4 — Políticas finais de retenção + quota
-  individual:** revisar ADR 0026 ou propor ADR com número a alocar
-  com: (a) política de retenção por classe (Journal/Memory/backup),
-  (b) revisão de tombstone (sem TTL cego). Quota individual já está
-  ratificada: 16 MiB por bundle incluindo seu estado e 64 MiB nas raízes Journal,
-  com reserva mínima de 64 KiB, sem quota conjunta.
+  **R13.4 — Políticas finais de retenção + quota individual:** a ADR 0030 define
+  retenção indefinida para notas, backups, manifests, tombstones e estado de
+  recovery, sem TTL cego. Quota individual já está ratificada: 16 MiB por bundle
+  incluindo seu estado e 64 MiB nas raízes Journal, com reserva mínima de
+  64 KiB, sem quota conjunta.
 
   > **Nota editorial (2026-10-17):** a formulação anterior
   > mencionava "quota conjunta Memory" como objetivo, mas a
@@ -975,14 +1006,16 @@ avançar sem essas decisões enquanto preservarem os contratos aprovados.
   > quota conjunta **não é um objetivo aprovado** — o que está
   > em aberto é a política final de retenção; qualquer mudança dos tetos
   > individuais exige decisão explícita, não nova ratificação do já aprovado.
+  > A ADR 0030 aceita retenção indefinida por classe e mantém os tetos atuais.
+  > Ver [registro R13](../reports/POSITRONIC_JOURNAL_R13_2026-10-17.md).
 
 **Pendências atuais:**
 
-- [ ] R13.1: autorização específica por HOME real/alvo/ação e relatório de corte coordenado/replay/rollback, sem ampliar a exceção local das 117.
-- [ ] R13.2: propor política de purge com ID único a alocar, idade mínima, dependências, backups e tombstones. Registrar aprovação/rejeição; implementação destrutiva exige decisão e plano próprios. Não superseder todas as ADRs integralmente por uma mudança parcial.
+- [ ] R13.1: autorização específica por HOME real/alvo/ação e relatório de corte coordenado/replay/rollback, sem ampliar a exceção local das 117. O alvo já convertido não tem backup legado segundo o relatório; plano e autorização ainda necessários.
+- [x] R13.2: purge físico rejeitado nesta revisão pela [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md); qualquer nova proposta/implementação exige decisão e plano próprios.
 - [x] R13.3: importação/revisão local registrada na [ADR 0023](../decisions/0023-journal-okf-foundation.md) e no [relatório GLOBAL_IMPORT](../reports/POSITRONIC_JOURNAL_GLOBAL_IMPORT_2026-10-15.md); sem liberação geral de G2 ou Memory.
-- [ ] R13.4: decidir retenção por classe e tombstones, revisando ADR 0026 ou com ID único a alocar; pode compor a mesma proposta de R13.2. Quota individual vigente permanece; quota conjunta não aprovada.
-- [ ] Atualizar os registros de origem com evidências, marcando apenas caixas realmente atendidas.
+- [x] R13.4: retenção por classe/tombstones definida pela [ADR 0030](../decisions/0030-journal-retention-and-purge-policy.md). Quota individual vigente permanece; quota conjunta não aprovada.
+- [x] Atualizar os registros de origem com evidências, marcando apenas caixas realmente atendidas; ver [registro R13](../reports/POSITRONIC_JOURNAL_R13_2026-10-17.md).
 
 **Critério de aceite:**
 
@@ -1004,8 +1037,9 @@ avançar sem essas decisões enquanto preservarem os contratos aprovados.
 **O que precisamos para fechar:**
 
 1. Cada sub-item tem fluxo próprio já documentado no plano principal.
-2. R13.1 requer operador; R13.3 já tem evidência local; R13.2/R13.4
-   podem compartilhar uma proposta de política, com critérios distintos.
+2. R13.1 requer plano de recuperação revisado e autorização específica do
+   operador para qualquer ação mutável; R13.3 tem evidência local e R13.2/R13.4
+   foram resolvidos pela ADR 0030.
 3. Sem código novo a entregar.
 
 **Recomendação:** P2 genuíno, executar quando o operador quiser
@@ -1218,14 +1252,14 @@ os itens de melhor relação custo/benefício. Devem ser os
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
 | J2.1 | **R13.3** Importação/revisão local das 117 entradas | Resolvido | concluído | ADR 0023 + relatório GLOBAL_IMPORT |
-| J2.2 | **R13.2** Proposta purge, ID a alocar | ADR editorial | 2-4h | decisão de política |
-| J2.3 | **R13.4** Política final de retenção (quota individual já aprovada) | ADR editorial | 2-4h | decisão de política |
-| J2.4 | **R13.1** Gate G2 (autorização + aceite em HOME real) | Operacional | autorização ~30min; execução a estimar por alvo | operador + plano de corte/replay/rollback |
+| J2.2 | **R13.2** Purge rejeitado nesta revisão | Resolvido | concluído | ADR 0030 aceita |
+| J2.3 | **R13.4** Retenção por classe | Resolvido | concluído | ADR 0030 aceita; quotas vigentes |
+| J2.4 | **R13.1** Gate G2 (preflight read-only autorizado) | Operacional | em execução | plano de recuperação + autorização específica para qualquer escrita |
 
 **Justificativa:** R13.3 tem fechamento local documentado, sem
-dependência de fixtures R11. R13.2/R13.4 podem compartilhar a mesma
-proposta para evitar políticas de retenção redundantes; aprovação ou
-rejeição continua por critério. R13.1 autoriza apenas ações reais explícitas.
+dependência de fixtures R11. R13.2/R13.4 foram decididos em uma ADR para
+evitar políticas de retenção redundantes. R13.1 autoriza apenas ações reais
+explícitas; a autorização atual cobre somente o preflight read-only.
 
 ### Fase 3 — Smoke técnico-mecânico `journal.*` (P2, código)
 
@@ -1325,9 +1359,9 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 | R11 | **R11** (mantido) | `journal.*` | Código + operacional | Fase 3 (J3.1) |
 | R12 | **R12** (mantido) | `memory-navigation-workflow` | Operacional | Fase 5 (S5.2) |
 | R13.1 | **R13.1** (mantido) | `journal.*` | Humano | Fase 2 (J2.4) |
-| R13.2 | **R13.2** (mantido) | `journal.*` | ADR editorial | Fase 2 (J2.2) |
+| R13.2 | **R13.2** (decidido: purge rejeitado) | `journal.*` | ADR 0030 | concluído |
 | R13.3 | **R13.3** (resolvido localmente) | `journal.*` | Evidência de importação | Fase 2 (J2.1) |
-| R13.4 | **R13.4** (mantido) | `journal.*` | ADR editorial | Fase 2 (J2.3) |
+| R13.4 | **R13.4** (decidido: retenção indefinida) | `journal.*` | ADR 0030 | concluído |
 | R14 | **R14** (mantido) | `journal.*` | Operacional | Fase 5 (S5.3) |
 | R15 | **F3B** (mantido) | `agent.*` | Operacional | Fase 4 (F4.1) |
 
@@ -1365,12 +1399,12 @@ R11 são critérios internos, não novas unidades desse total.
 
 - [x] **R13.3** Importação/revisão local das 117 entradas registrada
       na ADR 0023 e no relatório GLOBAL_IMPORT; G2 geral preservado.
-- [ ] **R13.2** Proposta purge decidida, com ID único se nova ADR,
-      alteração parcial das decisões pertinentes ou rejeição registrada;
-      adiamento mantém a pendência explícita.
-- [ ] **R13.4** Política final de retenção decidida; quota individual
-      vigente preservada, sem quota conjunta nem ID `0029-bis` presumido.
-- [ ] **R13.1** Autorização específica e aceite G2 em HOME real registrados,
+- [x] **R13.2** Purge físico rejeitado nesta revisão na ADR 0030; continua
+      desativado até nova ADR e autorização própria.
+- [x] **R13.4** Retenção por classe indefinida registrada na ADR 0030; quota
+      individual vigente preservada, sem quota conjunta.
+- [ ] **R13.1** Preflight de metadados read-only concluído; aceite G2 em HOME
+      real permanece pendente de plano de recuperação e autorização específica,
       com corte/replay/rollback demonstrados para o alvo autorizado.
 
 ### Fase 3 — Smoke técnico-mecânico `journal.*`
@@ -1621,7 +1655,7 @@ registros não substituem os critérios atualizados na revisão final abaixo.
   | 1 | 🔴 Crítica | R8 | Renomeado "ADR 0019" → "ADR 0029" (slot 0019 ocupado pela [ADR Heartbeat global](../decisions/0019-heartbeat.md)) |
   | 2 | 🔴 Crítica | R13.4 | Reescrito para refletir que **quota conjunta Journal/Memory não é objetivo aprovado** (ADRs 0022/0027); passou a falar em quota individual + retenção por classe |
   | 3 | 🟡 Moderada | R1 | Declarado explicitamente que a precedência proposta **altera** a ADR 0007 §6 vigente (não apenas "documenta") |
-  | 4 | 🟡 Moderada | R13.2 | Declarado que a ADR 0029 de purge **propõe reverter** a política vigente das ADRs 0026/0027/0028 (não apenas "detalha"); inclui cláusula de fechamento como rejeitado se a reversão não for aprovada |
+| 4 | 🟡 Moderada | R13.2 | A auditoria identificou mudança de política; a decisão foi formalizada e ratificada na ADR 0030, que rejeita purge físico e fixa retenção indefinida |
   | 5 | 🟢 Menor | R11 | Notado que capability `journal.reconcile` precisa ser adicionada como extensão formal da ADR 0023 (não listada entre as ratificadas) |
   | 6 | 🟢 Menor | Front-matter | ADRs 0019 (Heartbeat) e 0020 (Schedule authorization) adicionadas à lista de vigentes (lista passou de 13 → 15 ADRs; ordenação numérica corrigida) |
 
@@ -1741,7 +1775,7 @@ Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_202
 - [JOURNAL_STAGE_II_DETAILED_PLAN (arquivado)](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) — R11 reavalia seus registros contra restore/apply já existentes e ADR 0024; aceite integrado preservado.
 - [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN (arquivado)](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) — issue 0013 totalmente implementada (P1-P6 [x]); 0 itens genuínos em aberto; análogo a ISSUE_0011 arquivado sem item R.
 - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW0-SW2/SW4 entregues; SW3.1 avaliação supervisionada delegada aqui (R12).
-- [CAPABILITY_JOURNAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates R13.1/R13.2/R13.4 abertos; R13.3 resolvido na importação local documentada.
+- [CAPABILITY_JOURNAL_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — R13.2/R13.4 decididos na ADR 0030; G2 segue aberto em R13.1; R13.3 resolvido na importação local documentada.
 - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — planejador puro + menu `m`/`MOVE`; D.6 + regressão + verificações + cobertura integral delegados aqui (R14).
 - [GLOBAL_AGENT_HOME_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — runtime entregue; smoke pós-instalador F3 delegado a F3B (antigo R15).
 - [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
