@@ -1,13 +1,13 @@
 # Plan — Capability `experimental.positronic.project.*`
 
-- **Status:** arquivado (2026-10-17) — itens 1 e 2 concluídos; itens 3 e 4 delegados
+- **Status:** arquivado (2026-10-17) — itens 1, 2 e 3 concluídos; item 4 delegado a R2
 - **Date:** 2026-09-20
 - **Owner:** `@positronic/projects`
 - **Capability namespace:** `experimental.positronic.project.*`
 - **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
 - **Capability document:** [`../capabilities/project.md`](../capabilities/project.md)
 - **Plano de fase:** [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
-- **Pendências delegadas:** ver [POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md) itens **R1 (reconciliação upstream)** e **R2 (`orphans()`)**
+- **Pendência delegada:** ver [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](../POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R2 (`orphans()`)**. R1 concluída; ver atualização do item 3 abaixo.
 
 > **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
 > código real confirmou que os itens 1 (duplicata `/projects`) e 2
@@ -177,29 +177,29 @@ atualizar para "Active project é persistido em
 
 ### 3. Reconciliar com `Project.Service` upstream
 
-**Problema:** quando uma sessão V2 abre um worktree, o
-`Project.Service` upstream marca um projeto diferente do que o
-registry positronic tem como ativo. Hoje não há reconciliação.
+**Concluído em 2026-10-17 como R1**, com aprovação explícita do operador.
+A [ADR 0007 §6](../../decisions/0007-projects-registry.md#6-active-project-tracking)
+revisada supersede a ordem anterior. A seleção efetiva é
+`sessão > OPENCODE_PROJECT válido > estado válido > nada`, isolada por
+execução Effect e independente da seleção persistida do operador.
 
-**Solução proposta:**
+- [x] Hook real identificado em `SystemContextRegistry.registerTurn().load()`
+      na extensão Positronic; o resolver compartilhado é
+      `ProjectV2.Service.resolve()`, também usado por `Project.Service`.
+- [x] Reconciliação implementada em `RegistryImpl.withSession()` e aplicada
+      ao contexto V2 e legado, sem persistir escolhas transitórias.
+- [x] Integração com sessões V2 reais e worktree Git real; clone com mesmo
+      ID não herda capsule, e sessões concorrentes permanecem isoladas.
+- [x] ADR 0007 §6 atualizada com contrato ratificado e supersedência formal.
 
-- No callback de "sessão aberta" do upstream, chamar
-  `experimental.positronic.project.resolve` com o worktree path.
-- Se o path resolve para uma capsule, marcar como ativo no registry
-  positronic.
-- Expor o estado conjunto em `experimental.positronic.project.opened`
-  (já existe) e documentar a precedência: sessão > `OPENCODE_PROJECT`
-  > estado persistido > nada.
+O callback hipotético de abertura, a capability `project.resolve` e métodos
+`SessionV2.start`/`Project.bootstrap` sugeridos originalmente não foram
+usados: o carregamento de contexto por turno é o ponto existente adequado.
+A leitura HTTP/CLI de `opened` continua apresentando a seleção do operador;
+`opened()` dentro de `withSession()` apresenta o snapshot da sessão.
 
-**Tarefas:**
-
-- [ ] Identificar o hook upstream correto (provavelmente
-      `SessionV2.start` ou `Project.bootstrap`).
-- [ ] Implementar reconciliação no `init()` ou em um hook de eventos.
-- [ ] Atualizar testes de integração.
-- [ ] Atualizar ADR 0007 §6 com a precedência documentada.
-
-**ADR tocada:** [0007](../decisions/0007-projects-registry.md) §6.
+Evidências e limites no
+[relatório R1](../../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_2026-10-17.md).
 
 ### 4. Capability `project.list.orphans`
 

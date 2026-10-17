@@ -141,37 +141,98 @@ diretórios e links simbólicos usados como raiz de projeto. A validação compa
 
 ### 6. Active project tracking
 
-**Atualização 2026-10-17:** desde F1.x, o active set é **persistido** em
-`$POSITRONIC_HOME/state.json` (schema v1, mode 0o600, escrita atômica via
-`.tmp + rename` em `packages/positronic-projects/src/state.ts`). O registry
-mantém o `Map<projectRoot, ProjectSummary>` em memória como cache, mas:
+**Revisão normativa R1 — ratificada pelo operador em 2026-10-17.**
+Esta revisão **supersede** a ordem anterior
+`state.json > OPENCODE_PROJECT > nada` para a seleção efetiva de contexto.
+A investigação confirmou que `OPENCODE_PROJECT` não possuía leitor de
+runtime upstream; seu suporte passa a ser implementado no registry
+Positronic, sem pressupor comportamento prévio de `Project.Service`.
 
-- `open()`/`close()` chamam `persistActiveProject` (`registry.ts`) que
-  escreve `{ schemaVersion: 1, activeProjectPath: string | undefined }`
-  em `state.json`.
-- `RegistryImpl.restore()` (`registry.ts` linhas 684-724) rehidrata o
-  `Map` a partir de `state.json` no boot: valida que o path ainda é
-  filho direto de `$POSITRONIC_PROJECTS/Projects/`, que o diretório
-  existe e que a capsule é válida; caso contrário, limpa o estado
-  persistido e retorna lista vazia (fail-safe).
-- `restore()` é invocado em
-  `packages/positronic-global-agent/src/service.ts` `context()`
-  (linha 104), então o active set sobrevive a restart do `opencode serve`.
+Há duas seleções distintas:
 
-Convenção de precedência (documentada; hoje só a primeira está
-implementada):
+- **Do operador:** no máximo um projeto no `Map` global ao processo,
+  persistido por `open()`/`close()` em `$POSITRONIC_HOME/state.json`
+  (schema v1, mode 0600, escrita atômica). `restore()` fora de um contexto
+  de sessão reidrata esse Map; descarta e limpa paths persistidos inválidos,
+  ausentes, symlinks de raiz ou capsules inválidas. CLI/HTTP de Projects
+  chamam `restore()` antes de apresentar essa seleção.
+- **Efetiva do contexto:** snapshot local à execução Effect, aplicado por
+  `RegistryImpl.withSession(placement, effect)`. Não substitui o Map global
+  nem escreve a seleção de sessão/env em `state.json`.
 
-1. **active state persistido** (`state.json.activeProjectPath`) — restaurado
-   no boot via `restore()`.
-2. **`OPENCODE_PROJECT` env var** — continua sendo respeitado pelo upstream
-   `Project.Service`. **Integração ainda pendente** entre as duas trilhas
-   (ver §"Consequences" abaixo e o item 3 do plano
-   `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md`).
-3. **Nada** — active set vazio.
+A seleção efetiva usa esta precedência:
 
-O agent central (`@positronic/global-agent` em F1.6) é o caller de
-`restore()` e o ponto natural para a reconciliação com upstream
-(plan trackeado em `POSITRONIC_CAPABILITY_PROJECTS_PLAN.md` item 3).
+1. Capsule registrada correspondente ao diretório da sessão upstream.
+2. `OPENCODE_PROJECT` válido: nome, projectKey ou caminho absoluto,
+   validado por `resolveKey()` e leitura da capsule.
+3. Seleção válida em `state.json.activeProjectPath` (caminho absoluto).
+4. Nenhum projeto ativo.
+
+Sessão cujo diretório é `POSITRONIC_HOME` (inclusive alias para seu caminho
+real), ou contexto explicitamente `{ scope: "global" }`, seleciona nenhum
+projeto e não usa os fallbacks de env/estado. Uma sessão sem capsule usa os
+fallbacks acima. ID upstream `global` sozinho não caracteriza sessão global:
+também ocorre em diretórios sem Git e repositórios sem commits.
+
+**Mapeamento ratificado:**
+
+- Capsule raiz e seus subdiretórios mapeiam ao filho direto validado de
+  `Projects/`. A verificação do caminho real impede que subdiretórios
+  escapando por symlink sejam atribuídos à capsule; symlink usado como
+  raiz do registry continua recusado.
+- Worktree externo só mapeia quando a resolução upstream fornece o mesmo
+  diretório Git compartilhado da capsule registrada. Reusa-se
+  `ProjectV2.Service.resolve()` (`packages/core/src/project.ts`), usado por
+  `Location` V2 e pelo bridge `Project.Service.fromDirectory()`. Seu
+  `vcs.store` contém o `commonDirectory` descoberto pelo serviço Git.
+  No layout suportado, `<capsule>/.git` identifica a capsule candidata,
+  que ainda passa pela validação normal do registry. Layouts Git sem
+  vínculo inequívoco não recebem mapeamento de sessão e usam os fallbacks.
+- ProjectID, remote URL e branch não são prova suficiente: clones
+  independentes podem compartilhar o mesmo ID upstream.
+- Worktrees externos e capsules aninhadas não viram projetos registrados
+  implicitamente. Uma capsule aninhada continua pertencendo ao filho
+  direto registrado que a contém. Env inválido gera aviso sem valor bruto
+  e permite tentar o estado persistido.
+
+**Isolamento:** `withSession()` usa uma `Context.Reference` Effect com
+seleções indexadas pela instância do registry. Durante sua execução,
+`opened()`/`restore()` e os indicadores `open` de `info()`/`isOpen()`/`list()`
+refletem o snapshot da sessão. Duas sessões simultâneas e uma restauração
+ou troca explícita de projeto pelo operador não substituem o snapshot
+umas das outras. Chamadas aninhadas sem novo placement preservam o snapshot;
+um escopo global explícito pode substituí-lo localmente. Ao terminar a
+execução, a seleção do caller permanece intacta.
+
+Leituras de contexto não limpam nem reescrevem estado inválido: tratam-no
+como ausência de seleção. A limpeza persistida continua pertencendo ao
+`restore()` do operador. `open()`/`close()` explícitos atualizam a seleção
+do operador, sem alterar snapshots de turnos já em execução; o próximo
+turno resolve novamente a precedência.
+
+**Integração:**
+
+- V2: `packages/opencode/src/system-context/positronic.ts`, callback
+  `registerTurn().load(input)`, chamado por `SessionRunnerLLM` com
+  `session.location.directory` a cada turno.
+- Legado: `packages/opencode/src/session/system.ts`, métodos
+  `environment()` e `globalAgent()`, usando `InstanceState.context`.
+- Ambos usam `positronic/project-context.ts` para resolver placement pelo
+  upstream e aplicar a política de `@positronic/projects`. Core, identidade
+  de projeto upstream e execução do modelo não dependem da política nova.
+- `GlobalAgent.context()` consome a seleção efetiva para escolher capsule,
+  indicadores `active` e target do provider de Journal. Sem placement,
+  aplica env/estado; dentro de uma seleção existente, preserva-a. Seleção
+  de contexto não concede permissões nem substitui a autorização do Journal.
+
+**Verificação:** `positronic-projects/test/selection.test.ts` cobre
+precedência, fallbacks, confinamento, snapshots concorrentes e persistência;
+`opencode/test/system-context/positronic-project.test.ts` cria sessões V2
+reais, resolve worktree/clone com Git real e verifica contexto V2/legado,
+`opened()`, capsule e target enviado ao provider de Journal. A prova de
+composição do Journal usa um provider sem autoridade; não equivale a
+conceder leitura de notas ao worktree. Ver resultados consolidados no
+[relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_2026-10-17.md).
 
 ### 7. Wiring
 
@@ -266,13 +327,10 @@ F1.1 não implementa autorização separada — toda chamada vem do
 - ~~Active project é process-local — não sobrevive a restart do `opencode serve`~~
   (resolvido em 2026-10-17: persistência em `$POSITRONIC_HOME/state.json`
   via `RegistryImpl.restore()` no boot do Global Agent; ver §6)
-- Sem reconciliação com o upstream `Project.Service` ainda — pode haver
-  divergência entre "upstream project" e "positronic project" (trackeado
-  no item R1 do
-  [PROJECTS_RESIDUAL_PLAN](../plans/POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md);
-  plano original
-  [PROJECTS_PLAN](../plans/closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md)
-  arquivado em 2026-10-17)
+- Reconciliação R1 entregue sob o contrato revisado do §6: seleção por
+  sessão e vínculo Git sem alterar a identidade path-based das capsules.
+  Layouts Git sem vínculo inequívoco usam env/estado como fallback.
+  A seleção efetiva não concede autoridade sobre Journal ou outras capabilities.
 - ~~Sem TUI route ainda (F1.x)~~ — entregue em v1, ver Épicos 3–10 do
   plano `POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`.
 - ~~Sem HTTP routes ainda (F1.x)~~ — entregues em v1:

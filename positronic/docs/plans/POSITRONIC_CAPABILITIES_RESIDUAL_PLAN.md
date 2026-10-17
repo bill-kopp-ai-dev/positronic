@@ -1,8 +1,8 @@
 # Plan — Capability residuals: `project.*` + `skill.*` + `mcp.*` + `schedule.*` + `journal.*` + `agent.*` (F1.x / F4.x / F5.x / J-1..J-21)
 
-- **Status:** rascunho (consolidação pós-auditoria 2026-10-17)
+- **Status:** em execução — R1 concluída em 2026-10-17; demais entregas abertas
 - **Date:** 2026-10-17
-- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + `@positronic/mcp-docker` + `@positronic/schedule` + `@positronic/journal` + `@positronic/memory-graphify` + colaboradores por item
+- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + `@positronic/mcp-docker` + `@positronic/schedule` + `@positronic/journal` + `@positronic/memory-graphify` + `@positronic/global-agent` + colaboradores por item
 - **Capability namespaces:**
   - `experimental.positronic.project.*`
   - `experimental.positronic.skill.*` (`workshop.*` + `manage.*`)
@@ -52,9 +52,9 @@
   - [JOURNAL_STAGE_II_DETAILED_PLAN](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md) — restore/apply/piloto (R11)
   - [JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN](./closed/POSITRONIC_JOURNAL_MEMORY_PROJECTION_RECOVERY_PLAN.md) — arquivado sem delegação (issue 0013; 100% implementado; limit documentado refere-se a HOME real isolado do operador)
   - [MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN](./closed/POSITRONIC_CAPABILITY_MEMORY_NAVIGATION_WORKFLOW_SKILL_PLAN.md) — SW3.1 agente-evaluation (R12)
-  - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates G2/J-15.6/revisão 117/quota+retensão (R13)
+  - [CAPABILITY_JOURNAL_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md) — gates G2/purge/retenção (R13); importação e integridade das 117 resolvidas localmente, sem atestar revisão semântica humana
   - [JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) — D.6 + regressão completa + verificações globais (R14)
-  - [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — smoke pós-instalador F3 (R15)
+  - [GLOBAL_AGENT_HOME_PLAN](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) — smoke pós-instalador F3 (F3B = antigo R15)
 
 ## Contexto e motivação
 
@@ -69,7 +69,7 @@ resultados de uma nova execução integral. A tabela foi ampliada posteriormente
 
 | Plano de origem | Estado pós-auditoria |
 |---|---|
-| [PROJECTS_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) | 2 de 4 itens resolvidos (duplicata `/projects`, persistência `state.json`); itens 3 e 4 ainda em aberto → **delegados aqui** |
+| [PROJECTS_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) | 3 de 4 itens resolvidos (duplicata `/projects`, persistência `state.json` e reconciliação upstream R1); item 4 (`orphans`) permanece delegado a R2 |
 | [PROJECTS_DELETE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DELETE_PLAN.md) | 100% implementado; arquivado em 2026-10-17 |
 | [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) | ~85% implementado; gaps HTTP documentados → **delegados aqui** |
 | [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | Runtime concluído; smoke pós-instalador delegado ao F3 → **delegado aqui** |
@@ -91,9 +91,9 @@ Os três planos com pendências remanescentes (`schedule.*`) foram
 agrupados em **um único item R10** porque compartilham a mesma
 fixture-base (sessão global + projectPath + grant aprovado) e porque
 um único ensaio encadeado na mesma fixture exerce todos os caminhos
-de uma vez. Os testes automatizados (34 do package + 7 do HTTP + 13
-da TUI) já cobrem mecanicamente cada comportamento; o smoke agregador
-de R10 confirma apenas a composição UX/operacional.
+de uma vez. A auditoria anterior registrou 34 testes do package, 7 HTTP
+e 13 da TUI. Essa cobertura não prova toda a composição; o histórico também
+preserva falhas da execução HTTP conjunta que R10 precisa diagnosticar.
 
 A consolidação de **`journal.*`** resultou em **3 itens
 delegados** (R11/R13/R14) + 1 item **`skill.*`** (R12) + 1 plano
@@ -114,15 +114,19 @@ entregue e coberta por 42 testes verdes do package
 históricas acima sobre ausência de conversão em HOME real e revisão pendente
 das 117 entradas foram superadas pela autorização local da ADR 0023 e pelo
 [relatório de importação](../reports/POSITRONIC_JOURNAL_GLOBAL_IMPORT_2026-10-15.md).
-As 117 entradas foram importadas e conferidas; isso não libera G2 completo
-nem confirma replay Memory. Os critérios atuais de R11/R13 abaixo prevalecem
-sobre os resumos históricos e os planos arquivados.
+As 117 entradas foram importadas e conferidas; isso não libera G2 completo,
+não confirma replay Memory nem comprova revisão semântica humana individual.
+O template atual de `memory-navigation-workflow` também já usa o grafo global
+da ADR 0022, superando as expectativas de grafos locais do plano de origem.
+Os critérios atuais dos itens abaixo prevalecem sobre os resumos históricos
+e os planos arquivados, inclusive referências a `JOURNAL.md` e `memory.sqlite`
+legados; a revisão atual não inspecionou nem alterou HOME real.
 
 Os planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
 as **12 entregas consolidadas**, equivalentes a **15 unidades de acompanhamento**
-quando R13 é desdobrado em quatro. R13.3 já foi resolvido para a importação
-local documentada: restam **14 unidades abertas**. F3A/F3B compartilham um gate,
+quando R13 é desdobrado em quatro. R1 está concluída e R13.3 já foi
+resolvido para a importação local documentada: restam **13 unidades abertas**. F3A/F3B compartilham um gate,
 mas continuam sendo duas entregas.
 
 ## Escopo
@@ -134,13 +138,13 @@ mas continuam sendo duas entregas.
 3. Parity HTTP de `clone` e `clone/analyze` (**R3'** = antigos R3+R4+R5+R6 consolidados num único PR; PROJECTS_CLONE_PLAN gaps 1-4)
 4. Smoke pós-instalador do resolver padrão (**F3A** = antigo R7; PROJECTS_DEFAULT_PATH, delegado ao F3)
 5. Proposta de ADR de `process.exitCode` preservation, número a alocar ao redigir (SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2)
-6. Smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa (consolidado dos itens em aberto de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7)
+6. Smoke E2E MCP dos 4 servidores do Percival Bench sob broker v2 em sessão Positronic ativa (consolidado de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7; bench F2.1 anterior preservado como evidência histórica)
 7. Smoke operacional ponta-a-ponta dos 3 planos de schedule (ISSUE_0008, SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL, SCHEDULE_PREAPPROVAL) num único ensaio encadeado em fixture com grant `bash`-externo observável
 8. Aceite integrado da pipeline Stage II do Journal: semântica de restore/evidência, recovery da retração Memory, HTTP aplicado e pipeline/replay fora de ordem. `apply` e restore já existem; fixtures sintéticas não dependem do inventário das 117 entradas.
 9. Avaliação supervisionada (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) da skill `memory-navigation-workflow` deployada em HOME (SW3.1 do plano original)
 10. Gates remanescentes do Journal: G2 completo por HOME e decisões de purge/retenção. R13.3 registra a importação local já autorizada e conferida; quota individual já é aprovada nas ADRs 0023/0027, sem hard limit conjunto.
 11. Aceite completo do menu `m`/`MOVE` do Navigator (D.6 + regressão completa da TUI + verificações globais typecheck/capabilities/diff + cobertura adversarial completa §6.2 + cobertura visual completa §6.3) num único ensaio encadeado em fixture
-12. Smoke pós-instalador F3 do agente global em HOME real (**F3B** = antigo R15; 10 pontos de aceite: presence de AGENTS/SOUL/USER/policy.json; 12 templates de skill; runtime isolado; TUI abrindo com injeção `globalAgent.context()` em prompt legado e V2; HTTP rejeitando `writeSoul` sem `LocalOperator`; preservação do estado antigo; `POSITRONIC_HOME=$HOME/.local/share/positronic` revertendo)
+12. Smoke pós-instalador F3 do agente global em HOME real (**F3B** = antigo R15; 10 pontos de aceite: AGENTS/SOUL/USER/policy.json; templates da release, 12 no baseline; runtime isolado; contexto global nos prompts legado e V2; autenticação e `LocalOperator`; preservação do estado antigo e limites do override de HOME)
 
 ### Fora
 
@@ -148,9 +152,9 @@ mas continuam sendo duas entregas.
 - Implementação do instalador F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
 - Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
 - Smoke de `tools/list` para Khan Calendar do SCOPE_TRANSITION_PLAN §6 (já executado em 2026-10-02).
-- Implementação dos 3 cenários dos planos de schedule: `runtime.ts:42` libera sessão global, `bindings.ts` mapeia `a → grants`, fingerprint `authorizationFingerprint` em `authorization.ts:4-22` — todos já entregues e cobertos por 54 testes automatizados (`34 + 7 + 13`). R10 é o gap UX/operacional, não técnico.
+- Reimplementação dos mecanismos de schedule: sessão global, `a → grants` e `authorizationFingerprint` já existem, com baseline anterior de 54 testes (`34 + 7 + 13`). R10 mantém aceite operacional e diagnóstico da execução HTTP conjunta; a contagem histórica não dispensa esse diagnóstico.
 - Implementação da skill `memory-navigation-workflow`: SKILL.md deployada em `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md` (0600, 100 linhas, `cmp` confirmou igualdade com template); discovery testada em 2 projetos; `available_skills` e tool `skill` expõem; sem slash automático (issue 0011 fechou). R12 é puramente o gap de avaliação supervisionada, não código.
-- Implementação da pipeline Stage II (J-7.x, J-8.x, J-5.5) e do menu `m`/category-move: `JournalAccess`, `JournalSource.describeSource`, `JournalOutbox`, `MemoryJournalAdapter`, `Reconciliation`, `transitions.ts`, `move-panel.tsx` — todos entregues e cobertos por **64 testes do package `positronic-journal` + 58 da TUI + 24 HTTP + 25 snapshots em 5 resoluções** confirmados na auditoria de 2026-10-17. R11 e R14 são gaps mecânicos/operacionais, não técnicos.
+- Reimplementação da pipeline Stage II (J-7.x, J-8.x, J-5.5) e do menu `m`/category-move: `JournalAccess`, `JournalSource.describeSource`, `JournalOutbox`, `MemoryJournalAdapter`, `Reconciliation`, `transitions.ts`, `move-panel.tsx` já existem. A auditoria anterior registrou **64 testes selecionados do package `positronic-journal` + 58 da TUI + 24 HTTP + 25 snapshots em 5 resoluções**. R11 e R14 preservam lacunas de contrato, integração e cobertura; correções identificadas no aceite devem ter escopo e evidências próprios.
 - 21 épicos J-1..J-21 do plano Journal principal: 100% entregues conforme registros 8.1.1..8.1.14 do plano principal, validados por auditoria cruzada (seções 8.1.15..8.1.17). R13 é puramente gate humano, sem código novo.
 - Correlação das notas Percival e cevap-unesp (issue 0013 §"Limite remanescente"): depende de caminho do HOME isolado original que não foi fornecido — limit documentado no plano arquivado, **não há item R correspondente**.
 
@@ -159,58 +163,60 @@ mas continuam sendo duas entregas.
 ### R1. Reconciliação com `Project.Service` upstream
 
 **Origem:** PROJECTS_PLAN §"Mudanças propostas" item 3.
-**Prioridade:** P3 (backlog). Complexidade média-alta, depende de upstream.
+**Status:** concluída em 2026-10-17, após ratificação explícita do operador.
+**Owner:** `@positronic/projects` + integração de contexto em `opencode`.
 
-**Problema:** quando uma sessão V2 abre um worktree, o `Project.Service`
-upstream marca um projeto diferente do que o registry positronic tem como
-ativo. Hoje não há reconciliação: estado persistido (`state.json`) e
-`OPENCODE_PROJECT` podem divergir.
+**Contrato ratificado:** seleção efetiva por execução Effect, com ordem
+`sessão > OPENCODE_PROJECT válido > state.json válido > nada`.
+Sessão no HOME global e escopo global explícito selecionam nenhum projeto.
+Env inválido gera aviso sem expor o valor e permite tentar o estado.
+A revisão normativa da
+[ADR 0007 §6](../decisions/0007-projects-registry.md#6-active-project-tracking)
+**supersede** a precedência anterior `estado > env > nada` para contexto;
+a seleção persistida do operador permanece separada dos snapshots de sessão.
 
-**Pendências atuais:**
+**Entregas:**
 
-- [ ] Identificar o hook upstream correto em `Session.Service`,
-      `Project.Service` ou `InstanceStore` — não pressupor métodos
-      `SessionV2.start`/`Project.bootstrap`. Código upstream vive em
-      `source/opencode/packages/opencode/src/project/project.ts` e
-      `source/opencode/packages/opencode/src/session/prompt.ts`.
-- [ ] **Decidir e ratificar nova precedência** (sessão V2 >
-      `OPENCODE_PROJECT` > estado persistido > nada) — esta
-      proposta **altera** a
-      [ADR 0007 §6](../decisions/0007-projects-registry.md#L141-L177),
-      que hoje documenta a ordem inversa
-      (`active state persistido > OPENCODE_PROJECT > nada`,
-      "documentada; hoje só a primeira está implementada").
-      A ratificação da nova ordem exige uma revisão formal da ADR
-      0007 (não apenas atualização de redação), com nota de
-      supersedência da ordem vigente.
-- [ ] Implementar reconciliação no `RegistryImpl` (novo método ou
-      extensão de `restore()`) ou num hook de eventos do Global Agent.
-- [ ] Atualizar ADR 0007 §6 com a precedência final + nota de
-      supersedência.
-- [ ] Testes de integração: abrir worktree via sessão V2, validar que
-      `RegistryImpl.opened()` reflete a escolha upstream.
+- [x] Hook V2 identificado e integrado em
+      `opencode/src/system-context/positronic.ts`, no callback
+      `registerTurn().load(input)` que recebe `session.location.directory`.
+- [x] Precedência e isolamento ratificados pelo operador nesta execução e
+      registrados formalmente na ADR 0007 §6.
+- [x] `RegistryImpl.withSession(placement, effect)` implementado com
+      `Context.Reference` Effect, indexada pela instância do registry.
+      `opened()`/`restore()` e os indicadores `open` de `info()`/`isOpen()`/
+      `list()` refletem a seleção do turno, sem sobrescrever outra sessão.
+- [x] Mapeamento de capsule/subdiretório mantém o confinamento a filhos
+      diretos de `Projects/`; valida caminho real, capsule e symlinks de raiz.
+      Capsules aninhadas não viram projetos registrados.
+- [x] Worktree externo mapeado somente pelo `commonDirectory` Git
+      (`vcs.store`) fornecido pelo resolver upstream e correspondente ao
+      `.git` de uma capsule validada. Clones com o mesmo projectID continuam
+      distintos; layouts sem vínculo inequívoco usam os fallbacks.
+- [x] Integração compartilhada em `opencode/src/positronic/project-context.ts`
+      reusa `ProjectV2.Service.resolve()`, o mesmo resolver de `Location`
+      e do bridge `Project.Service.fromDirectory()`.
+- [x] Prompt legado (`SystemPrompt.environment()`/`globalAgent()`) e
+      `GlobalAgent.context()` alinhados com V2; capsule, flags `active` e
+      target enviado ao provider de Journal usam a mesma seleção efetiva.
+- [x] Seleções transitórias não escrevem `state.json`; `open()`/`close()`
+      explícitos continuam persistindo a seleção do operador. `restore()`
+      fora de um contexto de sessão conserva a reidratação/limpeza anteriores.
+- [x] Testes com sessões V2 persistidas, worktree Git real, clone com mesmo ID,
+      fallback de env/estado, sessão global, caminhos inválidos e snapshots
+      concorrentes com restauração/troca explícita intercaladas.
+- [x] ADR, README do package, plano de origem e evidências atualizados.
 
-**Critério de aceite (condicionado à ratificação da precedência proposta):**
+**Aceite:** `positronic-projects` passou 142 testes (17 novos), Global Agent
+passou 42 e a seleção de regressão/integração de `opencode` passou 61
+(4 novos): **245 testes, zero falhas**. Typechecks dos três packages,
+capability drift check e `git diff --check` passaram. Resultados e comandos
+estão no [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_2026-10-17.md).
 
-- Sessão V2 abre worktree → `RegistryImpl.opened()` retorna
-  `[<worktree>]`.
-- `OPENCODE_PROJECT` apontando para path diferente do estado
-  persistido → `RegistryImpl.opened()` retorna `[<OPENCODE_PROJECT>]`.
-- Estado persistido sozinho → `RegistryImpl.opened()` retorna
-  `[<state.json.activeProjectPath>]`.
-
-**O que precisamos para fechar:**
-
-1. Investigar criação de sessões e resolução de projeto/instance para identificar
-   o hook correto.
-2. Decidir local da reconciliação: `RegistryImpl` (mais coeso) ou
-   `GlobalAgent.context()` (já invoca `restore()`).
-3. Implementar conforme a decisão, com testes de integração.
-4. Atualizar ADR 0007 §6 (precedência documentada).
-
-**Recomendação:** abrir item de backlog em F1.x. Sem bloqueios novos,
-mas sem owner. Vincular ao trabalho de F3 (installer) ou a um
-subprojeto de "session/positronic integration".
+**Limite:** a seleção do target não concede leitura de Journal. Os testes
+compõem o provider sem autoridade e observam seu target; a autorização de
+notas permanece independente. Não houve execução de LLM nem alteração de
+HOME real. Estado do operador permanece preservado nos testes de contexto.
 
 ---
 
@@ -283,9 +289,13 @@ capability" + §"Status atual e gaps em aberto" itens 1-4.
 **Problema:** o CLI chama `RegistryImpl.clone()` e
 `RegistryImpl.analyzeClone()` diretamente, mas clients remotos (TUI
 server-mode, integrações externas) não têm como invocar essas
-operações por HTTP. O `httpapi/groups/positronic.ts` já tem parity
+operações por HTTP. O grupo `positronic.ts` já tem parity
 para `delete`, `tree`, `file`, `open`, `close`, mas falta `clone` e
 `clone/analyze`.
+
+**Base dos paths desta entrega:** `source/opencode/packages/opencode/src/server/routes/instance/`.
+Assim, `httpapi/groups/positronic.ts` e `httpapi/handlers/positronic.ts`
+abaixo apontam para os arquivos atuais do servidor.
 
 **Pendências atuais:**
 
@@ -319,6 +329,10 @@ para `delete`, `tree`, `file`, `open`, `close`, mas falta `clone` e
       com 5 casos (`clone` URL válida → 200; `already-exists` → 409;
       URL inválida → 400; `clone/analyze` path existente → 200;
       `clone/analyze` path inexistente → 200 com fallback atual).
+- [ ] Acrescentar casos de autorização e confinamento para clone/analyze
+      (paths fora do alvo permitido, symlinks e acesso negado), conforme
+      decisão do contrato remoto. Os cinco casos básicos não bastam para
+      encerrar este aceite.
 - [ ] Regenerar cap doc
       `experimental.positronic.project.clone[.analyze]`.
 
@@ -332,8 +346,9 @@ para `delete`, `tree`, `file`, `open`, `close`, mas falta `clone` e
 - Preservar a análise total do registry para árvore ausente/corrompida.
   Antes da exposição remota, definir confinamento e autorização de paths
   e cobri-los em testes; restringir o contrato exige decisão explícita.
-- 5 casos de teste passam em `bun test
-  packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts`.
+- Os cinco casos básicos e os casos de autorização/confinamento passam em
+  `bun test test/server/httpapi-positronic-projects-clone.test.ts`, com cwd
+  `source/opencode/packages/opencode`.
 - Cap docs `experimental.positronic.project.clone` e
   `experimental.positronic.project.clone.analyze` regeneradas.
 - `bun run docs:capabilities:check` continua verde.
@@ -343,10 +358,11 @@ para `delete`, `tree`, `file`, `open`, `close`, mas falta `clone` e
 1. Adicionar schemas e endpoints no grupo positronic (R3'.a, R3'.b).
 2. Mirror dos handlers em
    `httpapi/handlers/positronic.ts` (R3'.c).
-3. Criar arquivo de teste com 5 casos (R3'.d).
+3. Criar arquivo de teste com os cinco casos básicos e cobertura de
+   autorização/confinamento (R3'.d).
 4. Regenerar cap docs e rodar `bun run docs:capabilities:check`.
 
-**Recomendação:** PR único com os 4 sub-itens. Estimativa: ~250
+**Recomendação:** PR único com os 4 sub-itens. Estimativa: ~280
 linhas (80 schemas/endpoint + 50 handlers + 150 testes).
 
 ---
@@ -377,12 +393,13 @@ em produção ainda não foi implementado.
       ([POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md))
       — pré-requisito **compartilhado** com F3B.
 - [ ] Rodar smoke pós-install em HOME de usuário alvo:
-      - `paths.projects` retorna `$HOME` (sem `Projects/Projects`).
+      - Sem overrides, `Paths.resolvePositronicPaths().projects` é `$HOME`
+        e `Paths.projectsRoot(paths)` é `$HOME/Projects` (sem `Projects/Projects`).
       - `projects create` cria capsula em `$HOME/Projects/<name>/`.
       - `projects list` descobre capsula criada.
-- [ ] Atualizar histórico do `POSITRONIC_DEFAULT_PATH_PLAN.md`
-      (nome correto: `POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md`,
-      arquivado em `closed/`) marcando apenas o aceite correspondente.
+- [ ] Atualizar o histórico de
+      [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md),
+      marcando apenas o aceite correspondente.
 
 **Critério de aceite:** smoke pós-instalador documentado com data e
 commit hash, em HOME de usuário real (não isolado).
@@ -422,7 +439,9 @@ sem bloqueio.
 
 **Problema:** o catch global preserva o exit code definido por
 `FormatError`/`CliError`, usando 1 apenas quando ausente ou zero. Sem uma ADR que
-formalize o contrato, novos endpoints podem reintroduzir o bug.
+formalize o contrato, mudanças no CLI podem reintroduzir o bug. `CliError`
+carrega um número opcional; não há mapeamento global de reasons como
+`invalid-input` ou `not-found` para exit codes.
 
 **Pendências atuais:**
 
@@ -438,20 +457,22 @@ formalize o contrato, novos endpoints podem reintroduzir o bug.
 - [ ] Indexar a ADR no catálogo de decisões e em `positronic/AGENTS.md` (se aprovada).
 - [ ] Adicionar regressão automatizada em
       `packages/opencode/test/cli/exit-code-preservation.test.ts`
-      que valide que `forbidden-global-action` → `exit 4`,
-      `invalid-input` → `exit 2`, etc.
+      cobrindo o caminho real do catch: recusa global de skill → exit 4,
+      validação explícita via `fail(..., 2)` → exit 2, e erro genérico ou
+      `CliError` sem código/com zero → exit 1. Testes que chamam somente
+      `FormatError` não comprovam preservação pelo catch global.
 
 **Critério de aceite:**
 
 - ADR criada em `positronic/docs/decisions/<NNNN>-process-exitcode-preservation.md`, com ID livre confirmado no catálogo.
 - ADR referenciada no AGENTS.md (se aprovada).
-- Teste automatizado cobrindo pelo menos 3 exit codes específicos
-  (`forbidden-global-action`, `invalid-input`, `not-found`).
+- Teste automatizado cobrindo os códigos 4, 2 e o fallback 1,
+  sem inventar uma tabela global de reasons para códigos.
 
 **O que precisamos para fechar:**
 
-1. Investigar `FormatError` em `packages/opencode/src/cli/format-error.ts`
-   (ou equivalente) para entender o contrato atual.
+1. Investigar `FormatError` em `packages/opencode/src/cli/error.ts` e
+   `CliError`/`fail` em `packages/opencode/src/cli/effect-cmd.ts`.
 2. Investigar o catch global em `packages/opencode/src/index.ts`
    linhas que hoje preservam o exit code (a correção do saneamento).
 3. Redigir a ADR e indexá-la.
@@ -494,25 +515,28 @@ e operador humano em sessão Positronic.
   TUI em `mcp-{managed-api,route}.test.ts`.
 - ✅ `tools/list` para Khan Calendar validado em smoke isolado de
   2026-10-02 (vide [SCOPE_TRANSITION_PLAN §6](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)).
-- ❌ `tools/list` para AgentMail, Deep Research e Notes não foi
-  executado (requerem credenciais privadas e mount de dados,
-  respectivamente).
+- ❌ `tools/list` para AgentMail, Deep Research e Notes ainda não tem
+  registro sob o broker v2 atual. O bench F2.1 de 2026-09-30 já registrou
+  `initialize`, listagem e chamada real dos quatro; essa evidência histórica
+  não comprova a configuração v2 nem a transição de escopo atual.
 - ❌ Reconexão em sessão Positronic ativa não foi exercitada com
   os 4 servidores do bench.
 - ❌ Smoke ponta a ponta via TUI real (instalação → ativação →
   edição → Global/Local → exclusão) para os 4 servidores não foi
   registrado.
-- ❌ `tests/smoke_stdio.py` (script usado no Percival Bench
-  original) foi removido do repositório.
+- ❌ Não foi localizado neste repositório um driver equivalente ao
+  `tests/smoke_stdio.py` citado no bench de Notes. A referência não prova
+  remoção deste checkout nem fornece um driver genérico para os quatro.
 
 **Pendências atuais:**
 
-- [ ] Restaurar `tests/smoke_stdio.py` (ou equivalente Bun/Effet)
-      em `tests/integration/mcp-bench/` parametrizável por imagem.
+- [ ] Localizar o script de Notes no projeto de origem ou reusar um
+      harness MCP existente; se necessário, criar equivalente Bun/Effect
+      em `tests/integration/mcp-bench/` parametrizável por imagem/servidor.
 - [ ] Adicionar fixture Docker que constrói AgentMail, Deep
       Research e Notes sem credenciais reais (ex.: stubs de vault e
       fixtures de rede).
-- [ ] Registrar no `TEST-GUIDE.md` seção `MCP F5.4 E2E (4
+- [ ] Registrar no `TEST-GUIDE.md` seção `MCP v2 E2E (4
       servidores)`, conforme padrão do `TEST-GUIDE.md §Gestão de Skills
       (F4)`.
 - [ ] Executar smoke completo (initialize, `tools/list`, chamada
@@ -528,25 +552,26 @@ e operador humano em sessão Positronic.
 
 - Smoke completo registrado em `TEST-GUIDE.md` com data, commit
   hash e IDs de imagem utilizados.
-- `tests/smoke_stdio.py` (ou equivalente) restaurado e rodando
-  verde para os 4 servidores.
+- Driver MCP documentado e rodando para os quatro servidores,
+  distinguindo fixtures de rede de chamadas a serviços reais. Fixtures de CI
+  não substituem o aceite operacional com imagens e configuração v2 reais.
 - TUI real exercitada para os 4 servidores; allowlists revisadas
   antes da ativação.
 - Mudança de escopo em sessão ativa (sem reinício) comprovada para
-  pelo menos Khan Calendar e Notes.
+  os quatro servidores, com visibilidade e chamadas verificadas após cada mudança.
 
 **O que precisamos para fechar:**
 
-1. **Restaurar script de smoke** (Bun/Effet) parametrizável por
-   imagem. Reusar o script do Percival original
+1. **Reusar ou criar driver de smoke** (Bun/Effect) parametrizável por
+   imagem/servidor. Consultar o bench do Percival original
    ([POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md §"Smoke
    oficial"](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md))
-   como ponto de partida.
+   como baseline dos comandos e resultados esperados; o script citado é de Notes.
 2. **Criar fixtures de vault/rede** que evitem credenciais reais
-   em CI. Para AgentMail, stub de IMAP. Para Deep Research, stub
-   de provider HTTP. Para Notes, diretório de vault com conteúdo
-   fictício.
-3. **Documentar em `TEST-GUIDE.md`** a seção `MCP F5.4 E2E (4
+   em CI. Para AgentMail, conferir o cliente/API da imagem auditada e
+   substituir esse transporte, sem pressupor IMAP. Para Deep Research,
+   conferir providers/retriever HTTP. Para Notes, usar vault fictício.
+3. **Documentar em `TEST-GUIDE.md`** a seção `MCP v2 E2E (4
    servidores)` com referência ao plano pai e ao item R9.
 4. **Executar manualmente** (operador + docker daemon ativo):
    - Para cada servidor: `install-local`, `configure`,
@@ -585,9 +610,11 @@ do mesmo gap operacional sob ângulos complementares (sessão global
 exerce os três caminhos de uma vez, sem precisar rodar 3 sessões
 separadas de smoke.
 
-**Prioridade:** P3 (backlog operacional). Sem bloqueio técnico — só
-exige operador + provider real (ou ferramenta observável como
-`touch`/`echo` em arquivo) + TUI funcional.
+**Prioridade:** P3 (backlog operacional). Exige operador, provider para
+conduzir o turno, ferramenta com efeito observável e TUI funcional.
+O histórico registra duas falhas na execução conjunta do teste HTTP e
+sucesso isolado; diagnosticar isolamento/ordem antes do aceite, sem presumir
+causa nem afirmar que a composição já está verde.
 
 **Estado da implementação (auditoria 2026-10-17):**
 
@@ -597,95 +624,118 @@ exige operador + provider real (ou ferramenta observável como
 - ✅ Grants revision-bound via `authorizationFingerprint` em `authorization.ts:4-22`; contexto Effect por run via `ScheduleAuthorization` service em `authorization-context.ts`; run `blocked` recuperável (teste `removed Markdown grants produce a diagnosed blocked run…` em `httpapi-positronic-schedule.test.ts:363`); retry explícito preservando `runID` (`retry` em `schedulesApi` + `shift+r → retryBlocked` em `bindings.ts:35` + `layout.tsx:122-148`).
 - ✅ Audit sem payload: log de `policy-deny`, `policy-ask`, `grants-absent`, `approval-stale` em `runtime.ts:76-85`; cobertura automatizada em `test "project deny blocks a scheduled tool in a global session"` (linha 308 do HTTP test).
 - ✅ Testes automatizados: 34 pass / 106 expect em `positronic-schedule` (plano PREAPPROVAL declarava 31), 7 pass / 55 expect em `httpapi-positronic-schedule.test.ts` (cobre os 3 cenários do ISSUE_0008 + 4 do PREAPPROVAL), 13 pass / 80 expect em `schedule-workshop.test.tsx` (cobre fluxos do CREATE_REMOVAL).
-- ❌ Smoke operacional real (operador + provider externo ou `touch` observável): disparou uma agenda com `--project-path` + grant externo e observou o efeito real.
-- ❌ Smoke UX manual da TUI: abriu `/schedule-workshop` numa sessão Positronic e validou a sequência `a` (read-only) → `e` (com `invalidate <name>`) → `Shift+R` (retry com `retry-possible-duplicate`) → `x` (delete).
+- ❌ Ainda não há smoke operacional documentado de agenda com `--project-path`, grant aprovado e efeito real verificado. `succeeded` sozinho comprova apenas conclusão do turno.
+- ❌ Ainda não há smoke UX manual documentado de `a` (read-only), `e` (com `invalidate <name>`), `Shift+R` (retry de `blocked`; confirmação `retry-possible-duplicate` para `uncertain`) e `x` (delete).
 - ❌ Smoke holístico dos 6 cenários do PREAPPROVAL encadeados numa única fixture com `trust: minimal` e grants minimais.
 
 **Pendências atuais:**
 
-- [ ] Fixture única com sessão `global` + projeto local + provider
-      stub (ou `touch /tmp/positronic-marker` via `bash` como
-      side-effect observável, conforme teste 308 do HTTP suite já
-      cobre o `deny` com `bash`).
+- [ ] Fixture única com HOME isolado, sessão `global`, projeto local,
+      provider configurado e ferramenta observável. `TestLLMServer` pode
+      conduzir o turno desde que a tool atravesse o host real e execute seu
+      efeito, por exemplo marcador exclusivo no diretório temporário.
+      Mock da tool não comprova esse efeito; registrar o tipo de provider e
+      exercer a TUI real com operador, sem inferir avaliação semântica do LLM.
 - [ ] Encadear 6 cenários do PREAPPROVAL + 3 do ISSUE_0008 +
       fluxo UX do CREATE_REMOVAL numa única corrida:
-      1. Criar schedule A (email/Bash externo) e B (bash) com
-         `trust: minimal`.
+      1. Criar schedules A e B recorrentes com `trust: minimal`,
+         sessão global e `projectPath` explícito. Controlar as ocorrências
+         com pausa entre etapas; fixar comandos/patterns e usar apenas
+         destinatário ou diretório de fixture.
       2. Disparar A sem grant → confirmar `blocked` visível em
          TUI (`runs` → "blocked, awaiting approval"), audit
-         inclui `policy-ask` + `scheduleID` + `runID`.
+         registra `action: ask`, `scheduleID` e `scheduleRunID`.
+         O run sem grants tem `reasonCode: grants-absent`; reason codes
+         de runtime não são campos do audit de policy.
       3. Aprovar grant mínimo de A; confirmar que B **não**
          herda e que chamada manual na mesma sessão **não**
-         herda (teste de isolamento).
-      4. Adicionar `deny = bash` na policy do projeto; disparar
-         B → confirmar `skipped` terminal com `policy-deny` +
-         audit com `scope: project`.
+         herda (teste de isolamento). Outra ferramenta/pattern também não
+         herda. Retomar A por retry explícito do run bloqueado, conservando
+         `runID`, e verificar efeito e `succeeded` antes de editar a definição.
+      4. Aprovar grants próprios de B para passar pelo trigger. Adicionar
+         regra explícita `deny` da ferramenta/pattern na policy do projeto;
+         disparar B → confirmar `skipped` terminal e audit da ferramenta
+         com `action: deny`, `scope: project`, `scheduleID` e `scheduleRunID`.
+         Sem aprovação do trigger, B poderia bloquear antes de testar a tool.
       5. Editar prompt de A com grant aprovado → exigir
          `invalidate <name>`; gravar e revalidar que A fica
          `approval-stale` (fingerprint desatualizado).
-      6. Remover qualquer deny usado exclusivamente no cenário anterior,
-         reapresentar/aprovar os grants mínimos de A para a nova revisão
-         e confirmar fingerprint `current`. Disparar A em sessão `global` com `--project-path
-         /tmp/foo` (escopo de projeto, não da sessão) →
-         confirmar `succeeded` (teste 214 do HTTP já valida
-         isolado).
+      6. Remover o deny de fixture. Retomar A para a próxima ocorrência
+         recorrente, mantendo aprovação obsoleta, e confirmar
+         `blocked`/`approval-stale`. Reapresentar/aprovar grants mínimos para
+         a definição atual e conferir fingerprint `current`; guardar o novo
+         run bloqueado para o retry do passo 8; pausar novas ocorrências.
+         O teste de `once` bloqueada/retry deve usar agenda separada: não
+         presumir nova ocorrência automática de uma `once` consumida.
       7. Abrir TUI `/schedule-workshop` na mesma fixture:
          navegar, `a` em schedule A → confirmar painel de
          grants read-only com texto "stored grants" + aviso
          de fingerprint; `Esc` fecha.
-      8. `Shift+R` no run `blocked` de A após reaprovação, preservando
-         `runID`. B `skipped` não é elegível para retry. Criar separadamente
+      8. `Shift+R` no novo run `blocked` de A após reaprovação, preservando
+         `runID`; confirmar `succeeded` e o segundo efeito observável em sessão
+         global com `projectPath`, sem alterar diretório da sessão.
+         B `skipped` não é elegível para retry. Criar separadamente
          uma interrupção após efeito autorizado para obter `uncertain`;
          inspecionar o efeito antes de confirmar `retry-possible-duplicate`.
       9. `x` em schedule A → exigir digitação `delete <name>`
          antes de remover.
       10. Inspecionar `audit.jsonl` e validar ausência de
           prompt/email/cred (apenas IDs, permission, pattern,
-          action, scope, scheduleID, runID).
+          action, scope, scheduleID, scheduleRunID e campos de auditoria definidos
+          no schema). Logs de runtime e histórico têm contratos próprios.
+- [ ] Cobrir também sessão vinculada a outro projeto → `skipped` sem
+      entrega de prompt e schedule sem `projectPath` → comportamento atual,
+      como controles do ISSUE_0008. Registrar esses controles no relatório.
+- [ ] Investigar e reproduzir os resultados divergentes da suíte HTTP
+      conjunta/isolada registrados no histórico, documentando causa e resolução
+      ou limite demonstrado antes de encerrar R10.
 - [ ] Documentar smoke em `TEST-GUIDE.md` (quando aplicável) ou em
       `reports/POSITRONIC_SCHEDULE_SMOKE_2026-MM-DD.md` com data,
       commit hash, IDs de schedule/run e transcrição das 10
       observações.
-- [ ] Marcar `[x]` as últimas checkboxes `[ ]` nos planos de
-      origem: `ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md`
-      "Resultado da verificação" + "Próximas passos", e
+- [ ] Atualizar os registros de origem comprovados: substituir a pendência
+      em "Resultado da verificação" do ISSUE_0008 por evidência e marcar
+      somente as caixas correspondentes de
       `SCHEDULE_PREAPPROVAL_PLAN.md` §6 e
       `SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md` §4.
 
 **Critério de aceite:**
 
 - Relatório publicado em `positronic/docs/reports/` com data e
-  commit hash descrevendo as 10 observações + transcrição do
+  commit hash descrevendo as 10 observações, controles de escopo,
+  diagnóstico da suíte HTTP e transcrição do
   `audit.jsonl` final (redigido).
-- As 3 últimas checkboxes `[ ]` dos planos arquivados marcados
-  `[x]` com referência ao relatório.
-- `bun test packages/positronic-schedule/test/` continua 34/34
-  verde (sanity check pós-smoke).
+- Pendências correspondentes dos três planos arquivados resolvidas com
+  referência ao relatório; o ISSUE_0008 registra a pendência em prosa.
+- `bun test test/` em `source/opencode/packages/positronic-schedule`
+  sem regressões; registrar a contagem atual (baseline anterior: 34).
 
 **O que precisamos para fechar:**
 
 1. **Fixture única** (`packages/opencode/test/fixture/schedule-smoke.ts` ou
    equivalente ad-hoc) com sessão `global`, projeto local git,
-   provider stub (`TestLLMServer` + ferramenta `touch`) e
-   política `trust: minimal`.
+   provider configurado, ferramenta com efeito real observável e política
+   `trust: minimal`. Se usar `TestLLMServer`, manter host, ferramenta e
+   TUI reais no aceite e registrar esse limite; stub de ferramenta é apenas
+   verificação determinística complementar.
 2. **Driver de smoke** que execute os 10 passos em
    `packages/opencode/scripts/schedule-smoke.ts` (reutilizável
    como `bun scripts/schedule-smoke.ts` no package `opencode`, caso seja necessário).
 3. **Relatório** registrado em `positronic/docs/reports/` com data
    e commit hash.
 4. **Atualização dos planos arquivados** marcando as checkboxes
-   finais como `[x]` e referenciando o relatório.
+   comprovadas como `[x]` e atualizando pendências em prosa com referência ao relatório.
 
 **Recomendação:** P3 genuíno, sem owner atual. Executar quando
 houver demanda de schedule em produção (operador quiser validar
 cadeia completa) ou como parte do gate operacional do F3.
-**Não há código novo a entregar** — todos os mecanismos já foram
-implementados e cobertos por testes automatizados. O gap é puramente
-operacional/UX.
+Os mecanismos já existem; fixture/driver e diagnóstico das falhas podem
+exigir correções com escopo próprio. Testes determinísticos não encerram
+automaticamente o aceite operacional/UX.
 
 Vincular a um subprojeto de "schedule acceptance testing" ou ao gate
-do F3. Estimativa: ~1h para fixture + driver + relatório (acima do
-qual já estaria em produção).
+do F3. Estimativa inicial: ~1h para fixture + driver + relatório;
+diagnóstico das falhas HTTP e uso de serviços externos precisam ser reestimados.
 
 ---
 
@@ -767,8 +817,8 @@ mecanicamente via SW0/SW1/SW2/SW4).
 
 **Estado da implementação (auditoria 2026-10-17):**
 
-- ✅ SW0 — contratos e dependências validados; nenhum comando inventado, path presumido ou funcionalidade global incompatível.
-- ✅ SW1 — SKILL.md redigido em `positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md` (100 linhas, 5.9KB); frontmatter válido, exemplos reais, sem global graph.
+- ✅ SW0 — contratos e dependências revisados na execução original; expectativas locais do plano arquivado devem ser reinterpretadas conforme ADR 0022.
+- ✅ SW1 — SKILL.md versionado em `positronic/share/templates/global-skills/memory-navigation-workflow/SKILL.md`; o template atual ensina um grafo global com proveniência e autorização por evidência. Contagens de linhas/bytes anteriores são históricas.
 - ✅ SW2 — template AGENTS global atualizado; `project-bootstrap` consome `AGENTS.template.md`; sem registro humano de slash (issue 0011 fechou).
 - ✅ SW3 parcial — seed em HOME executado; SKILL.md deployada em `~/.positronic/global-skills/memory-navigation-workflow/SKILL.md` (0600, 5.9KB, `cmp` confirmou igualdade); descoberta testada em 2 projetos; `available_skills` e tool `skill` expõem; `m` em browse confirmado nas duas vistas.
 - ✅ SW4 — documentos existentes de Memory/Dream, skills e testes atualizados; plano J-18 + relatório + capabilities alinhados.
@@ -776,7 +826,10 @@ mecanicamente via SW0/SW1/SW2/SW4).
 
 **Pendências atuais:**
 
-- [ ] Setup: projeto temporário com nó factual, 1 relação, 1 consolidação Dream, 1 entrada de journal, 1 arquivo de código contradizendo registro antigo.
+- [ ] Setup: HOME temporário com Memory global e projetos A/B; criar nó factual,
+      relação, consolidação Dream, journal e arquivo atual contraditório com
+      proveniência e grants controlados. Compartilhar o mesmo HOME/grafo entre
+      os projetos, sem iniciar grafos locais nem consultar dados do operador.
 - [ ] Provider LLM real (não apenas `TestLLMServer`).
 - [ ] Executar 8 cenários do §7.2 do plano original:
       1. Retomada com justificativa de decisão anterior.
@@ -786,18 +839,26 @@ mecanicamente via SW0/SW1/SW2/SW4).
       5. Tarefa simples não dispara consulta compulsória.
       6. Skill/memória negadas → falha explícita sem bypass.
       7. Zero rebuild/delete; nenhuma escrita durante consulta.
-      8. Repetir em projeto B; resultados de A não aparecem.
+      8. Repetir em B no mesmo grafo global. Evidências de A negadas a B não
+         aparecem por busca, ID, contagem, travessia ou proveniência; evidências
+         globais/compartilhadas autorizadas podem aparecer. Repetir com filtro
+         de A e demonstrar que o filtro não concede acesso. Trocar projeto ou
+         diretório sozinho não revoga grants nem muda o storage.
 - [ ] Registrar resultados em `positronic/docs/reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_2026-MM-DD.md` com provedor/modelo identificados e transcripts sanitizados.
-- [ ] Marcar [x] SW3.1 e DoD §8.
+- [ ] Atualizar SW3.1 e somente os critérios comprovados do DoD §8, registrando
+      a substituição da antiga expectativa de isolamento por grafo local pelo
+      contrato de autorização da ADR 0022.
 
 **Critério de aceite:**
 
 - Relatório publicado com 8 cenários testados, todos com
   resultado descrito e transcripts sanitizados.
 - Provider/modelo identificados explicitamente.
-- SW3.1 + DoD §8 marcadas como `[x]` no plano arquivado.
-- Skill deployada permanece em `~/.positronic/global-skills/`
-  (verificar com `stat` pós-smoke).
+- SW3.1 e critérios comprovados do DoD §8 marcados como `[x]`, com
+  semântica global e limites documentados no plano arquivado.
+- Skill descoberta e efetivamente carregada a partir de
+  `$POSITRONIC_HOME/global-skills/` da fixture, com conteúdo/revisão identificados;
+  existência do arquivo ou `stat` sozinho não comprova uso nem igualdade com template.
 
 **O que precisamos para fechar:**
 
@@ -810,8 +871,8 @@ mecanicamente via SW0/SW1/SW2/SW4).
 
 **Recomendação:** P3 genuíno, executar quando houver demanda real
 de uso da skill ou como parte do gate operacional do F4. Estimativa:
-~1-2h para setup + driver + 8 cenários + relatório. Acima disso já
-é smoke em produção.
+~1-2h para setup + driver + 8 cenários + relatório, sujeita à configuração
+do provider e dos grants da fixture.
 
 ---
 
@@ -825,15 +886,16 @@ R13.3 já foi resolvido no caso local documentado; R13.1/R13.2/R13.4
 permanecem gates operacionais ou decisões de política, sem aprovação
 automática de implementação destrutiva.
 
-**Prioridade:** P2 (gate humano; nenhum dos 4 sub-itens bloqueia
-nenhuma entrega técnica — apenas o rollout para HOME real).
+**Prioridade:** P2. R13.1 condiciona ações em HOME real; R13.2/R13.4
+condicionam eventual mudança das políticas vigentes. Fixtures técnicas podem
+avançar sem essas decisões enquanto preservarem os contratos aprovados.
 
 **Estado da implementação (auditoria 2026-10-17):**
 
 - ✅ J-1..J-21 entregues conforme registros 8.1.1..8.1.14; cobertura em 263 testes verdes (146 do `@positronic/journal` + 45 do host + 70 da TUI + 2 do processo de integração); 1.488 expectativas, 37 snapshots.
 - ✅ ADR 0023 (OKF foundation) + ADR 0024 (Journal memory source) + ADR 0025 (Dream dispatch) + ADR 0026 (maintenance policy) + ADR 0027 (cadence/disk) + ADR 0028 (operational contract) registradas e vigentes.
 - ✅ Validação G5 em HOME isolado (renderer OpenTUI + servidor HttpApi TCP autenticado por tokens de fixture).
-- ❌ 4 sub-itens explicitamente fora do escopo automatizado:
+- Situação das quatro unidades de acompanhamento (três abertas e uma resolvida):
 
   **R13.1 — G2 (gate operacional em HOME real):** autorização
   específica por HOME/alvo/ação para corte coordenado, replay e rollback
@@ -846,19 +908,21 @@ nenhuma entrega técnica — apenas o rollout para HOME real).
 
   > **Nota editorial (2026-10-17):** a proposta de R13.2 **altera
   > a política vigente** das
-  > [ADR 0026 §"J-P2 — Retenção e expurgo"](../decisions/0026-journal-maintenance-policy.md#L17-L27),
-  > [ADR 0027 §"Retenção física"](../decisions/0027-journal-cadence-disk.md#L94-L99)
+  > [ADR 0026 §"J-P2 — Retenção e expurgo"](../decisions/0026-journal-maintenance-policy.md#j-p2--retenção-e-expurgo),
+  > [ADR 0027 §"Disco e retenção"](../decisions/0027-journal-cadence-disk.md#disco-e-retenção)
   > ("retain-all-until-policy" / "Não há coleta automática de
   > archive, backups, tombstones ou gerações") e
-  > [ADR 0028 §"Capacidade, retenção e recuperação"](../decisions/0028-journal-operational-contract.md#L67-L85)
+  > [ADR 0028 §"Capacidade, retenção e recuperação"](../decisions/0028-journal-operational-contract.md#capacidade-retenção-e-recuperação)
   > ("sem purge, coleta de gerações, VACUUM ou gc implícitos").
   > Implementar purge alteraria a política atual; especificar sua
   > retenção futura não revoga automaticamente as ADRs. O
   > proponente deve justificar o trade-off (risco de perda de
   > evidência vs. necessidade operacional) e obter ratificação
   > explícita dos ADRs 0026/0027/0028 com nota de supersedência.
-  > Caso a reversão não seja aprovada, R13.2 fecha-se como
-  > **rejeitado** ou adiado com consentimento. J-15.6 já está marcado
+  > Caso a reversão não seja aprovada, R13.2 pode fechar como
+  > **rejeitado**, com decisão registrada; adiamento com consentimento
+  > mantém a unidade aberta ou explicitamente fora do escopo de fechamento.
+  > J-15.6 já está marcado
   > como especificação entregue no plano de origem; execução de purge
   > continua desabilitada, coerente com a política vigente.
 
@@ -874,12 +938,12 @@ nenhuma entrega técnica — apenas o rollout para HOME real).
   individual:** revisar ADR 0026 ou propor ADR com número a alocar
   com: (a) política de retenção por classe (Journal/Memory/backup),
   (b) revisão de tombstone (sem TTL cego). Quota individual já está
-  ratificada: 16 MiB por bundle/estado e 64 MiB nas raízes Journal,
+  ratificada: 16 MiB por bundle incluindo seu estado e 64 MiB nas raízes Journal,
   com reserva mínima de 64 KiB, sem quota conjunta.
 
   > **Nota editorial (2026-10-17):** a formulação anterior
   > mencionava "quota conjunta Memory" como objetivo, mas a
-  > [ADR 0022 §"Revisão Journal — J-17"](../decisions/0022-global-memory-evidence.md#L82)
+  > [ADR 0022 §"Revisão Journal — J-17"](../decisions/0022-global-memory-evidence.md#revisão-journal--j-17-2026-10-15)
   > e a
   > [ADR 0027 §"Disco e retenção"](../decisions/0027-journal-cadence-disk.md)
   > explicitamente estabelecem que **Journal aplica sua quota;
@@ -902,8 +966,14 @@ nenhuma entrega técnica — apenas o rollout para HOME real).
 
 **Critério de aceite:**
 
-- 4 sub-itens resolvidos (cada um com seu artefato: autorização
-  registrada, ADR redigida, YAML de revisão, ADR de política).
+- R13.1: autorização específica registrada e aceite G2 executado/documentado
+  para o alvo autorizado, incluindo corte coordenado, integração Memory nos
+  backends pertinentes e rollback demonstrado. Autorização sozinha não fecha o gate.
+- R13.2/R13.4: decisão aprovada ou rejeitada e registrada nas ADRs pertinentes;
+  redigir proposta ou adiar a decisão não equivale a resolvê-la.
+- R13.3: ADR 0023 e relatório GLOBAL_IMPORT são os artefatos de fechamento
+  local; não exigir novo YAML efêmero nem inferir revisão semântica humana.
+  A revisão humana exigida por um rollout futuro deve integrar seu aceite G2.
 - Plano de origem atualizado na próxima revisão disponível, com remissão
   aos artefatos e distinção entre exceção local e rollout geral.
 - §9 do plano principal contém 11 caixas. Marcar somente critérios
@@ -936,8 +1006,8 @@ distribuída (não técnica).
 temporário, renderer OpenTUI autenticado) e o mesmo ensaio
 encadeado pode cobrir D.6 + regressão completa + verificações
 globais. Os 58 testes TUI + 24 HTTP testes + 25 snapshots em 5
-resoluções já cobrem mecanicamente cada comportamento; o smoke
-agregador de R14 confirma a composição UX + cobertura integral.
+resoluções são evidências anteriores de cobertura parcial; R14 ainda
+exige a matriz adversarial/visual integral e o aceite do operador.
 
 **Prioridade:** P3 (operacional; bloqueia o aceite do menu mas
 não a implementação — feature já é funcional via testes).
@@ -978,7 +1048,8 @@ não a implementação — feature já é funcional via testes).
 - `./positronic/scripts/positronic-typecheck.sh` 13/13 verde.
 - `git diff --check` superprojeto + submódulo sem erros de whitespace.
 - `bun run docs:capabilities:check` verde (já está).
-- §7 DoD ≥ 8/9 caixas marcadas [x].
+- Os nove critérios do DoD §7 do plano de origem demonstrados e marcados
+  `[x]`, incluindo aceite do operador em fixture; 8/9 não encerra R14.
 
 **O que precisamos para fechar:**
 
@@ -989,7 +1060,7 @@ não a implementação — feature já é funcional via testes).
 **Recomendação:** P3 genuíno, executar quando houver demanda do
 operador de usar o menu `m` em produção ou como parte do gate
 operacional do F3 (testes globais). Estimativa: ~4-6h para driver
-+ testes adicionais + relatório. Acima disso já é smoke em produção.
++ testes adicionais + relatório; duração não altera a exigência de HOME temporário.
 
 ---
 
@@ -1014,7 +1085,7 @@ document e templates já está 100% entregue e testada).
 
 **Estado da implementação (auditoria 2026-10-17):**
 
-- ✅ `GlobalAgent.Service` (`@positronic/global-agent/src/service.ts:14-217`) implementa `context()`, `identity()`, `writeSoul`, `readHarnessDocument` e `writeHarnessDocument` com capacidade de identity leitura + edição trust-bound (CAS, SHA-256, symlink-safe, surlrogate-safe). TSDoc anota `@capability experimental.positronic.agent.identity.read`.
+- ✅ `GlobalAgent.Service` (`@positronic/global-agent/src/service.ts:14-217`) implementa `context()`, `identity()`, `writeSoul`, `readHarnessDocument` e `writeHarnessDocument` com capacidade de identity leitura + edição trust-bound (CAS, SHA-256, symlink-safe, surrogate-safe). TSDoc anota `@capability experimental.positronic.agent.identity.read`.
 - ✅ Capability document [`agent.md`](../capabilities/agent.md) gerada e indexada em [`capabilities/README.md`](../capabilities/README.md). `bun run docs:capabilities:check` passa verde.
 - ✅ Templates deployados em `positronic/share/templates/identity/`: `AGENTS.md` (120 linhas, 6.5KB), `SOUL.md` (3.9KB), `USER.md` (3.1KB). Versões em `share/templates/global-skills/` (12 skills).
 - ✅ `positronic/scripts/positronic-dev.sh:5,10,26-29,39,59-79` exporta `POSITRONIC_HOME`, isola runtime em `runtime/{data,config,state,cache,tmp}`, semeia skills globais via `seed_global_skills` (instalação com `install -m 600`, sem overwrite).
@@ -1026,7 +1097,7 @@ document e templates já está 100% entregue e testada).
 
 **Pendências atuais:**
 
-- [ ] Entrega do instalador F3 (`[POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)`) — **pré-requisito externo**.
+- [ ] Entrega de uma versão candidata do [instalador F3](./POSITRONIC_F3_EXECUTION_PLAN.md) — **pré-requisito externo**; o aceite ocorre antes de declarar F3 concluída.
 - [ ] Reusar harness ou driver de smoke em `packages/opencode/scripts/global-agent-home-post-install.ts` (`bun scripts/global-agent-home-post-install.ts` no package `opencode`) para instalação autorizada, TUI real, contexto, estrutura final, identidade e preservação de arquivos preexistentes.
 - [ ] Pontos de aceite do smoke pós-instalador:
   1. `~/.positronic/AGENTS.md` semeado do template em destino novo; arquivo preexistente preservado byte a byte.
@@ -1038,16 +1109,19 @@ document e templates já está 100% entregue e testada).
   7. System Context V2 também recebe a injeção; observar payload/provider na fixture, sem pressupor endpoint de debug inexistente.
   8. HTTP sem autenticação → 401; HTTP autenticado sem `LocalOperator` → 403 na escrita SOUL/harness. Apenas canal local confiável in-process recebe `LocalOperator`; localhost/bearer não o concedem.
   9. Estado antigo em `~/.local/share/positronic` permanece intocado.
-  10. `POSITRONIC_HOME=$HOME/.local/share/positronic` reverte comportamento (rollback documentado).
+  10. Override `POSITRONIC_HOME=$HOME/.local/share/positronic` seleciona o
+      estado antigo; verificar compatibilidade antes do uso e documentar
+      rollback. O override não desfaz seed, migra dados nem garante leitura
+      de layouts Journal/Memory legados pela build atual.
 - [ ] Relatório em `positronic/docs/reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md` com data, commit hash, cópia das 10 observações + estrutura de `~/.positronic/` final (redigida/sanitizada).
-- [ ] Marcar [x] §"Compatibilidade" do plano original + nota "Smoke pós-instalador F3 verificado" registrada com referência ao relatório.
+- [ ] Atualizar a pendência em prosa de §"Compatibilidade" do plano original,
+      com nota "Smoke pós-instalador F3 verificado" e referência ao relatório.
 
 **Critério de aceite:**
 
 - Relatório em `reports/` com data, commit hash do instalador F3,
   10 pontos de aceite confirmados.
-- §"Compatibilidade" do plano original marcada `[x]` com
-  referência ao relatório.
+- Pendência de §"Compatibilidade" resolvida em prosa, com referência ao relatório.
 - §"Validação" do plano original (testes V2 + `docs:capabilities:check`)
   permanece verde.
 - Typecheck escopado de `positronic-global-agent` e `positronic-projects`
@@ -1061,11 +1135,10 @@ document e templates já está 100% entregue e testada).
 3. Relatório com 10 pontos de aceite.
 
 **Recomendação:** P3 genuíno, sem owner atual. Executar como
-último gate após o instalador F3 fechar — uma vez que F3 existir,
-este item é só um smoke de 1-2h. Pode ficar como **bloqueador do
-"DoD F3 concluído"** no `POSITRONIC_F3_EXECUTION_PLAN.md`, ou
-permanecer aqui como P3 backlog. Estimativa: ~1-2h (acima do qual
-já estaria em produção — basta smoke + relatório).
+gate após a entrega de uma versão candidata do instalador, antes do fechamento F3.
+Registrar F3A/F3B como gate do DoD F3 no plano de execução correspondente;
+manter este item aberto enquanto a versão candidata não estiver disponível.
+Estimativa inicial de smoke + relatório: ~1-2h, sujeita ao ambiente alvo.
 
 ---
 
@@ -1079,12 +1152,13 @@ já estaria em produção — basta smoke + relatório).
    `packages/opencode/scripts/<nome>.ts` (executável via
    `bun scripts/<nome>.ts` no package `opencode`; aliases `scripts:*`
    exigem registro prévio em `package.json`).
-2. Execução do smoke em fixture (HOME temporário, isolado ou real,
-   conforme o caso).
+2. Execução do smoke no ambiente exigido pelo item: fixtures em HOME
+   temporário para R10/R11/R12/R14; instalação autorizada em HOME alvo para F3B.
 3. Relatório em `positronic/docs/reports/POSITRONIC_<NOME>_2026-MM-DD.md`
    com data, commit hash, observações e transcrições sanitizadas.
-4. Marcar `[x]` as últimas checkboxes `[ ]` no plano arquivado de
-   origem + nota de remissão ao relatório.
+4. Atualizar os critérios comprovados e as pendências em prosa no plano
+   arquivado de origem, com remissão ao relatório; fechar o item agregado
+   somente quando todos os seus critérios forem satisfeitos.
 
 A próxima execução deve seguir os critérios aplicáveis, sem criar drivers
 redundantes nem marcar caixas sem evidência. Estimativas e bloqueios
@@ -1098,7 +1172,7 @@ específicos continuam em cada item individual.
 > são agrupamentos, não bloqueios sequenciais. R9/R10/R12/R14 e fixtures
 > R11 podem avançar sem aguardar o installer F3.
 
-### Fase 0 — Editorial (não-técnico, sem ordem)
+### Fase 0 — Formalização do contrato CLI e regressão (sem ordem)
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
@@ -1113,7 +1187,7 @@ ao redigir, sem disputar o mesmo slot com R13.2/R13.4.
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
 | P1.1 | **R2** `project.list.orphans` (CLI + slash opcional + cap doc) | Código + teste | ~4h | decisão de escopo |
-| P1.2 | **R3'** Parity HTTP `clone` + `clone/analyze` (PR único com R3'.a-d) | Código + teste | ~6-8h | nenhum |
+| P1.2 | **R3'** Parity HTTP `clone` + `clone/analyze` (PR único com R3'.a-d) | Código + teste | ~6-8h | decisão de autorização/confinamento remoto |
 
 **Justificativa:** R2 e R3' não dependem de nada externo e são
 os itens de melhor relação custo/benefício. Devem ser os
@@ -1126,7 +1200,7 @@ os itens de melhor relação custo/benefício. Devem ser os
 | J2.1 | **R13.3** Importação/revisão local das 117 entradas | Resolvido | concluído | ADR 0023 + relatório GLOBAL_IMPORT |
 | J2.2 | **R13.2** Proposta purge, ID a alocar | ADR editorial | 2-4h | decisão de política |
 | J2.3 | **R13.4** Política final de retenção (quota individual já aprovada) | ADR editorial | 2-4h | decisão de política |
-| J2.4 | **R13.1** Gate G2 (autorização HOME real) | Humano | 30min | operador |
+| J2.4 | **R13.1** Gate G2 (autorização + aceite em HOME real) | Operacional | autorização ~30min; execução a estimar por alvo | operador + plano de corte/replay/rollback |
 
 **Justificativa:** R13.3 tem fechamento local documentado, sem
 dependência de fixtures R11. R13.2/R13.4 podem compartilhar a mesma
@@ -1152,17 +1226,18 @@ decisão prévia; operações em HOME real exigem R13.1 e escopo autorizado.
 
 **Justificativa:** F3A e F3B compartilham o mesmo pré-requisito
 externo (installer F3) e formam operacionalmente um único gate
-de aceitação. Quando F3 fechar, ambos disparam em uma única
-sessão operacional (~2h total). Documentar como **último gate**
+de aceitação. Quando uma versão candidata do instalador estiver disponível,
+ambos são exercitados antes do fechamento F3, em sessão operacional
+compartilhada (~2h estimadas). Documentar como **último gate**
 do `POSITRONIC_F3_EXECUTION_PLAN.md`.
 
 ### Fase 5 — Smokes independentes do installer F3
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
-| S5.1 | **R10** Smoke schedule (3 planos consolidados) | Operacional | ~1h | operador + provider |
-| S5.2 | **R14** Aceite menu `m` Navigator | Operacional | 4-6h | TUI real |
-| S5.3 | **R12** Skill memory-navigator (SW3.1) | Operacional | 1-2h | provider LLM |
+| S5.1 | **R10** Smoke schedule (3 planos consolidados) | Operacional + diagnóstico | ~1h + diagnóstico HTTP a estimar | operador + provider + efeito observável |
+| S5.2 | **R12** Skill memory-navigator (SW3.1) | Operacional | 1-2h | provider LLM |
+| S5.3 | **R14** Aceite menu `m` Navigator | Operacional | 4-6h | TUI real |
 | S5.4 | **R9** Smoke E2E MCP 4 servidores | Operacional + fixtures | 4-8h | imagens locais + Docker + credenciais/fixtures |
 
 **Justificativa:** não exigem entrega nova de runtime, mas podem exigir
@@ -1173,12 +1248,11 @@ nem das fases anteriores. Podem avançar em paralelo, conforme disponibilidade.
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
-| B1 | **R1** Reconciliação `Project.Service` upstream | Código + ADR | ~1-2 dias | investigação do hook + precedência ratificada |
+| B1 | **R1** Reconciliação `Project.Service` upstream | Código + ADR | concluída em 2026-10-17 | nenhum |
 
-**Justificativa:** sessão V2 e integração de contexto já existem.
-Investigar `Session.Service`, `Project.Service` e `InstanceStore`, sem
-presumir métodos `SessionV2.start`/`Project.bootstrap` inexistentes.
-R1 não depende do installer F3 nem é pré-requisito das demais frentes.
+**Atualização:** R1 concluída com seleção local à execução Effect e
+resolver upstream compartilhado. Não depende do installer F3 nem é
+pré-requisito das demais frentes; B1 permanece como referência histórica.
 
 ## Mapa de dependências R-original
 
@@ -1206,7 +1280,7 @@ R1 não depende do installer F3 nem é pré-requisito das demais frentes.
             │
    Fase 5 ──┼── R10, R14, R12, R9 (todos independentes)
             │
-   Backlog ─┼── R1 (hook upstream + decisão; sem dependência F3)
+   Backlog ─┼── R1 (concluída em 2026-10-17; sem dependência F3)
 ```
 
 ## Índice remissivo R-original (R1-R15)
@@ -1218,23 +1292,23 @@ R1 não depende do installer F3 nem é pré-requisito das demais frentes.
 
 | Antigo | Novo | Capability | Tipo | Fase |
 |---|---|---|---|---|
-| R1 | **R1** (mantido) | `project.*` | Código + ADR | Backlog (B1) |
+| R1 | **R1** (concluído) | `project.*` | Código + ADR | Backlog (B1), encerrado |
 | R2 | **R2** (mantido) | `project.*` | Código | Fase 1 (P1.1) |
 | R3 | **R3'.a** (mesclado) | `project.*` | Código | Fase 1 (P1.2) |
 | R4 | **R3'.b** (mesclado) | `project.*` | Código | Fase 1 (P1.2) |
 | R5 | **R3'.c** (mesclado) | `project.*` | Código | Fase 1 (P1.2) |
 | R6 | **R3'.d** (mesclado) | `project.*` | Teste | Fase 1 (P1.2) |
 | R7 | **F3A** (agrupado) | `project.*` | Operacional | Fase 4 (F4.1) |
-| R8 | **R8** (mantido) | cross-cutting | ADR editorial | Fase 0 (E1) |
+| R8 | **R8** (mantido) | cross-cutting | ADR + teste de CLI | Fase 0 (E1) |
 | R9 | **R9** (mantido) | `mcp.*` | Operacional | Fase 5 (S5.4) |
 | R10 | **R10** (mantido) | `schedule.*` | Operacional | Fase 5 (S5.1) |
 | R11 | **R11** (mantido) | `journal.*` | Código + operacional | Fase 3 (J3.1) |
-| R12 | **R12** (mantido) | `memory-navigation-workflow` | Operacional | Fase 5 (S5.3) |
+| R12 | **R12** (mantido) | `memory-navigation-workflow` | Operacional | Fase 5 (S5.2) |
 | R13.1 | **R13.1** (mantido) | `journal.*` | Humano | Fase 2 (J2.4) |
 | R13.2 | **R13.2** (mantido) | `journal.*` | ADR editorial | Fase 2 (J2.2) |
 | R13.3 | **R13.3** (resolvido localmente) | `journal.*` | Evidência de importação | Fase 2 (J2.1) |
 | R13.4 | **R13.4** (mantido) | `journal.*` | ADR editorial | Fase 2 (J2.3) |
-| R14 | **R14** (mantido) | `journal.*` | Operacional | Fase 5 (S5.2) |
+| R14 | **R14** (mantido) | `journal.*` | Operacional | Fase 5 (S5.3) |
 | R15 | **F3B** (agrupado) | `agent.*` | Operacional | Fase 4 (F4.2) |
 
 **Total:** 15 itens antigos → 12 entregas após R3-R6 → R3'.
@@ -1251,18 +1325,19 @@ R11 são critérios internos, não novas unidades desse total.
 ### Fase 0 — Editorial
 
 - [ ] **R8** (proposta ADR exit code, ID único a alocar) redigida,
-      referenciada no AGENTS.md e (se aprovada) com teste de exit
-      codes.
+      indexada no catálogo, com regressão dos códigos
+      4/2/fallback 1. Referenciar no AGENTS.md se aprovada.
 
 ### Fase 1 — Quick wins `project.*`
 
-- [ ] **R2** implementado (CLI + (opcional) slash + testes +
-      cap doc `experimental.positronic.project.list.orphans`
-      regenerada).
+- [ ] **R2** resolvido conforme decisão de escopo: método/CLI/testes e
+      cap doc `experimental.positronic.project.list.orphans` se implementado;
+      ou filtro documentado com redução explícita de escopo, sem anunciar
+      CLI/capability inexistentes.
 - [ ] **R3'** Parity HTTP `clone` + `clone/analyze` entregue num
       PR único: R3'.a (endpoint `cloneProject`),
       R3'.b (endpoint `cloneProjectAnalyze`), R3'.c (handlers),
-      R3'.d (smoke test HTTP com 5 casos). Cap docs
+      R3'.d (cinco casos básicos HTTP + autorização/confinamento). Cap docs
       `experimental.positronic.project.clone[.analyze]` regeneradas.
 
 ### Fase 2 — Gates humanos `journal.*`
@@ -1270,22 +1345,25 @@ R11 são critérios internos, não novas unidades desse total.
 - [x] **R13.3** Importação/revisão local das 117 entradas registrada
       na ADR 0023 e no relatório GLOBAL_IMPORT; G2 geral preservado.
 - [ ] **R13.2** Proposta purge decidida, com ID único se nova ADR,
-      alteração parcial das decisões pertinentes ou rejeição/adiamento registrado.
+      alteração parcial das decisões pertinentes ou rejeição registrada;
+      adiamento mantém a pendência explícita.
 - [ ] **R13.4** Política final de retenção decidida; quota individual
       vigente preservada, sem quota conjunta nem ID `0029-bis` presumido.
-- [ ] **R13.1** Autorização G2 (HOME real isolado) registrada.
+- [ ] **R13.1** Autorização específica e aceite G2 em HOME real registrados,
+      com corte/replay/rollback demonstrados para o alvo autorizado.
 
 ### Fase 3 — Smoke técnico-mecânico `journal.*`
 
 - [ ] **R11.1** Contrato restore/evidência alinhado à ADR 0024 e testado;
       mudanças de identidade material somente após decisão ratificada.
-- [ ] **R11.2** Teste "retract interrompido após archive → recovery
-      empilha pending sem duplicar".
+- [ ] **R11.2** Fault injection de retract interrompido após archive,
+      com restart/replay e retração confirmada quando Memory estiver disponível,
+      sem duplicação/ressurreição e preservando suportes independentes.
 - [ ] **R11.3** HTTP aplicado exercitado com grants, manifesto e
       idempotência reais; identificadores serviço/OpenAPI e ADRs alinhados.
-- [ ] **R11.4** Pipeline integrado Exercício H.1 (Inventário →
-      backup → convertido → reconciliação dry-run → replay → bridge
-      → `Memory` final) registrado em
+- [ ] **R11.4** Pipeline integrado (inventário → backup → conversão →
+      verificação/dry-run → apply → bridge/replay → Memory final), com cinco
+      entradas e replay 3→1→5→2→4, registrado em
       `reports/POSITRONIC_STAGE_II_RECONCILE_2026-MM-DD.md`.
 - [ ] **R11** consolidado: fechar somente os marcos Stage II comprovados.
 
@@ -1296,20 +1374,21 @@ R11 são critérios internos, não novas unidades desse total.
 - [ ] **F3B** Smoke pós-instalador F3 do agente global (`agent.*`)
       registrado em
       `reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md`
-      com 10 pontos de aceite confirmados; §"Compatibilidade" do
-      plano original marcado `[x]`.
+      com 10 pontos de aceite confirmados; pendência em prosa de
+      §"Compatibilidade" do plano original resolvida com remissão ao relatório.
 
 ### Fase 5 — Smokes independentes do installer F3
 
 - [ ] **R10** (smoke operacional ponta-a-ponta dos 3 planos de
       schedule) registrado em `positronic/docs/reports/` com data,
-      commit hash e transcrição redigida do `audit.jsonl`; últimas
-      checkboxes `[ ]` dos 3 planos de schedule arquivados marcadas
-      como `[x]`.
+      commit hash, efeitos observados, controles de escopo, diagnóstico da
+      suíte HTTP e transcrição sanitizada do `audit.jsonl`; pendências
+      correspondentes dos três planos de origem atualizadas com evidências.
 - [ ] **R12** (avaliação supervisionada da skill
       `memory-navigation-workflow`) registrado em
       `reports/POSITRONIC_MEMORY_NAVIGATOR_SMOKE_2026-MM-DD.md`;
-      SW3.1 e DoD §8 do plano de navegação marcados `[x]`.
+      SW3.1 e critérios comprovados do DoD §8 atualizados, com isolamento
+      por evidência autorizada no mesmo grafo global.
 - [ ] **R14** (aceite completo do Navigator category-move)
       registrado em
       `reports/POSITRONIC_NAVIGATOR_CATEGORY_MOVE_2026-MM-DD.md`;
@@ -1317,11 +1396,11 @@ R11 são critérios internos, não novas unidades desse total.
 - [ ] **R9** (smoke E2E MCP 4 servidores) registrado em
       `TEST-GUIDE.md` com data, commit hash e IDs de imagem;
       `tools/list` validado para os 4; reconexão em sessão ativa
-      comprovada para pelo menos Khan Calendar e Notes.
+      comprovada para os quatro servidores no broker v2.
 
 ### Backlog standalone
 
-- [ ] **R1** Reconciliação `Project.Service` upstream implementada
+- [x] **R1** Reconciliação `Project.Service` upstream implementada
       com testes e ADR 0007 §6 atualizada com nova precedência +
       nota de supersedência.
 
@@ -1335,13 +1414,15 @@ R11 são critérios internos, não novas unidades desse total.
       (`experimental.positronic.project.list.orphans` quando R2
       implementar, sem novas tags para R3'/R3'.a-d porque já
       existem; reconcile já existe, alinhar seus identificadores em R11.3).
-- [ ] Smoke manual do cenário end-to-end concluído e registrado
-      como comentário neste plan (com data e commit hash).
+- [ ] Aceites operacionais de cada item registrados nos respectivos
+      relatórios/guia, com data, commits e remissão neste plano; não exigir
+      um cenário único que misture fixtures temporárias e HOMEs reais.
 
 > Itens continuam `[ ]` aguardando owner + data alvo. Promover para
-> `[x]` somente após commit de entrega específico.
-> Exceção: R13.3 já tem evidência versionada de execução local.
-> Última auditoria: 2026-10-17 (revisão final contra código e ADRs).
+> `[x]` somente com evidências do critério e decisões aplicáveis; commit/push
+> não substituem aceite e só são feitos quando solicitados.
+> R13.3 já tem evidência versionada de execução local.
+> Última auditoria: 2026-10-17 (revisão adicional de consistência documental).
 
 ## Priorização sugerida
 
@@ -1357,54 +1438,55 @@ R11 são critérios internos, não novas unidades desse total.
 | 2 | R13.3 (importação/revisão local 117) | concluído | baixo | nenhum | Não repetir importação |
 | 2 | R13.2 (ADR purge — proposta reversão) | ~2-4h | baixo | decisão editorial | Em paralelo com R13.4 |
 | 2 | R13.4 (ADR política retenção/quota individual) | ~2-4h | baixo | nenhum | Em paralelo com R13.2 |
-| 2 | R13.1 (G2 autorização) | ~30min | médio | operador + alvo/ação definidos | Autorizar rollout específico |
+| 2 | R13.1 (G2 autorização + aceite) | autorização ~30min; execução a estimar | médio | operador + alvo/ação definidos | Autorizar e demonstrar corte/replay/rollback específicos |
 | 3 | R11 (aceite Stage II reconcile) | ~6-8h | médio | fixture revisada; decisão se mudar contrato | Independente de R13.3 em fixture |
-| 4 | F3A (smoke F3 — resolver padrão) | ~30min | baixo | installer F3 | Aguardar F3 |
+| 4 | F3A (smoke F3 — resolver padrão) | ~30min | baixo | versão candidata do installer | Executar antes do fechamento F3 |
 | 4 | F3B (smoke F3 — global-agent) | ~1-2h | baixo | instalador F3 + HOME real | P3 backlog; bloqueador DoD F3 |
-| 5 | R10 (smoke operacional schedule) | ~1h (acima do qual já em produção) | baixo | operador + TUI + provider | Backlog operacional; gate do F3 ou demanda real |
+| 5 | R10 (smoke operacional schedule) | ~1h + diagnóstico HTTP a estimar | médio | operador + TUI + provider + efeito observável | Backlog operacional; gate do F3 ou demanda real |
 | 5 | R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
 | 5 | R14 (aceite Navigator category-move) | ~4-6h (driver + testes adicionais) | baixo | HOME temp + renderer | P3 operacional; gate F3 ou demanda |
-| 5 | R9 (smoke E2E MCP 4) | ~4-8h + docker daemon | médio | credenciais + sessão | Backlog F5.5 / demanda real |
-| B1 | R1 (reconciliação upstream) | ~1-2 dias | médio | hook + precedência ratificada | Backlog F1.x, independente de F3 |
+| 5 | R9 (smoke E2E MCP v2, 4 servidores) | ~4-8h + Docker | médio | imagens/configuração v2 + credenciais/fixtures + sessão | Aceite do broker v2 / demanda real |
+| B1 | R1 (reconciliação upstream) | concluído | médio | nenhum | Entregue em 2026-10-17; ver relatório R1 |
 
 ## Rollback / plano B
 
-- R3' (HTTP clone + clone/analyze): revert do PR. Não há impacto
-  em runtime porque o CLI continua funcional independente do HTTP.
-- R2 (`orphans()`): idem — método aditivo, sem breaking change.
-- R1 (reconciliação): fallback para o estado atual (registry lê
-  `state.json` no boot, ignora sessão V2). Rollback = não chamar o
-  hook de sessão.
+- R3' (HTTP clone + clone/analyze): retirar endpoints/handlers adicionados
+  em alteração revisada. Clones já criados e efeitos de chamadas HTTP não
+  são desfeitos pela retirada da API; preservar diretórios até decisão de cleanup.
+- R2 (`orphans()`): retirar método/CLI aditivos em alteração revisada,
+  sem remover diretórios que tenham sido apenas diagnosticados pela listagem.
+- R1 (reconciliação): reverter em conjunto a composição `withSession()`
+  nos hosts V2/legado e em `GlobalAgent.context()` para retomar seleção
+  somente por `restore()`/estado do operador; registrar reversão normativa
+  da ADR 0007. Não requer migração de dados: schema de `state.json` e
+  identidades das capsules foram preservados.
 - R8 (proposta ADR exit code): não altera runtime; testes adicionados
   não exigem rollback de dados.
-- R9 (smoke E2E MCP): rollback trivial; smoke não introduz
-  código novo, apenas exercita fluxos existentes. Se algum smoke
-  revelar regressão, a regressão já existia e o smoke atuou como
-  detector.
-- R10 (smoke operacional schedule): rollback trivial; smoke é
-  puramente operacional/UX (fixture + driver + relatório). Se
-  revelar regressão, o código subjacente (54 testes automatizados)
-  deveria ter pego; smoke atua como detector de gaps de UX não
-  cobertos por teste de render.
+- R9: registrar inventário/configuração antes do ensaio, usar dados de
+  fixture e definir cleanup de containers, instalações e mounts criados.
+  Chamadas externas podem ter efeitos próprios; retirar o driver não os desfaz.
+- R10: isolar HOME e diretórios de efeitos, controlar ocorrências para evitar
+  disparos extras e preservar IDs/histórico antes do cleanup. Um retry pode
+  duplicar efeito externo; falhas exigem diagnóstico mesmo com testes focados verdes.
 - R11: em fixture, descartar apenas o estado sintético criado pelo ensaio.
   Em HOME real, pausa, manifesto e plano de rollback devem preservar notas,
   estado/outbox e suportes; não tratar importação/replay como rollback trivial.
   Mudança de identidade de evidência requer decisão e estratégia própria.
-- R12 (smoke agente-evaluation): sem código a reverter; relatório
-  é leitura. Se houver regressão no uso real, o relatório aponta
-  para o scenario# que falhou; `bun run test` continua verde.
-- R13 (gates humanos): sem código a reverter. R13.1 (G2) é
-  autorização operacional — revogável a qualquer momento. R13.2
+- R12: criar dados/grants apenas na fixture e registrar chamadas do agente;
+  consultas não devem escrever nem iniciar Dream/rebuild. Preservar evidência
+  de qualquer escrita indevida antes de descartar o estado sintético.
+- R13: decisões não desfazem operações já executadas. Revogar autorização
+  interrompe novas ações de G2; aplicar o rollback previamente demonstrado
+  se necessário, preservando evidências e estado. R13.2
   (proposta purge) é texto, não permissão implícita de execução. R13.3
   é importação local concluída: não desfazer/repetir dados automaticamente.
   R13.4 (retenção) é decisão de política.
-- R14 (smoke Navigator category-move): rollback trivial; driver +
-  relatório são leitura; novos cenários de teste em `transitions.test.ts`
-  e arquivos TUI focados são cobertura complementar, não código
-  de produto.
-- F3A (smoke F3 — resolver padrão): rollback trivial; smoke
-  apenas confirma o runtime isolado; se revelar regressão, ela
-  está no instalador F3 (pré-requisito) e não neste agregado.
+- R14: o ensaio move, arquiva e restaura notas sintéticas; não é somente
+  leitura. Preservar handles de operações incertas e seus resultados antes
+  do cleanup da fixture, sem mutações compensatórias automáticas.
+- F3A: `projects create` grava capsule e possivelmente Git no HOME alvo.
+  Usar nome exclusivo, registrar artefatos e definir cleanup autorizado sem
+  remover projetos preexistentes; investigar falhas no instalador e no runtime.
 - F3B: instalação/seed e teste de escrita local podem alterar HOME.
   Preservar bytes/revisões preexistentes, definir cleanup explícito e usar
   identidade de fixture para escrita. Override `POSITRONIC_HOME` seleciona
@@ -1594,6 +1676,36 @@ registros não substituem os critérios atualizados na revisão final abaixo.
   do aceite R10; causa ainda não demonstrada, sem declarar regressão de runtime.
   Não houve execução integral TUI/opencode, LLM real, Docker/MCP, instalador,
   conversão ou mutação em HOME real nesta revisão. Gates continuam abertos.
+
+- **2026-10-17 (revisão adicional de consistência documental):**
+  conferência estática do plano contra código, templates, ADRs e planos de
+  origem. Corrigidos: pressuposto de leitor de `OPENCODE_PROJECT`, retorno
+  de `opened()` e mapeamento de worktrees; paths HTTP e cobertura do clone;
+  contrato numérico de `CliError`; distinção entre bench MCP F2.1 e aceite
+  v2, origem do script Notes e transporte AgentMail; sequência de grants,
+  ocorrências/retry e campos de auditoria de schedule; avaliação de R12 no
+  mesmo grafo global com grants distintos; critérios de G2, decisões adiadas,
+  artefatos de R13.3 e aceite integral 9/9 de R14; versão candidata do
+  instalador como pré-requisito de F3A/F3B e limites do rollback de HOME.
+  DoD, fases, prioridades e rollback foram alinhados aos itens detalhados.
+
+  Verificação desta revisão: links locais e âncoras do documento conferidos,
+  e `git diff --check` do arquivo sem erros. Nenhuma suíte de runtime foi
+  executada; os resultados da janela anterior acima são históricos.
+  Somente este plano foi alterado, sem fechar gates operacionais ou ratificar
+  novas decisões. Permanecem 12 entregas, 15 unidades de acompanhamento e
+  14 unidades abertas, com R13.3 resolvida apenas no escopo local documentado.
+
+### 2026-10-17 — execução e fechamento de R1
+
+Contrato aprovado explicitamente pelo operador; ADR 0007 §6 revisada com
+supersedência da ordem anterior. Implementados snapshots de seleção Effect,
+resolução upstream compartilhada e contexto V2/legado; 21 testes novos
+(17 do registry e 4 de integração), 245 testes selecionados verdes.
+O harness legado foi atualizado para `AppNodeBuilder.build()` após falha
+preexistente por `LocationServiceMap` não vinculado. R1 encerrada; restam
+13 unidades abertas, sem alterar o fechamento local e limitado de R13.3.
+Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_2026-10-17.md).
 
 ## Referências cruzadas
 

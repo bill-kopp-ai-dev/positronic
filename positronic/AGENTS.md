@@ -123,7 +123,7 @@ alternative-positronic/
 | `POSITRONIC_OPENCODE_PORT` | sem efeito nesta build | variável histórica ainda sem leitor; `opencode serve` usa `--port`, `server.port` ou porta aleatória (`0`) |
 | `GRAPHIFY_MAX_CONTEXTS` | `16` | contextos simultâneos no Graphify |
 | `GRAPHIFY_ENDPOINT` | `http://localhost:8742` | endpoint do Graphify |
-| `OPENCODE_PROJECT` | n/a | projeto ativo na sessão |
+| `OPENCODE_PROJECT` | n/a | fallback de contexto Positronic: nome/key/path; sessão > env > state (ADR 0007 §6) |
 | `EXPERIMENTAL_POSITRONIC` | `true` | força ativação sem checar flag no config |
 
 Dev e prod compartilham `$HOME/.positronic`: `AGENTS.md` global na raiz,
