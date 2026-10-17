@@ -30,6 +30,7 @@
 | [0026](./0026-journal-maintenance-policy.md) | Políticas de manutenção do Journal: expurgo, reinforce e compactação | Accepted; detalhes operacionais de retenção e limiar de conexões positivas pendentes | 2026-10-14 | Journal J-15/J-16/J-17 |
 | [0027](./0027-journal-cadence-disk.md) | Cadências, delegação e disco do Journal | Accepted para J-16 privado opt-in; quota Memory observada e retenção conservadora | 2026-10-15 | Journal J-16 |
 | [0028](./0028-journal-operational-contract.md) | Contrato operacional de manutenção do Journal | Accepted para J-17 privado; gates de produção e retenção preservados | 2026-10-15 | Journal J-17 |
+| [0029](./0029-process-exitcode-preservation.md) | Preservação do exit code através do formatador global do CLI | Proposed | 2026-10-17 | F0 |
 
 ## Convenções
 
@@ -44,4 +45,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0029`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0030`. Confirmar novamente os arquivos antes de alocar.

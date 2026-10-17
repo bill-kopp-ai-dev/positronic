@@ -1,6 +1,6 @@
 # POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN
 
-- **Status:** arquivado (2026-10-17); bridge ponta-a-ponta mínima + outbox/recovery/inventário/reconciliação dry-run implementados em fixture; itens genuínos remanescentes (restore com nova `evidenceID` + recovery retract após archive + `Reconciliation.apply` fora de dry-run + pipeline integrado) consolidados como **R11** em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r11-smoke-técnico-mecânico-da-pipeline-stage-ii-do-journal)
+- **Status:** arquivado (2026-10-17; revisão R11 em 2026-10-17); bridge ponta-a-ponta mínima + outbox/recovery/inventário/reconciliação dry-run implementados em fixture. O contrato restore/evidência de R11.1 foi alinhado à ADR 0024: sem mudança material, restore preserva a identidade da fonte. Permanecem recovery retract após archive, `Reconciliation.apply` via HTTP e pipeline integrado, acompanhados em [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r11-smoke-técnico-mecânico-da-pipeline-stage-ii-do-journal).
 - **Data:** 2026-10-14 (criação) → 2026-10-17 (arquivamento)
 - **Modo:** execução privada autorizada em 2026-10-14; fixture acceptance parcial, G2 não liberado. A autorização cobre runtime e fixtures; a conversão de dados existentes continua exigindo inventário revisado e aceite G2, conforme [`positronic/AGENTS.md`](../../AGENTS.md) e ADRs vigentes.
 
@@ -8,7 +8,7 @@
 >
 > - **Bloco A** entregue: `JournalAccess` chama `MemoryAccess.journalCommit` após ACL da nota; revalida sessão/revisão e filtra links para destinos existentes autorizados.
 > - **Bloco C/D parcial** entregue: `JournalOutbox` (`outbox.ts`) persiste intents, leases, tentativas, retry, dead-letter, supressão e publicação; worker server-scoped agenda recovery a cada 60 s enquanto houver pendências recuperáveis; outbox ausente é vazia, sem log de erro só por ausência. **Recovery de retract em falha após archive permanece aberto** (delegado como R11).
-> - **Bloco E parcial** entregue: archive oculta imediatamente revisões publicadas, tenta retrair evidências próprias, preserva supressão na barreira de rebuild. **Contrato de restore ainda não existe no serviço J-6** (delegado como R11); restaurar exige nota com nova revisão e evidência nova.
+> - **Bloco E parcial** entregue: archive oculta imediatamente revisões publicadas, tenta retrair evidências próprias, preserva supressão na barreira de rebuild. O contrato de restore foi reavaliado em R11.1 contra a ADR 0024: a identidade da fonte é `(bundleId, noteId)` e a evidência é versionada pela revisão material; restore sem alteração do documento não cria revisão material nem exige `evidenceID` novo. A regressão de identidade está em `packages/positronic-journal/test/restore-recovery.test.ts`. Recovery de retract após archive permanece aberto.
 > - **Bloco F/G dry-run** entregue: `Inventory.scan` aceita markers de `MarkdownJournalStore`, rejeita symlinks/UTF-8 inválido, escreve backup gzip+SHA-256 sem sobrescrever; `replayFromInventory` pula notas idênticas e falha em drift; **só dry-run**; `Reconciliation.apply` rodando fora de dry-run delegado como R11.
 > - **Bloco H parcial** entregue: teste fixture compõe inventário → backup → conversão staged → verificação → replay idempotente; integração server-side prova append→outbox→Graphify→publication marker; Graphify/SQLite têm testes da mesma barreira. **Pipeline integrado (Inventário→backup→convertido→reconciliação dry-run→replay→bridge→`Memory` final) em SQLite, em ordem 3→1→5→2→4 com mesmo `evidenceID` final delegado como R11**.
 >
@@ -186,8 +186,12 @@ Foco na **observação**, não na cobertura total:
      `supportID` revogado, mas aceita nova publicação com `evidenceID`
      distinto.
    - Revogação entre `enqueue` e `replay` cancela o item, não duplica.
-2. **E.2** Operação `restore` é simétrica e republica com **nova
-   `evidenceID`** (não reativa evidência antiga, mesmo após retract).
+2. **E.2 — contrato substituído pela ADR 0024 (R11.1):** `restore` reativa a
+   mesma fonte lógica. `sourceId` permanece estável por `(bundleId, noteId)`;
+   `sourceRevision` muda somente quando o documento material muda. Não exigir
+   nova `evidenceID` para restore sem mudança do documento. Uma política de
+   republicação diferente exige decisão arquitetural ratificada antes de
+   implementação.
 3. **E.3** Busca local em SQLite (`noteSearch`) continua disponível com
    grafo pending; navegação em Memory mostra apenas contribuições
    autorizadas (sem nota em `pending` aparecendo como nó de fato).

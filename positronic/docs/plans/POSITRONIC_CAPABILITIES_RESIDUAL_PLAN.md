@@ -43,7 +43,7 @@
   - [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — HTTP gaps (R3' = antigos R3-R6 consolidados)
   - [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — smoke F3 (F3A = antigo R7)
   - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — arquivado sem delegação (100% implementado)
-  - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — proposta de ADR de exit code, número a alocar (R8)
+  - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — proposta ADR 0029 + regressão de exit code em R8 (execução concluída; ratificação pendente)
   - [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — aceite operacional (R9)
   - [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — `tools/list` 3 servidores + reconexão (R9)
   - [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) — smoke externo (R10)
@@ -74,7 +74,7 @@ resultados de uma nova execução integral. A tabela foi ampliada posteriormente
 | [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) | ~85% implementado; gaps HTTP documentados → **delegados aqui** |
 | [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | Runtime concluído; smoke pós-instalador delegado ao F3 → **delegado aqui** |
 | [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) | 100% implementado; smoke de descoberta coberto por `test/cli/acp/skills.test.ts`. Arquivado em 2026-10-17 **sem delegação**. |
-| [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; proposta de ADR exit code + teste de regressão em R8, número único a alocar ao redigir. |
+| [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; proposta ADR 0029 + teste de regressão entregues em R8; ratificação pendente. |
 | [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | v2 concluída; E0-E4 entregues (managed/HTTP/TUI 28+14+2 testes verdes, 4 endpoints `preview-apply` tipados); 1 item genuíno (aceite operacional ponta a ponta dos 4 servidores pela TUI real) → **delegado aqui** |
 | [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) | implementação concluída; mecanismo `refreshKey` de atualização sem reinício implementado; 1 item genuíno (`tools/list` para AgentMail/Deep Research/Notes + reconexão em sessão ativa) → **delegado aqui** |
 | [ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md) | Implementação 100% entregue (`runtime.ts:42` libera sessão global, log estruturado, 3 testes de regressão cobrindo global-aceita / outro-rejeita / deny-projeto); 1 item genuíno (smoke com ferramenta externa real em vez de `bash/pwd` local) → **delegado aqui** |
@@ -124,10 +124,11 @@ legados; a revisão atual não inspecionou nem alterou HOME real.
 
 Os planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
-as **12 entregas consolidadas**, equivalentes a **15 unidades de acompanhamento**
-quando R13 é desdobrado em quatro. R1 está concluída e R13.3 já foi
-resolvido para a importação local documentada: restam **13 unidades abertas**. F3A/F3B compartilham um gate,
-mas continuam sendo duas entregas.
+as **11 entregas consolidadas neste plano**, equivalentes a **14 unidades de
+acompanhamento** quando R13 é desdobrado em quatro. R1 está concluída e R13.3
+já foi resolvido para a importação local documentada: restam **11 unidades
+abertas**. F3A foi movida para o DoD do plano F3; F3B permanece neste plano
+como aceite residual pós-instalador.
 
 ## Escopo
 
@@ -136,15 +137,14 @@ mas continuam sendo duas entregas.
 1. Reconciliação com `Project.Service` upstream (PROJECTS_PLAN item 3)
 2. Capability `experimental.positronic.project.list.orphans` (PROJECTS_PLAN item 4)
 3. Parity HTTP de `clone` e `clone/analyze` (**R3'** = antigos R3+R4+R5+R6 consolidados num único PR; PROJECTS_CLONE_PLAN gaps 1-4)
-4. Smoke pós-instalador do resolver padrão (**F3A** = antigo R7; PROJECTS_DEFAULT_PATH, delegado ao F3)
-5. Proposta de ADR de `process.exitCode` preservation, número a alocar ao redigir (SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2)
-6. Smoke E2E MCP dos 4 servidores do Percival Bench sob broker v2 em sessão Positronic ativa (consolidado de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7; bench F2.1 anterior preservado como evidência histórica)
-7. Smoke operacional ponta-a-ponta dos 3 planos de schedule (ISSUE_0008, SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL, SCHEDULE_PREAPPROVAL) num único ensaio encadeado em fixture com grant `bash`-externo observável
-8. Aceite integrado da pipeline Stage II do Journal: semântica de restore/evidência, recovery da retração Memory, HTTP aplicado e pipeline/replay fora de ordem. `apply` e restore já existem; fixtures sintéticas não dependem do inventário das 117 entradas.
-9. Avaliação supervisionada (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) da skill `memory-navigation-workflow` deployada em HOME (SW3.1 do plano original)
-10. Gates remanescentes do Journal: G2 completo por HOME e decisões de purge/retenção. R13.3 registra a importação local já autorizada e conferida; quota individual já é aprovada nas ADRs 0023/0027, sem hard limit conjunto.
-11. Aceite completo do menu `m`/`MOVE` do Navigator (D.6 + regressão completa da TUI + verificações globais typecheck/capabilities/diff + cobertura adversarial completa §6.2 + cobertura visual completa §6.3) num único ensaio encadeado em fixture
-12. Smoke pós-instalador F3 do agente global em HOME real (**F3B** = antigo R15; 10 pontos de aceite: AGENTS/SOUL/USER/policy.json; templates da release, 12 no baseline; runtime isolado; contexto global nos prompts legado e V2; autenticação e `LocalOperator`; preservação do estado antigo e limites do override de HOME)
+4. Proposta ADR 0029 de `process.exitCode` preservation + regressão subprocesso (R8; ratificação pendente)
+5. Smoke E2E MCP dos 4 servidores do Percival Bench sob broker v2 em sessão Positronic ativa (consolidado de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7; bench F2.1 anterior preservado como evidência histórica)
+6. Smoke operacional ponta-a-ponta dos 3 planos de schedule (ISSUE_0008, SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL, SCHEDULE_PREAPPROVAL) num único ensaio encadeado em fixture com grant `bash`-externo observável
+7. Aceite integrado da pipeline Stage II do Journal: semântica de restore/evidência, recovery da retração Memory, HTTP aplicado e pipeline/replay fora de ordem. `apply` e restore já existem; fixtures sintéticas não dependem do inventário das 117 entradas.
+8. Avaliação supervisionada (LLM real + projeto temp com nó/relação/Dream/journal/arquivo contraditório) da skill `memory-navigation-workflow` deployada em HOME (SW3.1 do plano original)
+9. Gates remanescentes do Journal: G2 completo por HOME e decisões de purge/retenção. R13.3 registra a importação local já autorizada e conferida; quota individual já é aprovada nas ADRs 0023/0027, sem hard limit conjunto.
+10. Aceite completo do menu `m`/`MOVE` do Navigator (D.6 + regressão completa da TUI + verificações globais typecheck/capabilities/diff + cobertura adversarial completa §6.2 + cobertura visual completa §6.3) num único ensaio encadeado em fixture
+11. Smoke pós-instalador F3 do agente global em HOME real (**F3B** = antigo R15; 10 pontos de aceite: AGENTS/SOUL/USER/policy.json; templates da release, 12 no baseline; runtime isolado; contexto global nos prompts legado e V2; autenticação e `LocalOperator`; preservação do estado antigo e limites do override de HOME)
 
 ### Fora
 
@@ -371,55 +371,17 @@ linhas (80 schemas/endpoint + 50 handlers + 150 testes).
 
 ---
 
-### F3A. F3 Acceptance Gate — sub-item `project.*` (antigo R7)
+### F3A. F3 Acceptance Gate — sub-item `project.*` (antigo R7) — movido para F3
 
-> **Nota editorial (2026-10-17 — nona janela — revisão profunda):**
-> Este item **agrupa** o antigo R7 ("smoke pós-instalador do
-> resolver padrão") sob o gate comum
-> [F3 Acceptance Gate](#fase-4--f3-acceptance-gate-p3-pré-requisito-externo-único) com o antigo R15.
-> Os dois compartilham o mesmo pré-requisito externo (installer F3)
-> e formam operacionalmente um único gate de aceitação pós-F3. R7 é
-> preservado no
-> [§"Índice remissivo R-original"](#índice-remissivo-r-original-r1-r15).
-
-**Origem:** PROJECTS_DEFAULT_PATH_PLAN §"Histórico" — última linha
-pendente.
-**Prioridade:** P3. Depende exclusivamente do installer F3.
-
-**Problema:** o runtime do resolver padrão (`$HOME/Projects` em dev e
-prod) foi validado em HOME real (vide histórico do plano), mas o
-installer F3 que cria HOME de usuário alvo e invoca `paths.projects`
-em produção ainda não foi implementado.
-
-**Pendências atuais:**
-
-- [ ] Aguardar entrega do installer F3
-      ([POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md))
-      — pré-requisito **compartilhado** com F3B.
-- [ ] Rodar smoke pós-install em HOME de usuário alvo:
-      - Sem overrides, `Paths.resolvePositronicPaths().projects` é `$HOME`
-        e `Paths.projectsRoot(paths)` é `$HOME/Projects` (sem `Projects/Projects`).
-      - `projects create` cria capsula em `$HOME/Projects/<name>/`.
-      - `projects list` descobre capsula criada.
-- [ ] Atualizar o histórico de
-      [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md),
-      marcando apenas o aceite correspondente.
-
-**Critério de aceite:** smoke pós-instalador documentado com data e
-commit hash, em HOME de usuário real (não isolado).
-
-**O que precisamos para fechar:**
-
-1. F3 entregar installer (escopo fora deste plano).
-2. Smoke executado contra HOME real.
-3. Histórico atualizado.
-
-**Recomendação:** nenhuma ação aqui agora. Depende exclusivamente do
-F3.
+> **Movido para** [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md),
+> seção F3.1 (**Aceite F3A**) e Definition of Done do installer. O contrato
+> integral, critério de aceite e efeitos/controles estão registrados lá.
+> F3A deixa de ser uma entrega deste plano residual; R7 continua no índice
+> remissivo histórico apontando para o aceite F3A em F3.
 
 ---
 
-### R8. Proposta de ADR — `process.exitCode` preservation como efeito da `FormatError` global
+### R8. Proposta de ADR — `process.exitCode` preservation como efeito da `FormatError` global (executada; ratificação pendente)
 
 **Origem:** SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2
 (2026-09-22 saneamento). Bug latente descoberto e corrigido durante o
@@ -433,10 +395,10 @@ cross-cutting.
 > **Nota editorial (2026-10-17):** a numeração anterior "ADR 0019"
 > foi inicialmente corrigida para "ADR 0029" — o slot `0019` está ocupado pela
 > [ADR 0019 — Heartbeat global](../decisions/0019-heartbeat.md)
-> (aceita em 2026-10-03), e o próximo slot livre segundo
-> `decisions/README.md` é `0029`. Revisão final: esse número não está
-> reservado para R8 nem para purge. Confirmar catálogo e alocar um ID
-> único ao redigir cada proposta; não presumir `0029-bis`.
+> (aceita em 2026-10-03). O slot `0029` foi alocado à proposta R8;
+> `decisions/README.md` aponta agora `0030` como próximo livre. A proposta
+> purge R13.2 não deve presumir `0029-bis` e deve alocar seu ID próprio após
+> nova conferência do catálogo.
 
 **Prioridade:** P3 (backlog editorial). Decisão arquitetural,
 sem bloqueio.
@@ -449,22 +411,27 @@ carrega um número opcional; não há mapeamento global de reasons como
 
 **Pendências atuais:**
 
-- [ ] Redigir proposta de ADR com número único a alocar no formato canônico do projeto
+- [x] Redigir proposta de ADR com número único a alocar no formato canônico do projeto
       (Status, Date, Deciders, Context, Decision, Alternatives
-      Considered, Consequences). Estrutura conforme
-      `positronic/docs/decisions/0018-skill-management.md`.
-- [ ] Documentar o contrato: "toda chamada que produza um erro via
+      Considered, Consequences). Proposta em
+      [`ADR 0029`](../decisions/0029-process-exitcode-preservation.md), no
+      formato vigente do catálogo.
+- [x] Documentar o contrato: "toda chamada que produza um erro via
       `FormatError` deve preservar `process.exitCode` em vez de
       sobrescrever para `1`".
-- [ ] Validar a proposta com o histórico do bug (commit do saneamento
-      2026-09-22 + antes/depois do catch em `index.ts`).
-- [ ] Indexar a ADR no catálogo de decisões e em `positronic/AGENTS.md` (se aprovada).
-- [ ] Adicionar regressão automatizada em
+- [x] Validar a proposta com o histórico do bug: commit
+      `f446e9acd55952ce74e56bc5c7bed50e17b7b206` de 2026-09-22 registra a
+      alteração de `process.exitCode = 1` para fallback que preserva o valor
+      não-zero; a árvore atual mantém essa lógica.
+- [x] Indexar a proposta no catálogo de decisões. A referência em
+      `positronic/AGENTS.md` permanece condicionada à aprovação da ADR.
+- [x] Adicionar regressão automatizada em
       `packages/opencode/test/cli/exit-code-preservation.test.ts`
       cobrindo o caminho real do catch: recusa global de skill → exit 4,
       validação explícita via `fail(..., 2)` → exit 2, e erro genérico ou
-      `CliError` sem código/com zero → exit 1. Testes que chamam somente
-      `FormatError` não comprovam preservação pelo catch global.
+      `CliError` sem código → exit 1. Testes subprocesso: 3 pass, 0 fail.
+      Testes que chamam somente `FormatError` não comprovam preservação pelo
+      catch global.
 
 **Critério de aceite:**
 
@@ -485,6 +452,14 @@ carrega um número opcional; não há mapeamento global de reasons como
 **Recomendação:** backlog. Vincular ao trabalho de F3 (release
 pipeline) ou a um subprojeto de "polish & robustness". Não bloqueia
 nenhuma capability.
+
+**Execução em 2026-10-17:** ADR 0029 foi criada como proposta e indexada;
+regressão via subprocesso cobre 4, 2 e fallback 1 (3 pass). O commit de
+origem foi confirmado como
+`f446e9acd55952ce74e56bc5c7bed50e17b7b206`. A política já está implementada;
+nenhuma alteração de runtime foi necessária. R8 está executada como proposta;
+aprovação da ADR segue pendente e, por isso, ainda não foi adicionada a
+`positronic/AGENTS.md`.
 
 ---
 
@@ -531,6 +506,17 @@ e operador humano em sessão Positronic.
 - ❌ Não foi localizado neste repositório um driver equivalente ao
   `tests/smoke_stdio.py` citado no bench de Notes. A referência não prova
   remoção deste checkout nem fornece um driver genérico para os quatro.
+
+**Verificação local (2026-10-17):** as quatro imagens estão presentes no
+Docker Engine default (`agentmail` `e104ac754951`, `deep-research`
+`265891c14514`, `notes` `ef4082ef1390`, `khan-calendar`
+`55cd5a038d22`). `docker ps` também mostra servidores Percival ativos nesse
+daemon. Não foram iniciados, parados ou reconfigurados containers, nem alterado
+registry/ativação do operador. Docker Desktop está parado. Esse inventário não
+prova MCP `initialize`/`tools/list`, chamada via broker v2, sessão Positronic
+ativa ou transição de escopo; esses critérios continuam abertos. Recomenda-se
+prosseguir com HOME/projeto descartáveis e endpoints/credenciais stub para
+AgentMail e Deep Research, preservando os serviços ativos do operador.
 
 **Pendências atuais:**
 
@@ -628,6 +614,13 @@ causa nem afirmar que a composição já está verde.
 - ✅ Grants revision-bound via `authorizationFingerprint` em `authorization.ts:4-22`; contexto Effect por run via `ScheduleAuthorization` service em `authorization-context.ts`; run `blocked` recuperável (teste `removed Markdown grants produce a diagnosed blocked run…` em `httpapi-positronic-schedule.test.ts:363`); retry explícito preservando `runID` (`retry` em `schedulesApi` + `shift+r → retryBlocked` em `bindings.ts:35` + `layout.tsx:122-148`).
 - ✅ Audit sem payload: log de `policy-deny`, `policy-ask`, `grants-absent`, `approval-stale` em `runtime.ts:76-85`; cobertura automatizada em `test "project deny blocks a scheduled tool in a global session"` (linha 308 do HTTP test).
 - ✅ Testes automatizados: 34 pass / 106 expect em `positronic-schedule` (plano PREAPPROVAL declarava 31), 7 pass / 55 expect em `httpapi-positronic-schedule.test.ts` (cobre os 3 cenários do ISSUE_0008 + 4 do PREAPPROVAL), 13 pass / 80 expect em `schedule-workshop.test.tsx` (cobre fluxos do CREATE_REMOVAL).
+- ✅/❌ Reprodução do diagnóstico de isolamento em 2026-10-17: execução combinada
+  `bun test test/server/httpapi-positronic-harness.test.ts test/server/httpapi-positronic-schedule.test.ts test/journal-bridge-g2.test.ts test/cli/error.test.ts`
+  reproduziu 24 pass / 2 fail (wake_session esperado `succeeded`, observado
+  `blocked`; o cenário deny não encontrou `logs/audit.jsonl`). Execução isolada
+  `bun test test/server/httpapi-positronic-schedule.test.ts` passou 7/7 (55
+  expectativas). A causa ainda não está determinada; investigar concorrência,
+  estado global de `POSITRONIC_HOME` e lifecycle do runtime antes de fechar R10.
 - ❌ Ainda não há smoke operacional documentado de agenda com `--project-path`, grant aprovado e efeito real verificado. `succeeded` sozinho comprova apenas conclusão do turno.
 - ❌ Ainda não há smoke UX manual documentado de `a` (read-only), `e` (com `invalidate <name>`), `Shift+R` (retry de `blocked`; confirmação `retry-possible-duplicate` para `uncertain`) e `x` (delete).
 - ❌ Smoke holístico dos 6 cenários do PREAPPROVAL encadeados numa única fixture com `trust: minimal` e grants minimais.
@@ -759,32 +752,36 @@ com estado reavaliado contra código, ADRs 0023/0024 e testes atuais.
 - `Reconciliation.apply({ dryRun: false })` já publica via `noteAppend`;
   há teste aplicado e de reaplicação. `replay`/`replayFromInventory`, por outro
   lado, permanecem projeções dry-run. Não confundir essas superfícies.
-- HTTP já encaminha `dryRun` em
-  `POST /experimental/positronic/journal/:keyOrName/reconcile`.
-  O serviço documenta `experimental.positronic.project.journal.reconcile`,
-  enquanto o identificador OpenAPI é `experimental.positronic.journal.reconcile`.
+- HTTP encaminha `dryRun` em
+  `POST /experimental/positronic/journal/:keyOrName/reconcile`. Em R11, o
+  identificador OpenAPI foi alinhado com o serviço para
+  `experimental.positronic.project.journal.reconcile`.
 - Os cinco testes de `restore-recovery` incluem recuperação do rename de
   restore, mas isso não comprova a retração Memory interrompida após archive.
 - Revisão final: `restore-recovery` + `reconciliation-apply` + `transitions`:
-  **12 pass / 0 fail / 43 expectativas**. Não equivale a smoke HTTP/Memory.
+  **13 pass / 0 fail / 46 expectativas** após incluir regressão de identidade
+  do restore. A suíte completa de `positronic-journal`: **147 pass / 0 fail /
+  571 expectativas**. Não equivale a smoke HTTP/Memory.
 
 **Pendências atuais e critérios de aceite:**
 
-- [ ] **R11.1 — Resolver o conflito semântico de restore/evidência:** alinhar
-      o plano Stage II à ADR 0024 e testar archive → restore → replay com
-      identidade estável e grants atuais. Nova `evidenceID` não é requisito
-      automático de restore; se for desejada sem mudança material, exige
-      proposta e ratificação do contrato antes de implementação. Não existe
-      flag `newEvidence` no schema `Note.Restore`.
+- [x] **R11.1 — Resolver o conflito semântico de restore/evidência:** alinhado
+      à ADR 0024; archive/restore conserva `sourceId` e `sourceRevision` quando
+      o documento material não muda. Regressão em
+      `packages/positronic-journal/test/restore-recovery.test.ts` passou dentro
+      da suíte focada (13 pass / 46 expectativas). ACL revogada continua sendo
+      recusada. A antiga exigência de `evidenceID` nova apenas por restore foi
+      removida do plano Stage II arquivado.
 - [ ] **R11.2 — Recovery de retração Memory:** fault injection após archive
       e antes de confirmação da retração; restart/replay sem duplicação nem
       ressurreição de suportes proibidos. Testar no host/outbox/Memory, não
       somente o rename local. Preservar supressão e suportes independentes.
 - [ ] **R11.3 — Aceite HTTP aplicado:** exercer a rota real nos dois modos,
       com ACL/identidade persistidas e `journal_reconcile` além dos direitos
-      de manutenção/conteúdo requeridos pelo host. Alinhar identificadores
-      serviço/OpenAPI e documentação normativa da reconciliação nas ADRs
-      pertinentes. Não anunciar implementação nova de `dryRun: false`.
+      de manutenção/conteúdo requeridos pelo host. Alinhamento de identificador
+      serviço/OpenAPI concluído em 2026-10-17 (`experimental.positronic.project.journal.reconcile`);
+      falta exercer e documentar a rota real e a documentação normativa. Não
+      anunciar implementação nova de `dryRun: false`.
       Validar correspondência scan/manifesto/revisão, destino publicado,
       reaplicação realmente sem duplicação e falhas/rejeições explícitas;
       o teste unitário atual isolado não prova toda a composição.
@@ -807,6 +804,16 @@ não concede automaticamente replay Memory nem novos grants históricos.
 se necessário, executar `bun scripts/journal-stage-ii.ts` a partir de
 `packages/opencode`. Esforço reestimado: 6-8h para aceite/cobertura,
 sem promessa de patch trivial nem mudanças de runtime pré-aprovadas.
+
+**Execução em 2026-10-17:** R11.1 foi fechado com regressão em fixture e o
+conflito editorial do plano arquivado foi corrigido. O identificador OpenAPI
+também foi alinhado ao identificador do serviço; `bun run
+docs:capabilities:check` passou. R11.2–R11.4 permanecem abertos: o teste HTTP
+do host substitui `JournalAccess.reconcile` por `reconcile-not-available`, e
+os testes atuais de apply, outbox e bridge ainda não compõem a rota real com
+Memory SQLite/Graphify numa única execução de cinco entradas em ordem
+3→1→5→2→4. A fault injection de restore local existente não simula retract
+Memory interrompido depois de archive. Nenhum HOME real foi lido ou alterado.
 
 ---
 
@@ -1070,13 +1077,11 @@ operacional do F3 (testes globais). Estimativa: ~4-6h para driver
 
 ### F3B. F3 Acceptance Gate — sub-item `agent.*` (antigo R15)
 
-> **Nota editorial (2026-10-17 — nona janela — revisão profunda):**
-> Este item **agrupa** o antigo R15 ("smoke pós-instalador F3 do
-> agente global em HOME real") sob o gate comum
-> [F3 Acceptance Gate](#fase-4--f3-acceptance-gate-p3-pré-requisito-externo-único) com o antigo R7.
-> Os dois compartilham o mesmo pré-requisito externo (installer F3)
-> e formam operacionalmente um único gate de aceitação pós-F3. R15
-> é preservado no
+> **Nota editorial (2026-10-17 — nona janela — revisão profunda; atualizado
+> em 2026-10-17):** este item rastreia o antigo R15 ("smoke pós-instalador
+> F3 do agente global em HOME real"). F3B compartilha com o aceite F3A,
+> agora no plano F3, o pré-requisito externo (installer F3), mas permanece
+> uma entrega residual independente. R15 é preservado no
 > [§"Índice remissivo R-original"](#índice-remissivo-r-original-r1-r15).
 
 **Origem:**
@@ -1140,8 +1145,10 @@ document e templates já está 100% entregue e testada).
 
 **Recomendação:** P3 genuíno, sem owner atual. Executar como
 gate após a entrega de uma versão candidata do instalador, antes do fechamento F3.
-Registrar F3A/F3B como gate do DoD F3 no plano de execução correspondente;
-manter este item aberto enquanto a versão candidata não estiver disponível.
+F3A já está integrado ao DoD do
+[`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md).
+Manter F3B aberto neste plano enquanto a versão candidata não estiver
+disponível.
 Estimativa inicial de smoke + relatório: ~1-2h, sujeita ao ambiente alvo.
 
 ---
@@ -1180,7 +1187,7 @@ específicos continuam em cada item individual.
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
-| E1 | **R8** Proposta ADR exit code, ID a alocar + regressão | Editorial + teste | 2-4h | nenhum |
+| E1 | **R8** Proposta ADR 0029 + regressão subprocesso | Editorial + teste | concluído em 2026-10-17 | ratificação da proposta |
 
 **Justificativa:** formalização editorial com regressão de exit codes
 para aceite. Não bloqueia outras frentes; alocar número de ADR somente
@@ -1221,19 +1228,17 @@ rejeição continua por critério. R13.1 autoriza apenas ações reais explícit
 sintéticas revisadas. Modificar a identidade material em R11.1 exige
 decisão prévia; operações em HOME real exigem R13.1 e escopo autorizado.
 
-### Fase 4 — F3 Acceptance Gate (P3, pré-requisito externo único)
+### Fase 4 — Aceite residual F3B (P3, dependente do installer F3)
 
 | # | Item | Tipo | Esforço | Bloqueio |
 |---|---|---|---|---|
-| F4.1 | **F3A** Smoke pós-instalador do resolver padrão (`project.*`) | Operacional | ~30min | **F3 installer** |
-| F4.2 | **F3B** Smoke pós-instalador F3 do agente global (`agent.*`) | Operacional | 1-2h | **F3 installer** |
+| F4.1 | **F3B** Smoke pós-instalador F3 do agente global (`agent.*`) | Operacional | 1-2h | **F3 installer** |
 
-**Justificativa:** F3A e F3B compartilham o mesmo pré-requisito
-externo (installer F3) e formam operacionalmente um único gate
-de aceitação. Quando uma versão candidata do instalador estiver disponível,
-ambos são exercitados antes do fechamento F3, em sessão operacional
-compartilhada (~2h estimadas). Documentar como **último gate**
-do `POSITRONIC_F3_EXECUTION_PLAN.md`.
+O F3A foi movido para o Definition of Done do
+[`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md).
+F3B continua neste plano como aceite operacional separado, com o mesmo
+pré-requisito de uma versão candidata do installer F3. Executá-lo antes do
+fechamento F3 e registrar o relatório especificado em F3B.
 
 ### Fase 5 — Smokes independentes do installer F3
 
@@ -1264,8 +1269,8 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 > Mapa explícito das dependências cruzadas entre os itens
 > originalmente numerados R1-R15. A dependência R11.3 → R13.3 da
 > revisão anterior foi retirada: vale revisão da própria fixture, não
-> daquele inventário histórico. F3A/F3B exigem installer; ações de R11
-> em HOME real exigem autorização específica R13.1.
+> daquele inventário histórico. F3A pertence ao DoD F3; F3B exige installer;
+> ações de R11 em HOME real exigem autorização específica R13.1.
 
 ```
             ┌── R8 (Fase 0 — sem ordem)
@@ -1278,9 +1283,11 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
             ├── R13.4 (autocontido)
             ├── R13.1 ──────► autoriza ações específicas em HOME real
             │
-   Fase 3 ──┼── R11.1, R11.2, R11.4 (autocontidos)
-            └── R11.3 (fixture sintética revisada; independente de R13.3)
-   Fase 4 ──┼── F3A, F3B (pré-requisito: F3 installer)
+   Fase 3 ──┼── R11.1 (resolvido: ADR 0024 + regressão)
+            ├── R11.2 (recovery retract após archive)
+            ├── R11.3 (fixture sintética revisada; independente de R13.3)
+            └── R11.4 (pipeline integrada; R11.1 resolvido)
+   Fase 4 ──┼── F3B (pré-requisito: F3 installer; F3A está no DoD F3)
             │
    Fase 5 ──┼── R10, R14, R12, R9 (todos independentes)
             │
@@ -1302,7 +1309,7 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 | R4 | **R3'.b** (mesclado) | `project.*` | Código | Fase 1 (P1.2) |
 | R5 | **R3'.c** (mesclado) | `project.*` | Código | Fase 1 (P1.2) |
 | R6 | **R3'.d** (mesclado) | `project.*` | Teste | Fase 1 (P1.2) |
-| R7 | **F3A** (agrupado) | `project.*` | Operacional | Fase 4 (F4.1) |
+| R7 | **F3A** (movido para F3) | `project.*` | Operacional | F3.1 / DoD do installer |
 | R8 | **R8** (mantido) | cross-cutting | ADR + teste de CLI | Fase 0 (E1) |
 | R9 | **R9** (mantido) | `mcp.*` | Operacional | Fase 5 (S5.4) |
 | R10 | **R10** (mantido) | `schedule.*` | Operacional | Fase 5 (S5.1) |
@@ -1313,11 +1320,13 @@ pré-requisito das demais frentes; B1 permanece como referência histórica.
 | R13.3 | **R13.3** (resolvido localmente) | `journal.*` | Evidência de importação | Fase 2 (J2.1) |
 | R13.4 | **R13.4** (mantido) | `journal.*` | ADR editorial | Fase 2 (J2.3) |
 | R14 | **R14** (mantido) | `journal.*` | Operacional | Fase 5 (S5.3) |
-| R15 | **F3B** (agrupado) | `agent.*` | Operacional | Fase 4 (F4.2) |
+| R15 | **F3B** (mantido) | `agent.*` | Operacional | Fase 4 (F4.1) |
 
-**Total:** 15 itens antigos → 12 entregas após R3-R6 → R3'.
-F3A/F3B são duas entregas sob um gate. Expandindo R13: 15 unidades,
-das quais R13.3 resolvida localmente e 14 abertas. Os quatro sub-itens
+**Total:** 15 itens antigos → 12 entregas após R3-R6 → R3', das quais 11
+permanecem neste plano após mover F3A para F3. F3A e F3B compartilham o
+pré-requisito do installer, mas são aceites em planos distintos. Expandindo
+R13: 14 unidades neste plano, das quais R13.3 resolvida localmente e 12
+abertas. Os quatro sub-itens
 R11 são critérios internos, não novas unidades desse total.
 
 ## Definition of Done
@@ -1328,9 +1337,9 @@ R11 são critérios internos, não novas unidades desse total.
 
 ### Fase 0 — Editorial
 
-- [ ] **R8** (proposta ADR exit code, ID único a alocar) redigida,
-      indexada no catálogo, com regressão dos códigos
-      4/2/fallback 1. Referenciar no AGENTS.md se aprovada.
+- [x] **R8** proposta ADR exit code 0029 redigida e indexada, com regressão
+      subprocesso dos códigos 4/2/fallback 1; referência em AGENTS.md fica
+      condicionada à aprovação da proposta.
 
 ### Fase 1 — Quick wins `project.*`
 
@@ -1358,8 +1367,8 @@ R11 são critérios internos, não novas unidades desse total.
 
 ### Fase 3 — Smoke técnico-mecânico `journal.*`
 
-- [ ] **R11.1** Contrato restore/evidência alinhado à ADR 0024 e testado;
-      mudanças de identidade material somente após decisão ratificada.
+- [x] **R11.1** Contrato restore/evidência alinhado à ADR 0024 e testado;
+      fonte preserva identidade quando o documento não muda.
 - [ ] **R11.2** Fault injection de retract interrompido após archive,
       com restart/replay e retração confirmada quando Memory estiver disponível,
       sem duplicação/ressurreição e preservando suportes independentes.
@@ -1371,10 +1380,8 @@ R11 são critérios internos, não novas unidades desse total.
       `reports/POSITRONIC_STAGE_II_RECONCILE_2026-MM-DD.md`.
 - [ ] **R11** consolidado: fechar somente os marcos Stage II comprovados.
 
-### Fase 4 — F3 Acceptance Gate (P3, dependente de F3 installer)
+### Fase 4 — Aceite residual F3B (P3, dependente de F3 installer)
 
-- [ ] **F3A** Smoke pós-instalador do resolver padrão
-      (`project.*`) registrado; plano de origem marcado `[x]`.
 - [ ] **F3B** Smoke pós-instalador F3 do agente global (`agent.*`)
       registrado em
       `reports/POSITRONIC_GLOBAL_AGENT_HOME_SMOKE_2026-MM-DD.md`
@@ -1444,7 +1451,6 @@ R11 são critérios internos, não novas unidades desse total.
 | 2 | R13.4 (ADR política retenção/quota individual) | ~2-4h | baixo | nenhum | Em paralelo com R13.2 |
 | 2 | R13.1 (G2 autorização + aceite) | autorização ~30min; execução a estimar | médio | operador + alvo/ação definidos | Autorizar e demonstrar corte/replay/rollback específicos |
 | 3 | R11 (aceite Stage II reconcile) | ~6-8h | médio | fixture revisada; decisão se mudar contrato | Independente de R13.3 em fixture |
-| 4 | F3A (smoke F3 — resolver padrão) | ~30min | baixo | versão candidata do installer | Executar antes do fechamento F3 |
 | 4 | F3B (smoke F3 — global-agent) | ~1-2h | baixo | instalador F3 + HOME real | P3 backlog; bloqueador DoD F3 |
 | 5 | R10 (smoke operacional schedule) | ~1h + diagnóstico HTTP a estimar | médio | operador + TUI + provider + efeito observável | Backlog operacional; gate do F3 ou demanda real |
 | 5 | R12 (avaliação supervisionada skill navigation) | ~1-2h | baixo | LLM real + projeto temp | P3 operacional; gate F4 |
@@ -1488,9 +1494,6 @@ R11 são critérios internos, não novas unidades desse total.
 - R14: o ensaio move, arquiva e restaura notas sintéticas; não é somente
   leitura. Preservar handles de operações incertas e seus resultados antes
   do cleanup da fixture, sem mutações compensatórias automáticas.
-- F3A: `projects create` grava capsule e possivelmente Git no HOME alvo.
-  Usar nome exclusivo, registrar artefatos e definir cleanup autorizado sem
-  remover projetos preexistentes; investigar falhas no instalador e no runtime.
 - F3B: instalação/seed e teste de escrita local podem alterar HOME.
   Preservar bytes/revisões preexistentes, definir cleanup explícito e usar
   identidade de fixture para escrita. Override `POSITRONIC_HOME` seleciona
@@ -1624,11 +1627,9 @@ registros não substituem os critérios atualizados na revisão final abaixo.
      handlers, handlers precisam de endpoints, smoke tests
      precisam dos dois). R3' mantém 4 sub-itens R3'.a-d para
      preservar a granularidade interna.
-  2. **Agrupamento R7 + R15 → F3A + F3B** (F3 Acceptance Gate).
-     Os dois itens compartilham o **mesmo pré-requisito externo**
-     (installer F3) e formam operacionalmente um único gate de
-     aceitação pós-F3. Quando F3 fechar, ambos disparam numa
-     única sessão operacional (~2h total).
+  2. **R7 → F3A em F3; R15 → F3B neste plano.** Ambos compartilham o
+     pré-requisito do installer, mas são aceites distintos: F3A integra o
+     DoD F3 e F3B permanece como gate residual do agente global.
   3. **Dependência R11.3 → R13.3 declarada.** R11.3
      (`Reconciliation.apply` em modo não-dry-run) não pode ser
      exercitado sem as entradas humanas aprovadas em R13.3
@@ -1718,7 +1719,7 @@ Evidências: [relatório R1](../reports/POSITRONIC_PROJECT_RECONCILIATION_R1_202
 - [PROJECTS_CLONE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — ~85% implementado; gaps HTTP e de tooling delegados aqui.
 - [PROJECTS_DEFAULT_PATH_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — runtime concluído; smoke F3 delegado aqui.
 - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — 100% implementado, sem delegação.
-- [SKILLS_REFACTOR_EXECUTION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 concluído; proposta ADR exit code delegada a R8, ID a alocar.
+- [SKILLS_REFACTOR_EXECUTION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 concluído; proposta ADR 0029 + regressão entregues em R8; ratificação pendente.
 - [MCP_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — v2 concluída (managed/HTTP/TUI); aceite operacional delegado aqui.
 - [MCP_SCOPE_TRANSITION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — implementação concluída (`refreshKey` mechanism); `tools/list` 3 servidores + reconexão delegados aqui.
 - [POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION (arquivado)](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) — baseline histórica do smoke oficial dos 4 servidores (registry OCI local); base para restaurar `tests/smoke_stdio.py` (R9).

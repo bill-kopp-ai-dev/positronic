@@ -1,9 +1,8 @@
 # POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN
 
 > **Status:** arquivado (2026-10-17) — F4 concluído; 8 gaps saneados em 2026-09-22;
-> única pendência genuína (ADR 0019 — `process.exitCode` preservation) delegada
-> ao [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
-> item **R8**.
+> proposta ADR 0029 e regressão de `process.exitCode` preservation entregues
+> em R8; ratificação da proposta pendente.
 > **Owner:** `@positronic/skill-workshop` + `@positronic/projects` (TUI)
 > **Acompanha:**
 > [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md)
@@ -15,8 +14,8 @@
 > [projects-TUI-layout.md](../TUIs/projects-TUI-layout.md) (referência
 > para wireframes),
 > [ADR 0013](../decisions/0013-skill-workshop.md).
-> **Pendência delegada:** ADR 0019 (process.exitCode preservation) — ver
-> [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
+> **Registro de origem:** proposta ADR 0029 (`process.exitCode` preservation) — ver
+> [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](../POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
 > item R8.
 > **Stack:** `@opentui/solid` + Bun + Effect + Drizzle + HTTP API
 > (`HttpApiGroup`).
@@ -43,10 +42,9 @@
 >   `conflictKeepDraft`); `skills/layout.tsx` linhas 122, 511, 529-543
 >   (`retryEditFromConflict`).
 >
-> **Único item genuíno em aberto:** item 2 — ADR 0019
-> (`process.exitCode` preservation) — delegado ao plano residual
-> como **R8**. Este plano permanece em `closed/` como referência
-> histórica da F4.
+> **Item 2 (R8):** a proposta ADR 0029 e o teste de subprocesso foram
+> entregues em 2026-10-17. A ratificação segue pendente; este plano permanece
+> em `closed/` como referência histórica da F4.
 
 Plano de execução formal da F4. Cobre a hierarquia `/skill-*`, a
 proteção assimétrica de Global Skills, a TUI robusta estilo `/projects`
@@ -731,8 +729,8 @@ a F4).
 
 1. §3.2 — quando o gerador principal for arrumado, consolidar
    `skill-workshop.md` + `skill-manage.md` em um único `skill.md`.
-2. ADR 0019 — propor formalmente o `process.exitCode` preservation
-   como efeito da `FormatError` global.
+2. ADR 0029 — proposta de `process.exitCode` preservation formalizada em R8;
+   ratificação pendente.
 3. Erro pré-existente em `packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx`
    (linha 109, `Type 'unknown' is not assignable to type 'Element'`):
    o helper `frameOf` retorna `unknown` mas `testRender` espera `Element`.
@@ -761,4 +759,4 @@ a F4).
 - [positronic/docs/capabilities/skill-manage.md](../capabilities/skill-manage.md) — gerado pelo script
 - [TEST-GUIDE.md](../../../TEST-GUIDE.md) — guia operacional (parcial)
 - [AGENTS.md](../../AGENTS.md) — convenções do projeto (não existe no superprojeto)
-- [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) — plano agregador (2026-10-17); contém item **R8** (ADR 0019) delegado deste plano
+- [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](../POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) — plano agregador (2026-10-17); contém **R8** (proposta ADR 0029 + regressão entregue; ratificação pendente)

@@ -150,6 +150,28 @@ os exemplos para o binário entregue.
   Nao exportar `POSITRONIC_PROJECTS=$HOME/Projects`: a variavel representa
   o pai de `Projects/`. Deixa-la ausente ou usar `$HOME`; preservar overrides
   explicitos do operador. Ver [plano de paths](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md).
+- **Aceite F3A — resolver padrão de projetos (`project.*`, antigo R7)**:
+  este smoke faz parte do Definition of Done do installer F3 e só pode ser
+  executado quando houver uma versão candidata do installer Positronic. O
+  script upstream OpenCode, sem customização Positronic, não satisfaz este
+  pré-requisito.
+  - Executar após a instalação, usando o binário instalado e o HOME real do
+    usuário alvo (não apenas o launcher de desenvolvimento nem HOME isolado).
+  - Com `POSITRONIC_PROJECTS` ausente e sem override de caminhos, confirmar
+    que `Paths.resolvePositronicPaths().projects` resolve para `$HOME` e
+    `Paths.projectsRoot(paths)` resolve para `$HOME/Projects`, sem criar
+    `Projects/Projects`.
+  - Usando o binário instalado, `projects create <nome>` deve criar a cápsula
+    em `$HOME/Projects/<nome>/`; `projects list` deve descobrir essa cápsula.
+  - Usar nome exclusivo para evitar colisões. Registrar comandos, caminhos
+    observados, resultado da listagem, artefatos criados e cleanup; remover
+    somente a cápsula criada pelo smoke e nunca tocar projetos preexistentes.
+  - Registrar o aceite com data e SHA do commit da versão candidata do
+    installer. Atualizar o histórico de
+    [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md),
+    marcando apenas este aceite.
+  - O aceite é operacional e permanece pendente até o smoke ser executado;
+    o histórico de validação do runtime não o substitui.
 - **Templates do projeto (F3.1.scaffold-project)** — `projects create
   <nome>` semeia `<projectRoot>/.positronic/{PROJECT.md, policy.json,
   project.json}` copiando de
@@ -296,6 +318,11 @@ em `[x]` sem distribuição e smoke. Para rastrear o trabalho feito:
       (não sobrescreve arquivos existentes). Validado em HOME temporario
       e override `POSITRONIC_PROJECT_TEMPLATES_DIR` apontando para um
       diretório customizado.
+- [ ] Aceite F3A do resolver padrão registrado com data e SHA do commit do
+      installer candidato: HOME real do usuário alvo, sem overrides,
+      `projects create` em `$HOME/Projects/<nome>/`, descoberta por
+      `projects list`, sem `Projects/Projects`, e cleanup restrito à cápsula
+      criada pelo smoke. Atualizar o histórico do PROJECTS_DEFAULT_PATH_PLAN.
 - [ ] Smoke com HOME temporario: conferir estado geral e upstream sob
       `.positronic`, criar AGENTS/SOUL/USER/journal global de teste e validar
       injeção V2 sem projeto ativo, hot reload e isolamento ao abrir/fechar
@@ -332,6 +359,27 @@ em `[x]` sem distribuição e smoke. Para rastrear o trabalho feito:
 - [ ] `alternative-positronic doctor` reporta issues conhecidas
 - [ ] Backup/restore preserva sessões + journal + memory graph
 - [ ] ADRs publicados para cada entrega principal (numeração contínua)
+
+### F3A — F3 Acceptance Gate do resolver padrão (`project.*`, antigo R7)
+
+Este aceite integra o DoD do installer F3. Sua execução depende de uma
+versão candidata do installer Positronic e ocorre antes de declarar F3
+concluída. O contrato operacional está no requisito **Aceite F3A** de
+F3.1, acima.
+
+**Origem:** [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md)
+§“Histórico” — última linha pendente; rastreado anteriormente como R7 no
+[plano residual](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md).
+
+**Critério de aceite:** smoke pós-instalação executado no HOME real do
+usuário alvo, com resolver, criação e discovery confirmados; evidência
+registrada com data e commit hash do installer; histórico do plano de origem
+atualizado somente para este aceite.
+
+**Efeitos e controle:** `projects create` escreve uma cápsula e pode
+inicializar Git em `$HOME/Projects/<nome>`. Usar nome exclusivo, registrar
+artefatos e limpar apenas a cápsula criada pelo smoke, sem remover ou alterar
+projetos preexistentes.
 
 ## Riscos / Pendências
 

@@ -1,17 +1,17 @@
 # Projects: diretorio padrao em dev e prod
 
-- Status: arquivado (2026-10-17) — runtime concluído; smoke pós-instalador delegado
+- Status: arquivado (2026-10-17) — runtime concluído; smoke pós-instalador F3A movido para o DoD do installer
 - Data: 2026-09-20
 - Capability: `experimental.positronic.project.create` e discovery do registry
 - Decisao: [ADR 0007, resolucao de paths](../decisions/0007-projects-registry.md)
 - Contrato: [project.md](../capabilities/project.md)
-- Pendência delegada: smoke pós-instalador delegado ao plano residual — ver [POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITY_PROJECTS_RESIDUAL_PLAN.md) item **R7**.
+- Pendência delegada: smoke pós-instalador **F3A**, agora especificado no [POSITRONIC_F3_EXECUTION_PLAN.md](../POSITRONIC_F3_EXECUTION_PLAN.md) como parte do DoD do installer.
 
 > **Nota de arquivamento (2026-10-17):** o runtime do resolver padrão
 > (`$HOME/Projects` em dev e prod) está validado em HOME real desde
 > 2026-09-20. A única pendência legítima — o smoke pós-instalador —
-> depende do installer F3 e foi delegada para o plano residual como
-> item R7. Este plano permanece em `closed/` como referência
+> depende do installer F3 e foi movida para o DoD do installer como
+> aceite F3A (antigo R7). Este plano permanece em `closed/` como referência
 > histórica.
 
 ## Contexto e escopo
