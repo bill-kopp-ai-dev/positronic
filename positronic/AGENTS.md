@@ -26,7 +26,7 @@ A tese central:
 
 ## Status atual
 
-- **Fase:** F4 concluída (com lacunas saneadas em 2026-09-22; ver `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13)
+- **Fase:** F4 concluída (com lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13)
 - **Entregue:** F1.1--F1.8, F2.1--F2.8 e F4 (skills refactor) — 12 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Skill Workshop + Management, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
 - **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
 - **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.

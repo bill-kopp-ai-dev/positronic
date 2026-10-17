@@ -1,19 +1,35 @@
-# Plan — Capability `project.*`: residual gaps (F1.x)
+# Plan — Capability residuals: `project.*` + `skill.*` (F1.x / F4.x)
 
 - **Status:** rascunho (consolidação pós-auditoria 2026-10-17)
 - **Date:** 2026-10-17
-- **Owner:** `@positronic/projects` + colaboradores por item
-- **Capability namespace:** `experimental.positronic.project.*`
-- **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
-- **Capability document:** [`../capabilities/project.md`](../capabilities/project.md)
-- **Planos de origem:** [PROJECTS_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) (itens 3 e 4), [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) (HTTP gaps), [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) (smoke F3)
+- **Owner:** `@positronic/projects` + `@positronic/skill-workshop` + colaboradores por item
+- **Capability namespaces:**
+  - `experimental.positronic.project.*`
+  - `experimental.positronic.skill.*` (`workshop.*` + `manage.*`)
+- **ADRs vigentes:**
+  [0007 — Projects registry](../decisions/0007-projects-registry.md),
+  [0018 — Skill management](../decisions/0018-skill-management.md),
+  [0013 — Skill workshop](../decisions/0013-skill-workshop.md)
+- **Capability documents:**
+  [`../capabilities/project.md`](../capabilities/project.md),
+  [`../capabilities/skill-workshop.md`](../capabilities/skill-workshop.md),
+  [`../capabilities/skill-manage.md`](../capabilities/skill-manage.md),
+  [`../capabilities/skills.md`](../capabilities/skills.md)
+- **Planos de origem (arquivados em `closed/`):**
+  - [PROJECTS_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md) — itens 3 e 4
+  - [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — HTTP gaps (R3-R6)
+  - [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — smoke F3 (R7)
+  - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — arquivado sem delegação (100% implementado)
+  - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — ADR 0019 (R8)
 
 ## Contexto e motivação
 
 Auditoria cruzada realizada em 2026-10-17 contra o código real do submódulo
 (`positronic-projects/` com 125 testes verdes, `positronic-global-agent/`,
-`positronic-mcp-docker/`) consolidou o status dos quatro planos da capability
-`project.*`:
+`positronic-mcp-docker/`, `positronic-skill-workshop/` com 40 testes
+verdes, `packages/opencode/test/server/positronic-skill.test.ts` com 25
+pass / 59 expect, `packages/tui/test/.../skills-wireframes.test.tsx` com
+17 pass / 17 snapshots) consolidou o status de **6 planos**:
 
 | Plano de origem | Estado pós-auditoria |
 |---|---|
@@ -21,10 +37,13 @@ Auditoria cruzada realizada em 2026-10-17 contra o código real do submódulo
 | [PROJECTS_DELETE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DELETE_PLAN.md) | 100% implementado; arquivado em 2026-10-17 |
 | [PROJECTS_CLONE_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) | ~85% implementado; gaps HTTP documentados → **delegados aqui** |
 | [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | Runtime concluído; smoke pós-instalador delegado ao F3 → **delegado aqui** |
+| [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) | 100% implementado; smoke de descoberta coberto por `test/cli/acp/skills.test.ts`. Arquivado em 2026-10-17 **sem delegação**. |
+| [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; 8 gaps saneados em 2026-09-22; 4 "Próximas etapas" revisadas: 3 resolvidas, 1 backlog (ADR 0019 — `process.exitCode` preservation) → **delegado aqui** |
 
-Os três planos com pendências remanescentes foram arquivados em `closed/`
-para reduzir ruído na raiz de `plans/`. Este plano concentra os **7 itens
-em aberto** que sobraram da auditoria, com priorização sugerida.
+Os cinco planos com pendências remanescentes foram arquivados em
+`closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
+os **8 itens em aberto** que sobraram da auditoria, com priorização
+sugerida.
 
 ## Escopo
 
@@ -37,11 +56,13 @@ em aberto** que sobraram da auditoria, com priorização sugerida.
 5. Handler HTTP para `clone` em `httpapi/handlers/positronic.ts` (PROJECTS_CLONE_PLAN gap 3)
 6. Smoke test HTTP de `clone` (PROJECTS_CLONE_PLAN gap 4)
 7. Smoke pós-instalador do resolver padrão (PROJECTS_DEFAULT_PATH, delegado ao F3)
+8. ADR 0019 — `process.exitCode` preservation como efeito da `FormatError` global (SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2)
 
 ### Fora
 
-- Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN).
+- Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN).
 - Implementação do installer F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
+- Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
 
 ## Itens em aberto
 
@@ -305,6 +326,63 @@ F3.
 
 ---
 
+### R8. ADR 0019 — `process.exitCode` preservation como efeito da `FormatError` global
+
+**Origem:** SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2
+(2026-09-22 saneamento). Bug latente descoberto e corrigido durante o
+saneamento da F4: o catch global em `packages/opencode/src/index.ts`
+sobrescrevia `process.exitCode = 1` sempre, perdendo o `exitCode`
+específico do `CliError` (incluindo o `4` para
+`forbidden-global-action`). A correção foi aplicada localmente ao
+index.ts, mas não foi formalizada como decisão de design
+cross-cutting.
+
+**Prioridade:** P3 (backlog editorial). Decisão arquitetural,
+sem bloqueio.
+
+**Problema:** cada handler CLI precisa agora lembrar de preservar o
+exit code produzido por `FormatError`/`CliError`. Sem uma ADR que
+formalize o contrato, novos endpoints podem reintroduzir o bug.
+
+**Pendências atuais:**
+
+- [ ] Redigir proposta de ADR 0019 no formato canônico do projeto
+      (Status, Date, Deciders, Context, Decision, Alternatives
+      Considered, Consequences). Estrutura conforme
+      `positronic/docs/decisions/0018-skill-management.md`.
+- [ ] Documentar o contrato: "toda chamada que produza um erro via
+      `FormatError` deve preservar `process.exitCode` em vez de
+      sobrescrever para `1`".
+- [ ] Validar a proposta com o histórico do bug (commit do saneamento
+      2026-09-22 + antes/depois do catch em `index.ts`).
+- [ ] Indexar ADR 0019 em `positronic/AGENTS.md` (se aprovada).
+- [ ] Considerar smoke test automatizado em
+      `packages/opencode/test/cli/exit-code-preservation.test.ts`
+      que valide que `forbidden-global-action` → `exit 4`,
+      `invalid-input` → `exit 2`, etc.
+
+**Critério de aceite:**
+
+- ADR 0019 criada em `positronic/docs/decisions/0019-process-exitcode-preservation.md`.
+- ADR referenciada no AGENTS.md (se aprovada).
+- Teste automatizado cobrindo pelo menos 3 exit codes específicos
+  (`forbidden-global-action`, `invalid-input`, `not-found`).
+
+**O que precisamos para fechar:**
+
+1. Investigar `FormatError` em `packages/opencode/src/cli/format-error.ts`
+   (ou equivalente) para entender o contrato atual.
+2. Investigar o catch global em `packages/opencode/src/index.ts`
+   linhas que hoje preservam o exit code (a correção do saneamento).
+3. Redigir ADR 0019.
+4. (Opcional) adicionar teste automatizado.
+
+**Recomendação:** backlog. Vincular ao trabalho de F3 (release
+pipeline) ou a um subprojeto de "polish & robustness". Não bloqueia
+nenhuma capability.
+
+---
+
 ## Definition of Done
 
 - [ ] R1 implementado com testes e ADR 0007 §6 atualizada.
@@ -315,6 +393,8 @@ F3.
 - [ ] R6 implementado (smoke tests HTTP).
 - [ ] R7 marcado como concluído no histórico do plano de origem após
       smoke pós-instalador do F3.
+- [ ] R8 (ADR 0019) redigida, referenciada no AGENTS.md e (se
+      aprovada) com teste de exit codes.
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
 - [ ] `bun run docs:capabilities:check` passa sem drift.
 - [ ] Cap doc regenerada com os novos capabilities
@@ -323,7 +403,7 @@ F3.
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
       como comentário neste plan (com data e commit hash).
 
-> Itens R1-R7 continuam `[ ]` aguardando owner + data alvo. Promover
+> Itens R1-R8 continuam `[ ]` aguardando owner + data alvo. Promover
 > para `[x]` somente após commit de entrega específico.
 > Última auditoria: 2026-10-17.
 
@@ -335,6 +415,7 @@ F3.
 | R2 (`orphans()`) | ~1h | baixo | nenhum | Em paralelo |
 | R1 (reconciliação upstream) | ~1-2 dias | médio | depende de upstream | Backlog F1.x |
 | R7 (smoke F3) | ~30min | baixo | installer F3 | Aguardar F3 |
+| R8 (ADR 0019) | ~2-4h | baixo | nenhum | Backlog editorial |
 
 ## Rollback / plano B
 
@@ -344,6 +425,7 @@ F3.
 - R1 (reconciliação): fallback para o estado atual (registry lê
   `state.json` no boot, ignora sessão V2). Rollback = não chamar o
   hook de sessão.
+- R8 (ADR 0019): nenhuma mudança de código; rollback trivial.
 
 ## Status atual e histórico
 
@@ -356,6 +438,13 @@ F3.
   foram arquivados em `closed/`. Os 2 itens já resolvidos do
   PROJECTS_PLAN (duplicata `/projects`, persistência `state.json`)
   foram marcados `[x]` no plano arquivado.
+- **2026-10-17 (segunda janela)** — Expansão do plano para agregar
+  Skills. Arquivados:
+  [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md)
+  (100% implementado) e
+  [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
+  (F4 concluído, único gap genuíno: ADR 0019 — `process.exitCode`
+  preservation — agora item R8).
 
 ## Referências cruzadas
 
@@ -363,6 +452,12 @@ F3.
 - [PROJECTS_DELETE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_DELETE_PLAN.md) — 100% implementado.
 - [PROJECTS_CLONE_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md) — ~85% implementado; gaps HTTP e de tooling delegados aqui.
 - [PROJECTS_DEFAULT_PATH_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — runtime concluído; smoke F3 delegado aqui.
+- [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — 100% implementado, sem delegação.
+- [SKILLS_REFACTOR_EXECUTION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 concluído; ADR 0019 delegado aqui.
 - [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — dependência do item R7.
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).
+- [ADR 0018](../decisions/0018-skill-management.md) — ADR vigente (skills F4).
+- [ADR 0013](../decisions/0013-skill-workshop.md) — ADR vigente (skill workshop base).
 - [capabilities/project.md](../capabilities/project.md) — capability document regenerável.
+- [capabilities/skill-workshop.md](../capabilities/skill-workshop.md) e [capabilities/skill-manage.md](../capabilities/skill-manage.md) — capability documents regeneráveis (F4).
+- [capabilities/skills.md](../capabilities/skills.md) — visão geral manual (F4).

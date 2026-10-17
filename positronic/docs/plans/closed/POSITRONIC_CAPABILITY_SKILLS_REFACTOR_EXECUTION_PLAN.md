@@ -1,22 +1,52 @@
 # POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN
 
-> **Status:** concluído com lacunas (5 merges entregues; checklist de gaps
-> em §13). — 2026-09-22.
+> **Status:** arquivado (2026-10-17) — F4 concluído; 8 gaps saneados em 2026-09-22;
+> única pendência genuína (ADR 0019 — `process.exitCode` preservation) delegada
+> ao [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
+> item **R8**.
 > **Owner:** `@positronic/skill-workshop` + `@positronic/projects` (TUI)
 > **Acompanha:**
 > [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md)
 > (rascunho irmão deletado em 2026-10-17 como duplicado; decisões e diretrizes propostas aqui incorporadas),
-> [POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md)
+> [POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md](./closed/POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md)
 > (F2.2 já entregue),
 > [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 > (referência estrutural da TUI robusta),
 > [projects-TUI-layout.md](../TUIs/projects-TUI-layout.md) (referência
 > para wireframes),
 > [ADR 0013](../decisions/0013-skill-workshop.md).
+> **Pendência delegada:** ADR 0019 (process.exitCode preservation) — ver
+> [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
+> item R8.
 > **Stack:** `@opentui/solid` + Bun + Effect + Drizzle + HTTP API
 > (`HttpApiGroup`).
 > **Submódulo:** `source/opencode/` em `origin/fork-tracking-main`.
 > **Fase:** F4.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
+> código real confirmou que os **8 gaps saneados em §13 permanecem
+> fechados** e que **3 das 4 "Próximas etapas sem dependências da F4"
+> foram resolvidas**:
+>
+> - **Item 1** (§3.2 — consolidar `skill-workshop.md` + `skill-manage.md`
+>   em um único `skill.md` quando gerador principal for arrumado):
+>   gerador principal hoje roda verde (`bun run docs:capabilities` e
+>   `bun run docs:capabilities:check` passam). Consolidação é decisão
+>   editorial; segue opcional.
+> - **Item 3** (erro de tipagem `frameOf` em
+>   `skills-wireframes.test.tsx` linha 109): `tsgo --noEmit --cwd packages/tui`
+   roda verde; bun test passa (17 pass / 17 snapshots).
+> - **Item 4** (`EditSkill` ainda não trata resultado `conflict`
+>   interativamente): implementado em `skills/edit.tsx` linhas 121-222
+>   (`<ConflictView>` com KeyChips `y reload`/`n keep draft`/`esc cancel`)
+>   e `skills/bindings.ts` linhas 22-23, 98-99 (`conflictReload`/
+>   `conflictKeepDraft`); `skills/layout.tsx` linhas 122, 511, 529-543
+>   (`retryEditFromConflict`).
+>
+> **Único item genuíno em aberto:** item 2 — ADR 0019
+> (`process.exitCode` preservation) — delegado ao plano residual
+> como **R8**. Este plano permanece em `closed/` como referência
+> histórica da F4.
 
 Plano de execução formal da F4. Cobre a hierarquia `/skill-*`, a
 proteção assimétrica de Global Skills, a TUI robusta estilo `/projects`
@@ -731,3 +761,4 @@ a F4).
 - [positronic/docs/capabilities/skill-manage.md](../capabilities/skill-manage.md) — gerado pelo script
 - [TEST-GUIDE.md](../../../TEST-GUIDE.md) — guia operacional (parcial)
 - [AGENTS.md](../../AGENTS.md) — convenções do projeto (não existe no superprojeto)
+- [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) — plano agregador (2026-10-17); contém item **R8** (ADR 0019) delegado deste plano

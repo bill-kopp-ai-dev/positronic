@@ -14,7 +14,7 @@
 > [`skill-manage.md`](../capabilities/skill-manage.md) (preservados; regenerar
 > somente se o contrato de capability mudar).
 > **Planos irmãos:**
-> [`POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) (F4 concluído — base do split global/local, slash commands `/skill-*`, e classe `SkillPlugin`). O rascunho original `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md` foi deletado em 2026-10-17 como duplicado.
+> [`POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md`](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) (F4 concluído — base do split global/local, slash commands `/skill-*`, e classe `SkillPlugin`). O rascunho original `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md` foi deletado em 2026-10-17 como duplicado.
 > - [`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md) (referência obrigatória; v1 stable; épicos 3–10).
 > - [`POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md`](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md) (concluído em 2026-09-21 — base da renomeação e do split global/local).
 > **Entry point TUI:** `/skills-navigator` (slash canônico + palette `Open Skills Navigator` + keybind `Ctrl+Shift+K`).
@@ -878,7 +878,7 @@ bump do gitlink e push do superproject.
 - [`projects/README.md`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md) — entry point de código de referência.
 - [`skills-TUI-layout.md`](../TUIs/skills-TUI-layout.md) — wireframes atuais (v1 obsoleta após esta refatoração; atualizar).
 - [`skills/README.md`](../../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/README.md) — entry point de código atual.
-- [`POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md`](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — execução da capacidade irmã F4 (concluída). O rascunho original `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md` foi deletado em 2026-10-17 como duplicado.
+- [`POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md`](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — execução da capacidade irmã F4 (concluída). O rascunho original `POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md` foi deletado em 2026-10-17 como duplicado.
 - [`POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md`](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md) — base da nomenclatura.
 - [ADR 0013 — Skills Workshop](../decisions/0013-skill-workshop.md)
 - [ADR 0018 — Skills management](../decisions/0018-skill-management.md)

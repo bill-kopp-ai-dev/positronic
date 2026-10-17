@@ -88,7 +88,7 @@ aprovação/rejeição atômica e apenas skills aprovadas participam do discover
 - Approval workflow: agent → staging → operator → registry
 - Skills Globais aprovadas em `$POSITRONIC_HOME/global-skills/` e Locais
   em `<projectPath>/.positronic/skills/`; gestão e revisão evoluíram na
-  [F4](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
+  [F4](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
 
 ### F2.3 — Memory Graphify (`@positronic/memory-graphify`)
 

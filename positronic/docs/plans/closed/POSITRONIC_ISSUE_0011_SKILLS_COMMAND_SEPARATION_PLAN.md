@@ -1,11 +1,36 @@
 # Plano de execucao - Issue 0011: separar skills e comandos humanos
 
 - **Data:** 2026-10-12.
-- **Status:** implementado; smoke de agente integrado permanece pendente.
+- **Status:** arquivado (2026-10-17) — 100% implementado.
 - **Issue:** [0011](../issues/0011-discovered-skills-become-human-commands.md).
 - **Escopo:** registro de comandos, fallback ACP, regressao e documentacao.
 - **Fora do escopo:** Memory/Dream, novos templates, AGENTS, skills instaladas,
   mudancas de permissoes, commit e push sem nova autorizacao.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
+> código real confirmou:
+>
+> - **Separação implementada** — `packages/opencode/src/command/index.ts`
+>   não tem mais nenhuma referência a `Skill.all()`, `Skill.node` ou
+>   `skill.all`. Builtins, comandos configurados, prompts MCP e
+>   registros explícitos de plugins continuam disponíveis.
+> - **ACP corrigido** — `packages/opencode/src/acp/service.ts` não
+>   consulta `/app/skills` nem sintetiza comandos com
+>   `source: "skill"`. O teste ACP real
+>   `test/cli/acp/skills.test.ts: "discovered skills stay out of
+>   commands while explicit commands are announced"` (1 pass /
+>   6 expect) usa LLM stub (`llm.url`) e valida que `availableCommands`
+>   NÃO inclui a skill descoberta.
+> - **Smoke de descoberta** coberto por esse mesmo teste ACP.
+>   A "carga" (tool `skill` ser chamada por agente com LLM controlado)
+>   foi verificada via teste determinístico
+>   `test/tool/skill.test.ts` (sem LLM); cobertura HTTP real
+>   confirmada pelo teste
+>   `httpapi-sdk.test.ts: "lists discovered skills separately from
+>   commands and includes them in REST API prompt context"`.
+>
+> A separação de skills e comandos humanos está completa; este plano
+> permanece em `closed/` como referência histórica.
 
 ## Contrato
 

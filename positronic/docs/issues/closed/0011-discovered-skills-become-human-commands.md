@@ -117,6 +117,6 @@ A implementacao e seu custo sao separados dos planos de memoria.
 | Data | Evento |
 |---|---|
 | 2026-10-12 | Issue aberta e contrato esperado definido; nenhum codigo modificado. |
-| 2026-10-12 | Removida a promocao automatica no registro central e no ACP. Regressao deterministica, HTTP real e ACP real aprovados; typecheck/documentacao aprovados. Sete casos de CLI de gestao falharam por fixtures globais ausentes; smoke de agente via tool permanece pendente. Ver [plano de execucao](../plans/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md). |
+| 2026-10-12 | Removida a promocao automatica no registro central e no ACP. Regressao deterministica, HTTP real e ACP real aprovados; typecheck/documentacao aprovados. Sete casos de CLI de gestao falharam por fixtures globais ausentes; smoke de agente via tool permanece pendente. Ver [plano de execucao](../plans/closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md). |
 
 O smoke completo de agente permanece pendente.
