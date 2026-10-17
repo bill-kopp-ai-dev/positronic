@@ -442,8 +442,10 @@ describe("Journal HTTP and access authority", () => {
         expect(JSON.parse(output)).toMatchObject({
           success: true,
           lostReply: true,
-          mutations: 7,
+          mutations: 6,
+          operationIds: 6,
           lookups: 1,
+          auditKinds: expect.arrayContaining(["lifecycle", "archive", "restore", "protection", "review"]),
           revoked: true,
         })
       }),

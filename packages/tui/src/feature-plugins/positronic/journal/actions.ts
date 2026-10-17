@@ -302,9 +302,9 @@ export function createJournalActions(
               const remaining = Transitions.planTransition(after, value.destination,
                 undefined)
               if (remaining.state === "ready" || (remaining.state === "blocked" && remaining.reason === "flag-input-required")) {
+                setMoveDetail(after)
                 setMoveDialog({ target: value.target, noteId: value.noteId, destination: value.destination,
                   revision: after.summary.documentRevision, operationalRevision: after.management?.operationalRevision, pinned: true, restoredFirst: true })
-                setMoveDetail(after)
                 setNotice("Restore committed. Review the current note and confirm the remaining effect separately.")
               } else if (remaining.state === "no-change") {
                 setNotice(`Restore committed; ${value.destination} is already satisfied. No later mutation was sent.`)

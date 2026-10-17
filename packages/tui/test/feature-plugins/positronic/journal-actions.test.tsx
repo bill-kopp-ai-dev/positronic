@@ -171,6 +171,42 @@ test("Restore commits alone, pins the original note, and requires a fresh confir
   }
 })
 
+test("eight unresolved moves on distinct notes stay independent and block a ninth handle", async () => {
+  const pending: ((response: Response) => void)[] = []
+  const sent: Promise<void>[] = []
+  let handle = 0
+  const view = await mount(async (path, init) => {
+    if (path.endsWith("/requests"))
+      return Response.json({ requestId: `move-handle-${++handle}`, expiresAt: Date.now() + 100_000 })
+    if (init?.method === "POST") return new Promise<Response>((resolve) => pending.push(resolve))
+    if (path.includes("?")) return Response.json(JournalFixtures.page(Array.from({ length: 9 }, (_, index) => JournalFixtures.summary(index))))
+    return Response.json(JournalFixtures.managedDetail(JournalFixtures.summary(Number(path.split("-").at(-1)))))
+  })
+  try {
+    for (let index = 0; index < 8; index++) {
+      if (index) {
+        view.navigation.select(`note-${index}`)
+        await JournalFixtures.until(() => view.navigation.detail()?.summary.noteId === `note-${index}`)
+      }
+      view.actions.beginMove("Cold")
+      sent.push(view.actions.confirmMove("operator reason", `MOVE Cold note-${index}`, "incomplete", 0.5))
+      await JournalFixtures.until(() => pending.length === index + 1)
+    }
+    expect(view.actions.operations()).toHaveLength(8)
+    expect(view.actions.operations().every((operation) => operation.state === "sending")).toBe(true)
+    view.navigation.select("note-8")
+    await JournalFixtures.until(() => view.navigation.detail()?.summary.noteId === "note-8")
+    view.actions.beginMove("Cold")
+    expect(view.actions.moveDialog()).toBeUndefined()
+    expect(handle).toBe(8)
+    expect(view.actions.notice()).toContain("Eight operations await inspection")
+  } finally {
+    for (const resolve of pending) resolve(Response.json(JournalFixtures.mutation()))
+    await Promise.all(sent)
+    view.app.renderer.destroy()
+  }
+})
+
 test("selection/project changes cancel a confirmation and a pending handle cannot dispatch its old target", async () => {
   let reserve: ((response: Response) => void) | undefined
   const mutations: string[] = []
