@@ -10,6 +10,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | Capability | Invocador | Documento |
 |---|---|---|
 | `experimental.positronic.project.list` | operator, agent | [project.md](./project.md) |
+| `experimental.positronic.project.list.orphans` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.info` | operator, agent | [project.md](./project.md) |
 | `experimental.positronic.project.create` | operator | [project.md](./project.md) |
 | `experimental.positronic.project.clone` | operator | [project.md](./project.md) |

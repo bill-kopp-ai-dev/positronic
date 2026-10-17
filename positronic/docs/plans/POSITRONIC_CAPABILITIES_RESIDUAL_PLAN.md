@@ -232,18 +232,18 @@ linhas 373-380), mas não há um comando dedicado para varrer e listar.
 
 **Pendências atuais:**
 
-- [ ] Decidir: implementar método dedicado `orphans()` ou apenas
+- [x] Decidir: implementar método dedicado `orphans()` ou apenas
       documentar o uso do `list().filter(item => item.issue)` na
       capability doc?
-- [ ] Se decidido implementar método: adicionar
+- [x] Se decidido implementar método: adicionar
       `orphans(): Effect<readonly {projectRoot, issue}[]>` à
       `Interface` e `RegistryImpl`.
-- [ ] Adicionar CLI `opencode projects orphans`.
+- [x] Adicionar CLI `opencode projects orphans`.
 - [ ] (Opcional) slash command `/projects-orphans` com sugestão de
       `projects delete <name>` para limpeza.
-- [ ] Atualizar `@example` no TSDoc e regenerar
+- [x] Atualizar `@example` no TSDoc e regenerar
       `docs/capabilities/project.md`.
-- [ ] Testes em `registry.test.ts`.
+- [x] Testes em `registry.test.ts`.
 
 **Critério de aceite:**
 
@@ -299,7 +299,7 @@ abaixo apontam para os arquivos atuais do servidor.
 
 **Pendências atuais:**
 
-- [ ] **R3'.a — Endpoint `cloneProject`:** adicionar schema
+- [x] **R3'.a — Endpoint `cloneProject`:** adicionar schema
       `CloneProjectInput = CloneInput` (já existe em
       `positronic-projects/src/clone.ts`) e `CloneProjectResponse =
       ProjectSummary` ao
@@ -310,7 +310,7 @@ abaixo apontam para os arquivos atuais do servidor.
       `already-exists` → 409, `clone-failed`/`checkout-failed` →
       500, `io` → 500); anotação OpenAPI com `identifier:
       experimental.positronic.project.clone`.
-- [ ] **R3'.b — Endpoint `cloneProjectAnalyze`:** adicionar schema
+- [x] **R3'.b — Endpoint `cloneProjectAnalyze`:** adicionar schema
       `CloneAnalyzeInput = { projectRoot: string }` e
       `CloneAnalyzeResponse` como schema dos campos de `CloneAnalysis` (hoje uma interface TypeScript, não um schema) ao
       `httpapi/groups/positronic.ts`; adicionar
@@ -318,23 +318,28 @@ abaixo apontam para os arquivos atuais do servidor.
       adicionar `HttpApiEndpoint.post("cloneProjectAnalyze", ...)`;
       anotação OpenAPI com `identifier:
       experimental.positronic.project.clone.analyze`.
-- [ ] **R3'.c — Handlers em `httpapi/handlers/positronic.ts`:**
+- [x] **R3'.c — Handlers em `httpapi/handlers/positronic.ts`:**
       adicionar handler `cloneProject(input: CloneInput)` que
       invoca `Projects.Service` → `registry.clone(input)`, mapeia
       `CloneError`, `RegistryError` e falhas de filesystem para HTTP status conforme R3'.a (`already-exists` vem também de `RegistryError`), retorna
       `ProjectSummary`; adicionar handler `cloneProjectAnalyze(input:
       CloneAnalyzeInput)` análogo.
-- [ ] **R3'.d — Smoke test HTTP:** criar
+- [x] **R3'.d — Smoke test HTTP:** criar
       `packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts`
       com 5 casos (`clone` URL válida → 200; `already-exists` → 409;
       URL inválida → 400; `clone/analyze` path existente → 200;
       `clone/analyze` path inexistente → 200 com fallback atual).
-- [ ] Acrescentar casos de autorização e confinamento para clone/analyze
-      (paths fora do alvo permitido, symlinks e acesso negado), conforme
-      decisão do contrato remoto. Os cinco casos básicos não bastam para
-      encerrar este aceite.
-- [ ] Regenerar cap doc
+- [x] Confinar `clone/analyze` a filhos diretos do registry configurado;
+      rejeitar symlinks e paths externos, mantendo o fallback para filho
+      inexistente. O grupo Positronic mantém o middleware `Authorization`
+      existente. Testes HTTP cobrem acesso negado, path externo e symlink.
+- [x] Regenerar cap doc
       `experimental.positronic.project.clone[.analyze]`.
+
+**Contrato remoto decidido:** `clone/analyze` só inspeciona filhos diretos de
+`$POSITRONIC_PROJECTS/Projects/`. Path externo ou symlink retorna 400; filho
+inexistente mantém o fallback total do analyzer. A regra também se aplica ao
+serviço registry para manter todas as superfícies no mesmo limite.
 
 **Critério de aceite:**
 
@@ -343,10 +348,10 @@ abaixo apontam para os arquivos atuais do servidor.
   → 409; URL inválida → 400.
 - `POST /experimental/positronic/projects/clone/analyze` com body
   `{ projectRoot }` retorna `CloneAnalysis`.
-- Preservar a análise total do registry para árvore ausente/corrompida.
-  Antes da exposição remota, definir confinamento e autorização de paths
-  e cobri-los em testes; restringir o contrato exige decisão explícita.
-- Os cinco casos básicos e os casos de autorização/confinamento passam em
+- Preservar o fallback total para filho direto ausente/corrompido. A
+  autorização HTTP usa o middleware comum do grupo Positronic; confinamento
+  rejeita paths externos e symlinks.
+- Os casos básicos e os casos de confinamento passam em
   `bun test test/server/httpapi-positronic-projects-clone.test.ts`, com cwd
   `source/opencode/packages/opencode`.
 - Cap docs `experimental.positronic.project.clone` e
@@ -355,12 +360,11 @@ abaixo apontam para os arquivos atuais do servidor.
 
 **O que precisamos para fechar:**
 
-1. Adicionar schemas e endpoints no grupo positronic (R3'.a, R3'.b).
-2. Mirror dos handlers em
+1. Schemas e endpoints no grupo positronic (R3'.a, R3'.b).
+2. Handlers em
    `httpapi/handlers/positronic.ts` (R3'.c).
-3. Criar arquivo de teste com os cinco casos básicos e cobertura de
-   autorização/confinamento (R3'.d).
-4. Regenerar cap docs e rodar `bun run docs:capabilities:check`.
+3. Testes HTTP de clone, erros e confinamento (R3'.d).
+4. Cap docs regeneradas; `bun run docs:capabilities:check` passou.
 
 **Recomendação:** PR único com os 4 sub-itens. Estimativa: ~280
 linhas (80 schemas/endpoint + 50 handlers + 150 testes).

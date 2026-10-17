@@ -19,6 +19,18 @@ Lista capsulas em $POSITRONIC_PROJECTS/Projects (padrao $HOME/Projects em dev e 
 const projects = yield* registry.list()
 ```
 
+## `experimental.positronic.project.list.orphans`
+
+Lists existing project directories whose capsule cannot be loaded. Missing project paths are not discovered; this reports only directories present in the configured registry.
+
+- **Quem invoca:** `operator`, `agent`
+- **Schema de input:** `none`
+- **Schema de output:** `readonly { projectRoot: string, issue: string }[]`
+
+```ts
+const orphans = yield* registry.orphans()
+```
+
 ## `experimental.positronic.project.info`
 
 Resolves a project name, key, or absolute path and returns its capsule summary.
@@ -57,7 +69,7 @@ const project = yield* registry.clone({ url: "https://github.com/anomalyco/openc
 
 ## `experimental.positronic.project.clone.analyze`
 
-Read-only introspection of a freshly-cloned (or any) Positronic project tree. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/projects-clone`.
+Read-only introspection of a project directory directly under the configured `$POSITRONIC_PROJECTS/Projects/` registry. Missing direct-child paths retain the empty `CloneAnalysis` fallback; paths outside the registry and symlink targets are rejected. Produces a `CloneAnalysis` used by the `project-bootstrap` skill to pre-fill questions 5 (stack) and 6 (verify commands) when the slash was `/projects-clone`.
 
 - **Quem invoca:** `agent`
 - **Schema de input:** `{ projectRoot: string }`
