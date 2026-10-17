@@ -88,6 +88,38 @@ describe("PolicyStore", () => {
     })
   })
 
+  test("schedule runs require a matching grant instead of inheriting broad agent or session allows", async () => {
+    const { project, store } = await fixture()
+    await writePolicy(join(project, ".positronic", "policy.json"), {
+      schemaVersion: 2,
+      trust: "full",
+    })
+    await Effect.runPromise(
+      store.setSessionRules("ses_1", [{ permission: "bash", pattern: "*", action: "allow" }]),
+    )
+    const base = {
+      permission: "bash",
+      pattern: "printf marker",
+      projectPath: project,
+      sessionID: "ses_1",
+      scheduleID: "schedule_1",
+      scheduleRunID: "run_1",
+      inheritedRules: [{ permission: "bash", pattern: "*", action: "allow" as const }],
+    }
+
+    const unapproved = await Effect.runPromise(store.authorize({
+      ...base,
+      scheduleRules: [{ permission: "bash", pattern: "git status", action: "allow" }],
+    }))
+    const approved = await Effect.runPromise(store.authorize({
+      ...base,
+      scheduleRules: [{ permission: "bash", pattern: "printf marker", action: "allow" }],
+    }))
+
+    expect(unapproved).toMatchObject({ action: "ask", scope: "schedule", trust: "full" })
+    expect(approved).toMatchObject({ action: "allow", scope: "schedule", trust: "full" })
+  })
+
   test("uses workspace policy before project policy when actions have equal precedence", async () => {
     const { project, store } = await fixture()
     await writePolicy(join(project, ".positronic", "policy.json"), {

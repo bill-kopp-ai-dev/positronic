@@ -71,7 +71,9 @@ export const make = (paths: Paths.PositronicPaths): Interface => {
 
 export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> => Layer.succeed(Service, make(paths))
 
-export const layer = makeLayer(Paths.resolvePositronicPaths())
+export const layer: Layer.Layer<Service> = Layer.unwrap(
+  Effect.sync(() => makeLayer(Paths.resolvePositronicPaths())),
+)
 
 export const node = makeGlobalNode({
   service: Service,

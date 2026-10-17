@@ -187,19 +187,27 @@ function resolve(
 ): DecisionType {
   const trust = workspace?.trust ?? project?.trust ?? global?.trust ?? "default"
   const trustScope: Scope = workspace?.trust ? "workspace" : project?.trust ? "project" : global?.trust ? "global" : "inherited"
+  const inheritedRules = input.scheduleID
+    ? (input.inheritedRules ?? []).filter((rule) => rule.action === "deny")
+    : input.inheritedRules ?? []
+  const sessionRules = input.scheduleID ? session.filter((rule) => rule.action === "deny") : session
   const candidates = [
     candidateForDocument(global, "global", input),
     candidateForDocument(project, "project", input),
     candidateForDocument(workspace, "workspace", input),
-    candidateForRules(input.inheritedRules ?? [], "inherited", input),
-    candidateForRules(session, "session", input),
+    candidateForRules(inheritedRules, "inherited", input),
+    candidateForRules(sessionRules, "session", input),
     candidateForRules(input.scheduleRules ?? [], "schedule", input),
   ].filter((candidate): candidate is Candidate => candidate !== undefined)
   const selected = candidates.toSorted(compareCandidates)[0]
   if (selected?.action === "deny") return { action: "deny", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
   if (selected?.action === "allow") return { action: "allow", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
-  if (trust === "full") return { action: "allow", scope: trustScope, trust, ...(selected?.matched ? { matched: selected.matched } : {}) }
+  const scheduleTrigger = input.permission.startsWith("schedule.trigger.")
+  if (trust === "full" && (!input.scheduleID || scheduleTrigger)) {
+    return { action: "allow", scope: trustScope, trust, ...(selected?.matched ? { matched: selected.matched } : {}) }
+  }
   if (selected?.action === "ask") return { action: "ask", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
+  if (input.scheduleID) return { action: "ask", scope: "schedule", trust }
   if (trust === "minimal") return { action: "ask", scope: trustScope, trust }
   return { action: "ask", scope: "inherited", trust }
 }
