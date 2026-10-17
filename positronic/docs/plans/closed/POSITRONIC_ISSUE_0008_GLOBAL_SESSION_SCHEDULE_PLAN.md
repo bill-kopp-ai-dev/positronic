@@ -77,4 +77,13 @@ de pedidos com possíveis efeitos externos.
 - `bun test test/server/httpapi-positronic-schedule.test.ts` em
   `packages/opencode`: 7 testes passaram, incluindo os três cenários novos.
 - `bun typecheck` em `packages/opencode`: passou.
-- Um disparo operacional com ferramenta externa ainda não foi realizado.
+- Smoke operacional parcial em 2026-10-17: sessão `global`,
+  `projectPath` explícito, grant de `bash` e escrita observada no marcador
+  temporário. Schedule `d8539965-50f4-4753-a91f-a5df4f29ef70`, run
+  `95698efa-ad6d-4a42-a523-d2cbd25b560b`. O controle de sessão de outro
+  projeto terminou `skipped`; schedule sem `projectPath` terminou `blocked`
+  por ausência de grant. O cenário operacional de `deny` do projeto também
+  foi exercitado: `skipped`, audit `action: deny`, `scope: project`, sem
+  alteração do marcador. Relatório:
+  [POSITRONIC_SCHEDULE_SMOKE_2026-10-17.md](../../reports/POSITRONIC_SCHEDULE_SMOKE_2026-10-17.md).
+  O smoke composto dos três planos continua pendente em R10.

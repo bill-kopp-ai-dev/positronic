@@ -583,9 +583,9 @@ separadas de smoke.
 
 **Prioridade:** P3 (backlog operacional). Exige operador, provider para
 conduzir o turno, ferramenta com efeito observável e TUI funcional.
-O histórico registra duas falhas na execução conjunta do teste HTTP e
-sucesso isolado; diagnosticar isolamento/ordem antes do aceite, sem presumir
-causa nem afirmar que a composição já está verde.
+As falhas históricas da execução conjunta do teste HTTP foram diagnosticadas
+e corrigidas; a suíte composta está verde. O aceite operacional integrado
+continua pendente.
 
 **Estado da implementação (auditoria 2026-10-17):**
 
@@ -595,20 +595,43 @@ causa nem afirmar que a composição já está verde.
 - ✅ Grants revision-bound via `authorizationFingerprint` em `authorization.ts:4-22`; contexto Effect por run via `ScheduleAuthorization` service em `authorization-context.ts`; run `blocked` recuperável (teste `removed Markdown grants produce a diagnosed blocked run…` em `httpapi-positronic-schedule.test.ts:363`); retry explícito preservando `runID` (`retry` em `schedulesApi` + `shift+r → retryBlocked` em `bindings.ts:35` + `layout.tsx:122-148`).
 - ✅ Audit sem payload: log de `policy-deny`, `policy-ask`, `grants-absent`, `approval-stale` em `runtime.ts:76-85`; cobertura automatizada em `test "project deny blocks a scheduled tool in a global session"` (linha 308 do HTTP test).
 - ✅ Testes automatizados: 34 pass / 106 expect em `positronic-schedule` (plano PREAPPROVAL declarava 31), 7 pass / 55 expect em `httpapi-positronic-schedule.test.ts` (cobre os 3 cenários do ISSUE_0008 + 4 do PREAPPROVAL), 13 pass / 80 expect em `schedule-workshop.test.tsx` (cobre fluxos do CREATE_REMOVAL).
-- ✅/❌ Reprodução do diagnóstico de isolamento em 2026-10-17: execução combinada
+- ✅ Reprodução, correção e regressão do isolamento em 2026-10-17: execução combinada
   `bun test test/server/httpapi-positronic-harness.test.ts test/server/httpapi-positronic-schedule.test.ts test/journal-bridge-g2.test.ts test/cli/error.test.ts`
   reproduziu 24 pass / 2 fail (wake_session esperado `succeeded`, observado
   `blocked`; o cenário deny não encontrou `logs/audit.jsonl`). Execução isolada
-  `bun test test/server/httpapi-positronic-schedule.test.ts` passou 7/7 (55
-  expectativas). A causa ainda não está determinada; investigar concorrência,
-  estado global de `POSITRONIC_HOME` e lifecycle do runtime antes de fechar R10.
-- ❌ Ainda não há smoke operacional documentado de agenda com `--project-path`, grant aprovado e efeito real verificado. `succeeded` sozinho comprova apenas conclusão do turno.
-- ❌ Ainda não há smoke UX manual documentado de `a` (read-only), `e` (com `invalidate <name>`), `Shift+R` (retry de `blocked`; confirmação `retry-possible-duplicate` para `uncertain`) e `x` (delete).
-- ❌ Smoke holístico dos 6 cenários do PREAPPROVAL encadeados numa única fixture com `trust: minimal` e grants minimais.
+  `bun test test/server/httpapi-positronic-schedule.test.ts` passou 7 pass /
+  0 fail / 55 expect. `--max-concurrency=1` reproduziu as mesmas duas falhas; o
+  par `journal-bridge-g2` + schedule também falhou 2/12, enquanto schedule
+  isolado passou. Causa identificada: `Policy.layer` em
+  `packages/positronic-policy-hierarchy/src/service.ts` resolve
+  `POSITRONIC_HOME` ao importar o módulo; `journal-bridge-g2.test.ts` importa
+  `Policy` antes de o teste HTTP de schedule trocar o env. O singleton retém o
+  path anterior, afetando policy e audit. `Policy.layer` agora resolve os
+  paths ao construir a camada. A suíte combinada passou com e sem
+  `--max-concurrency=1`: 26 pass / 0 fail / 177 expect; pacote
+  `positronic-policy-hierarchy`: 10 pass / 0 fail / 21 expect.
+- ✅ Smoke operacional parcial em 2026-10-17: servidor `opencode serve` real,
+  provider local determinístico e `bash` real produziram efeito observável em
+  sessão global com `projectPath`; schedule sem grants bloqueou e retry HTTP
+  preservou `runID`; edição invalidou autorização; controle de outra sessão
+  foi `skipped`; schedule sem `projectPath` foi `blocked`. A TUI real confirmou
+  `a` read-only, edição com `invalidate <name>`, exclusão com confirmação
+  tipada, retry de `blocked` por `Shift+R` e confirmação TUI
+  `retry-possible-duplicate`. Run `uncertain` após efeito externo e retry
+  terminaram com o mesmo `runID`. O `deny` do projeto foi observado como
+  `skipped`, `action: deny`, `scope: project`, sem efeito no marcador. Uma
+  chamada manual na mesma sessão global foi auditada como `scope: inherited`,
+  sem `scheduleID`/`scheduleRunID`; ela executou porque a policy própria da
+  sessão já permitia Bash, então a evidência confirma ausência do contexto de
+  grant da schedule, mas não testa um turno manual que seria bloqueado pela
+  policy própria. Um grant para pattern diferente bloqueou depois da correção
+  de isolamento. Relatório:
+  [POSITRONIC_SCHEDULE_SMOKE_2026-10-17.md](../reports/POSITRONIC_SCHEDULE_SMOKE_2026-10-17.md).
+- ❌ Smoke holístico dos cenários A/B do PREAPPROVAL em uma única corrida encadeada com `trust: minimal` e grants mínimos; os cenários individuais foram exercitados em schedules/execuções distintas.
 
 **Pendências atuais:**
 
-- [ ] Fixture única com HOME isolado, sessão `global`, projeto local,
+- [x] Fixture temporária com HOME isolado, sessão `global`, projeto local,
       provider configurado e ferramenta observável. `TestLLMServer` pode
       conduzir o turno desde que a tool atravesse o host real e execute seu
       efeito, por exemplo marcador exclusivo no diretório temporário.
@@ -625,10 +648,12 @@ causa nem afirmar que a composição já está verde.
          registra `action: ask`, `scheduleID` e `scheduleRunID`.
          O run sem grants tem `reasonCode: grants-absent`; reason codes
          de runtime não são campos do audit de policy.
-      3. Aprovar grant mínimo de A; confirmar que B **não**
-         herda e que chamada manual na mesma sessão **não**
-         herda (teste de isolamento). Outra ferramenta/pattern também não
-         herda. Retomar A por retry explícito do run bloqueado, conservando
+      3. Aprovar grant mínimo de A; confirmar que B **não** herda.
+         Fazer chamada manual na mesma sessão sob policy própria restritiva e
+         confirmar que ela não usa o grant de schedule (a execução observada
+         até agora foi autorizada independentemente por `scope: inherited`).
+         Outra ferramenta/pattern também não herda. Retomar A por retry
+         explícito do run bloqueado, conservando
          `runID`, e verificar efeito e `succeeded` antes de editar a definição.
       4. Aprovar grants próprios de B para passar pelo trigger. Adicionar
          regra explícita `deny` da ferramenta/pattern na policy do projeto;
@@ -661,26 +686,28 @@ causa nem afirmar que a composição já está verde.
           prompt/email/cred (apenas IDs, permission, pattern,
           action, scope, scheduleID, scheduleRunID e campos de auditoria definidos
           no schema). Logs de runtime e histórico têm contratos próprios.
-- [ ] Cobrir também sessão vinculada a outro projeto → `skipped` sem
+- [x] Cobrir também sessão vinculada a outro projeto → `skipped` sem
       entrega de prompt e schedule sem `projectPath` → comportamento atual,
       como controles do ISSUE_0008. Registrar esses controles no relatório.
-- [ ] Investigar e reproduzir os resultados divergentes da suíte HTTP
-      conjunta/isolada registrados no histórico, documentando causa e resolução
-      ou limite demonstrado antes de encerrar R10.
-- [ ] Documentar smoke em `TEST-GUIDE.md` (quando aplicável) ou em
-      `reports/POSITRONIC_SCHEDULE_SMOKE_2026-MM-DD.md` com data,
-      commit hash, IDs de schedule/run e transcrição das 10
-      observações.
-- [ ] Atualizar os registros de origem comprovados: substituir a pendência
+- [x] Investigar e corrigir os resultados divergentes da suíte HTTP
+      conjunta/isolada registrados no histórico: causa foi captura import-time
+      da camada singleton de `Policy`; os paths agora são resolvidos ao montar
+      a camada, e a suíte combinada passou 26/26 com e sem concorrência serial.
+- [x] Registrar smoke parcial em
+      `reports/POSITRONIC_SCHEDULE_SMOKE_2026-10-17.md` com revisão-base,
+      IDs de schedule/run e estado de cada observação. O relatório não declara
+      aceite integral.
+- [x] Atualizar os registros de origem comprovados: substituir a pendência
       em "Resultado da verificação" do ISSUE_0008 por evidência e marcar
       somente as caixas correspondentes de
       `SCHEDULE_PREAPPROVAL_PLAN.md` §6 e
-      `SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md` §4.
+      `SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md` §4. As caixas do smoke
+      operacional nesses dois planos permanecem abertas até o smoke integrado.
 
 **Critério de aceite:**
 
 - Relatório publicado em `positronic/docs/reports/` com data e
-  commit hash descrevendo as 10 observações, controles de escopo,
+  commit hash descrevendo as observações operacionais, controles de escopo,
   diagnóstico da suíte HTTP e transcrição do
   `audit.jsonl` final (redigido).
 - Pendências correspondentes dos três planos arquivados resolvidas com
