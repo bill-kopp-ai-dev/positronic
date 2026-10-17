@@ -17,7 +17,7 @@ proposal targets a Global destination.
 > evolução compatível do schema v2 estão formalizadas em
 > [ADR 0018](../../../positronic/docs/decisions/0018-skill-management.md)
 > e no plano de execução
-> [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](../../../positronic/docs/plans/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md).
+> [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md).
 > A renomeação para `Global Skill` / `Local Skill` e a separação de
 > staging foi formalizada em [ADR 0013](../../../positronic/docs/decisions/0013-skill-workshop.md).
 
