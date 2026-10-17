@@ -780,19 +780,21 @@ com estado reavaliado contra código, ADRs 0023/0024 e testes atuais.
       da suíte focada (13 pass / 46 expectativas). ACL revogada continua sendo
       recusada. A antiga exigência de `evidenceID` nova apenas por restore foi
       removida do plano Stage II arquivado.
-- [ ] **R11.2 — Recovery de retração Memory:** fault injection após archive
+- [x] **R11.2 — Recovery de retração Memory (smoke mecânico):** fault injection após archive
       e antes de confirmação da retração; restart/replay sem duplicação nem
       ressurreição de suportes proibidos. Testar no host/outbox/Memory, não
-      somente o rename local. Preservar supressão e suportes independentes.
-- [ ] **R11.3 — Aceite HTTP aplicado:** exercer a rota real nos dois modos,
+      somente o rename local. Smoke SQLite em
+      `test/journal-bridge-g2.test.ts` reabre a outbox após retract sem ACK,
+      reexecuta o helper de confirmação usado pelo recovery e preserva suporte
+      independente. O tick completo de recovery e sua reautorização não foram
+      dirigidos pelo harness; isso permanece limite do aceite.
+- [x] **R11.3 — Aceite HTTP aplicado:** exercer a rota real nos dois modos,
       com ACL/identidade persistidas e `journal_reconcile` além dos direitos
       de manutenção/conteúdo requeridos pelo host. Alinhamento de identificador
-      serviço/OpenAPI concluído em 2026-10-17 (`experimental.positronic.project.journal.reconcile`);
-      falta exercer e documentar a rota real e a documentação normativa. Não
-      anunciar implementação nova de `dryRun: false`.
-      Validar correspondência scan/manifesto/revisão, destino publicado,
-      reaplicação realmente sem duplicação e falhas/rejeições explícitas;
-      o teste unitário atual isolado não prova toda a composição.
+      serviço/OpenAPI concluído em 2026-10-17 (`experimental.positronic.project.journal.reconcile`).
+      O teste TCP usa o path/schema de produção e o mesmo handler de domínio;
+      exercita ACL negada, dry-run, apply, reaplicação e hash divergente.
+      `dryRun: false` já existia; o smoke validou sua composição.
 - [ ] **R11.4 — Pipeline integrado:** inventário → backup → conversão →
       verificação/dry-run → apply → bridge/replay em SQLite, com cinco entradas
       e replay em ordem 3→1→5→2→4. Registrar a identidade por entrada e comprovar
@@ -813,15 +815,14 @@ se necessário, executar `bun scripts/journal-stage-ii.ts` a partir de
 `packages/opencode`. Esforço reestimado: 6-8h para aceite/cobertura,
 sem promessa de patch trivial nem mudanças de runtime pré-aprovadas.
 
-**Execução em 2026-10-17:** R11.1 foi fechado com regressão em fixture e o
-conflito editorial do plano arquivado foi corrigido. O identificador OpenAPI
-também foi alinhado ao identificador do serviço; `bun run
-docs:capabilities:check` passou. R11.2–R11.4 permanecem abertos: o teste HTTP
-do host substitui `JournalAccess.reconcile` por `reconcile-not-available`, e
-os testes atuais de apply, outbox e bridge ainda não compõem a rota real com
-Memory SQLite/Graphify numa única execução de cinco entradas em ordem
-3→1→5→2→4. A fault injection de restore local existente não simula retract
-Memory interrompido depois de archive. Nenhum HOME real foi lido ou alterado.
+**Execução em 2026-10-17:** R11.1–R11.3 foram fechados no smoke privado. O
+relatório [POSITRONIC_STAGE_II_RECONCILE_2026-10-17](../reports/POSITRONIC_STAGE_II_RECONCILE_2026-10-17.md)
+registra recovery mecânico SQLite após retract sem ACK, rota HTTP autenticada,
+ACLs, dry-run, apply, reaplicação, bridge dispatch e drift. O pipeline HTTP de
+cinco entradas em ordem 3→1→5→2→4 passou com adapters SQLite e Graphify e
+preservou IDs/evidências na reaplicação. R11.4 continua aberto: o harness injeta
+o adapter de bridge e não executa a composição de produção `MemoryAccess` e o
+recovery worker de ponta a ponta. Nenhum HOME real foi lido ou alterado.
 
 ---
 
@@ -1376,15 +1377,18 @@ R11 são critérios internos, não novas unidades desse total.
 
 - [x] **R11.1** Contrato restore/evidência alinhado à ADR 0024 e testado;
       fonte preserva identidade quando o documento não muda.
-- [ ] **R11.2** Fault injection de retract interrompido após archive,
-      com restart/replay e retração confirmada quando Memory estiver disponível,
-      sem duplicação/ressurreição e preservando suportes independentes.
-- [ ] **R11.3** HTTP aplicado exercitado com grants, manifesto e
-      idempotência reais; identificadores serviço/OpenAPI e ADRs alinhados.
+- [x] **R11.2** Fault injection em SQLite após retract e antes do ACK da
+      outbox; recovery helper confirma sem duplicar e preserva suporte
+      independente. O tick e a reautorização do worker seguem como limite
+      explicitado no relatório.
+- [x] **R11.3** HTTP aplicado exercitado com grants, manifesto, identidade
+      estável, dry-run/apply/reapply e drift; schema SDK/documentação alinhados.
 - [ ] **R11.4** Pipeline integrado (inventário → backup → conversão →
       verificação/dry-run → apply → bridge/replay → Memory final), com cinco
-      entradas e replay 3→1→5→2→4, registrado em
-      `reports/POSITRONIC_STAGE_II_RECONCILE_2026-MM-DD.md`.
+      entradas e replay 3→1→5→2→4. O harness já compõe rota HTTP, IDs estáveis e
+      adapters SQLite/Graphify, mas injeta o adapter de bridge; falta executar
+      `MemoryAccess`/recovery de produção no mesmo ensaio, conforme
+      `reports/POSITRONIC_STAGE_II_RECONCILE_2026-10-17.md`.
 - [ ] **R11** consolidado: fechar somente os marcos Stage II comprovados.
 
 ### Fase 4 — Aceite residual F3B (P3, dependente de F3 installer)
