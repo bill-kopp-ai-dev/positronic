@@ -492,7 +492,7 @@ Preservar único Heartbeat. Um orquestrador interno journal/maintenance, dentro 
 - [x] **J-16.12** Testar clocks simulados, restart, concorrência Dream/Heartbeat/CLI, budgets e retenção; smoke real usa intervalo >= 60 s.
 
 **Entrega privada J-16 — 2026-10-15:** [ADR 0027](../decisions/0027-journal-cadence-disk.md)
-e [relatório de execução](./POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Tarefas
+e [relatório de execução](./closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md). Tarefas
 novas começam desativadas e sem ações delegadas; execução só na oportunidade
 admitida do Heartbeat. Relatórios semanais de compactação ficam `pending-agent`
 até síntese/revisão por agente autorizado. A alternativa explícita de J-16.9a

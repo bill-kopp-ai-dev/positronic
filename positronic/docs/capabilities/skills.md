@@ -98,8 +98,7 @@ treated as `operation: "create"`.
 
 ## Related documents
 
-- [Plan formal](../plans/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md)
-- [Execution plan](../plans/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
+- [Execution plan (F4 — concluído)](../plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
 - [ADR 0018](../decisions/0018-skill-management.md)
 - [TUI for skills](../TUIs/skills-TUI-layout.md)
 - [Skill Workshop TUI README](../../source/opencode/packages/tui/src/feature-plugins/positronic/skills/README.md)

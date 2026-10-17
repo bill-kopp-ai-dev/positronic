@@ -5,7 +5,7 @@
 > **Owner:** `@positronic/skill-workshop` + `@positronic/projects` (TUI)
 > **Acompanha:**
 > [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md)
-> (decisões e diretrizes propostas),
+> (rascunho irmão deletado em 2026-10-17 como duplicado; decisões e diretrizes propostas aqui incorporadas),
 > [POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md)
 > (F2.2 já entregue),
 > [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
@@ -58,7 +58,7 @@ critérios de aceitação.
 - [x] `cd source/opencode && bun test --cwd packages/tui` sem regressões novas (296 testes passam, 1 skip preexistente)
 - [x] Branch `main` do superprojeto sincronizada com `origin/main`
 - [~] Cópia local de `vim`/`nvim` para testar fluxo de edição via `$EDITOR` (TUI) — não exercitada; ver §13 (Story 5.4 parcial)
-- [x] Leitura completa do [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) e do [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+- [x] Leitura completa do [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) (rascunho duplicado, deletado em 2026-10-17; decisões incorporadas neste execution plan) e do [POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md](../TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 
 ---
 
@@ -719,7 +719,7 @@ a F4).
 
 ## §14. Referências
 
-- [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) — decisões propostas
+- [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md](./POSITRONIC_CAPABILITY_SKILLS_REFACTOR_PLAN.md) — rascunho deletado em 2026-10-17; decisões incorporadas neste execution plan
 - [POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md](./POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md) — F2.2 (concluído)
 - [ADR 0013](../decisions/0013-skill-workshop.md) — workshop base
 - [ADR 0018](../decisions/0018-skill-management.md) — hierarquia, proteção, TUI

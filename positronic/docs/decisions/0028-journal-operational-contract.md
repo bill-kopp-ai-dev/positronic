@@ -86,7 +86,7 @@ gate G6; não se declara esse aceite com base nos testes privados de J-16.
 
 ## Evidência e limites de ratificação
 
-O [relatório J-16](../plans/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
+O [relatório J-16](../plans/closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
 testes de restart, fencing, quotas, ACL, retenção e smoke real isolado com
 Heartbeat de seis horas. O smoke usou provider LLM fake e antecipou apenas o
 vencimento da fixture; não prova qualidade semântica de síntese ou economia

@@ -16,7 +16,7 @@
   release pipeline, marketplace e clientes remotos. Ela só começa após a
   conclusão ou aceite explícito dos achados pré-F3.
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
-- **Plano atual:** [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)
+- **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
   em máquina de testes, roteiro por feature e ciclo após alterações.
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
@@ -208,7 +208,7 @@ cd ../.. && git submodule update --remote source/opencode && git commit -am "cho
 1. [`AGENTS.md`](./AGENTS.md) — convenções de engenharia
 2. [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação e ciclo de validação pré-F3
 3. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
-4. [`docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional
+4. [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional (delegate para [MCP plan](./docs/plans/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [F3 plan](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5)
 5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (via submódulo)
 6. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 

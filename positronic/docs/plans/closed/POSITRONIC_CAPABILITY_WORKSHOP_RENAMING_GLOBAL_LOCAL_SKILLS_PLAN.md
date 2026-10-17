@@ -6,7 +6,7 @@
 - **Capability namespace:** `experimental.positronic.skill.workshop.*`
 - **ADR vigente:** [0013 — Skills Workshop](../decisions/0013-skill-workshop.md)
 - **Capability document atual:** [`../capabilities/workshop.md`](../capabilities/workshop.md)
-- **Plano de fase:** [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) §F2.2 — Skills Workshop (entregue); este plan é o filho "pós-F2" da capability.
+- **Plano de fase:** [POSITRONIC_F2_EXECUTION_PLAN.md](./POSITRONIC_F2_EXECUTION_PLAN.md) §F2.2 — Skills Workshop (entregue, arquivado junto com este plan em `closed/`); este plan é o filho "pós-F2" da capability.
 - **Referências externas estudadas:**
   - [HKUDS/nanobot — `nanobot/skills/skill-creator/SKILL.md`](https://raw.githubusercontent.com/HKUDS/nanobot/main/nanobot/skills/skill-creator/SKILL.md)
   - [NousResearch/hermes-agent — Skills Hub (catálogo de 686 skills)](https://hermes-agent.nousresearch.com/docs/skills/)

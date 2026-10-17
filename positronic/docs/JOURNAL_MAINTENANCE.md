@@ -333,7 +333,7 @@ leitura, mas não habilita ações.
 
 ## Evidência e pendências
 
-O [relatório J-16](./plans/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
+O [relatório J-16](./plans/closed/POSITRONIC_JOURNAL_J16_EXECUTION_REPORT.md) registra
 testes privados de restart, claims/fencing, quotas, retenção, Graphify/SQLite e
 smoke do Heartbeat real com provider fake em HOME temporário. O teste não mede
 qualidade semântica de síntese nem economia física. J-17 foi conferida por leitura

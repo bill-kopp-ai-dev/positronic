@@ -6,7 +6,7 @@
 - **Capability namespace:** `experimental.positronic.project.*`
 - **ADR vigente:** [0007 — Projects registry](../decisions/0007-projects-registry.md)
 - **Capability document:** [`../capabilities/project.md`](../capabilities/project.md)
-- **Plano de fase:** [POSITRONIC_F1_EXECUTION_PLAN.md](./POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
+- **Plano de fase:** [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) §F1.1
 
 ## Contexto e motivação
 

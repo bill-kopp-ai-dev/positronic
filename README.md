@@ -122,7 +122,7 @@ alternative-positronic/
 1. [`positronic/AGENTS.md`](./positronic/AGENTS.md)
 2. [`TEST-GUIDE.md`](./TEST-GUIDE.md)
 3. [`positronic/docs/ARCHITECTURE.md`](./positronic/docs/ARCHITECTURE.md)
-4. [`positronic/docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md`](./positronic/docs/plans/POSITRONIC_F2_EXECUTION_PLAN.md)
+4. [`positronic/docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./positronic/docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md)
 5. [`positronic/docs/decisions/README.md`](./positronic/docs/decisions/README.md)
 
 ## Licença
