@@ -4,7 +4,7 @@ Durable, opt-in global heartbeat. Its single definition lives at
 `$POSITRONIC_HOME/heartbeats/heartbeat.md`; `heartbeats.sqlite` tracks due times,
 the internal execution session and run history. The server runner uses the
 normal session and policy runtime. See
-[`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](../../../../positronic/docs/plans/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md).
+[`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md).
 
 ## Dream journaling task — J-10
 

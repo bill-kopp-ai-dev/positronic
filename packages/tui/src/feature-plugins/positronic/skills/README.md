@@ -12,7 +12,7 @@ CLI and slash commands already exercise, and attached to the existing
 For the formal implementation plan see
 [`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md).
 The visual system is specified in
-[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
+[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
 
 ## Preview
 

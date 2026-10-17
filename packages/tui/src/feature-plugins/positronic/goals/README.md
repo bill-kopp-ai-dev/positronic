@@ -17,7 +17,7 @@ The workshop **never** spawns `opencode goal ...` and does not import
 `@positronic/goal` directly. Every mutation goes through
 `TuiPluginApi.request` so the TUI stays a thin renderer over the
 published HTTP contract (§2.5 of
-`positronic/docs/plans/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`).
+`positronic/docs/plans/closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md`).
 
 ## State model
 
