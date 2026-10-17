@@ -1,6 +1,8 @@
 import { JournalAccess } from "@/positronic/journal/access"
 import { JournalContext } from "@/positronic/journal/context"
 import { MemoryRecall } from "@/positronic/memory/recall"
+import { PositronicProjectContext } from "@/positronic/project-context"
+import { ProjectV2 } from "@opencode-ai/core/project"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import { Context, Effect, Layer } from "effect"
 
@@ -31,7 +33,7 @@ import { PermissionV1 } from "@opencode-ai/core/v1/permission"
 import { Goal } from "@positronic/goal"
 import { GlobalAgent } from "@positronic/global-agent"
 import { FSUtil } from "@opencode-ai/core/fs-util"
-import { Paths, Projects } from "@positronic/projects"
+import { Projects } from "@positronic/projects"
 
 export function provider(model: Provider.Model) {
   if (model.api.id.includes("muse")) {
@@ -85,6 +87,7 @@ const layer = Layer.effect(
     const globalAgent = yield* GlobalAgent.Service
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
+    const upstream = yield* ProjectV2.Service
 
     return Service.of({
       recall: (sessionID, text, rules) => recall.load({ invoker: "agent", sessionID, inheritedRules: rules }, text),
@@ -93,11 +96,12 @@ const layer = Layer.effect(
         const references = yield* Effect.gen(function* () {
           return (yield* (yield* Reference.Service).list()).filter((reference) => reference.description !== undefined)
         }).pipe(Effect.provide(locations.get(Location.Ref.make({ directory: AbsolutePath.make(ctx.directory) }))))
-        // `Projects.opened()` is `Effect.sync(...)` (registry.ts:622-624):
-        // infallible in practice, so we read it directly without a fallible
-        // fallback. The array is `readonly ProjectSummary[]` per the registry
-        // schema.
-        const opened = yield* projects.opened()
+        const opened = yield* PositronicProjectContext.withSession(
+          projects,
+          upstream,
+          ctx.directory,
+          projects.opened(),
+        ).pipe(Effect.provideService(FSUtil.Service, fs))
         // Extract the single active project so we can announce its absolute
         // path; agents should treat `Project root` as authoritative for
         // filesystem operations when it differs from `Working directory`.
@@ -241,14 +245,16 @@ const layer = Layer.effect(
 
       globalAgent: Effect.fn("SystemPrompt.globalAgent")(function* (sessionID, rules) {
         const instance = sessionID ? yield* InstanceState.context : undefined
-        return yield* globalAgent
-          .context({
-            scope: instance?.directory === Paths.resolvePositronicPaths().home ? "global" : undefined,
+        return yield* PositronicProjectContext.withSession(
+          projects,
+          upstream,
+          instance?.directory,
+          globalAgent.context({
             journal: sessionID
               ? JournalContext.provider(journal, { invoker: "agent", sessionID, inheritedRules: rules })
               : undefined,
-          })
-          .pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects))
+          }),
+        ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects))
       }),
     })
   }),
@@ -272,6 +278,7 @@ export const node = LayerNode.make({
     JournalAccess.node,
     FSUtil.node,
     Projects.node,
+    ProjectV2.node,
     locationServiceMapNode,
   ],
 })

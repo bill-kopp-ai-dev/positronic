@@ -1,5 +1,5 @@
 import { Effect, Layer, Schema, Context } from "effect"
-import { resolve, join, relative, sep, isAbsolute } from "node:path"
+import { resolve, join, relative, sep, isAbsolute, dirname, basename } from "node:path"
 import { lstat, realpath, rename, writeFile as fsWriteFile } from "node:fs/promises"
 import { FSUtil } from "@opencode-ai/core/fs-util"
 import * as Capsule from "./capsule"
@@ -89,7 +89,26 @@ export type Requirements = FSUtil.Service
 
 export type RegistryErrorOrFs = RegistryError | Clone.CloneError | FSUtil.Error | string
 
+/** Trusted host placement resolved by the upstream Project service. */
+export interface SessionSelection {
+  readonly directory?: string
+  readonly commonDirectory?: string
+  readonly scope?: "global"
+}
+
+const SessionProjects = Context.Reference<ReadonlyMap<RegistryImpl, readonly ProjectSummary[]>>(
+  "@positronic/SessionProjects",
+  {
+    defaultValue: () => new Map(),
+  },
+)
+
 export interface Interface {
+  /** Runs with a transient selection; never persists session/env choices (ADR 0007 §6). */
+  readonly withSession: <A, E, R>(
+    input: SessionSelection,
+    effect: Effect.Effect<A, E, R>,
+  ) => Effect.Effect<A, E, R | Requirements>
   /** Lists canonical capsule identities without presentation/tree/journal statistics. */
   readonly owners: () => Effect.Effect<
     readonly { projectKey: string; projectRoot: string }[],
@@ -340,7 +359,10 @@ export class RegistryImpl implements Interface {
   private readonly paths: Paths.PositronicPaths
   private readonly openedProjects = new Map<string, ProjectSummary>()
 
-  constructor(paths: Paths.PositronicPaths) {
+  constructor(
+    paths: Paths.PositronicPaths,
+    private readonly env: Readonly<Record<string, string | undefined>> = process.env,
+  ) {
     this.paths = paths
   }
 
@@ -417,8 +439,7 @@ export class RegistryImpl implements Interface {
     const self = this
     return Effect.gen(function* () {
       const resolved = yield* self.resolveKey(projectKeyOrName)
-      const summary = yield* self.summaryFor(resolved)
-      return { ...summary, open: self.openedProjects.has(resolved) }
+      return yield* self.summaryFor(resolved)
     })
   }
 
@@ -668,7 +689,7 @@ export class RegistryImpl implements Interface {
       // We reuse `reason: "io"` with a specific message rather than
       // adding a new tag to the `RegistryError` Schema.Literals; the
       // HTTP handler detects the substring (see asConflictOrInternal).
-      if (self.openedProjects.has(resolved)) {
+      if (self.openedProjects.has(resolved) || (yield* self.isOpen(resolved))) {
         return yield* new RegistryError({
           reason: "io",
           path: resolved,
@@ -684,6 +705,8 @@ export class RegistryImpl implements Interface {
   restore(): Effect.Effect<readonly ProjectSummary[], never, Requirements> {
     const self = this
     return Effect.gen(function* () {
+      const selection = (yield* SessionProjects).get(self)
+      if (selection) return selection
       const persisted = yield* self.loadPersistedActive()
       if (!persisted) return yield* self.opened()
       const projectsRoot = Paths.projectsRoot(self.paths)
@@ -727,12 +750,83 @@ export class RegistryImpl implements Interface {
     const self = this
     return Effect.gen(function* () {
       const resolved = yield* self.resolveKey(projectKeyOrName)
-      return self.openedProjects.has(resolved)
+      return (yield* self.opened()).some((project) => project.projectRoot === resolved)
     })
   }
 
   opened(): Effect.Effect<readonly ProjectSummary[]> {
-    return Effect.sync(() => Array.from(this.openedProjects.values()))
+    return Effect.map(SessionProjects, (selections) => selections.get(this) ?? Array.from(this.openedProjects.values()))
+  }
+
+  withSession<A, E, R>(input: SessionSelection, effect: Effect.Effect<A, E, R>): Effect.Effect<A, E, R | Requirements> {
+    const self = this
+    return Effect.gen(function* () {
+      if (!input.directory && !input.scope && (yield* SessionProjects).has(self)) return yield* effect
+      const selected = yield* self.sessionSelection(input)
+      const selections = new Map(yield* SessionProjects)
+      selections.set(self, selected ? [{ ...selected, open: true }] : [])
+      return yield* effect.pipe(Effect.provideService(SessionProjects, selections))
+    })
+  }
+
+  private sessionSelection(input: SessionSelection): Effect.Effect<ProjectSummary | undefined, never, Requirements> {
+    const self = this
+    const valid = (key: string) => self.info(key).pipe(Effect.catch(() => Effect.succeed(undefined)))
+    const canonical = (path: string) =>
+      Effect.tryPromise({ try: () => realpath(path), catch: () => undefined }).pipe(
+        Effect.catch(() => Effect.succeed(undefined)),
+      )
+    return Effect.gen(function* () {
+      if (input.scope === "global") return
+      if (input.directory) {
+        const directory = yield* canonical(input.directory)
+        const home = yield* canonical(self.paths.home)
+        if (resolve(input.directory) === self.paths.home || (directory && directory === home)) return
+
+        const root = Paths.projectsRoot(self.paths)
+        const canonicalRoot = yield* canonical(root)
+        const lexical = relative(root, resolve(input.directory))
+        // A symlink used as a registry root must not select its target capsule.
+        const lexicalRoot =
+          lexical && !lexical.startsWith(`..${sep}`) && !isAbsolute(lexical) && lexical !== ".."
+            ? resolve(root, lexical.split(sep)[0])
+            : undefined
+        const allowed =
+          !lexicalRoot ||
+          (yield* self.assertProjectDirectory(lexicalRoot).pipe(
+            Effect.as(true),
+            Effect.catch(() => Effect.succeed(false)),
+          ))
+        if (allowed && directory && canonicalRoot) {
+          const rel = relative(canonicalRoot, directory)
+          if (rel && rel !== ".." && !rel.startsWith(`..${sep}`) && !isAbsolute(rel)) {
+            const selected = yield* valid(resolve(root, rel.split(sep)[0]))
+            if (selected) return selected
+          }
+        }
+        // The host obtained this commonDirectory from upstream Git discovery,
+        // not from a project ID (which can be shared by independent clones).
+        if (allowed && directory && input.commonDirectory) {
+          const store = yield* canonical(input.commonDirectory)
+          if (
+            store &&
+            basename(store) === ".git" &&
+            canonicalRoot &&
+            Paths.isDirectChild(canonicalRoot, dirname(store))
+          ) {
+            const selected = yield* valid(resolve(root, basename(dirname(store))))
+            if (selected) return selected
+          }
+        }
+      }
+      if (self.env.OPENCODE_PROJECT !== undefined) {
+        const selected = self.env.OPENCODE_PROJECT ? yield* valid(self.env.OPENCODE_PROJECT) : undefined
+        if (selected) return selected
+        yield* Effect.logWarning("Ignoring invalid OPENCODE_PROJECT; falling back to persisted project selection")
+      }
+      const persisted = yield* self.loadPersistedActive()
+      return persisted && isAbsolute(persisted) ? yield* valid(persisted) : undefined
+    })
   }
 
   resolveKey(projectKeyOrName: string): Effect.Effect<string, RegistryErrorOrFs, Requirements> {
@@ -841,7 +935,7 @@ export class RegistryImpl implements Interface {
         projectRoot,
         createdAt: capsule.config.createdAt,
         trust: capsule.policy.trust ?? "default",
-        open: self.openedProjects.has(projectRoot),
+        open: (yield* self.opened()).some((project) => project.projectRoot === projectRoot),
         git,
         stats,
       } satisfies Omit<ProjectSummary, "description">

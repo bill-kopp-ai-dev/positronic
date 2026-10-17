@@ -34,7 +34,7 @@ const it = testEffect(
         context: () => Ref.get(payload),
       }),
     ],
-    [Projects.node, Layer.mock(Projects.Service)({})],
+    [Projects.node, Layer.mock(Projects.Service)({ withSession: (_input, effect) => effect })],
     [SystemContextExtension.node, PositronicSystemContext.node],
   ]),
 )

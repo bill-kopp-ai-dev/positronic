@@ -2,15 +2,17 @@ import { JournalAccess } from "@/positronic/journal/access"
 import { JournalContext } from "@/positronic/journal/context"
 import { setActivity } from "@/positronic/memory/activity"
 import { MemoryRecall } from "@/positronic/memory/recall"
+import { PositronicProjectContext } from "@/positronic/project-context"
 export * as PositronicSystemContext from "./positronic"
 
 import { Effect, Layer } from "effect"
 import { makeGlobalNode } from "@opencode-ai/core/effect/app-node"
 import { FSUtil } from "@opencode-ai/core/fs-util"
+import { ProjectV2 } from "@opencode-ai/core/project"
 import { SystemContext } from "@opencode-ai/core/system-context"
 import { SystemContextExtension } from "@opencode-ai/core/system-context/extension"
 import { GlobalAgent } from "@positronic/global-agent"
-import { Paths, Projects } from "@positronic/projects"
+import { Projects } from "@positronic/projects"
 
 const layer = Layer.effect(
   SystemContextExtension.Service,
@@ -20,6 +22,7 @@ const layer = Layer.effect(
     const globalAgent = yield* GlobalAgent.Service
     const fs = yield* FSUtil.Service
     const projects = yield* Projects.Service
+    const upstream = yield* ProjectV2.Service
     return SystemContextExtension.Service.of({
       install: (registry) =>
         Effect.gen(function* () {
@@ -47,9 +50,11 @@ const layer = Layer.effect(
           yield* registry.registerTurn({
             key: SystemContext.Key.make("positronic/global-agent"),
             load: (input) =>
-              globalAgent
-                .context({
-                  ...(input.directory === Paths.resolvePositronicPaths().home ? { scope: "global" as const } : {}),
+              PositronicProjectContext.withSession(
+                projects,
+                upstream,
+                input.directory,
+                globalAgent.context({
                   journal: JournalContext.provider(journal, {
                     invoker: "agent",
                     sessionID: input.sessionID,
@@ -59,8 +64,8 @@ const layer = Layer.effect(
                       action: rule.effect,
                     })),
                   }),
-                })
-                .pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects)),
+                }),
+              ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects)),
           })
         }),
     })
@@ -70,5 +75,5 @@ const layer = Layer.effect(
 export const node = makeGlobalNode({
   service: SystemContextExtension.Service,
   layer,
-  deps: [JournalAccess.node, MemoryRecall.node, GlobalAgent.node, FSUtil.node, Projects.node],
+  deps: [JournalAccess.node, MemoryRecall.node, GlobalAgent.node, FSUtil.node, Projects.node, ProjectV2.node],
 })
