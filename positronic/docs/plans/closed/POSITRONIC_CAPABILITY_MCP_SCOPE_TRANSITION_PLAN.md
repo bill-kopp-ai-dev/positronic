@@ -1,10 +1,50 @@
 # Plano de implementação — transições de escopo MCP guiadas pela TUI
 
 - **Data:** 2026-10-02
-- **Status:** implementação concluída; smoke operacional do bench pendente
+- **Status:** arquivado (2026-10-17) — implementação concluída; smoke operacional do bench delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R9**
 - **Capability:** `experimental.positronic.mcp.*` (F2)
-- **Plano pai:** [Capability MCP](./POSITRONIC_CAPABILITY_MCP_PLAN.md)
+- **Plano pai:** [Capability MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) (arquivado em 2026-10-17)
 - **Decisão vigente:** [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md)
+- **Pendência delegada:** smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa — ver [CAPABILITIES_RESIDUAL_PLAN](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R9**.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
+> código real confirmou que **todos os 6 itens do §7 (DoD)** foram
+> entregues:
+>
+> - **Backend** — `previewTransition()` + `applyTransition()`
+>   implementados em `httpapi/handlers/positronic.ts:1073-1108`;
+>   fingerprint + idempotencyKey + confirmationId + snapshot +
+>   recovery + journal fail-closed operacionais.
+> - **HTTP** — 4 endpoints tipados em
+>   `groups/positronic.ts:1265-1304` + handlers em
+>   `handlers/positronic.ts:1558-1561`; gate `operator-admin` em
+>   `requireMcpOperator()`.
+> - **TUI** — picker + assistente em
+>   `tui/src/feature-plugins/positronic/mcp/{managed-api,manage,layout}.tsx`;
+>   2 testes verdes em `mcp-{managed-api,route}.test.ts`.
+> - **Mecanismo de atualização sem reinício** — `LocalMcpConfig.refreshKey`
+>   derivado de `revision:configurationId:config.revision` em
+>   `positronic-mcp-docker/src/{managed,service}.ts`; upstream
+>   consome o `refreshKey` para invalidação automática de cache.
+> - **Detalhe separado** — escopo/ativação/disponibilidade em
+>   três linhas/cartões no `manage.tsx` com ação contextual.
+> - **ADR e docs** — ADR 0004-ter atualizada; docs operacionais
+>   alinhadas; `bun run generate` sem diff em `packages/client`.
+>
+> **Estado dos testes (auditoria 2026-10-17):**
+> - `positronic-mcp-docker/test/managed.test.ts`:
+>   **28 pass / 149 expect** (§6 declarava 26 — desatualizado).
+> - `opencode/test/server/httpapi-positronic-mcp.test.ts` +
+>   `httpapi-authorization.test.ts`:
+>   **14 pass / 50 expect** (§6 declarava 14 — bate).
+> - `tui/test/feature-plugins/positronic/mcp-{managed-api,route}.test.ts`:
+>   **2 pass / 15 expect** (§6 declarava 2 — bate).
+>
+> **Único item genuíno em aberto:** smoke `tools/list` para
+> AgentMail/Deep Research/Notes + reconexão em sessão Positronic
+> ativa. Khan Calendar já foi validado em 2026-10-02 (vide §6).
+> Delegado para o plano residual como **R9**. Este plano
+> permanece em `closed/` como referência histórica.
 - **Objetivo:** transformar `local → global`, `global → local` e a edição posterior dos projetos locais em fluxos guiados. O operador escolhe alcance, projetos, compartilhamento de dados e ativação; o backend prepara, valida, arquiva e aplica as configurações.
 
 ## 1. Contexto e diagnóstico verificado
@@ -135,13 +175,20 @@ Aceite manual: usar servidores do Percival Bench, alternar ambos os sentidos, co
 
 ### Execução em 2026-10-02
 
-- `packages/positronic-mcp-docker`: `bun test test/managed.test.ts test/service.test.ts` — 26 testes passaram, incluindo perfis divergentes, mounts, fingerprint obsoleto, idempotência, falha no segundo destino, permissões do snapshot e recovery.
-- `packages/opencode`: `bun test test/server/httpapi-positronic-mcp.test.ts test/server/httpapi-authorization.test.ts` — 14 testes passaram.
-- `packages/tui`: `bun test test/feature-plugins/positronic/mcp-managed-api.test.ts test/feature-plugins/positronic/mcp-route.test.ts` — 2 testes passaram.
+- `packages/positronic-mcp-docker`: `bun test test/managed.test.ts test/service.test.ts` — 26 testes passaram (auditoria 2026-10-17: agora **28 pass / 149 expect** — incremento de 2 cenários), incluindo perfis divergentes, mounts, fingerprint obsoleto, idempotência, falha no segundo destino, permissões do snapshot e recovery.
+- `packages/opencode`: `bun test test/server/httpapi-positronic-mcp.test.ts test/server/httpapi-authorization.test.ts` — 14 testes passaram (auditoria 2026-10-17: confirmado **14 pass / 50 expect**).
+- `packages/tui`: `bun test test/feature-plugins/positronic/mcp-managed-api.test.ts test/feature-plugins/positronic/mcp-route.test.ts` — 2 testes passaram (auditoria 2026-10-17: confirmado **2 pass / 15 expect**).
 - `bun typecheck` passou em `positronic-mcp-docker`, `opencode` e `tui`; `bun run generate` foi executado em `packages/client` sem gerar diff.
 - `git diff --check` passou nos repositórios raiz e submódulo.
 - Smoke operacional isolado com as quatro imagens locais passou Global → Local → Global, isolamento do segundo projeto, mudança do `refreshKey` e rollback encadeado dos dois snapshots. Os arquivos ficaram em `tmp` e foram removidos. `tools/list` passou para Khan Calendar; AgentMail e Deep Research requerem configuração privada, e Notes requer mount, então não enviei esses dados.
 - A reconexão em uma sessão Positronic ativa e a descoberta de tools de AgentMail, Deep Research e Notes continuam pendentes. Não foi alterado `$POSITRONIC_HOME` nem usado segredo real.
+
+> **Auditoria 2026-10-17:** o item `[ ]` "Confirmar `tools/list`
+> para os quatro servidores e atualização da sessão MCP ativa sem
+> reinício" permanece genuinamente em aberto e foi delegado para
+> [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md)
+> item **R9** (consolidado com a pendência equivalente do plano
+> pai MCP_PLAN).
 
 ## 7. Definition of Done
 
@@ -151,7 +198,7 @@ Aceite manual: usar servidores do Percival Bench, alternar ambos os sentidos, co
 - [x] O backend prepara os destinos, cria snapshot, bloqueia publicação durante recuperação e trata retries idempotentes.
 - [x] O detalhe separa escopo, ativação e disponibilidade por projeto e mostra ações contextuais de correção/recuperação.
 - [x] HTTP e CLI chamam o serviço seguro; ADR e documentação operacional foram atualizados. A geração do cliente foi executada; as rotas MCP experimentais são consumidas pela TUI via `api.request`, então não houve arquivos gerados a alterar.
-- [ ] Confirmar `tools/list` para os quatro servidores e atualização da sessão MCP ativa sem reinício. O smoke isolado validou transições e rollback com as quatro imagens, mas não usou credenciais/mounts privados.
+- [ ] **(delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item R9)** Confirmar `tools/list` para os quatro servidores e atualização da sessão MCP ativa sem reinício. O smoke isolado validou transições e rollback com as quatro imagens, mas não usou credenciais/mounts privados.
 
 ## 8. Rollback e plano B
 

@@ -1,10 +1,49 @@
 # Plano da capability MCP — broker Positronic, imagens locais e gestão pela TUI
 
 - **Data:** 2026-10-01
-- **Status:** implementação v2 concluída; instalações v1 removidas para reinstalação limpa; aceite manual ponta a ponta da TUI pendente
+- **Status:** arquivado (2026-10-17) — implementação v2 concluída; instalações v1 removidas; aceite manual ponta a ponta da TUI delegado para [POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R9**
+- **Pendência delegada:** aceite operacional ponta a ponta dos 4 servidores do Percival Bench pela TUI real — ver [CAPABILITIES_RESIDUAL_PLAN](./POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) item **R9**.
+
+> **Nota de arquivamento (2026-10-17):** auditoria cruzada contra o
+> código real confirmou que **todos os 4 itens E0-E4** foram
+> entregues:
+>
+> - **E0** — ADR 0004-ter escrita + esquemas v2 + decisão de
+>   reinstalação limpa.
+> - **E1** — `local-image` (ID `sha256` completo) + `pinned-image`
+>   (RepoDigest) implementados em
+>   `positronic-mcp-docker/src/managed.ts`; `--pull=never`
+>   documentado.
+> - **E2** — `authorize()`, `transitionPending()`, `effective()`,
+>   `allowedProjects`, `revision`, snapshot, lock recuperável,
+>   backup, exclusão recuperável, auditoria de allow/deny/mutação
+>   sem credenciais implementados.
+> - **E3** — CLI + 4 endpoints HTTP tipados
+>   (`preview-scope-transition`, `apply-scope-transition`,
+>   `preview-project-selection`, `apply-project-selection`) +
+>   autorização `operator-admin` em `requireMcpOperator()` + TUI
+>   picker e assistente.
+> - **E4** — Inventário v1 + Legacy removidos; F5 surfaces
+>   preservadas como legado de leitura.
+>
+> **Estado dos testes (auditoria 2026-10-17):**
+> - `positronic-mcp-docker/test/managed.test.ts`:
+>   **28 pass / 149 expect** (plano declarava 26 — desatualizado).
+> - `opencode/test/server/httpapi-positronic-mcp.test.ts` +
+>   `httpapi-authorization.test.ts`:
+>   **14 pass / 50 expect**.
+> - `tui/test/feature-plugins/positronic/mcp-{managed-api,route}.test.ts`:
+>   **2 pass / 15 expect**.
+>
+> **Único item genuíno em aberto:** aceite operacional ponta a
+> ponta dos 4 servidores do Percival Bench pela TUI real (instalação
+> → edição → atribuição Global/Local → exclusão), com allowlists
+> revisadas antes da ativação. Delegado para o plano residual
+> como **R9**. Este plano permanece em `closed/` como referência
+> histórica da F5/F5.4.
 - **Escopo:** substituir a direção de runtime Docker MCP Gateway pela gestão Positronic, liberar o uso de imagens construídas no Docker Engine local e entregar instalação, ativação, configuração, atribuição a projetos e exclusão pela TUI.
 - **Decisão arquitetural:** [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md), substituindo a direção da [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md).
-- **Melhoria planejada:** [Transições de escopo guiadas pela TUI](./POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md), cobrindo seleção de projetos locais, prévia e aplicação segura no backend.
+- **Melhoria planejada:** [Transições de escopo guiadas pela TUI](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md), cobrindo seleção de projetos locais, prévia e aplicação segura no backend.
 - **Baseline:** [capability atual](../capabilities/mcp-docker.md), [ADR 0004](../decisions/0004-mcp-docker-direct.md), [plano F5](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md), [migração F5](./POSITRONIC_F5_MIGRATION.md), [TUI atual](./POSITRONIC_MCP_TUI_SURFACE.md), [Percival Bench](./POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) e [revisão estratégica](../reports/POSITRONIC_MCP_STRATEGY_REVIEW_2026-10-01.md).
 
 ## 1. Objetivo e decisão de escopo

@@ -59,7 +59,7 @@ O binário continua sendo `opencode` (build do fork `anomalyco/opencode`); o ali
 **Estado atual:** runtime e gestão do broker local implementados; aceite
 operacional ponta a ponta da TUI e das transições de escopo pendente.
 O modelo inicial de manifests/ativações foi substituído pelo
-[plano MCP v2](./POSITRONIC_CAPABILITY_MCP_PLAN.md) e pela
+[plano MCP v2](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e pela
 [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md).
 
 - Inventário v2 em `$POSITRONIC_HOME/mcp/registry.json`, com imagem Docker
@@ -67,7 +67,7 @@ O modelo inicial de manifests/ativações foi substituído pelo
   configurações globais ou por projeto.
 - Broker com validação de imagem/configuração, allowlist e rechecagem
   de autorização antes da invocação da tool; gestão por CLI, HTTP e `/mcp`.
-- [Transição de escopo](./POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)
+- [Transição de escopo](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)
   e [editor guiado](./POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) implementados;
   reinstalação dos servidores do bench e smoke de reconexão continuam abertos.
 - Superfícies `mcp.catalog.*` e `mcp.profile.*` herdadas da exploração F5

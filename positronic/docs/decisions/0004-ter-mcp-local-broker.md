@@ -3,7 +3,7 @@
 - **Status:** Accepted (2026-10-01)
 - **Decisores:** operador e agente
 - **Substitui:** [ADR 0004-bis](./0004-bis-mcp-docker-catalog.md)
-- **Plano:** [Capability MCP](../plans/POSITRONIC_CAPABILITY_MCP_PLAN.md)
+- **Plano:** [Capability MCP](../plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md)
 
 ## Contexto
 

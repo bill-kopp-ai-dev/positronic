@@ -1,6 +1,6 @@
 # Plano MCP TUI Surface — atalhos globais e rota dedicada
 
-- **Status:** histórico F5.4; `/mcp` foi substituída pela TUI de gestão da [capability MCP](./POSITRONIC_CAPABILITY_MCP_PLAN.md)
+- **Status:** histórico F5.4; `/mcp` foi substituída pela TUI de gestão da [capability MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md)
 - **Fase:** F5.4 — Interfaces
 - **Plano pai:** [`POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
 - **Decisões vigentes:** [ADR 0004-bis](../decisions/0004-bis-mcp-docker-catalog.md) e [ADR 0006 §5](../decisions/0006-permissive-default.md#5-capabilities-que-permanecem-operator-only)

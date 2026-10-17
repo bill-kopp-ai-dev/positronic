@@ -7,10 +7,12 @@
   - `experimental.positronic.project.*`
   - `experimental.positronic.skill.*` (`workshop.*` + `manage.*`)
 - **ADRs vigentes:**
+  [0004-ter — MCP local broker](../decisions/0004-ter-mcp-local-broker.md),
   [0007 — Projects registry](../decisions/0007-projects-registry.md),
   [0018 — Skill management](../decisions/0018-skill-management.md),
   [0013 — Skill workshop](../decisions/0013-skill-workshop.md)
 - **Capability documents:**
+  [`../capabilities/mcp-docker.md`](../capabilities/mcp-docker.md),
   [`../capabilities/project.md`](../capabilities/project.md),
   [`../capabilities/skill-workshop.md`](../capabilities/skill-workshop.md),
   [`../capabilities/skill-manage.md`](../capabilities/skill-manage.md),
@@ -21,6 +23,8 @@
   - [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — smoke F3 (R7)
   - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — arquivado sem delegação (100% implementado)
   - [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — ADR 0019 (R8)
+  - [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — aceite operacional (R9)
+  - [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — `tools/list` 3 servidores + reconexão (R9)
 
 ## Contexto e motivação
 
@@ -39,10 +43,12 @@ pass / 59 expect, `packages/tui/test/.../skills-wireframes.test.tsx` com
 | [PROJECTS_DEFAULT_PATH_PLAN](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) | Runtime concluído; smoke pós-instalador delegado ao F3 → **delegado aqui** |
 | [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) | 100% implementado; smoke de descoberta coberto por `test/cli/acp/skills.test.ts`. Arquivado em 2026-10-17 **sem delegação**. |
 | [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) | F4 concluído; 8 gaps saneados em 2026-09-22; 4 "Próximas etapas" revisadas: 3 resolvidas, 1 backlog (ADR 0019 — `process.exitCode` preservation) → **delegado aqui** |
+| [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | v2 concluída; E0-E4 entregues (managed/HTTP/TUI 28+14+2 testes verdes, 4 endpoints `preview-apply` tipados); 1 item genuíno (aceite operacional ponta a ponta dos 4 servidores pela TUI real) → **delegado aqui** |
+| [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) | implementação concluída; mecanismo `refreshKey` de atualização sem reinício implementado; 1 item genuíno (`tools/list` para AgentMail/Deep Research/Notes + reconexão em sessão ativa) → **delegado aqui** |
 
 Os cinco planos com pendências remanescentes foram arquivados em
 `closed/` para reduzir ruído na raiz de `plans/`. Este plano concentra
-os **8 itens em aberto** que sobraram da auditoria, com priorização
+os **9 itens em aberto** que sobraram da auditoria, com priorização
 sugerida.
 
 ## Escopo
@@ -57,12 +63,14 @@ sugerida.
 6. Smoke test HTTP de `clone` (PROJECTS_CLONE_PLAN gap 4)
 7. Smoke pós-instalador do resolver padrão (PROJECTS_DEFAULT_PATH, delegado ao F3)
 8. ADR 0019 — `process.exitCode` preservation como efeito da `FormatError` global (SKILLS_REFACTOR_EXECUTION_PLAN §"Próximas etapas" item 2)
+9. Smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa (consolidado dos itens em aberto de MCP_PLAN §8 e MCP_SCOPE_TRANSITION_PLAN §7)
 
 ### Fora
 
 - Itens já concluídos nos planos de origem (itens 1 e 2 do PROJECTS_PLAN, todos os itens do PROJECTS_DELETE_PLAN, todos os componentes já entregues do PROJECTS_CLONE_PLAN, ISSUE_0011 inteiro, 8 gaps saneados do SKILLS_REFACTOR_EXECUTION_PLAN).
 - Implementação do installer F3 em si (pertence ao [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md)).
 - Smoke de "carga via LLM stub" do ISSUE_0011 (P3 backlog, não genuinamente em aberto — teste determinístico já cobre).
+- Smoke de `tools/list` para Khan Calendar do SCOPE_TRANSITION_PLAN §6 (já executado em 2026-10-02).
 
 ## Itens em aberto
 
@@ -383,6 +391,115 @@ nenhuma capability.
 
 ---
 
+### R9. Smoke E2E MCP dos 4 servidores do Percival Bench em sessão Positronic ativa
+
+**Origem:** MCP_PLAN §8 ("Pendente para aceite operacional") +
+MCP_SCOPE_TRANSITION_PLAN §7 (item `[ ]`: "Confirmar `tools/list`
+para os quatro servidores e atualização da sessão MCP ativa sem
+reinício").
+
+**Consolidação:** este item unifica dois itens em aberto que tratam
+do mesmo gap operacional sob ângulos complementares (TUI ponta a
+ponta + `tools/list` para 3 servidores restantes + reconexão em
+sessão Positronic ativa). Khan Calendar já foi validado em 2026-10-02
+(vide [SCOPE_TRANSITION_PLAN §6](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md#execução-em-2026-10-02)).
+
+**Prioridade:** P3. Depende de credenciais privadas, mounts reais
+e operador humano em sessão Positronic.
+
+**Estado da implementação (auditoria 2026-10-17):**
+
+- ✅ Mecanismo de "atualização sem reinício" implementado via
+  `LocalMcpConfig.refreshKey` (derivado de
+  `revision:configurationId:config.revision`), consumido pelo
+  upstream para invalidação de cache. Verificado em
+  `positronic-mcp-docker/src/service.ts:17` e
+  `positronic-mcp-docker/src/managed.ts:554`.
+- ✅ Testes automatizados cobrem 28 cenários em `managed.test.ts`
+  (incluindo perfis divergentes, mounts, fingerprint obsoleto,
+  idempotência, recovery), 14 cenários HTTP em
+  `httpapi-positronic-mcp.test.ts` (read-only contract) e 2 cenários
+  TUI em `mcp-{managed-api,route}.test.ts`.
+- ✅ `tools/list` para Khan Calendar validado em smoke isolado de
+  2026-10-02 (vide [SCOPE_TRANSITION_PLAN §6](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)).
+- ❌ `tools/list` para AgentMail, Deep Research e Notes não foi
+  executado (requerem credenciais privadas e mount de dados,
+  respectivamente).
+- ❌ Reconexão em sessão Positronic ativa não foi exercitada com
+  os 4 servidores do bench.
+- ❌ Smoke ponta a ponta via TUI real (instalação → ativação →
+  edição → Global/Local → exclusão) para os 4 servidores não foi
+  registrado.
+- ❌ `tests/smoke_stdio.py` (script usado no Percival Bench
+  original) foi removido do repositório.
+
+**Pendências atuais:**
+
+- [ ] Restaurar `tests/smoke_stdio.py` (ou equivalente Bun/Effet)
+      em `tests/integration/mcp-bench/` parametrizável por imagem.
+- [ ] Adicionar fixture Docker que constrói AgentMail, Deep
+      Research e Notes sem credenciais reais (ex.: stubs de vault e
+      fixtures de rede).
+- [ ] Registrar no `TEST-GUIDE.md` seção `MCP F5.4 E2E (4
+      servidores)`, conforme padrão do `TEST-GUIDE.md §Gestão de Skills
+      (F4)`.
+- [ ] Executar smoke completo (initialize, `tools/list`, chamada
+      real) para os 4 servidores.
+- [ ] Exercitar sessão Positronic ativa: abrir sessão, instalar
+      servidor, chamar tool, mudar escopo, validar que tool fica
+      disponível/inacessível sem reinício (validar mudança de
+      `refreshKey` no `LocalMcpConfig` retornado).
+- [ ] Percorrer TUI real para cada servidor: instalação, edição
+      de mounts/tools, atribuição Global/Local, exclusão.
+
+**Critério de aceite:**
+
+- Smoke completo registrado em `TEST-GUIDE.md` com data, commit
+  hash e IDs de imagem utilizados.
+- `tests/smoke_stdio.py` (ou equivalente) restaurado e rodando
+  verde para os 4 servidores.
+- TUI real exercitada para os 4 servidores; allowlists revisadas
+  antes da ativação.
+- Mudança de escopo em sessão ativa (sem reinício) comprovada para
+  pelo menos Khan Calendar e Notes.
+
+**O que precisamos para fechar:**
+
+1. **Restaurar script de smoke** (Bun/Effet) parametrizável por
+   imagem. Reusar o script do Percival original
+   ([POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md §"Smoke
+   oficial"](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md))
+   como ponto de partida.
+2. **Criar fixtures de vault/rede** que evitem credenciais reais
+   em CI. Para AgentMail, stub de IMAP. Para Deep Research, stub
+   de provider HTTP. Para Notes, diretório de vault com conteúdo
+   fictício.
+3. **Documentar em `TEST-GUIDE.md`** a seção `MCP F5.4 E2E (4
+   servidores)` com referência ao plano pai e ao item R9.
+4. **Executar manualmente** (operador + docker daemon ativo):
+   - Para cada servidor: `install-local`, `configure`,
+     `discover-tools`, revisar allowlist, `activate`.
+   - Em sessão Positronic ativa: trocar escopo Global↔Local e
+     observar mudança de `refreshKey` e re-disponibilidade de
+     tools sem reinício.
+   - Para cada servidor: `delete` com confirmação tipada.
+
+**Recomendação:** P3 genuíno, sem owner atual. Depende de:
+
+- disponibilidade de imagens locais v2 dos 4 servidores (o
+  Percival Bench original usava registry OCI local;
+  re-publicação ou migração para `local-image` precisa ser
+  validada);
+- fixtures que permitam automação sem credenciais reais;
+- tempo de operador + docker daemon ativo.
+
+Vincular a um subprojeto de "MCP acceptance testing" ou ao gate
+operacional do F3 (se algum). Pode também aguardar demanda real:
+se nenhum operador usar MCP antes do F3 fechar, R9 pode ficar em
+backlog por mais tempo.
+
+---
+
 ## Definition of Done
 
 - [ ] R1 implementado com testes e ADR 0007 §6 atualizada.
@@ -395,6 +512,10 @@ nenhuma capability.
       smoke pós-instalador do F3.
 - [ ] R8 (ADR 0019) redigida, referenciada no AGENTS.md e (se
       aprovada) com teste de exit codes.
+- [ ] R9 (smoke E2E MCP 4 servidores) registrado em `TEST-GUIDE.md`
+      com data, commit hash e IDs de imagem; `tools/list` validado
+      para os 4; reconexão em sessão ativa comprovada para pelo
+      menos Khan Calendar e Notes.
 - [ ] `./positronic/scripts/positronic-typecheck.sh` passa.
 - [ ] `bun run docs:capabilities:check` passa sem drift.
 - [ ] Cap doc regenerada com os novos capabilities
@@ -403,7 +524,7 @@ nenhuma capability.
 - [ ] Smoke manual do cenário end-to-end concluído e registrado
       como comentário neste plan (com data e commit hash).
 
-> Itens R1-R8 continuam `[ ]` aguardando owner + data alvo. Promover
+> Itens R1-R9 continuam `[ ]` aguardando owner + data alvo. Promover
 > para `[x]` somente após commit de entrega específico.
 > Última auditoria: 2026-10-17.
 
@@ -416,6 +537,7 @@ nenhuma capability.
 | R1 (reconciliação upstream) | ~1-2 dias | médio | depende de upstream | Backlog F1.x |
 | R7 (smoke F3) | ~30min | baixo | installer F3 | Aguardar F3 |
 | R8 (ADR 0019) | ~2-4h | baixo | nenhum | Backlog editorial |
+| R9 (smoke E2E MCP 4) | ~4-8h + docker daemon | médio | credenciais + sessão | Backlog F5.5 / demanda real |
 
 ## Rollback / plano B
 
@@ -426,6 +548,10 @@ nenhuma capability.
   `state.json` no boot, ignora sessão V2). Rollback = não chamar o
   hook de sessão.
 - R8 (ADR 0019): nenhuma mudança de código; rollback trivial.
+- R9 (smoke E2E MCP): rollback trivial; smoke não introduz
+  código novo, apenas exercita fluxos existentes. Se algum smoke
+  revelar regressão, a regressão já existia e o smoke atuou como
+  detector.
 
 ## Status atual e histórico
 
@@ -445,6 +571,17 @@ nenhuma capability.
   [SKILLS_REFACTOR_EXECUTION_PLAN](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md)
   (F4 concluído, único gap genuíno: ADR 0019 — `process.exitCode`
   preservation — agora item R8).
+- **2026-10-17 (terceira janela)** — Expansão do plano para agregar
+  MCP. Arquivados:
+  [MCP_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md)
+  (v2 concluída; aceite operacional pendente) e
+  [MCP_SCOPE_TRANSITION_PLAN](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md)
+  (implementação concluída; `tools/list` AgentMail/Deep
+  Research/Notes + reconexão em sessão ativa pendente).
+  Itens consolidados como **R9** (smoke E2E MCP dos 4 servidores do
+  Percival Bench em sessão Positronic ativa). Plano agregador agora
+  cobre **9 itens em aberto** distribuídos por 3 capabilities
+  (`project.*` R1-R7, `skill.*` R8, `mcp.*` R9).
 
 ## Referências cruzadas
 
@@ -454,10 +591,15 @@ nenhuma capability.
 - [PROJECTS_DEFAULT_PATH_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md) — runtime concluído; smoke F3 delegado aqui.
 - [ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN (arquivado)](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) — 100% implementado, sem delegação.
 - [SKILLS_REFACTOR_EXECUTION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md) — F4 concluído; ADR 0019 delegado aqui.
+- [MCP_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) — v2 concluída (managed/HTTP/TUI); aceite operacional delegado aqui.
+- [MCP_SCOPE_TRANSITION_PLAN (arquivado)](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md) — implementação concluída (`refreshKey` mechanism); `tools/list` 3 servidores + reconexão delegados aqui.
+- [POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION (arquivado)](./closed/POSITRONIC_MCP_PERCIVAL_BENCH_EXECUTION.md) — baseline histórica do smoke oficial dos 4 servidores (registry OCI local); base para restaurar `tests/smoke_stdio.py` (R9).
 - [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) — dependência do item R7.
+- [ADR 0004-ter](../decisions/0004-ter-mcp-local-broker.md) — ADR vigente (MCP v2 broker local).
 - [ADR 0007](../decisions/0007-projects-registry.md) — ADR vigente (atualizada em 2026-10-17 com persistência `state.json`).
 - [ADR 0018](../decisions/0018-skill-management.md) — ADR vigente (skills F4).
 - [ADR 0013](../decisions/0013-skill-workshop.md) — ADR vigente (skill workshop base).
+- [capabilities/mcp-docker.md](../capabilities/mcp-docker.md) — capability document regenerável (MCP v2).
 - [capabilities/project.md](../capabilities/project.md) — capability document regenerável.
 - [capabilities/skill-workshop.md](../capabilities/skill-workshop.md) e [capabilities/skill-manage.md](../capabilities/skill-manage.md) — capability documents regeneráveis (F4).
 - [capabilities/skills.md](../capabilities/skills.md) — visão geral manual (F4).
