@@ -1,8 +1,8 @@
 # Plano F3 — Reestruturação, Dockerização, IaC, Instalação e MCP App Store
 
-- **Status:** reescrita do plano conforme guia PBLabs; nova estrutura em quatro subfases alinhadas a `PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`
+- **Status:** plano revisado após o alinhamento PBLabs; quatro subfases com dependências, contratos propostos e responsabilidades explícitos, sem aceites operacionais novos
 - **Date:** 2026-09-18 (original) / 2026-10-19 (revisão F3.A–F3.D)
-- **Revisão:** 2026-10-17 — decisões, 50 documentos arquivados e código do fork `83ac953e4599944b195feb43cb4f57d80467eb8f` confrontados; aceites F3.0/F3A/F3B preservados
+- **Revisão:** 2026-10-19 — incorporada a revisão de dependências, persistência, build, locks, lifecycle MCP e responsabilidades; auditoria de código de 17/10 preservada no snapshot `83ac953e4599944b195feb43cb4f57d80467eb8f`; aceites F3.0/G-R7/G-R15 continuam abertos
 - **Phase:** F3
 - **Depends:** implementação F2/F4 e follow-ups disponíveis; aceites operacionais herdados e gates de produção ainda condicionam o release
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — guia aprovado em 19/10/2026 que fixa Docker Hub como registry público principal, GitHub como fonte de curadoria/IaC e **Native MCP Manager** como único dono do lifecycle dos MCPs que controla. Este plano é a tradução desse guia para o escopo Positronic.
@@ -85,9 +85,10 @@ aqui** até homologação.
 - **Sem backend próprio:** não há API proprietária, banco de marketplace,
   login PBLabs nem cobrança. O canal oficial é o Docker Hub público; GitHub
   Pages é opcional para o `catalog.json`.
-- **Proveniência:** assinatura, checksums e SBOM são parte da release;
-  publicação e verificação reais continuam pendentes até implementação
-  do CI por repositório.
+- **Proveniência:** checksums, SBOM, provenance e manifesto rastreável são
+  entregas do CI de F3.B; assinatura/cosign e sua verificação no consumo
+  dependem da estratégia ainda aberta. Não anunciar assinatura verificada
+  enquanto ela não estiver implementada e exercitada.
 - **Opt-in:** distribuir templates/imagens não habilita MCP, Heartbeat, Dream,
   recall, Journal OKF, `journalize-dream` ou tarefas de manutenção.
 - **Preservação:** instalação/atualização por digest; o upgrade não migra nem
@@ -122,7 +123,7 @@ arquivo. F3 incorpora as entregas abaixo e valida sua distribuição.
 | Área e origem | Já entregue | Trabalho restante em F3 |
 |---|---|---|
 | [F0](./closed/POSITRONIC_F0_EXECUTION_PLAN.md), [F1](./closed/POSITRONIC_F1_EXECUTION_PLAN.md), [F2](./closed/POSITRONIC_F2_EXECUTION_PLAN.md) | Scripts/CI sanity, capabilities, integração V2 de policy/contexto/goals/schedules e rebranding visual | Build/release próprios; não refazer bootstrap do fork nem integração V2 |
-| [Projetos](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md), [clone](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md), [delete](./closed/POSITRONIC_CAPABILITY_PROJECTS_DELETE_PLAN.md) e [residual R1/R2/R3′](./closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) | Persistência e seleção por sessão, `projects orphans`, clone/analyze com paridade HTTP e confinamento, delete, scaffold/Git/bootstrap | Empacotar e exercer com a candidata; F3A mantém aceite pós-install |
+| [Projetos](./closed/POSITRONIC_CAPABILITY_PROJECTS_PLAN.md), [clone](./closed/POSITRONIC_CAPABILITY_PROJECTS_CLONE_PLAN.md), [delete](./closed/POSITRONIC_CAPABILITY_PROJECTS_DELETE_PLAN.md) e [residual R1/R2/R3′](./closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md) | Persistência e seleção por sessão, `projects orphans`, clone/analyze com paridade HTTP e confinamento, delete, scaffold/Git/bootstrap | Empacotar e exercer com a candidata; G-R7 mantém aceite pós-install |
 | [Skills F4](./closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md), [renomeação](./closed/POSITRONIC_CAPABILITY_WORKSHOP_RENAMING_GLOBAL_LOCAL_SKILLS_PLAN.md), [visual](./closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md), [issue 0011](./closed/POSITRONIC_ISSUE_0011_SKILLS_COMMAND_SEPARATION_PLAN.md) | Gestão/service/CLI/HTTP/TUI, staging, confirmação global, editor, visual e separação skills/comandos; aprovação global/local já exercitada | Distribuição/marketplace e regressão da candidata; R12 é avaliação da workflow skill |
 | [Goal Workshop](./closed/POSITRONIC_CAPABILITY_GOAL_WORKSHOP_REFACTOR_PLAN.md) | Oito épicos e hotfixes HTTP create/edit, CLI e fallback; lifecycle por sessão | Preservar UX/contrato e validar instalação; sem nova implementação de Workshop |
 | [Schedule Workshop](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_PLAN.md), [preapproval](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md), [remoção do wizard](./closed/POSITRONIC_CAPABILITY_SCHEDULE_WORKSHOP_TUI_CREATE_REMOVAL_PLAN.md) | Edição de prompt/histórico, grants por run e painel somente leitura; criação/grants mutantes retirados da TUI | F3.0.2: um ensaio integrado A/B; não reintroduzir `n create`/`a authorize` |
@@ -132,7 +133,7 @@ arquivo. F3 incorpora as entregas abaixo e valida sua distribuição.
 | [Categorias Journal/R14](./closed/POSITRONIC_CAPABILITY_JOURNAL_NAVIGATOR_CATEGORY_MOVE_PLAN.md) | Menu `m`/`MOVE`, Restore-first, seis mutações em fixture, cobertura adversarial e regressão TUI completa aceitos | Distribuir e preservar os fluxos; R14 não retorna ao backlog |
 | [Repair da importação](./closed/POSITRONIC_JOURNAL_IMPORT_MEMORY_REPAIR_PLAN.md) | 115 revisões publicadas/synced em 16/10; duas fontes suprimidas e documentos canônicos preservados | G2 continua aberto: esse resultado local não demonstra backup legado/rollback nem o estado atual |
 | [MCP v2](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md), [transições](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md), [editor](./closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) | Broker/administração v2, configuração guiada, preview/apply/recovery/refreshKey e quatro servidores chamados em smoke v2 | F3.0.1: fixture CI e percurso completo pela TUI real; catálogo público continua proposta |
-| [HOME](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md), [Harness funcional](./closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md) e [visual](./closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_VISUAL_REFACTOR_PLAN.md) | Identidade/contexto, editor CAS/snapshots, leitura/busca e smoke em processos loopback separados | F3B com launcher instalado e TUI cross-host; não reimplementar Harness |
+| [HOME](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md), [Harness funcional](./closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_TUI_REFACTOR_PLAN.md) e [visual](./closed/POSITRONIC_CAPABILITY_AGENT_HARNESS_VISUAL_REFACTOR_PLAN.md) | Identidade/contexto, editor CAS/snapshots, leitura/busca e smoke em processos loopback separados | G-R15 com launcher instalado e TUI cross-host; não reimplementar Harness |
 
 Os cabeçalhos antigos de clone (~85%) e delete (proposta) e as caixas antigas
 de reconciliação/orphans foram superados por R1/R2/R3′. O
@@ -174,7 +175,7 @@ Esta tabela diferencia requisito normativo de garantia já implementada.
 | C06/C07 | Memory lê configuração global XDG; `OPENCODE_CONFIG` configura outro fluxo. Template JSONC contém comentários/campos históricos | Instalar config global efetiva e revisar exemplos conforme leitores reais |
 | C08/C09 | Prévia MCP inclui `ServerConfig.env`; snapshots copiam configs que podem conter segredos inline | Corrigir prévia conforme ADR 0004-ter e tratar snapshots como privados; não prometer ausência de credenciais neles |
 | C10/C11 | Journal filtra terminais expirados em novas escritas; diagnóstico ainda diz `retention-policy-required` | Adequar código/contrato à ADR 0030 antes de anunciar retenção indefinida. Purge continua rejeitado |
-| C12/C13 | Smoke Memory/Dream tem contrato antigo; driver Percival está dentro do fork; driver pós-install F3B ainda não existe | Atualizar fixture, corrigir paths/cwd e criar driver F3B como entrega |
+| C12/C13 | Smoke Memory/Dream tem contrato antigo; driver Percival está dentro do fork; driver pós-install G-R15 ainda não existe | Atualizar fixture, corrigir paths/cwd e criar driver G-R15 como entrega |
 | C14–C16 | Rotas/comandos e parte do refactor Skills já existem; bootstrap-only só orienta o operador | Publicar nomes reais e distinguir CLI headless de fluxo conversacional |
 | C17/C18/C23 | Export/import upstream são de sessão; backup Journal é de legado; repair escreve auditoria até em dry-run; logs têm dois destinos | Implementar doctor/backup integral com escopo explícito e leitura realmente sem efeitos |
 | C21 | CI sanity absorve falhas de format/lint/typecheck e não inicializa submódulo explicitamente; checks da raiz são informativos | Construir gates de release com gitlink fixo e falhas propagadas |
@@ -193,16 +194,30 @@ fechadas.
 
 | Subfase | Objetivo | Insumo principal no guia | Critério de saída |
 |---|---|---|---|
-| **F3.A** | Tornar o `<positronic>` um **projeto independente** com runtime próprio dockerizado, publicável como imagem OCI oficial | §1–4 do guia | Imagem Positronic builda, sobe e responde a `version`/health em `linux/amd64`, sem submódulo OpenCode no build de release |
-| **F3.B** | Criar a **IaC aberta** (`pblabs-iac`-like) que publica imagens no Docker Hub, com CI/CD e locks | §5–6 do guia | Workflow publica imagem por tag+digest, valida pull anônimo e gera `deployment.lock` |
+| **F3.A** | Tornar o `<positronic>` independente do checkout para distribuição, com runtime dockerizado publicável como imagem OCI oficial | §1–4 do guia | Imagem builda a partir de fontes fixadas, sobe e responde a `version`/health em `linux/amd64`; execução instalada dispensa checkout e submódulos |
+| **F3.B** | Criar a **IaC aberta** (`pblabs-iac`-like) e o CI/CD de publicação no Docker Hub | §5–6 do guia | Workflow publica candidata por tag+digest, valida pull anônimo e produz `release-manifest.json` |
 | **F3.C** | Disponibilizar um **sistema de instalação e atualização** auditável, baseado em Docker Compose + scripts | §7 do guia | `install.sh` instala o core em host limpo por digest, `update-core.sh` faz upgrade controlado e `recover-core.sh` restaura o estado anterior |
 | **F3.D** | Operar a **MCP App Store** aberta (catálogo GitHub + Native MCP Manager) | §9–16 do guia | Catálogo público, dois MCPs próprios e um curado funcionando via MCP Manager, sem Docker socket irrestrito no agente |
 
-A ordem recomendada é **F3.A → F3.B → F3.C → F3.D**, com **F3.C** e
-**F3.D** podendo paralelizar após F3.B estar estável. **F3.0** (aceites
-herdados), **F3.8** (reestruturação interna do fork patched) e os gates
-**F3A/F3B** continuam ativos e são condição prévia para o fechamento
-de qualquer subfase.
+A ordem é **F3.A → F3.B → F3.C**, com **F3.D** podendo começar após
+F3.B e fechar após validar sua integração com o deployment de F3.C.
+G-R7 e G-R15 são os nomes vigentes dos gates antes chamados F3A e F3B;
+os identificadores com ponto, F3.A e F3.B, designam apenas subfases.
+
+| Marco | Dependência para fechar | Evidência produzida |
+|---|---|---|
+| F3.A | Build e smoke locais em fixture, fontes e contrato de paths fixados | Imagem candidata local; sem depender do installer |
+| F3.B | F3.A e correções de conformidade exigidas antes da publicação | Candidata publicada, manifesto de release e smoke CI descartável |
+| F3.C | Candidata verificada de F3.B; G-R7 e G-R15 executados com o installer candidato | Instalação persistente, upgrade/recuperação e dois gates pós-instalação |
+| F3.D | Catálogo/imagens verificadas e integração com F3.C | Lifecycle MCP e transporte exercitados no deployment instalado |
+| F3.8 | Installer candidato de F3.C disponível; seus ADRs e fases próprios | Reestruturação validada e nova origem de build rastreável |
+| Release estável / encerramento F3 | F3.A–F3.D, F3.8, continuidades e aceites F3.0/gates aplicáveis ao produto anunciado | Aceite global do DoD na revisão/digest finais |
+
+F3.A/F3.B podem fechar tecnicamente com candidatas, antes de G-R7/G-R15.
+F3.8 começa após disponibilizar o installer candidato, sem exigir que
+F3.C ou o aceite global já estejam fechados. Se a reestruturação ou outra
+correção alterar a candidata, repetir os aceites afetados na nova revisão e
+digest. Publicar uma candidata não anuncia os gates restantes como aceitos.
 
 ### F3.A — Projeto independente + Dockerização
 
@@ -219,6 +234,18 @@ informa `0.1.0` e a execução de fonte usa `InstallationVersion=local`
 (C22). O `positronic-dev.sh` é wrapper de checkout/Bun, não uma imagem
 de release. A unidade distribuível hoje é o binário a partir de
 `packages/opencode`; F3.A muda essa unidade para **imagem OCI**.
+
+**Origem e contexto de build:** até o corte de F3.8, o runtime é compilado
+do fork patched em `source/opencode`, no gitlink exato do superprojeto.
+O CI inicializa esse submódulo, verifica seu SHA e prepara o contexto de
+build a partir da raiz, incluindo workspaces/lockfile do fork e templates
+de `positronic/share/`. A etapa de build usa essas fontes; a etapa runtime
+copia somente executáveis, assets e dependências de execução homologadas,
+sem metadados Git ou dependência de checkout no host instalado. Não buscar
+branch flutuante nem substituir esse fork por um pacote OpenCode upstream.
+Após F3.8, registrar o commit do monorepo, a base upstream e a lista de
+patches que substituem o gitlink como origem do runtime. O manifesto de
+release identifica qual layout e revisão efetivamente construíram a imagem.
 
 **Ajustes no código e no packaging (guias §1, §2.1, §2.2):**
 
@@ -251,22 +278,55 @@ de release. A unidade distribuível hoje é o binário a partir de
    templates de identidade/projeto/skills; nada disso é reescrito por
    F3.A, apenas movido para o layout da imagem.
 
-**Dockerfile de produção (modelo conceitual, §2.2):**
+**Contrato de paths da imagem, a homologar em F3.A:** a referência usa um
+único bind mount do HOME persistente. Isso adapta os paths ilustrativos
+`/workspace`, `/memory` e `/config` do guia aos leitores reais do produto,
+preservando o resolver env/HOME e o storage global da ADR 0022.
+
+| Dado | Path no container | Path no host de referência |
+|---|---|---|
+| HOME do usuário de execução | `/home/positronic` | `/srv/positronic/home` |
+| Raiz Positronic (`$HOME/.positronic` por default) | `/home/positronic/.positronic` | `/srv/positronic/home/.positronic` |
+| Projetos (`POSITRONIC_PROJECTS` ausente) | `/home/positronic/Projects/<nome>` | `/srv/positronic/home/Projects/<nome>` |
+| Identidade, policy, skills, journals, estado/ACL/outbox/backups e inventário MCP | Subdiretórios canônicos de `$POSITRONIC_HOME` | Mesmos subdiretórios dentro de `home/.positronic/` |
+| Memory global e seu audit | `$POSITRONIC_HOME/memory/` | `home/.positronic/memory/` |
+| XDG data/config/state/cache e tmp | `$POSITRONIC_HOME/runtime/{data,config,state,cache,tmp}/` | `home/.positronic/runtime/{data,config,state,cache,tmp}/` |
+| Config global efetiva | `$POSITRONIC_HOME/runtime/config/opencode/opencode.jsonc` | Mesmo path relativo dentro de `home/.positronic/` |
+| Audit Policy/Tokens/MCP | `$POSITRONIC_HOME/logs/audit.jsonl` | `home/.positronic/logs/audit.jsonl` |
+| Segredos de inferência | `/run/secrets/inference_api_key`, somente leitura | `/srv/positronic/secrets/inference_api_key` |
+| Locks de deployment e backups coordenados pelo host | Fora do container core | `/srv/positronic/{deployment,backups}/` |
+
+O launcher define os XDG e TMPDIR antes de importar o runtime (F3.1).
+O default preserva `POSITRONIC_HOME` e `POSITRONIC_PROJECTS` ausentes;
+overrides absolutos do operador exigem mounts e ownership correspondentes
+validados no preflight. Não criar dois storages Memory ou copiar estado
+existente para satisfazer esse layout. Dados existentes só entram mediante
+seleção explícita do HOME persistente e gates de compatibilidade aplicáveis.
+O installer prepara novos destinos para UID/GID 10001:10001 com modos
+0700/0600; incompatibilidades em destinos preexistentes são diagnosticadas,
+sem `chown`/`chmod` recursivo silencioso. `/opt/positronic` contém o produto
+imutável; logs operacionais usam stdout/stderr. Qualquer escrita restante
+fora do HOME ou de um mount declarado bloqueia a homologação do contrato.
+
+**Dockerfile de produção (estrutura a implementar, §2.2):**
 
 ```dockerfile
-# MODELO: substituir BASE/ENTRYPOINT pelos do produto.
-FROM <BASE_IMAGE_POR_DIGEST>
+# MODELO: definir bases, dependências e comandos reais de build/runtime.
+FROM <BUILD_BASE_POR_DIGEST> AS build
 
 WORKDIR /opt/positronic
 
-# Fase de build com Bun fixado pelo lockfile da revisão.
-COPY --chown=10001:10001 package.json bunfig.toml bun.lock ./
-RUN bun install --frozen-lockfile
+# Contexto da raiz com gitlink inicializado e verificado pelo CI.
+COPY source/opencode/ ./source/opencode/
+COPY positronic/share/ ./positronic/share/
+# Instalar com o lockfile do fork e compilar com Bun fixado.
+# RUN <COMANDO_REAL_QUE_GERA_ARTEFATOS_EM_/out>
 
-COPY --chown=10001:10001 . .
-RUN bun run build
-
-# Fase runtime enxuta.
+FROM <RUNTIME_BASE_POR_DIGEST> AS runtime
+# Provisionar a conta 10001:10001 e dependências de runtime homologadas.
+COPY --from=build /out/ /opt/positronic/
+ENV HOME=/home/positronic
+WORKDIR /home/positronic
 USER 10001:10001
 
 LABEL org.opencontainers.image.source="<GITHUB_REPOSITORY_URL>"
@@ -284,7 +344,7 @@ ENTRYPOINT ["<ENTRYPOINT_REAL>"]
 | Arquitetura | `linux/amd64` homologada; `arm64` após smoke real |
 | Processo | `ENTRYPOINT/CMD` documentado, `PID 1` gerenciado, shutdown limpo em `SIGTERM` |
 | Usuário | Não-root (`10001:10001`) quando viável |
-| Filesystem | `/workspace`, `/memory`, `/config` e `/run/secrets/...` como mounts persistentes |
+| Filesystem | HOME persistente em `/home/positronic`, paths canônicos conforme tabela acima e secrets somente leitura em `/run/secrets/...` |
 | Secrets | Fora da imagem, do Git, dos logs e dos manifests públicos |
 | Rede | Sem `ports:` por padrão; ingress só quando necessário |
 | Saúde | Probe real e testável; `docker inspect` mostra o comando do healthcheck |
@@ -297,9 +357,10 @@ ENTRYPOINT ["<ENTRYPOINT_REAL>"]
 0013/0018 — F3.A não cria nem substitui esse fluxo).
 
 **Critério de saída:** imagem Positronic `positronic:<VERSION>` constrói,
-sobe via `docker run`, responde a `version`/health em `linux/amd64`, e
-não embute o submódulo OpenCode no build de release (acoplamento interno
-do runtime é F3.8).
+sobe via `docker run`, responde a `version`/health em `linux/amd64` e
+executa sem checkout no host. O build registra SHA do superprojeto/gitlink
+ou a origem substituta após F3.8; a imagem runtime contém os artefatos
+compilados e assets necessários.
 
 **DoD de F3.A:**
 
@@ -317,16 +378,22 @@ do runtime é F3.8).
 - [ ] Sem `/var/run/docker.sock` no container; `cap_drop: ALL` aplicado.
 - [ ] Tipo de execução preservado: TUI via `docker run -it`, daemon via
       `docker compose up -d`; não criar `positronicd` próprio.
+- [ ] Origem do runtime e contexto de build identificados; nenhum checkout
+      é necessário para executar a imagem instalada.
+- [ ] Contrato de HOME/paths/XDG/UID/GID homologado; seed/configuração e
+      arquivos de fixture persistem após recriar o container. Registrar
+      separadamente o aceite Memory/Docker ainda diferido pela ADR 0022.
 
 ### F3.B — IaC aberta e publicação no Docker Hub
 
 **Objetivo:** criar a estrutura de **infraestrutura como código** que
 publica imagens Positronic no **Docker Hub** como registry público
-principal, com CI/CD, locks de deployment e capacidade de reproduzir
-builds. O guia PBLabs §§5–6 detalham a estrutura `pblabs-iac`-like, o
-`deployment.yaml`/`deployment.lock` e o workflow de release por
-repositório. Esta subfase **não** provisiona VPS ou Cloudflare; o
-escopo é a publicação e a referência local.
+principal, com CI/CD, manifesto de release e capacidade de reproduzir
+builds. O guia PBLabs §§5–6 detalham a estrutura `pblabs-iac`-like e o
+workflow por repositório. F3.B publica a candidata e os metadados que
+F3.C consome para implantar e gravar seu lock local. Esta subfase
+não provisiona VPS ou Cloudflare; o escopo é a publicação e o smoke de
+referência em ambiente descartável.
 
 **Repositórios oficiais propostos (adaptação do §5.1):**
 
@@ -339,7 +406,9 @@ GitHub organization (proposta)
 └── positronic-mcp-index          -> catálogo/“loja” MCP
 ```
 
-**Estrutura local proposta (`positronic-iac`, adaptação do §5.2):**
+**Estrutura final proposta (`positronic-iac`, adaptação do §5.2):** os
+arquivos marcados F3.C são entregues nessa subfase; sua ausência em F3.B
+não impede o fechamento da publicação candidata.
 
 ```text
 positronic-iac/
@@ -349,7 +418,7 @@ positronic-iac/
 │   ├── release-runbook.md
 │   ├── deployment-runbook.md
 │   └── security-model.md
-├── bootstrap/
+├── bootstrap/                   # F3.C
 │   ├── install.sh
 │   ├── common.sh
 │   └── uninstall.sh
@@ -358,16 +427,17 @@ positronic-iac/
 │   ├── positronic.override.yml
 │   └── examples/
 ├── scripts/
-│   ├── preflight.sh
-│   ├── build-local.sh
-│   ├── smoke-agent.sh
-│   ├── verify-image.sh
-│   ├── deploy-core.sh
-│   ├── update-core.sh
-│   └── recover-core.sh
+│   ├── preflight.sh             # F3.C
+│   ├── build-local.sh           # F3.B
+│   ├── smoke-agent.sh           # F3.B; F3.C amplia com estado instalado
+│   ├── verify-image.sh          # F3.B; F3.C consome o mesmo verificador
+│   ├── deploy-core.sh           # F3.C
+│   ├── update-core.sh           # F3.C
+│   └── recover-core.sh          # F3.C
 ├── schemas/
 │   ├── deployment.schema.json
-│   └── deployment-lock.schema.json
+│   ├── deployment-lock.schema.json
+│   └── release-manifest.schema.json
 ├── tests/
 │   ├── compose/
 │   └── integration/
@@ -384,19 +454,44 @@ do código do agente. O Dockerfile de produção fica em `positronic/`;
 este repositório pode chamá-lo durante desenvolvimento/testes com paths
 controlados.
 
+| Entrega | Dono e localização | Uso posterior |
+|---|---|---|
+| Build/publicação de imagem e `release-manifest.json` | F3.B, `.github/workflows/publish-image.yml` no repositório do agente e em cada `mcp-*` de F3.D | IaC consome imagem/digest e manifesto publicado |
+| Schemas, Compose de referência, build-local/smoke-agent/verify-image | F3.B, `positronic-iac/` | F3.C integra os mesmos arquivos ao installer |
+| Bootstrap, preflight, deploy/update/recover e lock instalado | F3.C, `positronic-iac/bootstrap/` e `positronic-iac/scripts/` | Operação local da instalação |
+| Validação da IaC e smoke Compose | F3.B, `positronic-iac/.github/workflows/validate-iac.yml` e `integration-test.yml` | F3.C amplia a integração para install/update/recover |
+
+O workflow de publicação pertence ao repositório que contém o Dockerfile.
+O CI da IaC valida e exercita o deployment; não publica uma segunda cópia
+da imagem do agente. F3.B não depende de publicar os MCPs de F3.D.
+
 **Pipeline de release (adaptação do §6.1):**
 
 ```text
 PR -> lint/unit tests -> build sem push -> smoke/supply-chain checks
     -> revisão e merge
-    -> tag vX.Y.Z aprovada
-    -> build/publish docker.io/<NAMESPACE>/positronic:X.Y.Z
+    -> tag positronic-vX.Y.Z-rc.N aprovada
+    -> build/publish docker.io/<NAMESPACE>/positronic:X.Y.Z-rc.N
     -> capture digest OCI
+    -> preparar manifesto provisório local com o digest esperado
     -> verificação anônima em ambiente limpo
-    -> deploy de referência com Compose
+    -> smoke de referência com Compose em fixture descartável
     -> health/readiness e persistência
-    -> promover release no deployment.lock
+    -> publicar release-manifest.json com status candidate-verified
+    -> F3.C consome a candidata e valida o deployment instalado
+    -> gates globais da F3 passam na revisão/digest finais
+    -> promover o digest validado para X.Y.Z e publicar manifesto estável
 ```
+
+F3.B fecha com a candidata verificada. A primeira tag estável só é
+anunciada após o aceite global de F3; a promoção usa o digest validado.
+Se houver rebuild ou alteração de conteúdo, emitir nova candidata e
+repetir os aceites afetados antes da promoção.
+A versão do produto/labels é fixada no build; `rc.N` identifica a
+candidatura no manifesto/tag de staging. Promover não altera o conteúdo
+da imagem. O verificador do CI aceita o manifesto provisório/digest
+esperado como entrada; só o manifesto com checks concluídos é publicado
+como `candidate-verified` e aceito pelo installer para os ensaios de F3.C.
 
 **Workflow-base (modelo, §6.2):**
 
@@ -407,7 +502,17 @@ PR -> lint/unit tests -> build sem push -> smoke/supply-chain checks
   `sbom: true`, `provenance: mode=max`.
 - Reportar `${{ steps.publish.outputs.digest }}` no log do job.
 
-**Estado implantado (`deployment.lock`, §4.3):**
+**Manifesto de release e estado implantado (§4.3):**
+
+`release-manifest.json` é um artefato versionado e publicado pelo CI de
+F3.B, validado por `schemas/release-manifest.schema.json`. Identifica
+versão, imagem, digest OCI, plataforma, SHA do superprojeto, gitlink do
+runtime (ou origem após F3.8), revisão do contrato, resultados dos checks
+e referências a checksums/SBOM/provenance. É publicado para a candidata
+verificada e depois para a promoção estável; não contém estado de um host.
+
+`deployment.yaml` expressa a intenção local. `deployment.lock` abaixo
+registra o estado efetivamente aplicado **em cada instalação**, por F3.C:
 
 ```yaml
 schema_version: "0.1"
@@ -420,10 +525,12 @@ product:
   status: verified
 ```
 
-`deployment.lock` é atualizado **somente depois** de `pull` verificado,
-start, readiness e persistência validados; é protegido contra edições
-concorrentes. O `capabilities.lock` pertence ao Native MCP Manager
-(F3.D), não ao Compose ou ao WUD.
+`deploy-core.sh`/`update-core.sh` atualizam `deployment.lock` atomicamente
+somente depois de pull, start, readiness e persistência validados no host
+alvo. Essas operações e a recuperação compartilham um lock de exclusão
+mútua. O CI não sobrescreve locks de instalações; F3.C pode exercitar
+locks descartáveis em integração. O `capabilities.lock` pertence ao Native
+MCP Manager (F3.D), não ao Compose ou ao WUD.
 
 **Verificação independente (adaptação do §6.4):**
 
@@ -450,24 +557,27 @@ precisa ocorrer sem credenciais Docker Hub e sem cache relevante.
 de OpenTofu fica como nota, não como entrega); assinatura/cosign real
 (proposta, sem bloquear F3.B); `linux/arm64` antes de smoke real.
 
-**Critério de saída:** workflow publica imagem Positronic por tag SemVer
-no Docker Hub, captura digest OCI, valida pull anônimo e grava
-`deployment.lock`; a referência local `positronic-iac` reproduz o
-deployment.
+**Critério de saída:** workflow publica candidata Positronic por tag SemVer
+no Docker Hub, captura digest OCI, valida pull anônimo e publica
+`release-manifest.json`; a referência `positronic-iac` reproduz o smoke
+Compose em fixture descartável. O lock instalado é aceite de F3.C.
 
 **DoD de F3.B:**
 
-- [ ] Workflow `publish-image.yml` por repositório (`positronic`,
-      `mcp-*` quando aplicável) com tags SemVer, labels OCI, SBOM e
-      provenance.
+- [ ] `.github/workflows/publish-image.yml` no repositório Positronic
+      com tags SemVer de candidata, labels OCI, SBOM e provenance;
+      reutilizado nos repositórios `mcp-*` durante F3.D.
+- [ ] `release-manifest.json` publicado e validado pelo schema, com
+      origem de build e checks rastreáveis; nenhum lock de instalação
+      é escrito pelo workflow de publicação.
 - [ ] Pull anônimo por tag **e** por digest executado em ambiente limpo
       (`DOCKER_CONFIG=$(mktemp -d)`).
-- [ ] `deployment.yaml` e `deployment.lock` validados contra
-      `schemas/deployment.schema.json` e `schemas/deployment-lock.schema.json`.
+- [ ] Schemas `deployment.schema.json` e `deployment-lock.schema.json`
+      validam exemplos em fixture; locks reais são gravados apenas em F3.C.
 - [ ] `positronic-iac/compose/core.compose.yml` +
       `positronic.override.yml` rodam em `linux/amd64` com `cap_drop: ALL`,
       `no-new-privileges`, sem `/var/run/docker.sock`.
-- [ ] `scripts/{preflight,build-local,smoke-agent,verify-image}.sh`
+- [ ] `scripts/{build-local,smoke-agent,verify-image}.sh`
       executam em CI e localmente.
 - [ ] Relatório `reports/POSITRONIC_F3B_RELEASE_<data>.md` com commit,
       versão, imagem, digest, plataforma e resultado dos smokes.
@@ -492,7 +602,8 @@ operador baixa/revisão install.sh
   -> configura /srv/positronic com permissões seguras
   -> obtém deployment bundle versionado do GitHub
   -> valida checksums/revisão/assinatura quando aplicável
-  -> seleciona release aprovada, digest e arquitetura
+  -> lê release-manifest.json verificado e seleciona candidata/release e arquitetura
+  -> valida HOME persistente, paths, UID/GID e compatibilidade do estado
   -> coleta configuração sem enviar segredos a serviços externos
   -> docker compose config + pull + up -d
   -> readiness e persistência
@@ -507,15 +618,33 @@ operador baixa/revisão install.sh
 ├── deployment/
 │   ├── deployment.yaml          # intenção, sem credenciais
 │   ├── deployment.lock          # imagem core aplicada e aprovada
+│   ├── deployment.lock.previous # último estado verificado para recuperação
+│   ├── release-manifest.json    # cópia do manifesto selecionado, produzido pelo CI
 │   └── capabilities.lock        # export do MCP Manager (F3.D)
-├── workspace/                   # projects/, data/, code/, artifacts/
-├── memory/
-├── config/
-│   └── agent/
+├── home/                        # HOME persistente da instalação; UID/GID 10001:10001
+│   ├── Projects/                # projetos/cápsulas, sem override do resolver
+│   └── .positronic/
+│       ├── identity/            # identidade e versões; AGENTS/policy na raiz
+│       ├── global-skills/
+│       ├── journals/
+│       ├── journal-state/
+│       ├── journal-backups/
+│       ├── mcp/
+│       ├── memory/              # storage global e audit Memory
+│       ├── logs/                # audit Policy/Tokens/MCP
+│       └── runtime/             # data/config/state/cache/tmp; sessões upstream
 ├── secrets/                     # somente host; permissões restritas
-├── logs/
+├── logs/                        # logs mínimos de install/deploy/update do host
 └── backups/
 ```
+
+`home/` é o HOME real e durável do usuário de execução da instalação de
+referência. Esse alvo é registrado pelo installer e autorizado para os
+gates G-R7/G-R15; não é um HOME de fixture temporária. A montagem preserva
+o conteúdo relativo ao HOME e os paths de runtime permanecem estáveis
+entre recriações do container. Usar um HOME pessoal preexistente exige
+seleção explícita, compatibilidade de UID/GID e preflight dos paths
+canônicos/identidades de projeto; um bind mount não migra IDs ou grants.
 
 **Compose do core (adaptação do §3.2):**
 
@@ -525,6 +654,11 @@ name: positronic-core
 services:
   agent:
     image: ${POSITRONIC_AGENT_IMAGE:?Informe a imagem por digest}
+    user: "10001:10001"
+    environment:
+      HOME: /home/positronic
+    # POSITRONIC_HOME/PROJECTS ausentes: usar os defaults do resolver.
+    # O entrypoint define XDG/TMPDIR antes de carregar o runtime.
     init: true
     restart: unless-stopped
     security_opt:
@@ -532,9 +666,7 @@ services:
     cap_drop:
       - ALL
     volumes:
-      - ../workspace:/workspace
-      - ../memory:/memory
-      - ../config/agent:/config
+      - ../home:/home/positronic
     secrets:
       - inference_api_key
     networks:
@@ -550,13 +682,14 @@ networks:
     driver: bridge
 ```
 
-`POSITRONIC_AGENT_IMAGE` é definida pela automação local após selecionar e
-verificar o digest aprovado; não depende de `latest`. Os paths internos
-`/workspace`, `/memory`, `/config` e `/run/secrets/inference_api_key` são
-um **contrato proposto** que F3.A deve aceitar; o Compose sozinho não
-configura os SDKs de inferência. `cap_drop: ALL` e `no-new-privileges`
-são submetidos a smoke real. A rede `bridge` **não** é uma garantia de
-restrição de egress; firewall é responsabilidade da infraestrutura.
+`POSITRONIC_AGENT_IMAGE` é definida pela automação local após verificar o
+digest do manifesto selecionado; não depende de `latest`. O bind mount
+segue o contrato de paths homologado em F3.A e cobre todo o estado do
+agente, incluindo journals, runtime/XDG, Memory, inventário MCP e audits.
+O preflight verifica acesso do UID/GID e leitura protegida do secret;
+o Compose sozinho não configura os SDKs de inferência. `cap_drop: ALL`
+e `no-new-privileges` são submetidos a smoke real. A rede `bridge` não
+garante restrição de egress; firewall pertence à infraestrutura.
 
 **Atualização do core (adaptação do §7.3):**
 
@@ -564,7 +697,8 @@ restrição de egress; firewall é responsabilidade da infraestrutura.
 Docker Hub publica release
   -> tooling externo lê metadados aprovados
   -> verifica política/versionamento/migrações
-  -> preserva digest anterior e cria backup quando necessário
+  -> adquire lock local de operação e preserva deployment.lock anterior
+  -> cria backup consistente dos dados que possam ser alterados
   -> docker compose pull + recreate apenas do core
   -> readiness + testes de estado
   -> sucesso: grava deployment.lock
@@ -577,19 +711,20 @@ que o executa. WUD é opcional e restrito aos serviços core, se validado.
 **Não presumir** rollback transacional do WUD ou do Docker Hub. Migrações
 persistentes exigem runbook de dados separado.
 
-**Scripts (adaptação de `positronic-iac/scripts/`):**
+**Responsabilidades dos scripts:** F3.C entrega os scripts de instalação e
+operação e integra os três helpers de F3.B, sem duplicá-los.
 
-| Script | Função |
-|---|---|
-| `preflight.sh` | Detecta SO, arch, recursos, Docker/Compose; falha limpa se faltar pré-requisito |
-| `install.sh` | Bootstrap de um comando (opcional) + procedimento manual documentado |
-| `uninstall.sh` | Remove container, mas **preserva** `/srv/positronic/{workspace,memory,config,secrets,backups}` |
-| `build-local.sh` | `docker buildx build` local para desenvolvimento |
-| `smoke-agent.sh` | Sobe container, valida `version`/health, exercita tools essenciais |
-| `verify-image.sh` | Pull anônimo por tag+digest, `imagetools inspect`, comparação com `deployment.lock` |
-| `deploy-core.sh` | `compose config` + `pull` + `up -d` + readiness + grava `deployment.lock` |
-| `update-core.sh` | Valida nova release, backup, `pull` + `recreate`, smoke, rollback explícito em falha |
-| `recover-core.sh` | Restaura digest anterior, replay de `deployment.lock`, valida persistência |
+| Path em `positronic-iac/` | Dono | Função |
+|---|---|---|
+| `scripts/preflight.sh` | F3.C | Detecta SO, arch, recursos, Docker/Compose, HOME, UID/GID, mounts e compatibilidade |
+| `bootstrap/install.sh` | F3.C | Bootstrap de um comando (opcional) + procedimento manual documentado |
+| `bootstrap/uninstall.sh` | F3.C | Remove o core; preserva `home/`, secrets, backups, logs e registros de deployment |
+| `scripts/build-local.sh` | F3.B | Build local a partir da origem fixada, reutilizado no desenvolvimento |
+| `scripts/smoke-agent.sh` | F3.B → F3.C | Smoke descartável ampliado para readiness e preservação do estado instalado |
+| `scripts/verify-image.sh` | F3.B | Pull anônimo por tag+digest, inspeção e comparação com `release-manifest.json`; F3.C reutiliza o verificador |
+| `scripts/deploy-core.sh` | F3.C | Lock local + `compose config/pull/up` + readiness/persistência + gravação atômica de `deployment.lock` |
+| `scripts/update-core.sh` | F3.C | Verifica manifesto, preserva lock anterior, coordena backup, recria core e valida resultado |
+| `scripts/recover-core.sh` | F3.C | Recupera digest/configuração anteriores sob o mesmo lock; restaura dados quando exigido pelo runbook e valida persistência |
 
 **OpenTofu de referência (nota, não entrega):** o guia PBLabs separa
 OpenTofu (provedor: VPS/DNS/rede) de cloud-init/scripts (contas/SSH/
@@ -603,8 +738,8 @@ tabela global de reasons. Scripts shell devem retornar códigos
 discrimináveis (pré-requisito faltando × release não aprovada ×
 pull falhou × healthcheck falhou × rollback executado).
 
-**Out of scope em F3.C:** provisionamento VPS/Cloudflare; assinatura/
-provenance real (proposta, sem bloquear F3.C); `linux/arm64`; macOS
+**Out of scope em F3.C:** provisionamento VPS/Cloudflare; assinatura/cosign
+real até ratificação da estratégia (sem bloquear F3.C); `linux/arm64`; macOS
 nativo (Docker Desktop continua sendo pré-requisito do operador);
 remoto (F3.5). Backup/restore integral do produto é entrega de F3.7.
 
@@ -619,8 +754,16 @@ upgrade; tudo isso documentado e exercitado.
       automático (opt-in).
 - [ ] `update-core.sh` e `recover-core.sh` exercitam upgrade e rollback
       em CI ou em VPS de referência, com relatório.
-- [ ] `deployment.lock` é gravado **somente** após readiness
-      validada; rollback remove o lock e mantém o anterior.
+- [ ] `deployment.lock` é gravado atomicamente somente após readiness e
+      persistência validadas no alvo. O anterior permanece disponível;
+      rollback republica o estado anterior somente após sua validação.
+      Falha de recuperação conserva a evidência e reporta estado degradado.
+- [ ] Install/update/recover serializam alterações por lock local; CI de
+      publicação produz apenas o manifesto, sem mutar estado instalado.
+- [ ] HOME persistente, UID/GID, XDG e mounts conferidos; recriar o core
+      preserva seed, sessões, journals, inventário e arquivos de fixture.
+- [ ] G-R7 e G-R15 passam no HOME durável autorizado com a candidata
+      instalada, com preservação e mapeamento host/container registrados.
 - [ ] Pull rate limit do Docker Hub tratado com retries/backoff e
       cache local de imagens já obtidas.
 - [ ] `linux/amd64` é a única arquitetura de release de F3.C; `arm64`
@@ -755,6 +898,32 @@ Esses nomes são **propostas de API**, não funções já existentes. A
 implementação precisa separar autorização do usuário, contexto LLM,
 validação de catálogo e operações confiáveis no Docker Engine.
 
+**Dono do lifecycle e fonte de verdade:** Native MCP Manager é o nome da
+superfície de produto que compõe catálogo, os serviços do broker v2 e o
+adaptador de execução restrito. O broker integra esse Manager e conserva
+autorização, configuração, ativação e controle das sessões MCP; o catálogo
+não introduz um segundo controlador de containers ou um segundo estado
+`enabled`. CLI, TUI e HTTP passam pelos mesmos serviços e revisões.
+
+| Responsabilidade | Autoridade |
+|---|---|
+| Curadoria e releases disponíveis | Catálogo versionado; descoberta não altera o inventário |
+| Instalações, scopes, perfis, allowlists e ativação | Inventário/perfis v2 e serviços do broker existentes |
+| Associação app/release do catálogo → instalação local | Metadados privados vinculados ao ID/revisão do inventário; formato e recuperação definidos antes de implementar |
+| Pull/inspeção e operações Docker autorizadas | Executor restrito chamado pelo broker; não decide grants ou ativação |
+| Sessão stdio/handshake/cancelamento/restart | Broker via adaptador do executor; nenhum `docker run` concorrente pelo catálogo |
+| `capabilities.lock` | Export consistente do estado do broker e revisões observadas; não é outra fonte de ativação |
+
+Fluxo de integração: selecionar app/digest → revisar requisitos e política
+local → executor obtém/verifica imagem → serviço existente registra
+instalação v2 desativada e associação de origem → configuração/descoberta
+de tools/allowlist → ativação explícita → broker invoca a imagem local com
+`--pull=never` pelo executor. Falhas não publicam um registro ativado ou
+uma versão parcialmente atualizada. Update/remove usam o mesmo ID,
+revisões, idempotência e recuperação; remoção interrompe a sessão e remove
+o container gerenciado, preservando dados montados, credenciais e imagens
+compartilhadas. Excluir esses dados exige ação e confirmação próprias.
+
 **Fronteira de privilégios (decisão crítica, §14.3):**
 
 **Não expor `docker.sock` irrestrito ao LLM ou ao container que executa
@@ -764,7 +933,7 @@ ferramentas arbitrárias do agente.** Arquitetura-alvo:
 Agent / LLM untrusted request
    |
    v
-Native MCP Manager: IDs, catálogo, versão, política, consentimento
+Native MCP Manager / broker v2: IDs, revisões, política, consentimento
    |
    v
 Trusted Docker executor (host): API restrita e autenticada
@@ -783,6 +952,14 @@ de uma API genérica de operações Docker. A escolha concreta entre daemon
 host, broker local por Unix socket autenticado, helper privilegiado ou
 solução equivalente é **gap de engenharia P0** do guia e entra como
 aceite específico desta subfase.
+
+Antes de implementar, registrar em ADR o protocolo, autenticação, instalação,
+boot/shutdown e recuperação do executor, o transporte stdio e o mapeamento
+de paths entre core e host Docker. Mounts são validados no host do executor;
+um path do container core não é automaticamente um path autorizado no host.
+A ADR deve explicitar a extensão da 0004-ter e a separação entre a autoridade
+do agente (`opencode serve`) e esse helper de infraestrutura. O catálogo e
+os requests do agente não podem fornecer comandos Docker livres.
 
 **Transporte MCP em containers (§14.4):**
 
@@ -819,17 +996,21 @@ installed_mcp_apps:
 O estado operacional pode exigir um banco/arquivo local ao agente;
 `capabilities.lock` é export auditável e reconciliável. **Não** inclui
 valores de secrets, tokens de registry ou configurações privadas.
+Sua exportação registra a revisão do inventário/perfis usada; divergência
+com o estado atual exige diagnóstico/revalidação. Recuperar o export não
+ativa servidores nem substitui a recuperação privada da ADR 0004-ter.
 
 **Compatibilidade com a ADR 0004-ter (MCP local broker):**
 
-O broker Positronic existente em `$POSITRONIC_HOME/mcp/registry.json`
-(ADR 0004-ter) **permanece** como inventário local v2. F3.D **adiciona**
-a MCP App Store aberta; **não** substitui o broker local. A ativação
+O inventário em `$POSITRONIC_HOME/mcp/registry.json` e seus perfis v2
+(ADR 0004-ter) continuam como autoridade local dentro do Manager. F3.D
+adiciona distribuição e um adaptador para o executor; o broker mantém
+o controle de execução. A ativação
 local continua exigindo: scope Global/Local, configuração por projeto,
 presença da imagem e allowlist; toda instalação inicia desativada;
 TUI é a interface primária; HTTP mutante exige credencial administrativa
-distinta do bearer remoto. Snapshots continuam privados (C09); prévia
-HTTP continua sem `env` inline (C08).
+distinta do bearer remoto. Snapshots continuam privados (C09); a omissão
+de `env` inline na prévia HTTP exige a correção C08 antes de seu aceite.
 
 **Out of scope em F3.D:** marketplace com pagamento; UI web da loja;
 mirror automático de terceiros em `docker.io/<NAMESPACE>/*`; WUD como
@@ -854,12 +1035,19 @@ via Native MCP Manager, sem Docker socket irrestrito no agente.
 - [ ] Native MCP Manager do Positronic implementa a superfície
       semântica de §14.1, com autorização, consentimento e gravação de
       `capabilities.lock`.
+- [ ] ADR do executor/transporte/paths aprovada antes da implementação;
+      bootstrap e recuperação do helper integrados à IaC de F3.C.
+- [ ] Instalação de catálogo cria registro v2 desativado e associação de
+      origem; ativação/update/remove usam os serviços/revisões do broker.
+      CLI/TUI/HTTP e restart não criam controladores ou estados concorrentes.
 - [ ] Fronteira confiável de Docker validada: nenhuma operação Docker
       arbitrária a partir de prompt ou manifest; executor restrito
       medeia `install/update/remove`.
 - [ ] Transporte MCP `stdio` demonstrado por testes ponta a ponta, sem
       assumir suporte automático do Docker Engine.
 - [ ] `capabilities.lock` persistido e recuperação/rollback ensaiados.
+- [ ] Recuperação revalida inventário/perfis/imagem e preserva dados; export
+      divergente não ativa MCP. Mounts são autorizados no host do executor.
 - [ ] Sem autenticação comercial, API própria, banco ou registry
       proprietário para a loja aberta.
 
@@ -870,8 +1058,8 @@ quatro subfases F3.A–F3.D e que continuam regendo o release:
 
 - **Identidade, AGENTS/SOUL/USER, `policy.json` permissivo, skills globais
   e `runtime/{data,config,state,cache,tmp}/`** — cobertos pelo seed
-  global obrigatório descrito em **F3.A** (paths de `/config`,
-  `/workspace`, `/memory`) e **F3.B** (templates empacotados na imagem
+  global obrigatório descrito em **F3.A** (HOME persistente e paths
+  canônicos sob `$POSITRONIC_HOME`) e **F3.B** (templates na imagem
   publicada no Docker Hub). As regras de noclobber, modos 0700/0600 e
   ownership do alvo, originalmente em F3.1.scaffold, continuam válidas
   e **não** são regredidas pela reestruturação.
@@ -879,9 +1067,9 @@ quatro subfases F3.A–F3.D e que continuam regendo o release:
   `positronic/share/templates/project/` permanece obrigatório; o
   `projects create --bootstrap-only` continua apenas orientando o
   operador, e `/project-create` continua dependendo do conteúdo
-  empacotado na imagem. O critério de aceite F3A (resolver padrão
-  `$HOME/Projects`) e F3B (agente global pós-instalação) **permanecem
-  ativos** e fecham **depois** da entrega de F3.A.
+  empacotado na imagem. O critério de aceite G-R7 (resolver padrão
+  `$HOME/Projects`) e G-R15 (agente global pós-instalação) **permanecem
+  ativos** e fecham em **F3.C**, com a candidata instalada de F3.B.
 - **Lacunas C01–C23 do relatório de código** — o trabalho de corrigi-las
   é transversal às quatro subfases. Em particular:
   - C02/C22 (canais/identidade OpenCode nas rotas de upgrade): o
@@ -897,14 +1085,16 @@ quatro subfases F3.A–F3.D e que continuam regendo o release:
     por `getGlobalStrict`); o JSONC distribuído é atualizado **antes**
     do release de F3.B.
   - C08/C09 (MCP `env` em prévia e snapshots): preservados em **F3.D**
-    e na ADR 0004-ter; a prévia HTTP continua sem `env` inline e
-    snapshots continuam privados.
+    e na ADR 0004-ter; corrigir a prévia HTTP para omitir valores de `env`
+    inline antes do aceite e manter snapshots privados.
   - C10/C11 (Journal retenção e diagnóstico): a retenção indefinida da
     ADR 0030 precisa ser refletida no código **antes** de qualquer
     release de F3.B.
-  - C12/C13 (driver pós-instalação F3B): o driver F3B é
-    reespecificado em **F3.C** e exercitado na imagem de release;
-    ele não depende mais do fork `source/opencode`.
+  - C12 (smoke Memory/Dream): atualizar a fixture aos contratos globais
+    antes de executá-la com o Bun fixado na validação da candidata.
+  - C13 (path Percival/driver pós-instalação): preservar o cwd correto
+    do driver histórico; o novo driver G-R15 é entregue na IaC de
+    **F3.C** e exercita a imagem instalada sem usar a CLI do checkout.
   - C14–C16 (rotas/comandos e bootstrap-only): a publicação dos nomes
     reais e a separação CLI headless × fluxo conversacional entram
     em **F3.A** (entrypoints) e **F3.C** (instalação).
@@ -915,7 +1105,8 @@ quatro subfases F3.A–F3.D e que continuam regendo o release:
     deve propagar falhas de gates reais, sem `|| echo`; o
     submódulo é tratado pela reestruturação de F3.A e F3.8.
 - **Journal OKF, ACL, revisão, índices e Memory** — continuam
-  intocados: F3.A–F3.D **não** mexem no runtime Journal, e o
+  regidos pelos ADRs atuais; as correções C10/C11 cumprem esses contratos
+  antes da publicação e não introduzem migração ou purge. O
   opt-in `$POSITRONIC_JOURNAL_OKF=1` continua sendo decisão
   humana, não default de release. HOME legado continua exigindo
   G2 antes do corte.
@@ -932,15 +1123,17 @@ e `positronic`; não pressupor um binário `alternative-positronic` entregue.
 XDG, policy e skills, mas não copia AGENTS/SOUL/USER nem cria `identity/versions`.
 O seed global de identidade abaixo continua sendo entrega F3.1 (C03).
 
-- Adaptar o installer/build upstream para a release Positronic, com validação
-  de plataforma, arquitetura, checksum e assinatura antes da execução.
-  Candidatos: linux-x64, linux-arm64, darwin-arm64 e darwin-x64; suporte depende
-  de artefato e smoke próprios. npm/Homebrew/AUR são canais a definir.
-- Resolver PATH e instalar binário, launcher, configuração e templates da
-  mesma release, sem depender de um checkout de desenvolvimento.
+- Adaptar build e launcher upstream para a imagem Positronic, com validação
+  de plataforma, digest/checksums e assinatura quando homologada. A release
+  F3 é `linux/amd64`; artefatos nativos, npm/Homebrew/AUR e outras plataformas
+  permanecem propostas com aceites próprios.
+- O launcher host documentado por F3.C invoca `docker compose run/exec`
+  ou `attach` conforme o modo; executável do agente, configuração e templates
+  pertencem à mesma release. O installer não instala Bun ou a CLI do checkout.
 - Resolver HOME do usuário alvo explicitamente; no fluxo normal usar o usuário
-  corrente, e no fluxo privilegiado resolver a conta/uid/gid do alvo sem
-  semear o HOME de root por acidente. Em fixtures, aceitar HOME temporário
+  de execução da instalação; no fluxo privilegiado resolver conta/uid/gid e
+  o bind mount de F3.A/F3.C sem semear o HOME de root por acidente. O HOME
+  persistente do serviço é um alvo válido; fixtures usam HOME temporário
   explícito. Preservar `POSITRONIC_HOME` absoluto e `POSITRONIC_PROJECTS`
   explícitos com os mesmos validadores de `resolvePositronicPaths`.
 - Antes de carregar o runtime, definir XDG_DATA_HOME, XDG_CONFIG_HOME,
@@ -1055,8 +1248,8 @@ direta ou leitura por tail de arquivo.
   `/clone/analyze`. Análise remota permanece confinada aos filhos diretos
   válidos de `Projects/`; não transformar paridade HTTP existente em nova
   implementação F3.
-- [F3A](#f3a--f3-acceptance-gate-do-resolver-padrão-project-antigo-r7) e
-  [F3B](#f3b--f3-acceptance-gate-do-agente-global-agent-antigo-r15) exigem
+- [G-R7](#gate-r7) e
+  [G-R15](#gate-r15) exigem
   installer candidato, binário instalado, data/SHA e HOME real autorizado.
   Smokes temporários não fecham esses gates. Registrar artefatos/cleanup e
   preservar projetos, identidade e estado preexistentes.
@@ -1096,9 +1289,11 @@ absorvido por F3.B: versionamento SemVer, redirecionamento do
 `opencode upgrade`/auto-update, propagação de falhas de gates reais
 e preservação de exit codes (ADR 0029).
 
-- SemVer, tags `positronic-vX.Y.Z`, workflow de release em **F3.B**;
+- SemVer, tags Git `positronic-vX.Y.Z[-rc.N]` e tags OCI `X.Y.Z[-rc.N]`,
+  workflow de release em **F3.B**;
   registrar SHA do superprojeto e gitlink exato de `source/opencode`
-  no momento da release. Build não usa branch flutuante nem dispara
+  enquanto essa for a origem; após F3.8, registrar commit do monorepo,
+  base upstream e patches consumidos. Build não usa branch flutuante nem dispara
   sync upstream automático (ADR 0001).
 - Tratar `opencode upgrade [target]` e a atualização automática já
   presentes: consultam/instalam OpenCode upstream, inclusive
@@ -1108,7 +1303,8 @@ e preservação de exit codes (ADR 0029).
   contém o caminho automático, sem bloquear o comando explícito;
   tratar ambos é critério de aceite (C02).
 - Preparar checkout com submódulos e gitlink exato, e propagar
-  falhas dos comandos reais. O `check.yml` atual não inicializa
+  falhas dos comandos reais; após F3.8, usar a origem substituta registrada
+  no manifesto. O `check.yml` atual não inicializa
   submódulo explicitamente e absorve erros de format/lint/typecheck
   com `|| echo`; scripts de checks na raiz só imprimem mensagens.
   Nenhum desses caminhos comprova validação de release. Executar
@@ -1122,7 +1318,8 @@ e preservação de exit codes (ADR 0029).
   (pull por digest, backup, `recreate`, smoke, rollback) está em
   **F3.C**; F3.3 preserva apenas a regra de não migrar
   automaticamente.
-- Validar assinatura/checksum também no consumo. Documentar rollback
+- Validar digest/checksums também no consumo e assinatura quando homologada.
+  Documentar rollback
   com estado compatível e backup verificável; trocar imagem não
   desfaz seed, notas novas, outbox ou schemas. Preservar exit codes
   da CLI empacotada (ADR 0029); os scripts de F3.C retornam códigos
@@ -1184,12 +1381,11 @@ para valores inline. Corrigir a projeção pública preservando o vínculo priva
 do fingerprint/CAS e verificar TUI/HTTP/CLI antes do aceite; não declarar a
 prévia sanitizada só porque existe token administrativo.
 
-Catálogo OCI Positronic, reuso do Docker Catalog, imagens oficiais próprias,
-trust labels e números mínimos de itens são decisões de distribuição em
-aberto e foram absorvidas por **F3.D** (MCP App Store aberta). Não
-exigir o catálogo F5 arquivado como gate do broker local. Uma proposta
-futura deve fixar formato, versão/digest, origem verificável, assinatura
-e revisão do operador antes de entrar no DoD obrigatório.
+O catálogo público e o mínimo de dois MCPs próprios/um comunitário são
+entregas ativas de **F3.D**. Identidade dos MCPs, schema final, origem/digest,
+curadoria e protocolo do executor precisam ser fixados antes de implementar
+e publicar esses itens. Assinatura segue a estratégia de distribuição
+homologada. O catálogo F5 arquivado não é gate do broker local.
 
 As hipóteses de migrador `skills/ → global-skills/`, flag experimental e
 abertura de sessão por CLI/TUI no plano antigo de renomeação são planos B ou
@@ -1357,13 +1553,13 @@ sem habilitar purge nem tratar a alteração documental como correção entregue
 
 ### F3.8 — Reestruturação para independência (fork patched)
 
-**Estado:** decisão arquitetural de longo prazo. Sem entrega executada; base
-conforme a auditoria registrada em
-[`POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md`](./closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
-(draft) e nas seções anteriores. Aplicam-se os ADRs vigentes; a reestruturação
-não relaxa `opencode serve` como autoridade, o gitlink fixo de `source/opencode`
-ou a preservação do estado. Distribuição do installer e gates operacionais de
-F3.1/F3.2/F3.3 não mudam.
+**Estado:** reestruturação planejada, sem entrega executada. F3.8.1/F3.8.2
+registram o inventário preliminar a confirmar. A referência anterior ao
+draft `POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md` não tem arquivo no checkout
+revisado; produzir e versionar a auditoria antes de usá-la como evidência.
+Aplicam-se os ADRs vigentes; `opencode serve` conserva a autoridade e o
+estado é preservado. Até o corte, a origem é o gitlink fixo; depois, o
+monorepo/base upstream/patches registrados no manifesto de release.
 
 **Contexto:** o superprojeto abriga o `source/opencode` como submódulo
 operando como core do produto. A densidade de patches Positronic nesse
@@ -1380,30 +1576,30 @@ bloquear release Positronic.
 
 #### F3.8.1 — Fronteira de patches catalogada
 
-A auditoria produziu a lista canônica de pontos onde o OpenCode
-`packages/opencode/` precisa de patch para hospedar capacidades Positronic.
+A lista preliminar abaixo identifica pontos onde o OpenCode
+`packages/opencode/` precisa de patch para hospedar capacidades Positronic;
+a auditoria de F3.8 confirma sua completude na candidata.
 Cada item vira um ADR individual com justificativa, caminho de eliminação e
 teste de regressão. Os ADRs devem ser numerados após 0030, conferindo o
 próximo livre na matriz `decisions/`.
 
 | ADR proposto | Assunto do patch | Justificativa resumida | Caminho de eliminação |
 |---|---|---|---|
-| 0030 (já reservado para Journal) | — | — | — |
-| 0031 | Composição do `AppLayer` em [`packages/opencode/src/effect/app-runtime.ts`](../../source/opencode/packages/opencode/src/effect/app-runtime.ts) (registro de 15 `LayerNode` Positronic) | Sem gancho upstream para auto-registro de services próprios; composição fica em `LayerNode.group` | PR upstream com `LayerNode` dinâmico; enquanto isso, manter patch isolado em `positronic-runtime-nodes.ts` |
-| 0032 | Extensão de `SystemContext` em [`packages/opencode/src/system-context/positronic.ts`](../../source/opencode/packages/opencode/src/system-context/positronic.ts) (3 chaves: `session-activity`, `memory-recall`, `global-agent`) | `SystemContextExtension` é o ponto oficial, mas precisa de glue code para mapear `PositronicContext` | Reduzir para um único helper `registerTurn` nosso; manter só o "ponto de entrada" no upstream |
-| 0033 | Bloco `<env>` e `<positronic_active_project>` em [`packages/opencode/src/session/system.ts`](../../source/opencode/packages/opencode/src/session/system.ts) (system prompt por turno) | Composição do array de blocos do system prompt precisa de injeção Positronic | Mover composição para o adapter em `positronic/system-context/`, deixando `session/system.ts` intocado |
-| 0034 | Delegação de decisão em [`packages/opencode/src/permission/index.ts`](../../source/opencode/packages/opencode/src/permission/index.ts) (`Policy.authorize` recebe `inheritedRules`+`scheduleAuthorization`) | `Permission.ask` upstream delega ao nosso `Policy` via service injection | PR upstream com `Permission.Decider` opcional; enquanto isso, manter patch encapsulado em uma função pequena |
-| 0035 | `Dream` consolidado como `@opencode/Dream` em [`packages/opencode/src/dream.ts`](../../source/opencode/packages/opencode/src/dream.ts) | Dream é feature Positronic publicada no namespace Effect do OpenCode | Manter; é o tipo de patch que tende a ficar |
-| 0036 | Dispatcher em [`packages/opencode/src/schedule/runtime.ts`](../../source/opencode/packages/opencode/src/schedule/runtime.ts) (`wake_session` via `instances.load`+`prompts.promptIfIdle`) | Trigger de schedules precisa compor runtime do OpenCode | PR upstream com hook `Session.promptExternal`; enquanto isso, manter |
-| 0037 | 14 comandos CLI Positronic em [`packages/opencode/src/cli/cmd/positronic-*.ts`](../../source/opencode/packages/opencode/src/cli/cmd) + 24 templates `Positronic.*` em [`command/index.ts`](../../source/opencode/packages/opencode/src/command/index.ts) | Comandos Positronic não cabem no registry upstream | Mover para `apps/cli/positronic/`, expostos via sub-comando ou plugin |
-| 0038 | Rotas HTTP `/experimental/positronic/*` em [`packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`](../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts) e arquivos correlatos | Rotas Positronic não cabem no registry upstream | Mover para `apps/server/experimental/positronic/`, mesclando no `InstanceHttpApi` por composição |
-| 0039 | Tools `journal_*` e `memory_*` em [`packages/opencode/src/tool/`](../../source/opencode/packages/opencode/src/tool) (5+3 tools inteiramente nossas) | Tools são produto Positronic | Mover para `apps/server/tools/positronic/`, registradas via `ToolRegistry` dinâmico |
-| 0040 | TUI: 2 plugins builtin em [`packages/tui/src/feature-plugins/builtins.ts`](../../source/opencode/packages/tui/src/feature-plugins/builtins.ts) + 9 keybinds em [`packages/tui/src/config/keybind.ts`](../../source/opencode/packages/tui/src/config/keybind.ts) | Plugins TUI Positronic são auto-contidos em `packages/tui/src/feature-plugins/positronic/`; restam 2 registros e 1 arquivo de config | Subir PR upstream com API de "feature plugin path"; manter 2 registros enquanto não houver suporte |
-| 0041 | Identidade visual em [`packages/tui/src/attention.ts`](../../source/opencode/packages/tui/src/attention.ts) e [`packages/tui/src/app.tsx`](../../source/opencode/packages/tui/src/app.tsx) (`<positronic>`) | Branding | Substituir por `tui.json` runtime config; trivial |
+| 0031 | Composição do `AppLayer` em [`packages/opencode/src/effect/app-runtime.ts`](../../../source/opencode/packages/opencode/src/effect/app-runtime.ts) (registro de 15 `LayerNode` Positronic) | Sem gancho upstream para auto-registro de services próprios; composição fica em `LayerNode.group` | PR upstream com `LayerNode` dinâmico; enquanto isso, manter patch isolado em `positronic-runtime-nodes.ts` |
+| 0032 | Extensão de `SystemContext` em [`packages/opencode/src/system-context/positronic.ts`](../../../source/opencode/packages/opencode/src/system-context/positronic.ts) (3 chaves: `session-activity`, `memory-recall`, `global-agent`) | `SystemContextExtension` é o ponto oficial, mas precisa de glue code para mapear `PositronicContext` | Reduzir para um único helper `registerTurn` nosso; manter só o "ponto de entrada" no upstream |
+| 0033 | Bloco `<env>` e `<positronic_active_project>` em [`packages/opencode/src/session/system.ts`](../../../source/opencode/packages/opencode/src/session/system.ts) (system prompt por turno) | Composição do array de blocos do system prompt precisa de injeção Positronic | Mover composição para o adapter em `positronic/system-context/`, deixando `session/system.ts` intocado |
+| 0034 | Delegação de decisão em [`packages/opencode/src/permission/index.ts`](../../../source/opencode/packages/opencode/src/permission/index.ts) (`Policy.authorize` recebe `inheritedRules`+`scheduleAuthorization`) | `Permission.ask` upstream delega ao nosso `Policy` via service injection | PR upstream com `Permission.Decider` opcional; enquanto isso, manter patch encapsulado em uma função pequena |
+| 0035 | `Dream` consolidado como `@opencode/Dream` em [`packages/opencode/src/dream.ts`](../../../source/opencode/packages/opencode/src/dream.ts) | Dream é feature Positronic publicada no namespace Effect do OpenCode | Manter; é o tipo de patch que tende a ficar |
+| 0036 | Dispatcher em [`packages/opencode/src/schedule/runtime.ts`](../../../source/opencode/packages/opencode/src/schedule/runtime.ts) (`wake_session` via `instances.load`+`prompts.promptIfIdle`) | Trigger de schedules precisa compor runtime do OpenCode | PR upstream com hook `Session.promptExternal`; enquanto isso, manter |
+| 0037 | 14 comandos CLI Positronic em [`packages/opencode/src/cli/cmd/positronic-*.ts`](../../../source/opencode/packages/opencode/src/cli/cmd) + 24 templates `Positronic.*` em [`command/index.ts`](../../../source/opencode/packages/opencode/src/command/index.ts) | Comandos Positronic não cabem no registry upstream | Mover para `apps/cli/positronic/`, expostos via sub-comando ou plugin |
+| 0038 | Rotas HTTP `/experimental/positronic/*` em [`packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts`](../../../source/opencode/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts) e arquivos correlatos | Rotas Positronic não cabem no registry upstream | Mover para `apps/server/experimental/positronic/`, mesclando no `InstanceHttpApi` por composição |
+| 0039 | Tools `journal_*` e `memory_*` em [`packages/opencode/src/tool/`](../../../source/opencode/packages/opencode/src/tool) (5+3 tools inteiramente nossas) | Tools são produto Positronic | Mover para `apps/server/tools/positronic/`, registradas via `ToolRegistry` dinâmico |
+| 0040 | TUI: 2 plugins builtin em [`packages/tui/src/feature-plugins/builtins.ts`](../../../source/opencode/packages/tui/src/feature-plugins/builtins.ts) + 9 keybinds em [`packages/tui/src/config/keybind.ts`](../../../source/opencode/packages/tui/src/config/keybind.ts) | Plugins TUI Positronic são auto-contidos em `packages/tui/src/feature-plugins/positronic/`; restam 2 registros e 1 arquivo de config | Subir PR upstream com API de "feature plugin path"; manter 2 registros enquanto não houver suporte |
+| 0041 | Identidade visual em [`packages/tui/src/attention.ts`](../../../source/opencode/packages/tui/src/attention.ts) e [`packages/tui/src/app.tsx`](../../../source/opencode/packages/tui/src/app.tsx) (`<positronic>`) | Branding | Substituir por `tui.json` runtime config; trivial |
 
 #### F3.8.2 — Fronteira de tipos/utilitários a estabilizar
 
-A auditoria mapeou os símbolos `@opencode-ai/*` que os packages
+A lista preliminar mapeia os símbolos `@opencode-ai/*` que os packages
 `@positronic/*` e os patches importam. Apenas `@opencode-ai/plugin/tui` é
 público; o resto são internals do OpenCode. Esta lista orienta a decisão
 "reembalar ou substituir" de F3.8.3.
@@ -1425,19 +1621,24 @@ público; o resto são internals do OpenCode. Esta lista orienta a decisão
 
 #### F3.8.3 — Critérios e fases da reestruturação
 
-A estratégia escolhida é o **fork patched**. Ela coexiste com F3.1/F3.2/F3.3:
-release, installer e serviço continuam publicando um binário Positronic que
-internamente roda um OpenCode patched, até que outras estratégias substituam
-essa. As fases abaixo só iniciam após a entrega de F3.1 (binário
-distribuível) e respeitam os gates de F3.
+A estratégia escolhida é o **fork patched**. F3.A/F3.B inicialmente compilam
+o fork no gitlink fixo e distribuem seu executável dentro da imagem OCI;
+F3.8 reorganiza as fontes e conserva esse contrato de distribuição. As
+fases abaixo começam após disponibilizar o installer candidato de F3.C,
+sem exigir o fechamento de G-R7/G-R15 ou de F3.C para iniciar.
+Durante a extração, cada build registra a revisão das fontes e a lista de
+patches consumidas. O corte final substitui a origem por submódulo pelo
+monorepo e exige rebuild e repetição dos aceites afetados antes da estável.
+As etapas internas RP0–RP4 abaixo têm numeração própria, distinta das
+fases do produto F0–F4 e das subfases F3.A–F3.D.
 
 | Fase | Conteúdo | Pré-requisito | Saída |
 |---|---|---|---|
-| **F0** | Mover os packages `@positronic/*` para fora do submódulo (workspaces na raiz). Submódulo `source/opencode` permanece como **fonte de patches**, não como workspace do produto. | Aceitação do desenho de monorepo independente. | Workspaces Positronic independentes. |
-| **F1** | Criar pacote `packages/opencode/` que reembala OpenCode upstream como dependência nossa com versionamento próprio (`@positronic/opencode-core`). | F0 concluído. | Wrapper npm publicável, sem submódulo. |
-| **F2** | Aplicar os patches do F3.8.1 em `packages/opencode/`, com a numeração ADR de F3.8.1. Cada ADR inclui: justificativa, diff mínimo, teste de regressão, caminho de eliminação. | F1 concluído. | Lista de patches numerada e versionada. |
-| **F3** | Validar uma atualização upstream simulada: `git fetch upstream && rebase` reaplicando os patches. Medir tempo, conflitos e cobertura de testes. | F2 concluído. | Métrica de "tempo de sync" registrada. |
-| **F4** | Substituir o submódulo por um fork Positronic próprio no nosso monorepo. A partir daqui, o upstream entra via cherry-pick ou rebase, não mais como submódulo. | F3 estável. | Submódulo removido. |
+| **RP0** | Mover os packages `@positronic/*` para fora do submódulo (workspaces na raiz). Submódulo `source/opencode` permanece como **fonte de patches**, não como workspace do produto. | Aceitação do desenho de monorepo independente. | Workspaces Positronic independentes. |
+| **RP1** | Criar pacote `packages/opencode/` que reembala OpenCode upstream como dependência nossa com versionamento próprio (`@positronic/opencode-core`). | RP0 concluído. | Wrapper npm publicável, sem submódulo. |
+| **RP2** | Aplicar os patches do F3.8.1 em `packages/opencode/`, com a numeração ADR de F3.8.1. Cada ADR inclui: justificativa, diff mínimo, teste de regressão, caminho de eliminação. | RP1 concluído. | Lista de patches numerada e versionada. |
+| **RP3** | Validar uma atualização upstream simulada: `git fetch upstream && rebase` reaplicando os patches. Medir tempo, conflitos e cobertura de testes. | RP2 concluído. | Métrica de "tempo de sync" registrada. |
+| **RP4** | Substituir o submódulo por um fork Positronic próprio no nosso monorepo. A partir daqui, o upstream entra via cherry-pick ou rebase, não mais como submódulo. | RP3 validada. | Submódulo removido. |
 
 **Critérios de saída da estratégia "fork patched":**
 
@@ -1472,21 +1673,20 @@ distribuível) e respeitam os gates de F3.
 | Risco | Mitigação |
 |---|---|
 | Acúmulo de patches sem ADR | Gate de "todo patch novo exige ADR próprio" no checklist de PR |
-| Submódulo ainda é risco operacional | F4 substitui o submódulo por fork próprio; em F0–F3 o submódulo é somente leitura e nunca publicado como release |
+| Submódulo ainda é risco operacional | Até o corte RP4, builds registram gitlink/fontes e patches exatos; a imagem publicada contém seus artefatos, sem depender do checkout instalado. RP4 troca a origem pelo monorepo e revalida a candidata |
 | Reembalagem de `@opencode-ai/core` torna-se dependência mal-comportada | Disciplina de versionamento próprio: cada bump do OpenCode gera versão `@positronic/opencode-core` com changelog, testada em CI antes de promote |
-| Patches em `permission/index.ts` e `session/system.ts` exigem revalidação a cada bump | Testes de regressão obrigatórios em F2; bloqueia release Positronic se falharem |
+| Patches em `permission/index.ts` e `session/system.ts` exigem revalidação a cada bump | Testes de regressão obrigatórios em RP2; bloqueia release Positronic se falharem |
 | Reorganização colide com DoD de F3.1/F3.2/F3.3 | F3.8 só inicia após a entrega do installer candidato; F3.8 não reintroduz daemon, socket ou bridge novos |
 | `[R-Alt-15] Remoto:` validação cross-host ainda pendente | Não é tocado por F3.8; F3.5 mantém cronograma |
 
 #### F3.8.6 — Definition of Done de F3.8
 
-- [ ] Plano de auditoria
-      [`POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md`](./closed/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
-      revisado e arquivado como insumo; a auditoria está refletida em F3.8.1
-      e F3.8.2.
+- [ ] Auditoria da candidata produzida e versionada, com escopo/revisão e
+      inventário de patches/dependências confirmando F3.8.1/F3.8.2; o
+      draft ausente não é usado como evidência de auditoria já executada.
 - [ ] ADRs 0031–0041 (ou numeração equivalente confirmada) escritos com
       justificativa, diff mínimo, teste de regressão e caminho de eliminação.
-- [ ] Workspaces Positronic independentes do submódulo (F0).
+- [ ] Workspaces Positronic independentes do submódulo (RP0).
 - [ ] Pacote `@positronic/opencode-core` reembalando os símbolos de
       F3.8.2 marcados "reembalar", publicado com versão e changelog.
 - [ ] Substituições próprias de `FileLock` e `makeGlobalNode` em
@@ -1496,7 +1696,10 @@ distribuível) e respeitam os gates de F3.
 - [ ] Lista de patches vigente revisada; patches com mais de 6 meses
       recebem decisão registrada.
 - [ ] `source/opencode` deixado de ser submódulo: fork Positronic
-      `packages/opencode/` é a fonte única de runtime (F4).
+      `packages/opencode/` é a fonte única de runtime (RP4).
+- [ ] Build/CI e `release-manifest.json` identificam a nova origem do
+      runtime; imagem reconstruída e aceites afetados repetidos na revisão
+      e digest finais, incluindo G-R7/G-R15 quando houver impacto.
 - [ ] Validação V2 e `bun run docs:capabilities:check` continuam verdes;
       typecheck escopado de `positronic-global-agent` e `positronic-projects`
       passa.
@@ -1761,16 +1964,21 @@ resumo abaixo é o **aceite global de release** que combina os quatro.
       efetiva ajustados (C03–C07).
 - [ ] **F3.B — IaC + publicação no Docker Hub.** Repositório
       `positronic-iac` com `compose/`, `bootstrap/`, `scripts/`,
-      `schemas/` e `workflows/publish-image.yml`. Imagem Positronic
-      publicada por tag SemVer + digest; pull anônimo por tag e por
-      digest em ambiente limpo; `deployment.lock` gravado em CI. Canais
-      de upgrade OpenCode redirecionados/recusados (C02/C22). CI
+      `schemas/` e `.github/workflows/{validate-iac,integration-test}.yml`,
+      respeitando os arquivos entregues apenas em F3.C. Publicação em
+      `.github/workflows/publish-image.yml` no repositório do agente.
+      Candidata publicada por tag SemVer + digest; pull anônimo por tag
+      e digest em ambiente limpo; `release-manifest.json` publicado pelo CI.
+      Canais de upgrade OpenCode redirecionados/recusados (C02/C22). CI
       propaga falhas de gates reais (C21).
 - [ ] **F3.C — Instalação e atualização.** `install.sh` instala o core
       em host Linux limpo por digest; `update-core.sh` faz upgrade
       controlado entre versões; `recover-core.sh` restaura o estado
       anterior. `deployment.lock` é gravado somente após readiness
-      validada. Códigos de saída específicos preservados (ADR 0029).
+      e persistência validadas no host, com escrita atômica e exclusão
+      mútua entre deploy/update/recover. HOME/paths/UID/GID do contrato
+      homologados; G-R7/G-R15 passam com o installer candidato.
+      Códigos de saída específicos preservados (ADR 0029).
       Relatório `reports/POSITRONIC_F3C_INSTALL_<data>.md` arquivado.
 - [ ] **F3.D — MCP App Store aberta.** `positronic-mcp-index` com
       catálogo, schema e JSONs gerados por CI; dois MCPs próprios
@@ -1778,14 +1986,18 @@ resumo abaixo é o **aceite global de release** que combina os quatro.
       registry original. Native MCP Manager do Positronic implementa
       a superfície semântica de §14.1, sem Docker socket irrestrito,
       com `capabilities.lock` persistido e rollback ensaiado. Transporte
-      `stdio` demonstrado por testes ponta a ponta.
+      `stdio` demonstrado por testes ponta a ponta. Broker v2 integra o
+      Manager como autoridade local; executor restrito e integração de
+      inventário/origem documentados em ADR e exercitados no deployment.
+- [ ] **F3.8 — Reestruturação do fork patched.** Corte para o monorepo,
+      nova origem de build registrada e imagem/aceites afetados revalidados.
 - [ ] **Continuidades (F3.1–F3.7).** Identidade/HOME, boot, release
       pipeline, skills registry, remote access, doc site e operações
       preservam o que não foi absorvido pelas subfases; lacunas C01–C23
-      tratadas nos seus respectivos subfases.
-- [ ] F3A registrado com data/SHA, HOME real autorizado, discovery e
+      tratadas nas respectivas subfases.
+- [ ] G-R7 registrado com data/SHA, HOME real autorizado, discovery e
       cleanup restrito à cápsula de fixture.
-- [ ] F3B registrado com data/SHA, 10 pontos de aceite e preservação do
+- [ ] G-R15 registrado com data/SHA, 10 pontos de aceite e preservação do
       HOME.
 
 **Contratos operacionais:**
@@ -1822,9 +2034,10 @@ resumo abaixo é o **aceite global de release** que combina os quatro.
 
 **Ecossistema e documentação:**
 
-- [ ] Escopo de F3.4 ratificado antes de assumir catálogo público, imagens
-      oficiais ou metas numéricas como obrigação. Distribuição mantém
-      staging/aprovação de skills e broker MCP v2 desativado na instalação.
+- [ ] Escopo de skills F3.4 e contratos de catálogo/executor de F3.D
+      homologados antes da implementação. As metas MCP são as de F3.D.
+      Distribuição mantém staging/aprovação de skills e instalações MCP v2
+      desativadas por padrão.
 - [ ] Site publicado com comandos, opt-ins, paths e procedimentos aceitos.
       Rotas conferidas na build candidata, sem indexação geral de arquivos
       anunciada a partir do Marco B ainda separado.
@@ -1850,7 +2063,10 @@ resumo abaixo é o **aceite global de release** que combina os quatro.
       Regeneração de contratos alterados cobre o SDK JS experimental;
       ausência de diff em `packages/client` não dispensa seus consumidores.
 
-### F3A — F3 Acceptance Gate do resolver padrão (`project.*`, antigo R7)
+<a id="f3a--f3-acceptance-gate-do-resolver-padrão-project-antigo-r7"></a>
+<a id="gate-r7"></a>
+
+### G-R7 — Aceite pós-instalação do resolver padrão (`project.*`, antigo F3A/R7)
 
 Este aceite integra o DoD do installer F3. Sua execução depende de uma
 versão candidata do installer Positronic e ocorre antes de declarar F3
@@ -1859,6 +2075,13 @@ concluída. Complementa os contratos de paths/projetos da seção F3.1.
 **Contrato de F3.1:** usar o HOME do alvo e o resolver compartilhado, sem
 overrides no smoke default. Nome exclusivo, binário instalado, registro de
 artefatos e cleanup sem alterar projetos preexistentes.
+
+Na referência Docker, o alvo é o HOME persistente da instalação:
+`/srv/positronic/home` no host, montado em `/home/positronic`. Executar a
+CLI da imagem instalada via launcher/Compose e registrar esse mapeamento,
+UID/GID, digest e SHA do installer. `~` e `$HOME` nos critérios se referem
+ao HOME do processo instalado. HOME temporário serve apenas para ensaiar
+o driver; não fecha este gate.
 
 Com `POSITRONIC_PROJECTS` ausente, confirmar que
 `Paths.resolvePositronicPaths().projects` é `$HOME` e
@@ -1880,7 +2103,10 @@ inicializar Git em `$HOME/Projects/<nome>`. Usar nome exclusivo, registrar
 artefatos e limpar apenas a cápsula criada pelo smoke, sem remover ou alterar
 projetos preexistentes.
 
-### F3B — F3 Acceptance Gate do agente global (`agent.*`, antigo R15)
+<a id="f3b--f3-acceptance-gate-do-agente-global-agent-antigo-r15"></a>
+<a id="gate-r15"></a>
+
+### G-R15 — Aceite pós-instalação do agente global (`agent.*`, antigo F3B/R15)
 
 Este aceite integra o Definition of Done do installer F3. Sua execução depende
 de uma versão candidata do installer Positronic e ocorre antes de declarar F3
@@ -1896,11 +2122,17 @@ concluída. Usar a versão instalada do launcher e o HOME real do usuário alvo;
 - Versão candidata identificada pelo SHA do commit do installer.
 - Criar harness ou driver reutilizável para instalação autorizada, TUI,
   contexto, estrutura final, identidade e preservação de arquivos preexistentes.
-  Caminho proposto: `source/opencode/packages/opencode/scripts/global-agent-home-post-install.ts`,
-  executável pelo package `opencode`. Esse arquivo ainda não existe no
-  snapshot auditado; não há comando de execução pronto para reutilizar (C13).
+  Entrega de F3.C: `positronic-iac/tests/integration/global-agent-home-post-install.*`,
+  com runtime/comando documentados e execução contra a imagem instalada.
+  O caminho antes proposto no fork não existe no snapshot auditado (C13)
+  e deixa de ser o alvo deste driver.
 - HOME real do usuário alvo acessível para o smoke; registrar antes da
   execução os arquivos e revisões que precisam permanecer intactos.
+
+No deployment Docker, aplicar o mesmo mapeamento de HOME persistente,
+UID/GID e identificação da imagem de G-R7. O launcher instalado acessa a
+CLI/TUI dessa imagem; não executar a fonte do checkout para satisfazer os
+critérios. Preservação é conferida no bind mount real da instalação.
 
 **Pontos de aceite do smoke pós-instalação:**
 
@@ -1965,36 +2197,44 @@ A Fase 3 é executada em **quatro ondas alinhadas às quatro subfases**:
    OCI; produzir a imagem `positronic:<dev>` por build local e validar
    `version`/health em `linux/amd64`. Ajustes C03–C05 (seed/assets) e
    C06/C07 (config global) entram aqui. Reusar `@positronic/projects`
-   e os templates de identidade/projeto/skills; nada é reescrito.
+   e os templates de identidade/projeto/skills. Compilar do gitlink fixo
+   até F3.8 e copiar somente artefatos/assets para a imagem runtime.
+   Homologar HOME persistente, paths canônicos/XDG e UID/GID.
 2. **F3.B — IaC + publicação no Docker Hub.** Criar o repositório
    `positronic-iac` com `compose/`, `bootstrap/`, `scripts/`,
-   `schemas/` e o workflow `publish-image.yml`. Publicar a primeira
-   imagem estável no Docker Hub por tag SemVer + digest, validar pull
-   anônimo, gravar `deployment.lock` em CI. Corrigir C02/C22
+   `schemas/` e os workflows de validação/integração da IaC; o workflow
+   `.github/workflows/publish-image.yml` pertence ao repositório do agente.
+   Publicar candidata no Docker Hub por tag SemVer + digest, validar pull
+   anônimo e publicar `release-manifest.json` em CI. Corrigir C02/C22
    (canais/upgrade) **antes** desta release. Esta onda **não**
    provisiona VPS/Cloudflare; a referência OpenTofu fica em
    `positronic-iac/opentofu/` como material futuro.
-3. **F3.C — Instalação e atualização.** Publicar `install.sh`/
-   `uninstall.sh` e os scripts `preflight`, `deploy-core`,
-   `update-core`, `recover-core`, `smoke-agent`, `verify-image`.
+3. **F3.C — Instalação e atualização.** Publicar `bootstrap/{install,uninstall}.sh`
+   e `scripts/{preflight,deploy-core,update-core,recover-core}.sh`;
+   integrar os helpers build/smoke/verificação entregues em F3.B.
    Exercitar install/update/recover em host Linux limpo por digest
    com relatório `reports/POSITRONIC_F3C_INSTALL_<data>.md`. Esta onda
-   consome a imagem publicada por F3.B.
+   consome a candidata publicada por F3.B e grava o lock local após
+   validação no host. Executar G-R7/G-R15 no HOME durável autorizado.
 4. **F3.D — MCP App Store aberta.** Criar o `positronic-mcp-index`,
    publicar dois MCPs próprios no Docker Hub, curar um MCP
-   comunitário e implementar o Native MCP Manager com a superfície
-   semântica de §14.1 do guia. Validação de fronteira Docker
-   confiável e transporte `stdio` ponta a ponta.
+   comunitário e compor o Native MCP Manager com os serviços do broker
+   v2 e a superfície semântica de §14.1 do guia. Antes de implementar,
+   homologar ADR do executor/transporte e sua integração com F3.C.
+   Validar a fronteira Docker e `stdio` ponta a ponta no deployment.
 
 `F3.0` (aceites herdados), `F3.8` (reestruturação fork patched) e os
-gates `F3A`/`F3B` continuam ativos durante toda a Fase 3. As
+gates `G-R7`/`G-R15` seguem o encadeamento da tabela em “Entregas F3”.
+F3.8 começa com o installer candidato disponível; a release estável espera
+o aceite global na origem de runtime e digest finais. As
 continuidades F3.1–F3.7 (identidade/HOME, boot, release pipeline,
 skills registry, remote access, doc site, operações) preservam o que
 **não** foi absorvido pelas subfases.
 
 A ordem não autoriza operação em HOME real nem efeitos externos.
 Permanecem em aberto (do guia PBLabs, ainda não ratificados):
-namespace real do Docker Hub; entrypoints/path definitivos; runtime
+namespace real do Docker Hub; homologação dos entrypoints e do contrato
+de HOME/paths proposto em F3.A; runtime
 broker do Docker; transporte `stdio` confiável; schemas PBLabs;
 estratégia de assinatura; URLs definitivas do índice;
 `linux/arm64`. Resolver essas escolhas no planejamento de execução;
@@ -2031,7 +2271,9 @@ Todos os níveis preservam os mesmos gates de autoridade e estado.
 - Multi-tenancy e cloud control plane.
 - Marketplace com pagamentos e skills runtime privacy tiers.
 - Cross-machine session migration e web push notifications.
-- Daemon/bridge paralelos e dependência obrigatória de Docker MCP Gateway.
+- Daemon/bridge paralelos para a autoridade do agente e dependência
+  obrigatória de Docker MCP Gateway. O executor host restrito de F3.D é
+  helper de infraestrutura, sujeito à sua ADR; não substitui `opencode serve`.
 - Migração automática de Journal/Heartbeat v1 ou grafos experimentais locais.
 - Retomada da migração/Gateway F5 ou indexação geral de arquivos do Marco B
   sem plano/aceite próprios; épicos não aceitos do rascunho Skills Navigator.
@@ -2047,6 +2289,7 @@ Todos os níveis preservam os mesmos gates de autoridade e estado.
 | 2026-10-17 | Revisão contra os 50 documentos em `plans/closed/` | Base entregue e fechamentos residuais reconhecidos; repair de 115 notas incorporado sem fechar G2; aceites restantes detalhados com fontes; empacotamento de assets, SDK experimental, regressão da candidata/Bun e limites de planos históricos/draft explicitados. [Matriz completa](../reports/POSITRONIC_F3_CLOSED_PLANS_REVIEW_2026-10-17.md). Sem nova execução operacional. |
 | 2026-10-17 | Inspeção do estado real do código | 23 achados C01–C23 com fontes; comandos/rotas/paths, seed/config/assets, upgrade/CI, backup/audit e drivers corrigidos no plano. Lacunas MCP e retenção Journal permanecem como trabalho obrigatório de conformidade. [Relatório](../reports/POSITRONIC_F3_CODE_REVIEW_2026-10-17.md). Sem execução de testes/runtime nem alteração de código. |
 | 2026-10-19 | Reestruturação da Fase 3 conforme guia PBLabs | Plano reescrito em quatro subfases alinhadas aos quatro objetivos do [guia PBLabs](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md): **F3.A** (projeto independente + Dockerização), **F3.B** (IaC + Docker Hub), **F3.C** (instalação/atualização), **F3.D** (MCP App Store). F3.1–F3.7 originais renomeados como continuidades; F3.8, F3.0, F3A e F3B preservados. Lacunas C01–C23 redistribuídas pelas subfases; CI/upgrade (C02/C21), seed/assets (C03–C05) e config global (C06/C07) entram em F3.A; MCP `env`/snapshots (C08/C09) e Journal retenção (C10/C11) permanecem como trabalho de conformidade. Sequência de execução reescrita em quatro ondas. Sem execução de build/runtime. |
+| 2026-10-19 | Incorporação da revisão de execução | Removido o ciclo de gates; F3.A/F3.B fecham com candidatas e a estável espera o aceite global. Gates herdados renomeados G-R7/G-R15, com âncoras antigas preservadas. Contrato proposto de HOME persistente, XDG, mounts e UID/GID alinhado aos smokes instalados. Origem de build pelo gitlink até F3.8 explicitada; imagem runtime dispensa checkout. CI publica `release-manifest.json`; installer grava `deployment.lock` local após validação. Scripts/workflows têm dono por subfase/repositório. Broker v2 integra o Native MCP Manager com inventário único e executor restrito sujeito a ADR. Nenhum aceite operacional fechado; sem execução de build/runtime. |
 
 ## References
 
@@ -2064,6 +2307,6 @@ Todos os níveis preservam os mesmos gates de autoridade e estado.
   autoridade, recovery e limites de produção.
 - [Plano de HOME global](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)
   e [paths de projetos](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md)
-  — aceites pós-install F3A/F3B.
+  — aceites pós-install G-R7/G-R15.
 - Upstream local `source/opencode/install` e ferramentas de build — fontes
   de reuso, sem presumir publicação/compatibilidade Positronic.
