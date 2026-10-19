@@ -1,10 +1,10 @@
 # Plano F5 — MCP App Store aberta (catálogo, executor, Native MCP Manager)
 
-- **Status:** plano novo extraído de F3.D (MCP App Store aberta); substitui a versão arquivada [`POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md), preservando-a como histórico de migração/Gateway
+- **Status:** plano ativo de MCP App Store extraído de F3.D; o [F5 Catalog/Gateway arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) é histórico já substituído pela ADR 0004-ter, sem reativação de migração/Gateway
 - **Date:** 2026-10-19
-- **Revisão:** 2026-10-19 — primeira versão; conteúdo extraído de `POSITRONIC_F3_EXECUTION_PLAN.md` (revisão de 19/10/2026) sem reescrita substancial
+- **Revisão:** 2026-10-19 — revisão conjunta F3/F4/F5: catálogo com DoD próprio, integração Manager/executor, sessões stdio e aceites sem duplicação de autoridades; nenhum aceite novo
 - **Phase:** F5
-- **Depends:** F3 (Dockerização, identidade/HOME, fork patched) e F4 (release pipeline, IaC, instalação/atualização) concluídos; o executor host restrito de F5 depende do deploy de F4.F4
+- **Depends:** integração/release de F5 requerem F3/F4 concluídos e deployment F4.F4. Preparação de catálogo/schema/ADR pode ocorrer antes; o executor é entrega de F5.3, usando os scripts de F4 como base
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — Parte II (MCP App Store) e a arquitetura do **Native MCP Manager** como único dono do lifecycle dos MCPs. F5 é a tradução dessa parte do guia para o escopo Positronic.
 
 ## Goal
@@ -39,11 +39,11 @@ Os pontos com impacto específico em F5:
 | Decisão | Contrato vigente e impacto em F5 |
 |---|---|
 | [0001](../decisions/0001-fork-strategy.md) | Catálogo de MCPs próprios segue o mesmo controle de origem que o resto do Positronic; sem rebranding de terceiros. |
-| [0003](../decisions/0003-server-mode.md) | `opencode serve` é a autoridade. F5 não introduz daemon/bridge paralelos. |
+| [0003](../decisions/0003-server-mode.md) | `opencode serve` é a autoridade do agente. O helper host de F5.3 só medeia Docker/sessões autorizadas, com ADR própria; não cria outro daemon de agente. |
 | [0004-ter](../decisions/0004-ter-mcp-local-broker.md) | Broker Positronic com inventário/perfis v2, imagem local fixa e `--pull=never`; instalação desativada. F5 **adiciona** o Native MCP Manager e o executor host; **não** substitui o broker. |
 | [0006](../decisions/0006-permissive-default.md), [0011](../decisions/0011-policy-hierarchy.md) | `deny` explícito prevalece; audit append-only sem payloads/segredos; rotação/retenção do audit é entrega de F4.F5. |
 | [0017](../decisions/0017-global-agent-runtime.md) | `LocalOperator` continua exclusivo in-process; admin MCP usa `x-positronic-operator`, não LocalOperator. |
-| [0028](../decisions/0028-journal-operational-contract.md), [0030](../decisions/0030-journal-retention-and-purge-policy.md) | Snapshots privados podem conter credenciais (C09); tratamento continua em F4.F5. |
+| [0004-ter](../decisions/0004-ter-mcp-local-broker.md) e achado C09 | Snapshots MCP copiam configuração privada e podem conter credenciais; não incluem imagens ou conteúdo dos mounts. F4.F5 cobre backup operacional. Não atribuir a eles ACL/intents/outbox do Journal. |
 
 ## Filosofia e limites da MCP App Store
 
@@ -83,11 +83,11 @@ homologação.
 
 | Componente | Fonte disponível | Trabalho de F5 |
 |---|---|---|
-| Broker MCP v2 | [`positronic-mcp-docker`](../capabilities/positronic-mcp-docker/) e plano [`closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | Integração com Native MCP Manager como autoridade local; ativação permanece via serviços do broker |
+| Broker MCP v2 | [`@positronic/mcp-docker`](../../../source/opencode/packages/positronic-mcp-docker/) (path do snapshot pré-F3.8) e [plano MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | Usar o package portado por F3.8; ativação e inventário continuam nos serviços do broker |
 | Catálogo arquivado | [`closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | Histórico de Gateway/migração; preservado como referência, não como gate do broker local |
 | Editor guiado de setup | [`closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md`](./closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) | Reusado para obter imagens distribuídas; download não dispensa configuração |
 | Imagem dockerizada | [Plano F3](./POSITRONIC_F3_EXECUTION_PLAN.md) (F3.A) | Imagem Positronic serve como runtime do Manager; o container do agente é o que hospeda o broker |
-| IaC e lock | [Plano F4](./POSITRONIC_F4_EXECUTION_PLAN.md) (F4.F2/F4.F4) | Workflow `publish-image.yml`, `positronic-iac/` e `deployment.lock` exercitados para MCPs próprios e `positronic-mcp-index` |
+| IaC e lock | [Plano F4](./POSITRONIC_F4_EXECUTION_PLAN.md) (F4.F2/F4.F4) | Reusar o workflow nas imagens MCP e ampliar a IaC em F5. `deployment.lock` continua exclusivo do core; MCPs usam inventário/perfis e export `capabilities.lock` |
 
 ## Base entregue conforme os planos executados
 
@@ -114,7 +114,8 @@ O [rascunho F5 arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) trata
 de migração/Gateway e **não** é gate do broker local; F5 o preserva apenas
 como histórico. A revisão do código (C08/C09) já sinalizou que a prévia MCP
 inclui `ServerConfig.env` e que snapshots podem conter credenciais; F5
-herda essas correções como trabalho de conformidade transversal a F3/F4/F5.
+revalida as correções locais de F3 e a proteção operacional de F4 na nova
+superfície, sem tratar isso como código já corrigido nesta revisão.
 
 ## Estado real do código e lacunas a tratar em F5
 
@@ -125,7 +126,7 @@ requisito normativo de garantia já implementada, com foco em F5.
 
 | Achados | Estado observado | Consequência para execução de F5 |
 |---|---|---|
-| C08/C09 | Prévia MCP inclui `ServerConfig.env`; snapshots copiam configs que podem conter segredos inline | Corrigir prévia conforme ADR 0004-ter e tratar snapshots como privados; não prometer ausência de credenciais neles |
+| C08/C09 | No snapshot, prévia MCP inclui `ServerConfig.env` e snapshots podem conter segredos | F3 é dono da correção local/CAS; F4 protege backup; F5 demonstra que o novo Manager/executor mantém a redaction e as permissões |
 | C14–C16 | Rotas/comandos e parte do refactor Skills já existem; bootstrap-only só orienta o operador | Publicar nomes reais e distinguir CLI headless de fluxo conversacional; aplicar ao catálogo MCP |
 | C19/C20 | TUI/MCP/Harness usam autoridades distintas; `LocalOperator` continua exclusivo in-process | Admin MCP via `x-positronic-operator`; sem inferir LocalOperator de bearer/Basic |
 
@@ -146,11 +147,15 @@ F5 só encerra com as três fechadas.
 | **F5.2 — Native MCP Manager** | Superfície semântica §14.1 do guia, autorização, consentimento, gravação de `capabilities.lock`, integração com broker v2 | Manager instalado; `search/inspect/install/configure/enable/disable/check_updates/request_update/remove` exercitados ponta a ponta |
 | **F5.3 — Executor host restrito + transporte `stdio`** | Trusted Docker executor com API semanticamente limitada; `stdio` ponta a ponta; ADR de protocolo/autenticação/paths/mounts | Executor validado; `install/update/remove` mediados sem `docker.sock` irrestrito; `stdio` demonstrado por testes |
 
-A ordem recomendada é **F5.1 → F5.2 → F5.3**. **F5.1** pode paralelizar com
-F3.A (Dockerfile) e F4.F2 (publish-image.yml) desde que o schema esteja
-homologado. **F5.3** depende de F4.F4 (instalação/upgrade) e exige ADR de
-protocolo/autenticação **antes** de implementação. **F3** (aceites herdados)
-e os gates **G-R7/G-R15** continuam ativos.
+A preparação do catálogo/schema (F5.1) e da ADR do executor (F5.3) pode
+ocorrer em paralelo a F3/F4, sem anunciar instalação integrada. O catálogo
+fecha com imagens verificadas e smokes isolados; não exige o executor.
+Após a ADR, construir uma prova vertical F5.3 com o broker e um MCP; então
+integrar a superfície F5.2 e completar os ensaios de ambos no deployment.
+F5.2/F5.3 podem evoluir juntos; seu aceite final usa o mesmo conjunto de
+revisões/digests. Nenhuma etapa exige que a seguinte já esteja fechada.
+G-R7/G-R15 são entradas aceitas em F4; repetir apenas se a nova release
+alterar seus contratos. A integração e a release F5 exigem F3/F4 fechados.
 
 ### F5.1 — Catálogo público (`positronic-mcp-index`)
 
@@ -253,6 +258,12 @@ review:
 `needs_network` **descreve** uma necessidade; não configura firewall nem
 impõe autorização. Entrada comunitária usa `source_class: community` e a
 imagem upstream real, sem rebranding.
+Validadores recusam placeholders, IDs duplicados, digests/imagens/plataformas
+inconsistentes e entradas não homologadas; fixar commit/release do índice
+e origem na instalação. `review.status: approved` registra a curadoria do
+índice, sem aprovar grants, rede, mounts ou secrets no host do operador.
+GitHub Pages é opcional; consumo inicial pode usar JSON raw de commit fixo,
+sem tratar URLs GitHub `blob` como endpoints JSON.
 
 **Out of scope em F5.1:** marketplace com pagamento; UI web da loja;
 mirror automático de terceiros em `docker.io/<NAMESPACE>/*`; WUD como
@@ -266,45 +277,25 @@ gerados por CI.
 
 **DoD de F5.1:**
 
-- [ ] ADR específica do executor aprovada antes da implementação:
-      protocolo, autenticação, instalação, boot/shutdown, recuperação,
-      transporte `stdio` e mapeamento de paths core↔host. Mounts
-      validados no host do executor; um path do container core não é
-      automaticamente um path autorizado no host.
-- [ ] Executor restrito medeia `install/update/remove` apenas com
-      digest validado pelo catálogo; nenhuma tag mutável; `--pull=never`
-      quando a imagem já existe.
-- [ ] `docker.sock` não exposto ao container do agente nem ao LLM; a
-      mediação é por superfície autenticada decidida pela ADR.
-- [ ] Argumentos de runtime derivados exclusivamente de
-      `validated_runtime_policy`; env sem segredos inline; capabilities
-      e resource limits respeitados.
-- [ ] Transporte `stdio` ponta a ponta demonstrado em testes com
-      handshake real, cancelamento, restart e timeout para pelo menos
-      dois MCPs próprios.
-- [ ] Audit append-only exercitado para todas as operações do
-      executor, sem payloads nem segredos; `capabilities.lock` reconciliado
-      após cada `install/update/remove`.
-- [ ] Imagem Positronic-base e imagens compartilhadas preservadas por
-      padrão; remoção exige confirmação explícita; nenhum wrapper
-      genérico do Docker CLI/Engine é introduzido.
-- [ ] Integração com a IaC de F4.F4 exercitada no deployment de
-      referência: bootstrap, update e recuperação do executor cobertos
-      pelos scripts de F4.F4 e registrados no relatório da release.
 - [ ] Repositório público `positronic-mcp-index` com README, CONTRIBUTING,
       SECURITY, `catalog.yaml`, `schemas/positronic-mcp-app.schema.json`,
       `servers/<id>/README.md` e `servers/<id>/positronic.app.yaml`.
 - [ ] Scripts `validate.py`, `generate_catalog.py`, `verify_oci.py`
       exercitam o schema e geram `public/catalog.json` e
       `public/apps/<id>/app.json` por CI.
-- [ ] Workflows `validate-catalog.yml` e `publish-pages.yml`
-      presentes; GitHub Pages opcional configurado.
+- [ ] Workflow `validate-catalog.yml` obrigatório; `publish-pages.yml`
+      configurado somente se Pages for habilitado. Sem Pages, JSON de
+      release/commit fixo tem URL operacional documentada.
 - [ ] Pelo menos **dois MCPs próprios** com `positronic.app.yaml` válidos
       e imagens publicadas no Docker Hub com pull anônimo + handshake/teste
-      real (publicação em F4.F2 com `publish-image.yml`).
+      real em host descartável pelo broker/cliente MCP, sem exigir o
+      executor F5.3. F5 reutiliza o workflow de F4.F2 nesses repositórios;
+      o ensaio instalado completo pertence a F5.2/F5.3.
 - [ ] Pelo menos **um MCP comunitário** com `source_class: community` e
       `image` apontando para o registry original, sem rebranding nem
       mirror Positronic.
+- [ ] Placeholders e metadados inconsistentes recusados; revisão do índice,
+      imagem/digest/plataforma e evidência de curadoria rastreáveis.
 
 ### F5.2 — Native MCP Manager
 
@@ -366,6 +357,9 @@ compartilhadas. Excluir esses dados exige ação e confirmação próprias.
 
 **`capabilities.lock` (adaptação do §14.5):**
 
+Exemplo de export após ativação explícita; uma instalação nova começa
+com `enabled: false` e não herda a aprovação local deste exemplo.
+
 ```yaml
 schema_version: "0.1"
 installed_mcp_apps:
@@ -407,8 +401,8 @@ Catalog oficial como pré-requisito.
 **Critério de saída:** Native MCP Manager expõe a superfície de §14.1;
 `install/update/remove` mediados pelo executor; `capabilities.lock`
 persistido; `enable/disable` não criam controladores concorrentes; broker
-v2 integra o Manager como autoridade local; `positronic-mcp-manager`
-instalado e exercitado via TUI real e CLI headless; nenhum `docker run`
+v2 integra o Manager como autoridade local; o Manager (nome de package a
+definir) é exercitado via TUI real e CLI headless; nenhum `docker run`
 concorrente ao broker; nenhuma ativação implícita por instalação.
 
 **DoD de F5.2:**
@@ -420,8 +414,9 @@ concorrente ao broker; nenhuma ativação implícita por instalação.
       `enable_mcp_app`, `disable_mcp_app`, `get_mcp_app_status`,
       `check_mcp_updates`, `request_mcp_update` e `remove_mcp_app`.
 - [ ] Separação entre autorização do usuário, contexto LLM, validação
-      de catálogo e operações confiáveis no Docker Engine; nenhuma
-      chamada que dependa de privilégio é exposta ao LLM.
+      de catálogo e operações confiáveis no Docker Engine. O LLM pode
+      propor pedidos sem adquirir credencial administrativa ou acesso
+      direto/genérico ao executor; autorização local é revalidada.
 - [ ] Integração com o broker v2 (ADR 0004-ter): inventário/perfis v2
       continuam autoridade local; `capabilities.lock` é export auditável
       consistente com o estado do broker, sem secrets, tokens de registry
@@ -438,8 +433,14 @@ concorrente ao broker; nenhuma ativação implícita por instalação.
 - [ ] Exercitação ponta a ponta via TUI real e CLI headless em smoke
       v2 com pelo menos dois MCPs próprios e um comunitário, cobrindo
       `install/configure/enable/disable/check_updates/request_update/remove`.
-- [ ] Correção C08 aplicada: a prévia HTTP do MCP omite `env` inline
-      quando o snapshot contém credenciais; conformidade com ADR 0004-ter.
+- [ ] Update real para segundo digest homologado e falha de update
+      ensaiados; rollback preserva dados/revisões e revalida grants e
+      allowlist. `capabilities.lock` é reconstruído do estado confirmado,
+      sem ativar servidor por importar um export antigo.
+- [ ] Correção C08 de F3 revalidada em TUI/HTTP/CLI: prévias públicas
+      omitem valores de credenciais/`env` em todos os casos, preservando
+      o fingerprint/CAS privado. A proteção não depende do conteúdo de
+      um snapshot nem é dispensada por token administrativo.
 
 ### F5.3 — Executor host restrito + transporte `stdio`
 
@@ -456,44 +457,74 @@ A superfície é semanticamente limitada e não é um wrapper genérico do
 Docker CLI/Engine:
 
 ```text
-install(approved_manifest_id, digest, validated_runtime_policy)
-update(approved_manifest_id, new_digest, validated_runtime_policy)
-remove(approved_manifest_id, keep_data: bool)
-inspect(approved_manifest_id) -> runtime metadata (sem segredos)
+install(installation_id, approved_manifest_id, digest, policy_revision)
+update(installation_id, new_digest, policy_revision)
+remove(installation_id)  # preserva dados, credenciais e imagens
+inspect(installation_id) -> runtime metadata (sem segredos)
+open_stdio_session(installation_id, profile_revision) -> session_handle
+close_stdio_session(session_handle)
 ```
+
+Assinaturas acima são propostas a fechar na ADR. Cada operação é vinculada
+ao ID local da instalação, revisão de perfil/política e ownership do
+container; um ID de app do catálogo sozinho não identifica instalações
+com scopes/projetos diferentes. Abrir/fechar sessão só inicia ou encerra o
+entrypoint MCP homologado para esse registro. O canal transporta bytes
+stdin/stdout/stderr com limites, cancelamento e timeout; não aceita
+comando shell, `docker exec` genérico ou IDs de containers de outro dono.
+Remoção de dados persistentes fica fora dessa API inicial e requer ação
+operador-only com confirmação própria.
+O contrato também preserva descoberta de tools por rascunho: uma sessão
+temporária de setup exige credencial administrativa e política validada,
+permite initialize/tools-list e não concede invocação de tools ao LLM nem
+ativa a instalação. Vincular o propósito/revisão ao handle e fechar a
+sessão ao terminar a descoberta ou invalidar o rascunho.
 
 A escolha concreta entre daemon host, broker local por Unix socket
 autenticado, helper privilegiado ou solução equivalente é **gap de
 engenharia P0** do guia e exige ADR específica de protocolo,
 autenticação, paths e mounts **antes** da implementação.
+A ADR explicita a extensão da 0004-ter, provisionamento/rotação de
+credenciais do helper, boot/shutdown, recovery e protocolo de sessão.
+O helper valida por conta própria identidade do chamador e a política
+local aprovada, digest, paths canônicos, mounts, secrets e limites.
+Receber um objeto chamado `validated_runtime_policy` não comprova
+autorização. Nenhuma declaração do catálogo ou pedido do LLM concede
+privilégios; o helper só opera containers vinculados à instalação autorizada.
 
 **Restrições obrigatórias do executor:**
 
-- API semanticamente limitada aos verbos acima; nenhuma operação
+- API semanticamente limitada ao lifecycle e sessões acima; nenhuma operação
   Docker arbitrária (`run`, `exec`, `pull` sem digest validado,
   `rm`/`stop` fora do escopo de um `remove` aprovado).
-- Imagem obtida por digest validado contra o catálogo; `--pull=never`
-  quando a imagem já existe localmente; nenhuma tag mutável aceita em
-  runtime.
+- Install/update obtêm a imagem por digest aprovado em operação separada.
+  Abrir sessão exige imagem local inspecionada e usa `--pull=never`, sem
+  pull implícito durante invocação; nenhuma tag mutável aceita em runtime.
 - `docker.sock` **não** é exposto ao container do agente nem ao LLM;
   a mediação é por superfície autenticada (helper privilegiado, broker
   subsystem ou equivalente decidido por ADR).
 - Argumentos de runtime derivados exclusivamente de
   `validated_runtime_policy` (memória, cpus, mounts aprovados,
-  capabilities, network mode, env sem segredos inline).
+  capabilities e network mode), revalidados no executor. Secrets entram
+  por referências privadas resolvidas no host; valores não entram em
+  manifests, prévias ou exports. Perfis existentes com env inline continuam
+  privados, sujeitos à compatibilidade definida pela ADR, sem vazamento.
 - Logs e audit sem payloads nem segredos (ADR 0006/0011); toda
   operação do executor grava entrada append-only com
-  `approved_manifest_id`, digest, política aplicada e resultado.
+  IDs da instalação/manifesto, digest, revisão/hash da política e resultado,
+  sem serializar perfis privados ou o conteúdo da política de execução.
 - Falha de validação, autenticação ou digest não publica estado
   ativado nem versão parcialmente atualizada; recuperação idempotente.
 
 **Transporte `stdio` (adaptação do §15.2):**
 
-- Containers MCP lançados pelo executor são invocados pelo agente via
-  `stdio` no contrato MCP; handshake exercitado em prova ponta a ponta
+- Containers MCP lançados pelo executor são invocados pelo broker por
+  um canal stdio mediado e autenticado; handshake exercitado em prova ponta a ponta
   real (não stub) com pelo menos dois MCPs próprios.
-- Cancelamento, restart e timeout exercitados; nenhum `docker run`
-  concorrente ao broker.
+- Cancelamento, restart, timeout, backpressure e encerramento de sessão
+  exercitados, incluindo disable, transição de scope e crash do core/helper.
+  Revogação/deny são rechecados no broker por chamada; nenhuma sessão
+  órfã ou execução concorrente substitui esse controle.
 - Suporte a `http`/`sse` fora de escopo até ADR e prova próprias.
 
 **Compatibilidade com a ADR 0004-ter:**
@@ -524,16 +555,21 @@ sem payloads.
       validados no host do executor; um path do container core não é
       automaticamente um path autorizado no host.
 - [ ] Executor restrito medeia `install/update/remove` apenas com
-      digest validado pelo catálogo; nenhuma tag mutável; `--pull=never`
-      quando a imagem já existe.
+      digest aprovado e política local validada; obtenção da imagem é
+      separada da ativação. Invocação usa imagem inspecionada e
+      `--pull=never`, sem buscar imagem ausente implicitamente.
 - [ ] `docker.sock` não exposto ao container do agente nem ao LLM; a
       mediação é por superfície autenticada decidida pela ADR.
 - [ ] Argumentos de runtime derivados exclusivamente de
-      `validated_runtime_policy`; env sem segredos inline; capabilities
-      e resource limits respeitados.
+      política aprovada e revalidada no executor; secrets privados,
+      capabilities e resource limits respeitados. Pedido forjado ou
+      acesso a instalação/mount/container de outro dono é recusado.
 - [ ] Transporte `stdio` ponta a ponta demonstrado em testes com
       handshake real, cancelamento, restart e timeout para pelo menos
       dois MCPs próprios.
+- [ ] Canal de sessão autenticado por instalação/revisão, com limites,
+      backpressure e fechamento seguro em disable, mudança de scope e
+      crash; chamadas continuam sujeitas ao gate do broker.
 - [ ] Audit append-only exercitado para todas as operações do
       executor, sem payloads nem segredos; `capabilities.lock`
       reconciliado após cada `install/update/remove`.
@@ -542,7 +578,9 @@ sem payloads.
       genérico do Docker CLI/Engine é introduzido.
 - [ ] Integração com a IaC de F4.F4 exercitada no deployment de
       referência: bootstrap, update e recuperação do executor cobertos
-      pelos scripts de F4.F4 e registrados no relatório da release.
+      por extensões entregues em F5 aos scripts de F4.F4. Coordenar sessões,
+      inventário/perfis, metadados de origem e export com backup/restore
+      de F4.F5; rollback não reativa MCP ou restaura grants obsoletos.
 
 ## Definition of Done (F5)
 
@@ -557,10 +595,12 @@ precisam ser tratadas nos aceites correspondentes.
       servidores chamados no smoke v2, percurso TUI ainda em F3.0.1.
 - [x] Editor guiado de setup descobre tools e salva sem tools como
       `pending-tools`; browser de paths opera no host do broker.
-- [x] Snapshots de MCP preservam dados; revisão, ACL, intents e outbox
-      já existem (lacuna C09 documentada para tratamento).
-- [x] Correção C08 (prévia MCP sem `env` inline) é requisito de aceite
-      transversal; F5 herda como trabalho de conformidade.
+- [x] Transições MCP têm revisões, snapshots de configuração e journal
+      de transição. Mounts e imagens não integram esses snapshots (C09).
+
+C08 continua sendo requisito de correção em F3 e revalidação em F5; este
+registro documental não o marca como implementado. ACL/intents/outbox do
+Journal não são mecanismos de snapshot MCP.
 
 **MCP App Store (por subfase):**
 
@@ -580,21 +620,23 @@ precisam ser tratadas nos aceites correspondentes.
       remove` mediados; `stdio` ponta a ponta com handshake real;
       audit append-only sem payloads; integração com a IaC de F4.F4
       exercitada.
-- [ ] Snapshots e prévias MCP tratadas como privadas (C08/C09); nenhum
-      `env` inline em prévia pública; snapshots com permissões restritas.
+- [ ] Snapshots privados com permissões restritas (C09); prévias públicas
+      omitem valores de credenciais/`env` e preservam CAS privado (C08).
 - [ ] Admin MCP via `x-positronic-operator`; `LocalOperator` continua
       exclusivo do canal confiável in-process (C19).
 
 **Contratos de produto:**
 
 - [ ] MCP App Store aberta, sem backend próprio, sem cobrança, sem
-      autenticação comercial. `positronic-mcp-index` é o único catálogo
-      público; MCPs próprios no Docker Hub; MCPs comunitários no
+      autenticação comercial. `positronic-mcp-index` é o catálogo oficial
+      de referência; MCPs próprios no Docker Hub; MCPs comunitários no
       registry original.
 - [ ] F3 (Dockerização) e F4 (release/install) fechados antes do release
-      da MCP App Store. F4.F2 publica os MCPs próprios com
-      `publish-image.yml`; F4.F4 provê o `deployment.lock` e o `home/`
-      persistente; F5 só opera sobre esses artefatos.
+      da MCP App Store. F5 publica seus MCPs e uma nova candidata core
+      com Manager/adaptador, reutilizando o workflow de F4.F2. IaC de
+      F4.F4 recebe extensões versionadas para o helper; install/update/
+      recover e gates afetados são revalidados antes de promover o novo
+      digest. Não injetar código na imagem estável de F4 em execução.
 - [ ] `capabilities.lock` consistente com o estado do broker; divergência
       exige diagnóstico/revalidação; export não ativa servidores.
 
@@ -609,24 +651,26 @@ precisam ser tratadas nos aceites correspondentes.
 
 ## Sequência e decisões ainda abertas
 
-A Fase 5 é executada em **três ondas alinhadas às três subfases**:
+A Fase 5 prepara catálogo e contrato do executor antes da integração:
 
 1. **F5.1 — Catálogo público (`positronic-mcp-index`).** Publicar o
    repositório, schema e validadores; publicar dois MCPs próprios no
    Docker Hub (consumindo o `publish-image.yml` de F4.F2) e curar um
    MCP comunitário.
-2. **F5.2 — Native MCP Manager.** Implementar a superfície §14.1 dentro
-   do container do agente (imagem Positronic); integrar com broker v2
-   (ADR 0004-ter); gravar `capabilities.lock`; aplicar correção C08.
-3. **F5.3 — Executor host restrito + transporte `stdio`.** Homologar
-   ADR de protocolo/autenticação/paths/mounts; implementar executor
-   semanticamente limitado; `install/update/remove` mediados; `stdio`
-   ponta a ponta em prova real; integração com a IaC de F4.F4.
+2. **F5.3 — Contrato e prova vertical.** Homologar ADR de protocolo,
+   autenticação, sessões, paths/mounts e recovery; implementar executor
+   restrito e demonstrar um MCP real via broker no deployment de F4.
+3. **F5.2/F5.3 — Integração e aceites finais.** Completar a superfície
+   §14.1 na nova imagem core, os percursos TUI/CLI e `capabilities.lock`;
+   revalidar C08/C09 e stdio com os MCPs próprios/comunitário. Publicar
+   a nova candidata e o bundle IaC, validar upgrade/rollback e promover
+   pelo fluxo de F4.F2 após os gates desta release.
 
-`F3` (aceites herdados) e os gates `G-R7`/`G-R15` continuam ativos
-durante toda a Fase 5. F5 consome `release-manifest.json` e o
-`deployment.lock` de F4; o catálogo público é opcionalmente publicado
-em GitHub Pages.
+Os aceites de F3/F4 são entradas com revisão identificada; repetir os
+afetados, incluindo G-R7/G-R15 se houver impacto, na nova candidata F5.
+`deployment.lock` continua registrando somente a imagem core aplicada;
+MCPs pertencem ao broker e seu export `capabilities.lock`. O bootstrap do
+helper é parte da IaC ampliada em F5, sem assumir executor já entregue em F4.
 
 A ordem não autoriza operação em HOME real nem efeitos externos.
 Permanecem em aberto: nome/identidade dos MCPs próprios; schema final
@@ -661,12 +705,6 @@ A Fase 5 não introduz um nível de maturidade próprio; ela adiciona uma
 **superfície de ecossistema** ao nível "Compartilhamento de catálogo" já
 documentado em [F4](./POSITRONIC_F4_EXECUTION_PLAN.md#maturity-levels).
 
-| Nível | O que inclui | Quem usa |
-|---|---|---|
-| **Self-hosted personal** | F3.1 + F3.2 + F3.7 e gates aplicáveis | Operador solo, host/NAS local |
-| **Power-user self-hosted** | + F3.3 + F3.5, incluindo túnel SSH | Operador técnico, VPS |
-| **Compartilhamento de catálogo** | + F3.4 + F3.6 + **F5 (MCP App Store aberta)** | Um operador por instalação, distribuição pública de MCPs |
-
 ## Out of Scope (Não F5)
 
 - Multi-tenancy e cloud control plane.
@@ -680,13 +718,14 @@ documentado em [F4](./POSITRONIC_F4_EXECUTION_PLAN.md#maturity-levels).
 - Transportes MCP `http`/`sse` (F5 entrega `stdio`; demais exigem ADR e
   prova próprias).
 - `linux/arm64` antes de smoke real.
-- Web/PWA Positronic (escopo de F4.F6).
+- Implementação Web/PWA Positronic, que também está fora da release F4.
 
 ## Histórico desta revisão
 
 | Data | Escopo | Resultado |
 |---|---|---|
 | 2026-10-19 | Extração de F5 a partir de F3.D (revisão de 19/10/2026) | Plano novo com 3 subfases (F5.1 catálogo, F5.2 Native MCP Manager, F5.3 executor host restrito + `stdio`); F3.D → F5; ADR 0004-ter preservada como autoridade local; broker v2 integra o Manager. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |
+| 2026-10-19 | Revisão conjunta da divisão F3/F4/F5 | DoD F5.1 limitado a catálogo/imagens verificadas; executor deixou de ser pré-requisito do catálogo. ADR/prova vertical antecedem integração Manager/executor. Canal stdio por instalação/revisão, validação independente de política e remoção preservando dados explicitados. Check C08 indevidamente marcado como entregue removido e snapshots MCP distinguidos de Journal. Nova candidata core e extensões IaC entregues por F5, com gates afetados revalidados. Revisão documental, sem execução de runtime ou fechamento de gates. |
 
 ## References
 
@@ -694,7 +733,8 @@ documentado em [F4](./POSITRONIC_F4_EXECUTION_PLAN.md#maturity-levels).
   — Parte II (MCP App Store), insumo das três subfases.
 - [Plano F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched](./POSITRONIC_F3_EXECUTION_PLAN.md)
   — fase predecessora que entrega imagem dockerizada, contratos de
-  paths/HOME e F3.8 (fork patched). F5 só roda após F3 e F4 fechados.
+  paths/HOME e F3.8. A integração/release F5 requer F3/F4; preparação de
+  schema/ADR pode anteceder esse fechamento.
 - [Plano F4 — Release, IaC, Instalação, Operação, Remoto e Documentação](./POSITRONIC_F4_EXECUTION_PLAN.md)
   — fase predecessora que entrega `positronic-iac/`, `publish-image.yml`
   e `deployment.lock` consumidos por F5.
@@ -709,7 +749,7 @@ documentado em [F4](./POSITRONIC_F4_EXECUTION_PLAN.md#maturity-levels).
   broker/administração v2, configuração guiada, preview/apply/recovery/
   refreshKey e quatro servidores no smoke v2.
 - [Editor guiado de setup MCP](./closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) —
-  descobrimento de tools e salvamento sem `pending-tools`; reusado por F5.
+  descoberta de tools e salvamento sem tools como `pending-tools`; reusado por F5.
 - [HOME/Harness](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md) —
   identidade/contexto e autoridade do canal local; `LocalOperator`
   continua exclusivo in-process.

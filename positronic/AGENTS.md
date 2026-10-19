@@ -27,9 +27,9 @@ A tese central:
 
 ## Status atual
 
-- **Fase:** F4 concluída (com lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13)
-- **Entregue:** F1.1--F1.8, F2.1--F2.8 e F4 (skills refactor) — 12 packages, CLI, HTTP V2, rotas TUI, MCP Docker, Skill Workshop + Management, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`
-- **Próxima etapa:** F3 — installer, systemd user, release pipeline, marketplace e clientes remotos (ver `POSITRONIC_F3_EXECUTION_PLAN.md`)
+- **Base entregue:** F1.1–F1.8, F2.1–F2.8 e o refactor histórico “Skills F4” (lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13). Esse aceite não conclui a nova fase F4 de distribuição.
+- **Entregue:** packages, CLI, HTTP V2, rotas TUI, broker MCP, Skills/Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`, nos limites dos relatórios existentes.
+- **Próximas fases:** [F3](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) — reestruturação/fork patched, imagem Docker, seed/HOME, skills locais e aceites herdados; [F4](./docs/plans/POSITRONIC_F4_EXECUTION_PLAN.md) — release/IaC/install/upgrade, operações, remoto, site e G-R7/G-R15; [F5](./docs/plans/POSITRONIC_F5_EXECUTION_PLAN.md) — MCP App Store, Native MCP Manager e executor restrito. F3 independe do installer de F4; F4 independe do executor de F5.
 - **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.
 - **TUI MCP:** `/mcp` organiza Overview, Installed, Global, Local e Discover; `mcp server` oferece gestão CLI. Catalogs/Profiles F5 permanecem como superfícies arquivadas de leitura, fora do caminho de invocação.
 
@@ -37,7 +37,7 @@ A tese central:
 
 ### Antes de implementar features grandes
 
-1. Identifique em qual fase a feature vive (F1, F2, F3)
+1. Identifique em qual fase a feature vive (F1–F5), usando os planos ativos; “Skills F4” e “F5 Catalog/Gateway” arquivados são registros históricos distintos
 2. Revise os ADRs vigentes para ver se conflita
 3. Se houver conflito, escreva/atualize um ADR antes de implementar
 4. Busque forks/plugins maduros em [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md)
@@ -326,6 +326,8 @@ Se qualquer um dos `test … = …` falhar, **não prosseguir**. Investigar com 
 | F0 | Setup, ADRs, scripts sync, docs fundacionais, **zero código de runtime** ✅ entregue |
 | F1 | `@positronic/projects`, `@positronic/journal`, `@positronic/goal`, `@positronic/schedule`, `@positronic/policy-hierarchy`, `@positronic/global-agent` (skeleton) |
 | F2 | `@positronic/mcp-docker`, `@positronic/skill-workshop`, `@positronic/memory-graphify`, `@positronic/memory-explorer` |
-| F3 | Installer, systemd --user, release pipeline, skills/MCP marketplace, remote clients, documentation site |
+| F3 | Reestruturação fork patched, imagem Docker/seed/HOME, gerência local de skills, correções de runtime/fixtures C08–C12 e aceites herdados F3.0 |
+| F4 | Release/IaC/install/upgrade, boot Compose, operações/doctor/backup/audit, remoto, site, G-R7/G-R15; sem dependência do catálogo/executor F5 |
+| F5 | MCP App Store aberta, catálogo/imagens curadas, Native MCP Manager e executor host restrito/stdio, com ADR antes da implementação |
 
 Não antecipe features de fase posterior sem alinhamento explícito.
