@@ -184,14 +184,16 @@ certificar conformidade integral nesses pontos.
 
 ## Entregas F3
 
-A Fase 3 é organizada em **quatro subfases** que cabem à **fronteira
-interna** do Positronic: reestruturação fork patched (F3.8), Dockerização
-(F3.A), gerência local de skills (F3.4) e os aceites herdados (F3.0). A
-distribuição está em [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e a MCP App
-Store está em [F5](./POSITRONIC_F5_EXECUTION_PLAN.md).
+A Fase 3 é organizada em **cinco subfases** que cabem à **fronteira
+interna** do Positronic: resolução de pendências anteriores (F3.P),
+reestruturação fork patched (F3.8), Dockerização (F3.A), gerência local
+de skills (F3.4) e os aceites herdados (F3.0). A distribuição está em
+[F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e a MCP App Store está em
+[F5](./POSITRONIC_F5_EXECUTION_PLAN.md).
 
 | Subfase | Objetivo | Critério de saída |
 |---|---|---|
+| **F3.P — Pendências prévias** | Resolver P0/P1/P2/P3 antes do primeiro `docker build`: namespace, bases, gitlink, ADRs 0031–0041 (quando aplicável), probe, Bun, seed, revisão C07/MCP/Journal, baselines e submódulo | Decisões registradas em `positronic/docs/{registry-namespace,docker-bases,build-origin,seed-contract,mcp-redaction,journal-retention-runtime}.md`; baselines em `reports/POSITRONIC_F3_BASELINE_<data>.md` |
 | **F3.A — Dockerização** | Imagem OCI local: Dockerfile, entrypoints, healthcheck, labels OCI, paths persistentes e seed/config/assets | `positronic:<dev>` builda de fontes fixadas e roda sem checkout; após F3.8, a origem é o monorepo |
 | **F3.4 — Skills registry** | Gerência local de skills (não distribuição): staging, aprovação global/local, edição CAS, separação de comandos | Skills autorais/obtidas continuam passando pelo Workshop; catálogo MCP migrou para F5 |
 | **F3.8 — Fork patched** | Catálogo de patches, ADRs propostos 0031–0041, fases RP0–RP4 | Runtime no monorepo e submódulo removido; no sync de aceite, ajustes manuais ≤ 5 arquivos de integração |
@@ -211,6 +213,76 @@ MCP gerenciado nesse deployment fica indisponível/desativado até o executor
 restrito. F3.0.1 valida o broker existente em host com Docker CLI/Engine,
 sem montar o socket no core. F5 deve repetir os percursos afetados pelo
 novo adaptador e não usar esse resultado em host como prova containerizada.
+
+<a id="f3p--pendências-de-resolução-anterior-a-f3a"></a>
+
+### F3.P — Resolução de pendências anteriores a F3
+
+**Objetivo:** fechar pré-condições **antes** de começar a F3.A, sem
+reabrir ADRs vigentes nem introduzir trabalho de F3.8/F4/F5. Esta seção
+foi adicionada em 2026-10-19 em resposta ao levantamento de pendências
+do operador; o fechamento dessas condições não comprova nenhum aceite
+operacional de F3.A/F3.0 — é apenas um gate documental.
+
+**Estado:** nenhum item abaixo está fechado. As decisões que ainda
+exigem input do operador estão marcadas como **(decisão do operador)**.
+
+| # | Pendência | Tipo | Origem | Pré-resolução com SD |
+|---|---|---|---|---|
+| **P0.1** | Namespace Docker Hub (`docker.io/<NAMESPACE>/positronic`) | Decisão | §"Sequência e decisões ainda abertas" e DoD F3.A (label OCI) | Definir namespace definitivo e registrar em `positronic/docs/registry-namespace.md` |
+| **P0.2** | Bases build/runtime por digest (`BUILD_BASE_POR_DIGEST`, `RUNTIME_BASE_POR_DIGEST`) | Decisão | DoD F3.A "fixar imagem-base por digest" | Definir base OS + versão + digest (Debian/Ubuntu/Alpine) e registrar em `positronic/docs/docker-bases.md` |
+| **P0.3** | Origem de build até F3.8 (gitlink fixado) | Decisão | Plano: "Compilar do gitlink fixo até F3.8" | Confirmar SHAs `83ac953e4599944b195feb43cb4f57d80467eb8f` (fork) e `d4769a17baa93ababd7635641f7e1442dfbc5169` (superprojeto) ou bumpar; registrar em `positronic/docs/build-origin.md` |
+| **P0.4** | ADRs 0031–0041 dos patches do fork (F3.8) | Documental | F3.8.1/F3.8.6: "ADRs 0031–0041 escritos com justificativa, diff mínimo, teste de regressão e caminho de eliminação" | Escrever os 11 ADRs propostos em `decisions/` antes de iniciar F3.8 (não bloqueia F3.A) |
+| **P1.1** | Probe mínimo real de health/readiness | Técnica | DoD F3.A "Probe mínimo real de health/readiness passa em `docker inspect`" | Definir comando do healthcheck (ex.: `version --json`, `opencode serve --health`, ou wrapper) e validar manualmente |
+| **P1.2** | Versão Bun a fixar | Técnica | Plano: "Versão Bun fixado pelo manifesto/lockfile" | Capturar versão atual em `source/opencode/bun.lock` / `bunfig.toml` e fixar no Dockerfile + CI |
+| **P1.3** | Estratégia do seed exclusivo (C03/C04) | Técnica | Achados C03/C04: `positronic-dev.sh` e `seed-templates.ts` violam o contrato de criação exclusiva | Definir contrato (ex.: `O_EXCL \| O_NOFOLLOW`, noclobber atômico, casos de teste para symlinks/modos/ownership) em `positronic/docs/seed-contract.md` |
+| **P1.4** | Revisão C07 do `opencode.example.jsonc` | Técnica | C07: "Revisar config distribuída conforme leitores reais; não prometer migração/fallback/ativação por campo apenas aceito no JSON" | Auditar campos ilustrativos não lidos e remover ou documentar |
+| **P2.1** | Forma da correção C08/C09 (MCP `env`) | Técnica | Inspeção: `ManagedServers.previewTransition`/`applyTransition` expõem `env` com credenciais inline | Decidir redação: (a) omitir `env` na prévia pública; (b) `publicRedacted`/`privateRedacted`; (c) novo tipo sem `env`. Registrar em `positronic/docs/mcp-redaction.md` |
+| **P2.2** | Forma da correção C10/C11 (Journal) | Técnica | Inspeção: `BundleJournalStore` coleta terminais expirados; `note.ts` mantém literal `retention-policy-required` | Decidir: (a) corrigir `precollect` para não coletar expirados; (b) atualizar literal `retention-policy-required` à ADR 0030; (c) ambos. Registrar em `positronic/docs/journal-retention-runtime.md` |
+| **P2.3** | F3.0.4 (Memory navigator) — provider/modelo | Decisão | F3.0.4: "Bloqueio humano: escolher/autorizar um provider e modelo LLM real" | Confirmar se a fixture/driver entra na F3.A ou só após autorização explícita |
+| **P3.1** | Baseline de typecheck | Técnica | DoD local: `positronic-typecheck.sh` | Rodar em branco e registrar SHA/resultado em `reports/POSITRONIC_F3_BASELINE_<data>.md` |
+| **P3.2** | Baseline `docs:capabilities:check` | Técnica | DoD local: `bun run docs:capabilities:check` | Rodar em branco e registrar SHA/resultado |
+| **P3.3** | Status do submódulo | Técnica | AGENTS.md: "monorepo via submódulo com URL compartilhada" | Rodar `git submodule status` e confirmar paridade dos SHAs do P0.3 |
+| **P3.4** | `opencode.example.jsonc` revisado | Técnica | C07 (vinculado a P1.4) | Resultado do P1.4 alimenta a imagem |
+
+**Encadeamento:**
+
+```text
+F3.P ──► F3.A ──► F3.4 ──► F3.8 ──► F3.0
+  ▲        ▲        ▲        ▲
+  │        │        │        └─ RP0–RP4 usam o build local de F3.A
+  │        │        └─ F3.4 reusa a imagem e o seed de F3.A
+  │        └─ F3.A compila do gitlink fixado (P0.3) com Bun fixado (P1.2)
+  └─ P0/P1/P2 resolvidos antes do primeiro `docker build`
+```
+
+**Critério de saída de F3.P:** todos os itens P0.1, P0.2, P0.3, P1.1,
+P1.2, P1.3, P1.4, P2.1, P2.2, P3.1, P3.2, P3.3 resolvidos ou com
+decisão registrada. P0.4 e P2.3 podem ficar pendentes desde que isso não
+bloqueie a onda subsequente (P0.4 só bloqueia F3.8; P2.3 só bloqueia a
+execução supervisionada de F3.0.4).
+
+**Out of scope em F3.P:** qualquer execução de build/runtime, publicação,
+instalação, escrita em HOME real, autorização de provider LLM ou
+modificação de ADRs vigentes.
+
+**DoD de F3.P:**
+
+- [ ] P0.1, P0.2, P0.3 com decisão registrada nos arquivos
+      `positronic/docs/registry-namespace.md`,
+      `positronic/docs/docker-bases.md` e `positronic/docs/build-origin.md`.
+- [ ] P0.4 não bloqueia F3.A; nota explícita em F3.P quando entrar em F3.8.
+- [ ] P1.1, P1.2, P1.3 com decisão registrada nos arquivos
+      `positronic/docs/docker-bases.md`,
+      `positronic/docs/seed-contract.md`.
+- [ ] P1.4 com revisão C07 registrada em `reports/POSITRONIC_OPENCODE_EXAMPLE_AUDIT_<data>.md`.
+- [ ] P2.1 com decisão registrada em `positronic/docs/mcp-redaction.md`.
+- [ ] P2.2 com decisão registrada em `positronic/docs/journal-retention-runtime.md`.
+- [ ] P2.3 com nota explícita sobre o gate humano (autorização por alvo).
+- [ ] P3.1, P3.2, P3.3 com baseline registrado em `reports/POSITRONIC_F3_BASELINE_<data>.md`.
+- [ ] P3.4 consumido do resultado P1.4.
+- [ ] Sem modificação de ADRs 0001–0030 nem dos snapshots C01–C23
+      além de comentários ou referências cruzadas.
 
 ### F3.A — Dockerização
 
@@ -1109,6 +1181,7 @@ F3 não introduz nível novo.
 | 2026-10-19 | Divisão de F3 em F3/F4/F5 | Plano dividido em três fases: **F3** (reestruturação interna + Dockerização + Skills local + fork patched + F3.0), **F4** (release + IaC + install/upgrade + operação + remoto + doc site) e **F5** (MCP App Store aberta). A versão anterior (2312 linhas) foi arquivada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md). F3.B → F4.F2; F3.C → F4.F4; F3.2 → F4.F3; F3.3 → F4.F1; F3.5 → F4.F6; F3.6 → F4.F7; F3.7 → F4.F5; F3.D → F5. Gate F3B/R15 → F4 G-R15. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |
 | 2026-10-19 | Revisão conjunta da divisão F3/F4/F5 | Removidas dependências de installer/publicação F4 e de entregas F5. Seed/config/assets C03–C07 restaurados; correções locais C08–C12 com dono F3. G-R7/G-R15 delegados integralmente a F4.F4 com âncoras preservadas. RP0–RP4 usam build e pacote locais, portam checks/drivers/SDK e medem um sync identificado. DoD local separado dos aceites sucessores; registros históricos preservados. Revisão documental, sem execução de runtime ou fechamento de gates. |
 | 2026-10-19 | Decisões de execução registradas | Adicionada a seção ["Decisões de execução registradas em 2026-10-19"](#decisões-de-execução-registradas-em-2026-10-19) com quatro decisões do operador (D1 onda inicial = F3.A; D2 correções obrigatórias C08/C09/C10/C11; D3 draft de auditoria F3.8 diferido; D4 escopo de F3.0.5 com parte mutável ainda exigindo autorização). Itens explicitamente fora do escopo da execução listados (publicação/registry, `linux/arm64`, assinatura, executor F5, F4 e gates pós-instalação). Sem execução de build/runtime; cabeçalho do plano atualizado. |
+| 2026-10-19 | Adição da subfase F3.P (pendências prévias) | Levantamento do operador identificou 14 pendências (P0/P1/P2/P3) antes do primeiro `docker build` de F3.A. Adicionada a seção ["F3.P — Resolução de pendências anteriores a F3"](#f3p--pendências-de-resolução-anterior-a-f3a) com tabela de itens, encadeamento `F3.P → F3.A → F3.4 → F3.8 → F3.0`, critério de saída, out of scope e DoD. Tabela "Entregas F3" passa de quatro para cinco subfases. P0.1–P3 (14 itens) endereçados via arquivos em `positronic/docs/` e `reports/POSITRONIC_F3_BASELINE_<data>.md`. Sem modificação de ADRs vigentes; sem execução de build/runtime. |
 
 ## References
 
