@@ -114,7 +114,7 @@ int main(int argc, char **argv) {
     descend(target, 1);
   }
   int parent = parents[count - 1];
-  if (existing(parent, leaf)) { puts("skipped"); return 0; }
+  if (existing(parent, leaf)) { unchanged(); puts("skipped"); return 0; }
   unsigned char random[16];
   if (getrandom(random, sizeof(random), 0) != sizeof(random)) fail("entropy unavailable");
   char temporary[64] = ".positronic-seed-";
