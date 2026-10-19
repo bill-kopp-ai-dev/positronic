@@ -1,0 +1,189 @@
+[
+  {
+    "id": "0031",
+    "name": "runtime-composition",
+    "title": "Composi\u00e7\u00e3o do runtime",
+    "adr": "positronic/docs/decisions/0031-runtime-composition.md",
+    "tests": [
+      "packages/opencode/test/f1-v2-integration.test.ts",
+      "packages/runtime/test/identity.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0032",
+    "name": "context-extension",
+    "title": "Contexto e servi\u00e7os por localiza\u00e7\u00e3o",
+    "adr": "positronic/docs/decisions/0032-context-extension.md",
+    "tests": [
+      "packages/core/test/location-map-extension.test.ts",
+      "packages/core/test/system-context/registry.test.ts",
+      "packages/opencode/test/system-context/positronic.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0033",
+    "name": "session-context",
+    "title": "Prompt e ciclo da sess\u00e3o",
+    "adr": "positronic/docs/decisions/0033-session-context.md",
+    "tests": [
+      "packages/opencode/test/session/system.test.ts",
+      "packages/opencode/test/session/prompt.test.ts",
+      "packages/core/test/session-runner.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0034",
+    "name": "policy-delegation",
+    "title": "Autoriza\u00e7\u00e3o e configura\u00e7\u00e3o",
+    "adr": "positronic/docs/decisions/0034-policy-delegation.md",
+    "tests": [
+      "packages/opencode/test/server/httpapi-authorization.test.ts",
+      "packages/positronic-policy-hierarchy/test/service.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0035",
+    "name": "dream-memory",
+    "title": "Dream, mem\u00f3ria e Journal",
+    "adr": "positronic/docs/decisions/0035-dream-memory.md",
+    "tests": [
+      "packages/opencode/test/dream.test.ts",
+      "packages/opencode/test/memory-tools-v2.test.ts",
+      "packages/opencode/test/journal-tools-v2.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0036",
+    "name": "scheduled-dispatch",
+    "title": "Schedules, Heartbeat e Goals",
+    "adr": "positronic/docs/decisions/0036-scheduled-dispatch.md",
+    "tests": [
+      "packages/opencode/test/server/httpapi-positronic-schedule.test.ts",
+      "packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts",
+      "packages/opencode/test/session/goal-usage.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0037",
+    "name": "cli-commands",
+    "title": "Comandos CLI e templates",
+    "adr": "positronic/docs/decisions/0037-cli-commands.md",
+    "tests": [
+      "packages/opencode/test/cli/positronic-skill-cli.test.ts",
+      "packages/opencode/test/skill/command.test.ts",
+      "packages/opencode/test/cli/exit-code-preservation.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0038",
+    "name": "http-sdk",
+    "title": "HTTP V2 e SDK",
+    "adr": "positronic/docs/decisions/0038-http-sdk.md",
+    "tests": [
+      "packages/opencode/test/server/httpapi-sdk.test.ts",
+      "packages/opencode/test/server/httpapi-positronic-goal.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0039",
+    "name": "agent-tools",
+    "title": "Tools Positronic",
+    "adr": "positronic/docs/decisions/0039-agent-tools.md",
+    "tests": [
+      "packages/opencode/test/tool/registry.test.ts",
+      "packages/opencode/test/tool/goal-tools.test.ts",
+      "packages/opencode/test/tool/code-mode-integration.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0040",
+    "name": "tui-capabilities",
+    "title": "Capacidades e extens\u00f5es TUI",
+    "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
+    "tests": [
+      "packages/tui/test/config.test.tsx",
+      "packages/tui/test/editor.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0041",
+    "name": "branding",
+    "title": "Identidade visual Positronic",
+    "adr": "positronic/docs/decisions/0041-branding.md",
+    "tests": [
+      "packages/tui/test/util/presentation.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0042",
+    "name": "mcp-skills",
+    "title": "MCP e descoberta de skills",
+    "adr": "positronic/docs/decisions/0042-mcp-skills.md",
+    "tests": [
+      "packages/opencode/test/cli/acp/skills.test.ts",
+      "packages/opencode/test/mcp/catalog.test.ts",
+      "packages/positronic-skill-workshop/test/protect.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0043",
+    "name": "core-boundary",
+    "title": "Fachada, adapters e locks",
+    "adr": "positronic/docs/decisions/0043-core-boundary.md",
+    "tests": [
+      "packages/platform/test/file-lock.test.ts",
+      "packages/runtime/test/identity.test.ts",
+      "packages/opencode-core/test/exports.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0044",
+    "name": "build-support",
+    "title": "Build, workspaces e suporte",
+    "adr": "positronic/docs/decisions/0044-build-support.md",
+    "tests": [
+      "positronic/tests/fork-patched.test.ts",
+      "positronic/tests/seed_test.py",
+      "positronic/tests/docker-smoke.py"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  },
+  {
+    "id": "0045",
+    "name": "documentation-assets",
+    "title": "Documenta\u00e7\u00e3o e assets incorporados",
+    "adr": "positronic/docs/decisions/0045-documentation-assets.md",
+    "tests": [
+      "positronic/tests/fork-patched.test.ts"
+    ],
+    "review": "manter",
+    "reviewedAt": "2026-10-19"
+  }
+]

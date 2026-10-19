@@ -33,6 +33,22 @@
 | [0029](./0029-process-exitcode-preservation.md) | Preservação do exit code através do formatador global do CLI | Accepted | 2026-10-17 | F0 |
 | [0030](./0030-journal-retention-and-purge-policy.md) | Retenção Journal sem purge físico | Accepted | 2026-10-17 | Journal R13.2/R13.4 |
 
+| [0031](./0031-runtime-composition.md) | Composição do runtime | Accepted | 2026-10-19 | F3.8 |
+| [0032](./0032-context-extension.md) | Contexto e serviços por localização | Accepted | 2026-10-19 | F3.8 |
+| [0033](./0033-session-context.md) | Prompt e ciclo da sessão | Accepted | 2026-10-19 | F3.8 |
+| [0034](./0034-policy-delegation.md) | Autorização e configuração | Accepted | 2026-10-19 | F3.8 |
+| [0035](./0035-dream-memory.md) | Dream, memória e Journal | Accepted | 2026-10-19 | F3.8 |
+| [0036](./0036-scheduled-dispatch.md) | Schedules, Heartbeat e Goals | Accepted | 2026-10-19 | F3.8 |
+| [0037](./0037-cli-commands.md) | Comandos CLI e templates | Accepted | 2026-10-19 | F3.8 |
+| [0038](./0038-http-sdk.md) | HTTP V2 e SDK | Accepted | 2026-10-19 | F3.8 |
+| [0039](./0039-agent-tools.md) | Tools Positronic | Accepted | 2026-10-19 | F3.8 |
+| [0040](./0040-tui-capabilities.md) | Capacidades e extensões TUI | Accepted | 2026-10-19 | F3.8 |
+| [0041](./0041-branding.md) | Identidade visual Positronic | Accepted | 2026-10-19 | F3.8 |
+| [0042](./0042-mcp-skills.md) | MCP e descoberta de skills | Accepted | 2026-10-19 | F3.8 |
+| [0043](./0043-core-boundary.md) | Fachada, adapters e locks | Accepted | 2026-10-19 | F3.8 |
+| [0044](./0044-build-support.md) | Build, workspaces e suporte | Accepted | 2026-10-19 | F3.8 |
+| [0045](./0045-documentation-assets.md) | Documentação e assets incorporados | Accepted | 2026-10-19 | F3.8 |
+
 ## Convenções
 
 Cada ADR segue:
@@ -46,4 +62,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0031`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0046`. Confirmar novamente os arquivos antes de alocar.

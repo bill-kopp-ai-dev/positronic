@@ -1,0 +1,4982 @@
+{
+  "upstreamBase": "3dd1b3053979971d8eb03ef37b29de07b892d95c",
+  "fork": "7e18126ee8e6410dd79b7e32f459fd49b9c55e28",
+  "superproject": "da1b0863a2e8512fd4c7b4123c17ae32d91a94d6",
+  "changedFiles": [
+    {
+      "status": "M",
+      "path": "bun.lock"
+    },
+    {
+      "status": "M",
+      "path": "package.json"
+    },
+    {
+      "status": "M",
+      "path": "packages/console/resource/resource.node.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/core/src/file-lock.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/location-services.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/session/runner/llm.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/core/src/system-context/extension.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/system-context/registry.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/v1/config/config.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/src/v1/config/permission.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/core/test/location-map-extension.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/test/session-runner.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/core/test/system-context/registry.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/package.json"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/script/build.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/acp/service.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/mcp.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-dream.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-goal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-heartbeat.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-journal-note.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-mcp-docker.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-memory.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-projects.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-schedule.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-skill.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-token.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/cmd/positronic-workshop.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/run.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/run/footer.permission.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/run/footer.prompt.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/run/permission.shared.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/run/splash.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/serve.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/tui.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/uninstall.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/cmd/upgrade.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/cli/tui/fetch.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/tui/worker.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/ui.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/cli/upgrade.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/command/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/agent-harness.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/goal.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/hb.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/heartbeat.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/journal-add.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/journal-read.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/memory-care.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/project-close.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/project-create.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/project-delete.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/project-open.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/projects-clone.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/projects-list.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/projects-navigator.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/projects.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/schedule-add.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/schedule-list.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/schedule-pause.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/schedule-workshop.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/schedule.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/skill-create.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/skill-delete.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/skill-edit.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/skill-list.txt"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/command/template/positronic/skill-show.txt"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/config/config.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/config/v2-compat.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/dream.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/effect/app-runtime.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/effect/runner.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/heartbeat/global-adapter.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/heartbeat/runtime.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/heartbeat/task-store.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/installation/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/mcp/catalog.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/mcp/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/mcp/oauth-provider.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/permission/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/plugin/digitalocean.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/plugin/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/plugin/snowflake-cortex.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/plugin/tui/runtime.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/access.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/context.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/dream-dispatcher.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/dream-journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/maintenance-dispatcher.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/maintenance-runtime.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/tool-contracts.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/journal/tools-v2.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/access.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/activity.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/candidates.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/contracts.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/dream-pipeline.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/dream-review.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/dream-store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/global-dream.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/global-graph-operations.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/global-storage.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/graph-operations.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/navigator.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/project-storage.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/recall.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/runtime.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/storage.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/memory/tools-v2.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/positronic/project-context.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/project/bootstrap.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/schedule/authorization-context.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/schedule/runtime.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/auth.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/api.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/groups/harness.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/groups/journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/groups/memory.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/global.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/harness.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/middleware/authorization.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/middleware/schema-error.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/routes/instance/httpapi/server.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/server.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/server/shared/workspace-routing.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/llm.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/llm/request.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/processor.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/prompt.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/retry.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/run-state.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/session.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/status.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/system.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/session/tools.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/skill/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/system-context/positronic.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/tool/apply_patch.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/tool/code-mode.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/tool/edit.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/tool/goal_block.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/tool/goal_complete.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/tool/heartbeat_inspect.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/tool/journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/tool/managed-journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/src/tool/memory.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/tool/registry.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/src/tool/write.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/acp/service-session.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/cli/acp/skills.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/exit-code-preservation.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-dream-journal.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-goal.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-heartbeat.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-journal-integration.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-journal-maintenance.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-journal.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-memory-cli.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-projects-cli.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/positronic-skill-cli.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/cli/tui/worker.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/command/journal.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/dream-analysis.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/dream-candidates.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/dream-pipeline.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/dream-runtime.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/dream.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/effect/runner.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/f1-v2-integration.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/fixture/config.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/dream-handoff-crash.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/dream-journal-crash.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/dream-journal-runtime.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/dream-journal.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/journal-maintenance-runtime.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/memory-legacy.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/fixture/tui-plugin.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/fixture/tui-worker.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-access-reconcile.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-bridge-g2.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-context.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-dream.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-maintenance.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-projection.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/journal-tools-v2.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/lib/cli-process.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/mcp/catalog.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-clean-initialization.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-global-operations.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-global-storage.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-graph-operations.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-recall.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-runtime.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/memory-tools-v2.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/preload.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/httpapi-authorization.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/httpapi-control-plane.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/httpapi-exercise/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/httpapi-global.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-goal.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-harness.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-heartbeat.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-journal.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-mcp.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-memory.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-projects-clone.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/httpapi-positronic-schedule.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/httpapi-sdk.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/httpapi-ui.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/server/positronic-skill.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/server/workspace-routing.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/session/goal-usage.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/session/processor-effect.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/session/prompt.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/session/system.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/skill/command.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/system-context/positronic-project.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/system-context/positronic.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/tool/code-mode-integration.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/opencode/test/tool/goal-tools.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/opencode/test/tool/registry.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/plugin/src/tui.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/src/harness.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/src/tokens.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/test/harness.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/test/service.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-global-agent/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/src/store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/test/service.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/test/store.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-goal/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/src/store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/test/store.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-heartbeat/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/bundle-store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/campaign-notes.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/campaign-tool.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/conformance.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/disk.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/dream-snapshot.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/inventory.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/legacy-scanner.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/maintenance.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/migration.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/note-index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/note.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/okf.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/outbox.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/pause.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/reconciliation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/source.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/sync.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/src/transitions.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/bridge-adversarial.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/bundle-store.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/campaign-notes.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/campaign-tool.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/conformance.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/disk.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/dream-snapshot.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/fixture/bundle-writer.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/fixture/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/inventory.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/legacy-scanner.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/migration.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/navigator.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/note-index.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/okf.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/outbox.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/paths.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/pause-gate.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/protection-bypass.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/reconciliation-apply.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/reconciliation.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/reinforce-semantic.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/restore-recovery.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/service.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/source.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/stage-two.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/sync.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/test/transitions.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-journal/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/adapter.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/managed.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/projection.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/src/store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/test/adapter.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/test/managed.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/test/service.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-mcp-docker/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/test/service.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-explorer/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/adapter.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/config.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/durability.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/evidence.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/global-adapter.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/global-operations.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/graphify-adapter.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/lock.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/operations.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/src/sqlite-adapter.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/test/durability.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/test/fixture/global-corpus.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/test/global-memory.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/test/journal-origin.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/test/maintenance-connections.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/test/service.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-memory-graphify/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/src/store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/test/store.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-policy-hierarchy/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/capsule.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/clone.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/git.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/registry.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/state.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/stats.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/src/tree.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/capsule.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/clone.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/git.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/paths.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/registry.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/selection.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/stats.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/test/tree.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-projects/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/authorization.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/cron.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/dispatcher.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/policy-decision.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/runtime-status.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/src/store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/test/cron.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/test/dispatcher.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/test/policy-decision.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/test/store.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-schedule/tsconfig.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/journaling-dream-worker/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/journaling-workflow/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/memory-care/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/memory-maintenance/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/memory-navigation-workflow/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/project-bootstrap/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/assets/skill-creator/SKILL.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/bunfig.toml"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/package.json"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/index.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/manage.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/meta-skill.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/paths.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/protect.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/schema.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/seed-templates.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/service.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/src/store.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/test/manage.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/test/meta-skill.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/test/protect.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/test/seed-templates.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/test/store.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/positronic-skill-workshop/tsconfig.json"
+    },
+    {
+      "status": "M",
+      "path": "packages/sdk/js/src/v2/gen/sdk.gen.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/sdk/js/src/v2/gen/types.gen.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/package.json"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/app.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/attention.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/component/dialog-provider.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/component/error-component.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/component/logo.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/component/prompt/autocomplete.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/component/prompt/index.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/config/keybind.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/context/route.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/context/sdk.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/context/theme.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/editor.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/feature-plugins/builtins.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/feature-plugins/home/tips-view.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/api.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/bindings.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/reader.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/screen.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/agent-harness/tabs.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/actions.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/bindings.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/browse.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/confirm.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/detail.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/limits.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/loading.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/tabs.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/goals/types.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/heartbeat/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/heartbeat/presets.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/actions.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/api.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/form.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/inspection.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/move-panel.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/navigation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/panels.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/reading.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/journal/workspace.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/mcp/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/mcp/manage.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory-navigator.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/api.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/detail.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/diagram.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/dialogs.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/layout.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/projects.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/requests.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/types.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/memory/workspace.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/bindings.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/browse.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/chrome.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/confirm.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/detail.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/edit.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/filter.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/frame.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/loading.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/tabs.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/tree.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/trust.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/projects/types.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/routes.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/api.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/bindings.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/browse.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/confirm-delete.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/confirm.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/detail.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/edit.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/grants-view.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/reconcile.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/tabs.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/schedules/types.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/README.md"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/actions.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/bindings.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/browse.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/chrome.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/confirm.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/detail.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/edit.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/filter.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/layout.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/loading.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/reconcile.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/tabs.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/src/feature-plugins/positronic/skills/types.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/feature-plugins/sidebar/footer.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/keymap.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/logo.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/plugin/adapters.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/routes/home.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/routes/session/index.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/routes/session/permission.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/theme/index.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/src/util/presentation.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/cli/tui/sdk-request.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/component/logo.test.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/test/config.test.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/test/editor.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__fixtures__.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/agent-harness-wireframes.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/journal-maintenance.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/journal-ux.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/memory-workspace.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-browse.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-confirm.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-detail.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-filter.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-frame.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-loading.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tabs.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-tree.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-unified-layout.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/projects-wireframes.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/__snapshots__/skills-wireframes.test.tsx.snap"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-bindings.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-http.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-modal.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-presentation.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-reader.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/agent-harness-wireframes.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-actions-bridge.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-actions.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-http.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-render.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-route.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-text-shapes.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/goals-wireframes.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/heartbeat-presets.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-actions.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-fixtures.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-harness.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-inspection.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-maintenance.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-navigation.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-projection.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-route.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-ux.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/journal-workspace.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/mcp-route.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/memory-api.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/memory-context.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-detail.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-edit.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-filter.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-frame.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-keymap-smoke.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-layout-filter.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-loading-integration.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-loading.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-route.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-tabs.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-tree.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-trust.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-unified-layout.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/projects-wireframes.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-actions.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-browse.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-frontmatter.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-keymap.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-reconcile.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-responsive.test.ts"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/feature-plugins/positronic/skills-wireframes.test.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/fixture/journal-publication-remote.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/fixture/journal-remote.tsx"
+    },
+    {
+      "status": "A",
+      "path": "packages/tui/test/fixture/memory-remote-smoke.tsx"
+    },
+    {
+      "status": "M",
+      "path": "packages/tui/test/util/presentation.test.ts"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ar/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/bs/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/da/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/custom-tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/de/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/es/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/fr/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/it/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/custom-tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/sdk.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ja/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/custom-tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ko/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/custom-tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/sdk.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/nb/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/sdk.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pl/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/policies.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/pt-br/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/references.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/ru/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/th/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tr/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-cn/zen.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/acp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/agents.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/cli.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/commands.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/config.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/custom-tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/ecosystem.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/enterprise.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/formatters.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/github.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/gitlab.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/go.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/ide.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/index.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/keybinds.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/lsp.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/mcp-servers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/models.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/network.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/permissions.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/plugins.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/providers.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/rules.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/server.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/share.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/skills.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/themes.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/tools.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/troubleshooting.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/tui.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/web.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/windows-wsl.mdx"
+    },
+    {
+      "status": "M",
+      "path": "packages/web/src/content/docs/zh-tw/zen.mdx"
+    },
+    {
+      "status": "A",
+      "path": "scripts/generate-capabilities-docs.ts"
+    },
+    {
+      "status": "A",
+      "path": "scripts/generate-skills-capabilities-docs.ts"
+    },
+    {
+      "status": "A",
+      "path": "tests/integration/mcp-local-image-smoke/Dockerfile"
+    },
+    {
+      "status": "A",
+      "path": "tests/integration/mcp-local-image-smoke/percival-v2.ts"
+    },
+    {
+      "status": "A",
+      "path": "tests/integration/mcp-local-image-smoke/percival.ts"
+    },
+    {
+      "status": "A",
+      "path": "tests/integration/mcp-local-image-smoke/run.ts"
+    },
+    {
+      "status": "A",
+      "path": "tests/integration/mcp-local-image-smoke/server.sh"
+    }
+  ],
+  "workspaces": [
+    {
+      "path": "packages/app",
+      "name": "@opencode-ai/app",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/schema": "workspace:*",
+        "@opencode-ai/sdk": "workspace:*",
+        "@opencode-ai/session-ui": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/cli",
+      "name": "@opencode-ai/cli",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/sdk": "workspace:*",
+        "@opencode-ai/server": "workspace:*",
+        "@opencode-ai/tui": "workspace:*",
+        "@opencode-ai/script": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/client",
+      "name": "@opencode-ai/client",
+      "dependencies": {
+        "@opencode-ai/schema": "workspace:*",
+        "@opencode-ai/protocol": "workspace:*",
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/httpapi-codegen": "workspace:*",
+        "@opencode-ai/server": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/codemode",
+      "name": "@opencode-ai/codemode",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/console/app",
+      "name": "@opencode-ai/console-app",
+      "dependencies": {
+        "@opencode-ai/console-core": "workspace:*",
+        "@opencode-ai/console-mail": "workspace:*",
+        "@opencode-ai/console-resource": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/console/core",
+      "name": "@opencode-ai/console-core",
+      "dependencies": {
+        "@opencode-ai/console-mail": "workspace:*",
+        "@opencode-ai/console-resource": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/console/function",
+      "name": "@opencode-ai/console-function",
+      "dependencies": {
+        "@opencode-ai/console-core": "workspace:*",
+        "@opencode-ai/console-resource": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/console/mail",
+      "name": "@opencode-ai/console-mail",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/console/resource",
+      "name": "@opencode-ai/console-resource",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/console/support",
+      "name": "@opencode-ai/console-support",
+      "dependencies": {
+        "@opencode-ai/console-core": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/core",
+      "name": "@opencode-ai/core",
+      "dependencies": {
+        "@opencode-ai/effect-drizzle-sqlite": "workspace:*",
+        "@opencode-ai/effect-sqlite-node": "workspace:*",
+        "@opencode-ai/llm": "workspace:*",
+        "@opencode-ai/schema": "workspace:*",
+        "@opencode-ai/plugin": "workspace:*",
+        "@opencode-ai/http-recorder": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/desktop",
+      "name": "@opencode-ai/desktop",
+      "dependencies": {
+        "@opencode-ai/app": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/effect-drizzle-sqlite",
+      "name": "@opencode-ai/effect-drizzle-sqlite",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/effect-sqlite-node",
+      "name": "@opencode-ai/effect-sqlite-node",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/enterprise",
+      "name": "@opencode-ai/enterprise",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/session-ui": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/function",
+      "name": "@opencode-ai/function",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/http-recorder",
+      "name": "@opencode-ai/http-recorder",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/httpapi-codegen",
+      "name": "@opencode-ai/httpapi-codegen",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/llm",
+      "name": "@opencode-ai/llm",
+      "dependencies": {
+        "@opencode-ai/schema": "workspace:*",
+        "@opencode-ai/http-recorder": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/opencode",
+      "name": "opencode",
+      "dependencies": {
+        "@opencode-ai/codemode": "workspace:*",
+        "@opencode-ai/llm": "workspace:*",
+        "@positronic/projects": "workspace:*",
+        "@positronic/journal": "workspace:*",
+        "@positronic/goal": "workspace:*",
+        "@positronic/schedule": "workspace:*",
+        "@positronic/heartbeat": "workspace:*",
+        "@positronic/policy-hierarchy": "workspace:*",
+        "@positronic/global-agent": "workspace:*",
+        "@positronic/mcp-docker": "workspace:*",
+        "@positronic/skill-workshop": "workspace:*",
+        "@positronic/memory-graphify": "workspace:*",
+        "@opencode-ai/plugin": "workspace:*",
+        "@opencode-ai/protocol": "workspace:*",
+        "@opencode-ai/schema": "workspace:*",
+        "@opencode-ai/script": "workspace:*",
+        "@opencode-ai/sdk": "workspace:*",
+        "@opencode-ai/server": "workspace:*",
+        "@opencode-ai/tui": "workspace:*",
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/http-recorder": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/plugin",
+      "name": "@opencode-ai/plugin",
+      "dependencies": {
+        "@opencode-ai/sdk": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-global-agent",
+      "name": "@positronic/global-agent",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-goal",
+      "name": "@positronic/goal",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-heartbeat",
+      "name": "@positronic/heartbeat",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-journal",
+      "name": "@positronic/journal",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-mcp-docker",
+      "name": "@positronic/mcp-docker",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-memory-explorer",
+      "name": "@positronic/memory-explorer",
+      "dependencies": {
+        "@positronic/memory-graphify": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-memory-graphify",
+      "name": "@positronic/memory-graphify",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-policy-hierarchy",
+      "name": "@positronic/policy-hierarchy",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-projects",
+      "name": "@positronic/projects",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-schedule",
+      "name": "@positronic/schedule",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/policy-hierarchy": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/positronic-skill-workshop",
+      "name": "@positronic/skill-workshop",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/protocol",
+      "name": "@opencode-ai/protocol",
+      "dependencies": {
+        "@opencode-ai/schema": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/schema",
+      "name": "@opencode-ai/schema",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/script",
+      "name": "@opencode-ai/script",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/sdk-next",
+      "name": "@opencode-ai/sdk-next",
+      "dependencies": {
+        "@opencode-ai/client": "workspace:*",
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/server": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/sdk/js",
+      "name": "@opencode-ai/sdk",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/server",
+      "name": "@opencode-ai/server",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/protocol": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/session-ui",
+      "name": "@opencode-ai/session-ui",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/sdk": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/slack",
+      "name": "@opencode-ai/slack",
+      "dependencies": {
+        "@opencode-ai/sdk": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/stats/app",
+      "name": "@opencode-ai/stats-app",
+      "dependencies": {
+        "@opencode-ai/stats-core": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/stats/core",
+      "name": "@opencode-ai/stats-core",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/stats/server",
+      "name": "@opencode-ai/stats-server",
+      "dependencies": {
+        "@opencode-ai/stats-core": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/storybook",
+      "name": "@opencode-ai/storybook",
+      "dependencies": {
+        "@opencode-ai/session-ui": "workspace:*",
+        "@opencode-ai/ui": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/tui",
+      "name": "@opencode-ai/tui",
+      "dependencies": {
+        "@opencode-ai/core": "workspace:*",
+        "@opencode-ai/plugin": "workspace:*",
+        "@opencode-ai/sdk": "workspace:*",
+        "@opencode-ai/ui": "workspace:*",
+        "@positronic/journal": "workspace:*",
+        "@positronic/memory-graphify": "workspace:*",
+        "@positronic/projects": "workspace:*"
+      }
+    },
+    {
+      "path": "packages/ui",
+      "name": "@opencode-ai/ui",
+      "dependencies": {}
+    },
+    {
+      "path": "packages/web",
+      "name": "@opencode-ai/web",
+      "dependencies": {
+        "opencode": "workspace:*"
+      }
+    }
+  ]
+}
