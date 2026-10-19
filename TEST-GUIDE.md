@@ -55,7 +55,6 @@ git clone --recurse-submodules git@github.com:bill-kopp-ai-dev/alternative-posit
 cd "$HOME/Projects/alternative-positronic"
 ./positronic/scripts/positronic-setup-fork.sh
 
-cd source/opencode
 bun install
 bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
@@ -234,9 +233,7 @@ a revisao compativel do submodulo, portanto atualize por ele:
 cd "$HOME/Projects/alternative-positronic"
 git status --short
 git pull --ff-only
-git submodule update --init --recursive
 
-cd source/opencode
 bun install
 bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
@@ -354,12 +351,12 @@ no plano
 [`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](./positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 (epicos 3-10 marcados done; plan agora em status **stable**). O codigo
 vive em
-`source/opencode/packages/tui/src/feature-plugins/positronic/projects/`,
+`packages/tui/src/feature-plugins/positronic/projects/`,
 documentado em
-[`projects/README.md`](./source/opencode/packages/tui/src/feature-plugins/positronic/projects/README.md).
+[`projects/README.md`](./packages/tui/src/feature-plugins/positronic/projects/README.md).
 Os endpoints HTTP ficam em
 `experimental.positronic.projects.{tree,file}` e o walker em
-`source/opencode/packages/positronic-projects/src/tree.ts`.
+`packages/positronic-projects/src/tree.ts`.
 
 Keymap por modo (resumo; tabela completa no README da TUI):
 
@@ -1060,7 +1057,7 @@ isolado. O [contrato de manutenção](positronic/docs/JOURNAL_MAINTENANCE.md#jou
 contém o keymap completo e as restrições.
 
 Para validar o transporte local completo, execute
-`bun test test/cli/tui/worker.test.ts` em `source/opencode/packages/opencode`. O teste
+`bun test test/cli/tui/worker.test.ts` em `packages/opencode`. O teste
 usa estado temporário, tokens remotos ativos e os dois cenários de senha
 remota; verifica a inicialização dos serviços por diretório, lista/busca com
 `directory` na URL, leitura, histórico e manutenção com consulta pelo requestId.
@@ -1400,7 +1397,7 @@ Global Skills. Aprovações de proposta continuam no fluxo do Skill
 Workshop; gestão de skills instaladas usa as quatro capacidades
 `experimental.positronic.skill.{list,show,edit,delete}` declaradas
 em
-[`packages/positronic-skill-workshop/src/manage.ts`](./source/opencode/packages/positronic-skill-workshop/src/manage.ts).
+[`packages/positronic-skill-workshop/src/manage.ts`](./packages/positronic-skill-workshop/src/manage.ts).
 Decisão formal: [ADR 0018](./positronic/docs/decisions/0018-skill-management.md).
 
 **Estado atual:** slash `/skill-list`, `/skill-show`, `/skill-create`,
@@ -1655,17 +1652,17 @@ As capturas da refatoração visual e o resultado dos checks estão no
 [relatório UX](positronic/docs/reports/POSITRONIC_MEMORY_NAVIGATOR_UX_EXECUTION_2026-10-13.md).
 
 ```bash
-# cwd: source/opencode/packages/positronic-memory-graphify
+# cwd: packages/positronic-memory-graphify
 bun test test/
-# cwd: source/opencode/packages/positronic-memory-explorer
+# cwd: packages/positronic-memory-explorer
 bun test test/
-# cwd: source/opencode/packages/opencode
+# cwd: packages/opencode
 bun test test/memory-runtime.test.ts test/memory-clean-initialization.test.ts test/memory-global-storage.test.ts test/memory-global-operations.test.ts
 bun test test/memory-graph-operations.test.ts test/memory-tools-v2.test.ts test/memory-recall.test.ts
 bun test test/dream-runtime.test.ts test/dream-candidates.test.ts test/dream-analysis.test.ts test/dream-pipeline.test.ts
 bun test test/server/httpapi-positronic-memory.test.ts test/cli/positronic-memory-cli.test.ts
 POSITRONIC_MEMORY_TEST_BACKEND=sqlite bun test test/server/httpapi-positronic-memory.test.ts test/cli/positronic-memory-cli.test.ts
-# cwd: source/opencode/packages/tui
+# cwd: packages/tui
 bun test test/feature-plugins/positronic/memory-*.test.ts*
 bun test
 bun run typecheck

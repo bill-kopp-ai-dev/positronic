@@ -3,6 +3,6 @@
   "private": true,
   "type": "module",
   "scripts": {
-    "typecheck": "../../source/opencode/node_modules/.bin/tsgo --noEmit"
+    "typecheck": "../../node_modules/.bin/tsgo --noEmit"
   }
 }

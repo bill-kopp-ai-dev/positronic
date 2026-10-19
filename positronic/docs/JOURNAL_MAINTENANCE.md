@@ -348,13 +348,13 @@ renderer OpenTUI e servidor HTTP autenticado por tokens de fixture; ver
 Atualizar decisões e evidências antes de ativar cada gate. Nenhuma automação,
 conversão ou coleta física foi habilitada no HOME real nesta ratificação.
 
-Fontes de implementação: [CLI Heartbeat](../../source/opencode/packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
-[CLI notas](../../source/opencode/packages/opencode/src/cli/cmd/positronic-journal-note.ts),
-[TaskStore](../../source/opencode/packages/opencode/src/heartbeat/task-store.ts),
-[dispatcher](../../source/opencode/packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
-[runtime](../../source/opencode/packages/opencode/src/positronic/journal/maintenance-runtime.ts),
-[JournalAccess](../../source/opencode/packages/opencode/src/positronic/journal/access.ts),
-[disco](../../source/opencode/packages/positronic-journal/src/disk.ts).
+Fontes de implementação: [CLI Heartbeat](../../packages/opencode/src/cli/cmd/positronic-heartbeat.ts),
+[CLI notas](../../packages/opencode/src/cli/cmd/positronic-journal-note.ts),
+[TaskStore](../../packages/opencode/src/heartbeat/task-store.ts),
+[dispatcher](../../packages/opencode/src/positronic/journal/maintenance-dispatcher.ts),
+[runtime](../../packages/opencode/src/positronic/journal/maintenance-runtime.ts),
+[JournalAccess](../../packages/opencode/src/positronic/journal/access.ts),
+[disco](../../packages/positronic-journal/src/disk.ts).
 
 ## Diagnóstico de projeção Memory — issue 0013
 

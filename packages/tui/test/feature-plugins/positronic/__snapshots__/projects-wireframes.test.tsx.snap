@@ -1,0 +1,211 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`projects wireframes (80x24) 1. browse — list of registered projects 1`] = `
+"
+  ▼ OPEN (1)
+ ──────────────────────────────────────────────────────────────────────────────
+ ┃ ● Alternative Positronic
+     ⎇ main  ·  open · 1043d ago
+
+
+  ▼ CLOSED (1)
+ ──────────────────────────────────────────────────────────────────────────────
+   ○ Demo Capsule
+     no git  ·  closed · 1043d ago"
+`;
+
+exports[`projects wireframes (80x24) 2. filter — input + matched projects 1`] = `
+"
+ Search projects
+ demo
+
+────────────────────────────────────────────────────────────────────────────────
+
+  ▼ CLOSED (1)
+ ──────────────────────────────────────────────────────────────────────────────
+ ┃ ○ Demo Capsule
+     no git  ·  closed · 1043d ago"
+`;
+
+exports[`projects wireframes (80x24) 3. confirm-close — [Y/n] prompt for an open project 1`] = `
+"
+
+
+             ╭─ Close project? ───────────────────────────────────╮
+             │                                                    │
+             │   Alternative Positronic                           │
+             │                                                    │
+             │   /home/bill/Projects/alternative-positronic       │
+             │                                                    │
+             │   ⎇ main Open project                              │
+             │                                                    │
+             │   Closing removes this project from Open           │
+             │   projects.                                        │
+             │                                                    │
+             │   Files, Git history, journal, and project data    │
+             │   remain untouched.                                │
+             │                                                    │
+             │                                                    │
+             │    [Enter / n / Esc] Cancel   [y] Close project    │
+             │                                                    │
+             ╰────────────────────────────────────────────────────╯"
+`;
+
+exports[`projects wireframes (80x24) 4. edit-structured — waiting for $EDITOR (PROJECT.md) 1`] = `
+"│
+│  EDIT CAPSULE
+│  .positronic/PROJECT.md
+│
+
+│
+│  $EDITOR
+│  waiting for editor exit on /tmp/12345.md
+│  Vim/Neovim: i edit · Esc normal · :help commands
+│  Save: :wq · cancel: :cq · LazyVim: Space command menu
+│"
+`;
+
+exports[`projects wireframes (80x24) 5. edit-arbitrary — waiting for $EDITOR (tree entry) 1`] = `
+"│
+│  EDIT FILE
+│  src/main.ts
+│
+
+│
+│  $EDITOR
+│  waiting for editor exit on /tmp/12345.ts
+│  Vim/Neovim: i edit · Esc normal · :help commands
+│  Save: :wq · cancel: :cq · LazyVim: Space command menu
+│"
+`;
+
+exports[`projects wireframes (80x24) 6. tree — file tree with sensitive marker 1`] = `
+"
+  ▾ FILES  ● hidden  depth 3 · 4 row(s)
+
+────────────────────────────────────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+     · README.md
+     ▾ src
+  ┃   ·· main.ts
+     · .env ⚠ sense
+
+
+
+
+
+
+
+e edit"
+`;
+
+exports[`projects wireframes (80x24) 7. journal — sub-tab entries 1`] = `
+"
+    PROJECT.md     policy.json   ▸ journal
+
+────────────────────────────────────────────────────────────────────────────────
+
+Alternative Positronic · 3 entries
+11/14/2023, 10:13:20 PM agent: scaffolded project
+11/14/2023, 10:13:25 PM operator: set trust to full
+11/14/2023, 10:13:30 PM agent: ran /project-bootstrap
+
+
+
+
+
+
+
+
+
+
+
+
+
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+`;
+
+exports[`projects wireframes (80x24) 8a. loading — pending state for the journal tab 1`] = `
+"
+    PROJECT.md     policy.json   ▸ journal
+
+────────────────────────────────────────────────────────────────────────────────
+
+
+
+
+
+
+
+
+
+                               loading journal...
+
+
+
+
+
+
+
+
+e edit · 1 PROJECT.md · 2 policy.json · 3 journal"
+`;
+
+exports[`projects wireframes (80x24) 8b. error — failed state for the projects list 1`] = `
+"
+
+
+
+
+
+
+
+
+
+
+                  unable to load projects: backend unreachable
+                                   [r retry]"
+`;
+
+exports[`projects wireframes (80x24) detail — falls back to loading state when summary is missing 1`] = `
+"
+│                              │
+│  IDENTITY                    │  META
+│  Alternative Positronic      │  trust [full]  ⎇ git repo
+│  /home/bill/Projects/        │  Positronic-capable opencode fork for the
+│  alternative-positronic      │  alternative-positronic project.
+│  [alt-pos●      since 1m     │
+│          opened ago
+│
+│
+
+│                                         │
+│  FILES                                  │  JOURNAL
+│  file12 ·    3  ·  ⚠ 1       ·  ⎇       │  journal: 3 entries, last 1043d
+│        dirs   sensitive    main         │  ago
+│                                         │  ↳ 10:13:20 PM agent: scaffolded
+                                          │  project
+                                          │  ↳ 10:13:25 PM operator: set
+                                          │  trust to full
+                                          │  ↳ 10:13:30 PM agent: ran /
+                                          │  project-bootstrap
+                                          │
+
+│"
+`;
+
+exports[`projects wireframes (80x24) confirm-edit — [Y/n] prompt for sensitive path on default trust 1`] = `
+"│
+│  SENSITIVE FILE
+│  Edit .env?  ⚠ sensitive
+│  this file is sensitive; the trust gate requires explicit confirmation.
+│  [Y/n] confirm
+│"
+`;

@@ -1,0 +1,10 @@
+/project-close $ARGUMENTS
+
+The operator invoked `/project-close <name>`. Call
+`experimental.positronic.project.close` with the resolved name/key/path. Report
+the result (true = was open, false = was not open) and remind the operator
+which project (if any) is currently the active one via
+`experimental.positronic.project.opened`.
+
+If no argument was provided, close all currently opened projects and report the
+list before/after.

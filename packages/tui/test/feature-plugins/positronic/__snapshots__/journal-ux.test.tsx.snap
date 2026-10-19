@@ -1,0 +1,463 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`reading, health and forms at 80 x 24: content 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                   │
+│ 1 results · Page 1 · Index current · Memory pending                          │
+│ ▶ [ Content ] Activity i Technical o OKF                                     │
+│ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context █ │
+│ to distinguish similar notes                                               █ │
+│ Active · Generated 15 Oct 2026                                             █ │
+│ Sync: pending                                                              █ │
+│                                                                            █ │
+│ Reading first                                                              █ │
+│                                                                            █ │
+│                                                                            █ │
+│ A bold statement and plain text.                                           █ │
+│ Reference (https://example.com)                                            ▀ │
+│                                                                              │
+│ │ An authorized quotation                                                    │
+│                                                                              │
+│ ┌────────────────────────────────────────────────────┬────────────────────┐  │
+│ │Source                                              │Value               │  │
+│ ├────────────────────────────────────────────────────┼────────────────────┤  │
+│ │Table link (https://example.com/table)              │Example             │  │
+│──────────────────────────────────────────────────────────────────────────────│
+│                 Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 80 x 24: health 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                   │
+│ 1 results · Page 1 · Index current · Memory pending                          │
+│ Journal health · s / Esc return · F5 refresh · n next candidates           █ │
+│ Notes                                                                      █ │
+│ Active 70 · Cold 30 · Archived 10                                          █ │
+│ Protected 8 · Pending review 4 (may overlap)                               █ │
+│                                                                            █ │
+│ Synchronization                                                            █ │
+│ Graph: 3 pending · 100 synced · 7 unavailable                              █ │
+│ Graph coverage: partial · Index coverage: 90%                              █ │
+│                                                                            █ │
+│                                                                              │
+│ Storage                                                                      │
+│ Scope: 97.7 KiB / 107.4 KiB                                                  │
+│ [███████████████░] 91%                                                       │
+│ Available 78.1 KiB · Pressure: critical                                      │
+│ Journal total: 97.7 KiB / 214.8 KiB                                          │
+│ [███████░░░░░░░░░] 45%                                                       │
+│ Observed Memory/shared storage: 19.5 KiB · Memory quota not enforced         │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                   ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 80 x 24: move picker 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                   │
+│ 1 results · Page 1 · Index current · Memory pending                          │
+│ Move note · choose a destination                                             │
+│ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context   │
+│ to distinguish similar notes                                                 │
+│ Scope: global · Active                                                       │
+│                                                                              │
+│ ▶ Active · Already satisfied · no change                                     │
+│                                                                              │
+│   Cold · Set lifecycle cold                                                  │
+│                                                                              │
+│   Protected · Protect; preserve lifecycle and reviews                        │
+│                                                                              │
+│   Pending Review · Already satisfied · no change                             │
+│                                                                              │
+│   Archived · Archive; retain document and history                            │
+│                                                                              │
+│ Categories overlap. Protection and pending reviews remain unchanged.         │
+│ Enter reviews effects · Esc returns · F5 reauthorizes                        │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                              ↑↓ destination · Enter review · Esc return · F5 │
+"
+`;
+
+exports[`reading, health and forms at 120 x 24: content 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ NOTES · Tab to focus                   │ ▶ [ Content ] Activity i Technical o OKF                                    │
+│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻… │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough        █ │
+│ Generated 15 Oct 2026                  │ context to distinguish similar notes                                      █ │
+│ 1–1 visible · 1 loaded                 │ Active · Generated 15 Oct 2026                                            █ │
+│ 1 results · Page 1                     │ Sync: pending                                                             █ │
+│                                        │                                                                           █ │
+│                                        │ Reading first                                                             █ │
+│                                        │                                                                           █ │
+│                                        │                                                                           █ │
+│                                        │ A bold statement and plain text.                                          █ │
+│                                        │ Reference (https://example.com)                                           ▀ │
+│                                        │                                                                             │
+│                                        │ │ An authorized quotation                                                   │
+│                                        │                                                                             │
+│                                        │ ┌───────────────────────────────────────────────────┬────────────────────┐  │
+│                                        │ │Source                                             │Value               │  │
+│                                        │ ├───────────────────────────────────────────────────┼────────────────────┤  │
+│                                        │ │Table link (https://example.com/table)             │Example             │  │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                         Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 120 x 24: health 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ Journal health · s / Esc return · F5 refresh · n next candidates                                                   █ │
+│ Notes                                                      Storage                                                 █ │
+│ Active 70 · Cold 30 · Archived 10                          Scope: 97.7 KiB / 107.4 KiB                             █ │
+│ Protected 8 · Pending review 4 (may overlap)               [███████████████░] 91%                                  █ │
+│                                                            Available 78.1 KiB · Pressure: critical                 █ │
+│ Synchronization                                            Journal total: 97.7 KiB / 214.8 KiB                     █ │
+│ Graph: 3 pending · 100 synced · 7 unavailable              [███████░░░░░░░░░] 45%                                  █ │
+│ Graph coverage: partial · Index coverage: 90%              Observed Memory/shared storage: 19.5 KiB · Memory quota █ │
+│                                                            not enforced                                            █ │
+│                                                                                                                    █ │
+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no    │
+│ guaranteed capacity gain.                                                                                            │
+│                                                                                                                      │
+│ Sample, coverage and policy                                                                                          │
+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                      │
+│ Disk coverage partial · reserved 1000 B                                                                              │
+│ notes: 87.9 KiB · journal                                                                                            │
+│ Retention: retain-all-until-policy. This view performs no cleanup.                                                   │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                           ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 120 x 24: move picker 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│         Move note · choose a destination                                                                             │
+│         Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context to distinguish similar            │
+│         notes                                                                                                        │
+│         Scope: global · Active                                                                                       │
+│                                                                                                                      │
+│         ▶ Active · Already satisfied · no change                                                                     │
+│                                                                                                                      │
+│           Cold · Set lifecycle cold                                                                                  │
+│                                                                                                                      │
+│           Protected · Protect; preserve lifecycle and reviews                                                        │
+│                                                                                                                      │
+│           Pending Review · Already satisfied · no change                                                             │
+│                                                                                                                      │
+│           Archived · Archive; retain document and history                                                            │
+│                                                                                                                      │
+│         Categories overlap. Protection and pending reviews remain unchanged.                                         │
+│         Enter reviews effects · Esc returns · F5 reauthorizes                                                        │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                      ↑↓ destination · Enter review · Esc return · F5 │
+"
+`;
+
+exports[`reading, health and forms at 120 x 40: content 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ NOTES · Tab to focus                   │ ▶ [ Content ] Activity i Technical o OKF                                    │
+│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻… │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough          │
+│ Generated 15 Oct 2026                  │ context to distinguish similar notes                                        │
+│ 1–1 visible · 1 loaded                 │ Active · Generated 15 Oct 2026                                              │
+│ 1 results · Page 1                     │ Sync: pending                                                               │
+│                                        │                                                                             │
+│                                        │ Reading first                                                               │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │ A bold statement and plain text.                                            │
+│                                        │ Reference (https://example.com)                                             │
+│                                        │                                                                             │
+│                                        │ │ An authorized quotation                                                   │
+│                                        │                                                                             │
+│                                        │ ┌───────────────────────────────────────────────────┬────────────────────┐  │
+│                                        │ │Source                                             │Value               │  │
+│                                        │ ├───────────────────────────────────────────────────┼────────────────────┤  │
+│                                        │ │Table link (https://example.com/table)             │Example             │  │
+│                                        │ └───────────────────────────────────────────────────┴────────────────────┘  │
+│                                        │                                                                             │
+│                                        │ Inert code                                                                  │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                         Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 120 x 40: health 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ Journal health · s / Esc return · F5 refresh · n next candidates                                                     │
+│ Notes                                                      Storage                                                   │
+│ Active 70 · Cold 30 · Archived 10                          Scope: 97.7 KiB / 107.4 KiB                               │
+│ Protected 8 · Pending review 4 (may overlap)               [███████████████░] 91%                                    │
+│                                                            Available 78.1 KiB · Pressure: critical                   │
+│ Synchronization                                            Journal total: 97.7 KiB / 214.8 KiB                       │
+│ Graph: 3 pending · 100 synced · 7 unavailable              [███████░░░░░░░░░] 45%                                    │
+│ Graph coverage: partial · Index coverage: 90%              Observed Memory/shared storage: 19.5 KiB · Memory quota   │
+│                                                            not enforced                                              │
+│                                                                                                                      │
+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no    │
+│ guaranteed capacity gain.                                                                                            │
+│                                                                                                                      │
+│ Sample, coverage and policy                                                                                          │
+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                      │
+│ Disk coverage partial · reserved 1000 B                                                                              │
+│ notes: 87.9 KiB · journal                                                                                            │
+│ Retention: retain-all-until-policy. This view performs no cleanup.                                                   │
+│                                                                                                                      │
+│ Review candidates · aging suggestions · v1 · 0 candidates · 0 protected spared                                       │
+│ Read only · candidates page 1 · absence here does not establish factual validity                                     │
+│ No review candidates in the authorized diagnostic response.                                                          │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                           ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 120 x 40: move picker 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│         Move note · choose a destination                                                                             │
+│         Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context to distinguish similar            │
+│         notes                                                                                                        │
+│         Scope: global · Active                                                                                       │
+│                                                                                                                      │
+│         ▶ Active · Already satisfied · no change                                                                     │
+│                                                                                                                      │
+│           Cold · Set lifecycle cold                                                                                  │
+│                                                                                                                      │
+│           Protected · Protect; preserve lifecycle and reviews                                                        │
+│                                                                                                                      │
+│           Pending Review · Already satisfied · no change                                                             │
+│                                                                                                                      │
+│           Archived · Archive; retain document and history                                                            │
+│                                                                                                                      │
+│         Categories overlap. Protection and pending reviews remain unchanged.                                         │
+│         Enter reviews effects · Esc returns · F5 reauthorizes                                                        │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                      ↑↓ destination · Enter review · Esc return · F5 │
+"
+`;
+
+exports[`reading, health and forms at 160 x 50: content 1`] = `
+"│ ❮ Journal Navigator                                                                                                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                                                                   │
+│ 1 results · Page 1 · Index current · Memory pending                                                                                                          │
+│ NOTES · Tab to focus                                 │ ▶ [ Content ] Activity i Technical o OKF                                                              │
+│ ▶ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete … │ Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context to distinguish similar     │
+│ Generated 15 Oct 2026                                │ notes                                                                                                 │
+│ 1–1 visible · 1 loaded                               │ Active · Generated 15 Oct 2026                                                                        │
+│ 1 results · Page 1                                   │ Sync: pending                                                                                         │
+│                                                      │                                                                                                       │
+│                                                      │ Reading first                                                                                         │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │ A bold statement and plain text.                                                                      │
+│                                                      │ Reference (https://example.com)                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │ │ An authorized quotation                                                                             │
+│                                                      │                                                                                                       │
+│                                                      │ ┌──────────────────────────────────────────────────────────────┬───────────────────────────────┐      │
+│                                                      │ │Source                                                        │Value                          │      │
+│                                                      │ ├──────────────────────────────────────────────────────────────┼───────────────────────────────┤      │
+│                                                      │ │Table link (https://example.com/table)                        │Example                        │      │
+│                                                      │ └──────────────────────────────────────────────────────────────┴───────────────────────────────┘      │
+│                                                      │                                                                                                       │
+│                                                      │ Inert code                                                                                            │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│                                                      │                                                                                                       │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                 Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 160 x 50: health 1`] = `
+"│ ❮ Journal Navigator                                                                                                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                                                                   │
+│ 1 results · Page 1 · Index current · Memory pending                                                                                                          │
+│ Journal health · s / Esc return · F5 refresh · n next candidates                                                                                             │
+│ Notes                                                                          Storage                                                                       │
+│ Active 70 · Cold 30 · Archived 10                                              Scope: 97.7 KiB / 107.4 KiB                                                   │
+│ Protected 8 · Pending review 4 (may overlap)                                   [███████████████░] 91%                                                        │
+│                                                                                Available 78.1 KiB · Pressure: critical                                       │
+│ Synchronization                                                                Journal total: 97.7 KiB / 214.8 KiB                                           │
+│ Graph: 3 pending · 100 synced · 7 unavailable                                  [███████░░░░░░░░░] 45%                                                        │
+│ Graph coverage: partial · Index coverage: 90%                                  Observed Memory/shared storage: 19.5 KiB · Memory quota not enforced          │
+│                                                                                                                                                              │
+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no guaranteed capacity gain.                  │
+│                                                                                                                                                              │
+│ Sample, coverage and policy                                                                                                                                  │
+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                                                              │
+│ Disk coverage partial · reserved 1000 B                                                                                                                      │
+│ notes: 87.9 KiB · journal                                                                                                                                    │
+│ Retention: retain-all-until-policy. This view performs no cleanup.                                                                                           │
+│                                                                                                                                                              │
+│ Review candidates · aging suggestions · v1 · 0 candidates · 0 protected spared                                                                               │
+│ Read only · candidates page 1 · absence here does not establish factual validity                                                                             │
+│ No review candidates in the authorized diagnostic response.                                                                                                  │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                   ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`reading, health and forms at 160 x 50: move picker 1`] = `
+"│ ❮ Journal Navigator                                                                                                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                                                                   │
+│ 1 results · Page 1 · Index current · Memory pending                                                                                                          │
+│                             Move note · choose a destination                                                                                                 │
+│                             Percival Notes MCP · ação 日本語 👩🏽‍💻 · a complete title with enough context to distinguish similar                                │
+│                             notes                                                                                                                            │
+│                             Scope: global · Active                                                                                                           │
+│                                                                                                                                                              │
+│                             ▶ Active · Already satisfied · no change                                                                                         │
+│                                                                                                                                                              │
+│                               Cold · Set lifecycle cold                                                                                                      │
+│                                                                                                                                                              │
+│                               Protected · Protect; preserve lifecycle and reviews                                                                            │
+│                                                                                                                                                              │
+│                               Pending Review · Already satisfied · no change                                                                                 │
+│                                                                                                                                                              │
+│                               Archived · Archive; retain document and history                                                                                │
+│                                                                                                                                                              │
+│                             Categories overlap. Protection and pending reviews remain unchanged.                                                             │
+│                             Enter reviews effects · Esc returns · F5 reauthorizes                                                                            │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│                                                                                                                                                              │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                                                              ↑↓ destination · Enter review · Esc return · F5 │
+"
+`;

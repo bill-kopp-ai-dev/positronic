@@ -82,4 +82,4 @@ seed_global_skills
 if [[ $# -eq 0 ]]; then
   set -- "$HOME"
 fi
-exec bun run --cwd "$repo/source/opencode/packages/opencode" src/index.ts "$@"
+exec bun run --cwd "$repo/packages/opencode" src/index.ts "$@"

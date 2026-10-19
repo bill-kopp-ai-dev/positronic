@@ -1,0 +1,95 @@
+import { Schema } from "effect"
+
+export const SCHEDULE_SCHEMA_VERSION = 1
+
+export const ScheduleKind = Schema.Literals(["cron", "interval", "once"])
+export type ScheduleKind = Schema.Schema.Type<typeof ScheduleKind>
+
+export const TriggerKind = Schema.Literals(["wake_session", "run_skill", "notify_only"])
+export type TriggerKind = Schema.Schema.Type<typeof TriggerKind>
+
+export const AuthorizationGrant = Schema.Struct({
+  permission: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(200)),
+  pattern: Schema.String.check(Schema.isMinLength(1), Schema.isMaxLength(500)),
+})
+export type AuthorizationGrant = Schema.Schema.Type<typeof AuthorizationGrant>
+
+export const RunStatus = Schema.Literals(["running", "succeeded", "failed", "skipped", "blocked", "uncertain"])
+export type RunStatus = Schema.Schema.Type<typeof RunStatus>
+
+export const RunReasonCode = Schema.Literals(["grants-absent", "approval-stale", "policy-ask", "policy-deny"])
+export type RunReasonCode = Schema.Schema.Type<typeof RunReasonCode>
+
+export const Schedule = Schema.Struct({
+  schemaVersion: Schema.Literal(SCHEDULE_SCHEMA_VERSION),
+  id: Schema.String.check(Schema.isMinLength(1)),
+  name: Schema.String.check(Schema.isMinLength(1)),
+  enabled: Schema.Boolean,
+  kind: ScheduleKind,
+  trigger: TriggerKind,
+  prompt: Schema.String.check(Schema.isMinLength(1)),
+  cron: Schema.optional(Schema.String),
+  intervalMs: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(60_000))),
+  runAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  projectKey: Schema.optional(Schema.String),
+  projectPath: Schema.optional(Schema.String),
+  sessionID: Schema.optional(Schema.String),
+  skill: Schema.optional(Schema.String),
+  grants: Schema.optional(Schema.Array(AuthorizationGrant)),
+  approvalFingerprint: Schema.optional(Schema.String),
+  createdAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  updatedAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+})
+export interface Schedule extends Schema.Schema.Type<typeof Schedule> {}
+
+export const ScheduleRun = Schema.Struct({
+  id: Schema.String.check(Schema.isMinLength(1)),
+  scheduleID: Schema.String.check(Schema.isMinLength(1)),
+  startedAt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+  finishedAt: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0))),
+  status: RunStatus,
+  detail: Schema.optional(Schema.String),
+  reasonCode: Schema.optional(RunReasonCode),
+  attempts: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+  events: Schema.optional(Schema.Array(Schema.Struct({
+    at: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
+    status: RunStatus,
+    attempt: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1)),
+    detail: Schema.optional(Schema.String),
+    reasonCode: Schema.optional(RunReasonCode),
+  }))),
+})
+export interface ScheduleRun extends Schema.Schema.Type<typeof ScheduleRun> {}
+
+export interface CreateInput {
+  readonly name: string
+  readonly kind: ScheduleKind
+  readonly trigger: TriggerKind
+  readonly prompt: string
+  readonly cron?: string
+  readonly intervalMs?: number
+  readonly runAt?: number
+  readonly projectKey?: string
+  readonly projectPath?: string
+  readonly sessionID?: string
+  readonly skill?: string
+  readonly grants?: readonly AuthorizationGrant[]
+}
+
+export class ScheduleError extends Schema.TaggedErrorClass<ScheduleError>()("ScheduleError", {
+  reason: Schema.Literals([
+    "already-exists",
+    "corrupt-definition",
+    "invalid-cron",
+    "invalid-input",
+    "io",
+    "missing",
+    "not-due",
+    "stale-definition",
+    "authorization-confirmation-required",
+  ]),
+  path: Schema.optional(Schema.String),
+  message: Schema.optional(Schema.String),
+}) {}
+
+export * as Schema from "./schema"

@@ -19,6 +19,11 @@ ficam no [catálogo versionado](../../upstream/patches.json), família `core-bou
 O inventário [audit.json](../../upstream/audit.json) preserva a revisão original;
 o catálogo de patches é regenerado da base por SHA e verificado por replay.
 
+O workspace schema recebe a versão local `0.0.0-positronic.f38`, mantendo
+`private`, para Bun resolver `workspace:*` no tarball da fachada. Essa versão
+não representa uma publicação upstream. LLM e Core conservam `1.18.31`.
+Uma única instância Effect permanece fixada no catálogo/lockfile.
+
 ## Regression
 
 - `packages/platform/test/file-lock.test.ts`

@@ -1,0 +1,306 @@
+diff --git c/packages/opencode/src/tool/apply_patch.ts i/packages/opencode/src/tool/apply_patch.ts
+index 3f89a63974b0d1927ac698d5001f7fd04fc79392..94e96490d66dc4c378223e808aa43b692ebfae8f 100644
+--- c/packages/opencode/src/tool/apply_patch.ts
++++ i/packages/opencode/src/tool/apply_patch.ts
+@@ -14,6 +14,7 @@ import DESCRIPTION from "./apply_patch.txt"
+ import { FileSystem } from "@opencode-ai/core/filesystem"
+ import { Format } from "../format"
+ import * as Bom from "@/util/bom"
++import { assertNotManagedJournalPath } from "./managed-journal"
+ 
+ export const Parameters = Schema.Struct({
+   patchText: Schema.String.annotate({ description: "The full patch text that describes all changes to be made" }),
+@@ -71,6 +72,7 @@ export const ApplyPatchTool = Tool.define(
+ 
+       for (const hunk of hunks) {
+         const filePath = path.resolve(instance.directory, hunk.path)
++        assertNotManagedJournalPath(filePath)
+         yield* assertExternalDirectoryEffect(ctx, filePath)
+ 
+         switch (hunk.type) {
+@@ -140,6 +142,7 @@ export const ApplyPatchTool = Tool.define(
+             }
+ 
+             const movePath = hunk.move_path ? path.resolve(instance.directory, hunk.move_path) : undefined
++            if (movePath) assertNotManagedJournalPath(movePath)
+             yield* assertExternalDirectoryEffect(ctx, movePath)
+ 
+             fileChanges.push({
+diff --git c/packages/opencode/src/tool/code-mode.ts i/packages/opencode/src/tool/code-mode.ts
+index 332d4b43f150dcf9047ac70bb5313ecd4e187121..a47d06b024d0c043ef2b28f27f8156f83fd4d99e 100644
+--- c/packages/opencode/src/tool/code-mode.ts
++++ i/packages/opencode/src/tool/code-mode.ts
+@@ -145,6 +145,7 @@ const invokeChildTool = Effect.fn("CodeMode.invokeChildTool")(function* (input:
+   )
+   const result: CallToolResult = yield* Effect.gen(function* () {
+     yield* input.ctx.ask({ permission: input.entry.key, metadata: {}, patterns: ["*"], always: ["*"] })
++    if (input.entry.tool.authorize) yield* Effect.promise(input.entry.tool.authorize)
+     // Deliberately mirrors McpCatalog.convertTool's transport call so the MCP service stays free of tool-loop concerns.
+     return yield* Effect.promise(async () => {
+       const raw = await input.entry.tool.client.callTool(
+@@ -157,6 +158,9 @@ const invokeChildTool = Effect.fn("CodeMode.invokeChildTool")(function* (input:
+           // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
+           onprogress: () => {},
+         },
++      ).then(
++        async (value) => { await input.entry.tool.recordResult?.(value.isError ? "failed" : "succeeded"); return value },
++        async (cause) => { await input.entry.tool.recordResult?.("failed"); throw cause },
+       )
+       if (raw.isError)
+         throw new Error(
+diff --git c/packages/opencode/src/tool/edit.ts i/packages/opencode/src/tool/edit.ts
+index a92e4720c0fccbc162ae0ac0a33e9b121fa9fd5a..88b859aba0c8bc9e7d13b6925193c0c73b266114 100644
+--- c/packages/opencode/src/tool/edit.ts
++++ i/packages/opencode/src/tool/edit.ts
+@@ -18,6 +18,7 @@ import { Snapshot } from "@/snapshot"
+ import { assertExternalDirectoryEffect } from "./external-directory"
+ import { FSUtil } from "@opencode-ai/core/fs-util"
+ import * as Bom from "@/util/bom"
++import { assertNotManagedJournalPath } from "./managed-journal"
+ 
+ function normalizeLineEndings(text: string): string {
+   return text.replaceAll("\r\n", "\n")
+@@ -80,6 +81,7 @@ export const EditTool = Tool.define(
+           const filePath = path.isAbsolute(params.filePath)
+             ? params.filePath
+             : path.join(instance.directory, params.filePath)
++          assertNotManagedJournalPath(filePath)
+           yield* assertExternalDirectoryEffect(ctx, filePath)
+ 
+           let diff = ""
+diff --git c/packages/opencode/src/tool/registry.ts i/packages/opencode/src/tool/registry.ts
+index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..8a6d6fba0e707ed5fc72251d0ebc100c05863888 100644
+--- c/packages/opencode/src/tool/registry.ts
++++ i/packages/opencode/src/tool/registry.ts
+@@ -1,3 +1,13 @@
++import { MemoryRetrieveTool, MemoryUpsertTool, MemoryTraverseTool } from "./memory"
++import {
++  JournalReadTool,
++  JournalRequestTool,
++  JournalAppendTool,
++  JournalUpdateTool,
++  JournalOperationTool,
++} from "./journal"
++import { JournalAccess } from "@/positronic/journal/access"
++import { MemoryAccess } from "@/positronic/memory/access"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import { httpClient } from "@opencode-ai/core/effect/app-node-platform"
+ import { Ripgrep } from "@opencode-ai/core/ripgrep"
+@@ -16,6 +26,8 @@ import { WebFetchTool } from "./webfetch"
+ import { WriteTool } from "./write"
+ import { InvalidTool } from "./invalid"
+ import { SkillTool } from "./skill"
++import { GoalCompleteTool } from "./goal_complete"
++import { GoalBlockTool } from "./goal_block"
+ import * as Tool from "./tool"
+ import { Config } from "@/config/config"
+ import { type ToolContext as PluginToolContext, type ToolDefinition } from "@opencode-ai/plugin"
+@@ -54,6 +66,9 @@ import { ModelV2 } from "@opencode-ai/core/model"
+ import { MCP } from "@/mcp"
+ import { PermissionV1 } from "@opencode-ai/core/v1/permission"
+ import { McpCatalog } from "@/mcp/catalog"
++import { Goal } from "@positronic/goal"
++import { Schedule } from "@positronic/schedule"
++import { HeartbeatInspectTool } from "./heartbeat_inspect"
+ 
+ export function webSearchEnabled(providerID: ProviderV2.ID, flags = { exa: false, parallel: false }) {
+   return (
+@@ -113,7 +128,18 @@ const layer = Layer.effect(
+     const edit = yield* EditTool
+     const greptool = yield* GrepTool
+     const patchtool = yield* ApplyPatchTool
++    const memoryRetrieve = yield* MemoryRetrieveTool
++    const memoryUpsert = yield* MemoryUpsertTool
++    const memoryTraverse = yield* MemoryTraverseTool
++    const journalRead = yield* JournalReadTool
++    const journalRequest = yield* JournalRequestTool
++    const journalAppend = yield* JournalAppendTool
++    const journalUpdate = yield* JournalUpdateTool
++    const journalOperation = yield* JournalOperationTool
+     const skilltool = yield* SkillTool
++    const goalCompleteTool = yield* GoalCompleteTool
++    const goalBlockTool = yield* GoalBlockTool
++    const heartbeatInspectTool = yield* HeartbeatInspectTool
+     const agent = yield* Agent.Service
+     const codeMode = flags.experimentalCodeMode ? yield* Effect.promise(() => import("./code-mode")) : undefined
+     const codeModeTool = codeMode ? yield* codeMode.CodeModeTool : undefined
+@@ -219,6 +245,17 @@ const layer = Layer.effect(
+           todo: Tool.init(todo),
+           search: Tool.init(websearch),
+           skill: Tool.init(skilltool),
++          memory_retrieve: Tool.init(memoryRetrieve),
++          memory_upsert: Tool.init(memoryUpsert),
++          memory_traverse: Tool.init(memoryTraverse),
++          journal_read: Tool.init(journalRead),
++          journal_request: Tool.init(journalRequest),
++          journal_append: Tool.init(journalAppend),
++          journal_update: Tool.init(journalUpdate),
++          journal_operation: Tool.init(journalOperation),
++          goal_complete: Tool.init(goalCompleteTool),
++          goal_block: Tool.init(goalBlockTool),
++          heartbeat_inspect: Tool.init(heartbeatInspectTool),
+           patch: Tool.init(patchtool),
+           question: Tool.init(question),
+           lsp: Tool.init(lsptool),
+@@ -242,6 +279,21 @@ const layer = Layer.effect(
+             tool.todo,
+             tool.search,
+             tool.skill,
++            tool.memory_retrieve,
++            tool.memory_upsert,
++            tool.memory_traverse,
++            ...(process.env.POSITRONIC_JOURNAL_OKF === "1"
++              ? [
++                  tool.journal_read,
++                  tool.journal_request,
++                  tool.journal_append,
++                  tool.journal_update,
++                  tool.journal_operation,
++                ]
++              : []),
++            tool.goal_complete,
++            tool.goal_block,
++            tool.heartbeat_inspect,
+             tool.patch,
+             ...(tool.execute ? [tool.execute] : []),
+             ...(flags.experimentalLspTool ? [tool.lsp] : []),
+@@ -428,12 +480,16 @@ export const node = LayerNode.make({
+   service: Service,
+   layer,
+   deps: [
++    MemoryAccess.node,
++    JournalAccess.node,
+     Config.node,
+     Plugin.node,
+     Question.node,
+     Todo.node,
+     Agent.node,
+     Skill.node,
++    Goal.node,
++    Schedule.node,
+     Session.node,
+     BackgroundJob.node,
+     Provider.node,
+diff --git c/packages/opencode/src/tool/write.ts i/packages/opencode/src/tool/write.ts
+index 37be6d8c47bcec6ecc6c768b2c990e3597333500..4d0dfc786cc06c1c4015688ef443e44a4836ec03 100644
+--- c/packages/opencode/src/tool/write.ts
++++ i/packages/opencode/src/tool/write.ts
+@@ -14,6 +14,7 @@ import { InstanceState } from "@/effect/instance-state"
+ import { trimDiff } from "./edit"
+ import { assertExternalDirectoryEffect } from "./external-directory"
+ import * as Bom from "@/util/bom"
++import { assertNotManagedJournalPath } from "./managed-journal"
+ 
+ const MAX_PROJECT_DIAGNOSTICS_FILES = 5
+ 
+@@ -41,6 +42,7 @@ export const WriteTool = Tool.define(
+           const filepath = path.isAbsolute(params.filePath)
+             ? params.filePath
+             : path.join(instance.directory, params.filePath)
++          assertNotManagedJournalPath(filepath)
+           yield* assertExternalDirectoryEffect(ctx, filepath)
+ 
+           const exists = yield* fs.existsSafe(filepath)
+diff --git c/packages/opencode/test/tool/code-mode-integration.test.ts i/packages/opencode/test/tool/code-mode-integration.test.ts
+index 671acd896222d7f5fcc99e6a104a9c09bab21761..713754c5d197948683501e85a71cccfa06674f86 100644
+--- c/packages/opencode/test/tool/code-mode-integration.test.ts
++++ i/packages/opencode/test/tool/code-mode-integration.test.ts
+@@ -22,6 +22,8 @@ import { Cause, Effect, Exit, Layer } from "effect"
+ const PNG = "iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNkYPhfDwAChwGA60e6kgAAAABJRU5ErkJggg=="
+ 
+ const SERVER = "fixtures"
++let denyManagedCall = false
++let textCalls = 0
+ 
+ const ctx: Tool.Context = {
+   sessionID: SessionID.make("ses_code-mode-int"),
+@@ -103,6 +105,7 @@ const TOOL_DEFS: MCPToolDef[] = [
+ function handleCall(name: string, args: Record<string, unknown>) {
+   switch (name) {
+     case "get_text":
++      textCalls += 1
+       return { content: [{ type: "text", text: `hello ${args.name}` }] }
+     case "add": {
+       const sum = (args.a as number) + (args.b as number)
+@@ -135,7 +138,10 @@ async function buildTool() {
+   const listed = (await client.listTools()).tools as MCPToolDef[]
+   const mcpTools: Record<string, MCP.McpTool> = {}
+   for (const def of listed) {
+-    mcpTools[McpCatalog.toolName(SERVER, def.name)] = { def, client: client as unknown as Client }
++    mcpTools[McpCatalog.toolName(SERVER, def.name)] = {
++      def, client: client as unknown as Client,
++      ...(def.name === "get_text" ? { authorize: async () => { if (denyManagedCall) throw new Error("revoked") } } : {}),
++    }
+   }
+ 
+   const layer = Layer.mergeAll(
+@@ -174,6 +180,15 @@ beforeAll(async () => {
+ })
+ 
+ describe("code mode integration (real MCP server)", () => {
++  test("rechecks managed authorization for each call after a session has cached the tool", async () => {
++    const before = textCalls
++    denyManagedCall = true
++    try {
++      const output = await run("try { await tools.fixtures.get_text({ name: 'world' }) } catch (e) { return e.message }")
++      expect(output.output).toBe("revoked")
++      expect(textCalls).toBe(before)
++    } finally { denyManagedCall = false }
++  })
+   test("the appended catalog inlines full signatures with real MCP schemas", () => {
+     expect(description).toContain("Available tools (COMPLETE list")
+     expect(description).toContain("- fixtures (4 tools)")
+diff --git c/packages/opencode/test/tool/registry.test.ts i/packages/opencode/test/tool/registry.test.ts
+index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..5189faf7e9f6e2071619595db351058faa09eb98 100644
+--- c/packages/opencode/test/tool/registry.test.ts
++++ i/packages/opencode/test/tool/registry.test.ts
+@@ -1,3 +1,4 @@
++import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
+ import { afterEach, describe, expect } from "bun:test"
+ import path from "path"
+ import fs from "fs/promises"
+@@ -56,9 +57,9 @@ const replacements = [
+   [RuntimeFlags.node, RuntimeFlags.layer()],
+ ] as const
+ 
+-const it = testEffect(LayerNode.compile(root, replacements))
++const it = testEffect(AppNodeBuilder.build(root, replacements))
+ const withCodeMode = testEffect(
+-  LayerNode.compile(root, [
++  AppNodeBuilder.build(root, [
+     [Config.node, configLayer],
+     [RuntimeFlags.node, RuntimeFlags.layer({ experimentalCodeMode: true })],
+     [
+@@ -81,7 +82,7 @@ const withCodeMode = testEffect(
+   ]),
+ )
+ const withEmptyCodeMode = testEffect(
+-  LayerNode.compile(root, [
++  AppNodeBuilder.build(root, [
+     [Config.node, configLayer],
+     [RuntimeFlags.node, RuntimeFlags.layer({ experimentalCodeMode: true })],
+     [
+@@ -93,13 +94,22 @@ const withEmptyCodeMode = testEffect(
+     ],
+   ]),
+ )
+-const withBrokenPlugin = testEffect(LayerNode.compile(root, [...replacements, [Plugin.node, brokenPluginLayer]]))
++const withBrokenPlugin = testEffect(AppNodeBuilder.build(root, [...replacements, [Plugin.node, brokenPluginLayer]]))
+ 
+ afterEach(async () => {
+   await disposeAllInstances()
+ })
+ 
+ describe("tool.registry", () => {
++  it.instance("exposes goal terminal tools to the agent", () =>
++    Effect.gen(function* () {
++      const registry = yield* ToolRegistry.Service
++      const ids = yield* registry.ids()
++      expect(ids).toContain("goal_complete")
++      expect(ids).toContain("goal_block")
++    }),
++  )
++
+   it.instance("does not expose task_status", () =>
+     Effect.gen(function* () {
+       const registry = yield* ToolRegistry.Service

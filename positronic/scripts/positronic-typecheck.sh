@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # positronic-typecheck.sh — typecheck focado no escopo Positronic.
 #
-# Por que existe: o submódulo source/opencode define "typecheck": "bun turbo
+# Por que existe: o monorepo define "typecheck": "bun turbo
 # typecheck" no package.json da raiz, que dispara o turbo em todos os
 # workspaces (~40 pacotes, incluindo console/enterprise/app/desktop de 2.4 GB
 # de node_modules). Em commits pequenos isso lota o cache, fica lento e
@@ -29,9 +29,9 @@ if [[ -z "$repo_root" ]]; then
   exit 2
 fi
 
-submodule_dir="$repo_root/source/opencode"
-if [[ ! -d "$submodule_dir" ]]; then
-  echo "positronic-typecheck: submodule missing at $submodule_dir" >&2
+workspace_dir="$repo_root"
+if [[ ! -d "$workspace_dir" ]]; then
+  echo "positronic-typecheck: workspace missing at $workspace_dir" >&2
   exit 2
 fi
 
@@ -39,6 +39,15 @@ fi
 # packages @positronic/*. Quando POSITRONIC_TYPECHECK_PACKAGES estiver setado,
 # adicionamos ao filtro (sem remover os canônicos).
 default_packages=(
+  packages/core
+  packages/schema
+  packages/plugin
+  packages/sdk/js
+  packages/client
+  packages/server
+  packages/opencode-core
+  packages/platform
+  packages/runtime
   packages/tui
   packages/opencode
   packages/positronic-projects
@@ -62,16 +71,16 @@ fi
 
 filter_args=()
 for pkg in "${default_packages[@]}" "${extra_packages[@]}"; do
-  [[ -d "$submodule_dir/$pkg" ]] || continue
+  [[ -d "$workspace_dir/$pkg" ]] || continue
   filter_args+=("--filter=./$pkg")
 done
 
 if [[ ${#filter_args[@]} -eq 0 ]]; then
-  echo "positronic-typecheck: no matching packages found in $submodule_dir" >&2
+  echo "positronic-typecheck: no matching packages found in $workspace_dir" >&2
   exit 2
 fi
 
-cd "$submodule_dir"
+cd "$workspace_dir"
 
 # Resolve bun: precisa estar no PATH (o instalador em $HOME/.bun/bin).
 if ! command -v bun >/dev/null 2>&1; then
@@ -96,8 +105,9 @@ echo "positronic-typecheck: scoped to ${#filter_args[@]} packages" >&2
 # fallback roda tsgo diretamente em cada package.
 if bun turbo typecheck "${filter_args[@]}" 2>/tmp/positronic-turbo.err; then
   exit 0
+else
+  turbo_rc=$?
 fi
-turbo_rc=$?
 
 # turbo retorna 137/139 quando uma tarefa filha é morta por sinal; nesse caso
 # caímos para o modo direto para evitar repetir o SIGSEGV no próximo push.
@@ -108,7 +118,7 @@ if [[ $turbo_rc -ne 137 && $turbo_rc -ne 139 ]]; then
 fi
 
 echo "positronic-typecheck: turbo aborted with signal; falling back to direct tsgo" >&2
-for pkg in "${default_packages[@]}"; do
+for pkg in "${default_packages[@]}" "${extra_packages[@]}"; do
   if [[ ! -d "$pkg" ]]; then continue; fi
   echo "positronic-typecheck: -> $pkg" >&2
   if ! (cd "$pkg" && bun typecheck); then

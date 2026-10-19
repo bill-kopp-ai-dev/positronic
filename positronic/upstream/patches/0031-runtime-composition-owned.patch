@@ -1,0 +1,46 @@
+diff --git c/packages/opencode/src/effect/positronic-runtime-nodes.ts i/packages/opencode/src/effect/positronic-runtime-nodes.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d760daa61814e469f641af70c05b2787a4ea378
+--- /dev/null
++++ i/packages/opencode/src/effect/positronic-runtime-nodes.ts
+@@ -0,0 +1,40 @@
++import { MemoryAccess } from "@/positronic/memory/access"
++import { MemoryRecall } from "@/positronic/memory/recall"
++import { DreamReview } from "@/positronic/memory/dream-review"
++import { MemoryRuntime } from "@/positronic/memory/runtime"
++import { Projects } from "@positronic/projects"
++import { Journal } from "@positronic/journal"
++import { JournalAccess } from "@/positronic/journal/access"
++import { DreamJournal } from "@/positronic/journal/dream-journal"
++import { JournalMaintenanceRuntime } from "@/positronic/journal/maintenance-runtime"
++import { Goal } from "@positronic/goal"
++import { Schedule } from "@positronic/schedule"
++import { Heartbeat } from "@positronic/heartbeat"
++import { Policy } from "@positronic/policy-hierarchy"
++import { GlobalAgent, Tokens } from "@positronic/global-agent"
++import { McpDocker } from "@positronic/mcp-docker"
++import { SkillWorkshop } from "@positronic/skill-workshop"
++import * as SkillManage from "@positronic/skill-workshop/manage"
++import { Dream } from "@/dream"
++
++export const positronicRuntimeNodes = [
++  Projects.node,
++  Journal.node,
++  JournalAccess.node,
++  DreamJournal.node,
++  JournalMaintenanceRuntime.node,
++  Goal.node,
++  Schedule.node,
++  Heartbeat.node,
++  Policy.node,
++  GlobalAgent.node,
++  Tokens.node,
++  McpDocker.node,
++  SkillWorkshop.node,
++  SkillManage.node,
++  MemoryRuntime.node,
++  Dream.node,
++  MemoryAccess.node,
++  DreamReview.node,
++  MemoryRecall.node,
++] as const

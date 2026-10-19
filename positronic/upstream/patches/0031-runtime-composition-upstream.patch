@@ -1,0 +1,134 @@
+diff --git c/packages/opencode/src/effect/app-runtime.ts i/packages/opencode/src/effect/app-runtime.ts
+index d17326966f92a808bd5112f3dfb326f9b2da3dff..98e90fc6cbf06dd2bd9a0521e53d7b822d2d5b39 100644
+--- c/packages/opencode/src/effect/app-runtime.ts
++++ i/packages/opencode/src/effect/app-runtime.ts
+@@ -1,3 +1,4 @@
++import { positronicRuntimeNodes } from "./positronic-runtime-nodes"
+ import { Layer, ManagedRuntime } from "effect"
+ import { attach } from "./run-service"
+ import * as Observability from "@opencode-ai/core/observability"
+@@ -105,6 +106,7 @@ export const AppLayer = AppNodeBuilderV1.build(
+     Installation.node,
+     ShareNext.node,
+     SessionShare.node,
++    ...positronicRuntimeNodes,
+   ]),
+ ).pipe(Layer.provideMerge(AppNodeBuilderV1.build(Ripgrep.node)), Layer.provideMerge(Observability.layer))
+ 
+diff --git c/packages/opencode/src/effect/runner.ts i/packages/opencode/src/effect/runner.ts
+index f21a61c97e5713e8d173cc271ad2fa50475a9ac7..3077eeedc171546beb348c87c564d9ceefde46a9 100644
+--- c/packages/opencode/src/effect/runner.ts
++++ i/packages/opencode/src/effect/runner.ts
+@@ -4,6 +4,7 @@ export interface Runner<A, E = never> {
+   readonly state: State<A, E>
+   readonly busy: boolean
+   readonly ensureRunning: (work: Effect.Effect<A, E>) => Effect.Effect<A, E>
++  readonly runIfIdle: (work: Effect.Effect<A, E>) => Effect.Effect<A, E | Busy>
+   readonly startShell: (work: Effect.Effect<A, E>, ready?: Latch.Latch) => Effect.Effect<A, E | Busy>
+   readonly cancel: Effect.Effect<void>
+ }
+@@ -137,6 +138,21 @@ export const make = <A, E = never>(
+       }),
+     ).pipe(Effect.flatten)
+ 
++  const runIfIdle = (work: Effect.Effect<A, E>): Effect.Effect<A, E | Busy> =>
++    SynchronizedRef.modifyEffect(
++      ref,
++      Effect.fnUntraced(function* (st) {
++        if (st._tag !== "Idle") {
++          const reject: Effect.Effect<A, E | Busy> = Effect.fail(new Busy())
++          return [reject, st] as const
++        }
++        yield* onBusy
++        const done = yield* Deferred.make<A, E | Cancelled>()
++        const run = yield* startRun(work, done)
++        return [awaitDone(done), { _tag: "Running", run }] as const
++      }),
++    ).pipe(Effect.flatten)
++
+   const startShell = (work: Effect.Effect<A, E>, ready?: Latch.Latch): Effect.Effect<A, E | Busy> =>
+     SynchronizedRef.modifyEffect(
+       ref,
+@@ -209,6 +225,7 @@ export const make = <A, E = never>(
+       return state()._tag !== "Idle"
+     },
+     ensureRunning,
++    runIfIdle,
+     startShell,
+     cancel,
+   }
+diff --git c/packages/opencode/src/project/bootstrap.ts i/packages/opencode/src/project/bootstrap.ts
+index acf0caed3cdf05c7af0a8d1dbaa994a70a172c51..17bb617d71f0f8bb3afdc10f2bf269a50062c5da 100644
+--- c/packages/opencode/src/project/bootstrap.ts
++++ i/packages/opencode/src/project/bootstrap.ts
+@@ -10,6 +10,7 @@ import { ShareNext } from "@/share/share-next"
+ import { Effect, Layer } from "effect"
+ import { Config } from "@/config/config"
+ import { Service } from "./bootstrap-service"
++import { Dream } from "@/dream"
+ 
+ export { Service } from "./bootstrap-service"
+ export type { Interface } from "./bootstrap-service"
+@@ -28,6 +29,7 @@ const layer = Layer.effect(
+     const shareNext = yield* ShareNext.Service
+     const snapshot = yield* Snapshot.Service
+     const vcs = yield* Vcs.Service
++    const dream = yield* Dream.Service
+ 
+     const run = Effect.gen(function* () {
+       const ctx = yield* InstanceState.context
+@@ -39,7 +41,7 @@ const layer = Layer.effect(
+       // Each service self-manages its own slow work via Effect.forkScoped against
+       // its per-instance state scope. We just await materialization here.
+       yield* Effect.forEach(
+-        [lsp, shareNext, format, vcs, snapshot, project],
++        [lsp, shareNext, format, vcs, snapshot, project, dream],
+         (s) => s.init().pipe(Effect.catchCause((cause) => Effect.logWarning("init failed", { cause }))),
+         { concurrency: "unbounded", discard: true },
+       ).pipe(Effect.withSpan("InstanceBootstrap.init"))
+@@ -52,7 +54,7 @@ const layer = Layer.effect(
+ export const node = makeGlobalNode({
+   service: Service,
+   layer: layer,
+-  deps: [Config.node, Format.node, LSP.node, Plugin.node, Project.node, ShareNext.node, Snapshot.node, Vcs.node],
++  deps: [Config.node, Dream.node, Format.node, LSP.node, Plugin.node, Project.node, ShareNext.node, Snapshot.node, Vcs.node],
+ })
+ 
+ export * as InstanceBootstrap from "./bootstrap"
+diff --git c/packages/opencode/test/effect/runner.test.ts i/packages/opencode/test/effect/runner.test.ts
+index 27fe9e02542ecdc846e59113eec71a397197cdd8..766a4480d43c9567b671ae1333696d7534beb9b9 100644
+--- c/packages/opencode/test/effect/runner.test.ts
++++ i/packages/opencode/test/effect/runner.test.ts
+@@ -9,6 +9,32 @@ const waitForState = <A, E>(runner: Runner.Runner<A, E>, tag: Runner.State<A, E>
+   }).pipe(Effect.timeout("1 second"))
+ 
+ describe("Runner", () => {
++  it.live(
++    "runIfIdle rejects a busy runner without starting or sharing work",
++    Effect.gen(function* () {
++      const scope = yield* Scope.Scope
++      const runner = Runner.make<string>(scope)
++      const started = yield* Deferred.make<void>()
++      const first = yield* runner.ensureRunning(Effect.gen(function* () {
++        yield* Deferred.succeed(started, undefined)
++        return yield* Effect.never.pipe(Effect.as("first"))
++      })).pipe(Effect.forkChild)
++      yield* Deferred.await(started)
++      const calls = yield* Ref.make(0)
++      const candidate = Effect.gen(function* () {
++        yield* Ref.update(calls, (value) => value + 1)
++        return "heartbeat"
++      })
++      const busy = yield* runner.runIfIdle(candidate).pipe(Effect.exit)
++      expect(Exit.isFailure(busy)).toBeTrue()
++      expect(yield* Ref.get(calls)).toBe(0)
++      yield* runner.cancel
++      yield* Fiber.await(first)
++      expect(yield* runner.runIfIdle(candidate)).toBe("heartbeat")
++      expect(yield* Ref.get(calls)).toBe(1)
++    }),
++  )
++
+   // --- ensureRunning semantics ---
+ 
+   it.live(

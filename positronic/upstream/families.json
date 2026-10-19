@@ -44,7 +44,7 @@
     "adr": "positronic/docs/decisions/0034-policy-delegation.md",
     "tests": [
       "packages/opencode/test/server/httpapi-authorization.test.ts",
-      "packages/positronic-policy-hierarchy/test/service.test.ts"
+      "packages/positronic-policy-hierarchy/test/store.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"

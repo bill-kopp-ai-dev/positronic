@@ -1,0 +1,833 @@
+diff --git c/.gitignore i/.gitignore
+index 006cab8c276c34cb832b5eba1bb7a64d2d57bc72..a42be29c8f3a02d98f13a983c30b71dea8f234b9 100644
+--- c/.gitignore
++++ i/.gitignore
+@@ -1,3 +1,48 @@
++# alternative-positronic — top-level ignore
++# Most build artifacts are under source/opencode/.gitignore already.
++# This file covers only the top-level concerns.
++
++# source/opencode/ is a git submodule. Its internal .git is part of the
++# submodule; do not touch it from here. The submodule's own .gitignore
++# handles node_modules, bun.lock, .turbo, .husky.
++
++# Local sync state
++.sync-state/
++
++# Machine-local Positronic activation; project identity remains versioned.
++/.positronic/mcp.json
++/.positronic/mcp.json.lock/
++# Host-local managed-server mounts and tool allowlists (contain absolute paths).
++/.positronic/mcp/servers/
++# Memory store and journal data; runtime cache, never versioned.
++/.positronic/memory/
++
++# Editor
++.vscode/
++.idea/
++*.swp
++*.swo
++
++# OS
++.DS_Store
++Thumbs.db
++
++# Local logs
++*.log
++logs/
++
++# Backup files
++*.bak
++*.tmp
++
++# Generated
++.cache/
++dist/
++
++# Personal override of opencode.jsonc
++opencode.local.jsonc
++
++# Incorporated upstream defaults
+ .DS_Store
+ node_modules
+ .worktrees
+diff --git c/.prettierignore i/.prettierignore
+index 7c72d70225ec127f6807f7140dcbcdd56c5b7e8f..d3a7c9375c2744c740b1cb3daceed54aa577d7e8 100644
+--- c/.prettierignore
++++ i/.prettierignore
+@@ -2,3 +2,9 @@ sst-env.d.ts
+ packages/desktop/src/bindings.ts
+ packages/client/src/generated/
+ packages/client/src/generated-effect/
++
++# Incorporated upstream defaults
++sst-env.d.ts
++packages/desktop/src/bindings.ts
++packages/client/src/generated/
++packages/client/src/generated-effect/
+diff --git c/bun.lock i/bun.lock
+index 338f7f02342eb1ab0232cbbf3ae9f8e34a08d95e..7bb9e518aa535452a72139b0fde618cf6b883fc7 100644
+--- c/bun.lock
++++ i/bun.lock
+@@ -618,6 +618,19 @@
+         "@opentui/solid": "catalog:",
+         "@parcel/watcher": "2.5.1",
+         "@pierre/diffs": "catalog:",
++        "@positronic/global-agent": "workspace:*",
++        "@positronic/goal": "workspace:*",
++        "@positronic/heartbeat": "workspace:*",
++        "@positronic/journal": "workspace:*",
++        "@positronic/mcp-docker": "workspace:*",
++        "@positronic/memory-graphify": "workspace:*",
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/platform": "workspace:*",
++        "@positronic/policy-hierarchy": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "@positronic/schedule": "workspace:*",
++        "@positronic/skill-workshop": "workspace:*",
+         "@silvia-odwyer/photon-node": "0.3.4",
+         "@solid-primitives/event-bus": "1.1.2",
+         "@solid-primitives/scheduled": "1.5.2",
+@@ -690,6 +703,40 @@
+         "why-is-node-running": "3.2.2",
+       },
+     },
++    "packages/opencode-core": {
++      "name": "@positronic/opencode-core",
++      "version": "0.1.0",
++      "dependencies": {
++        "@opencode-ai/core": "workspace:*",
++        "@opencode-ai/llm": "workspace:*",
++        "@opencode-ai/schema": "workspace:*",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++        "effect": "catalog:",
++      },
++      "peerDependencies": {
++        "effect": "4.0.0-beta.83",
++      },
++    },
++    "packages/platform": {
++      "name": "@positronic/platform",
++      "version": "0.1.0",
++      "dependencies": {
++        "@opencode-ai/core": "workspace:*",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++        "effect": "catalog:",
++      },
++      "peerDependencies": {
++        "effect": "4.0.0-beta.83",
++      },
++    },
+     "packages/plugin": {
+       "name": "@opencode-ai/plugin",
+       "version": "1.18.31",
+@@ -719,6 +766,171 @@
+         "@opentui/solid",
+       ],
+     },
++    "packages/positronic-global-agent": {
++      "name": "@positronic/global-agent",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/platform": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-goal": {
++      "name": "@positronic/goal",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-heartbeat": {
++      "name": "@positronic/heartbeat",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-journal": {
++      "name": "@positronic/journal",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/platform": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++        "yaml": "2.9.0",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-mcp-docker": {
++      "name": "@positronic/mcp-docker",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-memory-explorer": {
++      "name": "@positronic/memory-explorer",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/memory-graphify": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@positronic/projects": "workspace:*",
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-memory-graphify": {
++      "name": "@positronic/memory-graphify",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/platform": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-policy-hierarchy": {
++      "name": "@positronic/policy-hierarchy",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-projects": {
++      "name": "@positronic/projects",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-schedule": {
++      "name": "@positronic/schedule",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/policy-hierarchy": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
++    "packages/positronic-skill-workshop": {
++      "name": "@positronic/skill-workshop",
++      "version": "0.1.0",
++      "dependencies": {
++        "@positronic/opencode-core": "workspace:*",
++        "@positronic/platform": "workspace:*",
++        "@positronic/projects": "workspace:*",
++        "@positronic/runtime": "workspace:*",
++        "effect": "catalog:",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++      },
++    },
+     "packages/protocol": {
+       "name": "@opencode-ai/protocol",
+       "dependencies": {
+@@ -731,8 +943,25 @@
+         "@typescript/native-preview": "catalog:",
+       },
+     },
++    "packages/runtime": {
++      "name": "@positronic/runtime",
++      "version": "0.1.0",
++      "dependencies": {
++        "@opencode-ai/core": "workspace:*",
++      },
++      "devDependencies": {
++        "@tsconfig/bun": "catalog:",
++        "@types/bun": "catalog:",
++        "@typescript/native-preview": "catalog:",
++        "effect": "catalog:",
++      },
++      "peerDependencies": {
++        "effect": "4.0.0-beta.83",
++      },
++    },
+     "packages/schema": {
+       "name": "@opencode-ai/schema",
++      "version": "0.0.0-positronic.f38",
+       "dependencies": {
+         "effect": "catalog:",
+       },
+@@ -948,10 +1177,14 @@
+         "@opentui/core": "catalog:",
+         "@opentui/keymap": "catalog:",
+         "@opentui/solid": "catalog:",
++        "@positronic/journal": "workspace:*",
++        "@positronic/memory-graphify": "workspace:*",
++        "@positronic/projects": "workspace:*",
+         "clipboardy": "4.0.0",
+         "diff": "catalog:",
+         "effect": "catalog:",
+         "fuzzysort": "catalog:",
++        "marked": "catalog:",
+         "open": "10.1.2",
+         "opentui-spinner": "catalog:",
+         "remeda": "catalog:",
+@@ -1442,8 +1675,6 @@
+ 
+     "@babel/types": ["@babel/types@7.29.7", "", { "dependencies": { "@babel/helper-string-parser": "^7.29.7", "@babel/helper-validator-identifier": "^7.29.7" } }, "sha512-4zBIxpPzowiZpusoFkyGVwakdRJUyuH5PxQ/PrqghfdFWWasvnCdPfQXHrenDai+gyLARulZjZowCOj6fjT4pA=="],
+ 
+-    "@bcoe/v8-coverage": ["@bcoe/v8-coverage@1.0.2", "", {}, "sha512-6zABk/ECA/QYSCQ1NGiVwwbQerUCZ+TQbp64Q3AgmfNvurHH0j8TtXa1qbShXA6qqkpAj4V5W8pP6mLe1mcMqA=="],
+-
+     "@bufbuild/protobuf": ["@bufbuild/protobuf@2.12.0", "", {}, "sha512-B/XlCaFIP8LOwzo+bz5uFzATYokcwCKQcghqnlfwSmM5eX/qTkvDBnDPs+gXtX/RyjxJ4DRikECcPJbyALA8FA=="],
+ 
+     "@bufbuild/protoplugin": ["@bufbuild/protoplugin@2.12.0", "", { "dependencies": { "@bufbuild/protobuf": "2.12.0", "@typescript/vfs": "^1.6.2", "typescript": "5.4.5" } }, "sha512-ORlDITp8AFUXzIhLRoMCG+ud+D3MPKWb5HQXBoskMMnjeyEjE1H1qLonVNPyOr8lkx3xSfYUo8a0dvOZJVAzow=="],
+@@ -2336,6 +2567,34 @@
+ 
+     "@poppinss/exception": ["@poppinss/exception@1.2.3", "", {}, "sha512-dCED+QRChTVatE9ibtoaxc+WkdzOSjYTKi/+uacHWIsfodVfpsueo3+DKpgU5Px8qXjgmXkSvhXvSCz3fnP9lw=="],
+ 
++    "@positronic/global-agent": ["@positronic/global-agent@workspace:packages/positronic-global-agent"],
++
++    "@positronic/goal": ["@positronic/goal@workspace:packages/positronic-goal"],
++
++    "@positronic/heartbeat": ["@positronic/heartbeat@workspace:packages/positronic-heartbeat"],
++
++    "@positronic/journal": ["@positronic/journal@workspace:packages/positronic-journal"],
++
++    "@positronic/mcp-docker": ["@positronic/mcp-docker@workspace:packages/positronic-mcp-docker"],
++
++    "@positronic/memory-explorer": ["@positronic/memory-explorer@workspace:packages/positronic-memory-explorer"],
++
++    "@positronic/memory-graphify": ["@positronic/memory-graphify@workspace:packages/positronic-memory-graphify"],
++
++    "@positronic/opencode-core": ["@positronic/opencode-core@workspace:packages/opencode-core"],
++
++    "@positronic/platform": ["@positronic/platform@workspace:packages/platform"],
++
++    "@positronic/policy-hierarchy": ["@positronic/policy-hierarchy@workspace:packages/positronic-policy-hierarchy"],
++
++    "@positronic/projects": ["@positronic/projects@workspace:packages/positronic-projects"],
++
++    "@positronic/runtime": ["@positronic/runtime@workspace:packages/runtime"],
++
++    "@positronic/schedule": ["@positronic/schedule@workspace:packages/positronic-schedule"],
++
++    "@positronic/skill-workshop": ["@positronic/skill-workshop@workspace:packages/positronic-skill-workshop"],
++
+     "@preact/signals-core": ["@preact/signals-core@1.14.3", "", {}, "sha512-m0K3vnbSLC5rHs2ZVfeAMvBtT1zIyq4mxx5OlNncSgMj5Iz6W5Rn3kPrDxAC+iIKmiVe0lSl6U37t5ZkEWoVAw=="],
+ 
+     "@protobuf-ts/plugin": ["@protobuf-ts/plugin@2.11.1", "", { "dependencies": { "@bufbuild/protobuf": "^2.4.0", "@bufbuild/protoplugin": "^2.4.0", "@protobuf-ts/protoc": "^2.11.1", "@protobuf-ts/runtime": "^2.11.1", "@protobuf-ts/runtime-rpc": "^2.11.1", "typescript": "^3.9" }, "bin": { "protoc-gen-ts": "bin/protoc-gen-ts", "protoc-gen-dump": "bin/protoc-gen-dump" } }, "sha512-HyuprDcw0bEEJqkOWe1rnXUP0gwYLij8YhPuZyZk6cJbIgc/Q0IFgoHQxOXNIXAcXM4Sbehh6kjVnCzasElw1A=="],
+@@ -2994,8 +3253,6 @@
+ 
+     "@vitejs/plugin-react": ["@vitejs/plugin-react@4.7.0", "", { "dependencies": { "@babel/core": "^7.28.0", "@babel/plugin-transform-react-jsx-self": "^7.27.1", "@babel/plugin-transform-react-jsx-source": "^7.27.1", "@rolldown/pluginutils": "1.0.0-beta.27", "@types/babel__core": "^7.20.5", "react-refresh": "^0.17.0" }, "peerDependencies": { "vite": "^4.2.0 || ^5.0.0 || ^6.0.0 || ^7.0.0" } }, "sha512-gUu9hwfWvvEDBBmgtAowQCojwZmJ5mcLn3aufeCsitijs3+f2NsrPtlAWIR6OPiqljl96GVCUbLe0HyqIpVaoA=="],
+ 
+-    "@vitest/coverage-v8": ["@vitest/coverage-v8@4.1.8", "", { "dependencies": { "@bcoe/v8-coverage": "^1.0.2", "@vitest/utils": "4.1.8", "ast-v8-to-istanbul": "^1.0.0", "istanbul-lib-coverage": "^3.2.2", "istanbul-lib-report": "^3.0.1", "istanbul-reports": "^3.2.0", "magicast": "^0.5.2", "obug": "^2.1.1", "std-env": "^4.0.0-rc.1", "tinyrainbow": "^3.1.0" }, "peerDependencies": { "@vitest/browser": "4.1.8", "vitest": "4.1.8" }, "optionalPeers": ["@vitest/browser"] }, "sha512-lt3kovsyHwYe00wq4D1ti0Z974fWj4NLp6siqiyEufUpyFwK9Yhi7rBhac9JL5aA0zoMrJqc4vYPZRUnI7l7nw=="],
+-
+     "@vitest/expect": ["@vitest/expect@3.2.4", "", { "dependencies": { "@types/chai": "^5.2.2", "@vitest/spy": "3.2.4", "@vitest/utils": "3.2.4", "chai": "^5.2.0", "tinyrainbow": "^2.0.0" } }, "sha512-Io0yyORnB6sikFlt8QW5K7slY4OjqNX9jmJQ02QDda8lyM6B5oNgVWoSoKPac8/kgnCUzuHQKrSLtu/uOqqrig=="],
+ 
+     "@vitest/mocker": ["@vitest/mocker@4.1.7", "", { "dependencies": { "@vitest/spy": "4.1.7", "estree-walker": "^3.0.3", "magic-string": "^0.30.21" }, "peerDependencies": { "msw": "^2.4.9", "vite": "^6.0.0 || ^7.0.0 || ^8.0.0" }, "optionalPeers": ["msw", "vite"] }, "sha512-vY7nuamKgfvpA1Koa3oYIw/k7D6kZnpGyNMZW8loow2bsBYla1TFdqTaXncWdRn4pgwNs+90RhnXhJScDwQeJA=="],
+@@ -3116,8 +3373,6 @@
+ 
+     "ast-types": ["ast-types@0.16.1", "", { "dependencies": { "tslib": "^2.0.1" } }, "sha512-6t10qk83GOG8p0vKmaCr8eiilZwO171AvbROMtvvNiwrTly62t+7XkA8RdIIVbpMhCASAsxgAzdRSwh6nw/5Dg=="],
+ 
+-    "ast-v8-to-istanbul": ["ast-v8-to-istanbul@1.0.3", "", { "dependencies": { "@jridgewell/trace-mapping": "^0.3.31", "estree-walker": "^3.0.3", "js-tokens": "^10.0.0" } }, "sha512-jCMQ6ZylLPudp0CDfBmQBZUsrh1/8psbmu9ibeVWKuHWD0YrH9YABwlKu5kVEFoT0GCQQW9Z/SxfuEbbkGQCRg=="],
+-
+     "astral-regex": ["astral-regex@2.0.0", "", {}, "sha512-Z7tMw1ytTXt5jqMcOP+OQteU1VuNK9Y02uuJtKQ1Sv69jXQKKg5cibLwGJow8yzZP+eAc18EmLGPal0bp36rvQ=="],
+ 
+     "astring": ["astring@1.9.0", "", { "bin": { "astring": "bin/astring" } }, "sha512-LElXdjswlqjWrPpJFg1Fx4wpkOCxj1TDHlSV4PlaRxHGWko024xICaa97ZkMfs6DRKlCguiAI+rbXv5GWwXIkg=="],
+@@ -3602,8 +3857,6 @@
+ 
+     "encodeurl": ["encodeurl@2.0.0", "", {}, "sha512-Q0n9HRi4m6JuGIV1eFlmvJB7ZEVxu93IrMyiMsGC0lrMJMWzRgx6WGquyfQgZVb31vhGgXnfmPNNXmxnOkRBrg=="],
+ 
+-    "encoding": ["encoding@0.1.13", "", { "dependencies": { "iconv-lite": "^0.6.2" } }, "sha512-ETBauow1T35Y/WZMkio9jiM0Z5xjHHmJ4XmjZOq1l/dXz3lr2sRn87nJy20RupqSh1F2m3HHPSp8ShIPQJrJ3A=="],
+-
+     "end-of-stream": ["end-of-stream@1.4.5", "", { "dependencies": { "once": "^1.4.0" } }, "sha512-ooEGc6HP26xXq/N+GCGOT0JKCLDGrq2bQUZrQ7gyrJiZANJ/8YDTxTpQBXGMn+WbIQXNVpyWymm7KYVICQnyOg=="],
+ 
+     "engine.io-client": ["engine.io-client@6.6.5", "", { "dependencies": { "@socket.io/component-emitter": "~3.1.0", "debug": "~4.4.1", "engine.io-parser": "~5.2.1", "ws": "~8.20.1", "xmlhttprequest-ssl": "~2.1.1" } }, "sha512-QCwxUDULPlXv8F6tqMMKx5dNkTe6OaBYRMPYeXKBlyOoKvAmE0ac6pW7fFhSscJ/5SI7666/U/B+MElbsrJlIg=="],
+@@ -4126,12 +4379,6 @@
+ 
+     "isomorphic-ws": ["isomorphic-ws@5.0.0", "", { "peerDependencies": { "ws": "*" } }, "sha512-muId7Zzn9ywDsyXgTIafTry2sV3nySZeUDe6YedVd1Hvuuep5AsIlqK+XefWpYTyJG5e503F2xIuT2lcU6rCSw=="],
+ 
+-    "istanbul-lib-coverage": ["istanbul-lib-coverage@3.2.2", "", {}, "sha512-O8dpsF+r0WV/8MNRKfnmrtCWhuKjxrq2w+jpzBL5UZKTi2LeVWnWOmWRxFlesJONmc+wLAGvKQZEOanko0LFTg=="],
+-
+-    "istanbul-lib-report": ["istanbul-lib-report@3.0.1", "", { "dependencies": { "istanbul-lib-coverage": "^3.0.0", "make-dir": "^4.0.0", "supports-color": "^7.1.0" } }, "sha512-GCfE1mtsHGOELCU8e/Z7YWzpmybrx/+dSTfLrvY8qRmaY6zXTKWn6WQIjaAFw069icm6GVMNkgu0NzI4iPZUNw=="],
+-
+-    "istanbul-reports": ["istanbul-reports@3.2.0", "", { "dependencies": { "html-escaper": "^2.0.0", "istanbul-lib-report": "^3.0.0" } }, "sha512-HGYWWS/ehqTV3xN10i23tkPkpH46MLCIMFNCaaKNavAXTF1RkqxawEPtnjnGZ6XKSInBKkiOA5BKS+aZiY3AvA=="],
+-
+     "iterate-iterator": ["iterate-iterator@1.0.2", "", {}, "sha512-t91HubM4ZDQ70M9wqp+pcNpu8OyJ9UAtXntT/Bcsvp5tZMnz9vRa+IunKXeI8AnfZMTv0jNuVEmGeLSMjVvfPw=="],
+ 
+     "iterate-value": ["iterate-value@1.0.2", "", { "dependencies": { "es-get-iterator": "^1.0.2", "iterate-iterator": "^1.0.1" } }, "sha512-A6fMAio4D2ot2r/TYzr4yUWrmwNdsN5xL7+HUiyACE4DXm+q8HtPcnFTp+NnW3k4N05tZ7FVYFFb2CR13NxyHQ=="],
+@@ -4300,8 +4547,6 @@
+ 
+     "magicast": ["magicast@0.3.5", "", { "dependencies": { "@babel/parser": "^7.25.4", "@babel/types": "^7.25.4", "source-map-js": "^1.2.0" } }, "sha512-L0WhttDl+2BOsybvEOLK7fW3UA0OQ0IQ2d6Zl2x/a6vVRs3bAY0ECOSHHeL5jD+SbOpOCUEi0y1DgHEn9Qn1AQ=="],
+ 
+-    "make-dir": ["make-dir@4.0.0", "", { "dependencies": { "semver": "^7.5.3" } }, "sha512-hXdUTZYIVOt1Ex//jAQi+wTZZpUpwBj/0QsOzqegb3rGMMeJiSEu5xLHnYfBrRV4RH2+OCSOO95Is/7x1WJ4bw=="],
+-
+     "make-fetch-happen": ["make-fetch-happen@15.0.6", "", { "dependencies": { "@gar/promise-retry": "^1.0.0", "@npmcli/agent": "^4.0.0", "@npmcli/redact": "^4.0.0", "cacache": "^20.0.1", "http-cache-semantics": "^4.1.1", "minipass": "^7.0.2", "minipass-fetch": "^5.0.0", "minipass-flush": "^1.0.5", "minipass-pipeline": "^1.2.4", "negotiator": "^1.0.0", "proc-log": "^6.0.0", "ssri": "^13.0.0" } }, "sha512-Je0fLJ0F5atA7F+eIlLzk+Wkcl57JDf4kf+EW8xiP5E31xOQxkIxTbgf1Oi1Lw9tRI9UEMRdI5Vz2xTzoNU1Jw=="],
+ 
+     "markdown-extensions": ["markdown-extensions@2.0.0", "", {}, "sha512-o5vL7aDWatOTX8LzaS1WMoaoxIiLRQJuIKKe2wAw6IeULDHaqbiqiggmx+pKvZDb1Sj+pE46Sn1T7lCqfFtg1Q=="],
+@@ -6138,10 +6383,6 @@
+ 
+     "@solidjs/start/vite": ["vite@7.1.10", "", { "dependencies": { "esbuild": "^0.25.0", "fdir": "^6.5.0", "picomatch": "^4.0.3", "postcss": "^8.5.6", "rollup": "^4.43.0", "tinyglobby": "^0.2.15" }, "optionalDependencies": { "fsevents": "~2.3.3" }, "peerDependencies": { "@types/node": "^20.19.0 || >=22.12.0", "jiti": ">=1.21.0", "less": "^4.0.0", "lightningcss": "^1.21.0", "sass": "^1.70.0", "sass-embedded": "^1.70.0", "stylus": ">=0.54.8", "sugarss": "^5.0.0", "terser": "^5.16.0", "tsx": "^4.8.1", "yaml": "^2.4.2" }, "optionalPeers": ["@types/node", "jiti", "less", "lightningcss", "sass", "sass-embedded", "stylus", "sugarss", "terser", "tsx", "yaml"], "bin": { "vite": "bin/vite.js" } }, "sha512-CmuvUBzVJ/e3HGxhg6cYk88NGgTnBoOo7ogtfJJ0fefUWAxN/WDSUa50o+oVBxuIhO8FoEZW0j2eW7sfjs5EtA=="],
+ 
+-    "@standard-community/standard-json/effect": ["effect@4.0.0-beta.74", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "fast-check": "^4.8.0", "find-my-way-ts": "^0.1.6", "ini": "^7.0.0", "kubernetes-types": "^1.30.0", "msgpackr": "^2.0.1", "multipasta": "^0.2.7", "toml": "^4.1.1", "uuid": "^14.0.0", "yaml": "^2.9.0" } }, "sha512-Yx+Kh12U+i2FmjwEfKs+ePFmpMd43RPD1oGqc/VraSS9bYzvF0Ff3PojwEFEVEewp8xc92Uxu28gTspU4qyvHA=="],
+-
+-    "@standard-community/standard-openapi/effect": ["effect@4.0.0-beta.74", "", { "dependencies": { "@standard-schema/spec": "^1.1.0", "fast-check": "^4.8.0", "find-my-way-ts": "^0.1.6", "ini": "^7.0.0", "kubernetes-types": "^1.30.0", "msgpackr": "^2.0.1", "multipasta": "^0.2.7", "toml": "^4.1.1", "uuid": "^14.0.0", "yaml": "^2.9.0" } }, "sha512-Yx+Kh12U+i2FmjwEfKs+ePFmpMd43RPD1oGqc/VraSS9bYzvF0Ff3PojwEFEVEewp8xc92Uxu28gTspU4qyvHA=="],
+-
+     "@storybook/csf-plugin/unplugin": ["unplugin@2.3.11", "", { "dependencies": { "@jridgewell/remapping": "^2.3.5", "acorn": "^8.15.0", "picomatch": "^4.0.3", "webpack-virtual-modules": "^0.6.2" } }, "sha512-5uKD0nqiYVzlmCRs01Fhs2BdkEgBS3SAVP6ndrBsuK42iC2+JHyxM05Rm9G8+5mkmRtzMZGY8Ct5+mliZxU/Ww=="],
+ 
+     "@tailwindcss/oxide/detect-libc": ["detect-libc@2.1.2", "", {}, "sha512-Btj2BOOO83o3WyH59e8MgXsxEQVcarkUOpEYrubB0urwnN10yQ364rsiByU11nZlqWYZm05i/of7io4mzihBtQ=="],
+@@ -6170,10 +6411,6 @@
+ 
+     "@types/plist/xmlbuilder": ["xmlbuilder@15.1.1", "", {}, "sha512-yMqGBqtXyeN1e3TGYvgNgDVZ3j84W4cwkOXQswghol6APgZWaff9lnbvN7MHYJOiXsvGPXtjTYJEiC9J2wv9Eg=="],
+ 
+-    "@vitest/coverage-v8/@vitest/utils": ["@vitest/utils@4.1.8", "", { "dependencies": { "@vitest/pretty-format": "4.1.8", "convert-source-map": "^2.0.0", "tinyrainbow": "^3.1.0" } }, "sha512-uOJamYALNhfJ6iolExyQM40yIQwDqYnkKtQ5VCiSe17E33H0aQ/u+1GlRuz4LZBk6Mm3sg90G9hEbmEt37C1Zg=="],
+-
+-    "@vitest/coverage-v8/magicast": ["magicast@0.5.3", "", { "dependencies": { "@babel/parser": "^7.29.3", "@babel/types": "^7.29.0", "source-map-js": "^1.2.1" } }, "sha512-pVKE4UdSQ7DvHzivsCIFx2BJn1mHG6KsyrFcaxFx6tONdneEuThrDx0Cj3AMg58KyN4pzYT+LHOotxDQDjNvkw=="],
+-
+     "@vitest/expect/@vitest/utils": ["@vitest/utils@3.2.4", "", { "dependencies": { "@vitest/pretty-format": "3.2.4", "loupe": "^3.1.4", "tinyrainbow": "^2.0.0" } }, "sha512-fB2V0JFrQSMsCo9HiSq3Ezpdv4iYaXRG1Sx8edX3MwxfyNn83mKiGzOcH+Fkxt4MHxr3y42fQi1oeAInqgX2QA=="],
+ 
+     "@vitest/expect/tinyrainbow": ["tinyrainbow@2.0.0", "", {}, "sha512-op4nsTR47R6p0vMUUoYl/a+ljLFVtlfaXkLQmqfLR1qHma1h/ysYk4hEXZ880bf2CYgTskvTa/e196Vd5dDQXw=="],
+@@ -6234,8 +6471,6 @@
+ 
+     "archiver-utils/is-stream": ["is-stream@2.0.1", "", {}, "sha512-hFoiJiTl63nn+kstHGBtewWSKnQLpyb155KHheA1l39uvtO9nWIop1p3udqPcUd/xbF1VLMO4n7OI6p7RbngDg=="],
+ 
+-    "ast-v8-to-istanbul/js-tokens": ["js-tokens@10.0.0", "", {}, "sha512-lM/UBzQmfJRo9ABXbPWemivdCW8V2G8FHaHdypQaIy523snUjog0W71ayWXTjiR+ixeMyVHN2XcpnTd/liPg/Q=="],
+-
+     "astro/@astrojs/internal-helpers": ["@astrojs/internal-helpers@0.6.1", "", {}, "sha512-l5Pqf6uZu31aG+3Lv8nl/3s4DbUzdlxTWDof4pEpto6GUJNhhCbelVi9dEyurOVyqaelwmS9oSyOWOENSfgo9A=="],
+ 
+     "astro/acorn": ["acorn@8.16.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw=="],
+@@ -6326,8 +6561,6 @@
+ 
+     "electron-winstaller/fs-extra": ["fs-extra@7.0.1", "", { "dependencies": { "graceful-fs": "^4.1.2", "jsonfile": "^4.0.0", "universalify": "^0.1.0" } }, "sha512-YJDaCJZEnBmcbw13fvdAM9AwNOJwOzrE4pqMqBq5nFiEqXUqHwlK4B+3pUw6JNvfSPtX05xFHtYy/1ni01eGCw=="],
+ 
+-    "encoding/iconv-lite": ["iconv-lite@0.6.3", "", { "dependencies": { "safer-buffer": ">= 2.1.2 < 3.0.0" } }, "sha512-4fCk79wshMdzMp2rH06qWrJE4iolqLhCUH+OiuIgU++RB0+94NlDL81atO7GX55uUKueo0txHNtvEyI6D7WdMw=="],
+-
+     "engine.io-client/ws": ["ws@8.20.1", "", { "peerDependencies": { "bufferutil": "^4.0.1", "utf-8-validate": ">=5.0.2" }, "optionalPeers": ["bufferutil", "utf-8-validate"] }, "sha512-It4dO0K5v//JtTXuPkfEOaI3uUN87iYPnqo/ZzqCoG3g8uhA66QUMs/SrM0YK7/NAu+r4LMh/9dq2A7k+rHs+w=="],
+ 
+     "esast-util-from-js/acorn": ["acorn@8.16.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw=="],
+@@ -6378,8 +6611,6 @@
+ 
+     "iconv-corefoundation/node-addon-api": ["node-addon-api@1.7.2", "", {}, "sha512-ibPK3iA+vaY1eEjESkQkM0BbCqFOaZMiXRTtdB0u7b4djtY6JnsjvPdUHVMg6xQt3B8fpTTWHI9A+ADjM9frzg=="],
+ 
+-    "istanbul-reports/html-escaper": ["html-escaper@2.0.2", "", {}, "sha512-H2iMtd0I4Mt5eYiapRdIDjp+XzelXQ0tFE4JS7YFwFevXXMmOp9myNrUvCg0D6ws8iqkRPBfKHgbwig1SmlLfg=="],
+-
+     "js-beautify/glob": ["glob@10.5.0", "", { "dependencies": { "foreground-child": "^3.1.0", "jackspeak": "^3.1.2", "minimatch": "^9.0.4", "minipass": "^7.1.2", "package-json-from-dist": "^1.0.0", "path-scurry": "^1.11.1" }, "bin": { "glob": "dist/esm/bin.mjs" } }, "sha512-DfXN8DfhJ7NH3Oe7cFmu3NCu1wKbkReJ8TorzSAFbSKrlNaQSKfIzqYqVY8zlbs2NLBbWpRiU52GX2PbaBVNkg=="],
+ 
+     "js-beautify/nopt": ["nopt@7.2.1", "", { "dependencies": { "abbrev": "^2.0.0" }, "bin": { "nopt": "bin/nopt.js" } }, "sha512-taM24ViiimT/XntxbPyJQzCG+p4EKOpgD3mxFwW38mGjVUrfERQOeY4EDHjdnptttfHuHQXFx+lTP08Q+mLa/w=="],
+@@ -7002,18 +7233,12 @@
+ 
+     "@solidjs/start/shiki/@shikijs/types": ["@shikijs/types@1.29.2", "", { "dependencies": { "@shikijs/vscode-textmate": "^10.0.1", "@types/hast": "^3.0.4" } }, "sha512-VJjK0eIijTZf0QSTODEXCqinjBn0joAHQ+aPSBzrv4O2d/QSbsMw+ZeSRx03kV34Hy7NzUvV/7NqfYGRLrASmw=="],
+ 
+-    "@standard-community/standard-json/effect/@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
+-
+-    "@standard-community/standard-openapi/effect/@standard-schema/spec": ["@standard-schema/spec@1.1.0", "", {}, "sha512-l2aFy5jALhniG5HgqrD6jXLi/rUWrKvqN/qJx6yoJsgKhblVd+iqqU4RCXavm/jPityDo5TCvKMnpjKnOriy0w=="],
+-
+     "@storybook/csf-plugin/unplugin/acorn": ["acorn@8.16.0", "", { "bin": { "acorn": "bin/acorn" } }, "sha512-UVJyE9MttOsBQIDKw1skb9nAwQuR5wuGD3+82K6JgJlm/Y+KI92oNsMNGZCYdDsVtRHSak0pcV5Dno5+4jh9sw=="],
+ 
+     "@storybook/csf-plugin/unplugin/webpack-virtual-modules": ["webpack-virtual-modules@0.6.2", "", {}, "sha512-66/V2i5hQanC51vBQKPH4aI8NMAcBW59FVBs+rC7eGHupMyfn34q7rZIE+ETlJ+XTevqfUhVVBgSUNSW2flEUQ=="],
+ 
+     "@tailwindcss/oxide-wasm32-wasi/@napi-rs/wasm-runtime/@tybys/wasm-util": ["@tybys/wasm-util@0.10.2", "", { "dependencies": { "tslib": "^2.4.0" } }, "sha512-RoBvJ2X0wuKlWFIjrwffGw1IqZHKQqzIchKaadZZfnNpsAYp2mM0h36JtPCjNDAHGgYez/15uMBpfGwchhiMgg=="],
+ 
+-    "@vitest/coverage-v8/@vitest/utils/@vitest/pretty-format": ["@vitest/pretty-format@4.1.8", "", { "dependencies": { "tinyrainbow": "^3.1.0" } }, "sha512-9GasEBxpZ1VYIpqHf/0+YGg121uSNwCKOJqIrTwWP/TB7DmFCiaBpNl3aPZzoLWfWkuqhbH8vJIVobZkvdo2cA=="],
+-
+     "@vitest/expect/@vitest/utils/@vitest/pretty-format": ["@vitest/pretty-format@3.2.4", "", { "dependencies": { "tinyrainbow": "^2.0.0" } }, "sha512-IVNZik8IVRJRTr9fxlitMKeJeXFFFN0JaB9PHPGQ8NKQbGpfjlTx9zO4RefN8gp7eqjNy8nyK3NZmBzOPeIxtA=="],
+ 
+     "accepts/mime-types/mime-db": ["mime-db@1.52.0", "", {}, "sha512-sPU4uV7dYlvtWJxwwxHD0PuihVNiE7TyAbQ5SWxDCB9mUYvOgroQOwYQQOKPJ8CIbE+1ETVlOoK1UC2nU3gYvg=="],
+diff --git c/package.json i/package.json
+index a3f9544410da3e258778f7968641ed0bbbd6d442..c25b6060e27058c41c1f55502a4388631174f507 100644
+--- c/package.json
++++ i/package.json
+@@ -1,7 +1,7 @@
+ {
+   "$schema": "https://json.schemastore.org/package.json",
+-  "name": "opencode",
+-  "description": "AI-powered development tool",
++  "name": "alternative-positronic",
++  "description": "Positronic agent runtime with a pinned OpenCode fork",
+   "private": true,
+   "type": "module",
+   "packageManager": "bun@1.3.14",
+@@ -13,22 +13,31 @@
+     "dev:stats": "bun sst shell --stage=production -- bun run --cwd packages/stats/app dev",
+     "dev:storybook": "bun --cwd packages/storybook storybook",
+     "lint": "oxlint",
+-    "typecheck": "bun turbo typecheck",
++    "typecheck": "./positronic/scripts/positronic-typecheck.sh",
++    "docs:capabilities": "bun scripts/generate-capabilities-docs.ts",
++    "docs:capabilities:check": "bun scripts/generate-capabilities-docs.ts --check",
++    "docs:capabilities:skills": "bun scripts/generate-skills-capabilities-docs.ts",
+     "upgrade-opentui": "bun run script/upgrade-opentui.ts",
+     "postinstall": "bun run --cwd packages/core fix-node-pty",
+-    "prepare": "husky",
++    "prepare": "git config core.hooksPath .githooks",
+     "random": "echo 'Random script'",
+     "sso": "aws sso login --sso-session=opencode --no-browser",
+     "translate:app": "bun run script/translate-app.ts",
+-    "test": "echo 'do not run tests from root' && exit 1"
++    "test": "echo 'do not run tests from root' && exit 1",
++    "setup": "./positronic/scripts/positronic-setup-fork.sh",
++    "sync": "./positronic/scripts/positronic-sync-upstream.sh",
++    "check:fork": "./positronic/scripts/positronic-check-fork.sh",
++    "check:fork:json": "./positronic/scripts/positronic-check-fork.sh --json",
++    "check": "bun run check:arch && bun run docs:capabilities:check && bun run typecheck",
++    "check:arch": "python3 positronic/scripts/positronic-fork.py verify",
++    "check:patches": "python3 positronic/scripts/positronic-fork.py verify"
+   },
+   "workspaces": {
+     "packages": [
+       "packages/*",
+       "packages/console/*",
+       "packages/stats/*",
+-      "packages/sdk/js",
+-      "packages/slack"
++      "packages/sdk/js"
+     ],
+     "catalog": {
+       "@effect/opentelemetry": "4.0.0-beta.83",
+@@ -119,7 +128,7 @@
+   },
+   "repository": {
+     "type": "git",
+-    "url": "https://github.com/anomalyco/opencode"
++    "url": "https://github.com/bill-kopp-ai-dev/alternative-positronic"
+   },
+   "license": "MIT",
+   "prettier": {
+@@ -164,5 +173,6 @@
+     "@ai-sdk/anthropic@3.0.111": "patches/@ai-sdk%2Fanthropic@3.0.111.patch",
+     "@ai-sdk/amazon-bedrock@4.0.166": "patches/@ai-sdk%2Famazon-bedrock@4.0.166.patch",
+     "@ai-sdk/openai@3.0.88": "patches/@ai-sdk%2Fopenai@3.0.88.patch"
+-  }
++  },
++  "version": "0.1.0"
+ }
+diff --git c/packages/console/resource/resource.node.ts i/packages/console/resource/resource.node.ts
+index ce11abcc44690a69535ae2943fd209548474dae3..2315a7d991be91f251eee9b397b66c5398b5e575 100644
+--- c/packages/console/resource/resource.node.ts
++++ i/packages/console/resource/resource.node.ts
+@@ -35,7 +35,9 @@ export const Resource = new Proxy(
+                   keys: Array.isArray(k) ? k : [k],
+                   account_id: accountId,
+                 })
+-                .then((result) => (isMulti ? new Map(Object.entries(result?.values ?? {})) : result?.values?.[k]))
++                .then((result: { values?: Record<string, string> }) =>
++                  isMulti ? new Map(Object.entries(result.values ?? {})) : result.values?.[k],
++                )
+             },
+             put: (k: string, v: string, opts?: KVNamespacePutOptions) =>
+               client.kv.namespaces.values.update(namespaceId, k, {
+@@ -55,7 +57,7 @@ export const Resource = new Proxy(
+                   account_id: accountId,
+                   prefix: opts?.prefix ?? undefined,
+                 })
+-                .then((result) => {
++                .then((result: { result: KVNamespaceListResult<unknown, string>["keys"] }) => {
+                   return {
+                     keys: result.result,
+                     list_complete: true,
+diff --git c/packages/opencode/package.json i/packages/opencode/package.json
+index 5e628b3c705503dfa0559422ec31e1bdec99608b..7497bb44269a3800aaf6a76da03d51c71f43eeff 100644
+--- c/packages/opencode/package.json
++++ i/packages/opencode/package.json
+@@ -86,6 +86,16 @@
+     "@openauthjs/openauth": "catalog:",
+     "@opencode-ai/codemode": "workspace:*",
+     "@opencode-ai/llm": "workspace:*",
++    "@positronic/projects": "workspace:*",
++    "@positronic/journal": "workspace:*",
++    "@positronic/goal": "workspace:*",
++    "@positronic/schedule": "workspace:*",
++    "@positronic/heartbeat": "workspace:*",
++    "@positronic/policy-hierarchy": "workspace:*",
++    "@positronic/global-agent": "workspace:*",
++    "@positronic/mcp-docker": "workspace:*",
++    "@positronic/skill-workshop": "workspace:*",
++    "@positronic/memory-graphify": "workspace:*",
+     "@opencode-ai/plugin": "workspace:*",
+     "@opencode-ai/protocol": "workspace:*",
+     "@opencode-ai/schema": "workspace:*",
+@@ -150,7 +160,10 @@
+     "ws": "8.21.0",
+     "xdg-basedir": "5.1.0",
+     "yargs": "18.0.0",
+-    "zod": "catalog:"
++    "zod": "catalog:",
++    "@positronic/opencode-core": "workspace:*",
++    "@positronic/platform": "workspace:*",
++    "@positronic/runtime": "workspace:*"
+   },
+   "overrides": {
+     "drizzle-orm": "catalog:"
+diff --git c/packages/opencode/script/build.ts i/packages/opencode/script/build.ts
+index ce45f770f04e8997161e5d746374d3af2374db71..27e5ae962795453979b058fae0dc07794e06b1a9 100755
+--- c/packages/opencode/script/build.ts
++++ i/packages/opencode/script/build.ts
+@@ -160,7 +160,7 @@ for (const item of targets) {
+   const treeSitterWorkerPath = "opentui-tree-sitter-worker.js"
+   const bunfsRoot = item.os === "win32" ? "B:/~BUN/root/" : "/$bunfs/root/"
+ 
+-  await Bun.build({
++  const result = await Bun.build({
+     conditions: ["bun", "node"],
+     tsconfig: "./tsconfig.json",
+     plugins: [plugin],
+@@ -168,7 +168,10 @@ for (const item of targets) {
+     format: "esm",
+     minify: true,
+     sourcemap: sourcemapsFlag ? "linked" : "none",
+-    splitting: true,
++    // Avoid Bun 1.3.14's duplicate dynamic chunk names in the OCI build.
++    // Worker entrypoints remain embedded in the compiled executable.
++    splitting: Script.channel !== "positronic-oci",
++    metafile: Script.channel === "positronic-oci",
+     compile: {
+       autoloadBunfig: false,
+       autoloadDotenv: false,
+@@ -200,6 +203,9 @@ for (const item of targets) {
+       ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),
+     },
+   })
++  if (result.metafile) {
++    await Bun.write(`dist/${name}/metafile.json`, JSON.stringify(result.metafile, null, 2))
++  }
+ 
+   // Smoke test: only run if binary is for current platform
+   if (item.os === process.platform && item.arch === process.arch && !item.abi) {
+diff --git c/packages/opencode/src/installation/index.ts i/packages/opencode/src/installation/index.ts
+index 4300220255b3ba717eeb229afd26f5e745c330ed..47ad37b086939697e1c8e34ba15d58dcd7381bd3 100644
+--- c/packages/opencode/src/installation/index.ts
++++ i/packages/opencode/src/installation/index.ts
+@@ -52,6 +52,11 @@ export function isLocal() {
+   return InstallationChannel === "local"
+ }
+ 
++/** OCI runtimes are replaced externally; no upstream installer may run here. */
++export function isImmutable() {
++  return InstallationChannel === "positronic-oci" || process.env.POSITRONIC_IMMUTABLE_RUNTIME === "true"
++}
++
+ export class UpgradeFailedError extends Schema.TaggedErrorClass<UpgradeFailedError>()("UpgradeFailedError", {
+   stderr: Schema.String,
+ }) {
+@@ -206,6 +211,7 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
+         return "unknown" as Method
+       }),
+       latest: Effect.fn("Installation.latest")(function* (installMethod?: Method) {
++        if (isImmutable()) return InstallationVersion
+         const detectedMethod = installMethod || (yield* result.method())
+ 
+         if (detectedMethod === "brew") {
+@@ -263,6 +269,11 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
+         return data.tag_name.replace(/^v/, "")
+       }, Effect.orDie),
+       upgrade: Effect.fn("Installation.upgrade")(function* (m: Method, target: string) {
++        if (isImmutable()) {
++          return yield* new UpgradeFailedError({
++            stderr: "Internal upgrade disabled; replace the OCI image externally by digest",
++          })
++        }
+         let upgradeResult: { code: number; stdout: string; stderr: string } | undefined
+         switch (m) {
+           case "curl":
+diff --git c/packages/opencode/test/fixture/config.ts i/packages/opencode/test/fixture/config.ts
+index 71133521380ecb65c33f791f9db7cf184efdecb2..5d97e09e0574c7b5192fadab341bc254923d6286 100644
+--- c/packages/opencode/test/fixture/config.ts
++++ i/packages/opencode/test/fixture/config.ts
+@@ -6,6 +6,7 @@ export function make(overrides: Partial<Config.Interface> = {}) {
+   return Config.Service.of({
+     get: () => Effect.succeed({}),
+     getGlobal: () => Effect.succeed({}),
++    getGlobalStrict: () => Effect.succeed({}),
+     getConsoleState: () => Effect.succeed(emptyConsoleState),
+     update: () => Effect.void,
+     updateGlobal: (config) => Effect.succeed({ info: config, changed: false }),
+diff --git c/packages/opencode/test/fixture/tui-plugin.ts i/packages/opencode/test/fixture/tui-plugin.ts
+index 5d93139f002b725557d33e404bacc29b6f1784ea..b16a55a7c98eb329fb8e38110b19958010db6d57 100644
+--- c/packages/opencode/test/fixture/tui-plugin.ts
++++ i/packages/opencode/test/fixture/tui-plugin.ts
+@@ -201,6 +201,7 @@ export function createTuiPluginApi(opts: Opts = {}): HostPluginApi {
+         list: () => opts.attention?.soundboard?.list?.() ?? [],
+       },
+     },
++    request: async () => new Response(null, { status: 404 }),
+     keys: {
+       formatSequence: () => "",
+       formatBindings: () => undefined,
+diff --git c/packages/opencode/test/lib/cli-process.ts i/packages/opencode/test/lib/cli-process.ts
+index a4d3b36c1dae2fc5742c97b13d80803e934d0f11..eb62f8487546002e3121946b937ffe564f1135c2 100644
+--- c/packages/opencode/test/lib/cli-process.ts
++++ i/packages/opencode/test/lib/cli-process.ts
+@@ -63,6 +63,8 @@ function isolatedEnv(home: string, configJson: string): Record<string, string> {
+   return {
+     OPENCODE_TEST_HOME: home,
+     HOME: home,
++    POSITRONIC_HOME: path.join(home, ".positronic"),
++    POSITRONIC_PROJECTS: home,
+     XDG_CONFIG_HOME: path.join(home, ".config"),
+     XDG_DATA_HOME: path.join(home, ".local/share"),
+     XDG_STATE_HOME: path.join(home, ".local/state"),
+@@ -89,7 +91,7 @@ export type RunHandle = {
+   readonly result: Effect.Effect<RunResult>
+ }
+ 
+-export type SpawnOpts = { readonly timeoutMs?: number; readonly env?: Record<string, string> }
++export type SpawnOpts = { readonly timeoutMs?: number; readonly env?: Record<string, string>; readonly cwd?: string }
+ 
+ // Typed equivalent of constructing argv for `opencode run`. New flags should
+ // land here so tests stay grep-able and refactor-safe.
+@@ -211,8 +213,8 @@ export function withCliFixture<A, E>(
+       // on `Bun.stdin.text()` (see src/cli/cmd/run.ts — non-TTY stdin is
+       // consumed as the prompt). The old Process.run wrapper defaulted to
+       // ignore; ChildProcess.make defaults to pipe, so we set it explicitly.
+-      const command = ChildProcess.make("bun", ["run", cliEntry, ...args], {
+-        cwd: home,
++      const command = ChildProcess.make(process.execPath, ["run", cliEntry, ...args], {
++        cwd: opts?.cwd ?? home,
+         env: { ...env, ...opts?.env },
+         extendEnv: true,
+         stdin: "ignore",
+@@ -283,7 +285,7 @@ export function withCliFixture<A, E>(
+       const options = runOpts(opts)
+       const proc = yield* Effect.acquireRelease(
+         Effect.sync(() =>
+-          Bun.spawn(["bun", "run", cliEntry, ...runArgs(message, opts)], {
++          Bun.spawn([process.execPath, "run", cliEntry, ...runArgs(message, opts)], {
+             cwd: home,
+             env: { ...process.env, ...env, ...options?.env },
+             stdin: "ignore",
+@@ -324,7 +326,7 @@ export function withCliFixture<A, E>(
+       // as a finalizer error during test teardown.
+       const proc = yield* Effect.acquireRelease(
+         Effect.sync(() =>
+-          Bun.spawn(["bun", "run", cliEntry, ...argv], {
++          Bun.spawn([process.execPath, "run", cliEntry, ...argv], {
+             cwd: home,
+             env: { ...process.env, ...env, ...opts?.env },
+             stdout: "pipe",
+@@ -395,7 +397,7 @@ export function withCliFixture<A, E>(
+       // Either way we await proc.exited so the test scope doesn't leak.
+       const proc = yield* Effect.acquireRelease(
+         Effect.sync(() =>
+-          Bun.spawn(["bun", "run", cliEntry, ...argv], {
++          Bun.spawn([process.execPath, "run", cliEntry, ...argv], {
+             cwd: opts?.cwd ?? home,
+             env: { ...process.env, ...env, ...opts?.env },
+             stdin: "pipe",
+diff --git c/packages/opencode/test/preload.ts i/packages/opencode/test/preload.ts
+index 16b4789b0725b50cd9056f0ff9b9885bcb9139b3..2b597e9a3f22b53da281c81a5eb0f98a7e74688a 100644
+--- c/packages/opencode/test/preload.ts
++++ i/packages/opencode/test/preload.ts
+@@ -44,6 +44,8 @@ process.env["OPENCODE_EXPERIMENTAL_WORKSPACES"] = "true"
+ const testHome = path.join(dir, "home")
+ await fs.mkdir(testHome, { recursive: true })
+ process.env["OPENCODE_TEST_HOME"] = testHome
++process.env["POSITRONIC_HOME"] ??= path.join(dir, "positronic")
++process.env["POSITRONIC_PROJECTS"] ??= path.join(dir, "projects")
+ 
+ // Set test managed config directory to isolate tests from system managed settings
+ const testManagedConfigDir = path.join(dir, "managed")
+diff --git c/packages/schema/package.json i/packages/schema/package.json
+index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97ec1d3bbcf 100644
+--- c/packages/schema/package.json
++++ i/packages/schema/package.json
+@@ -18,5 +18,6 @@
+     "@tsconfig/bun": "catalog:",
+     "@types/bun": "catalog:",
+     "@typescript/native-preview": "catalog:"
+-  }
++  },
++  "version": "0.0.0-positronic.f38"
+ }
+diff --git c/vendor/opencode/package.json i/vendor/opencode/package.json
+index a3f9544410da3e258778f7968641ed0bbbd6d442..10d8a08ed4bf297c1b9206493b2505508075c70d 100644
+--- c/vendor/opencode/package.json
++++ i/vendor/opencode/package.json
+@@ -14,6 +14,9 @@
+     "dev:storybook": "bun --cwd packages/storybook storybook",
+     "lint": "oxlint",
+     "typecheck": "bun turbo typecheck",
++    "docs:capabilities": "bun scripts/generate-capabilities-docs.ts",
++    "docs:capabilities:check": "bun scripts/generate-capabilities-docs.ts --check",
++    "docs:capabilities:skills": "bun scripts/generate-skills-capabilities-docs.ts",
+     "upgrade-opentui": "bun run script/upgrade-opentui.ts",
+     "postinstall": "bun run --cwd packages/core fix-node-pty",
+     "prepare": "husky",
+@@ -25,6 +28,7 @@
+   "workspaces": {
+     "packages": [
+       "packages/*",
++      "packages/positronic-*",
+       "packages/console/*",
+       "packages/stats/*",
+       "packages/sdk/js",

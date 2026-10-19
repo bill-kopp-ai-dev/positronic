@@ -1,0 +1,11 @@
+/skill-delete $ARGUMENTS
+
+Delete `<scope> <name>`.
+
+- Local Skills are removed in place via `experimental.positronic.skill.delete`.
+- Global Skills create a `delete` proposal through
+  `experimental.positronic.skill.workshop.propose` (operation `delete`). The
+  proposal must be approved in `/skill-workshop`, and the approval must carry
+  `acknowledgeGlobal: true` so the operator confirms the global mutation.
+
+Always ask the operator to confirm the deletion before staging the proposal.

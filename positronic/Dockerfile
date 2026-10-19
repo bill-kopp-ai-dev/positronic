@@ -3,7 +3,12 @@ USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
 RUN sh /build-debian.sh gcc libc6-dev libssl-dev binutils git ca-certificates
 WORKDIR /build
-COPY source/opencode/ source/opencode/
+COPY packages/ packages/
+COPY package.json bun.lock bunfig.toml tsconfig.json turbo.json LICENSE ./
+COPY patches/ patches/
+COPY .github/TEAM_MEMBERS .github/TEAM_MEMBERS
+COPY script/ script/
+COPY positronic/upstream/ positronic/upstream/
 COPY positronic/share/ positronic/share/
 COPY positronic/runtime/ positronic/runtime/
 COPY positronic/build/ positronic/build/
@@ -14,9 +19,10 @@ ARG POSITRONIC_SOURCE_TREE
 ARG POSITRONIC_VERSION
 ARG TARGETARCH
 ARG POSITRONIC_UPSTREAM
+ARG POSITRONIC_PATCH_CATALOG
 ENV POSITRONIC_COMMIT=${POSITRONIC_COMMIT} POSITRONIC_FORK=${POSITRONIC_FORK} POSITRONIC_VERSION=${POSITRONIC_VERSION} POSITRONIC_SOURCE_TREE=${POSITRONIC_SOURCE_TREE} POSITRONIC_UPSTREAM=${POSITRONIC_UPSTREAM}
 RUN test "$TARGETARCH" = amd64 && test -n "$POSITRONIC_COMMIT" && test -n "$POSITRONIC_FORK" && test -n "$POSITRONIC_SOURCE_TREE" && test -n "$POSITRONIC_VERSION" && test "$(bun --version)" = 1.3.14
-WORKDIR /build/source/opencode
+WORKDIR /build
 # No prepare, electron downloads, node-gyp downloads or mutable lifecycle hooks.
 # Selected locked packages include prebuilt native libraries; audit them below.
 RUN sha256sum bun.lock > /tmp/bun-lock.sha256 && bun install --frozen-lockfile --ignore-scripts && sha256sum -c /tmp/bun-lock.sha256
@@ -25,7 +31,7 @@ ENV OPENCODE_VERSION=${POSITRONIC_VERSION} OPENCODE_CHANNEL=positronic-oci MODEL
 RUN bun run packages/opencode/script/build.ts --single --skip-install --skip-embed-web-ui
 WORKDIR /build
 RUN mkdir -p /out/bin /out/runtime /out/build && \
-    cp source/opencode/packages/opencode/dist/opencode-linux-x64/bin/opencode /out/bin/opencode && \
+    cp packages/opencode/dist/opencode-linux-x64/bin/opencode /out/bin/opencode && \
     gcc -std=c11 -O2 -Wall -Wextra -Werror -o /out/bin/positronic-seed positronic/runtime/seed.c -lcrypto && \
     cp positronic/runtime/*.ts /out/runtime/ && \
     bun positronic/build/package.ts && \
@@ -33,8 +39,8 @@ RUN mkdir -p /out/bin /out/runtime /out/build && \
     cp /usr/share/positronic-build/debian-packages.tsv /out/build/debian-build-packages.tsv && \
     cp /usr/share/positronic-build/debian-indices.sha256 /out/build/debian-build-indices.sha256 && \
     cp positronic/build/models.dev.sha256 /out/build/ && \
-    cp source/opencode/bun.lock /out/build/ && \
-    cp source/opencode/LICENSE /out/LICENSE && \
+    cp bun.lock /out/build/ && \
+    cp LICENSE /out/LICENSE && \
     printf '#!/bin/sh\nexec /usr/local/bin/bun /opt/positronic/runtime/entrypoint.ts "$@"\n' > /out/bin/positronic && \
     printf '#!/bin/sh\nexec /usr/local/bin/bun /opt/positronic/runtime/healthcheck.ts\n' > /out/bin/positronic-healthcheck && \
     chmod 755 /out/bin/* && \
@@ -62,6 +68,7 @@ ARG POSITRONIC_VERSION
 ARG POSITRONIC_FORK
 ARG POSITRONIC_SOURCE_TREE
 ARG POSITRONIC_UPSTREAM
+ARG POSITRONIC_PATCH_CATALOG
 LABEL org.opencontainers.image.source="https://github.com/bill-kopp-ai-dev/alternative-positronic" \
       org.opencontainers.image.revision="${POSITRONIC_COMMIT}" \
       org.opencontainers.image.version="${POSITRONIC_VERSION}" \
@@ -69,6 +76,8 @@ LABEL org.opencontainers.image.source="https://github.com/bill-kopp-ai-dev/alter
       io.positronic.fork="${POSITRONIC_FORK}" \
       io.positronic.upstream="${POSITRONIC_UPSTREAM}" \
       io.positronic.source-tree="${POSITRONIC_SOURCE_TREE}" \
+      io.positronic.source-layout="monorepo" \
+      io.positronic.patch-catalog="${POSITRONIC_PATCH_CATALOG}" \
       io.positronic.contract="pblabs-agent-runtime-v0.1" \
       org.opencontainers.image.description="Positronic open source agent"
 ENV HOME=/home/positronic PATH=/opt/positronic/bin:/usr/local/bin:/usr/bin:/bin \

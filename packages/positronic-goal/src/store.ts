@@ -1,0 +1,398 @@
+import { mkdir, rename, rm, stat, writeFile } from "node:fs/promises"
+import { basename, dirname, join } from "node:path"
+import { Effect, Schema, Semaphore } from "effect"
+import {
+  activeGoalContext,
+  DEFAULT_LIMITS,
+  Goal,
+  GoalError,
+  GoalEvidence,
+  GoalLimits,
+  GoalLimitsUpdate,
+  GoalStatus,
+  GoalUsage,
+  GOAL_SCHEMA_VERSION,
+} from "./schema"
+import * as Paths from "./paths"
+
+const LOCK_STALE_MS = 60_000
+const LOCK_RETRIES = 500
+
+export interface CreateInput {
+  readonly sessionID: string
+  readonly projectKey: string
+  readonly projectPath: string
+  readonly displayName: string
+  readonly objective: string
+  readonly limits?: Partial<GoalLimits>
+}
+
+export interface GoalStoreOptions {
+  readonly home: string
+  readonly now?: () => number
+}
+
+export class GoalStore {
+  private readonly home: string
+  private readonly now: () => number
+  private readonly semaphores = new Map<string, Semaphore.Semaphore>()
+
+  constructor(options: GoalStoreOptions) {
+    this.home = options.home
+    this.now = options.now ?? (() => Date.now())
+  }
+
+  create(input: CreateInput): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.semaphoreFor(input.sessionID).withPermits(1)(
+      self.withSessionLock(
+        input.sessionID,
+        Effect.gen(function* () {
+          const objective = input.objective.trim()
+          if (!objective)
+            return yield* new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
+          const existing = yield* self.read(input.sessionID)
+          if (existing && !isTerminal(existing.status)) {
+            return yield* new GoalError({
+              reason: "active-goal-exists",
+              message: `session ${input.sessionID} already has a ${existing.status} goal`,
+            })
+          }
+          const limits = Schema.decodeUnknownOption(GoalLimits)({ ...DEFAULT_LIMITS, ...input.limits })
+          if (limits._tag === "None") {
+            return yield* new GoalError({ reason: "invalid-input", message: "goal limits must be positive integers" })
+          }
+          const now = self.now()
+          const goal: Goal = {
+            schemaVersion: GOAL_SCHEMA_VERSION,
+            id: crypto.randomUUID(),
+            sessionID: input.sessionID,
+            projectKey: input.projectKey,
+            projectPath: input.projectPath,
+            displayName: input.displayName,
+            objective,
+            status: "active",
+            createdAt: now,
+            runStartedAt: now,
+            updatedAt: now,
+            limits: limits.value,
+            progress: { turns: 0, tokens: 0, noProgressTurns: 0 },
+          }
+          yield* self.writeUnsafe(goal)
+          return goal
+        }),
+      ),
+    )
+  }
+
+  read(sessionID: string): Effect.Effect<Goal | undefined, GoalError> {
+    const self = this
+    return Effect.gen(function* () {
+      const path = yield* self.pathFor(sessionID)
+      const exists = yield* Effect.tryPromise({
+        try: () => Bun.file(path).exists(),
+        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+      })
+      if (!exists) return undefined
+      const raw = yield* Effect.tryPromise({
+        try: () => Bun.file(path).text(),
+        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+      })
+      const decoded = yield* Effect.try({
+        try: () => JSON.parse(raw),
+        catch: (cause) => new GoalError({ reason: "corrupt-state", path, message: message(cause) }),
+      })
+      return yield* Schema.decodeUnknownEffect(Goal)(decoded).pipe(
+        Effect.mapError((cause) => new GoalError({ reason: "corrupt-state", path, message: message(cause) })),
+      )
+    })
+  }
+
+  edit(sessionID: string, objective: string, budget?: GoalLimitsUpdate): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      const trimmed = objective.trim()
+      if (!trimmed) return new GoalError({ reason: "invalid-input", message: "objective must not be empty" })
+      const parsed = budget === undefined ? undefined : Schema.decodeUnknownOption(GoalLimitsUpdate)(budget)
+      if (parsed?._tag === "None") {
+        return new GoalError({ reason: "invalid-input", message: "turn and token limits must be positive integers" })
+      }
+      if (isTerminal(goal.status)) return invalidTransition(goal.status, "edit")
+      const limits = parsed?.value ? { ...goal.limits, ...parsed.value } : goal.limits
+      const reason = parsed?.value
+        ? goal.progress.turns >= limits.maxTurns
+          ? "maximum turns reached"
+          : goal.progress.tokens >= limits.maxTokens
+            ? "maximum tokens reached"
+            : undefined
+        : undefined
+      return {
+        ...goal,
+        objective: trimmed,
+        limits,
+        ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
+        updatedAt: self.now(),
+      }
+    })
+  }
+
+  updateLimits(sessionID: string, input: GoalLimitsUpdate): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      const parsed = Schema.decodeUnknownOption(GoalLimitsUpdate)(input)
+      if (parsed._tag === "None") {
+        return new GoalError({ reason: "invalid-input", message: "turn and token limits must be positive integers" })
+      }
+      if (isTerminal(goal.status)) return invalidTransition(goal.status, "update limits")
+      const limits = { ...goal.limits, ...parsed.value }
+      const reason =
+        goal.progress.turns >= limits.maxTurns
+          ? "maximum turns reached"
+          : goal.progress.tokens >= limits.maxTokens
+            ? "maximum tokens reached"
+            : undefined
+      return {
+        ...goal,
+        limits,
+        updatedAt: self.now(),
+        ...(goal.status === "active" && reason ? { status: "budget_limited" as const, reason } : {}),
+      }
+    })
+  }
+
+  pause(sessionID: string, reason?: string): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      if (goal.status !== "active") return invalidTransition(goal.status, "pause")
+      // Mirror the `block` invariant: a pause reason that is provided
+      // but empty (after trim) is a programming error. An absent
+      // reason is fine and yields no `reason` field.
+      if (reason !== undefined) {
+        const trimmed = reason.trim()
+        if (!trimmed) {
+          return new GoalError({ reason: "invalid-input", message: "pause reason must not be empty" })
+        }
+        return { ...goal, status: "paused", updatedAt: self.now(), reason: trimmed }
+      }
+      return { ...goal, status: "paused", updatedAt: self.now() }
+    })
+  }
+
+  resume(sessionID: string): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      if (!["paused", "blocked", "budget_limited"].includes(goal.status))
+        return invalidTransition(goal.status, "resume")
+      if (goal.status === "budget_limited") {
+        if (goal.progress.turns >= goal.limits.maxTurns) {
+          return new GoalError({
+            reason: "invalid-transition",
+            message: "cannot resume: raise the maximum turn limit before resuming",
+          })
+        }
+        if (goal.progress.tokens >= goal.limits.maxTokens) {
+          return new GoalError({
+            reason: "invalid-transition",
+            message: "cannot resume: raise the maximum token limit before resuming",
+          })
+        }
+      }
+      const now = self.now()
+      return {
+        ...goal,
+        status: "active",
+        updatedAt: now,
+        runStartedAt: now,
+        reason: undefined,
+        progress: { ...goal.progress, noProgressTurns: 0 },
+      }
+    })
+  }
+
+  clear(sessionID: string): Effect.Effect<boolean, GoalError> {
+    const self = this
+    return self.semaphoreFor(sessionID).withPermits(1)(
+      self.withSessionLock(
+        sessionID,
+        Effect.gen(function* () {
+          const path = yield* self.pathFor(sessionID)
+          const exists = yield* Effect.tryPromise({
+            try: () => Bun.file(path).exists(),
+            catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+          })
+          if (!exists) return false
+          yield* Effect.tryPromise({
+            try: () => rm(path),
+            catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+          })
+          return true
+        }),
+      ),
+    )
+  }
+
+  complete(sessionID: string, evidence: GoalEvidence): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      const parsed = Schema.decodeUnknownOption(GoalEvidence)(evidence)
+      if (parsed._tag === "None")
+        return new GoalError({ reason: "evidence-required", message: "goal completion requires structured evidence" })
+      if (goal.status !== "active") return invalidTransition(goal.status, "complete")
+      return { ...goal, status: "complete", updatedAt: self.now(), evidence: parsed.value, reason: undefined }
+    })
+  }
+
+  block(sessionID: string, reason: string): Effect.Effect<Goal, GoalError> {
+    const self = this
+    // Validate the reason before checking the lifecycle so an empty
+    // block reason is reported as `invalid-input` regardless of the
+    // current goal status. Operators should not have to resume a
+    // paused/blocked/limited goal just to discover their reason was
+    // missing.
+    const trimmedReason = reason.trim()
+    if (!trimmedReason) {
+      return self.transition(
+        sessionID,
+        (goal) => new GoalError({ reason: "invalid-input", message: "block reason must not be empty" }),
+      )
+    }
+    return self.transition(sessionID, (goal) => {
+      if (goal.status !== "active") return invalidTransition(goal.status, "block")
+      return { ...goal, status: "blocked", updatedAt: self.now(), reason: trimmedReason }
+    })
+  }
+
+  recordUsage(sessionID: string, usage: GoalUsage): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.transition(sessionID, (goal) => {
+      const parsed = Schema.decodeUnknownOption(GoalUsage)(usage)
+      if (parsed._tag === "None") return new GoalError({ reason: "invalid-input", message: "invalid goal usage" })
+      if (goal.status !== "active") return goal
+      const progress = {
+        turns: goal.progress.turns + parsed.value.turns,
+        tokens: goal.progress.tokens + parsed.value.tokens,
+        // Legacy v1 field. A short tool-call step can still make useful progress.
+        noProgressTurns: 0,
+      }
+      const now = self.now()
+      const durationExceeded = now - (goal.runStartedAt ?? goal.createdAt) >= goal.limits.maxDurationSeconds * 1000
+      const reason =
+        progress.turns >= goal.limits.maxTurns
+          ? "maximum turns reached"
+          : progress.tokens >= goal.limits.maxTokens
+            ? "maximum tokens reached"
+            : durationExceeded
+              ? "maximum duration reached"
+              : undefined
+      return {
+        ...goal,
+        progress,
+        status: reason ? "budget_limited" : "active",
+        updatedAt: now,
+        ...(reason ? { reason } : {}),
+      }
+    })
+  }
+
+  context(sessionID: string): Effect.Effect<string | undefined, GoalError> {
+    return this.read(sessionID).pipe(Effect.map((goal) => (goal ? activeGoalContext(goal) : undefined)))
+  }
+
+  private transition(sessionID: string, change: (goal: Goal) => Goal | GoalError): Effect.Effect<Goal, GoalError> {
+    const self = this
+    return self.semaphoreFor(sessionID).withPermits(1)(
+      self.withSessionLock(
+        sessionID,
+        Effect.gen(function* () {
+          const current = yield* self.read(sessionID)
+          if (!current) return yield* new GoalError({ reason: "missing", message: `no goal for session ${sessionID}` })
+          const next = change(current)
+          if (next instanceof GoalError) return yield* next
+          yield* self.writeUnsafe(next)
+          return next
+        }),
+      ),
+    )
+  }
+
+  private writeUnsafe(goal: Goal): Effect.Effect<void, GoalError> {
+    const self = this
+    return Effect.gen(function* () {
+      const path = yield* self.pathFor(goal.sessionID)
+      yield* Effect.tryPromise({
+        try: async () => {
+          const dir = dirname(path)
+          await mkdir(dir, { recursive: true, mode: 0o700 })
+          const temporary = join(dir, `.${basename(path)}.${crypto.randomUUID()}.tmp`)
+          await writeFile(temporary, JSON.stringify(goal, null, 2) + "\n", { mode: 0o600 })
+          await rename(temporary, path)
+        },
+        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+      })
+    })
+  }
+
+  private withSessionLock<A>(sessionID: string, effect: Effect.Effect<A, GoalError>): Effect.Effect<A, GoalError> {
+    const self = this
+    return Effect.gen(function* () {
+      const shard = yield* self.pathFor(sessionID)
+      const path = `${shard}.lock`
+      yield* Effect.tryPromise({
+        try: async () => {
+          await mkdir(dirname(path), { recursive: true, mode: 0o700 })
+          for (let attempt = 0; attempt < LOCK_RETRIES; attempt += 1) {
+            try {
+              await writeFile(path, `${process.pid}\n`, { encoding: "utf8", mode: 0o600, flag: "wx" })
+              return
+            } catch (cause) {
+              if (!isAlreadyExists(cause)) throw cause
+            }
+            const details = await stat(path).catch(() => undefined)
+            if (details && Date.now() - details.mtimeMs > LOCK_STALE_MS) await rm(path, { force: true })
+            await Bun.sleep(10)
+          }
+          throw new Error("timed out waiting for goal lock")
+        },
+        catch: (cause) => new GoalError({ reason: "io", path, message: message(cause) }),
+      })
+      return yield* Effect.ensuring(
+        effect,
+        Effect.promise(() => rm(path, { force: true })).pipe(Effect.catch(() => Effect.void)),
+      )
+    })
+  }
+
+  private pathFor(sessionID: string): Effect.Effect<string, GoalError> {
+    return Effect.try({
+      try: () => Paths.goalShardPath(this.home, sessionID),
+      catch: (cause) =>
+        cause instanceof GoalError ? cause : new GoalError({ reason: "invalid-input", message: message(cause) }),
+    })
+  }
+
+  private semaphoreFor(sessionID: string): Semaphore.Semaphore {
+    const existing = this.semaphores.get(sessionID)
+    if (existing) return existing
+    const semaphore = Semaphore.makeUnsafe(1)
+    this.semaphores.set(sessionID, semaphore)
+    return semaphore
+  }
+}
+
+function isTerminal(status: GoalStatus): boolean {
+  return status === "complete"
+}
+
+function invalidTransition(status: GoalStatus, operation: string): GoalError {
+  return new GoalError({ reason: "invalid-transition", message: `cannot ${operation} a ${status} goal` })
+}
+
+function message(cause: unknown): string {
+  return cause instanceof Error ? cause.message : String(cause)
+}
+
+function isAlreadyExists(cause: unknown): cause is NodeJS.ErrnoException {
+  return cause instanceof Error && "code" in cause && cause.code === "EEXIST"
+}
+
+export * as Store from "./store"

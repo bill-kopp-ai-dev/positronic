@@ -1,0 +1,24 @@
+/projects $ARGUMENTS
+
+Deprecated alias for `/project-open $ARGUMENTS`. The canonical command is
+`/project-open <name>`; this entry is kept for backward compatibility and
+behaves identically. Update muscle memory to `/project-open` so the slash
+autocomplete stays predictable.
+
+The operator invoked `/projects <name>`. Fetch its details by name, key, or
+absolute path with `experimental.positronic.project.info`, then mark it as the
+active project via `experimental.positronic.project.open`. Both capabilities
+resolve the identifier themselves; do not call a separate resolve capability.
+
+If the project cannot be resolved, surface the registry error message verbatim
+and offer the operator a `/projects-list` list so they can pick a valid
+name.
+
+After a successful open, summarise:
+- project name + display name
+- absolute path
+- permission trust level (`full` / `minimal` / `default`)
+- the journal bundle at `$POSITRONIC_HOME/journals/<projectKey>/`, using authorized journal_read list/index operations
+
+Do not start a goal or journal automatically — the operator may invoke
+`/journal`, `/goal`, or `/schedule` separately.

@@ -1,0 +1,14 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`ProjectsFilter renders the input + filtered list 1`] = `
+"
+ Search projects
+ alt
+
+────────────────────────────────────────────────────────────────────────────────
+
+  ▼ OPEN (1)
+ ──────────────────────────────────────────────────────────────────────────────
+ ┃ ● Alternative Positronic
+     ⎇ git  ·  open · no recent activity"
+`;

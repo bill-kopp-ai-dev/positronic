@@ -5,6 +5,15 @@
 - **Status:** F1.1--F1.8 and F2.1--F2.7 implemented
 - **Companions:** [ADRs](./decisions/) 0001--0017 and [plans](./plans/)
 
+## Fontes e dependências (F3.8)
+
+`packages/opencode` compõe capabilities `packages/positronic-*` e workspaces
+upstream incorporados. A fachada `@positronic/opencode-core` só depende de
+core/schema/llm upstream. Adapters runtime/platform preservam as mesmas
+fábricas, tags e lock protocol. Não há dependência da fachada na aplicação
+ou nas capabilities. Base, patches e atribuição ficam em `positronic/upstream`
+e `vendor/opencode`; o histórico é preservado no grafo Git do produto.
+
 ## Topology
 
 ```text
@@ -152,7 +161,6 @@ Detalhes e evidências no [plano Agent Harness](./plans/closed/POSITRONIC_CAPABI
 Execute testes e typecheck por pacote, nunca testes da raiz:
 
 ```bash
-cd source/opencode
 bun --cwd packages/positronic-mcp-docker test test/service.test.ts
 bun --cwd packages/positronic-memory-graphify test test/service.test.ts
 bun --cwd packages/positronic-global-agent test test/

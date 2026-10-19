@@ -4,7 +4,7 @@
 Owner: `@positronic/projects`
 Registry namespace: `experimental.positronic.project.*`
 ADR: [0007](../decisions/0007-projects-registry.md)
-Source: [`packages/positronic-projects/src/registry.ts`](../../../source/opencode/packages/positronic-projects/src/registry.ts)
+Source: [`packages/positronic-projects/src/registry.ts`](../../../packages/positronic-projects/src/registry.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.project.list`

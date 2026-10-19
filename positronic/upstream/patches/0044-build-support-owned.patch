@@ -1,0 +1,1133 @@
+diff --git c/packages/opencode/test/f1-v2-integration.test.ts i/packages/opencode/test/f1-v2-integration.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..55d9fa1f5f71e3226983b95a21e9c71de13feaf0
+--- /dev/null
++++ i/packages/opencode/test/f1-v2-integration.test.ts
+@@ -0,0 +1,278 @@
++import { describe, expect, test } from "bun:test"
++import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Effect, Layer } from "effect"
++import { FSUtil } from "@positronic/opencode-core/fs-util"
++import { LayerNode } from "@positronic/runtime/layer-node"
++import { Projects } from "@positronic/projects"
++import { Journal } from "@positronic/journal"
++import { Goal } from "@positronic/goal"
++import { Schedule } from "@positronic/schedule"
++import { Policy } from "@positronic/policy-hierarchy"
++import { GlobalAgent } from "@positronic/global-agent"
++
++interface Fixture {
++  readonly home: string
++  readonly projectsRoot: string
++  readonly projectRoot: string
++  readonly layers: Layer.Layer<
++    | FSUtil.Service
++    | Projects.Service
++    | Journal.Service
++    | Goal.Service
++    | Schedule.Service
++    | Policy.Service
++    | GlobalAgent.Service,
++    never,
++    never
++  >
++  readonly projectKey: string
++}
++
++async function setup(): Promise<Fixture> {
++  const root = await mkdtemp(join(tmpdir(), "positronic-v2-"))
++  const home = join(root, "home")
++  const projectsRoot = join(root, "projects-parent", "Projects")
++  const projectRoot = join(projectsRoot, "demo")
++  await mkdir(join(home, "identity"), { recursive: true })
++  await mkdir(projectsRoot, { recursive: true })
++
++  const paths = Projects.Paths.resolvePositronicPaths({
++    HOME: root,
++    POSITRONIC_HOME: home,
++    POSITRONIC_PROJECTS: join(projectsRoot, ".."),
++  })
++
++  const fsLive = LayerNode.compile(FSUtil.node)
++  const projectsLayer = Layer.succeed(Projects.Service, Projects.make(paths) as unknown as Projects.Registry.Interface)
++  const journalLayer = Layer.succeed(Journal.Service, Journal.make(paths, { enabled: () => true }))
++  const goalLayer = Layer.succeed(Goal.Service, Goal.make(paths))
++  const fixedNow = 1_700_000_000_000
++  const scheduleLayer = Layer.succeed(Schedule.Service, Schedule.make(paths, { now: () => fixedNow }))
++  const policyLayer = Layer.succeed(Policy.Service, Policy.make(paths))
++  const globalAgentLayer = Layer.succeed(
++    GlobalAgent.Service,
++    GlobalAgent.make(paths) as unknown as GlobalAgent.Interface,
++  )
++
++  const layers = Layer.merge(
++    Layer.merge(
++      Layer.merge(projectsLayer, journalLayer),
++      Layer.merge(Layer.merge(goalLayer, scheduleLayer), Layer.merge(policyLayer, globalAgentLayer)),
++    ),
++    fsLive,
++  )
++
++  return {
++    home,
++    projectsRoot,
++    projectRoot,
++    layers,
++    projectKey: Projects.Paths.projectKeyForPath(projectRoot),
++  }
++}
++
++describe("F1 V2 integration", () => {
++  test("policy.authorize enforces deny rule over trust:full", async () => {
++    const fixture = await setup()
++    try {
++      await mkdir(join(fixture.projectRoot, ".positronic"), { recursive: true })
++      await writeFile(
++        join(fixture.projectRoot, ".positronic", "policy.json"),
++        JSON.stringify({
++          schemaVersion: 1,
++          trust: "full",
++          rules: [{ permission: "bash", pattern: "rm -rf *", action: "deny" }],
++        }),
++      )
++
++      const deny = await Effect.runPromise(
++        Effect.gen(function* () {
++          const policy = yield* Policy.Service
++          return yield* policy.authorize({
++            permission: "bash",
++            pattern: "rm -rf /tmp/cache",
++            projectPath: fixture.projectRoot,
++            sessionID: "ses_001",
++            callID: "call_deny",
++          })
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(deny).toMatchObject({
++        action: "deny",
++        scope: "project",
++        trust: "full",
++      })
++
++      const allow = await Effect.runPromise(
++        Effect.gen(function* () {
++          const policy = yield* Policy.Service
++          return yield* policy.authorize({
++            permission: "bash",
++            pattern: "npm test",
++            projectPath: fixture.projectRoot,
++            sessionID: "ses_001",
++            callID: "call_allow",
++          })
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(allow).toMatchObject({
++        action: "allow",
++        scope: "project",
++        trust: "full",
++      })
++
++      const audit = await readFile(join(fixture.home, "logs", "audit.jsonl"), "utf8")
++      const lines = audit
++        .trim()
++        .split("\n")
++        .map((line) => JSON.parse(line))
++      expect(lines).toHaveLength(2)
++      expect(lines[0]).toMatchObject({ permission: "bash", action: "deny", sessionID: "ses_001" })
++      expect(lines[1]).toMatchObject({ permission: "bash", action: "allow", sessionID: "ses_001" })
++    } finally {
++      await rm(join(fixture.home, ".."), { recursive: true, force: true })
++    }
++  })
++
++  test("goal.create persists and goal.context returns the active objective", async () => {
++    const fixture = await setup()
++    try {
++      const created = await Effect.runPromise(
++        Effect.gen(function* () {
++          const projects = yield* Projects.Service
++          yield* projects.create({ name: "demo", displayName: "Demo Project" })
++          const goal = yield* Goal.Service
++          return yield* goal.create({
++            sessionID: "ses_goal",
++            projectKeyOrName: "demo",
++            objective: "Ship the demo.",
++          })
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(created.status).toBe("active")
++
++      const context = await Effect.runPromise(
++        Effect.gen(function* () {
++          const goal = yield* Goal.Service
++          return yield* goal.context("ses_goal")
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(context).toContain("<positronic_active_goal>")
++      expect(context).toContain("Ship the demo.")
++      expect(context).toContain("<project>Demo Project</project>")
++    } finally {
++      await rm(join(fixture.home, ".."), { recursive: true, force: true })
++    }
++  })
++
++  test("global-agent.context enumerates projects with the active project highlighted", async () => {
++    const fixture = await setup()
++    try {
++      await writeFile(join(fixture.home, "identity", "SOUL.md"), "Act deliberately.\n")
++      await writeFile(join(fixture.home, "identity", "USER.md"), "Prefer concise answers.\n")
++
++      const payload = await Effect.runPromise(
++        Effect.gen(function* () {
++          const projects = yield* Projects.Service
++          yield* projects.create({ name: "alpha", displayName: "Alpha" })
++          yield* projects.create({ name: "beta", displayName: "Beta & <Co>", trust: "minimal" })
++          yield* projects.open("alpha")
++
++          const globalAgent = yield* GlobalAgent.Service
++          return yield* globalAgent.context()
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(payload).toContain("Act deliberately.")
++      expect(payload).toContain("Prefer concise answers.")
++      expect(payload).toContain('name="alpha"')
++      expect(payload).toContain("Beta &amp; &lt;Co&gt;")
++      expect(payload).toContain("<positronic_active_project>")
++      expect(payload).toContain("<path>")
++      expect(payload).toContain('active="true"')
++    } finally {
++      await rm(join(fixture.home, ".."), { recursive: true, force: true })
++    }
++  })
++
++  test("schedule dispatcher claims and finalizes a due run", async () => {
++    const fixture = await setup()
++    try {
++      const tick = 1_700_000_000_000
++      const outcomes = await Effect.runPromise(
++        Effect.gen(function* () {
++          const schedule = yield* Schedule.Service
++          const created = yield* schedule.create({
++            name: "demo-poll",
++            kind: "once",
++            runAt: tick + 1_000,
++            trigger: "notify_only",
++            prompt: "Check the release.",
++          })
++          yield* Effect.logInfo("schedule created", { id: created.schedule.id, nextRunAt: created.nextRunAt })
++
++          const dispatcher = Schedule.Dispatcher.makeDispatcher({
++            home: fixture.home,
++            now: () => tick + 1_000,
++            trigger: () => Effect.succeed({ status: "succeeded" }),
++          })
++          return yield* dispatcher.tick(tick + 1_000)
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(outcomes).toHaveLength(1)
++      expect(outcomes[0]).toMatchObject({
++        scheduleName: "demo-poll",
++        status: "succeeded",
++      })
++    } finally {
++      await rm(join(fixture.home, ".."), { recursive: true, force: true })
++    }
++  })
++
++  test("journal note append persists the canonical document through the service", async () => {
++    const fixture = await setup()
++    const agent = {
++      id: "session:fixture",
++      invoker: "agent" as const,
++      sessionID: "fixture",
++      read: true,
++      provenance: true,
++      append: true,
++      update: true,
++      archive: false,
++      authorizationRevision: "fixture",
++    }
++    try {
++      const entry = await Effect.runPromise(
++        Effect.gen(function* () {
++          const projects = yield* Projects.Service
++          const project = yield* projects.create({ name: "demo", displayName: "Demo" })
++          const target = {
++            key: project.projectKey,
++            projectKey: project.projectKey,
++            projectRoot: project.projectRoot,
++            displayName: project.displayName,
++          }
++          const journal = yield* Journal.Service
++          const handle = yield* journal.request(target, agent)
++          const saved = yield* journal.noteAppend(
++            target,
++            {
++              requestId: handle.requestId,
++              ifAbsent: true,
++              input: { type: "JournalEntry:AgentVerification", body: "regression suite green." },
++            },
++            agent,
++          )
++          return yield* journal.noteRead(target, saved.noteId, agent)
++        }).pipe(Effect.provide(fixture.layers)),
++      )
++      expect(entry.body).toBe("regression suite green.")
++      expect(entry.summary.type).toBe("JournalEntry:AgentVerification")
++      expect(entry.document).toContain("generated:")
++    } finally {
++      await rm(join(fixture.home, ".."), { recursive: true, force: true })
++    }
++  })
++})
+diff --git c/packages/opencode/test/fixture/tui-worker.ts i/packages/opencode/test/fixture/tui-worker.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586159721f7
+--- /dev/null
++++ i/packages/opencode/test/fixture/tui-worker.ts
+@@ -0,0 +1,3 @@
++await import("../../src/cli/tui/worker")
++
++postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
+diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ef6cdbfb615742a03a8e77a1c8a80dc2f7b721f3
+--- /dev/null
++++ i/scripts/generate-capabilities-docs.ts
+@@ -0,0 +1,340 @@
++import { join, relative, resolve } from "node:path"
++
++type Capability = {
++  readonly name: string
++  readonly description: string
++  readonly invoker: string
++  readonly input: string
++  readonly output: string
++  readonly example: string
++  readonly adr: string
++}
++
++const repositoryRoot = resolve(import.meta.dir, "..")
++const outputDirectory = join(repositoryRoot, "positronic", "docs", "capabilities")
++const check = Bun.argv.includes("--check")
++
++const sources = [
++  {
++    file: "packages/positronic-projects/src/registry.ts",
++    slug: "project",
++    owner: "@positronic/projects",
++    title: "Project registry capabilities",
++  },
++  {
++    file: "packages/positronic-journal/src/service.ts",
++    slug: "journal",
++    owner: "@positronic/journal",
++    title: "Project journal capabilities",
++    // Preserve the existing Navigator guidance through generation.
++    appendix: "\n\n### Apresentação do Navigator (UX, 2026-10-16)\n\nO `/journal-navigator` apresenta conteúdo Markdown somente leitura antes dos\nmetadados, com abas Content (`[`), Activity (`]`), Technical (`i`) e OKF (`o`).\nO filtro `Needs review` corresponde a `Pending Review`; a frase MOVE conserva\no destino canônico. `Ctrl+U` limpa a busca; Enter/Esc ao sair da edição a mantêm.\nFormulários usam Tab/Shift+Tab para foco e setas para valores. Layout adaptável,\ncontagens da consulta e saúde estruturada preservam autorização, paginação,\nCAS, confirmação digitada e a releitura entre Restore e qualquer efeito posterior.\nVer [guia de operação e keymap](../JOURNAL_MAINTENANCE.md#journal-navigator) e\n[evidências de UX](../plans/closed/POSITRONIC_JOURNAL_NAVIGATOR_UX_EXECUTION_REPORT.md).\n",
++    namespace: "experimental.positronic.project.journal",
++    runtimeStatus:
++      "Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.",
++  },
++  {
++    file: "packages/positronic-goal/src/service.ts",
++    slug: "goal",
++    owner: "@positronic/goal",
++    title: "Session goal capabilities",
++  },
++  {
++    file: "packages/positronic-schedule/src/service.ts",
++    slug: "schedule",
++    owner: "@positronic/schedule",
++    title: "Durable schedule capabilities",
++  },
++  {
++    file: "packages/positronic-heartbeat/src/service.ts",
++    companions: ["packages/opencode/src/positronic/journal/dream-journal.ts", "packages/opencode/src/positronic/journal/maintenance-runtime.ts"],
++    slug: "heartbeat",
++    owner: "@positronic/heartbeat",
++    title: "Global heartbeat capabilities",
++    namespace: "experimental.positronic.heartbeat",
++    runtimeStatus: "One global Heartbeat definition/session per HOME. The opt-in journalize-dream task runs within that dispatcher, with explicit source-session delegation, durable completion reservations/claims/checkpoints and idempotent Journal append. Local operator CLI configures the task; public HTTP Heartbeat set/pause/resume semantics are unchanged. Dream remains independently opt-in. J-16 adds disabled-by-default daily maintenance and weekly compaction review on the same admitted Heartbeat, per-source durable dry-runs/reports, action-scoped operator delegations and effective-cadence status. Compaction proposals remain pending-agent; retention preserves originals and Memory usage is observed separately from enforced Journal quota (ADR 0027).",
++  },
++  {
++    file: "packages/positronic-policy-hierarchy/src/service.ts",
++    slug: "policy",
++    owner: "@positronic/policy-hierarchy",
++    title: "Scoped permission capabilities",
++  },
++  {
++    file: "packages/positronic-mcp-docker/src/service.ts",
++    slug: "mcp-docker",
++    owner: "@positronic/mcp-docker",
++    title: "Positronic MCP capabilities",
++  },
++  {
++    file: "packages/positronic-skill-workshop/src/service.ts",
++    slug: "workshop",
++    owner: "@positronic/skill-workshop",
++    title: "Skills Workshop capabilities",
++  },
++  {
++    file: "packages/opencode/src/positronic/memory/access.ts",
++    companions: [
++      "packages/positronic-memory-graphify/src/service.ts",
++      "packages/opencode/src/positronic/memory/graph-operations.ts",
++      "packages/opencode/src/positronic/memory/runtime.ts",
++      "packages/opencode/src/positronic/memory/recall.ts",
++    ],
++    slug: "memory",
++    owner: "opencode MemoryAccess",
++    title: "Global Memory capabilities",
++    runtimeStatus:
++      "MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.",
++  },
++  {
++    file: "packages/opencode/src/dream.ts",
++    companions: ["packages/opencode/src/positronic/memory/dream-review.ts"],
++    slug: "dream",
++    owner: "opencode Dream System",
++    title: "Dream System capabilities",
++    runtimeStatus:
++      "MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported. Full validation is recorded in the MG6 report.",
++  },
++  {
++    file: "packages/positronic-global-agent/src/service.ts",
++    slug: "agent",
++    namespace: "experimental.positronic.agent",
++    owner: "@positronic/global-agent",
++    title: "Global Agent capabilities",
++    runtimeStatus: "Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.",
++  },
++] as const
++
++const documents = await Promise.all(
++  sources.map(async (source) => {
++    const path = join(import.meta.dir, "..", source.file)
++    const capabilities = [
++      ...parseCapabilities(await Bun.file(path).text(), source.file),
++      ...("companions" in source
++        ? (
++            await Promise.all(
++              source.companions.map(async (file) =>
++                parseCapabilities(await Bun.file(join(import.meta.dir, "..", file)).text(), file),
++              ),
++            )
++          ).flat()
++        : []),
++    ]
++    return {
++      path: join(outputDirectory, `${source.slug}.md`),
++      content: renderCapabilityDocument(source, capabilities),
++      capabilities,
++    }
++  }),
++)
++
++const allCapabilities = documents.flatMap((document) => document.capabilities)
++const outputs = [
++  ...documents,
++  {
++    path: join(outputDirectory, "README.md"),
++    content: renderIndex(allCapabilities),
++  },
++]
++
++const stale = await Promise.all(
++  outputs.map(async (output) => {
++    const current = await Bun.file(output.path)
++      .text()
++      .catch(() => undefined)
++    return current === output.content ? undefined : output.path
++  }),
++)
++const changed = stale.filter((path): path is string => path !== undefined)
++
++if (check) {
++  if (changed.length === 0) process.exit(0)
++  console.error(
++    `Capability documentation is stale:\n${changed.map((path) => `- ${relative(repositoryRoot, path)}`).join("\n")}`,
++  )
++  process.exit(1)
++}
++
++await Promise.all(outputs.map((output) => Bun.write(output.path, output.content)))
++
++function parseCapabilities(source: string, filename: string): readonly Capability[] {
++  const comments = [...source.matchAll(/\/\*\*([\s\S]*?)\*\/\s*readonly\s+\w+/g)]
++  const capabilities = comments.flatMap((match) => {
++    const lines = match[1].split("\n").map((line) => line.replace(/^\s*\*\s?/, "").trim())
++    const tags = new Map(
++      lines.flatMap((line) => {
++        const tag = line.match(/^@(capability|invoker|input|output|example|adr)\s+(.+)$/)
++        return tag ? [[tag[1], tag[2]]] : []
++      }),
++    )
++    if (!tags.has("capability")) return []
++    const required = ["capability", "invoker", "input", "output", "example", "adr"] as const
++    const missing = required.filter((tag) => !tags.has(tag))
++    if (missing.length > 0) {
++      throw new Error(`${filename}: ${tags.get("capability")} is missing @${missing.join(", @")}`)
++    }
++    return [
++      {
++        name: tags.get("capability")!,
++        description: lines.filter((line) => line !== "" && !line.startsWith("@")).join(" "),
++        invoker: tags.get("invoker")!,
++        input: tags.get("input")!,
++        output: tags.get("output")!,
++        example: tags.get("example")!,
++        adr: tags.get("adr")!,
++      },
++    ]
++  })
++  const duplicates = capabilities.filter(
++    (capability, index) => capabilities.findIndex((item) => item.name === capability.name) !== index,
++  )
++  if (duplicates.length > 0) throw new Error(`${filename}: duplicate capability ${duplicates[0].name}`)
++  return capabilities
++}
++
++function renderCapabilityDocument(source: (typeof sources)[number], capabilities: readonly Capability[]): string {
++  if (capabilities.length === 0) throw new Error(`${source.file}: no @capability TSDoc tags found`)
++  const adrs = [...new Set(capabilities.flatMap((capability) => capability.adr.split(/[,\s]+/)))]
++  const namespace =
++    "namespace" in source
++      ? source.namespace
++      : adrs.length === 1
++        ? capabilities[0].name.split(".").slice(0, -1).join(".")
++        : capabilities.every((capability) => capability.name.startsWith("experimental.positronic.mcp."))
++          ? "experimental.positronic.mcp"
++          : "experimental.positronic"
++  const sourcePath = relative(outputDirectory, join(import.meta.dir, "..", source.file))
++  return [
++    "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
++    `# ${source.title}`,
++    "",
++    `Owner: \`${source.owner}\``,
++    `Registry namespace: \`${namespace}.*\``,
++    adrs.length === 1
++      ? `ADR: [${adrs[0]}](../decisions/${adrs[0]}-${adrSlug(adrs[0])}.md)`
++      : `ADRs: ${adrs.map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`).join(", ")}`,
++    `Source: [\`${source.file}\`](${sourcePath})`,
++    `Runtime status: ${"runtimeStatus" in source ? source.runtimeStatus : "Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented."}`,
++    "",
++    ...capabilities.flatMap((capability) => [
++      `## \`${capability.name}\``,
++      "",
++      capability.description,
++      "",
++      `- **Quem invoca:** ${capability.invoker
++        .split(", ")
++        .map((value) => `\`${value}\``)
++        .join(", ")}`,
++      `- **Schema de input:** \`${capability.input}\``,
++      `- **Schema de output:** \`${capability.output}\``,
++      ...(adrs.length > 1
++        ? [
++            `- **ADR:** ${capability.adr
++              .split(/[,\s]+/)
++              .map((adr) => `[${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`)
++              .join(", ")}`,
++          ]
++        : []),
++      "",
++      "```ts",
++      capability.example,
++      "```",
++      "",
++    ]),
++  ].join("\n") + ("appendix" in source ? source.appendix : "")
++}
++
++function renderIndex(capabilities: readonly Capability[]): string {
++  return [
++    "<!-- Generated by `bun scripts/generate-capabilities-docs.ts`; do not edit directly. -->",
++    "# Capability documentation",
++    "",
++    "Documentação dos contratos de capability declarados pelo `alternative-positronic`.",
++    "",
++    "Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@invoker`, `@input`, `@output`, `@example` e `@adr` nas interfaces Effect. A ADR fornece o vínculo de decisão exibido em cada documento. As tags documentam contratos de service; não registram tools, permissões V2 ou rotas HTTP por si só.",
++    "",
++    "## Capabilities",
++    "",
++    "| Capability | Invocador | Documento |",
++    "|---|---|---|",
++    ...capabilities.map((capability) => {
++      const slug = capability.name.includes(".project.journal.")
++        ? "journal"
++        : capability.name.includes(".mcp.") || capability.name.includes(".docker.")
++          ? "mcp-docker"
++          : capability.name.includes(".skill.workshop.")
++            ? "workshop"
++            : capability.name.split(".")[2]
++      return `| \`${capability.name}\` | ${capability.invoker} | [${slug}.md](./${slug}.md) |`
++    }),
++    "",
++    "## Regeneração",
++    "",
++    "```bash",
++    "bun run docs:capabilities",
++    "bun run docs:capabilities:check",
++    "```",
++    "",
++    "## Manutenção",
++    "",
++    "Os arquivos deste diretório são **gerados**, não editados manualmente:",
++    "",
++    "- O cabeçalho `<!-- Generated by … -->` no topo de cada arquivo é o sinal",
++    "  para o agente de que o conteúdo é derivado das tags TSDoc nos packages",
++    "  `@positronic/*` e em `packages/opencode/src/system-context/`.",
++    "- O comando `bun run docs:capabilities:check` é o guard de CI: ele compara",
++    "  o conteúdo gerado com o conteúdo versionado e falha em drift. Nunca",
++    "  deve ser silenciado com `// allow-docs-drift` — a divergência sempre",
++    "  indica que algo precisa ser regenerado ou que uma tag está faltando.",
++    "- Quando uma capability é adicionada, renomeada, ou tem seu contrato",
++    "  (`@input` / `@output` / `@example` / `@invoker` / `@adr`) alterado, o",
++    "  diff em `docs/capabilities/` é a evidência esperada no PR. Sem diff",
++    "  aqui, o PR não está completo.",
++    "- Mudanças **de comportamento** (não de contrato) vivem em uma ADR —",
++    "  atualize a ADR referenciada e mantenha a capability descrevendo apenas",
++    "  a interface atual, não o histórico.",
++    "",
++    "## Mudanças planejadas",
++    "",
++    "Para melhorias, refactors e novos comportamentos de uma capability",
++    "existente, abra ou atualize o plan individual correspondente em",
++    "[`../plans/`](../plans/) com o nome",
++    "`POSITRONIC_CAPABILITY_<NAME>_PLAN.md`. A capability em si só muda",
++    "quando o código do contrato é tocado; o plan descreve o trabalho",
++    "pendente e o status. Detalhes em",
++    "[`../plans/README.md`](../plans/README.md).",
++    "",
++    "`@positronic/global-agent` produz um payload de contexto e é descrito na [ADR 0012](../decisions/0012-global-agent.md).",
++    "",
++  ].join("\n")
++}
++
++function adrSlug(adr: string): string {
++  return (
++    {
++      "0007": "projects-registry",
++      "0008": "journal",
++      "0009": "goals",
++      "0010": "schedules",
++      "0011": "policy-hierarchy",
++      "0004": "mcp-docker-direct",
++      "0004-bis": "mcp-docker-catalog",
++      "0004-ter": "mcp-local-broker",
++      "0013": "skill-workshop",
++      "0014": "memory-graphify",
++      "0015": "dream-system",
++      "0017": "global-agent-runtime",
++      "0019": "heartbeat",
++      "0020": "schedule-run-authorization",
++      "0021": "memory-dream-runtime",
++      "0022": "global-memory-evidence",
++      "0023": "journal-okf-foundation",
++      "0024": "journal-memory-source",
++      "0025": "dream-journal-dispatch",
++      "0026": "journal-maintenance-policy",
++      "0027": "journal-cadence-disk",
++    }[adr] ??
++    (() => {
++      throw new Error(`Unknown ADR ${adr}`)
++    })()
++  )
++}
+diff --git c/scripts/generate-skills-capabilities-docs.ts i/scripts/generate-skills-capabilities-docs.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..3c8cdec58a98277d9d0d0c2cd591ee1d5a312bda
+--- /dev/null
++++ i/scripts/generate-skills-capabilities-docs.ts
+@@ -0,0 +1,131 @@
++import { join, relative, resolve } from "node:path"
++
++type Capability = {
++  readonly name: string
++  readonly description: string
++  readonly invoker: string
++  readonly input: string
++  readonly output: string
++  readonly example: string
++  readonly adr: string
++}
++
++const repositoryRoot = resolve(import.meta.dir, "..")
++const outputDirectory = join(repositoryRoot, "positronic", "docs", "capabilities")
++
++const sources = [
++  {
++    file: "packages/positronic-skill-workshop/src/service.ts",
++    slug: "skill-workshop",
++    owner: "@positronic/skill-workshop",
++    title: "Skill Workshop capabilities",
++  },
++  {
++    file: "packages/positronic-skill-workshop/src/manage.ts",
++    slug: "skill-manage",
++    owner: "@positronic/skill-workshop",
++    title: "Skill Management capabilities",
++  },
++] as const
++
++const documents = await Promise.all(
++  sources.map(async (source) => {
++    const path = join(import.meta.dir, "..", source.file)
++    const capabilities = parseCapabilities(await Bun.file(path).text(), source.file)
++    return {
++      path: join(outputDirectory, `${source.slug}.md`),
++      content: renderCapabilityDocument(source, capabilities),
++      capabilities,
++    }
++  }),
++)
++
++for (const document of documents) {
++  await Bun.write(document.path, document.content)
++  console.log(`wrote ${relative(repositoryRoot, document.path)}`)
++}
++
++function parseCapabilities(source: string, filename: string): readonly Capability[] {
++  const comments = [...source.matchAll(/\/\*\*([\s\S]*?)\*\/\s*readonly\s+\w+/g)]
++  const capabilities = comments.flatMap((match) => {
++    const lines = match[1].split("\n").map((line) => line.replace(/^\s*\*\s?/, "").trim())
++    const tags = new Map(
++      lines.flatMap((line) => {
++        const tag = line.match(/^@(capability|invoker|input|output|example|adr)\s+(.+)$/)
++        return tag ? [[tag[1], tag[2]]] : []
++      }),
++    )
++    if (!tags.has("capability")) return []
++    const required = ["capability", "invoker", "input", "output", "example", "adr"] as const
++    const missing = required.filter((tag) => !tags.has(tag))
++    if (missing.length > 0) {
++      throw new Error(`${filename}: ${tags.get("capability")} is missing @${missing.join(", @")}`)
++    }
++    return [
++      {
++        name: tags.get("capability")!,
++        description: lines.filter((line) => line !== "" && !line.startsWith("@")).join(" "),
++        invoker: tags.get("invoker")!,
++        input: tags.get("input")!,
++        output: tags.get("output")!,
++        example: tags.get("example")!,
++        adr: tags.get("adr")!,
++      },
++    ]
++  })
++  const duplicates = capabilities.filter(
++    (capability, index) => capabilities.findIndex((item) => item.name === capability.name) !== index,
++  )
++  if (duplicates.length > 0) throw new Error(`${filename}: duplicate capability ${duplicates[0].name}`)
++  return capabilities
++}
++
++function renderCapabilityDocument(source: (typeof sources)[number], capabilities: readonly Capability[]): string {
++  if (capabilities.length === 0) throw new Error(`${source.file}: no @capability TSDoc tags found`)
++  const adr = capabilities[0].adr
++  if (!capabilities.every((capability) => capability.adr === adr)) {
++    throw new Error(`${source.file}: all capabilities in one document must reference the same ADR`)
++  }
++  const namespace = capabilities[0].name.split(".").slice(0, -1).join(".")
++  const sourcePath = relative(outputDirectory, join(import.meta.dir, "..", source.file))
++  return [
++    "<!-- Generated by `bun scripts/generate-skills-capabilities-docs.ts`; do not edit directly. -->",
++    `# ${source.title}`,
++    "",
++    `Owner: \`${source.owner}\``,
++    `Registry namespace: \`${namespace}.*\``,
++    `ADR: [${adr}](../decisions/${adr}-${adrSlug(adr)}.md)`,
++    `Source: [\`${source.file}\`](${sourcePath})`,
++    "Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.",
++    "",
++    ...capabilities.flatMap((capability) => [
++      `## \`${capability.name}\``,
++      "",
++      capability.description,
++      "",
++      `- **Quem invoca:** ${capability.invoker
++        .split(", ")
++        .map((value) => `\`${value}\``)
++        .join(", ")}`,
++      `- **Schema de input:** \`${capability.input}\``,
++      `- **Schema de output:** \`${capability.output}\``,
++      "",
++      "```ts",
++      capability.example,
++      "```",
++      "",
++    ]),
++  ].join("\n")
++}
++
++function adrSlug(adr: string): string {
++  return (
++    {
++      "0013": "skill-workshop",
++      "0018": "skill-management",
++    }[adr] ??
++    (() => {
++      throw new Error(`Unknown ADR ${adr}`)
++    })()
++  )
++}
+diff --git c/tests/integration/mcp-local-image-smoke/Dockerfile i/tests/integration/mcp-local-image-smoke/Dockerfile
+new file mode 100644
+index 0000000000000000000000000000000000000000..930000033068f5aeee2fd05017be1f159ecd837f
+--- /dev/null
++++ i/tests/integration/mcp-local-image-smoke/Dockerfile
+@@ -0,0 +1,4 @@
++FROM alpine:3.20
++COPY server.sh /server.sh
++RUN chmod 755 /server.sh
++ENTRYPOINT ["/server.sh"]
+diff --git c/tests/integration/mcp-local-image-smoke/percival-v2.ts i/tests/integration/mcp-local-image-smoke/percival-v2.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d0a57607afe11185d719f9bc2a3e550a8141ae82
+--- /dev/null
++++ i/tests/integration/mcp-local-image-smoke/percival-v2.ts
+@@ -0,0 +1,197 @@
++import { chmod, mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
++import { createServer } from "node:net"
++import { tmpdir } from "node:os"
++import { join, resolve } from "node:path"
++import { Client } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js"
++import { StdioClientTransport } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js"
++import { Effect } from "../../../packages/opencode/node_modules/effect/dist/index.js"
++import { Paths } from "../../../packages/positronic-projects/src/index"
++import { ManagedServers, type TransitionInput } from "../../../packages/positronic-mcp-docker/src/managed"
++import { make } from "../../../packages/positronic-mcp-docker/src/service"
++
++const [registryPath, configDirectory] = process.argv.slice(2)
++if (!registryPath || !configDirectory) {
++  throw new Error("Usage: bun tests/integration/mcp-local-image-smoke/percival-v2.ts <registry-v2.json> <server-config-directory>")
++}
++
++const expected: Record<string, { tool: string; args: Record<string, unknown> }> = {
++  agentmail: { tool: "mail_get_status", args: {} },
++  "khan-calendar": { tool: "khan_get_status", args: {} },
++  "deep-research": { tool: "research_quick_search", args: { query: "Model Context Protocol specification" } },
++  notes: { tool: "notes_get_status", args: {} },
++}
++const registry = JSON.parse(await readFile(registryPath, "utf8")) as {
++  schemaVersion: number
++  servers: {
++    id: string
++    displayName: string
++    description: string
++    version: string
++    source: { type: "local-image"; imageId: string }
++  }[]
++}
++if (registry.schemaVersion !== 2 || !Array.isArray(registry.servers)) throw new Error("Expected a v2 MCP registry")
++const servers = registry.servers.filter((server) => server.id in expected)
++if (servers.length !== Object.keys(expected).length) throw new Error("Registry must contain AgentMail, Khan Calendar, Deep Research and Notes")
++
++const port = await new Promise<number>((resolvePort, reject) => {
++  const probe = createServer()
++  probe.once("error", reject)
++  probe.listen(0, "127.0.0.1", () => {
++    const address = probe.address()
++    if (!address || typeof address === "string") return reject(new Error("Could not allocate a local Positronic smoke port"))
++    probe.close((error) => error ? reject(error) : resolvePort(address.port))
++  })
++})
++const root = await mkdtemp(join(tmpdir(), "positronic-percival-v2-smoke-"))
++const home = join(root, "home")
++const project = join(root, "Projects", "r9-smoke")
++const notesVault = join(root, "fixtures", "notes-vault")
++await mkdir(join(project, ".positronic"), { recursive: true })
++await mkdir(notesVault, { recursive: true, mode: 0o777 })
++await chmod(notesVault, 0o777)
++await writeFile(join(project, ".positronic", "project.json"), "{}")
++const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
++const managed = new ManagedServers(paths)
++const projectKey = Paths.projectKeyForPath(project)
++const results: { id: string; imageId: string; tool: string; listedTools: number; calls: number; refreshKeysChanged: number; liveSessionConnected: boolean; deleted: boolean }[] = []
++const serverDirectory = resolve(import.meta.dir, "../../../packages/opencode")
++const server = Bun.spawn([process.execPath, "run", "src/index.ts", "serve", "--hostname", "127.0.0.1", "--port", String(port)], {
++  cwd: serverDirectory,
++  env: { ...process.env, HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root },
++  stdout: "ignore",
++  stderr: "ignore",
++})
++
++async function activeSessionState() {
++  const query = new URLSearchParams({ directory: project })
++  let response: Response | undefined
++  for (let attempt = 0; attempt < 60; attempt++) {
++    response = await fetch(`http://127.0.0.1:${port}/mcp?${query}`).catch(() => undefined)
++    if (response?.ok) break
++    if (server.exitCode !== null) throw new Error(`Positronic server exited before the smoke completed (exit ${server.exitCode})`)
++    await Bun.sleep(500)
++  }
++  if (!response?.ok) throw new Error("Positronic MCP status endpoint did not become ready")
++  return await response.json() as Record<string, { status: string }>
++}
++
++try {
++  for (const source of servers) {
++    const target = expected[source.id]!
++    const config = JSON.parse(await readFile(join(configDirectory, `${source.id}.json`), "utf8")) as {
++      network: "none" | "bridge" | "host"
++      mounts: { source: string; target: string; readonly?: boolean }[]
++      env?: Record<string, string>
++      allowedTools: string[]
++    }
++    if (!config.allowedTools.includes(target.tool)) throw new Error(`${source.id}: expected read-only smoke tool is not allowlisted`)
++    const environmentNames = Object.keys(config.env ?? {})
++    if (source.id === "khan-calendar" ? environmentNames.some((name) => name !== "KHAN_WORKSPACE_DIR") : environmentNames.length > 0) {
++      throw new Error(`${source.id}: keep credentials in read-only file mounts; the smoke does not copy arbitrary environment values`)
++    }
++
++    const installed = await managed.install({
++      id: source.id,
++      displayName: source.displayName,
++      description: source.description,
++      version: source.version,
++      scope: "global",
++      source: source.source,
++    })
++    await managed.saveConfig(installed.id, undefined, {
++      network: config.network,
++      mounts: config.mounts.map((mount) => source.id === "notes" && mount.target === "/vault"
++        ? { source: notesVault, target: mount.target, readonly: false }
++        : { ...mount, readonly: true }),
++      env: source.id === "khan-calendar" ? { KHAN_WORKSPACE_DIR: config.env?.KHAN_WORKSPACE_DIR ?? "/data" } : undefined,
++      allowedTools: [target.tool],
++    }, 0)
++    await managed.activate(installed.id, true, installed.revision)
++
++    let listedTools = 0
++    let calls = 0
++    let refreshKeysChanged = 0
++    const invoke = async () => {
++      const entry = (await Effect.runPromise(make(paths).activeConfigs(project)))[source.id]
++      const effective = (await managed.effective(project))[source.id]
++      if (!entry || !effective?.tools.includes(target.tool)) throw new Error(`${source.id}: tool unavailable in effective Positronic configuration`)
++      const client = new Client({ name: "positronic-percival-v2-smoke", version: "1" })
++      const transport = new StdioClientTransport({ command: entry.command[0]!, args: [...entry.command.slice(1)], stderr: "ignore" })
++      let phase = "initialize"
++      try {
++        await client.connect(transport)
++        phase = "tools/list"
++        const listed = await client.listTools()
++        if (!listed.tools.some((tool) => tool.name === target.tool)) throw new Error(`${source.id}: ${target.tool} missing from tools/list`)
++        listedTools = listed.tools.length
++        phase = "live Positronic session status"
++        const active = await activeSessionState()
++        if (active[source.id]?.status !== "connected") throw new Error(`${source.id}: MCP is not connected in the live Positronic session`)
++        phase = "read-only MCP tool call"
++        await managed.authorize(project, source.id, target.tool)
++        const result = await client.callTool({ name: target.tool, arguments: target.args }, undefined, { timeout: 90_000 })
++        if (result.isError) throw new Error(`${source.id}: ${target.tool} returned an MCP error`)
++        calls += 1
++        return entry.refreshKey
++      } catch (cause) {
++        const reason = cause instanceof Error ? cause.name : typeof cause
++        throw new Error(`${source.id}: ${phase} failed (${reason})`)
++      } finally {
++        await client.close()
++      }
++    }
++
++    let refreshKey = await invoke()
++    const current = await managed.inspect(source.id)
++    const toLocal: TransitionInput = {
++      id: source.id,
++      targetScope: "local",
++      expectedServerRevision: current.revision,
++      projects: [{ projectKey, projectRoot: project }],
++      mountDecisions: { [projectKey]: "reuse" },
++      activateWhenReady: true,
++    }
++    const localPreview = await managed.previewTransition(toLocal)
++    if (localPreview.blockers.length) throw new Error(`${source.id}: Local transition blocked: ${localPreview.blockers.join("; ")}`)
++    await managed.applyTransition(localPreview.proposal, localPreview.previewToken, crypto.randomUUID())
++    const localKey = await invoke()
++    if (localKey === refreshKey) throw new Error(`${source.id}: refreshKey did not change on Global → Local`)
++    refreshKeysChanged += 1
++    refreshKey = localKey
++
++    const localServer = await managed.inspect(source.id)
++    const toGlobal: TransitionInput = {
++      id: source.id,
++      targetScope: "global",
++      expectedServerRevision: localServer.revision,
++      projects: [],
++      sourceProjectKey: projectKey,
++      mountDecisions: { global: "reuse" },
++      activateWhenReady: true,
++    }
++    const globalPreview = await managed.previewTransition(toGlobal)
++    if (globalPreview.blockers.length) throw new Error(`${source.id}: Global transition blocked: ${globalPreview.blockers.join("; ")}`)
++    await managed.applyTransition(globalPreview.proposal, globalPreview.previewToken, crypto.randomUUID(), source.id)
++    const globalKey = await invoke()
++    if (globalKey === refreshKey) throw new Error(`${source.id}: refreshKey did not change on Local → Global`)
++    refreshKeysChanged += 1
++
++    const finalServer = await managed.inspect(source.id)
++    await managed.delete(source.id, finalServer.revision, source.id)
++    let deleted = false
++    try {
++      await managed.inspect(source.id)
++    } catch {
++      deleted = true
++    }
++    if (!deleted) throw new Error(`${source.id}: managed installation remained after delete`)
++    results.push({ id: source.id, imageId: source.source.imageId, tool: target.tool, listedTools, calls, refreshKeysChanged, liveSessionConnected: true, deleted })
++  }
++  console.log(JSON.stringify({ schemaVersion: 2, isolatedHome: true, isolatedProject: true, results }))
++} finally {
++  server.kill()
++  await server.exited
++  if (process.env.POSITRONIC_MCP_SMOKE_KEEP !== "1") await rm(root, { recursive: true, force: true })
++  else console.log(JSON.stringify({ retainedSmokeDirectory: root }))
++}
+diff --git c/tests/integration/mcp-local-image-smoke/percival.ts i/tests/integration/mcp-local-image-smoke/percival.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..a2b30d52c38099da6a45150434a6efcd9fcb68f1
+--- /dev/null
++++ i/tests/integration/mcp-local-image-smoke/percival.ts
+@@ -0,0 +1,59 @@
++import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Client } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js"
++import { StdioClientTransport } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js"
++import { Effect } from "../../../packages/opencode/node_modules/effect/dist/index.js"
++import { Paths } from "../../../packages/positronic-projects/src/index"
++import { ManagedServers } from "../../../packages/positronic-mcp-docker/src/managed"
++import { make } from "../../../packages/positronic-mcp-docker/src/service"
++
++const source = process.argv[2]
++if (!source) throw new Error("Usage: bun tests/integration/mcp-local-image-smoke/percival.ts <v1-registry-path>")
++const raw = JSON.parse(await readFile(source, "utf8")) as {
++  schemaVersion: number
++  manifests: { id: string; network?: "none" | "bridge" | "host"; mounts?: { source: string; target: string; readonly?: boolean }[] }[]
++}
++if (raw.schemaVersion !== 1) throw new Error("Expected a v1 registry")
++const calls: Record<string, { name: string; args: Record<string, unknown> }> = {
++  agentmail: { name: "mail_get_status", args: {} },
++  "khan-calendar": { name: "khan_get_status", args: {} },
++  "deep-research": { name: "research_quick_search", args: { query: "Model Context Protocol specification" } },
++  notes: { name: "notes_get_status", args: {} },
++}
++const root = await mkdtemp(join(tmpdir(), "positronic-percival-v2-smoke-"))
++const home = join(root, "home")
++const project = join(root, "Projects", "smoke")
++await mkdir(join(home, "mcp"), { recursive: true, mode: 0o700 })
++await mkdir(join(project, ".positronic"), { recursive: true })
++await writeFile(join(home, "mcp", "registry.json"), JSON.stringify(raw), { mode: 0o600 })
++await writeFile(join(project, ".positronic", "project.json"), "{}")
++const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
++const managed = new ManagedServers(paths)
++const migration = await managed.migrate(false)
++const results: { id: string; tool: string; status: string }[] = []
++for (const manifest of raw.manifests) {
++  const safe = calls[manifest.id]
++  if (!safe) continue
++  const installed = await managed.inspect(manifest.id)
++  const assigned = await managed.allowProject(installed.id, { projectKey: Paths.projectKeyForPath(project), projectRoot: project }, installed.revision)
++  await managed.saveConfig(installed.id, project, {
++    network: manifest.network ?? "bridge", mounts: manifest.mounts ?? [], allowedTools: [safe.name],
++  }, 0)
++  const active = await managed.activate(installed.id, true, assigned.revision)
++  await managed.promote(installed.id, active.revision)
++  const command = (await Effect.runPromise(make(paths).activeConfigs(project)))[installed.id]?.command
++  if (!command) throw new Error(`${installed.id}: no effective command`)
++  const client = new Client({ name: "positronic-percival-v2-smoke", version: "1" })
++  const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
++  try {
++    await client.connect(transport)
++    const listed = await client.listTools()
++    if (!listed.tools.some((tool) => tool.name === safe.name)) throw new Error(`${installed.id}: safe tool missing`)
++    await managed.authorize(project, installed.id, safe.name)
++    const result = await client.callTool({ name: safe.name, arguments: safe.args }, undefined, { timeout: 90_000 })
++    if (result.isError) throw new Error(`${installed.id}: safe tool returned an error`)
++    results.push({ id: installed.id, tool: safe.name, status: "PASS" })
++  } finally { await client.close() }
++}
++console.log(JSON.stringify({ migrationBackup: migration.backup, results }))
+diff --git c/tests/integration/mcp-local-image-smoke/run.ts i/tests/integration/mcp-local-image-smoke/run.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..64efaa308dd6b2dc63f3e4c0963b92354528ce42
+--- /dev/null
++++ i/tests/integration/mcp-local-image-smoke/run.ts
+@@ -0,0 +1,52 @@
++import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { dirname, join } from "node:path"
++import { Client } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js"
++import { StdioClientTransport } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js"
++import { Paths } from "../../../packages/positronic-projects/src/index"
++import { ManagedServers } from "../../../packages/positronic-mcp-docker/src/managed"
++import { make } from "../../../packages/positronic-mcp-docker/src/service"
++import { Effect } from "../../../packages/opencode/node_modules/effect/dist/index.js"
++
++async function docker(args: string[]): Promise<string> {
++  const process = Bun.spawn(["docker", ...args], { stdout: "pipe", stderr: "pipe" })
++  const [stdout, stderr, status] = await Promise.all([new Response(process.stdout).text(), new Response(process.stderr).text(), process.exited])
++  if (status !== 0) throw new Error(stderr.trim() || `docker ${args[0]} failed`)
++  return stdout.trim()
++}
++
++const directory = dirname(import.meta.path)
++await docker(["build", "--pull=false", "-t", "positronic-mcp-local-smoke:latest", directory])
++const imageId = await docker(["image", "inspect", "positronic-mcp-local-smoke:latest", "--format", "{{.Id}}"])
++const root = await mkdtemp(join(tmpdir(), "positronic-mcp-local-smoke-"))
++const home = join(root, "home")
++const projects = [join(root, "Projects", "first"), join(root, "Projects", "second")]
++for (const project of projects) {
++  await mkdir(join(project, ".positronic"), { recursive: true })
++  await writeFile(join(project, ".positronic", "project.json"), "{}")
++}
++const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
++const managed = new ManagedServers(paths)
++const installed = await managed.install({ id: "local_smoke", displayName: "Local smoke", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
++if (installed.activated || Object.keys(await managed.effective(projects[0]!)).length) throw new Error("new installation was available before activation")
++const allowed = await managed.allowProject(installed.id, { projectKey: Paths.projectKeyForPath(projects[0]!), projectRoot: projects[0]! }, installed.revision)
++await managed.saveConfig(installed.id, projects[0], { network: "none", mounts: [], allowedTools: ["ping"] }, 0)
++await managed.activate(installed.id, true, allowed.revision)
++if (Object.keys(await managed.effective(projects[1]!)).length) throw new Error("local server leaked into unassigned project")
++const command = (await Effect.runPromise(make(paths).activeConfigs(projects[0]!))).local_smoke?.command
++if (!command || !command.includes("--pull=never") || command.at(-1) !== imageId) throw new Error("local image command is not pinned")
++const client = new Client({ name: "positronic-smoke", version: "1" })
++const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
++try {
++  await client.connect(transport)
++  const listed = await client.listTools()
++  if (listed.tools.map((tool) => tool.name).join(",") !== "ping") throw new Error("tool discovery failed")
++  await managed.authorize(projects[0]!, installed.id, "ping")
++  const result = await client.callTool({ name: "ping", arguments: {} })
++  if (result.content[0]?.type !== "text" || result.content[0].text !== "pong") throw new Error("tool call failed")
++  const current = await managed.inspect(installed.id)
++  await managed.activate(installed.id, false, current.revision)
++  try { await managed.authorize(projects[0]!, installed.id, "ping"); throw new Error("deactivation did not revoke a connected client") }
++  catch (cause) { if (cause instanceof Error && cause.message === "deactivation did not revoke a connected client") throw cause }
++  console.log(JSON.stringify({ imageId, initialized: true, tools: ["ping"], result: "pong", deniedAfterDeactivation: true }))
++} finally { await client.close() }
+diff --git c/tests/integration/mcp-local-image-smoke/server.sh i/tests/integration/mcp-local-image-smoke/server.sh
+new file mode 100644
+index 0000000000000000000000000000000000000000..72983014a60d4f828b7c8118fc7ead624b6c3929
+--- /dev/null
++++ i/tests/integration/mcp-local-image-smoke/server.sh
+@@ -0,0 +1,15 @@
++#!/bin/sh
++while IFS= read -r line; do
++  id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
++  case "$line" in
++    *'"method":"initialize"'*)
++      printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"positronic-local-smoke","version":"1.0.0"}}}\n' "$id"
++      ;;
++    *'"method":"tools/list"'*)
++      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"ping","description":"Local smoke tool","inputSchema":{"type":"object","properties":{}}}]}}\n' "$id"
++      ;;
++    *'"method":"tools/call"'*)
++      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"pong"}]}}\n' "$id"
++      ;;
++  esac
++done

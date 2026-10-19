@@ -6,6 +6,16 @@
 - **Deciders:** operador + agente
 - **Companions:** [`docs/research/OPENCODE_FORKS_RESEARCH.md`](../research/OPENCODE_FORKS_RESEARCH.md) (mapa de forks maduros para reuso)
 
+## F3.8 — atualização do layout (2026-10-19)
+
+A estratégia de cherry-pick sob demanda continua vigente. O layout/branches
+descritos abaixo são históricos: o produto atual usa `main`, workspaces
+incorporados na raiz e catálogo por SHA em `positronic/upstream/patches.json`.
+O histórico original permanece alcançável pelos pais Git do corte. O ensaio
+de sync faz fetch e cherry-pick em checkout descartável e reaplica os patches;
+não rebasa/promove automaticamente o produto. A fronteira é regida pelos
+ADRs 0031–0045, especialmente 0043/0044. Sem submódulo no runtime/build.
+
 ## Context
 
 `alternative-positronic` é um fork real do OpenCode (`anomalyco/opencode`) com features adicionais inspiradas no `positronic-dev` (projeto interno, F2 em andamento). Diferente do positronic-dev — que constrói tudo do zero — nosso fork **reusa o máximo possível do upstream e dos forks/plugins maduros** identificados no survey inicial.

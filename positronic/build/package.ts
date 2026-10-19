@@ -35,9 +35,9 @@ manifest.push({
     .digest("hex"),
 })
 // Mirrors used by the compiled runtime must match the distributed templates.
-for (const skill of await readdir(join(root, "source/opencode/packages/positronic-skill-workshop/assets"))) {
+for (const skill of await readdir(join(root, "packages/positronic-skill-workshop/assets"))) {
   const mirror = await Bun.file(
-    join(root, "source/opencode/packages/positronic-skill-workshop/assets", skill, "SKILL.md"),
+    join(root, "packages/positronic-skill-workshop/assets", skill, "SKILL.md"),
   ).text()
   const template = await Bun.file(join(output, "share/templates/global-skills", skill, "SKILL.md")).text()
   if (mirror !== template) throw new Error(`Skill mirror mismatch: ${skill}`)
@@ -52,9 +52,10 @@ await Bun.write(
       commit: process.env.POSITRONIC_COMMIT,
       runtime: `bun/${Bun.version}`,
       contractRevision: "pblabs-agent-runtime-v0.1",
-      sourceLayout: "gitlink",
-      fork: process.env.POSITRONIC_FORK,
-    upstreamBase: process.env.POSITRONIC_UPSTREAM,
+      sourceLayout: "monorepo",
+      archivedFork: process.env.POSITRONIC_FORK,
+      upstreamBase: process.env.POSITRONIC_UPSTREAM,
+      patches: await Bun.file(join(root, "positronic/upstream/patches.json")).json(),
       sourceTree: process.env.POSITRONIC_SOURCE_TREE,
       platform: "linux/amd64",
     },

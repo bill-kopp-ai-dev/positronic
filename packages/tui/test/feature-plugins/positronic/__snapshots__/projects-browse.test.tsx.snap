@@ -1,0 +1,25 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`ProjectsBrowse renders open markers and orphan rows 1`] = `
+"
+  ▼ OPEN (1)
+ ──────────────────────────────────────────────────────────────────────────────
+ ┃ ● Alternative Positronic
+     ⎇ git  ·  open · no recent activity
+
+
+  ▼ CLOSED (2)
+ ──────────────────────────────────────────────────────────────────────────────
+   ○ My Project
+     no git  ·  closed · no recent activity
+
+ !  /home/bill/Projects/orphan  missing PROJECT.md"
+`;
+
+exports[`ProjectsBrowse applies the filter text and hides non-matching projects 1`] = `
+"
+  ▼ OPEN (1)
+ ──────────────────────────────────────────────────────────────────────────────
+ ┃ ● Alternative Positronic
+     ⎇ git  ·  open · no recent activity"
+`;

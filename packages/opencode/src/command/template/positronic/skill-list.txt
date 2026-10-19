@@ -1,0 +1,12 @@
+/skill-list $ARGUMENTS
+
+List installed Global Skills and Local Skills. For each, show name, scope, path,
+description, and last modified.
+
+When called with no arguments, list both scopes. When called with `global` or
+`local`, list only the requested scope. Local Skills are read from the active
+project root; if no project is open, explain that the Local Skills list is empty
+in the current context.
+
+Use `experimental.positronic.skill.list` for the data and surface a clean table
+in the session.

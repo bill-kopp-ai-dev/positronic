@@ -9,7 +9,7 @@ Este snapshot prepara F3.A; nenhuma imagem foi construída.
 | Gitlink `source/opencode` | `83ac953e4599944b195feb43cb4f57d80467eb8f` |
 | HEAD efetivo do fork | `83ac953e4599944b195feb43cb4f57d80467eb8f` |
 | Estado inicial | Ambos os worktrees limpos; submódulo inicializado e alinhado |
-| Toolchain normativa | `source/opencode/package.json`: `bun@1.3.14` |
+| Toolchain normativa | `package.json`: `bun@1.3.14` |
 | Bun ambiente do operador | `1.4.2`; não é a versão candidata |
 | Bun dos baselines | `1.3.14+0d9b296af`, Linux x86_64, cópia temporária |
 | Lock do fork, SHA-256 | `2139ed0df09a7e9cbcfb2190f87de5790c2537c4ae03fffb2e3db54ba5213ec2` |

@@ -1,8 +1,19 @@
 # Allow only product sources. In particular, no HOME, env, credentials or backups.
 **
-!source/
-!source/opencode/
-!source/opencode/**
+!packages/
+!packages/**
+!package.json
+!bun.lock
+!bunfig.toml
+!tsconfig.json
+!turbo.json
+!LICENSE
+!patches/
+!patches/**
+!script/
+!script/**
+!.github/
+!.github/TEAM_MEMBERS
 !positronic/
 !positronic/share/
 !positronic/share/**
@@ -10,6 +21,8 @@
 !positronic/runtime/**
 !positronic/build/
 !positronic/build/**
+!positronic/upstream/
+!positronic/upstream/**
 !positronic/opencode.example.jsonc
 **/.git
 **/.git/**

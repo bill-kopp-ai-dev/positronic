@@ -1,0 +1,538 @@
+diff --git c/packages/core/src/system-context/extension.ts i/packages/core/src/system-context/extension.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..09f8ca0293bef38de23408432632d85a48c23c0b
+--- /dev/null
++++ i/packages/core/src/system-context/extension.ts
+@@ -0,0 +1,29 @@
++export * as SystemContextExtension from "./extension"
++
++import { Context, Effect, Layer, Scope } from "effect"
++import { makeGlobalNode, makeLocationNode } from "../effect/app-node"
++import { SystemContextRegistry } from "./registry"
++
++export interface Interface {
++  readonly install: (registry: SystemContextRegistry.Interface) => Effect.Effect<void, never, Scope.Scope>
++}
++
++export class Service extends Context.Service<Service, Interface>()("@opencode/v2/SystemContextExtension") {}
++
++const layer = Layer.succeed(Service, Service.of({ install: () => Effect.void }))
++
++export const node = makeGlobalNode({ service: Service, layer, deps: [] })
++
++const installLayer = Layer.effectDiscard(
++  Effect.gen(function* () {
++    const extension = yield* Service
++    const registry = yield* SystemContextRegistry.Service
++    yield* extension.install(registry)
++  }),
++)
++
++export const installNode = makeLocationNode({
++  name: "system-context-extension",
++  layer: installLayer,
++  deps: [node, SystemContextRegistry.node],
++})
+diff --git c/packages/core/test/location-map-extension.test.ts i/packages/core/test/location-map-extension.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..05ec8f86e9ffafc3b590388d2d9b2d9619e9b7b6
+--- /dev/null
++++ i/packages/core/test/location-map-extension.test.ts
+@@ -0,0 +1,39 @@
++import { expect } from "bun:test"
++import { Context, Effect, Layer, Ref } from "effect"
++import { makeGlobalNode } from "../src/effect/app-node"
++import { LocationServiceMap, buildLocationServiceMap } from "../src/location-services"
++import { Location } from "../src/location"
++import { AbsolutePath } from "../src/schema"
++import { SystemContextExtension } from "../src/system-context/extension"
++import { SystemContextRegistry } from "../src/system-context/registry"
++import { tmpdir } from "./fixture/tmpdir"
++import { testEffect } from "./lib/effect"
++
++const observed = Ref.makeUnsafe<Context.Service.Shape<typeof LocationServiceMap.Service> | undefined>(undefined)
++const extension = makeGlobalNode({
++  service: SystemContextExtension.Service,
++  layer: Layer.effect(
++    SystemContextExtension.Service,
++    Effect.gen(function* () {
++      const locations = yield* LocationServiceMap.Service
++      yield* Ref.set(observed, locations)
++      return SystemContextExtension.Service.of({ install: () => Effect.void })
++    }),
++  ),
++  deps: [LocationServiceMap.node],
++})
++const it = testEffect(buildLocationServiceMap([[SystemContextExtension.node, extension]]))
++it.live("global extensions resolve the owning LocationServiceMap without recursive/unbound maps", () =>
++  Effect.gen(function* () {
++    const directory = yield* Effect.acquireRelease(
++      Effect.promise(() => tmpdir()),
++      (dir) => Effect.promise(() => dir[Symbol.asyncDispose]()),
++    )
++    const locations = yield* LocationServiceMap.Service
++    const location = Location.Ref.make({ directory: AbsolutePath.make(directory.path) })
++    yield* locations.contextEffect(location)
++    expect(yield* Ref.get(observed)).toBe(locations)
++    const registry = yield* SystemContextRegistry.Service.pipe(Effect.provide(locations.get(location)))
++    expect(registry).toBeDefined()
++  }),
++)
+diff --git c/packages/opencode/src/positronic/project-context.ts i/packages/opencode/src/positronic/project-context.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..0cb6682ff2f2937b170a92491ea3e01ef4d105d2
+--- /dev/null
++++ i/packages/opencode/src/positronic/project-context.ts
+@@ -0,0 +1,19 @@
++import { Effect } from "effect"
++import { AbsolutePath } from "@positronic/opencode-core/schema"
++import { ProjectV2 } from "@positronic/opencode-core/project"
++import { Projects } from "@positronic/projects"
++
++/** Shares the upstream resolver between V2 turns and the legacy system prompt. */
++export function withSession<A, E, R>(
++  projects: Projects.Interface,
++  upstream: ProjectV2.Interface,
++  directory: string | undefined,
++  effect: Effect.Effect<A, E, R>,
++) {
++  return Effect.gen(function* () {
++    const resolved = directory ? yield* upstream.resolve(AbsolutePath.make(directory)) : undefined
++    return yield* projects.withSession({ directory, commonDirectory: resolved?.vcs?.store }, effect)
++  })
++}
++
++export * as PositronicProjectContext from "./project-context"
+diff --git c/packages/opencode/src/system-context/positronic.ts i/packages/opencode/src/system-context/positronic.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..198665eed4df0cb6db1e455bedafcd6694bbf7e5
+--- /dev/null
++++ i/packages/opencode/src/system-context/positronic.ts
+@@ -0,0 +1,79 @@
++import { JournalAccess } from "@/positronic/journal/access"
++import { JournalContext } from "@/positronic/journal/context"
++import { setActivity } from "@/positronic/memory/activity"
++import { MemoryRecall } from "@/positronic/memory/recall"
++import { PositronicProjectContext } from "@/positronic/project-context"
++export * as PositronicSystemContext from "./positronic"
++
++import { Effect, Layer } from "effect"
++import { makeGlobalNode } from "@positronic/runtime/app-node"
++import { FSUtil } from "@positronic/opencode-core/fs-util"
++import { ProjectV2 } from "@positronic/opencode-core/project"
++import { SystemContext } from "@positronic/opencode-core/system-context"
++import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
++import { GlobalAgent } from "@positronic/global-agent"
++import { Projects } from "@positronic/projects"
++
++const layer = Layer.effect(
++  SystemContextExtension.Service,
++  Effect.gen(function* () {
++    const recall = yield* MemoryRecall.Service
++    const journal = yield* JournalAccess.Service
++    const globalAgent = yield* GlobalAgent.Service
++    const fs = yield* FSUtil.Service
++    const projects = yield* Projects.Service
++    const upstream = yield* ProjectV2.Service
++    return SystemContextExtension.Service.of({
++      install: (registry) =>
++        Effect.gen(function* () {
++          yield* registry.registerActivity({
++            key: SystemContext.Key.make("positronic/session-activity"),
++            set: (input) => setActivity(input.sessionID, input.active).pipe(Effect.orDie),
++          })
++          yield* registry.registerTurn({
++            key: SystemContext.Key.make("positronic/memory-recall"),
++            load: (input) =>
++              recall.load(
++                {
++                  invoker: "agent",
++                  sessionID: input.sessionID,
++                  directory: input.directory,
++                  inheritedRules: input.permissions.map((rule) => ({
++                    permission: rule.action,
++                    pattern: rule.resource,
++                    action: rule.effect,
++                  })),
++                },
++                input.text,
++              ),
++          })
++          yield* registry.registerTurn({
++            key: SystemContext.Key.make("positronic/global-agent"),
++            load: (input) =>
++              PositronicProjectContext.withSession(
++                projects,
++                upstream,
++                input.directory,
++                globalAgent.context({
++                  journal: JournalContext.provider(journal, {
++                    invoker: "agent",
++                    sessionID: input.sessionID,
++                    inheritedRules: input.permissions.map((rule) => ({
++                      permission: rule.action,
++                      pattern: rule.resource,
++                      action: rule.effect,
++                    })),
++                  }),
++                }),
++              ).pipe(Effect.provideService(FSUtil.Service, fs), Effect.provideService(Projects.Service, projects)),
++          })
++        }),
++    })
++  }),
++)
++
++export const node = makeGlobalNode({
++  service: SystemContextExtension.Service,
++  layer,
++  deps: [JournalAccess.node, MemoryRecall.node, GlobalAgent.node, FSUtil.node, Projects.node, ProjectV2.node],
++})
+diff --git c/packages/opencode/test/system-context/positronic-project.test.ts i/packages/opencode/test/system-context/positronic-project.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..2e99d0de03c12358eca6e146e81000e685ddf5fc
+--- /dev/null
++++ i/packages/opencode/test/system-context/positronic-project.test.ts
+@@ -0,0 +1,235 @@
++import { describe, expect, test } from "bun:test"
++import { mkdtemp, readFile, rm } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Effect, Layer } from "effect"
++import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
++import { LayerNode } from "@positronic/runtime/layer-node"
++import { ProjectV2 } from "@positronic/opencode-core/project"
++import { SessionV2 } from "@positronic/opencode-core/session"
++import { SessionExecution } from "@positronic/opencode-core/session/execution"
++import { AbsolutePath } from "@positronic/opencode-core/schema"
++import { Location } from "@positronic/opencode-core/location"
++import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
++import { SystemContextRegistry } from "@positronic/opencode-core/system-context/registry"
++import { FSUtil } from "@positronic/opencode-core/fs-util"
++import { Reference } from "@positronic/opencode-core/reference"
++import { GlobalAgent } from "@positronic/global-agent"
++import { Note } from "@positronic/journal"
++import { Paths, Projects } from "@positronic/projects"
++import { JournalAccess } from "../../src/positronic/journal/access"
++import { MemoryRecall } from "../../src/positronic/memory/recall"
++import { PositronicProjectContext } from "../../src/positronic/project-context"
++import { PositronicSystemContext } from "../../src/system-context/positronic"
++import { SystemPrompt } from "../../src/session/system"
++import { SessionID } from "../../src/session/schema"
++import { InstanceRef } from "../../src/effect/instance-ref"
++import type { Provider } from "../../src/provider/provider"
++
++function git(cwd: string, ...args: string[]) {
++  const result = Bun.spawnSync(["git", "-c", "core.hooksPath=/dev/null", "-c", "commit.gpgsign=false", ...args], {
++    cwd,
++  })
++  expect(result.exitCode).toBe(0)
++  return result.stdout.toString().trim()
++}
++
++async function fixture(env: Readonly<Record<string, string | undefined>> = {}) {
++  const root = await mkdtemp(join(tmpdir(), "positronic-project-integration-"))
++  const paths = Paths.resolvePositronicPaths({ HOME: root })
++  const projects = new Projects.RegistryImpl(paths, env)
++  const fsLayer = LayerNode.compile(FSUtil.node)
++  const setup = <A, E>(effect: Effect.Effect<A, E, FSUtil.Service>) =>
++    Effect.runPromise(effect.pipe(Effect.provide(fsLayer)))
++  const alpha = await setup(projects.create({ name: "alpha", instructions: "ALPHA_CAPSULE", git: { enabled: false } }))
++  const beta = await setup(projects.create({ name: "beta", instructions: "BETA_CAPSULE", git: { enabled: false } }))
++  git(beta.projectRoot, "init")
++  git(
++    beta.projectRoot,
++    "-c",
++    "user.name=Test",
++    "-c",
++    "user.email=test@example.invalid",
++    "commit",
++    "--allow-empty",
++    "-m",
++    "fixture",
++  )
++  const worktree = join(root, "external-worktree")
++  git(beta.projectRoot, "worktree", "add", "--detach", worktree, "HEAD")
++  await setup(projects.open("alpha"))
++  const targets = new Map<string, string>()
++  const observed = new Map<string, string | undefined>()
++  const agent = GlobalAgent.make(paths)
++  const layer = AppNodeBuilder.build(
++    LayerNode.group([
++      SystemContextRegistry.node,
++      SystemContextExtension.installNode,
++      SessionV2.node,
++      SystemPrompt.node,
++      ProjectV2.node,
++      FSUtil.node,
++    ]),
++    [
++      [Projects.node, Layer.succeed(Projects.Service, projects)],
++      [
++        GlobalAgent.node,
++        Layer.succeed(GlobalAgent.Service, {
++          ...agent,
++          context: (input) =>
++            Effect.gen(function* () {
++              const selected = yield* projects.opened()
++              observed.set(selected[0]?.name ?? "global", selected[0]?.projectRoot)
++              return yield* agent.context(input)
++            }),
++        }),
++      ],
++      [MemoryRecall.node, Layer.mock(MemoryRecall.Service)({ load: () => Effect.succeed(undefined) })],
++      [
++        JournalAccess.node,
++        Layer.mock(JournalAccess.Service)({
++          noteList: (target, _input, actor) => {
++            targets.set(actor.sessionID ?? "", target)
++            return Effect.fail(Note.fail("forbidden", "fixture-no-authority"))
++          },
++        }),
++      ],
++      // These tests create durable V2 sessions and load their turn context;
++      // they never schedule model execution or load project references.
++      [SessionExecution.node, Layer.mock(SessionExecution.Service)({})],
++      [Reference.node, Layer.mock(Reference.Service)({ list: () => Effect.succeed([]) })],
++      [SystemContextExtension.node, PositronicSystemContext.node],
++    ],
++  )
++  return {
++    root,
++    paths,
++    projects,
++    alpha,
++    beta,
++    worktree,
++    targets,
++    observed,
++    layer,
++    state: () => readFile(join(paths.home, "state.json"), "utf8"),
++    [Symbol.asyncDispose]: () => rm(root, { recursive: true, force: true }),
++  }
++}
++
++describe("upstream session project reconciliation", () => {
++  test("V2 worktree turn selects the registered capsule and authorized Journal target, without changing state", async () => {
++    await using f = await fixture({ OPENCODE_PROJECT: "alpha" })
++    const before = await f.state()
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        const sessions = yield* SessionV2.Service
++        const context = yield* SystemContextRegistry.Service
++        const session = yield* sessions.create({
++          location: Location.Ref.make({ directory: AbsolutePath.make(f.worktree) }),
++        })
++        const resumed = yield* sessions.get(session.id)
++        const text = (yield* context.loadTurn({
++          sessionID: resumed.id,
++          directory: resumed.location.directory,
++          text: "",
++          permissions: [],
++        })).join("\n")
++        expect(text).toContain("BETA_CAPSULE")
++        expect(text).not.toContain("ALPHA_CAPSULE")
++        expect(text).toContain(`<path>${f.beta.projectRoot}</path>`)
++        expect(text).toContain('name="beta" display_name="beta" trust="full" active="true"')
++        expect(text).toContain('name="alpha" display_name="alpha" trust="full" active="false"')
++        expect(f.observed.get("beta")).toBe(f.beta.projectRoot)
++        expect(f.targets.get(session.id)).toBe(f.beta.projectKey)
++      }).pipe(Effect.provide(f.layer)),
++    )
++    expect(await f.state()).toBe(before)
++  })
++
++  test("independent clone with the same upstream ID does not inherit the registered capsule", async () => {
++    await using f = await fixture()
++    const clone = join(f.root, "independent-clone")
++    git(f.root, "clone", f.beta.projectRoot, clone)
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        const upstream = yield* ProjectV2.Service
++        const original = yield* upstream.resolve(AbsolutePath.make(f.beta.projectRoot))
++        const copied = yield* upstream.resolve(AbsolutePath.make(clone))
++        expect(original.id).toBe(copied.id)
++        expect(original.vcs?.store).not.toBe(copied.vcs?.store)
++        expect(
++          yield* PositronicProjectContext.withSession(f.projects, upstream, clone, f.projects.opened()),
++        ).toMatchObject([{ name: "alpha" }])
++      }).pipe(Effect.provide(f.layer)),
++    )
++  })
++
++  test("simultaneous V2 sessions and global HOME receive independent capsule/Journal context", async () => {
++    await using f = await fixture({ OPENCODE_PROJECT: "beta" })
++    const before = await f.state()
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        const sessions = yield* SessionV2.Service
++        const context = yield* SystemContextRegistry.Service
++        const directories = [f.alpha.projectRoot, f.worktree, f.paths.home]
++        const created = yield* Effect.forEach(directories, (directory) =>
++          sessions.create({ location: Location.Ref.make({ directory: AbsolutePath.make(directory) }) }),
++        )
++        const texts = yield* Effect.forEach(
++          created,
++          (session) =>
++            context.loadTurn({
++              sessionID: session.id,
++              directory: session.location.directory,
++              text: "",
++              permissions: [],
++            }),
++          { concurrency: "unbounded" },
++        )
++        expect(texts[0].join("\n")).toContain("ALPHA_CAPSULE")
++        expect(texts[0].join("\n")).not.toContain("BETA_CAPSULE")
++        expect(texts[1].join("\n")).toContain("BETA_CAPSULE")
++        expect(texts[1].join("\n")).not.toContain("ALPHA_CAPSULE")
++        expect(texts[2].join("\n")).toContain("<positronic_active_project>none</positronic_active_project>")
++        expect(texts[2].join("\n")).not.toContain("BETA_CAPSULE")
++        expect(f.targets.get(created[0].id)).toBe(f.alpha.projectKey)
++        expect(f.targets.get(created[1].id)).toBe(f.beta.projectKey)
++        expect(f.targets.get(created[2].id)).toBe("global")
++      }).pipe(Effect.provide(f.layer)),
++    )
++    expect(await f.state()).toBe(before)
++  })
++
++  test("legacy environment and Global Agent use the same session placement and global exception", async () => {
++    await using f = await fixture({ OPENCODE_PROJECT: "alpha" })
++    const before = await f.state()
++    await Effect.runPromise(
++      Effect.gen(function* () {
++        const prompt = yield* SystemPrompt.Service
++        const id = SessionID.make("ses_legacy")
++        const instance = (directory: string) => ({
++          directory,
++          worktree: f.worktree,
++          project: { id: ProjectV2.ID.global, worktree: f.worktree, sandboxes: [], time: { created: 0, updated: 0 } },
++        })
++        const model = { api: { id: "test" }, providerID: "test" } as Provider.Model
++        const environment = yield* prompt
++          .environment(model, id)
++          .pipe(Effect.provideService(InstanceRef, instance(f.worktree)))
++        const context = yield* prompt.globalAgent(id).pipe(Effect.provideService(InstanceRef, instance(f.worktree)))
++        expect(environment.join("\n")).toContain(`Project root: ${f.beta.projectRoot}`)
++        expect(context).toContain("BETA_CAPSULE")
++        expect(f.targets.get(id)).toBe(f.beta.projectKey)
++        const global = yield* prompt
++          .environment(model, id)
++          .pipe(Effect.provideService(InstanceRef, instance(f.paths.home)))
++        expect(global.join("\n")).toContain("Active project: (none open)")
++        expect(
++          yield* prompt.globalAgent(id).pipe(Effect.provideService(InstanceRef, instance(f.paths.home))),
++        ).not.toContain("ALPHA_CAPSULE")
++        expect(f.targets.get(id)).toBe("global")
++      }).pipe(Effect.provide(f.layer)),
++    )
++    expect(await f.state()).toBe(before)
++  })
++})
+diff --git c/packages/opencode/test/system-context/positronic.test.ts i/packages/opencode/test/system-context/positronic.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..e43b8b45ed141cbb3370998014b7eeec871c84b8
+--- /dev/null
++++ i/packages/opencode/test/system-context/positronic.test.ts
+@@ -0,0 +1,101 @@
++import { JournalAccess } from "../../src/positronic/journal/access"
++import { MemoryRecall } from "../../src/positronic/memory/recall"
++import { Note } from "@positronic/journal"
++import { describe, expect, test } from "bun:test"
++import { mkdir, mkdtemp, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Effect, Layer, Ref } from "effect"
++import { AppNodeBuilder } from "@positronic/opencode-core/effect/app-node-builder"
++import { LayerNode } from "@positronic/runtime/layer-node"
++import { SystemContextExtension } from "@positronic/opencode-core/system-context/extension"
++import { SystemContextRegistry } from "@positronic/opencode-core/system-context/registry"
++import { GlobalAgent } from "@positronic/global-agent"
++import { Paths, Projects } from "@positronic/projects"
++import { PositronicSystemContext } from "../../src/system-context/positronic"
++import { testEffect } from "../lib/effect"
++
++const payload = Ref.makeUnsafe("<positronic_global_agent>original</positronic_global_agent>")
++// Harness regression isolates unrelated Journal/Memory placement services.
++const contextDependencies = [
++  [MemoryRecall.node, Layer.mock(MemoryRecall.Service)({ load: () => Effect.succeed(undefined) })],
++  [
++    JournalAccess.node,
++    Layer.mock(JournalAccess.Service)({ noteList: () => Effect.fail(Note.fail("forbidden", "test-no-authority")) }),
++  ],
++] as const
++const nodes = LayerNode.group([SystemContextRegistry.node, SystemContextExtension.installNode])
++const it = testEffect(
++  AppNodeBuilder.build(nodes, [
++    ...contextDependencies,
++    [
++      GlobalAgent.node,
++      Layer.mock(GlobalAgent.Service)({
++        context: () => Ref.get(payload),
++      }),
++    ],
++    [Projects.node, Layer.mock(Projects.Service)({ withSession: (_input, effect) => effect })],
++    [SystemContextExtension.node, PositronicSystemContext.node],
++  ]),
++)
++
++describe("PositronicSystemContext", () => {
++  test("V2 rele identidade por turno sem consumir legado ou conceder autoridade implicita", async () => {
++    const home = await mkdtemp(join(tmpdir(), "positronic-global-context-"))
++    try {
++      const paths = Paths.resolvePositronicPaths({ HOME: home })
++      await mkdir(join(paths.home, "identity"), { recursive: true })
++      await mkdir(join(paths.home, "journals", "global"), { recursive: true })
++      await writeFile(join(paths.home, "AGENTS.md"), "REGRAS_GLOBAIS")
++      await writeFile(join(paths.home, "identity", "SOUL.md"), "IDENTIDADE_GLOBAL")
++      await writeFile(join(paths.home, "identity", "USER.md"), "PREFERENCIAS_GLOBAIS")
++      const journal = join(paths.home, "journals", "global", "JOURNAL.md")
++      await writeFile(journal, "HISTORICO_ORIGINAL")
++      const layer = AppNodeBuilder.build(nodes, [
++        ...contextDependencies,
++        [GlobalAgent.node, GlobalAgent.makeLayer(paths)],
++        [Projects.node, Projects.makeLayer(paths)],
++        [SystemContextExtension.node, PositronicSystemContext.node],
++      ])
++      await Effect.runPromise(
++        Effect.gen(function* () {
++          const registry = yield* SystemContextRegistry.Service
++          const input = { sessionID: "ses_missing", directory: home, text: "", permissions: [] }
++          const initial = (yield* registry.loadTurn(input)).join("\n")
++          expect(initial).toContain("REGRAS_GLOBAIS")
++          expect(initial).toContain("IDENTIDADE_GLOBAL")
++          expect(initial).toContain("PREFERENCIAS_GLOBAIS")
++          expect(initial).not.toContain("HISTORICO_ORIGINAL")
++          expect(initial).toContain("<positronic_active_project>none</positronic_active_project>")
++          const agent = GlobalAgent.make(paths)
++          for (const id of ["agents", "soul", "user"] as const) {
++            const original = yield* agent.readHarnessDocument(id)
++            yield* agent.writeHarnessDocument(id, { content: `${id}_ATUALIZADO`, expectedRevision: original.revision })
++          }
++          const updated = (yield* registry.loadTurn(input)).join("\n")
++          expect(updated).toContain("soul_ATUALIZADO")
++          expect(updated).toContain("agents_ATUALIZADO")
++          expect(updated).toContain("user_ATUALIZADO")
++          expect(updated).not.toContain("IDENTIDADE_GLOBAL")
++        }).pipe(Effect.provide(layer)),
++      )
++    } finally {
++      await rm(home, { recursive: true, force: true })
++    }
++  })
++
++  it.effect("reloads global context per session turn instead of caching an unscoped journal", () =>
++    Effect.gen(function* () {
++      const registry = yield* SystemContextRegistry.Service
++      const input = { sessionID: "ses_missing", directory: "/tmp", text: "", permissions: [] }
++      yield* Ref.set(payload, "<positronic_global_agent>original</positronic_global_agent>")
++      expect((yield* registry.loadTurn(input)).join("\n")).toContain(
++        "<positronic_global_agent>original</positronic_global_agent>",
++      )
++      yield* Ref.set(payload, "<positronic_global_agent>reloaded</positronic_global_agent>")
++      expect((yield* registry.loadTurn(input)).join("\n")).toContain(
++        "<positronic_global_agent>reloaded</positronic_global_agent>",
++      )
++    }),
++  )
++})

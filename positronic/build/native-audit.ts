@@ -1,7 +1,7 @@
 import { resolve } from "node:path"
 import { copyFile, mkdir } from "node:fs/promises"
 
-const base = "/build/source/opencode/packages/opencode"
+const base = "/build/packages/opencode"
 const metafile = (await Bun.file(`${base}/dist/opencode-linux-x64/metafile.json`).json()) as {
   inputs: Record<string, unknown>
 }

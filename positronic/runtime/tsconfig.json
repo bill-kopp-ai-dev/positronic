@@ -7,7 +7,7 @@
     "skipLibCheck": true,
     "noEmit": true,
     "types": ["bun"],
-    "typeRoots": ["../../source/opencode/packages/opencode/node_modules/@types"],
+    "typeRoots": ["../../packages/opencode/node_modules/@types"],
     "moduleDetection": "force"
   },
   "include": ["*.ts", "../build/*.ts", "../tests/*.ts"]

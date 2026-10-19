@@ -1,0 +1,10 @@
+/agent-harness
+
+The operator invoked `/agent-harness`. Describe the active global-agent harness
+using `experimental.positronic.agent.context`: whether SOUL.md and USER.md are
+configured, the registered projects (name, trust, and active state), and the
+active project's path when one is selected.
+
+Do not reproduce SOUL.md, USER.md, or PROJECT.md verbatim unless the operator
+explicitly requests their contents. These documents are durable context and may
+contain sensitive operator preferences.

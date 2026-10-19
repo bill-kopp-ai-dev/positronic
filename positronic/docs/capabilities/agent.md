@@ -4,7 +4,7 @@
 Owner: `@positronic/global-agent`
 Registry namespace: `experimental.positronic.agent.*`
 ADR: [0017](../decisions/0017-global-agent-runtime.md)
-Source: [`packages/positronic-global-agent/src/service.ts`](../../../source/opencode/packages/positronic-global-agent/src/service.ts)
+Source: [`packages/positronic-global-agent/src/service.ts`](../../../packages/positronic-global-agent/src/service.ts)
 Runtime status: Agent Harness TUI reads/edits AGENTS, SOUL and USER through the server. Writes require the trusted local host channel (including host plugins); HTTP attach is read only. SHA-256 CAS, exact snapshots and a cross-process HOME lock protect cooperative writers. Context reloads each turn with unchanged budgets.
 
 ## `experimental.positronic.agent.identity.read`

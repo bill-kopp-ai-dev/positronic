@@ -1,0 +1,9 @@
+/skill-create $ARGUMENTS
+
+Use the bundled `skill-creator` meta-skill to draft a new `<scope>` skill named
+`<name>`. Stage the skill via `experimental.positronic.skill.workshop.propose`.
+Operator review remains mandatory — Global Skills are never published without
+explicit approval.
+
+For Local Skills, use `scope: "project"` and include the absolute `projectPath`.
+For Global Skills, use `scope: "global"`. Never publish directly.

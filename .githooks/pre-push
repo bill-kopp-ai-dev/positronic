@@ -1,21 +1,6 @@
 #!/usr/bin/env bash
-# .githooks/pre-push — wrapper local para o hook pre-push do submódulo.
-#
-# Por que existe: o .husky/pre-push versionado em source/opencode/ dispara
-# `bun typecheck`, que expande para `bun turbo typecheck` em todos os
-# workspaces do fork (incluindo console/enterprise/app/desktop que não
-# tocamos no Positronic). Isso fica lento, infla o cache e pode SIGSEGV em
-# workspaces não relacionados (já observado em @opencode-ai/console-function).
-#
-# Esta versão valida o bun (mesma checagem do hook upstream) e delega o
-# typecheck para o wrapper positronic-typecheck.sh, que filtra os pacotes
-# do escopo Positronic.
-#
-# Ativação local (uma vez):
-#   git config core.hooksPath .githooks
-#
-# Bypass de emergência:
-#   git push --no-verify
+# .githooks/pre-push — version check and scoped monorepo typecheck.
+# Activate with: git config core.hooksPath .githooks
 
 set -euo pipefail
 
@@ -44,10 +29,10 @@ fi
 # packages/script/src/index.ts).
 bun -e '
 import { semver } from "bun";
-const pkg = await Bun.file("source/opencode/package.json").json();
+const pkg = await Bun.file("package.json").json();
 const expectedBunVersion = pkg.packageManager?.split("@")[1];
 if (!expectedBunVersion) {
-  throw new Error("packageManager field not found in source/opencode/package.json");
+  throw new Error("packageManager field not found in package.json");
 }
 const expectedBunVersionRange = `^${expectedBunVersion}`;
 if (!semver.satisfies(process.versions.bun, expectedBunVersionRange)) {

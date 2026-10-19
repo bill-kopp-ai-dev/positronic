@@ -1,0 +1,8 @@
+export * as Capsule from "./capsule"
+export * as Clone from "./clone"
+export * as Git from "./git"
+export * as Paths from "./paths"
+export * as Registry from "./registry"
+export * as State from "./state"
+export * from "./service"
+export * as Projects from "."

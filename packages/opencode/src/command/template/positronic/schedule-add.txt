@@ -1,0 +1,30 @@
+/schedule-add $ARGUMENTS
+
+The operator wants to create a durable schedule. Schedules are operator-only
+definitions stored as Markdown at `$POSITRONIC_HOME/schedules/<name>.md`.
+
+Collect a lowercase slug, exactly one timing mode, a trigger kind, and a concise
+prompt. The timing mode is one of:
+- cron: a five-field local-time expression, for example `*/5 * * * *`
+- interval: a duration of at least 60 seconds
+- once: an ISO 8601 timestamp
+
+The trigger must be one of `wake_session`, `run_skill`, or `notify_only`.
+`wake_session` requires a target session ID; `run_skill` requires the skill
+name. Before creating anything, review the final project/session, frequency,
+and prompt with the operator. Ask which exact tool permissions and patterns
+should be preapproved for unattended runs. Never infer executable grants from the
+prompt. Once the definition and grants are final, create it once through
+`experimental.positronic.schedule.create`. If the operator approves grants,
+pass them explicitly as `{ permission, pattern }` entries; otherwise create
+with no grants and explain that policy `ask` decisions will block the run until
+an operator authorizes it and retries. Do not execute
+a schedule from this command. Grants are limited to this schedule revision and
+run; explicit `deny` and operator-only capability gates still win.
+
+Finalize the prompt before creating an approved schedule. Do not rewrite its
+Markdown or call schedule.update-prompt after creation as a cleanup step. Any
+later prompt edit changes the approved revision: obtain the operator's explicit
+confirmation to invalidate the old approval, then have the operator review the
+current definition and reauthorize the grants before the scheduled run. If a
+run was already blocked, retry it only after reauthorization.

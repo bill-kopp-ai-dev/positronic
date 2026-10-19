@@ -1,0 +1,62 @@
+/project-create $ARGUMENTS
+
+The operator invoked `/project-create`. Parse the arguments:
+- positional `<name>` is the directory name under `$POSITRONIC_PROJECTS/Projects/`
+- optional `--display-name <text>`
+- optional `--trust <full|minimal|default>`
+- optional `--skip-bootstrap` (suppresses the interactive Fase B)
+- optional `--bootstrap-only` (skip Fase A; the skill drives the create call)
+- optional `--skip-git` (do not run `git init` inside the new project)
+- optional `--git-commit` (after `git init`, make an initial commit)
+- optional `--git-author-name <text>`, `--git-author-email <text>`,
+  `--git-branch <name>` (override the git defaults for the init and
+  optional initial commit)
+- positional `<name>` is **optional**: when absent, the
+  `project-bootstrap` skill runs first and asks for the name.
+
+Operate in two phases:
+
+In a local TUI session (`OPENCODE_PID` present), use `$POSITRONIC_CLI`
+or `positronic`/`opencode` from PATH with `projects create <name> ...
+--format json`. The CLI needs no HTTP listener. A genuinely remote agent
+must run this CLI on the project host; the current HTTP surface does not
+expose create. If no host CLI is available, explain the limitation and stop.
+The bundled `project-bootstrap` skill uses local adapters for Phase B.
+
+**Phase A (deterministic).** If a positional `<name>` was provided
+(plus any optional flags), call the local CLI adapter with the parsed input. The
+input shape is `{ name, displayName?, trust?, git?: { enabled,
+commitInitial, authorName, authorEmail, gitignore, branch } }`.
+On success, echo the returned summary (name, display name, trust,
+project key, absolute path, `git: true|false`). On failure, surface
+the registry error message verbatim and stop — never proceed to
+Phase B.
+
+The git init step runs as part of Fase A and is **fail-open**: if
+`git` is missing from `PATH` or any step fails, the project is
+still created and `summary.git` reports `false`. Do not retry, do
+not surface an error to the operator — Fase B will offer to fix
+the git state through the `project-bootstrap` skill when relevant.
+
+**Phase B (interactive, default).** Unless `--skip-bootstrap` was set,
+hand off to the `project-bootstrap` skill shipped at the bottom of
+this prompt. Follow its short, adaptive setup: ask for the project
+name only if missing, then establish purpose and intended outcome,
+deliverables and evidence of success, material constraints, and trust.
+Ask domain or technical follow-ups only when they help this project;
+optional Git, integrations, conventions, and Local Skills must not
+block completion. Use the adapters listed in the skill
+(`projects update-instructions`, `projects update-policy`, and
+`skill create --scope local`) to
+persist each answer. Never write directly to
+`<projectRoot>/.positronic/*` (except the narrow project-metadata
+exception documented in the skill) and never invoke `/goal`,
+`/schedule`, `/journal`, or `/memory` from this flow.
+
+When `<name>` is absent, the skill drives Phase A from its first
+question — only call `projects create` after
+the operator confirms the name.
+
+After Phase B completes, suggest the operator run `/project-open <name>`
+to switch into the project, or `/journal <name>` to read the freshly
+initialised journal index.

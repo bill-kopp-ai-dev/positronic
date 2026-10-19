@@ -1,0 +1,828 @@
+diff --git c/packages/opencode/src/cli/cmd/mcp.ts i/packages/opencode/src/cli/cmd/mcp.ts
+index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..8eef03c62f4113d9d7f8cc885ad4bb34ea9bb4d9 100644
+--- c/packages/opencode/src/cli/cmd/mcp.ts
++++ i/packages/opencode/src/cli/cmd/mcp.ts
+@@ -20,6 +20,11 @@ import { Global } from "@opencode-ai/core/global"
+ import { modify, applyEdits } from "jsonc-parser"
+ import { Filesystem } from "@/util/filesystem"
+ import { Effect } from "effect"
++import {
++  PositronicMcpCatalogCommand,
++  PositronicMcpProfileCommand,
++  PositronicMcpServerCommand,
++} from "./positronic-mcp-docker"
+ 
+ function getAuthStatusIcon(status: MCP.AuthStatus): string {
+   switch (status) {
+@@ -102,6 +107,9 @@ export const McpCommand = cmd({
+       .command(McpAuthCommand)
+       .command(McpLogoutCommand)
+       .command(McpDebugCommand)
++      .command(PositronicMcpCatalogCommand)
++      .command(PositronicMcpProfileCommand)
++      .command(PositronicMcpServerCommand)
+       .demandCommand(),
+   async handler() {},
+ })
+diff --git c/packages/opencode/src/cli/cmd/run.ts i/packages/opencode/src/cli/cmd/run.ts
+index cccc2550179f87bb74763004910028f79ade60c9..a101186f6ef1c29b4282135f4a57b57a929ee243 100644
+--- c/packages/opencode/src/cli/cmd/run.ts
++++ i/packages/opencode/src/cli/cmd/run.ts
+@@ -909,11 +909,7 @@ export const RunCommand = effectCmd({
+         const { runInteractiveLocalMode } = await import("./run/runtime")
+         const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+           const { Server } = await import("@/server/server")
+-          const request = new Request(input, init)
+-          const headers = new Headers(request.headers)
+-          const auth = ServerAuth.header()
+-          if (auth) headers.set("Authorization", auth)
+-          return Server.Default().app.fetch(new Request(request, { headers }))
++          return Server.fetchLocal(new Request(input, init))
+         }) as typeof globalThis.fetch
+ 
+         try {
+@@ -947,11 +943,7 @@ export const RunCommand = effectCmd({
+ 
+       const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
+         const { Server } = await import("@/server/server")
+-        const request = new Request(input, init)
+-        const headers = new Headers(request.headers)
+-        const auth = ServerAuth.header()
+-        if (auth) headers.set("Authorization", auth)
+-        return Server.Default().app.fetch(new Request(request, { headers }))
++        return Server.fetchLocal(new Request(input, init))
+       }) as typeof globalThis.fetch
+       const sdk = createOpencodeClient({
+         baseUrl: "http://opencode.internal",
+diff --git c/packages/opencode/src/cli/cmd/run/footer.permission.tsx i/packages/opencode/src/cli/cmd/run/footer.permission.tsx
+index 70cc2064fc06535c027f3ea60cec24e9842f337f..78e83d5f23ff0f3df6880a2a5fc13f854184df9b 100644
+--- c/packages/opencode/src/cli/cmd/run/footer.permission.tsx
++++ i/packages/opencode/src/cli/cmd/run/footer.permission.tsx
+@@ -100,7 +100,7 @@ export function RejectField(props: {
+       minHeight={1}
+       maxHeight={3}
+       wrapMode="word"
+-      placeholder="Tell OpenCode what to do differently"
++      placeholder="Tell <positronic> what to do differently"
+       placeholderColor={props.theme.muted}
+       textColor={props.theme.text}
+       focusedTextColor={props.theme.text}
+@@ -284,7 +284,7 @@ export function RunPermissionBody(props: {
+           </Match>
+           <Match when={state().stage === "reject"}>
+             <box paddingLeft={1}>
+-              <text fg={props.theme.muted}>Tell OpenCode what to do differently</text>
++              <text fg={props.theme.muted}>Tell &lt;positronic&gt; what to do differently</text>
+             </box>
+           </Match>
+         </Switch>
+diff --git c/packages/opencode/src/cli/cmd/run/footer.prompt.tsx i/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
+index 0280982d50746a76419b63ad48064fdc1143726a..20b5c0d9cbebb3150f815109f29d2ac59799e640 100644
+--- c/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
++++ i/packages/opencode/src/cli/cmd/run/footer.prompt.tsx
+@@ -417,7 +417,7 @@ export function createPromptState(input: PromptInput): PromptState {
+         description: "compose in your external editor",
+       } satisfies SlashOption,
+       { kind: "slash", name: "new", display: "/new", description: "start a new session" } satisfies SlashOption,
+-      { kind: "slash", name: "exit", display: "/exit", description: "close OpenCode" } satisfies SlashOption,
++      { kind: "slash", name: "exit", display: "/exit", description: "close <positronic>" } satisfies SlashOption,
+     ]
+     const hidden = new Set(builtins.map((item) => item.name))
+     const showSkillMenu = !shell() && skillCommands().length > 0 && !hasSkillsCommand()
+diff --git c/packages/opencode/src/cli/cmd/run/permission.shared.ts i/packages/opencode/src/cli/cmd/run/permission.shared.ts
+index 6ebdbd090c21415beaad6e9686fb256dd5bcc8a6..19e5cbe94a3af69e9d5d97fe31d4919d2b8b4798 100644
+--- c/packages/opencode/src/cli/cmd/run/permission.shared.ts
++++ i/packages/opencode/src/cli/cmd/run/permission.shared.ts
+@@ -125,11 +125,11 @@ export function permissionInfo(request: PermissionRequest): PermissionInfo {
+ 
+ export function permissionAlwaysLines(request: PermissionRequest): string[] {
+   if (request.always.length === 1 && request.always[0] === "*") {
+-    return [`This will allow ${request.permission} until OpenCode is restarted.`]
++    return [`This will allow ${request.permission} until <positronic> is restarted.`]
+   }
+ 
+   return [
+-    "This will allow the following patterns until OpenCode is restarted.",
++    "This will allow the following patterns until <positronic> is restarted.",
+     ...request.always.map((item) => `- ${item}`),
+   ]
+ }
+diff --git c/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts i/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
+index 4644d3d036fa4994997d0209614f7ea6fcf77d90..4e23261c33070dd07c765dfd09dfa7fb7ee39274 100644
+--- c/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
++++ i/packages/opencode/src/cli/cmd/run/runtime.lifecycle.ts
+@@ -264,12 +264,14 @@ export async function createRuntimeLifecycle(input: LifecycleInput): Promise<Lif
+         detachSigint()
+         process.on("SIGINT", ignore)
+         try {
+-          return await openEditor({
++          const result = await openEditor({
+             value,
+             cwd: input.directory,
+             renderer,
+             stdin: source.stdin,
+           })
++          if (result._tag === "ok") return result.value
++          return undefined
+         } finally {
+           process.off("SIGINT", ignore)
+           attachSigint()
+diff --git c/packages/opencode/src/cli/cmd/run/splash.ts i/packages/opencode/src/cli/cmd/run/splash.ts
+index 141ff6fc5537b267d83d1fb8fee6b1684a296233..13d937267a600a776c1aa77f50a56ab5958cbe2f 100644
+--- c/packages/opencode/src/cli/cmd/run/splash.ts
++++ i/packages/opencode/src/cli/cmd/run/splash.ts
+@@ -18,7 +18,7 @@ import {
+   type ScrollbackWriter,
+ } from "@opentui/core"
+ import * as Locale from "@/util/locale"
+-import { go } from "@/cli/logo"
++import { wordmark, wordmarkColumns } from "@/cli/logo"
+ import type { RunSplashTheme } from "./theme"
+ 
+ export const SPLASH_TITLE_LIMIT = 50
+@@ -173,6 +173,7 @@ function draw(
+ 
+ function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: ScrollbackRenderContext): ScrollbackSnapshot {
+   const width = Math.max(1, ctx.width)
++  const brand = width >= wordmarkColumns ? wordmark : ["<positronic>"]
+   const meta = splashMeta(input)
+   const lines: Array<{ left: number; top: number; text: string; fg: ColorInput; bg?: ColorInput; attrs?: number }> = []
+   const left = input.theme.left
+@@ -181,65 +182,62 @@ function build(input: SplashWriterInput, kind: "entry" | "exit", ctx: Scrollback
+   let height = 1
+ 
+   if (kind === "entry") {
+-    const mark = go.right.slice(1)
+     const top = 1
+-    const body_left = (mark[0]?.length ?? 0) + 2
+ 
+-    for (let i = 0; i < mark.length; i += 1) {
+-      draw(lines, mark[i] ?? "", {
++    for (let i = 0; i < brand.length; i += 1) {
++      draw(lines, brand[i] ?? "", {
+         left: 0,
+         top: top + i,
+-        fg: left,
++        fg: right,
+         shadow: leftShadow,
++        attrs: TextAttributes.BOLD,
+       })
+     }
+ 
+-    push(lines, body_left, top, "OpenCode", right, undefined, TextAttributes.BOLD)
+     if (input.detail) {
+       push(
+         lines,
+-        body_left,
+-        top + 1,
+-        Locale.truncateMiddle(input.detail, Math.max(1, width - body_left)),
++        0,
++        top + brand.length,
++        Locale.truncateMiddle(input.detail, width),
+         left,
+         undefined,
+       )
+     }
+-    height = top + mark.length
++    height = top + brand.length + (input.detail ? 1 : 0)
+   }
+ 
+   if (kind === "exit") {
+-    const mark = go.right.slice(1)
+     const top = 1
+-    const body_left = (mark[0]?.length ?? 0) + 2
+     const session = "Session  "
+     const label = "Continue "
+ 
+-    for (let i = 0; i < mark.length; i += 1) {
+-      draw(lines, mark[i] ?? "", {
++    for (let i = 0; i < brand.length; i += 1) {
++      draw(lines, brand[i] ?? "", {
+         left: 0,
+         top: top + i,
+-        fg: left,
++        fg: right,
+         shadow: leftShadow,
++        attrs: TextAttributes.BOLD,
+       })
+     }
+ 
+     if (input.showSession !== false) {
+-      push(lines, body_left, top, session, left, undefined, TextAttributes.DIM)
+-      push(lines, body_left + session.length, top, meta.title, right, undefined, TextAttributes.BOLD)
++      push(lines, 0, top + brand.length + 1, session, left, undefined, TextAttributes.DIM)
++      push(lines, session.length, top + brand.length + 1, meta.title, right, undefined, TextAttributes.BOLD)
+     }
+ 
+-    push(lines, body_left, top + 1, label, left, undefined, TextAttributes.DIM)
++    push(lines, 0, top + brand.length + 2, label, left, undefined, TextAttributes.DIM)
+     push(
+       lines,
+-      body_left + label.length,
+-      top + 1,
++      label.length,
++      top + brand.length + 2,
+       `opencode --mini -s ${meta.session_id}`,
+       right,
+       undefined,
+       TextAttributes.BOLD,
+     )
+-    height = top + mark.length
++    height = top + brand.length + 3
+   }
+ 
+   const root = new BoxRenderable(ctx.renderContext, {
+diff --git c/packages/opencode/src/cli/cmd/serve.ts i/packages/opencode/src/cli/cmd/serve.ts
+index c0f62b3ca0714a74b6280f0f0197621ece8d9312..0393bec2d9c9aeec62816e5905311379068679a3 100644
+--- c/packages/opencode/src/cli/cmd/serve.ts
++++ i/packages/opencode/src/cli/cmd/serve.ts
+@@ -2,6 +2,7 @@ import { Effect } from "effect"
+ import { effectCmd } from "../effect-cmd"
+ import { withNetworkOptions, resolveNetworkOptions } from "../network"
+ import { Flag } from "@opencode-ai/core/flag/flag"
++import { disposeAllInstancesAndEmitGlobalDisposed } from "../../server/global-lifecycle"
+ 
+ export const ServeCommand = effectCmd({
+   command: "serve",
+@@ -19,6 +20,17 @@ export const ServeCommand = effectCmd({
+     const server = yield* Effect.promise(() => Server.listen(opts))
+     console.log(`opencode server listening on http://${server.hostname}:${server.port}`)
+ 
+-    yield* Effect.never
++    yield* Effect.callback<void>((resume) => {
++      const stop = () => resume(Effect.void)
++      process.once("SIGTERM", stop)
++      process.once("SIGINT", stop)
++      return Effect.sync(() => {
++        process.off("SIGTERM", stop)
++        process.off("SIGINT", stop)
++      })
++    }).pipe(
++      Effect.ensuring(Effect.promise(() => server.stop(true))),
++      Effect.ensuring(disposeAllInstancesAndEmitGlobalDisposed({ swallowErrors: true })),
++    )
+   }),
+ })
+diff --git c/packages/opencode/src/cli/cmd/tui.ts i/packages/opencode/src/cli/cmd/tui.ts
+index d5fa46bfb1158d9047c6f50f1433e784b92c89e0..3885886fca68b98c29457dbc8d3cc8a579f6da20 100644
+--- c/packages/opencode/src/cli/cmd/tui.ts
++++ i/packages/opencode/src/cli/cmd/tui.ts
+@@ -11,9 +11,9 @@ import { Filesystem } from "@/util/filesystem"
+ import type { GlobalEvent } from "@opencode-ai/sdk/v2"
+ import type { EventSource } from "@opencode-ai/tui/context/sdk"
+ import { writeHeapSnapshot } from "v8"
+-import { ServerAuth } from "@/server/auth"
+ import { validateSession } from "../tui/validate-session"
+ import { win32InstallCtrlCGuard } from "@opencode-ai/tui/terminal-win32"
++import { createWorkerFetch } from "../tui/fetch"
+ 
+ declare global {
+   const OPENCODE_WORKER_PATH: string
+@@ -21,24 +21,6 @@ declare global {
+ 
+ type RpcClient = ReturnType<typeof Rpc.client<typeof rpc>>
+ 
+-function createWorkerFetch(client: RpcClient): typeof fetch {
+-  const fn = async (input: RequestInfo | URL, init?: RequestInit): Promise<Response> => {
+-    const request = new Request(input, init)
+-    const body = request.body ? await request.text() : undefined
+-    const result = await client.call("fetch", {
+-      url: request.url,
+-      method: request.method,
+-      headers: Object.fromEntries(request.headers.entries()),
+-      body,
+-    })
+-    return new Response(result.body, {
+-      status: result.status,
+-      headers: result.headers,
+-    })
+-  }
+-  return fn as typeof fetch
+-}
+-
+ function createEventSource(client: RpcClient): EventSource {
+   return {
+     subscribe: async (handler) => {
+@@ -233,20 +215,11 @@ export const TuiThreadCommand = cmd({
+       const network = resolveNetworkOptionsNoConfig(args)
+       const external = hasArg("--port") || hasArg("--hostname") || network.mdns === true
+ 
+-      const headers = external ? ServerAuth.headers() : undefined
+-
+-      const transport = external
+-        ? {
+-            url: (await client.call("server", network)).url,
+-            fetch: undefined,
+-            events: undefined,
+-            headers,
+-          }
+-        : {
+-            url: "http://opencode.internal",
+-            fetch: createWorkerFetch(client),
+-            events: createEventSource(client),
+-          }
++      const transport = {
++        url: external ? (await client.call("server", network)).url : "http://opencode.internal",
++        fetch: createWorkerFetch(client),
++        events: createEventSource(client),
++      }
+ 
+       try {
+         await validateSession({
+@@ -254,7 +227,6 @@ export const TuiThreadCommand = cmd({
+           sessionID: args.session,
+           directory: cwd,
+           fetch: transport.fetch,
+-          headers,
+         })
+       } catch (error) {
+         UI.error(errorMessage(error))
+@@ -282,7 +254,6 @@ export const TuiThreadCommand = cmd({
+             pluginHost: createLegacyTuiPluginHost(),
+             directory: cwd,
+             fetch: transport.fetch,
+-            headers: transport.headers,
+             events: transport.events,
+             args: {
+               continue: args.continue,
+diff --git c/packages/opencode/src/cli/cmd/uninstall.ts i/packages/opencode/src/cli/cmd/uninstall.ts
+index 0afdc518545d1084b0cca7ba945353fd54d38e07..4720d3ae800836dbe9663e2236d1a1313b47c22a 100644
+--- c/packages/opencode/src/cli/cmd/uninstall.ts
++++ i/packages/opencode/src/cli/cmd/uninstall.ts
+@@ -55,7 +55,7 @@ export const UninstallCommand = {
+     UI.empty()
+     UI.println(UI.logo("  "))
+     UI.empty()
+-    prompts.intro("Uninstall OpenCode")
++    prompts.intro("Uninstall <positronic>")
+ 
+     const method = await Installation.method()
+     prompts.log.info(`Installation method: ${method}`)
+@@ -229,7 +229,7 @@ async function executeUninstall(method: Installation.Method, targets: RemovalTar
+   }
+ 
+   UI.empty()
+-  prompts.log.success("Thank you for using OpenCode!")
++  prompts.log.success("Thank you for using <positronic>!")
+ }
+ 
+ async function getShellConfigFile(): Promise<string | null> {
+diff --git c/packages/opencode/src/cli/cmd/upgrade.ts i/packages/opencode/src/cli/cmd/upgrade.ts
+index 3c1604a0b8354c49fa06a93e825e4b11041cc5dd..17c8f3d4cec4cb5b6e19bd15ef984beb5bab128b 100644
+--- c/packages/opencode/src/cli/cmd/upgrade.ts
++++ i/packages/opencode/src/cli/cmd/upgrade.ts
+@@ -21,6 +21,11 @@ export const UpgradeCommand = {
+       })
+   },
+   handler: async (args: { target?: string; method?: string }) => {
++    if (Installation.isImmutable()) {
++      UI.error("Internal upgrade disabled; replace the OCI image externally by digest")
++      process.exitCode = 69
++      return
++    }
+     UI.empty()
+     UI.println(UI.logo("  "))
+     UI.empty()
+diff --git c/packages/opencode/src/cli/tui/worker.ts i/packages/opencode/src/cli/tui/worker.ts
+index 4cf6b2d446b3c842c18b8567a7485a6aa7ed8ae9..ce1734b60a3f1f3a325a2c793715cd5479667640 100644
+--- c/packages/opencode/src/cli/tui/worker.ts
++++ i/packages/opencode/src/cli/tui/worker.ts
+@@ -4,7 +4,6 @@ import { Rpc } from "@/util/rpc"
+ import { upgrade } from "@/cli/upgrade"
+ import { Config } from "@/config/config"
+ import { GlobalBus } from "@/bus/global"
+-import { ServerAuth } from "@/server/auth"
+ import { writeHeapSnapshot } from "node:v8"
+ import { Heap } from "@/cli/heap"
+ import { AppRuntime } from "@/effect/app-runtime"
+@@ -29,17 +28,12 @@ let server: Awaited<ReturnType<typeof Server.listen>> | undefined
+ 
+ export const rpc = {
+   async fetch(input: { url: string; method: string; headers: Record<string, string>; body?: string }) {
+-    const headers = { ...input.headers }
+-    const auth = ServerAuth.header()
+-    if (auth && !headers["authorization"] && !headers["Authorization"]) {
+-      headers["Authorization"] = auth
+-    }
+     const request = new Request(input.url, {
+       method: input.method,
+-      headers,
++      headers: input.headers,
+       body: input.body,
+     })
+-    const response = await Server.Default().app.fetch(request)
++    const response = await Server.fetchLocal(request)
+     const body = await response.text()
+     return {
+       status: response.status,
+diff --git c/packages/opencode/src/cli/ui.ts i/packages/opencode/src/cli/ui.ts
+index 6ad6495cf10bfe604bff172359d682b3fe9d4dee..c3ec3a597ed31057977e2df6657fc801c5683ee4 100644
+--- c/packages/opencode/src/cli/ui.ts
++++ i/packages/opencode/src/cli/ui.ts
+@@ -1,13 +1,6 @@
+ import { EOL } from "os"
+ import { Schema } from "effect"
+-import { logo as glyphs } from "./logo"
+-
+-const wordmark = [
+-  `⠀                                ▄     `,
+-  `█▀▀█ █▀▀█ █▀▀█ █▀▀▄ █▀▀▀ █▀▀█ █▀▀█ █▀▀█`,
+-  `█  █ █  █ █▀▀▀ █  █ █    █  █ █  █ █▀▀▀`,
+-  `▀▀▀▀ █▀▀▀ ▀▀▀▀ ▀  ▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀ ▀▀▀▀`,
+-]
++import { logo as glyphs, wordmark } from "./logo"
+ 
+ export class CancelledError extends Schema.TaggedErrorClass<CancelledError>()("UICancelledError", {}) {}
+ 
+diff --git c/packages/opencode/src/cli/upgrade.ts i/packages/opencode/src/cli/upgrade.ts
+index 62b230a6336471aa735f82cfb24a4ae2b0c8c31a..a0e4a63f490d42b4b1e457821711b62d89388277 100644
+--- c/packages/opencode/src/cli/upgrade.ts
++++ i/packages/opencode/src/cli/upgrade.ts
+@@ -6,6 +6,7 @@ import { InstallationVersion } from "@opencode-ai/core/installation/version"
+ import { GlobalBus } from "@/bus/global"
+ 
+ export async function upgrade() {
++  if (Installation.isImmutable()) return
+   const config = await AppRuntime.runPromise(Config.Service.use((cfg) => cfg.getGlobal()))
+   if (config.autoupdate === false || Flag.OPENCODE_DISABLE_AUTOUPDATE) return
+   const method = await Installation.method()
+diff --git c/packages/opencode/src/command/index.ts i/packages/opencode/src/command/index.ts
+index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d34d32f2a 100644
+--- c/packages/opencode/src/command/index.ts
++++ i/packages/opencode/src/command/index.ts
+@@ -1,14 +1,38 @@
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+-import path from "path"
+ import { InstanceState } from "@/effect/instance-state"
+ import { EffectBridge } from "@/effect/bridge"
+ import type { InstanceContext } from "@/project/instance-context"
+ import { Effect, Layer, Context, Schema } from "effect"
+ import { Config } from "@/config/config"
+ import { MCP } from "../mcp"
+-import { Skill } from "../skill"
+ import PROMPT_INITIALIZE from "./template/initialize.txt"
+ import PROMPT_REVIEW from "./template/review.txt"
++import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
++import PROMPT_POSITRONIC_PROJECTS_NAVIGATOR from "./template/positronic/projects-navigator.txt"
++import PROMPT_POSITRONIC_PROJECTS_LIST from "./template/positronic/projects-list.txt"
++import PROMPT_POSITRONIC_PROJECT_OPEN from "./template/positronic/project-open.txt"
++import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
++import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
++import PROMPT_POSITRONIC_PROJECT_DELETE from "./template/positronic/project-delete.txt"
++import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/projects-clone.txt"
++import PROMPT_POSITRONIC_JOURNAL_READ from "./template/positronic/journal-read.txt"
++import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
++import PROMPT_POSITRONIC_MEMORY_CARE from "./template/positronic/memory-care.txt"
++import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
++import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
++import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
++import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
++import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
++import PROMPT_POSITRONIC_SCHEDULE_WORKSHOP from "./template/positronic/schedule-workshop.txt"
++import PROMPT_POSITRONIC_HEARTBEAT from "./template/positronic/heartbeat.txt"
++import PROMPT_POSITRONIC_HB from "./template/positronic/hb.txt"
++import PROMPT_POSITRONIC_AGENT_HARNESS from "./template/positronic/agent-harness.txt"
++import PROMPT_POSITRONIC_SKILL_LIST from "./template/positronic/skill-list.txt"
++import PROMPT_POSITRONIC_SKILL_SHOW from "./template/positronic/skill-show.txt"
++import PROMPT_POSITRONIC_SKILL_CREATE from "./template/positronic/skill-create.txt"
++import PROMPT_POSITRONIC_SKILL_EDIT from "./template/positronic/skill-edit.txt"
++import PROMPT_POSITRONIC_SKILL_DELETE from "./template/positronic/skill-delete.txt"
++import { SKILL_CREATOR_CONTENT, SKILL_PROJECT_BOOTSTRAP_CONTENT } from "@positronic/skill-workshop"
+ import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
+ 
+ type State = {
+@@ -48,6 +72,35 @@ export const Default = {
+   REVIEW: "review",
+ } as const
+ 
++export const Positronic = {
++  PROJECTS: "projects",
++  PROJECTS_NAVIGATOR: "projects-navigator",
++  PROJECTS_LIST: "projects-list",
++  PROJECT_OPEN: "project-open",
++  PROJECT_CLOSE: "project-close",
++  PROJECT_DELETE: "project-delete",
++  PROJECT_CREATE: "project-create",
++  PROJECT_CLONE: "projects-clone",
++  JOURNAL: "journal",
++  JOURNAL_READ: "journal-read",
++  JOURNAL_ADD: "journal-add",
++  MEMORY_CARE: "memory-care",
++  GOAL: "goal",
++  SCHEDULE_ADD: "schedule-add",
++  SCHEDULE: "schedule",
++  SCHEDULE_LIST: "schedule-list",
++  SCHEDULE_PAUSE: "schedule-pause",
++  SCHEDULE_WORKSHOP: "schedule-workshop",
++  HEARTBEAT: "heartbeat",
++  HB: "heartbeat",
++  AGENT_HARNESS: "agent-harness",
++  SKILL_LIST: "skill-list",
++  SKILL_SHOW: "skill-show",
++  SKILL_CREATE: "skill-create",
++  SKILL_EDIT: "skill-edit",
++  SKILL_DELETE: "skill-delete",
++} as const
++
+ export interface Interface {
+   readonly get: (name: string) => Effect.Effect<Info | undefined>
+   readonly list: () => Effect.Effect<Info[]>
+@@ -60,7 +113,6 @@ const layer = Layer.effect(
+   Effect.gen(function* () {
+     const config = yield* Config.Service
+     const mcp = yield* MCP.Service
+-    const skill = yield* Skill.Service
+ 
+     const init = Effect.fn("Command.state")(function* (ctx: InstanceContext) {
+       const cfg = yield* config.get()
+@@ -88,6 +140,8 @@ const layer = Layer.effect(
+       }
+ 
+       for (const [name, command] of Object.entries(cfg.command ?? {})) {
++        // /journal belongs to the TUI. Config and MCP prompts must not reclaim it.
++        if (name === Positronic.JOURNAL) continue
+         commands[name] = {
+           name,
+           agent: command.agent,
+@@ -103,6 +157,7 @@ const layer = Layer.effect(
+       }
+ 
+       for (const [name, prompt] of Object.entries(yield* mcp.prompts())) {
++        if (name === Positronic.JOURNAL) continue
+         commands[name] = {
+           name,
+           source: "mcp",
+@@ -131,24 +186,180 @@ const layer = Layer.effect(
+         }
+       }
+ 
+-      for (const item of yield* skill.all()) {
+-        if (commands[item.name]) continue
+-        const dir = item.location === "<built-in>" ? undefined : path.dirname(item.location)
+-        commands[item.name] = {
+-          name: item.name,
+-          description: item.description,
+-          source: "skill",
+-          get template() {
+-            if (!dir) return item.content
+-            return [
+-              item.content,
+-              "",
+-              `Base directory for this skill: ${dir}`,
+-              "Relative paths in this skill (e.g., scripts/, references/) are relative to this base directory.",
+-            ].join("\n")
+-          },
+-          hints: [],
+-        }
++      commands[Positronic.PROJECTS] = {
++        name: Positronic.PROJECTS,
++        description: "switch the active project (alias for /project-open)",
++        source: "command",
++        template: PROMPT_POSITRONIC_PROJECTS,
++        hints: hints(PROMPT_POSITRONIC_PROJECTS),
++      }
++      commands[Positronic.PROJECTS_NAVIGATOR] = {
++        name: Positronic.PROJECTS_NAVIGATOR,
++        description: "list projects (alias for /projects-list)",
++        source: "command",
++        template: PROMPT_POSITRONIC_PROJECTS_NAVIGATOR,
++        hints: hints(PROMPT_POSITRONIC_PROJECTS_NAVIGATOR),
++      }
++      commands[Positronic.PROJECTS_LIST] = {
++        name: Positronic.PROJECTS_LIST,
++        description: "list projects (and discover what is available)",
++        source: "command",
++        template: PROMPT_POSITRONIC_PROJECTS_LIST,
++        hints: hints(PROMPT_POSITRONIC_PROJECTS_LIST),
++      }
++      commands[Positronic.PROJECT_OPEN] = {
++        name: Positronic.PROJECT_OPEN,
++        description: "open a project as the active one (name, key, or absolute path)",
++        source: "command",
++        template: PROMPT_POSITRONIC_PROJECT_OPEN,
++        hints: hints(PROMPT_POSITRONIC_PROJECT_OPEN),
++      }
++      commands[Positronic.PROJECT_CLOSE] = {
++        name: Positronic.PROJECT_CLOSE,
++        description: "deactivate the current (or named) project",
++        source: "command",
++        template: PROMPT_POSITRONIC_PROJECT_CLOSE,
++        hints: hints(PROMPT_POSITRONIC_PROJECT_CLOSE),
++      }
++      commands[Positronic.PROJECT_DELETE] = {
++        name: Positronic.PROJECT_DELETE,
++        description: "permanently delete a project directory and all of its contents (cannot be undone)",
++        source: "command",
++        template: PROMPT_POSITRONIC_PROJECT_DELETE,
++        hints: hints(PROMPT_POSITRONIC_PROJECT_DELETE),
++      }
++      commands[Positronic.PROJECT_CREATE] = {
++        name: Positronic.PROJECT_CREATE,
++        description: "create a new project and configure its R&D brief interactively",
++        source: "command",
++        template: `${PROMPT_POSITRONIC_PROJECT_CREATE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
++        hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
++      }
++      commands[Positronic.PROJECT_CLONE] = {
++        name: Positronic.PROJECT_CLONE,
++        description: "clone a repository and configure it as a Positronic R&D project",
++        source: "command",
++        template: `${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
++        hints: hints(PROMPT_POSITRONIC_PROJECT_CLONE),
++      }
++      commands[Positronic.JOURNAL_READ] = {
++        name: Positronic.JOURNAL_READ,
++        description: "read journal notes (--target name/key/global, --text, --note, --cursor, --limit)",
++        source: "command",
++        template: PROMPT_POSITRONIC_JOURNAL_READ,
++        hints: hints(PROMPT_POSITRONIC_JOURNAL_READ),
++      }
++      commands[Positronic.JOURNAL_ADD] = {
++        name: Positronic.JOURNAL_ADD,
++        description: "ask the agent to compose one journal note ([--target name/key/global --] text)",
++        source: "command",
++        template: PROMPT_POSITRONIC_JOURNAL_ADD,
++        hints: hints(PROMPT_POSITRONIC_JOURNAL_ADD),
++      }
++      commands[Positronic.MEMORY_CARE] = {
++        name: Positronic.MEMORY_CARE,
++        description: "review Journal and Memory maintenance conversationally",
++        source: "command",
++        template: PROMPT_POSITRONIC_MEMORY_CARE,
++        hints: hints(PROMPT_POSITRONIC_MEMORY_CARE),
++      }
++      commands[Positronic.GOAL] = {
++        name: Positronic.GOAL,
++        description: "create or edit the active session goal",
++        source: "command",
++        template: PROMPT_POSITRONIC_GOAL,
++        hints: hints(PROMPT_POSITRONIC_GOAL),
++      }
++      commands[Positronic.SCHEDULE_ADD] = {
++        name: Positronic.SCHEDULE_ADD,
++        description: "create a durable cron, interval, or one-time schedule",
++        source: "command",
++        template: PROMPT_POSITRONIC_SCHEDULE_ADD,
++        hints: hints(PROMPT_POSITRONIC_SCHEDULE_ADD),
++      }
++      commands[Positronic.SCHEDULE] = {
++        name: Positronic.SCHEDULE,
++        description: "manage durable schedules (alias of /schedule-list)",
++        source: "command",
++        template: PROMPT_POSITRONIC_SCHEDULE,
++        hints: hints(PROMPT_POSITRONIC_SCHEDULE),
++      }
++      commands[Positronic.SCHEDULE_LIST] = {
++        name: Positronic.SCHEDULE_LIST,
++        description: "list durable schedules and their next runs",
++        source: "command",
++        template: PROMPT_POSITRONIC_SCHEDULE_LIST,
++        hints: hints(PROMPT_POSITRONIC_SCHEDULE_LIST),
++      }
++      commands[Positronic.SCHEDULE_PAUSE] = {
++        name: Positronic.SCHEDULE_PAUSE,
++        description: "pause a durable schedule",
++        source: "command",
++        template: PROMPT_POSITRONIC_SCHEDULE_PAUSE,
++        hints: hints(PROMPT_POSITRONIC_SCHEDULE_PAUSE),
++      }
++      commands[Positronic.SCHEDULE_WORKSHOP] = {
++        name: Positronic.SCHEDULE_WORKSHOP,
++        description: "open schedule workshop TUI",
++        source: "command",
++        template: PROMPT_POSITRONIC_SCHEDULE_WORKSHOP,
++        hints: hints(PROMPT_POSITRONIC_SCHEDULE_WORKSHOP),
++      }
++      commands[Positronic.HEARTBEAT] = {
++        name: Positronic.HEARTBEAT,
++        description: "manage the host's global agent heartbeat",
++        source: "command",
++        template: PROMPT_POSITRONIC_HEARTBEAT,
++        hints: hints(PROMPT_POSITRONIC_HEARTBEAT),
++      }
++      commands[Positronic.HB] = {
++        name: Positronic.HB,
++        description: "manage the host's global agent heartbeat",
++        source: "command",
++        template: PROMPT_POSITRONIC_HB,
++        hints: hints(PROMPT_POSITRONIC_HB),
++      }
++      commands[Positronic.AGENT_HARNESS] = {
++        name: Positronic.AGENT_HARNESS,
++        description: "show global agent identity and project context",
++        source: "command",
++        template: PROMPT_POSITRONIC_AGENT_HARNESS,
++        hints: hints(PROMPT_POSITRONIC_AGENT_HARNESS),
++      }
++      commands[Positronic.SKILL_LIST] = {
++        name: Positronic.SKILL_LIST,
++        description: "list installed Global Skills and Local Skills",
++        source: "command",
++        template: PROMPT_POSITRONIC_SKILL_LIST,
++        hints: hints(PROMPT_POSITRONIC_SKILL_LIST),
++      }
++      commands[Positronic.SKILL_SHOW] = {
++        name: Positronic.SKILL_SHOW,
++        description: "show the SKILL.md of a Global Skill or Local Skill",
++        source: "command",
++        template: PROMPT_POSITRONIC_SKILL_SHOW,
++        hints: hints(PROMPT_POSITRONIC_SKILL_SHOW),
++      }
++      commands[Positronic.SKILL_CREATE] = {
++        name: Positronic.SKILL_CREATE,
++        description: "draft a new Global Skill or Local Skill for review (alias of /skill-workshop:request)",
++        source: "command",
++        template: `${PROMPT_POSITRONIC_SKILL_CREATE}\n\n${SKILL_CREATOR_CONTENT}`,
++        hints: hints(PROMPT_POSITRONIC_SKILL_CREATE),
++      }
++      commands[Positronic.SKILL_EDIT] = {
++        name: Positronic.SKILL_EDIT,
++        description: "edit a Local Skill in place or stage a Global Skill update",
++        source: "command",
++        template: PROMPT_POSITRONIC_SKILL_EDIT,
++        hints: hints(PROMPT_POSITRONIC_SKILL_EDIT),
++      }
++      commands[Positronic.SKILL_DELETE] = {
++        name: Positronic.SKILL_DELETE,
++        description: "delete a Local Skill in place or stage a Global Skill delete",
++        source: "command",
++        template: PROMPT_POSITRONIC_SKILL_DELETE,
++        hints: hints(PROMPT_POSITRONIC_SKILL_DELETE),
+       }
+ 
+       return {
+@@ -172,6 +383,6 @@ const layer = Layer.effect(
+   }),
+ )
+ 
+-export const node = LayerNode.make({ service: Service, layer: layer, deps: [Config.node, MCP.node, Skill.node] })
++export const node = LayerNode.make({ service: Service, layer: layer, deps: [Config.node, MCP.node] })
+ 
+ export * as Command from "."
+diff --git c/packages/opencode/src/index.ts i/packages/opencode/src/index.ts
+index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a12d82c97 100644
+--- c/packages/opencode/src/index.ts
++++ i/packages/opencode/src/index.ts
+@@ -26,9 +26,21 @@ import { WebCommand } from "./cli/cmd/web"
+ import { PrCommand } from "./cli/cmd/pr"
+ import { SessionCommand } from "./cli/cmd/session"
+ import { DbCommand } from "./cli/cmd/db"
++import { PositronicProjectsCommand } from "./cli/cmd/positronic-projects"
++import { PositronicJournalCommand } from "./cli/cmd/positronic-journal"
++import { PositronicGoalCommand } from "./cli/cmd/positronic-goal"
++import { PositronicScheduleCommand } from "./cli/cmd/positronic-schedule"
++import { PositronicHeartbeatCommand } from "./cli/cmd/positronic-heartbeat"
++import { PositronicMcpDockerCommand } from "./cli/cmd/positronic-mcp-docker"
++import { PositronicSkillWorkshopCommand } from "./cli/cmd/positronic-workshop"
++import { PositronicSkillCommand } from "./cli/cmd/positronic-skill"
++import { PositronicMemoryCommand } from "./cli/cmd/positronic-memory"
++import { PositronicDreamCommand } from "./cli/cmd/positronic-dream"
++import { PositronicTokenCommand } from "./cli/cmd/positronic-token"
+ import { errorMessage } from "./util/error"
+ import { PluginCommand } from "./cli/cmd/plug"
+ import { Heap } from "./cli/heap"
++import { Installation } from "./installation"
+ 
+ const args = hideBin(process.argv)
+ 
+@@ -75,6 +87,11 @@ const cli = yargs(args)
+     process.env.AGENT = "1"
+     process.env.OPENCODE = "1"
+     process.env.OPENCODE_PID = String(process.pid)
++    if (Installation.isImmutable()) {
++      const { Config } = await import("./config/config")
++      const { AppRuntime } = await import("./effect/app-runtime")
++      await AppRuntime.runPromise(Config.Service.use((config) => config.getGlobalStrict()))
++    }
+   })
+   .usage("")
+   .completion("completion", "generate shell completion script")
+@@ -100,6 +117,17 @@ const cli = yargs(args)
+   .command(PrCommand)
+   .command(SessionCommand)
+   .command(PluginCommand)
++  .command(PositronicProjectsCommand)
++  .command(PositronicJournalCommand)
++  .command(PositronicGoalCommand)
++  .command(PositronicScheduleCommand)
++  .command(PositronicHeartbeatCommand)
++  .command(PositronicMcpDockerCommand)
++  .command(PositronicSkillWorkshopCommand)
++  .command(PositronicSkillCommand)
++  .command(PositronicDreamCommand)
++  .command(PositronicMemoryCommand)
++  .command(PositronicTokenCommand)
+   .command(DbCommand)
+   .fail((msg, err) => {
+     if (
+@@ -132,7 +160,9 @@ try {
+     UI.error("Unexpected error" + EOL)
+     process.stderr.write(errorMessage(e) + EOL)
+   }
+-  process.exitCode = 1
++  if (process.exitCode === undefined || process.exitCode === 0) {
++    process.exitCode = 1
++  }
+ } finally {
+   // Some subprocesses don't react properly to SIGTERM and similar signals.
+   // Most notably, some docker-container-based MCP servers don't handle such signals unless

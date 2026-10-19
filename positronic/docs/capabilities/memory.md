@@ -4,7 +4,7 @@
 Owner: `opencode MemoryAccess`
 Registry namespace: `experimental.positronic.*`
 ADRs: [0024](../decisions/0024-journal-memory-source.md), [0022](../decisions/0022-global-memory-evidence.md)
-Source: [`packages/opencode/src/positronic/memory/access.ts`](../../../source/opencode/packages/opencode/src/positronic/memory/access.ts)
+Source: [`packages/opencode/src/positronic/memory/access.ts`](../../../packages/opencode/src/positronic/memory/access.ts)
 Runtime status: MG6: global Memory is the runtime contract. Graphify is the default and SQLite is explicit; storage belongs to server HOME. Legacy project graphs/checkpoints are not discovered or imported. Application reads/writes use server-authorized global MemoryAccess; durable graph updates are exposed through Dream and global operation surfaces. Full validation is recorded in the MG6 report.
 
 ## `experimental.positronic.project.journal.source.commit`

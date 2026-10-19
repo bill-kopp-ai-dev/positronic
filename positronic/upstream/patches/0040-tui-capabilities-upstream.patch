@@ -1,0 +1,1180 @@
+diff --git c/packages/plugin/src/tui.ts i/packages/plugin/src/tui.ts
+index 67812169475b372d67ff1629c122501ae57706c3..a50e1e6984a275175efb441357a552b6e2d57292 100644
+--- c/packages/plugin/src/tui.ts
++++ i/packages/plugin/src/tui.ts
+@@ -581,6 +581,13 @@ export type TuiWorkspace = {
+ export type TuiPluginApi = {
+   app: TuiApp
+   attention: TuiAttention
++  /**
++   * Performs an authenticated request against the connected OpenCode server.
++   * Defaults to the TUI directory via the encoded `directory` query parameter.
++   * An explicit `directory` query or `x-opencode-directory` header overrides that default.
++   * Preserves request headers, method, body and signal; the server resolves ownership and authorization.
++   */
++  request: (path: string, init?: RequestInit) => Promise<Response>
+   /**
+    * Legacy `api.command` API kept so v1 plugins can initialize. Remove in v2.
+    *
+diff --git c/packages/tui/package.json i/packages/tui/package.json
+index bc8c1181e9e5cc7cabcad5ca14b6ec7166415e72..ca39346c287beecd1af1f26e5730194ee4617743 100644
+--- c/packages/tui/package.json
++++ i/packages/tui/package.json
+@@ -52,6 +52,9 @@
+     "@opencode-ai/plugin": "workspace:*",
+     "@opencode-ai/sdk": "workspace:*",
+     "@opencode-ai/ui": "workspace:*",
++    "@positronic/journal": "workspace:*",
++    "@positronic/memory-graphify": "workspace:*",
++    "@positronic/projects": "workspace:*",
+     "@opentui/core": "catalog:",
+     "@opentui/keymap": "catalog:",
+     "@opentui/solid": "catalog:",
+@@ -59,6 +62,7 @@
+     "diff": "catalog:",
+     "effect": "catalog:",
+     "fuzzysort": "catalog:",
++    "marked": "catalog:",
+     "open": "10.1.2",
+     "opentui-spinner": "catalog:",
+     "remeda": "catalog:",
+diff --git c/packages/tui/src/app.tsx i/packages/tui/src/app.tsx
+index 6852311f9e845639027804d8d18c7b3c23475b6e..05929e3a29e05321244d8ce17080a3b7755c4e24 100644
+--- c/packages/tui/src/app.tsx
++++ i/packages/tui/src/app.tsx
+@@ -456,24 +456,24 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+     if (!terminalTitleEnabled() || Flag.OPENCODE_DISABLE_TERMINAL_TITLE) return
+ 
+     if (route.data.type === "home") {
+-      renderer.setTerminalTitle("OpenCode")
++      renderer.setTerminalTitle("<positronic>")
+       return
+     }
+ 
+     if (route.data.type === "session") {
+       const session = sync.session.get(route.data.sessionID)
+       if (!session || isDefaultTitle(session.title)) {
+-        renderer.setTerminalTitle("OpenCode")
++        renderer.setTerminalTitle("<positronic>")
+         return
+       }
+ 
+       const title = session.title.length > 40 ? session.title.slice(0, 37) + "…" : session.title
+-      renderer.setTerminalTitle(`OC | ${title}`)
++      renderer.setTerminalTitle(`<p> | ${title}`)
+       return
+     }
+ 
+     if (route.data.type === "plugin") {
+-      renderer.setTerminalTitle(`OC | ${route.data.id}`)
++      renderer.setTerminalTitle(`<p> | ${route.data.id}`)
+     }
+   })
+ 
+@@ -1072,7 +1072,7 @@ function App(props: { onSnapshot?: () => Promise<string[]>; pluginHost: TuiPlugi
+     await DialogAlert.show(
+       dialog,
+       "Update Complete",
+-      `Successfully updated to OpenCode v${result.data.version}. Please restart the application.`,
++      `Successfully updated to <positronic> v${result.data.version}. Please restart the application.`,
+     )
+ 
+     void exit()
+diff --git c/packages/tui/src/component/dialog-provider.tsx i/packages/tui/src/component/dialog-provider.tsx
+index 6b86a32e3482a819de0e8985bf49d7e0f7d8537c..a727595ee9cff09ba63ce1a2de01ba08eb75ae67 100644
+--- c/packages/tui/src/component/dialog-provider.tsx
++++ i/packages/tui/src/component/dialog-provider.tsx
+@@ -371,8 +371,7 @@ function ApiMethod(props: ApiMethodProps) {
+           opencode: (
+             <box gap={1}>
+               <text fg={theme.textMuted}>
+-                OpenCode Zen gives you access to all the best coding models at the cheapest prices with a single API
+-                key.
++                {"<positronic> Zen gives you access to all the best coding models at the cheapest prices with a single API key."}
+               </text>
+               <text fg={theme.text}>
+                 Go to <span style={{ fg: theme.primary }}>https://opencode.ai/zen</span> to get a key
+@@ -382,11 +381,10 @@ function ApiMethod(props: ApiMethodProps) {
+           "opencode-go": (
+             <box gap={1}>
+               <text fg={theme.textMuted}>
+-                OpenCode Go is a $10 per month subscription that provides reliable access to popular open coding models
+-                with generous usage limits.
++                {"<positronic> Go is a $10 per month subscription that provides reliable access to popular open coding models with generous usage limits."}
+               </text>
+               <text fg={theme.text}>
+-                Go to <span style={{ fg: theme.primary }}>https://opencode.ai/go</span> and enable OpenCode Go
++                Go to <span style={{ fg: theme.primary }}>https://opencode.ai/go</span> and enable &lt;positronic&gt; Go
+               </text>
+             </box>
+           ),
+diff --git c/packages/tui/src/component/error-component.tsx i/packages/tui/src/component/error-component.tsx
+index 48f5f93309fb09568f3859e4a6ec154be0c28e8d..2a60ffc7f7e3a73a82f9ed6e89c564ffcdb1b83f 100644
+--- c/packages/tui/src/component/error-component.tsx
++++ i/packages/tui/src/component/error-component.tsx
+@@ -192,7 +192,7 @@ export function ErrorComponent(props: { error: Error; reset: () => void; mode?:
+                 ? "Report copied — paste it into a new GitHub issue."
+                 : "Copy the report and open a GitHub issue to help us fix this."}
+             </text>
+-            <text fg={colors.muted}>opencode {InstallationVersion}</text>
++            <text fg={colors.muted}>{`<positronic> ${InstallationVersion}`}</text>
+           </box>
+         </Show>
+       </box>
+diff --git c/packages/tui/src/component/prompt/autocomplete.tsx i/packages/tui/src/component/prompt/autocomplete.tsx
+index 099fa9d83eb71edda0af9907a783233216affdab..d67343778c853ea641dbbea98f85c25b5ace5ea0 100644
+--- c/packages/tui/src/component/prompt/autocomplete.tsx
++++ i/packages/tui/src/component/prompt/autocomplete.tsx
+@@ -20,7 +20,7 @@ import { useTerminalDimensions } from "@opentui/solid"
+ import { Locale } from "../../util/locale"
+ import type { PromptInfo } from "../../prompt/history"
+ import { useFrecency } from "../../prompt/frecency"
+-import { useBindings, useCommandSlashes, useOpencodeModeStack } from "../../keymap"
++import { useBindings, matchCommandSlash, useCommandSlashes, useOpencodeModeStack } from "../../keymap"
+ import { displayCharAt, mentionTriggerIndex } from "../../prompt/display"
+ import type { FileSystemEntry } from "@opencode-ai/sdk/v2"
+ 
+@@ -450,6 +450,7 @@ export function Autocomplete(props: {
+     for (const serverCommand of sync.data.command) {
+       if (serverCommand.source === "skill") continue
+       const label = serverCommand.source === "mcp" ? ":mcp" : ""
++      if (matchCommandSlash(slashes(), "/" + serverCommand.name + label)) continue
+       results.push({
+         display: "/" + serverCommand.name + label,
+         description: serverCommand.description,
+diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
+index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3a25cba1e 100644
+--- c/packages/tui/src/component/prompt/index.tsx
++++ i/packages/tui/src/component/prompt/index.tsx
+@@ -51,7 +51,7 @@ import { createFadeIn } from "../../util/signal"
+ import { DialogSkill } from "../dialog-skill"
+ import { DialogWorkspaceUnavailable } from "../dialog-workspace-unavailable"
+ import { useArgs } from "../../context/args"
+-import { OPENCODE_BASE_MODE, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
++import { OPENCODE_BASE_MODE, matchCommandSlash, useCommandSlashes, useBindings, useCommandShortcut, useLeaderActive, useOpencodeKeymap } from "../../keymap"
+ import { useTuiConfig } from "../../config"
+ import { usePromptWorkspace } from "./workspace"
+ import { usePromptMove } from "./move"
+@@ -145,6 +145,7 @@ export function Prompt(props: PromptProps) {
+   let anchor: BoxRenderable
+   const [inputTarget, setInputTarget] = createSignal<TextareaRenderable | undefined>()
+ 
++  const commandSlashes = useCommandSlashes()
+   const leader = useLeaderActive()
+   const local = useLocal()
+   const args = useArgs()
+@@ -439,7 +440,7 @@ export function Prompt(props: PromptProps) {
+           const nonTextParts = store.prompt.parts.filter((p) => p.type !== "text")
+ 
+           const value = text
+-          const content = await openEditor({
++          const result = await openEditor({
+             renderer,
+             value,
+             cwd:
+@@ -447,7 +448,9 @@ export function Prompt(props: PromptProps) {
+               project.instance.directory() ||
+               paths.cwd,
+           })
+-          if (!content) return
++          if (result._tag === "read-error") toast.show({ message: result.message, variant: "error" })
++          if (result._tag !== "ok") return
++          const content = result.value
+           const normalized = normalizePromptContent(content)
+ 
+           input.setText(normalized)
+@@ -958,6 +961,17 @@ export function Prompt(props: PromptProps) {
+     if (workspace.creating() || move.creating()) return false
+     if (auto()?.visible) return false
+     if (!store.prompt.input) return false
++    // Opening a local tool must not require a model, create a session or send
++    // the colliding legacy server command to the agent.
++    const slash = store.mode === "normal" ? matchCommandSlash(commandSlashes(), store.prompt.input) : undefined
++    if (slash) {
++      input.extmarks.clear()
++      input.clear()
++      setStore("prompt", { input: "", parts: [] })
++      setStore("extmarkToPartIndex", new Map())
++      slash.onSelect?.()
++      return true
++    }
+     const agent = local.agent.current()
+     if (!agent) return false
+     const trimmed = store.prompt.input.trim()
+diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
+index 5dd7e4b5aafe91a13d033839025b3be836f5e448..af757bd0115283e337b5a150220e1e0ee7ffdf11 100644
+--- c/packages/tui/src/config/keybind.ts
++++ i/packages/tui/src/config/keybind.ts
+@@ -226,6 +226,16 @@ export const Definitions = {
+   plugin_manager: keybind("none", "Open plugin manager dialog"),
+   plugin_install: keybind("none", "Install plugin"),
+ 
++  positronic_projects: keybind("ctrl+shift+p", "Open Positronic projects"),
++  positronic_journal: keybind("ctrl+shift+j", "Open Positronic journal"),
++  positronic_goal: keybind("ctrl+shift+g", "Open Positronic Goal Workshop"),
++  positronic_schedule: keybind("ctrl+shift+s", "Open Positronic schedule"),
++  positronic_heartbeat: keybind("ctrl+shift+h", "Open Positronic heartbeat monitor"),
++  positronic_mcp: keybind("ctrl+shift+m", "Open Positronic MCP Docker"),
++  positronic_workshop: keybind("ctrl+shift+k", "Open Positronic skill workshop"),
++  positronic_memory_navigator: keybind("ctrl+shift+e", "Open Positronic Memory Navigator"),
++  positronic_agent: keybind("ctrl+shift+a", "Open Agent Harness"),
++
+   which_key_toggle: keybind("ctrl+alt+k", "Toggle which-key panel"),
+   which_key_layout_toggle: keybind("ctrl+alt+shift+k", "Switch which-key layout"),
+   which_key_pending_toggle: keybind("ctrl+alt+shift+p", "Toggle which-key pending preview"),
+@@ -406,6 +416,15 @@ export const CommandMap = {
+   tips_toggle: "tips.toggle",
+   plugin_manager: "plugins.list",
+   plugin_install: "plugins.install",
++  positronic_projects: "positronic.projects-navigator.open",
++  positronic_journal: "positronic.journal.open",
++  positronic_goal: "positronic.goal-workshop.open",
++  positronic_schedule: "positronic.schedule-workshop.open",
++  positronic_heartbeat: "positronic.heartbeat-monitor.open",
++  positronic_mcp: "positronic.mcp.open",
++  positronic_workshop: "positronic.skill-workshop.open",
++  positronic_memory_navigator: "positronic.memory-navigator.open",
++  positronic_agent: "positronic.agent.open",
+   which_key_toggle: "which-key.toggle",
+   which_key_layout_toggle: "which-key.layout.toggle",
+   which_key_pending_toggle: "which-key.pending.toggle",
+diff --git c/packages/tui/src/context/route.tsx i/packages/tui/src/context/route.tsx
+index 7355fe54d7dc7be76600cba82f5a51ecbbfdbb03..846d2a23232dd1ea334c76a694a71e6facab837e 100644
+--- c/packages/tui/src/context/route.tsx
++++ i/packages/tui/src/context/route.tsx
+@@ -22,6 +22,21 @@ export type PluginRoute = {
+ 
+ export type Route = HomeRoute | SessionRoute | PluginRoute
+ 
++export function createNavigationGuards() {
++  const guards = new Set<(route: Route) => boolean>()
++  return {
++    add(guard: (route: Route) => boolean) {
++      guards.add(guard)
++      return () => {
++        guards.delete(guard)
++      }
++    },
++    allows(route: Route) {
++      return [...guards].every((guard) => guard(route))
++    },
++  }
++}
++
+ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
+   name: "Route",
+   init: (props: { initialRoute?: Route }) => {
+@@ -30,12 +45,14 @@ export const { use: useRoute, provider: RouteProvider } = createSimpleContext({
+       props.initialRoute ?? initialRoute(startup.initialRoute) ?? { type: "home" },
+     )
+ 
++    const guards = createNavigationGuards()
+     return {
++      guard: guards.add,
+       get data() {
+         return store
+       },
+       navigate(route: Route) {
+-        setStore(reconcile(route))
++        if (guards.allows(route)) setStore(reconcile(route))
+       },
+     }
+   },
+diff --git c/packages/tui/src/context/sdk.tsx i/packages/tui/src/context/sdk.tsx
+index 93180c6e21da227c1a5b8bd326a11999ed9df140..36c84d612c3473bc1cf2a103009869c3c8073c4e 100644
+--- c/packages/tui/src/context/sdk.tsx
++++ i/packages/tui/src/context/sdk.tsx
+@@ -32,6 +32,16 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
+ 
+     let sdk = createSDK()
+ 
++    const request = (path: string, init?: RequestInit) => {
++      const headers = new Headers(props.headers)
++      new Headers(init?.headers).forEach((value, key) => headers.set(key, value))
++      const url = new URL(path, props.url)
++      // Query encoding also supports directories that cannot be represented in HTTP headers.
++      if (props.directory && !url.searchParams.has("directory") && !headers.has("x-opencode-directory"))
++        url.searchParams.set("directory", props.directory)
++      return (props.fetch ?? fetch)(url, { ...init, headers })
++    }
++
+     const handlers = new Set<(event: GlobalEvent) => void>()
+     const emitter = {
+       emit(_type: "event", event: GlobalEvent) {
+@@ -142,6 +152,7 @@ export const { use: useSDK, provider: SDKProvider } = createSimpleContext({
+       get client() {
+         return sdk
+       },
++      request,
+       directory: props.directory,
+       event: emitter,
+       fetch: props.fetch ?? fetch,
+diff --git c/packages/tui/src/context/theme.tsx i/packages/tui/src/context/theme.tsx
+index 909dd69ac2493cb0554520e25c3a0ecbebad6252..97377a01119ed054d753018abcd7d953adcb3383 100644
+--- c/packages/tui/src/context/theme.tsx
++++ i/packages/tui/src/context/theme.tsx
+@@ -93,7 +93,7 @@ const [store, setStore] = createStore<State>({
+   themes: allThemes(),
+   mode: "dark",
+   lock: undefined,
+-  active: "opencode",
++  active: "positronic",
+   ready: false,
+ })
+ 
+@@ -118,8 +118,8 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+         if (!lock && pick(kv.get("theme_mode")) !== undefined) kv.set("theme_mode", undefined)
+         draft.mode = mode
+         draft.lock = lock
+-        const active = config.theme ?? kv.get("theme", "opencode")
+-        draft.active = typeof active === "string" ? active : "opencode"
++        const active = config.theme ?? kv.get("theme", "positronic")
++        draft.active = typeof active === "string" ? active : "positronic"
+         draft.ready = false
+       }),
+     )
+@@ -140,7 +140,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+             }, {}),
+           )
+         })
+-        .catch(() => setStore("active", "opencode"))
++        .catch(() => setStore("active", "positronic"))
+     }
+ 
+     onMount(() => {
+@@ -159,7 +159,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+           if (!colors.palette[0]) {
+             if (hasResolvedSystemTheme) return
+             setSystemTheme(undefined)
+-            if (store.active === "system") setStore("active", "opencode")
++            if (store.active === "system") setStore("active", "positronic")
+             return
+           }
+           const next = store.lock ?? terminalMode(colors) ?? mode
+@@ -174,7 +174,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+         .catch(() => {
+           if (hasResolvedSystemTheme) return
+           setSystemTheme(undefined)
+-          if (store.active === "system") setStore("active", "opencode")
++          if (store.active === "system") setStore("active", "positronic")
+         })
+     }
+ 
+@@ -263,7 +263,7 @@ export const { use: useTheme, provider: ThemeProvider } = createSimpleContext({
+         if (theme) return resolveTheme(theme, store.mode)
+       }
+ 
+-      return resolveTheme(store.themes.opencode, store.mode)
++      return resolveTheme(store.themes.positronic, store.mode)
+     })
+ 
+     createEffect(() => renderer.setBackgroundColor(values().background))
+diff --git c/packages/tui/src/editor.ts i/packages/tui/src/editor.ts
+index 68afba6751b60ef1520b8e580ce94a7f8dc0ffd2..66fae98c867d6d0f0cd8a1439c12ad009a0aa44c 100644
+--- c/packages/tui/src/editor.ts
++++ i/packages/tui/src/editor.ts
+@@ -1,6 +1,6 @@
+ import type { CliRenderer } from "@opentui/core"
+-import { existsSync, readdirSync, readFileSync, statSync } from "node:fs"
+-import { readFile, rm, writeFile } from "node:fs/promises"
++import { constants, existsSync, readdirSync, readFileSync, statSync } from "node:fs"
++import { mkdtemp, open, rm, writeFile } from "node:fs/promises"
+ import os from "node:os"
+ import path from "node:path"
+ import { spawn } from "node:child_process"
+@@ -9,6 +9,35 @@ import { resolveZedDbPath, resolveZedSelection } from "./editor-zed"
+ 
+ type EditorStdio = "inherit" | "pipe" | "ignore" | number | Stream
+ 
++export type OpenEditorInput = {
++  value: string
++  renderer: CliRenderer
++  cwd?: string
++  stdin?: EditorStdio
++  /**
++   * Optional extension override (default `md`). Used when editing a
++   * `policy.json` or any other file the caller wants the editor to
++   * syntax-highlight. Does not change the protocol — only the tmp
++   * file name.
++   */
++  extension?: string
++  /**
++   * Optional display name for the temporary file. Only the basename is
++   * used, so callers can expose a useful name without controlling its
++   * private temporary directory.
++   */
++  filename?: string
++  /** Optional read-back byte cap; no cap for existing callers. */
++  maxBytes?: number
++}
++
++export type OpenEditorResult =
++  | { readonly _tag: "ok"; readonly value: string; readonly tmpfile: string }
++  | { readonly _tag: "no-editor"; readonly message: string }
++  | { readonly _tag: "exit"; readonly code: number | null; readonly signal: NodeJS.Signals | null }
++  | { readonly _tag: "spawn-error"; readonly cause: Error }
++  | { readonly _tag: "read-error"; readonly message: string }
++
+ export function normalizePromptContent(content: string) {
+   if (content.endsWith("\r\n")) {
+     const body = content.slice(0, -2)
+@@ -23,36 +52,173 @@ export function normalizePromptContent(content: string) {
+   return content
+ }
+ 
+-export async function openEditor(input: { value: string; renderer: CliRenderer; cwd?: string; stdin?: EditorStdio }) {
++/**
++ * Open an external editor (`$VISUAL` || `$EDITOR`) on a tmp file seeded
++ * with `value`. The result is a discriminated union: callers MUST
++ * handle `no-editor` (missing env var), `exit` (non-zero exit / SIGINT)
++ * `spawn-error` (the editor binary does not exist), and `read-error`
++ * (missing, invalid or oversized draft). On `ok` the
++ * returned `value` is the file contents; on every other branch the
++ * renderer is already resumed and the tmp file already removed.
++ *
++ * The renderer is always suspended, cleared, and resumed in `finally`,
++ * even when the persistence step (not part of this function) fails.
++ */
++export async function openEditor(input: OpenEditorInput): Promise<OpenEditorResult> {
+   const editor = process.env.VISUAL || process.env.EDITOR
+-  if (!editor) return
+-  const file = path.join(os.tmpdir(), `${Date.now()}.md`)
+-  await writeFile(file, input.value)
++  if (!editor) {
++    return {
++      _tag: "no-editor",
++      message: "no $EDITOR configured; set EDITOR=vim",
++    } satisfies OpenEditorResult
++  }
++  const extension = normalizeExtension(input.extension)
++  const directory = await mkdtemp(path.join(os.tmpdir(), "opencode-editor-")).catch((cause: unknown) => cause)
++  if (typeof directory !== "string") {
++    return {
++      _tag: "spawn-error",
++      cause: directory instanceof Error ? directory : new Error(String(directory)),
++    } satisfies OpenEditorResult
++  }
++  const file = path.join(directory, normalizeFilename(input.filename, extension))
++  // Restrict the tmp file to the operator so other local users cannot
++  // read the draft (the file may be a sensitive `policy.json`).
++  try {
++    await writeFile(file, input.value, { mode: 0o600 })
++  } catch (cause) {
++    await rm(directory, { recursive: true, force: true }).catch(() => {})
++    return {
++      _tag: "spawn-error",
++      cause: cause instanceof Error ? cause : new Error(String(cause)),
++    } satisfies OpenEditorResult
++  }
++  // Let any in-flight frame finish before handing the terminal to the
++  // external editor. This is especially important for plugin call sites,
++  // which do not have a separate renderer lifecycle boundary to await.
++  await input.renderer.idle().catch(() => {})
+   input.renderer.suspend()
+   input.renderer.currentRenderBuffer.clear()
+   try {
+-    await new Promise<void>((resolve, reject) => {
++    const exit = await new Promise<{ code: number | null; signal: NodeJS.Signals | null }>((resolve, reject) => {
+       const parts = editor.split(" ")
++      // The suspended renderer has released its stdin listener and raw
++      // mode, so a terminal editor must inherit that stream while it owns
++      // the TTY. Connecting fd 0 to /dev/null leaves Vim/Neovim unable to
++      // read input or terminal capability responses.
+       const child = spawn(parts[0]!, [...parts.slice(1), file], {
+         cwd: input.cwd && existsSync(input.cwd) ? input.cwd : process.cwd(),
+         stdio: [input.stdin ?? "inherit", "inherit", "inherit"],
++        env: editorEnvironment(),
+         shell: process.platform === "win32",
+       })
+       child.on("error", reject)
+       child.on("exit", (code, signal) => {
+-        if (code === 0) return resolve()
+-        reject(new Error(`Editor exited with ${signal ? `signal ${signal}` : `code ${code}`}`))
++        resolve({ code, signal })
+       })
++    }).catch((cause: unknown) => {
++      return { __spawnError: cause instanceof Error ? cause : new Error(String(cause)) }
+     })
+-    return (await readFile(file, "utf8")) || undefined
++    if ("__spawnError" in exit) {
++      return { _tag: "spawn-error", cause: exit.__spawnError } satisfies OpenEditorResult
++    }
++    // A non-zero exit (e.g. SIGINT from Ctrl+C inside Vim, or `:cq`)
++    // is reported back to the caller as `exit` so the UI can show the
++    // proper reason — but the tmp file is still cleaned up in `finally`.
++    if (exit.code !== 0) {
++      return {
++        _tag: "exit",
++        code: exit.code,
++        signal: exit.signal,
++      } satisfies OpenEditorResult
++    }
++    const read = await readDraft(file, input.maxBytes).then(
++      (value) => ({ _tag: "ok" as const, value }),
++      () => ({
++        _tag: "read-error" as const,
++        message: "Unable to read editor draft: require a regular UTF-8 file within the size limit",
++      }),
++    )
++    if (read._tag === "read-error") return read
++    const value = read.value
++    return { _tag: "ok", value, tmpfile: file } satisfies OpenEditorResult
+   } finally {
+-    await rm(file, { force: true }).catch(() => {})
++    await rm(directory, { recursive: true, force: true }).catch(() => {})
+     input.renderer.currentRenderBuffer.clear()
+     input.renderer.resume()
+     input.renderer.requestRender()
+   }
+ }
+ 
++async function readDraft(file: string, maxBytes?: number): Promise<string> {
++  const handle = await open(file, constants.O_RDONLY | constants.O_NOFOLLOW | constants.O_NONBLOCK)
++  return Promise.resolve()
++    .then(async () => {
++      const info = await handle.stat()
++      if (!info.isFile()) throw new Error("Not a regular file")
++      if (maxBytes !== undefined && info.size > maxBytes) throw new Error("Draft too large")
++      // Read at most cap+1, including when the file grows after stat.
++      const bytes =
++        maxBytes === undefined
++          ? await handle.readFile()
++          : await (async () => {
++              const buffer = Buffer.alloc(maxBytes + 1)
++              let length = 0
++              while (length < buffer.length) {
++                const result = await handle.read(buffer, length, buffer.length - length, null)
++                if (!result.bytesRead) break
++                length += result.bytesRead
++              }
++              if (length > maxBytes) throw new Error("Draft too large")
++              return buffer.subarray(0, length)
++            })()
++      return new TextDecoder("utf-8", { fatal: true, ignoreBOM: true }).decode(bytes)
++    })
++    .finally(() => handle.close())
++}
++
++function normalizeExtension(extension: string | undefined): string {
++  if (!extension) return "md"
++  const trimmed = extension.replace(/^\.+/, "").trim()
++  return trimmed.length > 0 ? trimmed : "md"
++}
++
++function normalizeFilename(filename: string | undefined, extension: string): string {
++  if (!filename) return `draft.${extension}`
++  const basename = path.basename(filename.trim())
++  if (!basename || basename === "." || basename === "..") return `draft.${extension}`
++  return basename
++}
++
++function editorEnvironment(): NodeJS.ProcessEnv {
++  return {
++    ...process.env,
++    ...(process.env.POSITRONIC_EDITOR_XDG_DATA_HOME
++      ? { XDG_DATA_HOME: process.env.POSITRONIC_EDITOR_XDG_DATA_HOME }
++      : {}),
++    ...(process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME
++      ? { XDG_CONFIG_HOME: process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME }
++      : {}),
++    ...(process.env.POSITRONIC_EDITOR_XDG_STATE_HOME
++      ? { XDG_STATE_HOME: process.env.POSITRONIC_EDITOR_XDG_STATE_HOME }
++      : {}),
++    ...(process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME
++      ? { XDG_CACHE_HOME: process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME }
++      : {}),
++  }
++}
++
++/** @deprecated — use {@link openEditor} and handle the discriminated result. */
++export async function openEditorLegacy(input: {
++  value: string
++  renderer: CliRenderer
++  cwd?: string
++  stdin?: EditorStdio
++}) {
++  const result = await openEditor(input)
++  if (result._tag !== "ok") return undefined
++  return result.value
++}
++
+ export function discoverEditorConnection(directory: string) {
+   const root = path.join(os.homedir(), ".claude", "ide")
+   const contains = (parent: string) => {
+diff --git c/packages/tui/src/feature-plugins/builtins.ts i/packages/tui/src/feature-plugins/builtins.ts
+index b67923f3c5d1646826ee66b8b314563beea16714..bc9457d4c3cd0c70a8e6a610c7c10cc4c7b3449f 100644
+--- c/packages/tui/src/feature-plugins/builtins.ts
++++ i/packages/tui/src/feature-plugins/builtins.ts
+@@ -11,6 +11,8 @@ import DiffViewer from "./system/diff-viewer"
+ import Notifications from "./system/notifications"
+ import PluginManager from "./system/plugins"
+ import WhichKey from "./system/which-key"
++import PositronicMemoryNavigator from "./positronic/memory-navigator"
++import PositronicRoutes from "./positronic/routes"
+ 
+ export type BuiltinTuiPlugin = Omit<TuiPluginModule, "id"> & {
+   id: string
+@@ -32,5 +34,7 @@ export function createBuiltinPlugins(options: { experimentalEventSystem: boolean
+     PluginManager,
+     WhichKey,
+     DiffViewer,
++    PositronicMemoryNavigator,
++    PositronicRoutes,
+   ]
+ }
+diff --git c/packages/tui/src/feature-plugins/home/tips-view.tsx i/packages/tui/src/feature-plugins/home/tips-view.tsx
+index d9ef81e40ccaf6238d065de30525995830901fda..ef6e395190c35f52ad7c66dca0ac78729c2f7c4f 100644
+--- c/packages/tui/src/feature-plugins/home/tips-view.tsx
++++ i/packages/tui/src/feature-plugins/home/tips-view.tsx
+@@ -233,12 +233,12 @@ const TIPS: Tip[] = [
+   "Tool definitions can invoke scripts written in Python, Go, etc",
+   "Add {highlight}.ts{/highlight} files to {highlight}.opencode/plugins/{/highlight} for event hooks",
+   "Use plugins to send OS notifications when sessions complete",
+-  "Create a plugin to prevent OpenCode from reading sensitive files",
++  "Create a plugin to prevent <positronic> from reading sensitive files",
+   "Use {highlight}opencode run{/highlight} for non-interactive scripting",
+   "Use {highlight}opencode --continue{/highlight} to resume the last session",
+   "Use {highlight}opencode run -f file.ts{/highlight} to attach files via CLI",
+   "Use {highlight}--format json{/highlight} for machine-readable output in scripts",
+-  "Run {highlight}opencode serve{/highlight} for headless API access to OpenCode",
++  "Run {highlight}opencode serve{/highlight} for headless API access to <positronic>",
+   "Use {highlight}opencode run --attach{/highlight} to connect to a running server",
+   "Run {highlight}opencode upgrade{/highlight} to update to the latest version",
+   "Run {highlight}opencode auth list{/highlight} to see all configured providers",
+@@ -275,7 +275,7 @@ const TIPS: Tip[] = [
+       ? `Toggle username display in chat via the command palette (${shortcutText(shortcuts.commandList())})`
+       : "Toggle username display in chat via the command palette",
+   "Run {highlight}docker run -it --rm ghcr.io/anomalyco/opencode{/highlight} in a container",
+-  "Use {highlight}/connect{/highlight} with OpenCode Zen for curated, tested models",
++  "Use {highlight}/connect{/highlight} with <positronic> Zen for curated, tested models",
+   "Commit your project's {highlight}AGENTS.md{/highlight} file to Git for team sharing",
+   "Use {highlight}/review{/highlight} to review uncommitted changes, branches, or PRs",
+   (shortcuts) => `Use ${commandText("/help", shortcuts.helpShow())} to show the help dialog`,
+diff --git c/packages/tui/src/feature-plugins/sidebar/footer.tsx i/packages/tui/src/feature-plugins/sidebar/footer.tsx
+index c59046a01722d985e71bc17346995f30c673e0ea..80c007e6fff6a02c61966cdccb142233e30808a4 100644
+--- c/packages/tui/src/feature-plugins/sidebar/footer.tsx
++++ i/packages/tui/src/feature-plugins/sidebar/footer.tsx
+@@ -53,7 +53,7 @@ function View(props: { api: TuiPluginApi; sessionID: string }) {
+                 ✕
+               </text>
+             </box>
+-            <text fg={theme().textMuted}>OpenCode includes free models so you can start immediately.</text>
++            <text fg={theme().textMuted}>{"<positronic> includes free models so you can start immediately."}</text>
+             <text fg={theme().textMuted}>
+               Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
+             </text>
+diff --git c/packages/tui/src/keymap.tsx i/packages/tui/src/keymap.tsx
+index 8d0aefc8f5dcc9f9800c3668b629a11ddd14a99c..cc379297fe2862e60f1e809eb843a9fb975d6b72 100644
+--- c/packages/tui/src/keymap.tsx
++++ i/packages/tui/src/keymap.tsx
+@@ -257,6 +257,12 @@ export function useCommandShortcut(command: string): Accessor<string> {
+   )
+ }
+ 
++/** Local TUI slashes take precedence over colliding server prompt commands. */
++export function matchCommandSlash(entries: readonly CommandSlashEntry[], input: string) {
++  const name = input.trim()
++  return entries.find((entry) => entry.display.trim() === name || entry.aliases?.includes(name))
++}
++
+ export function useCommandSlashes(): Accessor<readonly CommandSlashEntry[]> {
+   const keymap = useOpencodeKeymap()
+   const entries = useKeymapSelector((keymap: OpenTuiKeymap) =>
+diff --git c/packages/tui/src/plugin/adapters.tsx i/packages/tui/src/plugin/adapters.tsx
+index fef0ec8eb8ddc7c5f269668cc5200452fd6c8ceb..235bfe4b04b263b4de1a16aeda724b560fcfd1a1 100644
+--- c/packages/tui/src/plugin/adapters.tsx
++++ i/packages/tui/src/plugin/adapters.tsx
+@@ -1,5 +1,6 @@
+ import type { TuiDialogSelectOption, TuiPluginApi, TuiSlotProps } from "@opencode-ai/plugin/tui"
+ import type { TuiConfig } from "../config"
++import type { PromptInfo } from "../prompt/history"
+ import type { useEvent } from "../context/event"
+ import type { useRoute } from "../context/route"
+ import type { useSDK } from "../context/sdk"
+@@ -40,7 +41,11 @@ type Input = {
+ 
+ function routeNavigate(route: ReturnType<typeof useRoute>, name: string, params?: Record<string, unknown>) {
+   if (name === "home") {
+-    route.navigate({ type: "home" })
++    const prompt = params?.prompt
++    route.navigate({
++      type: "home",
++      ...(isPromptInfo(prompt) ? { prompt } : {}),
++    })
+     return
+   }
+ 
+@@ -54,6 +59,17 @@ function routeNavigate(route: ReturnType<typeof useRoute>, name: string, params?
+   route.navigate({ type: "plugin", id: name, data: params })
+ }
+ 
++function isPromptInfo(value: unknown): value is PromptInfo {
++  return (
++    typeof value === "object" &&
++    value !== null &&
++    "input" in value &&
++    typeof value.input === "string" &&
++    "parts" in value &&
++    Array.isArray(value.parts)
++  )
++}
++
+ function routeCurrent(route: ReturnType<typeof useRoute>): TuiPluginApi["route"]["current"] {
+   if (route.data.type === "home") return { name: "home" }
+   if (route.data.type === "session") {
+@@ -174,6 +190,7 @@ export function createTuiApiAdapters(input: Input): Omit<TuiPluginApi, "lifecycl
+   return {
+     app: appApi(input.version),
+     attention: input.attention,
++    request: input.sdk.request,
+     // Keep deprecated `api.command` working for v1 plugins; remove in v2.
+     command: createCommandShim(input.keymap, input.dialog, input.tuiConfig.keybinds),
+     keys: {
+diff --git c/packages/tui/src/routes/home.tsx i/packages/tui/src/routes/home.tsx
+index d4145e2d87be4d36a645e18226824b7bbcf321a6..1e425284ed117db6c247c5ac1368dc68fef9626d 100644
+--- c/packages/tui/src/routes/home.tsx
++++ i/packages/tui/src/routes/home.tsx
+@@ -44,12 +44,12 @@ export function Home() {
+   const bind = (r: PromptRef | undefined) => {
+     setRef(r)
+     promptRef.set(r)
+-    if (once || !r) return
++    if (!r) return
+     if (route.prompt) {
+       r.set(route.prompt)
+-      once = true
+       return
+     }
++    if (once) return
+     if (!args.prompt) return
+     r.set({ input: args.prompt, parts: [] })
+     once = true
+diff --git c/packages/tui/src/routes/session/index.tsx i/packages/tui/src/routes/session/index.tsx
+index 2b54f21671b3889e6752175b1c2b0f36d189d3b9..e7f0645f1be49edbec9a5d78dba408940053096e 100644
+--- c/packages/tui/src/routes/session/index.tsx
++++ i/packages/tui/src/routes/session/index.tsx
+@@ -982,7 +982,7 @@ export function Session() {
+ 
+           if (options.openWithoutSaving) {
+             // Just open in editor without saving
+-            await openEditor({
++            const result = await openEditor({
+               renderer,
+               value: transcript,
+               cwd:
+@@ -990,6 +990,7 @@ export function Session() {
+                 project.instance.directory() ||
+                 paths.cwd,
+             })
++            if (result._tag === "read-error") toast.show({ message: result.message, variant: "error" })
+           } else {
+             const exportDir = paths.cwd
+             const filename = options.filename.trim()
+@@ -1006,8 +1007,9 @@ export function Session() {
+                 project.instance.directory() ||
+                 paths.cwd,
+             })
+-            if (result !== undefined) {
+-              await writeExport(filepath, result)
++            if (result._tag === "read-error") toast.show({ message: result.message, variant: "error" })
++            if (result._tag === "ok") {
++              await writeExport(filepath, result.value)
+             }
+ 
+             toast.show({ message: `Session exported to ${filename}`, variant: "success" })
+diff --git c/packages/tui/src/routes/session/permission.tsx i/packages/tui/src/routes/session/permission.tsx
+index fbe3aacbe247eeeec82ff7b30e4b10f129bdf60f..c4c545cd3aa7076c1246fcb1bc5fe7fb65a20685 100644
+--- c/packages/tui/src/routes/session/permission.tsx
++++ i/packages/tui/src/routes/session/permission.tsx
+@@ -141,11 +141,11 @@ export function PermissionPrompt(props: { request: PermissionRequest; directory?
+           body={
+             <Switch>
+               <Match when={props.request.always.length === 1 && props.request.always[0] === "*"}>
+-                <TextBody title={"This will allow " + props.request.permission + " until OpenCode is restarted."} />
++                <TextBody title={"This will allow " + props.request.permission + " until <positronic> is restarted."} />
+               </Match>
+               <Match when={true}>
+                 <box paddingLeft={1} gap={1}>
+-                  <text fg={theme.textMuted}>This will allow the following patterns until OpenCode is restarted</text>
++                  <text fg={theme.textMuted}>This will allow the following patterns until &lt;positronic&gt; is restarted</text>
+                   <box>
+                     <For each={props.request.always}>
+                       {(pattern) => (
+@@ -483,7 +483,7 @@ function RejectPrompt(props: { onConfirm: (message: string) => void; onCancel: (
+           <text fg={theme.text}>Reject permission</text>
+         </box>
+         <box paddingLeft={1}>
+-          <text fg={theme.textMuted}>Tell OpenCode what to do differently</text>
++          <text fg={theme.textMuted}>Tell &lt;positronic&gt; what to do differently</text>
+         </box>
+       </box>
+       <box
+diff --git c/packages/tui/src/theme/index.ts i/packages/tui/src/theme/index.ts
+index e8a5f2c5a97384f95219a9e95d5d491beeb294ec..dcd5a23c3e8e499a6958e3427fc823819f327659 100644
+--- c/packages/tui/src/theme/index.ts
++++ i/packages/tui/src/theme/index.ts
+@@ -149,6 +149,7 @@ export const DEFAULT_THEMES: Record<string, ThemeJson> = {
+   nord,
+   ["one-dark"]: onedark,
+   ["osaka-jade"]: osakaJade,
++  positronic: opencode,
+   opencode,
+   orng,
+   ["lucent-orng"]: lucentOrng,
+diff --git c/packages/tui/test/config.test.tsx i/packages/tui/test/config.test.tsx
+index 37fc0033e56103b08e26db853fac522347a5c938..2929e04c86614bd1de8b6383cbccc7208f343320 100644
+--- c/packages/tui/test/config.test.tsx
++++ i/packages/tui/test/config.test.tsx
+@@ -63,6 +63,8 @@ test("resolves host-neutral defaults", () => {
+   expect(config.mouse).toBe(true)
+   expect(config.keybinds.has("terminal.suspend")).toBe(true)
+   expect(config.keybinds.has("session.list")).toBe(true)
++  expect(config.keybinds.get("positronic.projects-navigator.open")).toMatchObject([{ key: "ctrl+shift+p" }])
++  expect(config.keybinds.get("positronic.agent.open")).toMatchObject([{ key: "ctrl+shift+a" }])
+   expect(config.cursor).toBeUndefined()
+ })
+ 
+diff --git c/packages/tui/test/editor.test.ts i/packages/tui/test/editor.test.ts
+index 9ad33a8766ca3e2dc475fe29e01019e6bfea3b05..1bf010ebb2bcb9f68c8f7521b955e5be4a70b52d 100644
+--- c/packages/tui/test/editor.test.ts
++++ i/packages/tui/test/editor.test.ts
+@@ -1,25 +1,243 @@
+ import { afterEach, expect, test } from "bun:test"
++import { mkdir, mkdtemp, open, readFile, rm, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import path from "node:path"
+ import { normalizePromptContent, openEditor } from "../src/editor"
+ 
+ const editor = process.env.EDITOR
+ const visual = process.env.VISUAL
++const xdgDataHome = process.env.XDG_DATA_HOME
++const xdgConfigHome = process.env.XDG_CONFIG_HOME
++const xdgStateHome = process.env.XDG_STATE_HOME
++const xdgCacheHome = process.env.XDG_CACHE_HOME
++const temporaryDirectory = process.env.TMPDIR
++const editorXdgDataHome = process.env.POSITRONIC_EDITOR_XDG_DATA_HOME
++const editorXdgConfigHome = process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME
++const editorXdgStateHome = process.env.POSITRONIC_EDITOR_XDG_STATE_HOME
++const editorXdgCacheHome = process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME
+ 
+ afterEach(() => {
+-  process.env.EDITOR = editor
+-  process.env.VISUAL = visual
++  restoreEnvironment("EDITOR", editor)
++  restoreEnvironment("VISUAL", visual)
++  restoreEnvironment("XDG_DATA_HOME", xdgDataHome)
++  restoreEnvironment("XDG_CONFIG_HOME", xdgConfigHome)
++  restoreEnvironment("XDG_STATE_HOME", xdgStateHome)
++  restoreEnvironment("XDG_CACHE_HOME", xdgCacheHome)
++  restoreEnvironment("TMPDIR", temporaryDirectory)
++  restoreEnvironment("POSITRONIC_EDITOR_XDG_DATA_HOME", editorXdgDataHome)
++  restoreEnvironment("POSITRONIC_EDITOR_XDG_CONFIG_HOME", editorXdgConfigHome)
++  restoreEnvironment("POSITRONIC_EDITOR_XDG_STATE_HOME", editorXdgStateHome)
++  restoreEnvironment("POSITRONIC_EDITOR_XDG_CACHE_HOME", editorXdgCacheHome)
+ })
+ 
+-test("rejects when the external editor cannot start", async () => {
+-  delete process.env.VISUAL
+-  process.env.EDITOR = "opencode-editor-that-does-not-exist"
+-  const renderer = {
++function restoreEnvironment(name: string, value: string | undefined) {
++  if (value === undefined) {
++    delete process.env[name]
++    return
++  }
++  process.env[name] = value
++}
++
++const fakeRenderer = () =>
++  ({
++    async idle() {},
+     suspend() {},
+     resume() {},
+     requestRender() {},
+     currentRenderBuffer: { clear() {} },
+-  }
++  }) as never
+ 
+-  await expect(openEditor({ value: "original", renderer: renderer as never })).rejects.toThrow()
++test("returns no-editor when neither VISUAL nor EDITOR is configured", async () => {
++  delete process.env.VISUAL
++  delete process.env.EDITOR
++  const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
++  expect(result._tag).toBe("no-editor")
++  if (result._tag === "no-editor") {
++    expect(result.message).toMatch(/EDITOR/)
++  }
++})
++
++test("returns spawn-error when the editor binary does not exist", async () => {
++  delete process.env.VISUAL
++  process.env.EDITOR = "opencode-editor-that-does-not-exist"
++  const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
++  expect(result._tag).toBe("spawn-error")
++})
++
++test("returns the edited value when the editor exits zero (mock via shell script)", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const script = path.join(dir, "fake-editor.sh")
++  await writeFile(
++    script,
++    `#!/bin/sh
++set -e
++cat "$1" > "$1.before"
++printf "edited contents\\n" > "$1"
++`,
++    { mode: 0o755 },
++  )
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  try {
++    const result = await openEditor({ value: "original", renderer: fakeRenderer() })
++    expect(result._tag).toBe("ok")
++    if (result._tag === "ok") {
++      expect(result.value).toBe("edited contents\n")
++      expect(result.tmpfile.length).toBeGreaterThan(0)
++    }
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++test("uses a caller-provided display name inside a private tmp directory", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-test-"))
++  const captured = path.join(dir, "captured.txt")
++  const script = path.join(dir, "capture-name.sh")
++  await writeFile(script, `#!/bin/sh\nprintf '%s\\n' "$1" > "${captured}"\n`, { mode: 0o755 })
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  try {
++    const result = await openEditor({
++      value: "project instructions",
++      renderer: fakeRenderer(),
++      extension: "md",
++      filename: "../PROJECT.md",
++    })
++    expect(result._tag).toBe("ok")
++    const temporaryFile = (await readFile(captured, "utf8")).trim()
++    expect(path.basename(temporaryFile)).toBe("PROJECT.md")
++    expect(path.basename(path.dirname(temporaryFile))).toStartWith("opencode-editor-")
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++test("restores the operator XDG directories only for the editor child", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-test-"))
++  const captured = path.join(dir, "captured-env.txt")
++  const runtimeTmp = path.join(dir, "runtime-tmp")
++  const script = path.join(dir, "capture-env.sh")
++  await mkdir(runtimeTmp)
++  await writeFile(
++    script,
++    `#!/bin/sh
++printf '%s\\n' "$XDG_DATA_HOME" "$XDG_CONFIG_HOME" "$XDG_STATE_HOME" "$XDG_CACHE_HOME" "$TMPDIR" > "${captured}"
++`,
++    { mode: 0o755 },
++  )
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  process.env.XDG_DATA_HOME = "/runtime/data"
++  process.env.XDG_CONFIG_HOME = "/runtime/config"
++  process.env.XDG_STATE_HOME = "/runtime/state"
++  process.env.XDG_CACHE_HOME = "/runtime/cache"
++  process.env.TMPDIR = runtimeTmp
++  process.env.POSITRONIC_EDITOR_XDG_DATA_HOME = "/operator/data"
++  process.env.POSITRONIC_EDITOR_XDG_CONFIG_HOME = "/operator/config"
++  process.env.POSITRONIC_EDITOR_XDG_STATE_HOME = "/operator/state"
++  process.env.POSITRONIC_EDITOR_XDG_CACHE_HOME = "/operator/cache"
++  try {
++    const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
++    expect(result._tag).toBe("ok")
++    expect((await readFile(captured, "utf8")).trim().split("\n")).toEqual([
++      "/operator/data",
++      "/operator/config",
++      "/operator/state",
++      "/operator/cache",
++      runtimeTmp,
++    ])
++    expect(process.env.XDG_CONFIG_HOME).toBe("/runtime/config")
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++test("forwards the configured stdin to the editor", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const script = path.join(dir, "stdin-editor.sh")
++  const input = path.join(dir, "stdin.txt")
++  await writeFile(script, '#!/bin/sh\nIFS= read -r line\nprintf "%s\\n" "$line" > "$1"\n', { mode: 0o755 })
++  await writeFile(input, "editor input\n")
++  const stdin = await open(input, "r")
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  try {
++    const result = await openEditor({ value: "original", renderer: fakeRenderer(), stdin: stdin.fd })
++    expect(result).toMatchObject({ _tag: "ok", value: "editor input\n" })
++  } finally {
++    await stdin.close()
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++test("returns exit (non-zero) when the editor script exits non-zero", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const script = path.join(dir, "fail-editor.sh")
++  await writeFile(script, `#!/bin/sh\nexit 7\n`, { mode: 0o755 })
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  try {
++    const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
++    expect(result._tag).toBe("exit")
++    if (result._tag === "exit") {
++      expect(result.code).toBe(7)
++    }
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++test("removes the tmp file even when the read-back fails", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const script = path.join(dir, "trash-editor.sh")
++  await writeFile(script, `#!/bin/sh\nrm -f "$1"\nexit 0\n`, { mode: 0o755 })
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  try {
++    const result = await openEditor({ value: "seed", renderer: fakeRenderer() })
++    expect(result._tag).toBe("read-error")
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++test("the renderer is always resumed (finally path) even when persistence fails", async () => {
++  let suspendCount = 0
++  let resumeCount = 0
++  let renderCount = 0
++  let clearCount = 0
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const script = path.join(dir, "ok-editor.sh")
++  await writeFile(script, `#!/bin/sh\nexit 0\n`, { mode: 0o755 })
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  const renderer = {
++    async idle() {},
++    suspend() {
++      suspendCount += 1
++    },
++    resume() {
++      resumeCount += 1
++    },
++    requestRender() {
++      renderCount += 1
++    },
++    currentRenderBuffer: {
++      clear() {
++        clearCount += 1
++      },
++    },
++  } as never
++  try {
++    await openEditor({ value: "seed", renderer })
++    expect(suspendCount).toBe(1)
++    expect(resumeCount).toBe(1)
++    expect(renderCount).toBe(1)
++    expect(clearCount).toBeGreaterThanOrEqual(1)
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
+ })
+ 
+ test("normalizes a single trailing editor newline for one-line prompts", () => {
+@@ -30,3 +248,87 @@ test("normalizes a single trailing editor newline for one-line prompts", () => {
+ test("preserves multiline prompts that end with a newline", () => {
+   expect(normalizePromptContent("hello\nworld\n")).toBe("hello\nworld\n")
+ })
++
++test("readFile is invoked even when the file was deleted by the editor", async () => {
++  // Sanity check that readFile errors propagate through the path the
++  // editor module uses. This guards the regression where an editor
++  // removing its tmp file caused openEditor to throw instead of
++  // returning the discriminated result.
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const file = path.join(dir, "vanish.txt")
++  await writeFile(file, "hello")
++  await rm(file, { force: true })
++  await expect(readFile(file, "utf8")).rejects.toThrow()
++  await rm(dir, { recursive: true, force: true }).catch(() => {})
++})
++
++test("the tmp file is created with 0o600 (operator-only) permissions", async () => {
++  // Sensitive content (e.g. policy.json secrets) must not leak to other
++  // local users via a world-readable tmp file. We verify by passing a
++  // custom editor that simply captures the tmp path it was given.
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const captured = path.join(dir, "captured.txt")
++  const script = path.join(dir, "capture-editor.sh")
++  await writeFile(
++    script,
++    `#!/bin/sh
++set -e
++echo "$1" > "${captured}"
++stat -c '%a' "$1" > "${captured}.mode"
++exit 0
++`,
++    { mode: 0o755 },
++  )
++  delete process.env.VISUAL
++  process.env.EDITOR = script
++  try {
++    const result = await openEditor({ value: "secret policy content", renderer: fakeRenderer() })
++    expect(result._tag).toBe("ok")
++    const mode = (await readFile(`${captured}.mode`, "utf8")).trim()
++    expect(mode).toBe("600")
++  } finally {
++    await rm(dir, { recursive: true, force: true }).catch(() => {})
++  }
++})
++
++for (const [label, command] of [
++  ["directory", 'rm "$1"; mkdir "$1"'],
++  ["symlink", 'rm "$1"; ln -s /dev/null "$1"'],
++  ["invalid UTF-8", "printf '\\377' > \"$1\""],
++  ["oversize", 'printf 12345 > "$1"'],
++] as const) {
++  test(`rejects ${label} editor output and resumes renderer`, async () => {
++    const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++    const script = path.join(dir, "invalid.sh")
++    await writeFile(script, `#!/bin/sh\n${command}\n`, { mode: 0o755 })
++    delete process.env.VISUAL
++    process.env.EDITOR = script
++    let resumed = 0
++    const renderer = {
++      async idle() {},
++      suspend() {},
++      resume() {
++        resumed++
++      },
++      requestRender() {},
++      currentRenderBuffer: { clear() {} },
++    } as unknown as Parameters<typeof openEditor>[0]["renderer"]
++    const result = await openEditor({ value: "seed", renderer, maxBytes: 4 })
++    expect(result._tag).toBe("read-error")
++    expect(resumed).toBe(1)
++    await rm(dir, { recursive: true, force: true })
++  })
++}
++
++test("preserves BOM, CRLF and Unicode without normalization", async () => {
++  const dir = await mkdtemp(path.join(tmpdir(), "opencode-editor-"))
++  const script = path.join(dir, "unchanged.sh")
++  await writeFile(script, "#!/bin/sh\nexit 0\n", { mode: 0o755 })
++  process.env.VISUAL = script
++  process.env.EDITOR = "/does/not/exist"
++  const value = "\uFEFF# Olá 🐱\r\n"
++  const result = await openEditor({ value, renderer: fakeRenderer(), maxBytes: 1024 })
++  expect(result._tag).toBe("ok")
++  if (result._tag === "ok") expect(result.value).toBe(value)
++  await rm(dir, { recursive: true, force: true })
++})

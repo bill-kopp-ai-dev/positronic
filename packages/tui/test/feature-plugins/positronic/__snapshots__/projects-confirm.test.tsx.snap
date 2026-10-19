@@ -1,0 +1,25 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`ConfirmClose centers a safe, consequence-aware prompt for an open project 1`] = `
+"
+
+
+             ╭─ Close project? ───────────────────────────────────╮
+             │                                                    │
+             │   Alternative Positronic                           │
+             │                                                    │
+             │   /home/bill/Projects/alternative-positronic       │
+             │                                                    │
+             │   ⎇ git Open project                               │
+             │                                                    │
+             │   Closing removes this project from Open           │
+             │   projects.                                        │
+             │                                                    │
+             │   Files, Git history, journal, and project data    │
+             │   remain untouched.                                │
+             │                                                    │
+             │                                                    │
+             │    [Enter / n / Esc] Cancel   [y] Close project    │
+             │                                                    │
+             ╰────────────────────────────────────────────────────╯"
+`;

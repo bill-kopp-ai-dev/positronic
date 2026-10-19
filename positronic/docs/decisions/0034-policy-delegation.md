@@ -22,7 +22,7 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 ## Regression
 
 - `packages/opencode/test/server/httpapi-authorization.test.ts`
-- `packages/positronic-policy-hierarchy/test/service.test.ts`
+- `packages/positronic-policy-hierarchy/test/store.test.ts`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo
 assets e suporte. Testes comportamentais exercitam o contrato em execução;

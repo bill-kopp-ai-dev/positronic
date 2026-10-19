@@ -5,7 +5,7 @@ import assert from "node:assert/strict";
 
 const opencode = resolve(
   import.meta.dir,
-  "../../../source/opencode/packages/opencode",
+  "../../../packages/opencode",
 );
 const entry = join(opencode, "src/index.ts");
 const backend = Bun.argv.includes("--sqlite") ? "sqlite" : "graphify";

@@ -2,80 +2,35 @@ name: check
 
 on:
   push:
-    branches:
-      - main
+    branches: [main]
   pull_request:
-    branches:
-      - main
+    branches: [main]
 
 jobs:
-  fork-check:
-    name: Fork sanity (bun run check)
+  monorepo:
+    name: Monorepo sources and runtime boundary
     runs-on: ubuntu-latest
-    timeout-minutes: 15
-
+    timeout-minutes: 20
     steps:
-      - name: Checkout
-        uses: actions/checkout@v4
-        with:
-          # Fetch full history so sync scripts can compare
-          fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
-        with:
-          bun-version: "1.3.14"
-
-      - name: Install
-        working-directory: source/opencode
-        run: bun install --frozen-lockfile
-
-      - name: Format check
-        working-directory: source/opencode
-        run: bun run check:format 2>/dev/null || bun run format --check || echo "(no format check configured upstream)"
-
-      - name: Lint
-        working-directory: source/opencode
-        run: bun run lint || echo "(no lint configured upstream)"
-
-      - name: Typecheck
-        working-directory: source/opencode
-        run: bun run typecheck || echo "(no typecheck configured upstream)"
-
-      - name: Fork status
-        working-directory: ${{ github.workspace }}
-        run: ./positronic/scripts/positronic-check-fork.sh
-
-  drift-alert:
-    name: Drift alert vs upstream
-    runs-on: ubuntu-latest
-    timeout-minutes: 5
-
-    steps:
-      - name: Checkout
-        uses: actions/checkout@v4
+      - uses: actions/checkout@v4
         with:
           fetch-depth: 0
-
-      - name: Setup Bun
-        uses: oven-sh/setup-bun@v2
+      - uses: oven-sh/setup-bun@v2
         with:
           bun-version: "1.3.14"
-
-      - name: Check fork status
-        id: status
-        working-directory: ${{ github.workspace }}
+      - name: Install locked workspaces
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Verify audited patches and architecture
+        run: bun run check:arch
+      - name: Check capability documentation
+        run: bun run docs:capabilities:check
+      - name: Typecheck runtime and SDK consumers
+        run: bun run typecheck
+      - name: Boundary regressions
         run: |
-          ./positronic/scripts/positronic-check-fork.sh --json > /tmp/fork-status.json
-          cat /tmp/fork-status.json
-
-      - name: Warn if upstream drift > 30
-        working-directory: ${{ github.workspace }}
-        env:
-          DRIFT: ${{ fromJson(steps.status.outputs.behind).behind_upstream || '0' }}
-        run: |
-          DRIFT=$(jq -r '.behind_upstream' /tmp/fork-status.json)
-          echo "Drift: $DRIFT commits behind upstream"
-          if [ "$DRIFT" -gt 30 ]; then
-            echo "::warning::Fork is $DRIFT commits behind upstream. Consider running ./positronic/scripts/positronic-sync-upstream.sh"
-          fi
+          bun --cwd packages/opencode-core test
+          bun --cwd packages/runtime test
+          bun --cwd packages/platform test
+          bun --cwd positronic/tests test fork-patched.test.ts
+      - name: Pinned fork status
+        run: ./positronic/scripts/positronic-check-fork.sh --json

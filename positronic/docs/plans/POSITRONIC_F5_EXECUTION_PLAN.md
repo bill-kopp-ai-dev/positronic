@@ -83,7 +83,7 @@ homologação.
 
 | Componente | Fonte disponível | Trabalho de F5 |
 |---|---|---|
-| Broker MCP v2 | [`@positronic/mcp-docker`](../../../source/opencode/packages/positronic-mcp-docker/) (path do snapshot pré-F3.8) e [plano MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | Usar o package portado por F3.8; ativação e inventário continuam nos serviços do broker |
+| Broker MCP v2 | [`@positronic/mcp-docker`](../../../packages/positronic-mcp-docker/) (path do snapshot pré-F3.8) e [plano MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | Usar o package portado por F3.8; ativação e inventário continuam nos serviços do broker |
 | Catálogo arquivado | [`closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | Histórico de Gateway/migração; preservado como referência, não como gate do broker local |
 | Editor guiado de setup | [`closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md`](./closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) | Reusado para obter imagens distribuídas; download não dispensa configuração |
 | Imagem dockerizada | [Plano F3](./POSITRONIC_F3_EXECUTION_PLAN.md) (F3.A) | Imagem Positronic serve como runtime do Manager; o container do agente é o que hospeda o broker |

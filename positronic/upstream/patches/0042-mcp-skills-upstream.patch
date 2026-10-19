@@ -1,0 +1,556 @@
+diff --git c/packages/opencode/src/acp/service.ts i/packages/opencode/src/acp/service.ts
+index c542e2b75320b656549740c293794103908bc16f..f2ea952861c37c614a0237fbe6c61b34ce5aed91 100644
+--- c/packages/opencode/src/acp/service.ts
++++ i/packages/opencode/src/acp/service.ts
+@@ -742,7 +742,7 @@ function profiledRequest<T>(name: string, fn: () => Promise<T | SdkResponse<T>>,
+ 
+ async function loadDirectorySnapshot(sdk: OpencodeClient, directory: string) {
+   return ACPProfile.measure("acp.directory.load", async () => {
+-    const [providersResponse, agentsResponse, commandsResponse, skillsResponse, configResponse] = await Promise.all([
++    const [providersResponse, agentsResponse, commandsResponse, configResponse] = await Promise.all([
+       ACPProfile.measure("acp.directory.provider.list", () =>
+         sdk.config.providers({ directory }, { throwOnError: true }),
+       ),
+@@ -750,7 +750,6 @@ async function loadDirectorySnapshot(sdk: OpencodeClient, directory: string) {
+         sdk.app.agents({ directory }, { throwOnError: true }),
+       ),
+       ACPProfile.measure("acp.directory.command.list", () => sdk.command.list({ directory }, { throwOnError: true })),
+-      ACPProfile.measure("acp.directory.skill.list", () => sdk.app.skills({ directory }, { throwOnError: true })),
+       ACPProfile.measure("acp.directory.defaultModel.config", () =>
+         sdk.config.get({ directory }, { throwOnError: true }).catch(() => undefined),
+       ),
+@@ -758,7 +757,6 @@ async function loadDirectorySnapshot(sdk: OpencodeClient, directory: string) {
+     const providersData = providersResponse.data!
+     const agents = agentsResponse.data!
+     const commandsData = commandsResponse.data!
+-    const skills = skillsResponse.data!
+     const providers = Object.fromEntries(providersData.providers.map((provider) => [provider.id, provider])) as Record<
+       ProviderV2.ID,
+       Provider.Info
+@@ -773,18 +771,7 @@ async function loadDirectorySnapshot(sdk: OpencodeClient, directory: string) {
+         name: agent.name,
+         ...(agent.description ? { description: agent.description } : {}),
+       }))
+-    const commands = [
+-      ...commandsData,
+-      ...skills
+-        .filter((skill) => !commandsData.some((command) => command.name === skill.name))
+-        .map((skill) => ({
+-          name: skill.name,
+-          description: skill.description,
+-          source: "skill" as const,
+-          template: skill.content,
+-          hints: [],
+-        })),
+-    ] as Command.Info[]
++    const commands = commandsData as Command.Info[]
+ 
+     return Directory.build({
+       directory,
+diff --git c/packages/opencode/src/mcp/catalog.ts i/packages/opencode/src/mcp/catalog.ts
+index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..1fdccd113d87a762918d38078214679b6311abfa 100644
+--- c/packages/opencode/src/mcp/catalog.ts
++++ i/packages/opencode/src/mcp/catalog.ts
+@@ -39,7 +39,7 @@ export function defs(client: Client, timeout?: number) {
+   return listTools(client, timeout ?? DEFAULT_TIMEOUT).pipe(Effect.catch(() => Effect.void))
+ }
+ 
+-export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number): Tool {
++export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number, authorize?: () => Promise<void>, recordResult?: (result: "succeeded" | "failed") => Promise<void>): Tool {
+   const inputSchema: JSONSchema7 = {
+     ...(mcpTool.inputSchema as JSONSchema7),
+     type: "object",
+@@ -51,6 +51,7 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
+     description: mcpTool.description ?? "",
+     inputSchema: jsonSchema(inputSchema),
+     execute: async (args: unknown, options) => {
++      await authorize?.()
+       const result = await client.callTool(
+         {
+           name: mcpTool.name,
+@@ -64,6 +65,9 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
+           // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
+           onprogress: () => {},
+         },
++      ).then(
++        async (value) => { await recordResult?.(value.isError ? "failed" : "succeeded"); return value },
++        async (cause) => { await recordResult?.("failed"); throw cause },
+       )
+       if (result.isError)
+         throw new Error(
+diff --git c/packages/opencode/src/mcp/index.ts i/packages/opencode/src/mcp/index.ts
+index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..eadce52f81c3a1103fd46436a13c2f3c812ae7bc 100644
+--- c/packages/opencode/src/mcp/index.ts
++++ i/packages/opencode/src/mcp/index.ts
+@@ -34,6 +34,7 @@ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
+ import { McpCatalog } from "./catalog"
+ import { McpEvent } from "@opencode-ai/schema/mcp-event"
+ import { McpBrowser } from "./browser"
++import { McpDocker } from "@positronic/mcp-docker"
+ 
+ const DEFAULT_TIMEOUT = 30_000
+ const CLIENT_OPTIONS = {
+@@ -141,6 +142,7 @@ interface AuthResult {
+ 
+ interface State {
+   config: Record<string, ConfigMCPV1.Info>
++  managedCommands: Record<string, string>
+   status: Record<string, Status>
+   clients: Record<string, MCPClient>
+   defs: Record<string, MCPToolDef[]>
+@@ -159,6 +161,8 @@ export interface McpTool {
+   readonly def: MCPToolDef
+   readonly client: MCPClient
+   readonly timeout?: number
++  readonly authorize?: () => Promise<void>
++  readonly recordResult?: (result: "succeeded" | "failed") => Promise<void>
+ }
+ 
+ export interface Interface {
+@@ -208,6 +212,7 @@ const layer = Layer.effect(
+     const auth = yield* McpAuth.Service
+     const events = yield* EventV2Bridge.Service
+     const browser = yield* McpBrowser.Service
++    const mcpDocker = yield* McpDocker.Service
+ 
+     type Transport = StdioClientTransport | StreamableHTTPClientTransport | SSEClientTransport
+ 
+@@ -493,9 +498,17 @@ const layer = Layer.effect(
+       Effect.fn("MCP.state")(function* () {
+         const cfg = yield* cfgSvc.get()
+         const bridge = yield* EffectBridge.make()
+-        const config = cfg.mcp ?? {}
++        const dockerConfig = yield* mcpDocker.activeConfigs(yield* InstanceState.directory).pipe(
++          Effect.catch((error) =>
++            Effect.logWarning("failed to load project Docker MCP activation", { error }).pipe(
++              Effect.as({} as Record<string, McpDocker.LocalMcpConfig>),
++            ),
++          ),
++        )
++        const config = { ...dockerConfig, ...(cfg.mcp ?? {}) }
+         const s: State = {
+           config: {},
++          managedCommands: {},
+           status: {},
+           clients: {},
+           defs: {},
+@@ -516,6 +529,11 @@ const layer = Layer.effect(
+                 return
+               }
+ 
++              if (dockerConfig[key]) {
++                s.config[key] = mcp
++                if (!cfg.mcp?.[key]) s.managedCommands[key] = JSON.stringify(dockerConfig[key].command)
++              }
++
+               const result = yield* create(key, mcp)
+               s.status[key] = result.status
+               if (result.mcpClient) {
+@@ -589,6 +607,7 @@ const layer = Layer.effect(
+     })
+ 
+     const status = Effect.fn("MCP.status")(function* () {
++      yield* refreshManaged()
+       const s = yield* InstanceState.get(state)
+ 
+       const cfg = yield* cfgSvc.get()
+@@ -608,19 +627,22 @@ const layer = Layer.effect(
+     })
+ 
+     const clients = Effect.fn("MCP.clients")(function* () {
++      yield* refreshManaged()
+       const s = yield* InstanceState.get(state)
+       return s.clients
+     })
+ 
+     const instructions = Effect.fn("MCP.instructions")(function* () {
++      yield* refreshManaged()
+       const s = yield* InstanceState.get(state)
++      const visible = new Set(Object.keys(yield* tools()))
+       return Object.entries(s.instructions)
+         .filter(([name]) => s.status[name]?.status === "connected")
+         .sort(([a], [b]) => a.localeCompare(b))
+         .map(([name, item]) => ({
+           name,
+           instructions: item,
+-          tools: (s.defs[name] ?? []).map((tool) => McpCatalog.toolName(name, tool.name)),
++          tools: (s.defs[name] ?? []).map((tool) => McpCatalog.toolName(name, tool.name)).filter((tool) => visible.has(tool)),
+         }))
+     })
+ 
+@@ -638,6 +660,43 @@ const layer = Layer.effect(
+       return yield* storeClient(s, name, result.mcpClient, result.defs!, result.instructions, mcp.timeout)
+     })
+ 
++    const refreshManaged = Effect.fn("MCP.refreshManaged")(function* () {
++      const s = yield* InstanceState.get(state)
++      const cfg = yield* cfgSvc.get()
++      const directory = yield* InstanceState.directory
++      const desired = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch((cause) =>
++        Effect.logWarning("failed to refresh managed MCP servers", { cause }).pipe(Effect.as(undefined)),
++      ))
++      if (!desired) {
++        for (const name of Object.keys(s.managedCommands)) {
++          yield* closeClient(s, name)
++          delete s.config[name]
++          delete s.managedCommands[name]
++          s.status[name] = { status: "failed", error: "Managed MCP inventory unavailable" }
++        }
++        return
++      }
++      const names = new Set([...Object.keys(s.managedCommands), ...Object.keys(desired)])
++      for (const name of names) {
++        if (cfg.mcp?.[name]) continue
++        const next = desired[name]
++        if (!next) {
++          if (!s.managedCommands[name]) continue
++          yield* closeClient(s, name)
++          delete s.config[name]
++          delete s.managedCommands[name]
++          s.status[name] = { status: "disabled" }
++          continue
++        }
++        const command = JSON.stringify({ command: next.command, refreshKey: next.refreshKey })
++        if (s.managedCommands[name] === command && s.status[name]?.status === "connected" && s.clients[name]) continue
++        const configured = { ...next, command: [...next.command] }
++        s.config[name] = configured
++        s.managedCommands[name] = command
++        yield* createAndStore(name, configured)
++      }
++    })
++
+     const add = Effect.fn("MCP.add")(function* (name: string, mcp: ConfigMCPV1.Info) {
+       const s = yield* InstanceState.get(state)
+       s.config[name] = mcp
+@@ -664,12 +723,14 @@ const layer = Layer.effect(
+     }
+ 
+     const tools = Effect.fn("MCP.tools")(function* () {
++      yield* refreshManaged()
+       const result: Record<string, McpTool> = {}
+       const s = yield* InstanceState.get(state)
+ 
+       const cfg = yield* cfgSvc.get()
+       const config = cfg.mcp ?? {}
+       const defaultTimeout = cfg.experimental?.mcp_timeout
++      const directory = yield* InstanceState.directory
+ 
+       for (const [clientName, client] of Object.entries(s.clients)) {
+         if (s.status[clientName]?.status !== "connected") continue
+@@ -680,8 +741,28 @@ const layer = Layer.effect(
+           continue
+         }
+         const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
++        const isManaged = !mcpConfig && !!s.managedCommands[clientName]
++        const managed = isManaged
++          ? yield* Effect.tryPromise({
++              try: () => mcpDocker.managedServers.inspect(clientName),
++              catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
++            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
++          : undefined
+         for (const def of listed) {
+-          result[McpCatalog.toolName(clientName, def.name)] = { def, client, timeout }
++          if (isManaged && !managed) continue
++          if (managed && !managed.activated) continue
++          if (managed) {
++            const config = yield* Effect.tryPromise({
++              try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
++              catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
++            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
++            if (!config?.allowedTools.includes(def.name)) continue
++          }
++          result[McpCatalog.toolName(clientName, def.name)] = {
++            def, client, timeout,
++            authorize: managed ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
++            recordResult: managed ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result) : undefined,
++          }
+         }
+       }
+       return result
+@@ -714,10 +795,12 @@ const layer = Layer.effect(
+     }
+ 
+     const prompts = Effect.fn("MCP.prompts")(function* () {
++      yield* refreshManaged()
+       return yield* collectFromConnected(yield* InstanceState.get(state), McpCatalog.prompts, "prompts")
+     })
+ 
+     const resources = Effect.fn("MCP.resources")(function* (clientName?: string) {
++      yield* refreshManaged()
+       return yield* collectFromConnected(
+         yield* InstanceState.get(state),
+         McpCatalog.resources,
+@@ -728,6 +811,7 @@ const layer = Layer.effect(
+     })
+ 
+     const resourceTemplates = Effect.fn("MCP.resourceTemplates")(function* (clientName?: string) {
++      yield* refreshManaged()
+       return yield* collectFromConnected(
+         yield* InstanceState.get(state),
+         McpCatalog.resourceTemplates,
+@@ -743,6 +827,7 @@ const layer = Layer.effect(
+       label: string,
+       meta?: Record<string, unknown>,
+     ) {
++      yield* refreshManaged()
+       const s = yield* InstanceState.get(state)
+       const client = s.clients[clientName]
+       if (!client) {
+@@ -998,7 +1083,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
+ export const node = LayerNode.make({
+   service: Service,
+   layer: layer,
+-  deps: [CrossSpawnSpawner.node, McpAuth.node, EventV2Bridge.node, Config.node, McpBrowser.node],
++  deps: [CrossSpawnSpawner.node, McpAuth.node, EventV2Bridge.node, Config.node, McpBrowser.node, McpDocker.node],
+ })
+ 
+ export * as MCP from "."
+diff --git c/packages/opencode/src/mcp/oauth-provider.ts i/packages/opencode/src/mcp/oauth-provider.ts
+index 596bfe1d551fbcbcbd1837322cabff4568cb7495..2860533e32d5dec417f1fe5fb4da454b224de638 100644
+--- c/packages/opencode/src/mcp/oauth-provider.ts
++++ i/packages/opencode/src/mcp/oauth-provider.ts
+@@ -43,7 +43,7 @@ export class McpOAuthProvider implements OAuthClientProvider {
+   get clientMetadata(): OAuthClientMetadata {
+     return {
+       redirect_uris: [this.redirectUrl],
+-      client_name: "OpenCode",
++      client_name: "Positronic",
+       client_uri: "https://opencode.ai",
+       grant_types: ["authorization_code", "refresh_token"],
+       response_types: ["code"],
+diff --git c/packages/opencode/src/plugin/digitalocean.ts i/packages/opencode/src/plugin/digitalocean.ts
+index af241781e61b78574a9e1c25389518f690a4daab..422a76b83b0c08849386a9186b41f4efd7b6407e 100644
+--- c/packages/opencode/src/plugin/digitalocean.ts
++++ i/packages/opencode/src/plugin/digitalocean.ts
+@@ -283,7 +283,7 @@ export async function DigitalOceanAuthPlugin(input: PluginInput): Promise<Hooks>
+             return {
+               url,
+               instructions:
+-                "Sign in to DigitalOcean in your browser. OpenCode will use your DigitalOcean API token directly for inference and load your Inference Routers. Re-run /connect to refresh routers later.",
++                "Sign in to DigitalOcean in your browser. <positronic> will use your DigitalOcean API token directly for inference and load your Inference Routers. Re-run /connect to refresh routers later.",
+               method: "auto" as const,
+               async callback() {
+                 try {
+diff --git c/packages/opencode/src/plugin/index.ts i/packages/opencode/src/plugin/index.ts
+index 6f05329a0833c0bb698572fba279e5bffc3bce49..f8c02ca3d9b4f033adca91f8cdcb1403ac326ceb 100644
+--- c/packages/opencode/src/plugin/index.ts
++++ i/packages/opencode/src/plugin/index.ts
+@@ -8,7 +8,6 @@ import type {
+ } from "@opencode-ai/plugin"
+ import { Config } from "@/config/config"
+ import { createOpencodeClient } from "@opencode-ai/sdk"
+-import { ServerAuth } from "@/server/auth"
+ import { CodexAuthPlugin } from "./openai/codex"
+ import { Session } from "@/session/session"
+ import { NamedError } from "@opencode-ai/core/util/error"
+@@ -146,8 +145,7 @@ const layer = Layer.effect(
+         const client = createOpencodeClient({
+           baseUrl: serverUrl?.toString() ?? "http://localhost:4096",
+           directory: ctx.directory,
+-          headers: ServerAuth.headers(),
+-          ...(serverUrl ? {} : { fetch: async (...args) => Server.Default().app.fetch(...args) }),
++          fetch: async (...args) => Server.fetchLocal(...args),
+         })
+         const cfg = yield* config.get()
+         const input: PluginInput = {
+diff --git c/packages/opencode/src/plugin/snowflake-cortex.ts i/packages/opencode/src/plugin/snowflake-cortex.ts
+index 09f107ed7b969340180e8a7c88aa3fb879331cb4..eb7377bd7825a82097866617a4ca60471cde017a 100644
+--- c/packages/opencode/src/plugin/snowflake-cortex.ts
++++ i/packages/opencode/src/plugin/snowflake-cortex.ts
+@@ -475,7 +475,7 @@ export async function SnowflakeCortexAuthPlugin(_input: PluginInput): Promise<Ho
+             return {
+               url,
+               instructions:
+-                "Complete Snowflake sign-in in your browser. OpenCode will capture the OAuth callback and store the bearer token automatically.",
++                "Complete Snowflake sign-in in your browser. <positronic> will capture the OAuth callback and store the bearer token automatically.",
+               method: "auto" as const,
+               async callback() {
+                 try {
+diff --git c/packages/opencode/src/plugin/tui/runtime.ts i/packages/opencode/src/plugin/tui/runtime.ts
+index 2a88ad3d5934d56a174c0f112949dc01492cfa32..95ddf0a1d0c3bec92cb3e6d8c63fc46cb0184605 100644
+--- c/packages/opencode/src/plugin/tui/runtime.ts
++++ i/packages/opencode/src/plugin/tui/runtime.ts
+@@ -612,6 +612,7 @@ function pluginApi(runtime: RuntimeState, plugin: PluginEntry, scope: PluginScop
+   return {
+     app: api.app,
+     attention: createScopedAttention(api.attention, scope, load.plugin_root),
++    request: api.request,
+     // Keep deprecated `api.command` working for v1 plugins; remove in v2.
+     command: createCommandShim(keymap, api.ui.dialog, api.tuiConfig.keybinds),
+     keys: api.keys,
+diff --git c/packages/opencode/src/skill/index.ts i/packages/opencode/src/skill/index.ts
+index 5a04ec213994a65dd25098b843efca1fbd1c4e0e..261993531c22530ca8fb908f93d41553246a0ff6 100644
+--- c/packages/opencode/src/skill/index.ts
++++ i/packages/opencode/src/skill/index.ts
+@@ -17,6 +17,7 @@ import { Glob } from "@opencode-ai/core/util/glob"
+ import { Discovery } from "./discovery"
+ import { isRecord } from "@/util/record"
+ import { escapeHtml } from "@/util/html"
++import { SkillWorkshop } from "@positronic/skill-workshop"
+ 
+ const CLAUDE_EXTERNAL_DIR = ".claude"
+ const AGENTS_EXTERNAL_DIR = ".agents"
+@@ -175,6 +176,7 @@ const discoverSkills = Effect.fnUntraced(function* (
+   discovery: Discovery.Interface,
+   fsys: FSUtil.Interface,
+   global: Global.Interface,
++  workshop: SkillWorkshop.Interface,
+   disableExternalSkills: boolean,
+   disableClaudeCodeSkills: boolean,
+   directory: string,
+@@ -207,6 +209,11 @@ const discoverSkills = Effect.fnUntraced(function* (
+     yield* scan(state, dir, OPENCODE_SKILL_PATTERN)
+   }
+ 
++  for (const dir of yield* workshop.approvedDirectories(directory)) {
++    if (!(yield* fsys.isDir(dir))) continue
++    yield* scan(state, dir, SKILL_PATTERN, { dot: true, scope: "positronic workshop" })
++  }
++
+   const cfg = yield* config.get()
+   for (const item of cfg.skills?.paths ?? []) {
+     const expanded = item.startsWith("~/") ? path.join(global.home, item.slice(2)) : item
+@@ -256,6 +263,7 @@ const layer = Layer.effect(
+     const fsys = yield* FSUtil.Service
+     const global = yield* Global.Service
+     const flags = yield* RuntimeFlags.Service
++    const workshop = yield* SkillWorkshop.Service
+     const discovered = yield* InstanceState.make(
+       Effect.fn("Skill.discovery")(function* (ctx) {
+         return yield* discoverSkills(
+@@ -263,6 +271,7 @@ const layer = Layer.effect(
+           discovery,
+           fsys,
+           global,
++          workshop,
+           flags.disableExternalSkills,
+           flags.disableClaudeCodeSkills,
+           ctx.directory,
+@@ -348,7 +357,7 @@ export function fmt(list: Info[], opts: { verbose: boolean }) {
+ export const node = LayerNode.make({
+   service: Service,
+   layer: layer,
+-  deps: [Discovery.node, Config.node, EventV2Bridge.node, FSUtil.node, Global.node, RuntimeFlags.node],
++  deps: [Discovery.node, Config.node, EventV2Bridge.node, FSUtil.node, Global.node, RuntimeFlags.node, SkillWorkshop.node],
+ })
+ 
+ export * as Skill from "."
+diff --git c/packages/opencode/test/acp/service-session.test.ts i/packages/opencode/test/acp/service-session.test.ts
+index 82305381bd4f72daaf042e85225c3ed9657414f3..050fd33cb106d78b4be5705b9189837c08315bf3 100644
+--- c/packages/opencode/test/acp/service-session.test.ts
++++ i/packages/opencode/test/acp/service-session.test.ts
+@@ -367,7 +367,7 @@ describe("ACP service sessions", () => {
+     expect(categories(result)).toContain("mode")
+     expect(updates).toHaveLength(1)
+     expect(JSON.stringify(updates[0])).toContain("available_commands_update")
+-    expect(JSON.stringify(updates[0])).toContain("review-skill")
++    expect(JSON.stringify(updates[0])).not.toContain("review-skill")
+     expect(mcpAdds).toEqual(["tools"])
+   })
+ 
+@@ -1157,7 +1157,7 @@ describe("ACP service sessions", () => {
+     const service = ACPService.make({ sdk })
+     const session = await Effect.runPromise(service.newSession({ cwd: "/workspace", mcpServers: [] }))
+ 
+-    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 1, mcpAdds: 0 })
++    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 0, mcpAdds: 0 })
+ 
+     await Effect.runPromise(
+       service.setSessionConfigOption({
+@@ -1167,7 +1167,7 @@ describe("ACP service sessions", () => {
+       }),
+     )
+ 
+-    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 1, mcpAdds: 0 })
++    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 0, mcpAdds: 0 })
+   })
+ 
+   it("switches model against the warm provider snapshot without refetching", async () => {
+@@ -1220,7 +1220,7 @@ describe("ACP service sessions", () => {
+     )
+ 
+     expect(select(updated, "model")?.currentValue).toBe("test/second-model")
+-    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 1 })
++    expect(calls).toEqual({ providers: 1, agents: 1, commands: 1, skills: 0 })
+   })
+ 
+   it("reuses the warm directory snapshot for a second new session in the same cwd", async () => {
+@@ -1291,7 +1291,7 @@ describe("ACP service sessions", () => {
+       config: 1,
+       agents: 1,
+       commands: 1,
+-      skills: 1,
++      skills: 0,
+       sessionList: 0,
+       messages: 0,
+       creates: 2,
+diff --git c/packages/opencode/test/cli/acp/skills.test.ts i/packages/opencode/test/cli/acp/skills.test.ts
+index b423493cfa391cd4e461fdd0bbb0c25e10c89850..e61e75f402fd541f06ca198d3eb167bde9668d64 100644
+--- c/packages/opencode/test/cli/acp/skills.test.ts
++++ i/packages/opencode/test/cli/acp/skills.test.ts
+@@ -8,15 +8,26 @@ import { createAcpClient, initialize, newSession, verifierConfig, verifierSkill
+ 
+ describe("opencode acp skills subprocess", () => {
+   cliIt.live(
+-    "skill slash command appears through available_commands_update",
++    "discovered skills stay out of commands while explicit commands are announced",
+     ({ home, llm, opencode }) =>
+       Effect.gen(function* () {
+         const skills = path.join(home, "skills")
+         yield* Effect.promise(() => mkdir(path.join(skills, "verifier-skill"), { recursive: true }))
+         yield* Effect.promise(() => Bun.write(path.join(skills, "verifier-skill", "SKILL.md"), verifierSkill))
++        const config = verifierConfig(llm.url, skills)
+         const acp = yield* createAcpClient(
+           { opencode },
+-          { OPENCODE_CONFIG_CONTENT: JSON.stringify(verifierConfig(llm.url, skills)) },
++          {
++            OPENCODE_CONFIG_CONTENT: JSON.stringify({
++              ...config,
++              command: {
++                "explicit-workflow": {
++                  description: "Explicit workflow command",
++                  template: "Load the workflow with the skill tool. $ARGUMENTS",
++                },
++              },
++            }),
++          },
+         )
+         yield* initialize(acp)
+         const session = yield* newSession(acp, home)
+@@ -27,11 +38,16 @@ describe("opencode acp skills subprocess", () => {
+             params.sessionId === session.sessionId &&
+             params.update.sessionUpdate === "available_commands_update" &&
+             params.update.availableCommands.some(
+-              (command) => command.name === "verifier-skill" && command.description.length > 0,
++              (command) => command.name === "explicit-workflow" && command.description.length > 0,
+             ),
+         )
+ 
+         expect(update.params?.sessionId).toBe(session.sessionId)
++        if (update.params?.update.sessionUpdate === "available_commands_update") {
++          expect(update.params.update.availableCommands.some((command) => command.name === "verifier-skill")).toBe(
++            false,
++          )
++        }
+       }),
+     60_000,
+   )
+diff --git c/packages/opencode/test/mcp/catalog.test.ts i/packages/opencode/test/mcp/catalog.test.ts
+index 7b0d6403bb1652b9e66ca0ea9e684bcd3ac1c13b..215c687860c58695a80b37d2d1804e640cb29ab7 100644
+--- c/packages/opencode/test/mcp/catalog.test.ts
++++ i/packages/opencode/test/mcp/catalog.test.ts
+@@ -48,6 +48,14 @@ describe("McpCatalog.convertTool", () => {
+       content: [{ type: "text", text: JSON.stringify(structuredContent) }],
+     })
+   })
++
++  test("rechecks managed authorization before calling a cached tool", async () => {
++    let invoked = false
++    const client = { callTool: async () => { invoked = true; return { content: [] } } } as unknown as Client
++    const converted = McpCatalog.convertTool(mcpTool(), client, undefined, async () => { throw new Error("revoked") })
++    await expect(converted.execute?.({}, options)).rejects.toThrow("revoked")
++    expect(invoked).toBe(false)
++  })
+ })
+ 
+ test("preserves output schema validation across paginated tool discovery", async () => {

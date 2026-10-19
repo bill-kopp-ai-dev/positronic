@@ -4,7 +4,7 @@
 Owner: `@positronic/policy-hierarchy`
 Registry namespace: `experimental.positronic.policy.*`
 ADR: [0011](../decisions/0011-policy-hierarchy.md)
-Source: [`packages/positronic-policy-hierarchy/src/service.ts`](../../../source/opencode/packages/positronic-policy-hierarchy/src/service.ts)
+Source: [`packages/positronic-policy-hierarchy/src/service.ts`](../../../packages/positronic-policy-hierarchy/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.policy.authorize`

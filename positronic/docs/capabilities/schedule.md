@@ -4,7 +4,7 @@
 Owner: `@positronic/schedule`
 Registry namespace: `experimental.positronic.*`
 ADRs: [0010](../decisions/0010-schedules.md), [0020](../decisions/0020-schedule-run-authorization.md)
-Source: [`packages/positronic-schedule/src/service.ts`](../../../source/opencode/packages/positronic-schedule/src/service.ts)
+Source: [`packages/positronic-schedule/src/service.ts`](../../../packages/positronic-schedule/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.schedule.create`

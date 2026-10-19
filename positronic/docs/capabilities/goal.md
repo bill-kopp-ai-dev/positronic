@@ -4,7 +4,7 @@
 Owner: `@positronic/goal`
 Registry namespace: `experimental.positronic.goal.*`
 ADR: [0009](../decisions/0009-goals.md)
-Source: [`packages/positronic-goal/src/service.ts`](../../../source/opencode/packages/positronic-goal/src/service.ts)
+Source: [`packages/positronic-goal/src/service.ts`](../../../packages/positronic-goal/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.goal.create`

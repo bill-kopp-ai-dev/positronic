@@ -1,6 +1,8 @@
 {
-  "layout": "gitlink",
+  "layout": "monorepo",
   "upstreamBase": "3dd1b3053979971d8eb03ef37b29de07b892d95c",
   "referenceUsed": "refs/remotes/upstream/dev",
-  "referenceSnapshot": "d870e22c70f27103016dcd479edcfebf86136d93"
+  "referenceSnapshot": "d870e22c70f27103016dcd479edcfebf86136d93",
+  "archivedFork": "7e18126ee8e6410dd79b7e32f459fd49b9c55e28",
+  "patchCatalog": "positronic/upstream/patches.json"
 }

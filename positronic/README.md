@@ -15,7 +15,7 @@
 - **Próxima etapa:** F3 permanece planejada para installer, systemd user,
   release pipeline, marketplace e clientes remotos. Ela só começa após a
   conclusão ou aceite explícito dos achados pré-F3.
-- **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com `source/opencode/` versionado como **submódulo git** deste repo.
+- **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com fontes e patches incorporados ao monorepo (F3.8).
 - **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
   em máquina de testes, roteiro por feature e ciclo após alterações.
@@ -109,99 +109,27 @@ Veja [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS
 - Session history + snapshot + reconnect
 - Server (`opencode serve`) + HTTP API via Hono
 
-## Estrutura
+## Estrutura e desenvolvimento
 
-Este repo tem **duas camadas**:
-
-- **`positronic/`** — voz do projeto: ADRs, planos, capabilities, scripts de
-  fork, config permissiva, AGENTS.md, este README. Tudo aqui é Positronic;
-  toda alteração Positronic vive aqui.
-- **`source/opencode/`** — submódulo git que carrega o fork tracking do
-  base upstream com os 11 packages Positronic. Esse submódulo segue a
-  branch `fork-tracking-main` no próprio repo (não no upstream direto), e
-  adiciona uma camada de sync para puxar o que o `anomalyco/opencode`
-  evoluir.
-
-```
-alternative-positronic/                      (origin/main)
-├── .gitmodules                              # source/opencode → fork-tracking-main
-├── .github/workflows/                       # CI sanity (root)
-├── LICENSE                                  # MIT
-├── README.md                                # visão geral do fork
-├── TEST-GUIDE.md                            # instalação e validação pré-F3
-├── package.json                             # workspaces → source/opencode/packages/*
-├── opencode.jsonc                           # config permissivo
-├── source/opencode/                         # SUBMÓDULO @ fork-tracking-main
-│   ├── .git/                                # (gerado) metadados do submódulo
-│   ├── packages/positronic-*                # 11 packages F1/F2 (código Positronic)
-│   ├── packages/opencode/                   # CLI + servidor V2 do upstream
-│   └── ...                                  # restante do fork tracking
-└── positronic/                              # voz Positronic (este repo)
-    ├── AGENTS.md                            # convenções de engenharia
-    ├── README.md                            # este arquivo
-    ├── opencode.example.jsonc               # template de config permissivo
-    ├── docs/
-    │   ├── ARCHITECTURE.md                  # topologia (v0.2)
-    │   ├── decisions/                       # ADRs 0001-0017
-    │   ├── plans/                           # planos F0–F3
-    │   ├── capabilities/                    # contratos de capability F1/F2
-    │   ├── reference/                       # positronic-dev-notes
-    │   └── research/                        # OPENCODE_FORKS_RESEARCH
-    └── scripts/                             # positronic-setup-fork.sh, -sync-upstream.sh, etc.
-```
-
-## Como começar
+O monorepo contém todos os workspaces em `packages/`; a aplicação está em
+`packages/opencode`, a fachada em `packages/opencode-core` e as capabilities
+em `packages/positronic-*`. O catálogo auditável fica em `positronic/upstream`.
+O histórico/metadados upstream são preservados; o runtime não usa submódulo.
 
 ```bash
-# 1. Clonar este repo E o submódulo (uma linha por vez)
 git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git
 cd alternative-positronic
-git submodule update --init --recursive
-
-# 2. Configurar remotes e branches do fork tracking
 ./positronic/scripts/positronic-setup-fork.sh
-
-# 3. Instalar dependências e validar o runtime
-cd source/opencode
-bun install
-bun --cwd packages/opencode typecheck
-
-# 4. Gerenciar os serviços F1/F2 pelo CLI (a partir de source/opencode/)
-opencode projects list
-opencode journal note list <project> --server http://127.0.0.1:4096
-opencode goal status --session <session-id>
-opencode schedule list
-opencode heartbeat status
-opencode mcp-docker registry
-opencode skill-workshop list
-opencode dream status
-opencode token list
-
-# 5. (Opcional) Sync com upstream sob demanda (do fork tracking)
-./positronic/scripts/positronic-sync-upstream.sh
+bun run check
+bun --cwd packages/opencode test test/f1-v2-integration.test.ts
+python3 positronic/scripts/positronic-fork.py catalog
+./positronic/scripts/positronic-check-fork.sh --json
+./positronic/scripts/positronic-sync-upstream.sh --commit <SHA-upstream> --directory /tmp/positronic-sync
 ```
 
-## Atualizando o submódulo
-
-Quando alguém empurra novos commits para `origin/fork-tracking-main`:
-
-```bash
-# da raiz deste repo
-git submodule update --remote source/opencode
-git add source/opencode
-git commit -m "chore(repo): bump source/opencode submodule"
-```
-
-Para validar alterações locais no fork tracking antes de propagar:
-
-```bash
-cd source/opencode
-# edite normalmente
-git add -p && git commit
-git push origin main:fork-tracking-main
-# depois atualize a referência do submódulo do repo raiz
-cd ../.. && git submodule update --remote source/opencode && git commit -am "chore(repo): bump submodule"
-```
+O sync produz um checkout isolado para revisão e testes, sem promover o bump.
+Commits/push usam apenas a raiz e `main`. Revalidar patches/ADRs, fachada,
+SDK, tipos e imagem antes de promover uma nova base. Ver `AGENTS.md`.
 
 ## Documentos de leitura obrigatória
 
@@ -209,7 +137,7 @@ cd ../.. && git submodule update --remote source/opencode && git commit -am "cho
 2. [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação e ciclo de validação pré-F3
 3. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
 4. [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional (delegate para [MCP plan](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [F3 plan](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5)
-5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (via submódulo)
+5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (monorepo e patches auditados)
 6. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 
 ## Governança de capabilities e plans
@@ -226,7 +154,7 @@ etc.) com a tabela de capabilities + schemas de input/output, exemplos e
 vínculo de ADR.
 
 - **Quem edita:** apenas o agente, via
-  `cd source/opencode && bun run docs:capabilities` (regenera a partir das
+  `bun run docs:capabilities` (regenera a partir das
   tags TSDoc `@capability`/`@input`/`@output`/`@example`/`@adr` nas
   interfaces Effect). Não editar os arquivos manualmente — eles começam
   com `<!-- Generated by … -->` e o CI quebra se drift for detectado

@@ -4,7 +4,7 @@
 Owner: `@positronic/skill-workshop`
 Registry namespace: `experimental.positronic.skill.workshop.*`
 ADR: [0013](../decisions/0013-skill-workshop.md)
-Source: [`packages/positronic-skill-workshop/src/service.ts`](../../../source/opencode/packages/positronic-skill-workshop/src/service.ts)
+Source: [`packages/positronic-skill-workshop/src/service.ts`](../../../packages/positronic-skill-workshop/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.skill.workshop.propose`

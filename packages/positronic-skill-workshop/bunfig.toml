@@ -1,0 +1,3 @@
+[test]
+# An empty preload array is rejected by the pinned Bun 1.3.14 parser.
+root = "./test"

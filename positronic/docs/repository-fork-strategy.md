@@ -20,7 +20,7 @@
 | Branch principal | `main` | `main` (com proteção obrigatória) |
 | Force-push em `main` | Permitido pelo operador | **Vedado** por branch protection |
 | Privacidade inicial | (já privado/público, irrelevante para a decisão) | **Privado** até o primeiro `git tag vX.Y.Z` em F4.F1 |
-| Submodule `source/opencode` | Gitlink atual, segue inspeção | Mesmo gitlink que F3.8 homologar |
+| Fontes F3.8 | Monorepo, base upstream/patches por SHA | Mesmo commit do monorepo que F3.8 homologar |
 | Relatórios C01–C23 | Sim, no `positronic/docs/reports/` | Não; ficam **só** no repo pessoal |
 
 ## 2. Por que **clonar**, não **mover**, **não fork**, **não mirror**
@@ -30,7 +30,7 @@
 | `git push --mirror` para o repo da org | Apaga issues/PRs do repo pessoal e libera secrets antigos |
 | GitHub `repo transfer` | Acopla o repo pessoal à org, perde controle granular e quebra o slug alvo (`p-bean-labs/positronic` precisa ser **novo**, não transferido) |
 | GitHub `fork` (pessoal → org) | Mantém o histórico do fork mas **não** permite reescrever `gitlink`, alterar `.gitignore` ou podar `positronic/docs/reports/C01–C23` |
-| `git clone --no-local` + `git push` (Recomendado) | Cria o repo novo limpo a partir de um commit congelado, com o gitlink exato que F3.8 homologar; permite reescrever o `.gitignore` do release sem mexer no WIP |
+| `git clone --no-local` + `git push` (Recomendado) | Cria o repo novo limpo a partir de um commit congelado, com a origem monorepo que F3.8 homologar; permite reescrever o `.gitignore` do release sem mexer no WIP |
 
 ## 3. Quando clonar
 

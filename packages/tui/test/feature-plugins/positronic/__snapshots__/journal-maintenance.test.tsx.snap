@@ -1,0 +1,921 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`maintenance terminal snapshots at 60 x 20: list 1`] = `
+"│ ❮ Journal Navigator                   [Global · t scope] │
+│──────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review           │
+│                                                          │
+│  5 Archived                                              │
+│ 1 results · Page 1 · Index current · Memory pending      │
+│ ▶ NOTES · focused                                        │
+│ ▶ Note 0 · ação 日本語                                   │
+│ Generated 15 Oct 2026                                    │
+│ 1–1 visible · 1 loaded                                   │
+│ 1 results · Page 1                                       │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│                                                          │
+│──────────────────────────────────────────────────────────│
+│  ↑↓ Select · Enter Read · / Search · m Move · s Health   │
+│  · ? Help                                                │
+"
+`;
+
+exports[`maintenance terminal snapshots at 60 x 20: lifecycle 1`] = `
+"│ ❮ Journal Navigator                   [Global · t scope] │
+│──────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review           │
+│                                                          │
+│  5 Archived                                              │
+│ 1 results · Page 1 · Index current · Memory pending      │
+│ [ Content ▶ ] Activity i Technical o OKF                 │
+│ Note 0 · ação 日本語                                   ▀ │
+│ Active · Generated 15 Oct 2026                           │
+│ Sync: pending                                            │
+│                                                          │
+│ Lifecycle and protection                                 │
+│ Operational priority: 30 / 100 (not a truth score)       │
+│ Last factual confirmation: not recorded                  │
+│ Last evidence reinforcement: 2026-10-13T12:00:00Z        │
+│ Last significant use: 2026-10-14T12:00:00Z · uses 2      │
+│ Reinforcements: 1 · policy journal-maintenance-v1        │
+│──────────────────────────────────────────────────────────│
+│  Tab list · ↑↓ scroll · m Move · s Health · ? Help ·     │
+│  Esc back                                                │
+"
+`;
+
+exports[`maintenance terminal snapshots at 60 x 20: health 1`] = `
+"│ ❮ Journal Navigator                   [Global · t scope] │
+│──────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review           │
+│                                                          │
+│  5 Archived                                              │
+│ 1 results · Page 1 · Index current · Memory pending      │
+│ Journal health · s / Esc return · F5 refresh · n next  ▀ │
+│ candidates                                               │
+│ Notes                                                    │
+│ Active 70 · Cold 30 · Archived 10                        │
+│ Protected 8 · Pending review 4 (may overlap)             │
+│                                                          │
+│ Synchronization                                          │
+│ Graph: 3 pending · 100 synced · 7 unavailable            │
+│ Graph coverage: partial · Index coverage: 90%            │
+│                                                          │
+│                                                          │
+│──────────────────────────────────────────────────────────│
+│   ↑↓ scroll · n next candidates · Home first · F5 · Esc  │
+│   back                                                   │
+"
+`;
+
+exports[`maintenance terminal snapshots at 60 x 20: confirmation 1`] = `
+"│ ❮ Journal Navigator                   [Global · t scope] │
+│──────────────────────────────────────────────────────────│
+│ Confirm protect · content remains read only              │
+│ 1 Review and reason → 2 Confirm identity                 │
+│ Note: Note 0 · ação 日本語                               │
+│ Scope: global                                            │
+│ noteId: note-0                                           │
+│ revision:                                                │
+│ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │
+│ aaaaaaaa                                                 │
+│ Type: PROTECT note-0                                     │
+│ Esc cancels · F5 inspects current state · Enter confirms │
+│                                                          │
+│                                                          │
+│                                                          │
+│ ▶ Reason (required):                                     │
+│                                                          │
+│──────────────────────────────────────────────────────────│
+│  Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc  │
+│  cancel · F5                                             │
+"
+`;
+
+exports[`maintenance terminal snapshots at 60 x 20: typed identity 1`] = `
+"│ ❮ Journal Navigator                   [Global · t scope] │
+│──────────────────────────────────────────────────────────│
+│ Confirm protect · content remains read only              │
+│ 2 Confirm identity                                       │
+│ Note: Note 0 · ação 日本語                               │
+│ Scope: global                                            │
+│ noteId: note-0                                           │
+│ revision:                                                │
+│ aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa │
+│ aaaaaaaa                                                 │
+│ Type: PROTECT note-0                                     │
+│ Esc cancels · F5 inspects current state · Enter confirms │
+│                                                          │
+│                                                          │
+│                                                          │
+│ ▶ Typed confirmation:                                    │
+│                                                          │
+│──────────────────────────────────────────────────────────│
+│  Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc  │
+│  cancel · F5                                             │
+"
+`;
+
+exports[`maintenance terminal snapshots at 80 x 24: list 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                   │
+│ 1 results · Page 1 · Index current · Memory pending                          │
+│ ▶ NOTES · focused                                                            │
+│ ▶ Note 0 · ação 日本語                                                       │
+│ Generated 15 Oct 2026                                                        │
+│ 1–1 visible · 1 loaded                                                       │
+│ 1 results · Page 1                                                           │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│               ↑↓ Select · Enter Read · / Search · m Move · s Health · ? Help │
+"
+`;
+
+exports[`maintenance terminal snapshots at 80 x 24: lifecycle 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                   │
+│ 1 results · Page 1 · Index current · Memory pending                          │
+│ [ Content ▶ ] Activity i Technical o OKF                                     │
+│ Note 0 · ação 日本語                                                       █ │
+│ Active · Generated 15 Oct 2026                                             █ │
+│ Sync: pending                                                              █ │
+│                                                                            █ │
+│ Lifecycle and protection                                                   █ │
+│ Operational priority: 30 / 100 (not a truth score)                         █ │
+│ Last factual confirmation: not recorded                                    █ │
+│ Last evidence reinforcement: 2026-10-13T12:00:00Z                          █ │
+│ Last significant use: 2026-10-14T12:00:00Z · uses 2                        ▀ │
+│ Reinforcements: 1 · policy journal-maintenance-v1                            │
+│ Aging: cold                                                                  │
+│ Allowed: cool, flag, resolve, protect, archive                               │
+│                                                                              │
+│ Reviews · confidence is the flag author's estimate                           │
+│ pending · Operator check requested                                           │
+│ stale · confidence 75%                                                       │
+│ rule:test · rule v1 · 2026-10-12T12:00:00Z                                   │
+│──────────────────────────────────────────────────────────────────────────────│
+│                 Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 80 x 24: health 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                   │
+│ 1 results · Page 1 · Index current · Memory pending                          │
+│ Journal health · s / Esc return · F5 refresh · n next candidates           █ │
+│ Notes                                                                      █ │
+│ Active 70 · Cold 30 · Archived 10                                          █ │
+│ Protected 8 · Pending review 4 (may overlap)                               █ │
+│                                                                            █ │
+│ Synchronization                                                            █ │
+│ Graph: 3 pending · 100 synced · 7 unavailable                              █ │
+│ Graph coverage: partial · Index coverage: 90%                              █ │
+│                                                                            █ │
+│                                                                              │
+│ Storage                                                                      │
+│ Scope: 97.7 KiB / 107.4 KiB                                                  │
+│ [███████████████░] 91%                                                       │
+│ Available 78.1 KiB · Pressure: critical                                      │
+│ Journal total: 97.7 KiB / 214.8 KiB                                          │
+│ [███████░░░░░░░░░] 45%                                                       │
+│ Observed Memory/shared storage: 19.5 KiB · Memory quota not enforced         │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│                   ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 80 x 24: confirmation 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ Confirm protect · content remains read only                                  │
+│ 1 Review and reason → 2 Confirm identity                                     │
+│ Note: Note 0 · ação 日本語                                                   │
+│ Scope: global                                                                │
+│ noteId: note-0                                                               │
+│ revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa   │
+│ Type: PROTECT note-0                                                         │
+│ Esc cancels · F5 inspects current state · Enter confirms                     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ▶ Reason (required):                                                         │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│           Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 80 x 24: typed identity 1`] = `
+"│ ❮ Journal Navigator                                       [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────│
+│ Confirm protect · content remains read only                                  │
+│ 2 Confirm identity                                                           │
+│ Note: Note 0 · ação 日本語                                                   │
+│ Scope: global                                                                │
+│ noteId: note-0                                                               │
+│ revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa   │
+│ Type: PROTECT note-0                                                         │
+│ Esc cancels · F5 inspects current state · Enter confirms                     │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│                                                                              │
+│ ▶ Typed confirmation:                                                        │
+│                                                                              │
+│──────────────────────────────────────────────────────────────────────────────│
+│           Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 100 x 24: list 1`] = `
+"│ ❮ Journal Navigator                                                           [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                       │
+│ 1 results · Page 1 · Index current · Memory pending                                              │
+│ ▶ NOTES · focused                                                                                │
+│ ▶ Note 0 · ação 日本語                                                                           │
+│ Generated 15 Oct 2026                                                                            │
+│ 1–1 visible · 1 loaded                                                                           │
+│ 1 results · Page 1                                                                               │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                   ↑↓ Select · Enter Read · / Search · m Move · s Health · ? Help │
+"
+`;
+
+exports[`maintenance terminal snapshots at 100 x 24: lifecycle 1`] = `
+"│ ❮ Journal Navigator                                                           [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                       │
+│ 1 results · Page 1 · Index current · Memory pending                                              │
+│ [ Content ▶ ] Activity i Technical o OKF                                                         │
+│ Note 0 · ação 日本語                                                                           █ │
+│ Active · Generated 15 Oct 2026                                                                 █ │
+│ Sync: pending                                                                                  █ │
+│                                                                                                █ │
+│ Lifecycle and protection                                                                       █ │
+│ Operational priority: 30 / 100 (not a truth score)                                             █ │
+│ Last factual confirmation: not recorded                                                        █ │
+│ Last evidence reinforcement: 2026-10-13T12:00:00Z                                              █ │
+│ Last significant use: 2026-10-14T12:00:00Z · uses 2                                            ▀ │
+│ Reinforcements: 1 · policy journal-maintenance-v1                                                │
+│ Aging: cold                                                                                      │
+│ Allowed: cool, flag, resolve, protect, archive                                                   │
+│                                                                                                  │
+│ Reviews · confidence is the flag author's estimate                                               │
+│ pending · Operator check requested                                                               │
+│ stale · confidence 75%                                                                           │
+│ rule:test · rule v1 · 2026-10-12T12:00:00Z                                                       │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                     Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 100 x 24: health 1`] = `
+"│ ❮ Journal Navigator                                                           [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                       │
+│ 1 results · Page 1 · Index current · Memory pending                                              │
+│ Journal health · s / Esc return · F5 refresh · n next candidates                               █ │
+│ Notes                                                                                          █ │
+│ Active 70 · Cold 30 · Archived 10                                                              █ │
+│ Protected 8 · Pending review 4 (may overlap)                                                   █ │
+│                                                                                                █ │
+│ Synchronization                                                                                █ │
+│ Graph: 3 pending · 100 synced · 7 unavailable                                                  █ │
+│ Graph coverage: partial · Index coverage: 90%                                                  █ │
+│                                                                                                █ │
+│                                                                                                  │
+│ Storage                                                                                          │
+│ Scope: 97.7 KiB / 107.4 KiB                                                                      │
+│ [███████████████░] 91%                                                                           │
+│ Available 78.1 KiB · Pressure: critical                                                          │
+│ Journal total: 97.7 KiB / 214.8 KiB                                                              │
+│ [███████░░░░░░░░░] 45%                                                                           │
+│ Observed Memory/shared storage: 19.5 KiB · Memory quota not enforced                             │
+│                                                                                                  │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                       ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 100 x 24: confirmation 1`] = `
+"│ ❮ Journal Navigator                                                           [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│ Confirm protect · content remains read only                                                      │
+│ 1 Review and reason → 2 Confirm identity                                                         │
+│ Note: Note 0 · ação 日本語                                                                       │
+│ Scope: global                                                                                    │
+│ noteId: note-0                                                                                   │
+│ revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                       │
+│ Type: PROTECT note-0                                                                             │
+│ Esc cancels · F5 inspects current state · Enter confirms                                         │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│ ▶ Reason (required):                                                                             │
+│                                                                                                  │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│                               Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 100 x 24: typed identity 1`] = `
+"│ ❮ Journal Navigator                                                           [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│ Confirm protect · content remains read only                                                      │
+│ 2 Confirm identity                                                                               │
+│ Note: Note 0 · ação 日本語                                                                       │
+│ Scope: global                                                                                    │
+│ noteId: note-0                                                                                   │
+│ revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                       │
+│ Type: PROTECT note-0                                                                             │
+│ Esc cancels · F5 inspects current state · Enter confirms                                         │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│                                                                                                  │
+│ ▶ Typed confirmation:                                                                            │
+│                                                                                                  │
+│──────────────────────────────────────────────────────────────────────────────────────────────────│
+│                               Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 120 x 36: list 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ ▶ NOTES · focused                      │ ▶ [ Content ] Activity i Technical o OKF                                    │
+│ ▶ Note 0 · ação 日本語                 │ Note 0 · ação 日本語                                                        │
+│ Generated 15 Oct 2026                  │ Active · Generated 15 Oct 2026                                              │
+│ 1–1 visible · 1 loaded                 │ Sync: pending                                                               │
+│ 1 results · Page 1                     │                                                                             │
+│                                        │ Journal body · conteúdo 日本語                                              │
+│                                        │ [Reference](https://example.com)                                            │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                       ↑↓ Select · Enter Read · / Search · m Move · s Health · ? Help │
+"
+`;
+
+exports[`maintenance terminal snapshots at 120 x 36: lifecycle 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ NOTES · Tab to focus                   │ [ Content ▶ ] Activity i Technical o OKF                                    │
+│ ▶ Note 0 · ação 日本語                 │ Note 0 · ação 日本語                                                        │
+│ Generated 15 Oct 2026                  │ Active · Generated 15 Oct 2026                                              │
+│ 1–1 visible · 1 loaded                 │ Sync: pending                                                               │
+│ 1 results · Page 1                     │                                                                             │
+│                                        │ Lifecycle and protection                                                    │
+│                                        │ Operational priority: 30 / 100 (not a truth score)                          │
+│                                        │ Last factual confirmation: not recorded                                     │
+│                                        │ Last evidence reinforcement: 2026-10-13T12:00:00Z                           │
+│                                        │ Last significant use: 2026-10-14T12:00:00Z · uses 2                         │
+│                                        │ Reinforcements: 1 · policy journal-maintenance-v1                           │
+│                                        │ Aging: cold                                                                 │
+│                                        │ Allowed: cool, flag, resolve, protect, archive                              │
+│                                        │                                                                             │
+│                                        │ Reviews · confidence is the flag author's estimate                          │
+│                                        │ pending · Operator check requested                                          │
+│                                        │ stale · confidence 75%                                                      │
+│                                        │ rule:test · rule v1 · 2026-10-12T12:00:00Z                                  │
+│                                        │ review-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc     │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │ Journal audit · own history, independent of Heartbeat                       │
+│                                        │ 1 audit records · this page 1 · h first / H next                            │
+│                                        │                                                                             │
+│                                        │ 2026-10-15T12:00:00Z · review · operator                                    │
+│                                        │ — → pending:stale · 1 event(s)                                              │
+│                                        │ Check required                                                              │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│                                        │                                                                             │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                         Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 120 x 36: health 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                           │
+│ 1 results · Page 1 · Index current · Memory pending                                                                  │
+│ Journal health · s / Esc return · F5 refresh · n next candidates                                                     │
+│ Notes                                                      Storage                                                   │
+│ Active 70 · Cold 30 · Archived 10                          Scope: 97.7 KiB / 107.4 KiB                               │
+│ Protected 8 · Pending review 4 (may overlap)               [███████████████░] 91%                                    │
+│                                                            Available 78.1 KiB · Pressure: critical                   │
+│ Synchronization                                            Journal total: 97.7 KiB / 214.8 KiB                       │
+│ Graph: 3 pending · 100 synced · 7 unavailable              [███████░░░░░░░░░] 45%                                    │
+│ Graph coverage: partial · Index coverage: 90%              Observed Memory/shared storage: 19.5 KiB · Memory quota   │
+│                                                            not enforced                                              │
+│                                                                                                                      │
+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no    │
+│ guaranteed capacity gain.                                                                                            │
+│                                                                                                                      │
+│ Sample, coverage and policy                                                                                          │
+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                      │
+│ Disk coverage partial · reserved 1000 B                                                                              │
+│ notes: 87.9 KiB · journal                                                                                            │
+│ Retention: retain-all-until-policy. This view performs no cleanup.                                                   │
+│                                                                                                                      │
+│ Review candidates · aging suggestions · aging-diagnostic-v1 · 1 candidates · 0 protected spared                      │
+│ Read only · candidates page 1 · absence here does not establish factual validity                                     │
+│ Note 0 · ação 日本語 · cold                                                                                          │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                           ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 120 x 36: confirmation 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│         Confirm protect · content remains read only                                                                  │
+│         1 Review and reason → 2 Confirm identity                                                                     │
+│         Note: Note 0 · ação 日本語                                                                                   │
+│         Scope: global                                                                                                │
+│         noteId: note-0                                                                                               │
+│         revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                                   │
+│         Type: PROTECT note-0                                                                                         │
+│         Esc cancels · F5 inspects current state · Enter confirms                                                     │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│         ▶ Reason (required):                                                                                         │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                   Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 120 x 36: typed identity 1`] = `
+"│ ❮ Journal Navigator                                                                               [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│         Confirm protect · content remains read only                                                                  │
+│         2 Confirm identity                                                                                           │
+│         Note: Note 0 · ação 日本語                                                                                   │
+│         Scope: global                                                                                                │
+│         noteId: note-0                                                                                               │
+│         revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                                   │
+│         Type: PROTECT note-0                                                                                         │
+│         Esc cancels · F5 inspects current state · Enter confirms                                                     │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│                                                                                                                      │
+│         ▶ Typed confirmation:                                                                                        │
+│                                                                                                                      │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                   Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 140 x 60: list 1`] = `
+"│ ❮ Journal Navigator                                                                                                   [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                                               │
+│ 1 results · Page 1 · Index current · Memory pending                                                                                      │
+│ ▶ NOTES · focused                             │ ▶ [ Content ] Activity i Technical o OKF                                                 │
+│ ▶ Note 0 · ação 日本語                        │ Note 0 · ação 日本語                                                                     │
+│ Generated 15 Oct 2026                         │ Active · Generated 15 Oct 2026                                                           │
+│ 1–1 visible · 1 loaded                        │ Sync: pending                                                                            │
+│ 1 results · Page 1                            │                                                                                          │
+│                                               │ Journal body · conteúdo 日本語                                                           │
+│                                               │ [Reference](https://example.com)                                                         │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                           ↑↓ Select · Enter Read · / Search · m Move · s Health · ? Help │
+"
+`;
+
+exports[`maintenance terminal snapshots at 140 x 60: lifecycle 1`] = `
+"│ ❮ Journal Navigator                                                                                                   [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                                               │
+│ 1 results · Page 1 · Index current · Memory pending                                                                                      │
+│ NOTES · Tab to focus                          │ [ Content ▶ ] Activity i Technical o OKF                                                 │
+│ ▶ Note 0 · ação 日本語                        │ Note 0 · ação 日本語                                                                     │
+│ Generated 15 Oct 2026                         │ Active · Generated 15 Oct 2026                                                           │
+│ 1–1 visible · 1 loaded                        │ Sync: pending                                                                            │
+│ 1 results · Page 1                            │                                                                                          │
+│                                               │ Lifecycle and protection                                                                 │
+│                                               │ Operational priority: 30 / 100 (not a truth score)                                       │
+│                                               │ Last factual confirmation: not recorded                                                  │
+│                                               │ Last evidence reinforcement: 2026-10-13T12:00:00Z                                        │
+│                                               │ Last significant use: 2026-10-14T12:00:00Z · uses 2                                      │
+│                                               │ Reinforcements: 1 · policy journal-maintenance-v1                                        │
+│                                               │ Aging: cold                                                                              │
+│                                               │ Allowed: cool, flag, resolve, protect, archive                                           │
+│                                               │                                                                                          │
+│                                               │ Reviews · confidence is the flag author's estimate                                       │
+│                                               │ pending · Operator check requested                                                       │
+│                                               │ stale · confidence 75%                                                                   │
+│                                               │ rule:test · rule v1 · 2026-10-12T12:00:00Z                                               │
+│                                               │ review-cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc                  │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │ Journal audit · own history, independent of Heartbeat                                    │
+│                                               │ 1 audit records · this page 1 · h first / H next                                         │
+│                                               │                                                                                          │
+│                                               │ 2026-10-15T12:00:00Z · review · operator                                                 │
+│                                               │ — → pending:stale · 1 event(s)                                                           │
+│                                               │ Check required                                                                           │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│                                               │                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                             Tab list · ↑↓ scroll · m Move · s Health · ? Help · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 140 x 60: health 1`] = `
+"│ ❮ Journal Navigator                                                                                                   [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│ ▶1 Active  2 Cold  3 Protected  4 Needs review  5 Archived                                                                               │
+│ 1 results · Page 1 · Index current · Memory pending                                                                                      │
+│ Journal health · s / Esc return · F5 refresh · n next candidates                                                                         │
+│ Notes                                                                Storage                                                             │
+│ Active 70 · Cold 30 · Archived 10                                    Scope: 97.7 KiB / 107.4 KiB                                         │
+│ Protected 8 · Pending review 4 (may overlap)                         [███████████████░] 91%                                              │
+│                                                                      Available 78.1 KiB · Pressure: critical                             │
+│ Synchronization                                                      Journal total: 97.7 KiB / 214.8 KiB                                 │
+│ Graph: 3 pending · 100 synced · 7 unavailable                        [███████░░░░░░░░░] 45%                                              │
+│ Graph coverage: partial · Index coverage: 90%                        Observed Memory/shared storage: 19.5 KiB · Memory quota not         │
+│                                                                      enforced                                                            │
+│                                                                                                                                          │
+│ Capacity requires operator review. Review a dry-run or use /memory-care in a session. Archive and VACUUM offer no guaranteed capacity    │
+│ gain.                                                                                                                                    │
+│                                                                                                                                          │
+│ Sample, coverage and policy                                                                                                              │
+│ Sample: 2026-10-15T12:00:00Z · counts exact · Cache up to 30s · F5 reauthorizes                                                          │
+│ Disk coverage partial · reserved 1000 B                                                                                                  │
+│ notes: 87.9 KiB · journal                                                                                                                │
+│ Retention: retain-all-until-policy. This view performs no cleanup.                                                                       │
+│                                                                                                                                          │
+│ Review candidates · aging suggestions · aging-diagnostic-v1 · 1 candidates · 0 protected spared                                          │
+│ Read only · candidates page 1 · absence here does not establish factual validity                                                         │
+│ Note 0 · ação 日本語 · cold                                                                                                              │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                               ↑↓ scroll · n next candidates · Home first · F5 · Esc back │
+"
+`;
+
+exports[`maintenance terminal snapshots at 140 x 60: confirmation 1`] = `
+"│ ❮ Journal Navigator                                                                                                   [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                   Confirm protect · content remains read only                                                                            │
+│                   1 Review and reason → 2 Confirm identity                                                                               │
+│                   Note: Note 0 · ação 日本語                                                                                             │
+│                   Scope: global                                                                                                          │
+│                   noteId: note-0                                                                                                         │
+│                   revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                                             │
+│                   Type: PROTECT note-0                                                                                                   │
+│                   Esc cancels · F5 inspects current state · Enter confirms                                                               │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                   ▶ Reason (required):                                                                                                   │
+│                                                                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                       Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;
+
+exports[`maintenance terminal snapshots at 140 x 60: typed identity 1`] = `
+"│ ❮ Journal Navigator                                                                                                   [Global · t scope] │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                   Confirm protect · content remains read only                                                                            │
+│                   2 Confirm identity                                                                                                     │
+│                   Note: Note 0 · ação 日本語                                                                                             │
+│                   Scope: global                                                                                                          │
+│                   noteId: note-0                                                                                                         │
+│                   revision: aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa                                             │
+│                   Type: PROTECT note-0                                                                                                   │
+│                   Esc cancels · F5 inspects current state · Enter confirms                                                               │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                                                                                                                                          │
+│                   ▶ Typed confirmation:                                                                                                  │
+│                                                                                                                                          │
+│──────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────────│
+│                                                                       Tab field · ←→ choose · Enter continue · PgUp/Dn · Esc cancel · F5 │
+"
+`;

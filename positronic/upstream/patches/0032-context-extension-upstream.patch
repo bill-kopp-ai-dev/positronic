@@ -1,0 +1,196 @@
+diff --git c/packages/core/src/location-services.ts i/packages/core/src/location-services.ts
+index 7da67673c31982abafc856f34fb52a2c82891525..f744879a1776bd2ad999d926d54b439546a22681 100644
+--- c/packages/core/src/location-services.ts
++++ i/packages/core/src/location-services.ts
+@@ -5,7 +5,7 @@ import { Catalog } from "./catalog"
+ import { CommandV2 } from "./command"
+ import { Config } from "./config"
+ import { LayerNode } from "./effect/layer-node"
+-import { Node } from "./effect/app-node"
++import { makeGlobalNode, Node } from "./effect/app-node"
+ import { FileMutation } from "./file-mutation"
+ import { FileSystem } from "./filesystem"
+ import { FileSystemSearch } from "./filesystem/search"
+@@ -31,6 +31,7 @@ import { SkillV2 } from "./skill"
+ import { SkillGuidance } from "./skill/guidance"
+ import { Snapshot } from "./snapshot"
+ import { SystemContextBuiltIns } from "./system-context/builtins"
++import { SystemContextExtension } from "./system-context/extension"
+ import { SystemContextRegistry } from "./system-context/registry"
+ import { BuiltInTools } from "./tool/builtins"
+ import { ReadToolFileSystem } from "./tool/read-filesystem"
+@@ -60,6 +61,7 @@ export const locationServices = LayerNode.group([
+   SkillV2.node,
+   SystemContextRegistry.node,
+   SystemContextBuiltIns.node,
++  SystemContextExtension.installNode,
+   LocationMutation.node,
+   FileMutation.node,
+   PermissionV2.node,
+@@ -86,28 +88,35 @@ export function buildLocationServiceMap(
+ ): Layer.Layer<LocationServiceMap.Service> {
+   return Layer.effect(
+     LocationServiceMap.Service,
+-    LayerMap.make(
+-      (ref: Location.Ref) => {
+-        const allReplacements = replacements.concat([[Location.node, Location.boundNode(ref)]])
+-        // Apply replacements during hoist, not afterward: replacements can
+-        // introduce new tagged dependencies (Location.boundNode depends on
+-        // Project), and the hoist walk is the only pass that can still slice
+-        // those back out.
+-        const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
+-
+-        return LayerNode.compile(location.node).pipe(
+-          Layer.fresh,
+-          Layer.tap(() =>
+-            Effect.logInfo("booting location services", {
+-              directory: ref.directory,
+-              workspaceID: ref.workspaceID,
+-            }),
+-          ),
+-          Layer.provide(LayerNode.compile(location.hoisted)),
+-        )
+-      },
+-      { idleTimeToLive: "60 minutes" },
+-    ),
++    Effect.gen(function* () {
++      const locations: LayerMap.LayerMap<Location.Ref, LocationServices, LocationError> = yield* LayerMap.make(
++        (ref: Location.Ref) => {
++          // Global extensions can depend on the owning map (for example
++          // Journal recovery). Bind that dependency to this map rather than
++          // recursively constructing a second one while loading a Location.
++          const mapNode = makeGlobalNode({
++            service: LocationServiceMap.Service,
++            layer: Layer.succeed(LocationServiceMap.Service, locations),
++            deps: [],
++          })
++          const allReplacements = replacements.concat([
++            [Location.node, Location.boundNode(ref)],
++            [LocationServiceMap.node, mapNode],
++          ])
++          // Replacements can introduce tagged dependencies; apply before hoist.
++          const location = LayerNode.hoist(locationServices, Node.tags.values.global, allReplacements)
++          return LayerNode.compile(location.node).pipe(
++            Layer.fresh,
++            Layer.tap(() =>
++              Effect.logInfo("booting location services", { directory: ref.directory, workspaceID: ref.workspaceID }),
++            ),
++            Layer.provide(LayerNode.compile(location.hoisted)),
++          )
++        },
++        { idleTimeToLive: "60 minutes" },
++      )
++      return locations
++    }),
+   )
+ }
+ 
+diff --git c/packages/core/src/system-context/registry.ts i/packages/core/src/system-context/registry.ts
+index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852dd4f1404 100644
+--- c/packages/core/src/system-context/registry.ts
++++ i/packages/core/src/system-context/registry.ts
+@@ -9,7 +9,33 @@ export interface Entry {
+   readonly load: Effect.Effect<SystemContext.SystemContext>
+ }
+ 
++export interface TurnInput {
++  readonly sessionID: string
++  readonly directory: string
++  readonly text: string
++  readonly permissions: readonly {
++    readonly action: string
++    readonly resource: string
++    readonly effect: "allow" | "deny" | "ask"
++  }[]
++}
++export interface TurnEntry {
++  readonly key: SystemContext.Key
++  readonly load: (input: TurnInput) => Effect.Effect<string | undefined>
++}
++export interface ActivityInput {
++  readonly sessionID: string
++  readonly active: boolean
++}
++export interface ActivityEntry {
++  readonly key: SystemContext.Key
++  readonly set: (input: ActivityInput) => Effect.Effect<void>
++}
+ export interface Interface {
++  readonly registerActivity: (entry: ActivityEntry) => Effect.Effect<void, never, Scope.Scope>
++  readonly setActivity: (input: ActivityInput) => Effect.Effect<void>
++  readonly registerTurn: (entry: TurnEntry) => Effect.Effect<void, never, Scope.Scope>
++  readonly loadTurn: (input: TurnInput) => Effect.Effect<readonly string[]>
+   readonly register: (entry: Entry) => Effect.Effect<void, never, Scope.Scope>
+   readonly load: () => Effect.Effect<SystemContext.SystemContext>
+ }
+@@ -21,7 +47,39 @@ const layer = Layer.effect(
+   Effect.gen(function* () {
+     const entries = yield* Ref.make<ReadonlyArray<Entry>>([])
+ 
++    const activityEntries = yield* Ref.make<readonly ActivityEntry[]>([])
++    const turnEntries = yield* Ref.make<ReadonlyArray<TurnEntry>>([])
+     return Service.of({
++      registerActivity: (entry) =>
++        Effect.acquireRelease(
++          Ref.update(activityEntries, (items) => [...items, entry]),
++          () => Ref.update(activityEntries, (items) => items.filter((item) => item !== entry)),
++        ),
++      setActivity: (input) =>
++        Ref.get(activityEntries).pipe(
++          Effect.flatMap((items) => Effect.forEach(items, (item) => item.set(input), { discard: true })),
++        ),
++      registerTurn: (entry) =>
++        Effect.acquireRelease(
++          Ref.modify(turnEntries, (current) =>
++            current.some((item) => item.key === entry.key) ? [false, current] : [true, [...current, entry]],
++          ).pipe(
++            Effect.flatMap((added) =>
++              added ? Effect.void : Effect.die(`Duplicate turn context entry key: ${entry.key}`),
++            ),
++          ),
++          () => Ref.update(turnEntries, (current) => current.filter((item) => item !== entry)),
++        ),
++      loadTurn: (input) =>
++        Ref.get(turnEntries).pipe(
++          Effect.flatMap((entries) =>
++            Effect.forEach(
++              entries.toSorted((a, b) => a.key.localeCompare(b.key)),
++              (entry) => entry.load(input),
++            ),
++          ),
++          Effect.map((items) => items.filter((item): item is string => !!item)),
++        ),
+       register: Effect.fn("SystemContextRegistry.register")(function* (entry) {
+         yield* Effect.acquireRelease(
+           Ref.modify(entries, (current) => {
+diff --git c/packages/core/test/system-context/registry.test.ts i/packages/core/test/system-context/registry.test.ts
+index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efcad032f3dc 100644
+--- c/packages/core/test/system-context/registry.test.ts
++++ i/packages/core/test/system-context/registry.test.ts
+@@ -112,3 +112,26 @@ describe("SystemContextRegistry", () => {
+     }),
+   )
+ })
++
++it.effect("turn context reloads current input, never enters baseline, and releases registrations", () =>
++  Effect.gen(function* () {
++    const registry = yield* SystemContextRegistry.Service
++    const scope = yield* Scope.make()
++    const input = { sessionID: "session-a", directory: "/project/a", text: "first", permissions: [] }
++    yield* registry
++      .registerTurn({
++        key: SystemContext.Key.make("test/recall"),
++        load: (input) => Effect.succeed(`${input.sessionID}:${input.text}`),
++      })
++      .pipe(Scope.provide(scope))
++    expect(yield* registry.loadTurn(input)).toEqual(["session-a:first"])
++    expect(yield* registry.loadTurn({ ...input, text: "next" })).toEqual(["session-a:next"])
++    expect((yield* SystemContext.initialize(yield* registry.load())).baseline).toBe("")
++    const duplicate = yield* registry
++      .registerTurn({ key: SystemContext.Key.make("test/recall"), load: () => Effect.succeed("stale") })
++      .pipe(Effect.exit)
++    expect(Exit.isFailure(duplicate)).toBeTrue()
++    yield* Scope.close(scope, Exit.void)
++    expect(yield* registry.loadTurn(input)).toEqual([])
++  }),
++)

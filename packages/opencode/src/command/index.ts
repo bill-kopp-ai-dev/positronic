@@ -1,0 +1,388 @@
+import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+import { InstanceState } from "@/effect/instance-state"
+import { EffectBridge } from "@/effect/bridge"
+import type { InstanceContext } from "@/project/instance-context"
+import { Effect, Layer, Context, Schema } from "effect"
+import { Config } from "@/config/config"
+import { MCP } from "../mcp"
+import PROMPT_INITIALIZE from "./template/initialize.txt"
+import PROMPT_REVIEW from "./template/review.txt"
+import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
+import PROMPT_POSITRONIC_PROJECTS_NAVIGATOR from "./template/positronic/projects-navigator.txt"
+import PROMPT_POSITRONIC_PROJECTS_LIST from "./template/positronic/projects-list.txt"
+import PROMPT_POSITRONIC_PROJECT_OPEN from "./template/positronic/project-open.txt"
+import PROMPT_POSITRONIC_PROJECT_CLOSE from "./template/positronic/project-close.txt"
+import PROMPT_POSITRONIC_PROJECT_CREATE from "./template/positronic/project-create.txt"
+import PROMPT_POSITRONIC_PROJECT_DELETE from "./template/positronic/project-delete.txt"
+import PROMPT_POSITRONIC_PROJECT_CLONE from "./template/positronic/projects-clone.txt"
+import PROMPT_POSITRONIC_JOURNAL_READ from "./template/positronic/journal-read.txt"
+import PROMPT_POSITRONIC_JOURNAL_ADD from "./template/positronic/journal-add.txt"
+import PROMPT_POSITRONIC_MEMORY_CARE from "./template/positronic/memory-care.txt"
+import PROMPT_POSITRONIC_GOAL from "./template/positronic/goal.txt"
+import PROMPT_POSITRONIC_SCHEDULE_ADD from "./template/positronic/schedule-add.txt"
+import PROMPT_POSITRONIC_SCHEDULE_LIST from "./template/positronic/schedule-list.txt"
+import PROMPT_POSITRONIC_SCHEDULE_PAUSE from "./template/positronic/schedule-pause.txt"
+import PROMPT_POSITRONIC_SCHEDULE from "./template/positronic/schedule.txt"
+import PROMPT_POSITRONIC_SCHEDULE_WORKSHOP from "./template/positronic/schedule-workshop.txt"
+import PROMPT_POSITRONIC_HEARTBEAT from "./template/positronic/heartbeat.txt"
+import PROMPT_POSITRONIC_HB from "./template/positronic/hb.txt"
+import PROMPT_POSITRONIC_AGENT_HARNESS from "./template/positronic/agent-harness.txt"
+import PROMPT_POSITRONIC_SKILL_LIST from "./template/positronic/skill-list.txt"
+import PROMPT_POSITRONIC_SKILL_SHOW from "./template/positronic/skill-show.txt"
+import PROMPT_POSITRONIC_SKILL_CREATE from "./template/positronic/skill-create.txt"
+import PROMPT_POSITRONIC_SKILL_EDIT from "./template/positronic/skill-edit.txt"
+import PROMPT_POSITRONIC_SKILL_DELETE from "./template/positronic/skill-delete.txt"
+import { SKILL_CREATOR_CONTENT, SKILL_PROJECT_BOOTSTRAP_CONTENT } from "@positronic/skill-workshop"
+import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
+
+type State = {
+  commands: Record<string, Info>
+}
+
+export const Event = {
+  Executed: LegacyEvent.CommandExecuted,
+}
+
+export const Info = Schema.Struct({
+  name: Schema.String,
+  description: Schema.optional(Schema.String),
+  agent: Schema.optional(Schema.String),
+  model: Schema.optional(Schema.String),
+  source: Schema.optional(Schema.Literals(["command", "mcp", "skill"])),
+  // Some command templates are lazy promises from MCP prompt resolution.
+  template: Schema.Unknown,
+  subtask: Schema.optional(Schema.Boolean),
+  hints: Schema.Array(Schema.String),
+}).annotate({ identifier: "Command" })
+
+export type Info = Omit<Schema.Schema.Type<typeof Info>, "template"> & { template: Promise<string> | string }
+
+export function hints(template: string) {
+  const result: string[] = []
+  const numbered = template.match(/\$\d+/g)
+  if (numbered) {
+    for (const match of [...new Set(numbered)].sort()) result.push(match)
+  }
+  if (template.includes("$ARGUMENTS")) result.push("$ARGUMENTS")
+  return result
+}
+
+export const Default = {
+  INIT: "init",
+  REVIEW: "review",
+} as const
+
+export const Positronic = {
+  PROJECTS: "projects",
+  PROJECTS_NAVIGATOR: "projects-navigator",
+  PROJECTS_LIST: "projects-list",
+  PROJECT_OPEN: "project-open",
+  PROJECT_CLOSE: "project-close",
+  PROJECT_DELETE: "project-delete",
+  PROJECT_CREATE: "project-create",
+  PROJECT_CLONE: "projects-clone",
+  JOURNAL: "journal",
+  JOURNAL_READ: "journal-read",
+  JOURNAL_ADD: "journal-add",
+  MEMORY_CARE: "memory-care",
+  GOAL: "goal",
+  SCHEDULE_ADD: "schedule-add",
+  SCHEDULE: "schedule",
+  SCHEDULE_LIST: "schedule-list",
+  SCHEDULE_PAUSE: "schedule-pause",
+  SCHEDULE_WORKSHOP: "schedule-workshop",
+  HEARTBEAT: "heartbeat",
+  HB: "heartbeat",
+  AGENT_HARNESS: "agent-harness",
+  SKILL_LIST: "skill-list",
+  SKILL_SHOW: "skill-show",
+  SKILL_CREATE: "skill-create",
+  SKILL_EDIT: "skill-edit",
+  SKILL_DELETE: "skill-delete",
+} as const
+
+export interface Interface {
+  readonly get: (name: string) => Effect.Effect<Info | undefined>
+  readonly list: () => Effect.Effect<Info[]>
+}
+
+export class Service extends Context.Service<Service, Interface>()("@opencode/Command") {}
+
+const layer = Layer.effect(
+  Service,
+  Effect.gen(function* () {
+    const config = yield* Config.Service
+    const mcp = yield* MCP.Service
+
+    const init = Effect.fn("Command.state")(function* (ctx: InstanceContext) {
+      const cfg = yield* config.get()
+      const bridge = yield* EffectBridge.make()
+      const commands: Record<string, Info> = {}
+
+      commands[Default.INIT] = {
+        name: Default.INIT,
+        description: "guided AGENTS.md setup",
+        source: "command",
+        get template() {
+          return PROMPT_INITIALIZE.replace("${path}", ctx.worktree)
+        },
+        hints: hints(PROMPT_INITIALIZE),
+      }
+      commands[Default.REVIEW] = {
+        name: Default.REVIEW,
+        description: "review changes [commit|branch|pr], defaults to uncommitted",
+        source: "command",
+        get template() {
+          return PROMPT_REVIEW.replace("${path}", ctx.worktree)
+        },
+        subtask: true,
+        hints: hints(PROMPT_REVIEW),
+      }
+
+      for (const [name, command] of Object.entries(cfg.command ?? {})) {
+        // /journal belongs to the TUI. Config and MCP prompts must not reclaim it.
+        if (name === Positronic.JOURNAL) continue
+        commands[name] = {
+          name,
+          agent: command.agent,
+          model: command.model,
+          description: command.description,
+          source: "command",
+          get template() {
+            return command.template
+          },
+          subtask: command.subtask,
+          hints: hints(command.template),
+        }
+      }
+
+      for (const [name, prompt] of Object.entries(yield* mcp.prompts())) {
+        if (name === Positronic.JOURNAL) continue
+        commands[name] = {
+          name,
+          source: "mcp",
+          description: prompt.description,
+          get template() {
+            return bridge.promise(
+              mcp
+                .getPrompt(
+                  prompt.client,
+                  prompt.name,
+                  prompt.arguments
+                    ? Object.fromEntries(prompt.arguments.map((argument, i) => [argument.name, `$${i + 1}`]))
+                    : {},
+                )
+                .pipe(
+                  Effect.map(
+                    (template) =>
+                      template?.messages
+                        .map((message) => (message.content.type === "text" ? message.content.text : ""))
+                        .join("\n") || "",
+                  ),
+                ),
+            )
+          },
+          hints: prompt.arguments?.map((_, i) => `$${i + 1}`) ?? [],
+        }
+      }
+
+      commands[Positronic.PROJECTS] = {
+        name: Positronic.PROJECTS,
+        description: "switch the active project (alias for /project-open)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECTS,
+        hints: hints(PROMPT_POSITRONIC_PROJECTS),
+      }
+      commands[Positronic.PROJECTS_NAVIGATOR] = {
+        name: Positronic.PROJECTS_NAVIGATOR,
+        description: "list projects (alias for /projects-list)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECTS_NAVIGATOR,
+        hints: hints(PROMPT_POSITRONIC_PROJECTS_NAVIGATOR),
+      }
+      commands[Positronic.PROJECTS_LIST] = {
+        name: Positronic.PROJECTS_LIST,
+        description: "list projects (and discover what is available)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECTS_LIST,
+        hints: hints(PROMPT_POSITRONIC_PROJECTS_LIST),
+      }
+      commands[Positronic.PROJECT_OPEN] = {
+        name: Positronic.PROJECT_OPEN,
+        description: "open a project as the active one (name, key, or absolute path)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_OPEN,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_OPEN),
+      }
+      commands[Positronic.PROJECT_CLOSE] = {
+        name: Positronic.PROJECT_CLOSE,
+        description: "deactivate the current (or named) project",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_CLOSE,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_CLOSE),
+      }
+      commands[Positronic.PROJECT_DELETE] = {
+        name: Positronic.PROJECT_DELETE,
+        description: "permanently delete a project directory and all of its contents (cannot be undone)",
+        source: "command",
+        template: PROMPT_POSITRONIC_PROJECT_DELETE,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_DELETE),
+      }
+      commands[Positronic.PROJECT_CREATE] = {
+        name: Positronic.PROJECT_CREATE,
+        description: "create a new project and configure its R&D brief interactively",
+        source: "command",
+        template: `${PROMPT_POSITRONIC_PROJECT_CREATE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_CREATE),
+      }
+      commands[Positronic.PROJECT_CLONE] = {
+        name: Positronic.PROJECT_CLONE,
+        description: "clone a repository and configure it as a Positronic R&D project",
+        source: "command",
+        template: `${PROMPT_POSITRONIC_PROJECT_CLONE}\n\n${SKILL_PROJECT_BOOTSTRAP_CONTENT}`,
+        hints: hints(PROMPT_POSITRONIC_PROJECT_CLONE),
+      }
+      commands[Positronic.JOURNAL_READ] = {
+        name: Positronic.JOURNAL_READ,
+        description: "read journal notes (--target name/key/global, --text, --note, --cursor, --limit)",
+        source: "command",
+        template: PROMPT_POSITRONIC_JOURNAL_READ,
+        hints: hints(PROMPT_POSITRONIC_JOURNAL_READ),
+      }
+      commands[Positronic.JOURNAL_ADD] = {
+        name: Positronic.JOURNAL_ADD,
+        description: "ask the agent to compose one journal note ([--target name/key/global --] text)",
+        source: "command",
+        template: PROMPT_POSITRONIC_JOURNAL_ADD,
+        hints: hints(PROMPT_POSITRONIC_JOURNAL_ADD),
+      }
+      commands[Positronic.MEMORY_CARE] = {
+        name: Positronic.MEMORY_CARE,
+        description: "review Journal and Memory maintenance conversationally",
+        source: "command",
+        template: PROMPT_POSITRONIC_MEMORY_CARE,
+        hints: hints(PROMPT_POSITRONIC_MEMORY_CARE),
+      }
+      commands[Positronic.GOAL] = {
+        name: Positronic.GOAL,
+        description: "create or edit the active session goal",
+        source: "command",
+        template: PROMPT_POSITRONIC_GOAL,
+        hints: hints(PROMPT_POSITRONIC_GOAL),
+      }
+      commands[Positronic.SCHEDULE_ADD] = {
+        name: Positronic.SCHEDULE_ADD,
+        description: "create a durable cron, interval, or one-time schedule",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_ADD,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_ADD),
+      }
+      commands[Positronic.SCHEDULE] = {
+        name: Positronic.SCHEDULE,
+        description: "manage durable schedules (alias of /schedule-list)",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE),
+      }
+      commands[Positronic.SCHEDULE_LIST] = {
+        name: Positronic.SCHEDULE_LIST,
+        description: "list durable schedules and their next runs",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_LIST,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_LIST),
+      }
+      commands[Positronic.SCHEDULE_PAUSE] = {
+        name: Positronic.SCHEDULE_PAUSE,
+        description: "pause a durable schedule",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_PAUSE,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_PAUSE),
+      }
+      commands[Positronic.SCHEDULE_WORKSHOP] = {
+        name: Positronic.SCHEDULE_WORKSHOP,
+        description: "open schedule workshop TUI",
+        source: "command",
+        template: PROMPT_POSITRONIC_SCHEDULE_WORKSHOP,
+        hints: hints(PROMPT_POSITRONIC_SCHEDULE_WORKSHOP),
+      }
+      commands[Positronic.HEARTBEAT] = {
+        name: Positronic.HEARTBEAT,
+        description: "manage the host's global agent heartbeat",
+        source: "command",
+        template: PROMPT_POSITRONIC_HEARTBEAT,
+        hints: hints(PROMPT_POSITRONIC_HEARTBEAT),
+      }
+      commands[Positronic.HB] = {
+        name: Positronic.HB,
+        description: "manage the host's global agent heartbeat",
+        source: "command",
+        template: PROMPT_POSITRONIC_HB,
+        hints: hints(PROMPT_POSITRONIC_HB),
+      }
+      commands[Positronic.AGENT_HARNESS] = {
+        name: Positronic.AGENT_HARNESS,
+        description: "show global agent identity and project context",
+        source: "command",
+        template: PROMPT_POSITRONIC_AGENT_HARNESS,
+        hints: hints(PROMPT_POSITRONIC_AGENT_HARNESS),
+      }
+      commands[Positronic.SKILL_LIST] = {
+        name: Positronic.SKILL_LIST,
+        description: "list installed Global Skills and Local Skills",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_LIST,
+        hints: hints(PROMPT_POSITRONIC_SKILL_LIST),
+      }
+      commands[Positronic.SKILL_SHOW] = {
+        name: Positronic.SKILL_SHOW,
+        description: "show the SKILL.md of a Global Skill or Local Skill",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_SHOW,
+        hints: hints(PROMPT_POSITRONIC_SKILL_SHOW),
+      }
+      commands[Positronic.SKILL_CREATE] = {
+        name: Positronic.SKILL_CREATE,
+        description: "draft a new Global Skill or Local Skill for review (alias of /skill-workshop:request)",
+        source: "command",
+        template: `${PROMPT_POSITRONIC_SKILL_CREATE}\n\n${SKILL_CREATOR_CONTENT}`,
+        hints: hints(PROMPT_POSITRONIC_SKILL_CREATE),
+      }
+      commands[Positronic.SKILL_EDIT] = {
+        name: Positronic.SKILL_EDIT,
+        description: "edit a Local Skill in place or stage a Global Skill update",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_EDIT,
+        hints: hints(PROMPT_POSITRONIC_SKILL_EDIT),
+      }
+      commands[Positronic.SKILL_DELETE] = {
+        name: Positronic.SKILL_DELETE,
+        description: "delete a Local Skill in place or stage a Global Skill delete",
+        source: "command",
+        template: PROMPT_POSITRONIC_SKILL_DELETE,
+        hints: hints(PROMPT_POSITRONIC_SKILL_DELETE),
+      }
+
+      return {
+        commands,
+      }
+    })
+
+    const state = yield* InstanceState.make<State>((ctx) => init(ctx))
+
+    const get = Effect.fn("Command.get")(function* (name: string) {
+      const s = yield* InstanceState.get(state)
+      return s.commands[name]
+    })
+
+    const list = Effect.fn("Command.list")(function* () {
+      const s = yield* InstanceState.get(state)
+      return Object.values(s.commands)
+    })
+
+    return Service.of({ get, list })
+  }),
+)
+
+export const node = LayerNode.make({ service: Service, layer: layer, deps: [Config.node, MCP.node] })
+
+export * as Command from "."

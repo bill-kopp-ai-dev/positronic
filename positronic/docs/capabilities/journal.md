@@ -4,7 +4,7 @@
 Owner: `@positronic/journal`
 Registry namespace: `experimental.positronic.project.journal.*`
 ADRs: [0023](../decisions/0023-journal-okf-foundation.md), [0026](../decisions/0026-journal-maintenance-policy.md), [0027](../decisions/0027-journal-cadence-disk.md)
-Source: [`packages/positronic-journal/src/service.ts`](../../../source/opencode/packages/positronic-journal/src/service.ts)
+Source: [`packages/positronic-journal/src/service.ts`](../../../packages/positronic-journal/src/service.ts)
 Runtime status: Private OKF foundation (POSITRONIC_JOURNAL_OKF=1), ADRs 0023–0027. JournalAccess owns authenticated actor/session/target/policy resolution; transport inputs never supply principals or runtime delegations. Content append/update and factual synthesis require agent authority. Dream append and maintenance actions use bounded server-created delegations. The durable Memory bridge and publication/retraction barrier preserve source identity and current authorization. J-15 provides reversible lifecycle/archive/restore and compaction; semantic synthesis still requires review. J-16 coordinates due tasks on the existing Heartbeat, validates budgets and measures administrator-only disk coverage; Journal quota remains 16 MiB/bundle and 64 MiB total, while Memory/shared SQLite are observed separately. Physical purge/generation collection is disabled pending operational retention policy. G2 and production activation remain gated; no real HOME is converted automatically.
 
 ## `experimental.positronic.project.journal.note.read`

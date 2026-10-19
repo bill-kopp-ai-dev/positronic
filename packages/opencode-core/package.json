@@ -1,0 +1,63 @@
+{
+  "name": "@positronic/opencode-core",
+  "version": "0.1.0",
+  "type": "module",
+  "license": "MIT",
+  "exports": {
+    "./agent": "./src/agent.ts",
+    "./cross-spawn-spawner": "./src/cross-spawn-spawner.ts",
+    "./effect/app-node-builder": "./src/effect/app-node-builder.ts",
+    "./effect/layer-node": "./src/effect/layer-node.ts",
+    "./flag/flag": "./src/flag/flag.ts",
+    "./fs-util": "./src/fs-util.ts",
+    "./installation/version": "./src/installation/version.ts",
+    "./location": "./src/location.ts",
+    "./location-service-map": "./src/location-service-map.ts",
+    "./location-services": "./src/location-services.ts",
+    "./permission": "./src/permission.ts",
+    "./plugin": "./src/plugin.ts",
+    "./project": "./src/project.ts",
+    "./reference": "./src/reference.ts",
+    "./ripgrep": "./src/ripgrep.ts",
+    "./schema": "./src/schema.ts",
+    "./session": "./src/session.ts",
+    "./session/execution": "./src/session/execution.ts",
+    "./session/message": "./src/session/message.ts",
+    "./session/projector": "./src/session/projector.ts",
+    "./session/schema": "./src/session/schema.ts",
+    "./session/store": "./src/session/store.ts",
+    "./system-context": "./src/system-context.ts",
+    "./system-context/extension": "./src/system-context/extension.ts",
+    "./system-context/registry": "./src/system-context/registry.ts",
+    "./tool/registry": "./src/tool/registry.ts",
+    "./tool/tool": "./src/tool/tool.ts",
+    "./tool/tools": "./src/tool/tools.ts",
+    "./util/wildcard": "./src/util/wildcard.ts",
+    "./v1/permission": "./src/v1/permission.ts",
+    "./llm": "./src/llm.ts",
+    "./legacy-event": "./src/legacy-event.ts"
+  },
+  "files": [
+    "src",
+    "CHANGELOG.md",
+    "README.md"
+  ],
+  "scripts": {
+    "typecheck": "tsgo --noEmit",
+    "test": "bun test --timeout 30000"
+  },
+  "dependencies": {
+    "@opencode-ai/core": "workspace:*",
+    "@opencode-ai/llm": "workspace:*",
+    "@opencode-ai/schema": "workspace:*"
+  },
+  "peerDependencies": {
+    "effect": "4.0.0-beta.83"
+  },
+  "devDependencies": {
+    "@tsconfig/bun": "catalog:",
+    "@types/bun": "catalog:",
+    "@typescript/native-preview": "catalog:",
+    "effect": "catalog:"
+  }
+}

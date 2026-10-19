@@ -4,7 +4,7 @@
 Owner: `opencode Dream System`
 Registry namespace: `experimental.positronic.dream.*`
 ADR: [0022](../decisions/0022-global-memory-evidence.md)
-Source: [`packages/opencode/src/dream.ts`](../../../source/opencode/packages/opencode/src/dream.ts)
+Source: [`packages/opencode/src/dream.ts`](../../../packages/opencode/src/dream.ts)
 Runtime status: MG6: Dream and its coordinator are global per server HOME. Source collection is authorized and bounded; legacy project checkpoints are not imported. Full validation is recorded in the MG6 report.
 
 ## `experimental.positronic.dream.init`

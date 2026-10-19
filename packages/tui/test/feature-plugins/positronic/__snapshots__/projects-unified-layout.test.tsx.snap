@@ -1,0 +1,85 @@
+// Bun Snapshot v1, https://bun.sh/docs/test/snapshots
+
+exports[`unified layout: list + tree + detail share the page snapshots the unified layout with list focused (default state) 1`] = `
+"
+  ▼ OPEN (1)                                         ▾ FILES  depth 3 · 4 row(s)
+ ───────────────────────────────────────────────
+ ┃ ● Alternative Positronic                        ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     ⎇ main  ·  open · 1043d ago
+
+
+  ▼ CLOSED (1)
+ ───────────────────────────────────────────────
+   ○ Demo Capsule                                       · README.md
+     no git  ·  closed · 1043d ago                      ▾ src
+                                                     ┃   ·· main.ts
+                                                        · .env ⚠ sense
+
+
+
+
+
+                                                   e edit
+
+                                                   │                                          │
+                                                   │  IDENTITY                                │  META
+                                                   │  Alternative Positronic                  │  trust [full]  ⎇ git repo
+                                                   │  /home/bill/Projects/alternative-        │  Positronic-capable opencode fork for the alternative-
+                                                   │  positronic                              │  positronic project.
+                                                   │  [alt-pos]  ● opened  since 1m ago       │
+                                                   │
+
+                                                   │                                                          │
+                                                   │  FILES                                                   │  JOURNAL
+                                                   │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main          │  journal: 1 entries, last 1043d ago
+                                                   │                                                          │  ↳ 10:13:20 PM agent: scaffolded project
+                                                                                                              │
+
+                                                   │
+                                                   │  ACTIVITY
+                                                   │  registered  1043d ago
+                                                   │  last activity  1043d ago
+                                                   │"
+`;
+
+exports[`unified layout: list + tree + detail share the page snapshots the unified layout with tree focused 1`] = `
+"
+  ▼ OPEN (1)                                         ▾ FILES  depth 3 · 4 row(s)
+ ───────────────────────────────────────────────
+ ┃ ● Alternative Positronic                        ─────────────────────────────────────────────────────────────────────────────────────────────────────────────
+     ⎇ main  ·  open · 1043d ago
+
+
+  ▼ CLOSED (1)
+ ───────────────────────────────────────────────
+   ○ Demo Capsule                                       · README.md
+     no git  ·  closed · 1043d ago                      ▾ src
+                                                     ┃   ·· main.ts
+                                                        · .env ⚠ sense
+
+
+
+
+
+                                                   e edit
+
+                                                   │                                          │
+                                                   │  IDENTITY                                │  META
+                                                   │  Alternative Positronic                  │  trust [full]  ⎇ git repo
+                                                   │  /home/bill/Projects/alternative-        │  Positronic-capable opencode fork for the alternative-
+                                                   │  positronic                              │  positronic project.
+                                                   │  [alt-pos]  ● opened  since 1m ago       │
+                                                   │
+
+                                                   │                                                          │
+                                                   │  FILES                                                   │  JOURNAL
+                                                   │  files 12 · dirs 3  ·  ⚠ 1 sensitive  ·  ⎇ main          │  journal: 1 entries, last 1043d ago
+                                                   │                                                          │  ↳ 10:13:20 PM agent: scaffolded project
+                                                                                                              │
+
+                                                   │
+                                                   │  ACTIVITY
+                                                   │  registered  1043d ago
+                                                   │  last activity  1043d ago
+                                                   │"
+`;

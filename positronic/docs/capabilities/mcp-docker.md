@@ -4,7 +4,7 @@
 Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
 ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../source/opencode/packages/positronic-mcp-docker/src/service.ts)
+Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
 ## `experimental.positronic.mcp.server.manage`

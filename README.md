@@ -7,29 +7,14 @@
 O projeto estende a base upstream com a identidade `<positronic>`, projetos, journal, goals,
 schedules, MCPs Docker-first, Skills Workshop, memória declarativa, Dream
 System e rotas TUI Positronic. A implementação de F1 e F2 está concluída; o
-projeto está no ciclo interativo de validação e ajustes pré-F3. F3 permanece
-planejada para distribuição e operação pública.
+projeto está executando F3 (Docker, skills locais e independência do fork).
+Distribuição e operação pública ficam em F4.
 
-Este repositório contém duas camadas:
-
-- **`positronic/`**: documentação, ADRs, planos, scripts e configuração da
-  camada Positronic.
-- **`source/opencode/`**: submódulo do fork tracking de `anomalyco/opencode`.
-  Os 11 pacotes `@positronic/*`, CLI, servidor e TUI vivem aqui.
-
-## Estágio Atual: Validação Pré-F3
-
-Estamos validando em uso interativo as superfícies entregues em F1/F2 antes de
-iniciar F3. O ciclo é: reproduzir um cenário, registrar a evidência, aplicar
-um ajuste pequeno, validar o pacote afetado e repetir o teste manual.
-
-O roteiro de instalação em uma máquina de testes, as expectativas por feature
-e o ciclo após alterações estão em [`TEST-GUIDE.md`](./TEST-GUIDE.md). Ele
-cobre Projects, Journal, Goal, Schedule, MCP Docker, Skill Workshop, Memory
-Explorer e Global Agent.
-
-F3 não deve ser iniciada até que os achados relevantes dessa rodada estejam
-resolvidos ou registrados como limitações aceitas.
+O runtime vive em um monorepo: aplicação e workspaces upstream incorporados
+em `packages/`, capabilities em `packages/positronic-*`, fachada em
+`packages/opencode-core` e adapters em `packages/runtime`/`packages/platform`.
+`positronic/` contém documentação, assets, empacotamento e o catálogo de patches.
+O layout e o ensaio de atualização são descritos no [plano F3.8](./positronic/docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md).
 
 ## Quickstart
 
@@ -42,11 +27,9 @@ compatibilidade com o estado antigo no [guia](./TEST-GUIDE.md#persistencia-globa
 ```bash
 git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git
 cd alternative-positronic
-git submodule update --init --recursive
 
 ./positronic/scripts/positronic-setup-fork.sh
-cd source/opencode
-bun install
+bun install --frozen-lockfile --ignore-scripts
 bun --cwd packages/opencode typecheck
 
 # Para instalar o lançador de desenvolvimento `positronic`, com estado isolado,
@@ -64,8 +47,8 @@ bun packages/opencode/src/index.ts token list
 ```
 
 Sem subcomando, o lançador `positronic` abre a TUI. As rotas Positronic são
-`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/skill-workshop`, `/memory`
-e `/agent`.
+`/projects`, `/journal`, `/goal`, `/schedule`, `/mcp`, `/skill-workshop`, `/memory-navigator`
+e `/agent-harness`.
 
 Projetos novos sao criados em `$HOME/Projects/<nome>` por padrao, tanto no
 dev quanto no runtime usado pela futura distribuicao. `POSITRONIC_PROJECTS`
@@ -100,21 +83,18 @@ para usar `~/Projects`. Pastas existentes nao sao sobrescritas por `create`.
 
 ```text
 alternative-positronic/
-├── README.md
-├── TEST-GUIDE.md                   # instalação e ciclo de validação pré-F3
-├── source/opencode/                 # submódulo: fork tracking + runtime
-│   ├── packages/positronic-*/       # 11 pacotes Positronic
-│   ├── packages/opencode/           # CLI, servidor V2 e Dream System
-│   └── packages/tui/                # rotas TUI Positronic
-└── positronic/                      # documentação e automação do fork
-    ├── AGENTS.md
-    ├── README.md
-    ├── docs/
-    │   ├── ARCHITECTURE.md
-    │   ├── capabilities/
-    │   ├── decisions/               # ADRs 0001-0017
-    │   └── plans/
-    └── scripts/
+├── packages/                       # upstream + capabilities, sem submódulo
+│   ├── opencode/                   # aplicação CLI/servidor
+│   ├── opencode-core/              # fachada @positronic/opencode-core
+│   ├── platform/                   # locks interoperáveis
+│   ├── runtime/                    # fábricas e tags upstream
+│   ├── positronic-*/               # capabilities
+│   └── tui/                        # interface e plugins
+├── positronic/
+│   ├── upstream/                   # base, inventário e patches
+│   ├── scripts/                    # sync isolado, build e checks
+│   └── docs/                       # planos, ADRs e relatórios
+└── vendor/opencode/                # atribuição/metadados originais
 ```
 
 ## Leitura

@@ -1,0 +1,763 @@
+diff --git c/packages/positronic-policy-hierarchy/bunfig.toml i/packages/positronic-policy-hierarchy/bunfig.toml
+new file mode 100644
+index 0000000000000000000000000000000000000000..49211bd46e2d039d694e35899895e2309ecb728b
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/bunfig.toml
+@@ -0,0 +1,2 @@
++[test]
++root = "./test"
+diff --git c/packages/positronic-policy-hierarchy/package.json i/packages/positronic-policy-hierarchy/package.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..691e07ca80641e0b9ac40fe4dd2522c45c605dfc
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/package.json
+@@ -0,0 +1,28 @@
++{
++  "$schema": "https://json.schemastore.org/package.json",
++  "name": "@positronic/policy-hierarchy",
++  "version": "0.1.0",
++  "type": "module",
++  "license": "MIT",
++  "private": true,
++  "description": "alternative-positronic \u2014 scoped permission policies and append-only audit log",
++  "scripts": {
++    "typecheck": "tsgo --noEmit",
++    "test": "bun test --timeout 30000 --only-failures"
++  },
++  "exports": {
++    ".": "./src/index.ts",
++    "./*": "./src/*.ts"
++  },
++  "dependencies": {
++    "@positronic/projects": "workspace:*",
++    "effect": "catalog:",
++    "@positronic/opencode-core": "workspace:*",
++    "@positronic/runtime": "workspace:*"
++  },
++  "devDependencies": {
++    "@tsconfig/bun": "catalog:",
++    "@types/bun": "catalog:",
++    "@typescript/native-preview": "catalog:"
++  }
++}
+diff --git c/packages/positronic-policy-hierarchy/src/index.ts i/packages/positronic-policy-hierarchy/src/index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..72a8ce2e5e667a9d13baf632387effffacd97453
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/src/index.ts
+@@ -0,0 +1,5 @@
++export * as Paths from "./paths"
++export * as Schema from "./schema"
++export * as Store from "./store"
++export * from "./service"
++export * as Policy from "."
+diff --git c/packages/positronic-policy-hierarchy/src/paths.ts i/packages/positronic-policy-hierarchy/src/paths.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7d5c6f5b73a824e9d96f8d082c9c5cf606bf11bb
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/src/paths.ts
+@@ -0,0 +1,20 @@
++import { resolve } from "node:path"
++
++export function globalPolicyPath(home: string): string {
++  return resolve(home, "policy.json")
++}
++
++export function projectPolicyPath(projectPath: string): string {
++  return resolve(projectPath, ".positronic", "policy.json")
++}
++
++export function workspacePolicyPath(projectPath: string, workspaceID: string): string {
++  if (!/^[A-Za-z0-9_-]{1,128}$/.test(workspaceID)) throw new Error("workspace ID must be alphanumeric, underscore, or hyphen")
++  return resolve(projectPath, ".positronic", "workspaces", workspaceID, "policy.json")
++}
++
++export function auditLogPath(home: string): string {
++  return resolve(home, "logs", "audit.jsonl")
++}
++
++export * as Paths from "./paths"
+diff --git c/packages/positronic-policy-hierarchy/src/schema.ts i/packages/positronic-policy-hierarchy/src/schema.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..80ab9657287c60e5356cfc0b40a9761ce9c1cc3d
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/src/schema.ts
+@@ -0,0 +1,78 @@
++import { Schema } from "effect"
++
++export const POLICY_SCHEMA_VERSION = 2
++
++export const Action = Schema.Literals(["allow", "deny", "ask", "inherit"])
++export type Action = Schema.Schema.Type<typeof Action>
++
++export const EffectiveAction = Schema.Literals(["allow", "deny", "ask"])
++export type EffectiveAction = Schema.Schema.Type<typeof EffectiveAction>
++
++export const Trust = Schema.Literals(["full", "minimal", "default"])
++export type Trust = Schema.Schema.Type<typeof Trust>
++
++export const Rule = Schema.Struct({
++  permission: Schema.String.check(Schema.isMinLength(1)),
++  pattern: Schema.String.check(Schema.isMinLength(1)),
++  action: Action,
++})
++export interface Rule extends Schema.Schema.Type<typeof Rule> {}
++
++export const TrustedCatalog = Schema.Struct({ reference: Schema.String, digest: Schema.String })
++export type TrustedCatalog = Schema.Schema.Type<typeof TrustedCatalog>
++
++export const Document = Schema.Struct({
++  schemaVersion: Schema.optional(Schema.Literals([1, POLICY_SCHEMA_VERSION])),
++  trust: Schema.optional(Trust),
++  default: Schema.optional(Action),
++  rules: Schema.optional(Schema.Array(Rule)),
++  mcp: Schema.optional(Schema.Struct({ trustedCatalogs: Schema.Array(TrustedCatalog) })),
++})
++export interface Document extends Schema.Schema.Type<typeof Document> {}
++
++export const Scope = Schema.Literals(["global", "project", "workspace", "session", "schedule", "inherited"])
++export type Scope = Schema.Schema.Type<typeof Scope>
++
++export const Decision = Schema.Struct({
++  action: EffectiveAction,
++  scope: Scope,
++  trust: Trust,
++  matched: Schema.optional(Rule),
++})
++export interface Decision extends Schema.Schema.Type<typeof Decision> {}
++
++export const AuditEvent = Schema.Struct({
++  ts: Schema.String,
++  level: Schema.Literal("info"),
++  permission: Schema.String,
++  pattern: Schema.String,
++  action: EffectiveAction,
++  scope: Scope,
++  projectKey: Schema.optional(Schema.String),
++  sessionID: Schema.optional(Schema.String),
++  scheduleID: Schema.optional(Schema.String),
++  scheduleRunID: Schema.optional(Schema.String),
++  callID: Schema.optional(Schema.String),
++})
++export interface AuditEvent extends Schema.Schema.Type<typeof AuditEvent> {}
++
++export interface AuthorizeInput {
++  readonly permission: string
++  readonly pattern: string
++  readonly projectPath?: string
++  readonly workspaceID?: string
++  readonly sessionID?: string
++  readonly scheduleID?: string
++  readonly scheduleRunID?: string
++  readonly callID?: string
++  readonly inheritedRules?: readonly Rule[]
++  readonly scheduleRules?: readonly Rule[]
++}
++
++export class PolicyError extends Schema.TaggedErrorClass<PolicyError>()("PolicyError", {
++  reason: Schema.Literals(["corrupt-policy", "invalid-input", "io"]),
++  path: Schema.optional(Schema.String),
++  message: Schema.optional(Schema.String),
++}) {}
++
++export * as Schema from "./schema"
+diff --git c/packages/positronic-policy-hierarchy/src/service.ts i/packages/positronic-policy-hierarchy/src/service.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5c2d28615af0655cae33b951668797673503c4d1
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/src/service.ts
+@@ -0,0 +1,86 @@
++import { Context, Effect, Layer } from "effect"
++import { makeGlobalNode } from "@positronic/runtime/app-node"
++import { Paths } from "@positronic/projects"
++import { PolicyStore } from "./store"
++import type { AuthorizeInput, Decision, Document, PolicyError, Rule } from "./schema"
++
++export interface Interface {
++  /**
++   * Resolves a permission request across inherited, persisted, session, and schedule-run policy.
++   *
++   * @capability experimental.positronic.policy.authorize
++   * @invoker permission dispatcher
++   * @input AuthorizeInput { permission, pattern, projectPath?, workspaceID?, sessionID?, callID?, inheritedRules?, scheduleRules? }
++   * @output Decision
++   * @example const decision = yield* policy.authorize({ permission: "bash", pattern: "git push origin main" })
++   * @adr 0011
++   */
++  readonly authorize: (input: AuthorizeInput) => Effect.Effect<Decision, PolicyError>
++  /**
++   * Sets ephemeral allow or deny rules for one session.
++   *
++   * @capability experimental.positronic.policy.session.set-rules
++   * @invoker operator, runtime
++   * @input { sessionID: string, rules: readonly Rule[] }
++   * @output void
++   * @example yield* policy.setSessionRules("ses_123", [{ permission: "bash", pattern: "git status", action: "allow" }])
++   * @adr 0011
++   */
++  readonly setSessionRules: (sessionID: string, rules: readonly Rule[]) => Effect.Effect<void, PolicyError>
++  /**
++   * Clears all ephemeral policy rules for one session.
++   *
++   * @capability experimental.positronic.policy.session.clear-rules
++   * @invoker runtime
++   * @input { sessionID: string }
++   * @output void
++   * @example yield* policy.clearSessionRules("ses_123")
++   * @adr 0011
++   */
++  readonly clearSessionRules: (sessionID: string) => Effect.Effect<void>
++  /**
++   * Reads the effective persisted policy documents for the requested scopes.
++   *
++   * @capability experimental.positronic.policy.document
++   * @invoker operator, runtime
++   * @input { projectPath?: string, workspaceID?: string }
++   * @output { global?: Document, project?: Document, workspace?: Document }
++   * @example const documents = yield* policy.document({ projectPath: "/home/operator/Projects/demo" })
++   * @adr 0011
++   */
++  readonly document: (input: { projectPath?: string; workspaceID?: string }) => Effect.Effect<{
++    readonly global?: Document
++    readonly project?: Document
++    readonly workspace?: Document
++  }, PolicyError>
++  readonly trustedCatalog: (input: { projectPath: string; workspaceID?: string; reference: string; digest: string }) => Effect.Effect<boolean, PolicyError>
++}
++
++export class Service extends Context.Service<Service, Interface>()("@positronic/PolicyHierarchy") {}
++
++export const make = (paths: Paths.PositronicPaths): Interface => {
++  const store = new PolicyStore({ home: paths.home })
++  return {
++    authorize: store.authorize.bind(store),
++    setSessionRules: store.setSessionRules.bind(store),
++    clearSessionRules: store.clearSessionRules.bind(store),
++    document: store.document.bind(store),
++    trustedCatalog: store.trustedCatalog.bind(store),
++  }
++}
++
++export const makeLayer = (paths: Paths.PositronicPaths): Layer.Layer<Service> => Layer.succeed(Service, make(paths))
++
++export const layer: Layer.Layer<Service> = Layer.unwrap(
++  Effect.sync(() => makeLayer(Paths.resolvePositronicPaths())),
++)
++
++export const node = makeGlobalNode({
++  service: Service,
++  layer: layer as Layer.Layer<Service, never, never>,
++  deps: [],
++})
++
++export * from "./paths"
++export * from "./schema"
++export * from "./store"
+diff --git c/packages/positronic-policy-hierarchy/src/store.ts i/packages/positronic-policy-hierarchy/src/store.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9cd054145b2f08e0bc6c1ec3ba98b39b5a4661cd
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/src/store.ts
+@@ -0,0 +1,276 @@
++import { appendFile, mkdir } from "node:fs/promises"
++import { dirname } from "node:path"
++import { Effect, Schema, Semaphore } from "effect"
++import { Wildcard } from "@positronic/opencode-core/util/wildcard"
++import { Paths as ProjectPaths } from "@positronic/projects"
++import * as Paths from "./paths"
++import { Document, PolicyError } from "./schema"
++import type {
++  AuditEvent as AuditEventType,
++  AuthorizeInput,
++  Decision as DecisionType,
++  Document as DocumentType,
++  EffectiveAction,
++  Rule as RuleType,
++  Scope,
++} from "./schema"
++
++interface Candidate {
++  readonly action: EffectiveAction
++  readonly scope: Scope
++  readonly matched?: RuleType
++}
++
++export interface PolicyStoreOptions {
++  readonly home: string
++  readonly now?: () => Date
++}
++
++export class PolicyStore {
++  private readonly home: string
++  private readonly now: () => Date
++  private readonly sessionRules = new Map<string, readonly RuleType[]>()
++  private readonly auditSemaphore = Semaphore.makeUnsafe(1)
++
++  constructor(options: PolicyStoreOptions) {
++    this.home = options.home
++    this.now = options.now ?? (() => new Date())
++  }
++
++  authorize(input: AuthorizeInput): Effect.Effect<DecisionType, PolicyError> {
++    const self = this
++    return Effect.gen(function* () {
++      if (!input.permission || !input.pattern) {
++        return yield* new PolicyError({ reason: "invalid-input", message: "permission and pattern must not be empty" })
++      }
++      const global = yield* self.read(Paths.globalPolicyPath(self.home))
++      const project = input.projectPath ? yield* self.read(Paths.projectPolicyPath(input.projectPath)) : undefined
++      const workspace =
++        input.projectPath && input.workspaceID
++          ? yield* self.readWorkspace(input.projectPath, input.workspaceID)
++          : undefined
++      const session = input.sessionID ? self.sessionRules.get(input.sessionID) ?? [] : []
++      const decision = resolve(input, global, project, workspace, session)
++      const event: AuditEventType = {
++        ts: self.now().toISOString(),
++        level: "info",
++        permission: input.permission,
++        pattern: auditPattern(input.pattern),
++        action: decision.action,
++        scope: decision.scope,
++        ...(input.projectPath ? { projectKey: ProjectPaths.projectKeyForPath(input.projectPath) } : {}),
++        ...(input.sessionID ? { sessionID: input.sessionID } : {}),
++        ...(input.scheduleID ? { scheduleID: input.scheduleID } : {}),
++        ...(input.scheduleRunID ? { scheduleRunID: input.scheduleRunID } : {}),
++        ...(input.callID ? { callID: input.callID } : {}),
++      }
++      yield* self.appendAudit(event)
++      return decision
++    })
++  }
++
++  trustedCatalog(input: { projectPath: string; workspaceID?: string; reference: string; digest: string }): Effect.Effect<boolean, PolicyError> {
++    const self = this
++    return Effect.gen(function* () {
++      if (
++        !input.projectPath ||
++        !/^sha256:[a-f0-9]{64}$/.test(input.digest) ||
++        !/^[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:\/[a-z0-9][a-z0-9._-]*)+(?::[a-zA-Z0-9][a-zA-Z0-9._-]*|@sha256:[a-f0-9]{64})$/.test(input.reference) ||
++        /:latest(?:$|@)/i.test(input.reference)
++      ) return false
++      const project = yield* self.read(Paths.projectPolicyPath(input.projectPath))
++      const global = yield* self.read(Paths.globalPolicyPath(self.home))
++      const workspace = input.workspaceID ? yield* self.readWorkspace(input.projectPath, input.workspaceID) : undefined
++      const matches = (entries: readonly { reference: string; digest: string }[]) =>
++        entries.some((entry) => entry.reference === input.reference && entry.digest === input.digest)
++      if (!matches(project?.mcp?.trustedCatalogs ?? [])) return false
++      if (global?.mcp && !matches(global.mcp.trustedCatalogs)) return false
++      if (workspace?.mcp && !matches(workspace.mcp.trustedCatalogs)) return false
++      return true
++    })
++  }
++
++  setSessionRules(sessionID: string, rules: readonly RuleType[]): Effect.Effect<void, PolicyError> {
++    return Effect.try({
++      try: () => {
++        if (!sessionID) throw new PolicyError({ reason: "invalid-input", message: "session ID must not be empty" })
++        if (rules.some((rule) => rule.action !== "allow" && rule.action !== "deny")) {
++          throw new PolicyError({ reason: "invalid-input", message: "session rules only allow explicit allow or deny" })
++        }
++        this.sessionRules.set(sessionID, [...rules])
++      },
++      catch: (cause) => (cause instanceof PolicyError ? cause : new PolicyError({ reason: "invalid-input", message: message(cause) })),
++    })
++  }
++
++  clearSessionRules(sessionID: string): Effect.Effect<void> {
++    return Effect.sync(() => {
++      this.sessionRules.delete(sessionID)
++    })
++  }
++
++  document(input: { projectPath?: string; workspaceID?: string }): Effect.Effect<{
++    readonly global?: DocumentType
++    readonly project?: DocumentType
++    readonly workspace?: DocumentType
++  }, PolicyError> {
++    const self = this
++    return Effect.gen(function* () {
++      const global = yield* self.read(Paths.globalPolicyPath(self.home))
++      const project = input.projectPath ? yield* self.read(Paths.projectPolicyPath(input.projectPath)) : undefined
++      const workspace =
++        input.projectPath && input.workspaceID
++          ? yield* self.readWorkspace(input.projectPath, input.workspaceID)
++          : undefined
++      return {
++        ...(global ? { global } : {}),
++        ...(project ? { project } : {}),
++        ...(workspace ? { workspace } : {}),
++      }
++    })
++  }
++
++  private readWorkspace(projectPath: string, workspaceID: string): Effect.Effect<DocumentType | undefined, PolicyError> {
++    return Effect.try({
++      try: () => Paths.workspacePolicyPath(projectPath, workspaceID),
++      catch: (cause) => new PolicyError({ reason: "invalid-input", message: message(cause) }),
++    }).pipe(Effect.flatMap((path) => this.read(path)))
++  }
++
++  private read(path: string): Effect.Effect<DocumentType | undefined, PolicyError> {
++    return Effect.gen(function* () {
++      const exists = yield* Effect.tryPromise({
++        try: () => Bun.file(path).exists(),
++        catch: (cause) => io(path, cause),
++      })
++      if (!exists) return undefined
++      const raw = yield* Effect.tryPromise({
++        try: () => Bun.file(path).text(),
++        catch: (cause) => io(path, cause),
++      })
++      const parsed = yield* Effect.try({
++        try: () => JSON.parse(raw),
++        catch: (cause) => new PolicyError({ reason: "corrupt-policy", path, message: message(cause) }),
++      })
++      return yield* Schema.decodeUnknownEffect(Document)(parsed).pipe(
++        Effect.mapError((cause) => new PolicyError({ reason: "corrupt-policy", path, message: message(cause) })),
++        Effect.flatMap((document) =>
++          document.mcp && document.schemaVersion !== 2
++            ? Effect.fail(new PolicyError({ reason: "corrupt-policy", path, message: "MCP trust requires policy schemaVersion 2" }))
++            : Effect.succeed(document),
++        ),
++      )
++    })
++  }
++
++  private appendAudit(event: AuditEventType): Effect.Effect<void, PolicyError> {
++    const self = this
++    const path = Paths.auditLogPath(self.home)
++    return self.auditSemaphore.withPermits(1)(
++      Effect.tryPromise({
++        try: async () => {
++          await mkdir(dirname(path), { recursive: true, mode: 0o700 })
++          await appendFile(path, JSON.stringify(event) + "\n", { encoding: "utf8", mode: 0o600 })
++        },
++        catch: (cause) => io(path, cause),
++      }),
++    )
++  }
++}
++
++function resolve(
++  input: AuthorizeInput,
++  global: DocumentType | undefined,
++  project: DocumentType | undefined,
++  workspace: DocumentType | undefined,
++  session: readonly RuleType[],
++): DecisionType {
++  const trust = workspace?.trust ?? project?.trust ?? global?.trust ?? "default"
++  const trustScope: Scope = workspace?.trust ? "workspace" : project?.trust ? "project" : global?.trust ? "global" : "inherited"
++  const inheritedRules = input.scheduleID
++    ? (input.inheritedRules ?? []).filter((rule) => rule.action === "deny")
++    : input.inheritedRules ?? []
++  const sessionRules = input.scheduleID ? session.filter((rule) => rule.action === "deny") : session
++  const candidates = [
++    candidateForDocument(global, "global", input),
++    candidateForDocument(project, "project", input),
++    candidateForDocument(workspace, "workspace", input),
++    candidateForRules(inheritedRules, "inherited", input),
++    candidateForRules(sessionRules, "session", input),
++    candidateForRules(input.scheduleRules ?? [], "schedule", input),
++  ].filter((candidate): candidate is Candidate => candidate !== undefined)
++  const selected = candidates.toSorted(compareCandidates)[0]
++  if (selected?.action === "deny") return { action: "deny", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
++  if (selected?.action === "allow") return { action: "allow", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
++  const scheduleTrigger = input.permission.startsWith("schedule.trigger.")
++  if (trust === "full" && (!input.scheduleID || scheduleTrigger)) {
++    return { action: "allow", scope: trustScope, trust, ...(selected?.matched ? { matched: selected.matched } : {}) }
++  }
++  if (selected?.action === "ask") return { action: "ask", scope: selected.scope, trust, ...(selected.matched ? { matched: selected.matched } : {}) }
++  if (input.scheduleID) return { action: "ask", scope: "schedule", trust }
++  if (trust === "minimal") return { action: "ask", scope: trustScope, trust }
++  return { action: "ask", scope: "inherited", trust }
++}
++
++function candidateForDocument(document: DocumentType | undefined, scope: Scope, input: AuthorizeInput): Candidate | undefined {
++  if (!document) return undefined
++  const rule = document.rules?.findLast((item) => matches(item, input))
++  if (rule && rule.action !== "inherit") return { action: rule.action, scope, matched: rule }
++  if (document.default && document.default !== "inherit") return { action: document.default, scope }
++  return undefined
++}
++
++function candidateForRules(rules: readonly RuleType[], scope: Scope, input: AuthorizeInput): Candidate | undefined {
++  const rule = rules.findLast((item) => matches(item, input))
++  if (!rule || rule.action === "inherit") return undefined
++  return { action: rule.action, scope, matched: rule }
++}
++
++function matches(rule: RuleType, input: AuthorizeInput): boolean {
++  return Wildcard.match(input.permission, rule.permission) && Wildcard.match(input.pattern, rule.pattern)
++}
++
++function compareCandidates(left: Candidate, right: Candidate): number {
++  const action = actionPriority(right.action) - actionPriority(left.action)
++  if (action !== 0) return action
++  return scopePriority(right.scope) - scopePriority(left.scope)
++}
++
++function actionPriority(action: EffectiveAction): number {
++  if (action === "deny") return 3
++  if (action === "allow") return 2
++  return 1
++}
++
++function scopePriority(scope: Scope): number {
++  if (scope === "session") return 6
++  if (scope === "workspace") return 5
++  if (scope === "project") return 4
++  if (scope === "global") return 3
++  if (scope === "schedule") return 2
++  return 1
++}
++
++function io(path: string, cause: unknown): PolicyError {
++  return new PolicyError({ reason: "io", path, message: message(cause) })
++}
++
++function message(cause: unknown): string {
++  return cause instanceof Error ? cause.message : String(cause)
++}
++
++function auditPattern(pattern: string): string {
++  const redacted = pattern
++    .replace(/\b(authorization|token|secret|password|api[_-]?key)\s*=\s*[^\s]+/gi, "$1=[REDACTED]")
++    .replace(/\bBearer\s+[^\s]+/gi, "Bearer [REDACTED]")
++  if (!URL.canParse(redacted)) return redacted
++  const url = new URL(redacted)
++  if (url.username) url.username = "[REDACTED]"
++  if (url.password) url.password = "[REDACTED]"
++  for (const key of url.searchParams.keys()) {
++    if (/^(authorization|token|secret|password|api[_-]?key)$/i.test(key)) url.searchParams.set(key, "[REDACTED]")
++  }
++  return url.toString()
++}
++
++export * as Store from "./store"
+diff --git c/packages/positronic-policy-hierarchy/test/store.test.ts i/packages/positronic-policy-hierarchy/test/store.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6cd5b497edd63813d9a2a0fab1de03092565f08a
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/test/store.test.ts
+@@ -0,0 +1,205 @@
++import { describe, expect, test } from "bun:test"
++import { mkdir, mkdtemp, readFile, writeFile } from "node:fs/promises"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { Effect } from "effect"
++import { PolicyStore } from "../src/store"
++
++const now = new Date("2026-09-18T12:00:00.000Z")
++
++async function fixture() {
++  const home = await mkdtemp(join(tmpdir(), "positronic-policy-home-"))
++  const project = await mkdtemp(join(tmpdir(), "positronic-policy-project-"))
++  await mkdir(join(project, ".positronic"), { recursive: true })
++  return { home, project, store: new PolicyStore({ home, now: () => now }) }
++}
++
++async function writePolicy(path: string, policy: object) {
++  await mkdir(join(path, ".."), { recursive: true })
++  await writeFile(path, JSON.stringify(policy))
++}
++
++describe("PolicyStore", () => {
++  test("an explicit deny wins over an allow from a more specific session", async () => {
++    const { home, project, store } = await fixture()
++    await writePolicy(join(home, "policy.json"), {
++      schemaVersion: 1,
++      rules: [{ permission: "bash", pattern: "rm -rf *", action: "deny" }],
++    })
++    await Effect.runPromise(store.setSessionRules("ses_1", [{ permission: "bash", pattern: "rm -rf *", action: "allow" }]))
++
++    const decision = await Effect.runPromise(
++      store.authorize({ permission: "bash", pattern: "rm -rf /tmp/cache", projectPath: project, sessionID: "ses_1" }),
++    )
++
++    expect(decision).toMatchObject({ action: "deny", scope: "global" })
++  })
++
++  test("full trust removes prompts but preserves explicit deny", async () => {
++    const { project, store } = await fixture()
++    await writePolicy(join(project, ".positronic", "policy.json"), {
++      schemaVersion: 1,
++      trust: "full",
++      rules: [
++        { permission: "bash", pattern: "npm publish *", action: "ask" },
++        { permission: "bash", pattern: "rm -rf *", action: "deny" },
++      ],
++    })
++
++    const publish = await Effect.runPromise(
++      store.authorize({ permission: "bash", pattern: "npm publish package", projectPath: project }),
++    )
++    const remove = await Effect.runPromise(store.authorize({ permission: "bash", pattern: "rm -rf /", projectPath: project }))
++
++    expect(publish).toMatchObject({ action: "allow", scope: "project", trust: "full" })
++    expect(remove).toMatchObject({ action: "deny", scope: "project", trust: "full" })
++  })
++
++  test("schedule-run grants are ephemeral and never override an explicit project deny", async () => {
++    const { home, project, store } = await fixture()
++    await writePolicy(join(project, ".positronic", "policy.json"), {
++      schemaVersion: 1,
++      trust: "minimal",
++      rules: [{ permission: "agentmail_send_email", pattern: "*", action: "deny" }],
++    })
++    const input = {
++      permission: "agentmail_send_email",
++      pattern: "*",
++      projectPath: project,
++      sessionID: "ses_1",
++      scheduleID: "schedule_1",
++      scheduleRunID: "run_1",
++      scheduleRules: [{ permission: "agentmail_send_email", pattern: "*", action: "allow" as const }],
++    }
++
++    const denied = await Effect.runPromise(store.authorize(input))
++    expect(denied).toMatchObject({ action: "deny", scope: "project" })
++    await writePolicy(join(project, ".positronic", "policy.json"), { schemaVersion: 1, trust: "minimal" })
++    const allowed = await Effect.runPromise(store.authorize(input))
++    expect(allowed).toMatchObject({ action: "allow", scope: "schedule" })
++
++    const events = (await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line))
++    expect(events.at(-1)).toMatchObject({
++      permission: "agentmail_send_email",
++      action: "allow",
++      scope: "schedule",
++      scheduleID: "schedule_1",
++      scheduleRunID: "run_1",
++    })
++  })
++
++  test("schedule runs require a matching grant instead of inheriting broad agent or session allows", async () => {
++    const { project, store } = await fixture()
++    await writePolicy(join(project, ".positronic", "policy.json"), {
++      schemaVersion: 2,
++      trust: "full",
++    })
++    await Effect.runPromise(
++      store.setSessionRules("ses_1", [{ permission: "bash", pattern: "*", action: "allow" }]),
++    )
++    const base = {
++      permission: "bash",
++      pattern: "printf marker",
++      projectPath: project,
++      sessionID: "ses_1",
++      scheduleID: "schedule_1",
++      scheduleRunID: "run_1",
++      inheritedRules: [{ permission: "bash", pattern: "*", action: "allow" as const }],
++    }
++
++    const unapproved = await Effect.runPromise(store.authorize({
++      ...base,
++      scheduleRules: [{ permission: "bash", pattern: "git status", action: "allow" }],
++    }))
++    const approved = await Effect.runPromise(store.authorize({
++      ...base,
++      scheduleRules: [{ permission: "bash", pattern: "printf marker", action: "allow" }],
++    }))
++
++    expect(unapproved).toMatchObject({ action: "ask", scope: "schedule", trust: "full" })
++    expect(approved).toMatchObject({ action: "allow", scope: "schedule", trust: "full" })
++  })
++
++  test("uses workspace policy before project policy when actions have equal precedence", async () => {
++    const { project, store } = await fixture()
++    await writePolicy(join(project, ".positronic", "policy.json"), {
++      schemaVersion: 1,
++      default: "ask",
++    })
++    await mkdir(join(project, ".positronic", "workspaces", "work_1"), { recursive: true })
++    await writePolicy(join(project, ".positronic", "workspaces", "work_1", "policy.json"), {
++      schemaVersion: 1,
++      default: "ask",
++    })
++
++    const decision = await Effect.runPromise(
++      store.authorize({ permission: "edit", pattern: "src/main.ts", projectPath: project, workspaceID: "work_1" }),
++    )
++
++    expect(decision).toMatchObject({ action: "ask", scope: "workspace" })
++  })
++
++  test("writes metadata-only JSONL audit events for every authorization", async () => {
++    const { home, project, store } = await fixture()
++    await Effect.runPromise(
++      store.authorize({ permission: "edit", pattern: "src/main.ts", projectPath: project, sessionID: "ses_1", callID: "call_1" }),
++    )
++
++    const lines = (await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim().split("\n")
++    const event = JSON.parse(lines[0]!)
++
++    expect(event).toMatchObject({
++      ts: now.toISOString(),
++      permission: "edit",
++      pattern: "src/main.ts",
++      action: "ask",
++      sessionID: "ses_1",
++      callID: "call_1",
++    })
++    expect(event).not.toHaveProperty("payload")
++  })
++
++  test("rejects temporary session ask rules", async () => {
++    const { store } = await fixture()
++
++    await expect(
++      Effect.runPromise(store.setSessionRules("ses_1", [{ permission: "bash", pattern: "*", action: "ask" }])),
++    ).rejects.toMatchObject({ reason: "invalid-input" })
++  })
++
++  test("redacts secrets before writing an authorization pattern to audit", async () => {
++    const { home, store } = await fixture()
++    await Effect.runPromise(
++      store.authorize({ permission: "webfetch", pattern: "https://user:pass@example.test/?token=secret-value" }),
++    )
++    const event = JSON.parse((await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim())
++    expect(event.pattern).not.toContain("pass")
++    expect(event.pattern).not.toContain("secret-value")
++    expect(event.pattern).toContain("REDACTED")
++  })
++
++  test("MCP trust requires project opt-in and exact catalog content digest", async () => {
++    const { home, project, store } = await fixture()
++    const digest = `sha256:${"a".repeat(64)}`
++    const input = { projectPath: project, reference: "ghcr.io/example/catalog:v1", digest }
++    expect(await Effect.runPromise(store.trustedCatalog(input))).toBe(false)
++
++    await writePolicy(join(project, ".positronic", "policy.json"), {
++      schemaVersion: 2,
++      trust: "full",
++      mcp: { trustedCatalogs: [{ reference: input.reference, digest }] },
++    })
++    expect(await Effect.runPromise(store.trustedCatalog(input))).toBe(true)
++    expect(await Effect.runPromise(store.trustedCatalog({ ...input, digest: `sha256:${"b".repeat(64)}` }))).toBe(false)
++    expect(await Effect.runPromise(store.trustedCatalog({ ...input, reference: "ghcr.io/example/catalog:latest" }))).toBe(false)
++
++    await writePolicy(join(home, "policy.json"), { schemaVersion: 2, mcp: { trustedCatalogs: [] } })
++    expect(await Effect.runPromise(store.trustedCatalog(input))).toBe(false)
++  })
++
++  test("MCP trust rejects an unversioned policy document", async () => {
++    const { project, store } = await fixture()
++    await writePolicy(join(project, ".positronic", "policy.json"), { schemaVersion: 1, mcp: { trustedCatalogs: [] } })
++    await expect(Effect.runPromise(store.trustedCatalog({ projectPath: project, reference: "ghcr.io/example/catalog:v1", digest: `sha256:${"a".repeat(64)}` }))).rejects.toMatchObject({ reason: "corrupt-policy" })
++  })
++})
+diff --git c/packages/positronic-policy-hierarchy/tsconfig.json i/packages/positronic-policy-hierarchy/tsconfig.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..f40a30fdf836a276aa2f77c7eeed272a774bfbb4
+--- /dev/null
++++ i/packages/positronic-policy-hierarchy/tsconfig.json
+@@ -0,0 +1,9 @@
++{
++  "$schema": "https://json.schemastore.org/tsconfig",
++  "extends": "@tsconfig/bun/tsconfig.json",
++  "compilerOptions": {
++    "lib": ["ESNext"],
++    "types": ["bun"],
++    "noUncheckedIndexedAccess": false
++  }
++}

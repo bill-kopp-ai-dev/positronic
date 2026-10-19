@@ -1,0 +1,14 @@
+/skill-edit $ARGUMENTS
+
+Edit `<scope> <name>`.
+
+- Local Skills are edited in place via `experimental.positronic.skill.edit`
+  (atomic write with `expectedMtime` check).
+- Global Skills create an `update` proposal through
+  `experimental.positronic.skill.workshop.propose` (operation `update`). Direct
+  edits of Global Skills are forbidden: the proposal must be approved in
+  `/skill-workshop`, and the approval must carry `acknowledgeGlobal: true` so
+  the operator confirms the global mutation.
+
+Always read the current SKILL.md with `/skill-show` first and only edit when the
+operator confirms the change.

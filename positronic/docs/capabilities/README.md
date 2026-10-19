@@ -115,7 +115,6 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 ## Regeneração
 
 ```bash
-cd source/opencode
 bun run docs:capabilities
 bun run docs:capabilities:check
 ```
