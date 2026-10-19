@@ -1,0 +1,56 @@
+$ ../../node_modules/.bin/tsgo --noEmit
+positronic-typecheck: scoped to 22 packages
+
+   • Packages in scope: @opencode-ai/client, @opencode-ai/core, @opencode-ai/plugin, @opencode-ai/schema, @opencode-ai/sdk, @opencode-ai/server, @opencode-ai/tui, @positronic/global-agent, @positronic/goal, @positronic/heartbeat, @positronic/journal, @positronic/mcp-docker, @positronic/memory-explorer, @positronic/memory-graphify, @positronic/opencode-core, @positronic/platform, @positronic/policy-hierarchy, @positronic/projects, @positronic/runtime, @positronic/schedule, @positronic/skill-workshop, opencode
+   • Running typecheck in 22 packages
+   • Remote caching disabled
+
+@positronic/goal:typecheck: cache hit, replaying logs 43cc3858fc540c2a
+@positronic/goal:typecheck: $ tsgo --noEmit
+@opencode-ai/schema:typecheck: cache hit, replaying logs 337e077b673fec0c
+@opencode-ai/schema:typecheck: $ tsgo --noEmit
+@positronic/opencode-core:typecheck: cache hit, replaying logs 87b18088339b707a
+@positronic/opencode-core:typecheck: $ tsgo --noEmit
+@opencode-ai/client:typecheck: cache hit, replaying logs 211fd28bfb156495
+@opencode-ai/client:typecheck: $ tsgo --noEmit
+@opencode-ai/core:typecheck: cache hit, replaying logs 3fd19b6f7e396070
+@opencode-ai/core:typecheck: $ tsgo --noEmit
+@positronic/memory-explorer:typecheck: cache miss, executing 3d4a2f3aa73b5e43
+@positronic/runtime:typecheck: cache hit, replaying logs ce6967786f054107
+@positronic/runtime:typecheck: $ tsgo --noEmit
+@positronic/journal:typecheck: cache miss, executing 0bcad266906be560
+@positronic/schedule:typecheck: cache hit, replaying logs 186413b0f33a9364
+@positronic/schedule:typecheck: $ tsgo --noEmit
+@positronic/global-agent:typecheck: cache hit, replaying logs fc89ee05d0983b77
+@positronic/global-agent:typecheck: $ tsgo --noEmit
+@opencode-ai/sdk:typecheck: cache hit, replaying logs 2635ef12314b8310
+@opencode-ai/sdk:typecheck: $ tsgo --noEmit
+@opencode-ai/tui:typecheck: cache hit, replaying logs 87f1b8fe64d0c017
+@opencode-ai/tui:typecheck: $ tsgo --noEmit
+@opencode-ai/plugin:typecheck: cache hit, replaying logs 46f353bc04484e7d
+@opencode-ai/plugin:typecheck: $ tsgo --noEmit
+@opencode-ai/server:typecheck: cache hit, replaying logs 6da971e0a77f620c
+@opencode-ai/server:typecheck: $ tsgo --noEmit
+@positronic/memory-graphify:typecheck: cache miss, executing 4abfcc80f68d47aa
+opencode:typecheck: cache miss, executing 241cad1e4d421dea
+@positronic/memory-explorer:typecheck: $ tsgo --noEmit
+@positronic/platform:typecheck: cache hit, replaying logs 026c7a5fd99c4dd4
+@positronic/platform:typecheck: $ tsgo --noEmit
+@positronic/heartbeat:typecheck: cache hit, replaying logs f5c4bd9c054143cc
+@positronic/heartbeat:typecheck: $ tsgo --noEmit
+@positronic/skill-workshop:typecheck: cache hit, replaying logs c42fdf2ad1cac55a
+@positronic/skill-workshop:typecheck: $ tsgo --noEmit
+@positronic/projects:typecheck: cache miss, executing 30d6c2baa2a95cf4
+@positronic/mcp-docker:typecheck: cache miss, executing f0a97897dce4fbeb
+@positronic/policy-hierarchy:typecheck: cache hit, replaying logs ee7d4ebea48e94de
+@positronic/policy-hierarchy:typecheck: $ tsgo --noEmit
+@positronic/journal:typecheck: $ tsgo --noEmit
+@positronic/mcp-docker:typecheck: $ tsgo --noEmit
+opencode:typecheck: $ tsgo --noEmit
+@positronic/memory-graphify:typecheck: $ tsgo --noEmit
+@positronic/projects:typecheck: $ tsgo --noEmit
+
+ Tasks:    22 successful, 22 total
+Cached:    16 cached, 22 total
+  Time:    36.933s 
+
