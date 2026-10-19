@@ -40,6 +40,7 @@ import { PositronicTokenCommand } from "./cli/cmd/positronic-token"
 import { errorMessage } from "./util/error"
 import { PluginCommand } from "./cli/cmd/plug"
 import { Heap } from "./cli/heap"
+import { Installation } from "./installation"
 
 const args = hideBin(process.argv)
 
@@ -86,6 +87,11 @@ const cli = yargs(args)
     process.env.AGENT = "1"
     process.env.OPENCODE = "1"
     process.env.OPENCODE_PID = String(process.pid)
+    if (Installation.isImmutable()) {
+      const { Config } = await import("./config/config")
+      const { AppRuntime } = await import("./effect/app-runtime")
+      await AppRuntime.runPromise(Config.Service.use((config) => config.getGlobalStrict()))
+    }
   })
   .usage("")
   .completion("completion", "generate shell completion script")

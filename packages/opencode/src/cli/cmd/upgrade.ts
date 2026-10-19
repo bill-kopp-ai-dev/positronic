@@ -21,6 +21,11 @@ export const UpgradeCommand = {
       })
   },
   handler: async (args: { target?: string; method?: string }) => {
+    if (Installation.isImmutable()) {
+      UI.error("Internal upgrade disabled; replace the OCI image externally by digest")
+      process.exitCode = 69
+      return
+    }
     UI.empty()
     UI.println(UI.logo("  "))
     UI.empty()

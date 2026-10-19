@@ -160,7 +160,7 @@ for (const item of targets) {
   const treeSitterWorkerPath = "opentui-tree-sitter-worker.js"
   const bunfsRoot = item.os === "win32" ? "B:/~BUN/root/" : "/$bunfs/root/"
 
-  await Bun.build({
+  const result = await Bun.build({
     conditions: ["bun", "node"],
     tsconfig: "./tsconfig.json",
     plugins: [plugin],
@@ -168,7 +168,10 @@ for (const item of targets) {
     format: "esm",
     minify: true,
     sourcemap: sourcemapsFlag ? "linked" : "none",
-    splitting: true,
+    // Avoid Bun 1.3.14's duplicate dynamic chunk names in the OCI build.
+    // Worker entrypoints remain embedded in the compiled executable.
+    splitting: Script.channel !== "positronic-oci",
+    metafile: Script.channel === "positronic-oci",
     compile: {
       autoloadBunfig: false,
       autoloadDotenv: false,
@@ -200,6 +203,9 @@ for (const item of targets) {
       ...(item.os === "linux" ? { "process.env.OPENTUI_LIBC": JSON.stringify(item.abi ?? "glibc") } : {}),
     },
   })
+  if (result.metafile) {
+    await Bun.write(`dist/${name}/metafile.json`, JSON.stringify(result.metafile, null, 2))
+  }
 
   // Smoke test: only run if binary is for current platform
   if (item.os === process.platform && item.arch === process.arch && !item.abi) {

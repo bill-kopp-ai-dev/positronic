@@ -1,6 +1,7 @@
 import { chmod, mkdir, readFile, writeFile } from "node:fs/promises"
 import { dirname, isAbsolute, relative, resolve } from "node:path"
 import { assertSkillName, globalSkillDirectory, globalSkillsRoot } from "./paths"
+import { InstallationChannel } from "@opencode-ai/core/installation/version"
 
 /**
  * J-12 seed/upgrade helpers for the global `journaling-workflow` skill
@@ -86,6 +87,23 @@ export async function seedSkill(home: string, skill: string, content: string): P
   const name = assertSkillName(skill)
   const destination = globalSkillDirectory(safeHome, name)
   assertUnderRoot(safeHome, destination)
+  const helper = process.env.POSITRONIC_SEED_HELPER
+  if (InstallationChannel === "positronic-oci" && !helper) {
+    throw new Error("OCI skill seed requires the exclusive seed helper")
+  }
+  if (helper) {
+    const result = Bun.spawnSync([helper, process.env.HOME ?? safeHome, safeHome, `global-skills/${name}/SKILL.md`], {
+      stdin: new TextEncoder().encode(content),
+      stdout: "pipe",
+      stderr: "pipe",
+    })
+    if (result.exitCode !== 0) throw new Error("Exclusive skill seed refused unsafe or incomplete destination")
+    return {
+      skill: name,
+      outcome: result.stdout.toString().trim() === "created" ? "created" : "skipped",
+      path: destination,
+    }
+  }
   const existing = await readIfExists(destination)
   if (existing !== null) {
     return { skill: name, outcome: "skipped", path: destination }
@@ -129,11 +147,7 @@ async function readdirOrEmpty(path: string): Promise<readonly string[]> {
  * but `identical: false`; when the existing file matches the proposal,
  * `identical: true` and the diff is empty.
  */
-export async function upgradeDiff(
-  home: string,
-  skill: string,
-  proposed: string,
-): Promise<UpgradeResult> {
+export async function upgradeDiff(home: string, skill: string, proposed: string): Promise<UpgradeResult> {
   const safeHome = assertSafeHome(home)
   const name = assertSkillName(skill)
   const path = globalSkillDirectory(safeHome, name)
@@ -228,7 +242,13 @@ export async function upgradeSkill(
  * of truth for `seedAll` and `discoverAllMismatch`: changing a skill
  * here forces every fresh install to carry the new template.
  */
-export const BUNDLED_SKILLS = ["journaling-workflow", "journaling-dream-worker", "memory-navigation-workflow", "memory-maintenance", "memory-care"] as const
+export const BUNDLED_SKILLS = [
+  "journaling-workflow",
+  "journaling-dream-worker",
+  "memory-navigation-workflow",
+  "memory-maintenance",
+  "memory-care",
+] as const
 export type BundledSkill = (typeof BUNDLED_SKILLS)[number]
 
 /**
@@ -239,6 +259,12 @@ export type BundledSkill = (typeof BUNDLED_SKILLS)[number]
  * matching the `loadOptional` contract used elsewhere in the package.
  */
 export async function bundledContent(skill: BundledSkill): Promise<string> {
+  const packaged = process.env.POSITRONIC_SKILL_ASSETS_DIR
+  if (packaged) {
+    const content = await Bun.file(resolve(packaged, skill, "SKILL.md")).text()
+    if (!content.trim()) throw new Error("Packaged skill asset is empty")
+    return content
+  }
   const path = resolve(import.meta.dir, "..", "assets", skill, "SKILL.md")
   try {
     const file = Bun.file(path)

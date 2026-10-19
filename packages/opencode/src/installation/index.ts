@@ -52,6 +52,11 @@ export function isLocal() {
   return InstallationChannel === "local"
 }
 
+/** OCI runtimes are replaced externally; no upstream installer may run here. */
+export function isImmutable() {
+  return InstallationChannel === "positronic-oci" || process.env.POSITRONIC_IMMUTABLE_RUNTIME === "true"
+}
+
 export class UpgradeFailedError extends Schema.TaggedErrorClass<UpgradeFailedError>()("UpgradeFailedError", {
   stderr: Schema.String,
 }) {
@@ -206,6 +211,7 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
         return "unknown" as Method
       }),
       latest: Effect.fn("Installation.latest")(function* (installMethod?: Method) {
+        if (isImmutable()) return InstallationVersion
         const detectedMethod = installMethod || (yield* result.method())
 
         if (detectedMethod === "brew") {
@@ -263,6 +269,11 @@ const layer: Layer.Layer<Service, never, HttpClient.HttpClient | AppProcess.Serv
         return data.tag_name.replace(/^v/, "")
       }, Effect.orDie),
       upgrade: Effect.fn("Installation.upgrade")(function* (m: Method, target: string) {
+        if (isImmutable()) {
+          return yield* new UpgradeFailedError({
+            stderr: "Internal upgrade disabled; replace the OCI image externally by digest",
+          })
+        }
         let upgradeResult: { code: number; stdout: string; stderr: string } | undefined
         switch (m) {
           case "curl":

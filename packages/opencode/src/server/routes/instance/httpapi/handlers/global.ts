@@ -87,6 +87,12 @@ export const globalHandlers = HttpApiBuilder.group(RootHttpApi, "global", (handl
     })
 
     const upgrade = Effect.fn("GlobalHttpApi.upgrade")(function* (ctx: { payload: typeof GlobalUpgradeInput.Type }) {
+      if (Installation.isImmutable()) {
+        return HttpServerResponse.jsonUnsafe(
+          { success: false as const, error: "Internal upgrade disabled; replace the OCI image externally by digest" },
+          { status: 403 },
+        )
+      }
       const method = yield* installation.method()
       if (method === "unknown") {
         return HttpServerResponse.jsonUnsafe(

@@ -10,7 +10,15 @@ import { join } from "node:path"
  * sees a warning at startup if `loadOptional` is wired to logging.
  */
 async function loadOptional(relativePath: string): Promise<string> {
-  const path = join(import.meta.dir, "..", relativePath)
+  const packaged = process.env.POSITRONIC_SKILL_ASSETS_DIR
+  const path = packaged
+    ? join(packaged, relativePath.replace(/^assets\//, ""))
+    : join(import.meta.dir, "..", relativePath)
+  if (packaged) {
+    const content = await Bun.file(path).text()
+    if (!content.trim()) throw new Error("Packaged skill asset is empty")
+    return content
+  }
   try {
     const file = Bun.file(path)
     if (!(await file.exists())) {
