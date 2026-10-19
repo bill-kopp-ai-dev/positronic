@@ -175,7 +175,7 @@ describe("WorkshopStore v2 approval", () => {
     }
   })
 
-  test("updates and deletes a skill installed in the legacy global root", async () => {
+  test("keeps the legacy global root read-only for update and delete proposals", async () => {
     const { home, workshop, cleanup } = await store()
     try {
       const destination = join(home, "skills", "release-notes")
@@ -192,10 +192,10 @@ describe("WorkshopStore v2 approval", () => {
           operation: "update",
         }),
       )
-      await Effect.runPromise(
-        workshop.approve({ agentID: "agent-1", proposalID: update.id, acknowledgeGlobal: true }),
-      )
-      expect(await Bun.file(join(destination, "SKILL.md")).text()).toBe(replacement)
+      await expect(
+        Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: update.id, acknowledgeGlobal: true })),
+      ).rejects.toMatchObject({ reason: "missing" })
+      expect(await Bun.file(join(destination, "SKILL.md")).text()).toBe(previous)
 
       const deletion = await Effect.runPromise(
         workshop.propose({
@@ -206,10 +206,10 @@ describe("WorkshopStore v2 approval", () => {
           operation: "delete",
         }),
       )
-      await Effect.runPromise(
-        workshop.approve({ agentID: "agent-1", proposalID: deletion.id, acknowledgeGlobal: true }),
-      )
-      expect(await Bun.file(join(destination, "SKILL.md")).exists()).toBeFalse()
+      await expect(
+        Effect.runPromise(workshop.approve({ agentID: "agent-1", proposalID: deletion.id, acknowledgeGlobal: true })),
+      ).rejects.toMatchObject({ reason: "missing" })
+      expect(await Bun.file(join(destination, "SKILL.md")).text()).toBe(previous)
     } finally {
       await cleanup()
     }

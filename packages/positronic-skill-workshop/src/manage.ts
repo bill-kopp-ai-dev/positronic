@@ -232,13 +232,18 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
         }
       }
       yield* assertGlobalMutationAcknowledged("global", input.acknowledgeGlobal)
-      yield* showImpl({ name: input.name, scope: "global" })
+      const current = yield* showImpl({ name: input.name, scope: "global" })
       yield* validateSkillContent(input.name, input.content)
+      // The legacy `$POSITRONIC_HOME/skills` root is read-only compatibility
+      // input. Editing a legacy skill stages a create into the canonical root,
+      // which then takes precedence during discovery without mutating legacy.
+      const canonicalFile = join(globalSkillsRoot(home), input.name, "SKILL.md")
+      const operation = current.path === canonicalFile ? "update" : "create"
       const proposal = yield* store.propose({
         agentID,
         name: input.name,
         content: input.content,
-        operation: "update",
+        operation,
         scope: "global",
         ...(input.acknowledgeGlobal ? { acknowledgeGlobal: true } : {}),
       } as Parameters<typeof store.propose>[0])
@@ -286,6 +291,14 @@ export const make = (paths: Paths.PositronicPaths, agentID: string): Interface =
       }
       yield* assertGlobalMutationAcknowledged("global", input.acknowledgeGlobal)
       const existing = yield* showImpl({ name: input.name, scope: "global" })
+      const canonicalFile = join(globalSkillsRoot(home), input.name, "SKILL.md")
+      if (existing.path !== canonicalFile) {
+        return yield* new WorkshopError({
+          reason: "conflict",
+          path: existing.path,
+          message: `legacy global skill ${input.name} is read-only; publish it under global-skills before deleting it`,
+        })
+      }
       const proposal = yield* store.propose({
         agentID,
         name: input.name,

@@ -274,7 +274,13 @@ export class WorkshopStore {
         }
         case "delete": {
           const exists = yield* self.exists(destination)
-          if (!exists) return
+          if (!exists) {
+            return yield* new WorkshopError({
+              reason: "missing",
+              path: destination,
+              message: `skill ${proposal.name} does not exist at its canonical approval destination`,
+            })
+          }
           yield* self.remove(destination)
           return
         }
@@ -389,18 +395,12 @@ export class WorkshopStore {
             : Paths.projectSkillDirectory(proposal.projectPath ?? "", proposal.name),
         catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
       })
-      if (proposal.scope !== "global" || (yield* self.exists(canonical))) return canonical
-
-      // The old `$POSITRONIC_HOME/skills` root remains readable during the
-      // migration. Mutations must target that installed copy too: otherwise
-      // an update is reported as missing and a delete is incorrectly marked
-      // approved without removing anything. A canonical copy wins if both
-      // exist, matching discovery order in `listApproved()`.
-      const legacy = yield* Effect.try({
-        try: () => Paths.legacyGlobalSkillDirectory(self.home, proposal.name),
-        catch: (cause) => new WorkshopError({ reason: "corrupt-staging", message: message(cause) }),
-      })
-      return (yield* self.exists(legacy)) ? legacy : canonical
+      // Global mutations always target the canonical root. The legacy
+      // `$POSITRONIC_HOME/skills` root is read-only compatibility input; a
+      // legacy-only edit is staged as `create` by SkillManage so approval
+      // publishes a canonical copy. Direct update/delete proposals cannot
+      // silently mutate legacy files or report a no-op as approved.
+      return canonical
     })
   }
 
