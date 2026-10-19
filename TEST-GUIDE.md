@@ -1486,7 +1486,10 @@ positronic skill list --scope local --project-path ~/Projects/alternative-positr
 Saída esperada: tabela com colunas `SCOPE`, `NAME`, `DESCRIPTION`,
 `MODIFIED`. Em `local`, o service lê `<projectPath>/.positronic/skills/`;
 em `global`, lê `$POSITRONIC_HOME/global-skills/` e o legado
-`$POSITRONIC_HOME/skills/` (preferindo a raiz canônica).
+`$POSITRONIC_HOME/skills/` (preferindo a raiz canônica). O diretório legado
+é somente leitura: uma edição de skill encontrada apenas nele publica uma
+cópia canônica em `global-skills/`; exclusão dessa skill é recusada até que
+ela seja publicada na raiz canônica.
 
 **Como usar — inspecionar SKILL.md:**
 
@@ -1524,9 +1527,10 @@ escopo `global`: o serviço recusa e exige a flag.
 # Slash:
 /skill-edit global release-notes       # abre prompt para confirmar frase no TUI
 
-# CLI: o `positronic skill edit` em scope global cria uma proposta `update`
-# (operation = "update") e NÃO sobrescreve o destino. A aprovação é feita
-# depois em /skill-workshop ou `positronic skill-workshop approve`.
+# CLI: o `positronic skill edit` em scope global cria uma proposta e NÃO
+# sobrescreve o destino. Skills canônicas usam `update`; uma skill lida
+# somente do legado é publicada como cópia na raiz canônica (`create`).
+# A aprovação é feita depois em /skill-workshop ou `positronic skill-workshop approve`.
 positronic skill edit release-notes --scope global \
   --file ./SKILL.md --expected-mtime 0 --i-understand-this-is-global
 positronic skill-workshop approve agent-1 <proposalID> --i-understand-this-is-global
@@ -1549,7 +1553,9 @@ positronic skill delete project-guide --scope local \
 # Slash:
 /skill-delete global release-notes    # abre ConfirmGlobal com frase
 
-# CLI: cria proposta `delete`, exige confirmação na aprovação.
+# CLI: cria proposta `delete`, exige confirmação na aprovação. Skills
+# existentes somente no diretório legado são somente leitura e não podem
+# ser apagadas por esse fluxo.
 positronic skill delete release-notes --scope global --i-understand-this-is-global
 positronic skill-workshop approve agent-1 <proposalID> --i-understand-this-is-global
 ```

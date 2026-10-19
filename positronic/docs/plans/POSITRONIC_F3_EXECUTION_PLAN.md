@@ -1,6 +1,6 @@
 # Plano F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched
 
-- **Status:** execução iniciada; F3.P concluída em 2026-10-19 como preparação, com [baselines e contratos registrados](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md). Nenhum aceite operacional novo fechado; F3.A, F3.4, F3.8 e F3.0 continuam abertas. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
+- **Status:** F3.P concluída em 2026-10-19 com [baselines e contratos registrados](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md); F3.A concluída em 2026-10-19 com [relatório de Dockerização](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md); F3.4 concluída em 2026-10-19 com [relatório de Skills registry](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md). F3.8 e F3.0 continuam abertas. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
 - **Date:** 2026-09-18 (original) / 2026-10-19 (divisão em F3/F4/F5) / 2026-10-19 (decisões de execução registradas)
 - **Revisão:** 2026-10-19 — pré-condições e ondas reconciliadas com D1–D4, build local separado da publicação, fronteira de workspaces esclarecida e validações tornadas verificáveis. [Relatório desta revisão](../reports/POSITRONIC_F3_PLAN_REVIEW_2026-10-19.md). Versão anterior preservada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md); nenhum aceite operacional novo. Decisões do operador preservadas em [D1–D4](#decisões-de-execução-registradas-em-2026-10-19)
 - **Phase:** F3
@@ -587,7 +587,9 @@ compilados e assets necessários.
 
 ### F3.4 — Skills registry (gerência local)
 
-**Estado:** a parte **MCP** deste plano foi migrada para [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
+**Estado:** concluída em 2026-10-19; evidências e limites estão no
+[relatório F3.4](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md).
+A parte **MCP** deste plano foi migrada para [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
 (MCP App Store aberta, com catálogo GitHub, imagens no Docker Hub e
 Native MCP Manager). Esta seção F3.4 preserva apenas a parte de
 **Skills** como gerência **local** (não distribuição).
@@ -622,15 +624,15 @@ comandos e descoberta não viram slash commands implícitos.
 
 **DoD de F3.4:**
 
-- [ ] Destinos canônicos `$POSITRONIC_HOME/global-skills/` e
+- [x] Destinos canônicos `$POSITRONIC_HOME/global-skills/` e
       `<projectRoot>/.positronic/skills/` respeitados; legado
       `$POSITRONIC_HOME/skills/` apenas leitura compatível.
-- [ ] Mutação global exige acknowledgement exato ou flag
+- [x] Mutação global exige acknowledgement exato ou flag
       `--i-understand-this-is-global`; operações locais da ADR 0018
       preservadas.
-- [ ] `skill install` (se entregue) com contrato explícito; sem registrar
+- [x] `skill install` (se entregue) com contrato explícito; sem registrar
       slash commands só por descobrir `SKILL.md`.
-- [ ] Sem registry de aprovadas em `~/.config/alternative-positronic`;
+- [x] Sem registry de aprovadas em `~/.config/alternative-positronic`;
       `skill-workshop` permanece como revisão.
 
 ### F3.8 — Reestruturação para independência (fork patched)
@@ -1118,10 +1120,11 @@ as quatro ondas seguintes entregam e validam a candidata final.
       upstream bloqueados (C02/C22); publicação/installer são F4.
       Aceite local em 2026-10-19: [relatório F3.A](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md);
       F3.8 revalida a origem/layout final.
-- [ ] **F3.4 — Skills registry.** Skills autorais/obtidas continuam
+- [x] **F3.4 — Skills registry.** Skills autorais/obtidas continuam
       passando pelo Workshop; staging, aprovação global/local, edição
       CAS, separação de comandos e descoberta não viram slash commands
-      implícitos. Catálogo público MCP migrou para F5.
+      implícitos. Catálogo público MCP migrou para F5. Implementação e
+      limite de leitura do diretório legado: [relatório F3.4](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md).
 - [ ] **F3.8 — Fork patched.** Capabilities movidas para a raiz (RP0);
       aplicação, workspaces transitivos e fachada `@positronic/opencode-core`
       independentes do submódulo (RP1); patches catalogados com ADRs de
@@ -1156,7 +1159,7 @@ as quatro ondas seguintes entregam e validam a candidata final.
 - [ ] C12 atualizado e smoke Memory/Dream executado com Bun fixado,
       contratos globais v3 e grants por evidência; Docker/volume permanece
       no aceite separado da ADR 0022.
-- [ ] Skills F3.4 preservam revisão e acknowledgement global; decisões de
+- [x] Skills F3.4 preservam revisão e acknowledgement global; decisões de
       reestruturação registradas em ADR antes de alterar contratos.
 
 G-R7/G-R15, doctor integral/backup/audit operacional e remoto são aceites
