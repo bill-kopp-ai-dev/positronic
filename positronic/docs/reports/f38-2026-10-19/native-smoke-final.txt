@@ -1,0 +1,1 @@
+PASS real native global config: Graphify and SQLite; recall/Dream disabled; no migration

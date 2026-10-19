@@ -11,9 +11,9 @@ Data: 2026-10-19. Resultado: aprovado, sem promover o bump ao produto.
 - Commit selecionado: `f5ce4f881e477c7b75421cea2d20939f0ddd71fb`,
   `fix(core): break filesystem search import cycle (#50439)`.
 - Inicial do checkout com mapeamento auditado:
-  `9e359fbca7822e7582f7129e9726a913861dcf1f`.
+  `a830b8c0fc881270fc556889748f5c29253c88d4`.
 - Resultado do cherry-pick + patches + fontes próprias:
-  `801ba76408b1ff6211b35b50e9e690b7c2ef2d30`.
+  `929083efbe1c84237e962fdfabeb20e37e960ea9`.
 
 O commit é upstream real, posterior à base e não ancestral do fork. Altera
 `packages/core/src/filesystem/search.ts`: troca imports de valores de
@@ -29,7 +29,7 @@ Comando reproduzível, em diretório vazio:
 
 ```bash
 python3 positronic/scripts/positronic-fork.py sync \
-  --directory /tmp/positronic-f38/sync-acceptance \
+  --directory /tmp/positronic-f38/sync-release \
   --commit f5ce4f881e477c7b75421cea2d20939f0ddd71fb
 ```
 
@@ -39,13 +39,13 @@ com `git apply --index --3way`. Assets e tooling próprios acompanham o checkout
 Uma referência da base original permite executar o verificador nesse checkout.
 
 - Catálogo SHA256:
-  `4a5c28c9c426c62eb3ac69b6ffaa231385767e9ea2f46484d0c592b145c1c6fd`.
-- Início: `2026-10-19T20:08:34.772555+00:00`.
-- Fim: `2026-10-19T20:10:35.793868+00:00`.
+  `1758ee201ee239578fb315e5aa836a701bb2340d945182f8bb62ceea0ef3357b`.
+- Início: `2026-10-19T21:20:57.663572+00:00`.
+- Fim: `2026-10-19T21:22:42.983754+00:00`.
 - Ciclo completo, incluindo fetch, integração, patches, instalação, tipos,
-  testes e documentação: **121,021 segundos** de tempo decorrido. Trabalho
+  testes e documentação: **105,320 segundos** de tempo decorrido. Trabalho
   ativo ficou dentro desse intervalo, inferior ao limite de oito horas.
-- Reaplicação das fontes: 5,44 segundos.
+- Reaplicação das fontes: 5,449 segundos.
 - Conflitos: **zero**. Arquivos com ajustes manuais: **zero**, limite ≤ 5.
 - O diff upstream original toca um arquivo; não entra na contagem de ajustes.
 
@@ -64,5 +64,5 @@ dos artefatos externos fixados pelo lock; não dependem de `source/opencode`.
 
 [Registro estruturado](./f38-2026-10-19/sync-validation.json) e logs no mesmo
 diretório. O ensaio anterior também reaplicou sem conflitos; este registro
-usa o catálogo final, incluindo versão local de schema para empacotamento.
+usa o catálogo final, incluindo os drivers atualizados e a verificação de rastreamento Git.
 O bump não foi promovido: a base do produto continua no SHA inicial.

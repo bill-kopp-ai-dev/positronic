@@ -1,0 +1,1 @@
+PASS Docker -it TUI and Agent Harness render installed global rules; exit 0

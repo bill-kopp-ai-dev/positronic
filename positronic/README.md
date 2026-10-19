@@ -19,7 +19,7 @@
 - **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
   em máquina de testes, roteiro por feature e ciclo após alterações.
-- **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém a voz Positronic + `.gitmodules` apontando para `fork-tracking-main`, que carrega os packages F1/F2. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
+- **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém todos os workspaces e a base upstream preservada no histórico Git. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
 
 O Journal Navigator abre com `/journal-navigator` (aliases `/journal` e
 `/journal` (alias `/journal-navigator`)`. Use `t` para escolher `global` ou chave/nome de projeto,

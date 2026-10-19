@@ -24,6 +24,8 @@ A tese central:
 | [ADR 0013](./docs/decisions/0013-skill-workshop.md) | Skill Workshop: staging area para skills autorais por agentes | `@positronic/skill-workshop`; `proposal.json` imutável; atomic approve/reject |
 | [ADR 0018](./docs/decisions/0018-skill-management.md) | Skills management: hierarquia `/skill-*`, proteção assimétrica `--i-understand-this-is-global`, TUI robusta estilo `/projects` em `/skill-workshop` | `@positronic/skill-workshop/manage`; `assertGlobalMutationAcknowledged`; schema v2 compatível v1 |
 | [ADR 0029](./docs/decisions/0029-process-exitcode-preservation.md) | Preservar o exit code não-zero atribuído por `FormatError`/`CliError`; usar `1` somente como fallback | Catch global do CLI não sobrescreve códigos específicos; sem tabela global de reasons |
+| [ADR 0043](./docs/decisions/0043-core-boundary.md) | Fachada e adapters com identidade upstream preservada | Capabilities não importam internals diretamente; sem ciclos com aplicação |
+| [ADR 0044](./docs/decisions/0044-build-support.md) | Monorepo e catálogo por SHA | Sync isolado, todos os arquivos auditados rastreados e origem OCI monorepo |
 
 ## Status atual
 
@@ -31,7 +33,7 @@ A tese central:
 - **Entregue:** packages, CLI, HTTP V2, rotas TUI, broker MCP, Skills/Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`, nos limites dos relatórios existentes.
 - **F3.A local entregue (2026-10-19):** imagem `positronic:dev-07c54d5e6c7f`,
   seed/config/assets, health, TUI e smokes conforme o [relatório F3.A](./docs/reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
-  Origem ainda por gitlink; F3.8 exige revalidação. F3.4 implementada; F3.8 em execução; F3.0 segue com gates próprios.
+  Esse registro é anterior ao corte. F3.8 revalidou a candidata monorepo `positronic:dev-b1b3eed535b8`; ver [relatório](./docs/reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md). F3.4 e F3.8 concluídas localmente; F3.0 segue com gates próprios.
 - **Próximas fases:** [F3](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) — reestruturação/fork patched, imagem Docker, seed/HOME, skills locais e aceites herdados; [F4](./docs/plans/POSITRONIC_F4_EXECUTION_PLAN.md) — release/IaC/install/upgrade, operações, remoto, site e G-R7/G-R15; [F5](./docs/plans/POSITRONIC_F5_EXECUTION_PLAN.md) — MCP App Store, Native MCP Manager e executor restrito. F3 independe do installer de F4; F4 independe do executor de F5.
 - **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.
 - **TUI MCP:** `/mcp` organiza Overview, Installed, Global, Local e Discover; `mcp server` oferece gestão CLI. Catalogs/Profiles F5 permanecem como superfícies arquivadas de leitura, fora do caminho de invocação.

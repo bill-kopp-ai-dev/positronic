@@ -56,3 +56,7 @@ fora do checkout. Antes de cada corte, comparar inventário e fontes byte a
 byte. Falha de sync ou build impede RP4. O retorno ao checkpoint anterior
 não envolve HOME. Esta execução não converte Journal/Memory, não ativa
 Heartbeat/Dream/OKF, não publica imagens e não executa F4/F5 ou G2.
+
+## Aceite executado
+
+RP0–RP4 concluídos em 2026-10-19. Ver [relatório](../reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md) e [sync RP3](../reports/POSITRONIC_F38_UPSTREAM_SYNC_2026-10-19.md). A tabela de patches final, independente do submódulo, está em `positronic/upstream/patches.json`.

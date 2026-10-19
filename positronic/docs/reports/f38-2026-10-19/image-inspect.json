@@ -1,0 +1,99 @@
+[
+    {
+        "Id": "sha256:c7a707f68d49f4bdfaf36fbffc08146558a6e079cc851eaec54b9773ee3946cc",
+        "RepoTags": [
+            "positronic:dev-b1b3eed535b8"
+        ],
+        "RepoDigests": [
+            "positronic@sha256:c7a707f68d49f4bdfaf36fbffc08146558a6e079cc851eaec54b9773ee3946cc"
+        ],
+        "Comment": "buildkit.dockerfile.v0",
+        "Created": "2026-10-19T18:25:11.409775693-03:00",
+        "Config": {
+            "User": "10001:10001",
+            "Env": [
+                "PATH=/opt/positronic/bin:/usr/local/bin:/usr/bin:/bin",
+                "BUN_RUNTIME_TRANSPILER_CACHE_PATH=0",
+                "BUN_INSTALL_BIN=/usr/local/bin",
+                "HOME=/home/positronic",
+                "XDG_DATA_HOME=/home/positronic/.positronic/runtime/data",
+                "XDG_CONFIG_HOME=/home/positronic/.positronic/runtime/config",
+                "XDG_STATE_HOME=/home/positronic/.positronic/runtime/state",
+                "XDG_CACHE_HOME=/home/positronic/.positronic/runtime/cache",
+                "TMPDIR=/home/positronic/.positronic/runtime/tmp",
+                "OPENCODE_DISABLE_AUTOUPDATE=true",
+                "POSITRONIC_IMMUTABLE_RUNTIME=true",
+                "POSITRONIC_SERVER_PASSWORD_FILE=/run/secrets/server_password"
+            ],
+            "Entrypoint": [
+                "/opt/positronic/bin/positronic"
+            ],
+            "Cmd": [
+                "server"
+            ],
+            "WorkingDir": "/home/positronic",
+            "Labels": {
+                "io.positronic.contract": "pblabs-agent-runtime-v0.1",
+                "io.positronic.fork": "7e18126ee8e6410dd79b7e32f459fd49b9c55e28",
+                "io.positronic.patch-catalog": "1758ee201ee239578fb315e5aa836a701bb2340d945182f8bb62ceea0ef3357b",
+                "io.positronic.source-layout": "monorepo",
+                "io.positronic.source-tree": "8ca53644895ab8e20eee8cbd6f21a7b0060302a8e8ebb49c56ef99a63c6284ab",
+                "io.positronic.upstream": "3dd1b3053979971d8eb03ef37b29de07b892d95c",
+                "org.opencontainers.image.created": "2026-05-13T03:50:35.951Z",
+                "org.opencontainers.image.description": "Positronic open source agent",
+                "org.opencontainers.image.licenses": "MIT",
+                "org.opencontainers.image.revision": "b1b3eed535b8cca97df158ef48c97a506c79eb17",
+                "org.opencontainers.image.source": "https://github.com/bill-kopp-ai-dev/alternative-positronic",
+                "org.opencontainers.image.title": "bun",
+                "org.opencontainers.image.url": "https://github.com/oven-sh/bun",
+                "org.opencontainers.image.version": "0.1.0-dev.b1b3eed535b8"
+            },
+            "ArgsEscaped": true,
+            "Healthcheck": {
+                "Test": [
+                    "CMD",
+                    "/opt/positronic/bin/positronic-healthcheck"
+                ],
+                "Interval": 30000000000,
+                "Timeout": 5000000000,
+                "StartPeriod": 60000000000,
+                "Retries": 3
+            }
+        },
+        "Architecture": "amd64",
+        "Os": "linux",
+        "Size": 167506915,
+        "RootFS": {
+            "Type": "layers",
+            "Layers": [
+                "sha256:79dd1f4c855cd061f687a994426634cf5f84c8ecdbc66c7a7d118e828dd93c99",
+                "sha256:e8c93c1e0426d6098672a9c32aba492c5426f333e081afcd55ab2f191439c830",
+                "sha256:82cbe67bf06a61ee0e8ed114e70b1bae9e68a2bf30c29c8e939a3011a89e8c35",
+                "sha256:e312dc3ae0a609d5b9a2872d2776dcbe1f25dc5026e9403e7e033c50dc062d43",
+                "sha256:10444d22dd2a8927cacad7db8cecd5f0480a843772deeaabda05d863039e224d",
+                "sha256:98a22a70bf79f7ebe15af64a32bec12d689852bea78bb6f44efb0d89abbf5a1a",
+                "sha256:ab2514818b3d709a74b2d90ca06939ea20b57966d186f1d30f2987e75debaed2",
+                "sha256:7df6022951a955217a5c49144569f8fdadc8358ae520c8b8e111363a2e2fcae1",
+                "sha256:18bd513c25bc785ede5141ccc19d40b6d5e3157ca5fa8b83a7f9b442ad639774",
+                "sha256:ccc9f323d20e2c5bf3f0714a4ab39a1d95585c1c3c585ec4121efae2a55a78bd",
+                "sha256:5f70bf18a086007016e948b04aed3b82103a36bea41755b6cddfaf10ace3c6ef"
+            ]
+        },
+        "Metadata": {
+            "LastTagTime": "2026-10-19T21:25:15.73954825Z"
+        },
+        "Descriptor": {
+            "mediaType": "application/vnd.oci.image.index.v1+json",
+            "digest": "sha256:c7a707f68d49f4bdfaf36fbffc08146558a6e079cc851eaec54b9773ee3946cc",
+            "size": 856
+        },
+        "Identity": {
+            "Build": [
+                {
+                    "Ref": "w00ojj21kqeze792z4u9fdjcv",
+                    "CreatedAt": "2026-10-19T18:25:16.925784964-03:00"
+                }
+            ]
+        }
+    }
+]

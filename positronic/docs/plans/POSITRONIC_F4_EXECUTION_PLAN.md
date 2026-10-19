@@ -93,7 +93,7 @@ sem inferir autorização desta divisão documental.
 
 | Componente | Fonte disponível | Trabalho de F4 |
 |---|---|---|
-| Installer/build | `source/opencode/install` e build Bun upstream | Adaptar empacotamento, URLs, templates e launcher; publicar artefatos Positronic |
+| Installer/build | `install` e build Bun upstream | Adaptar empacotamento, URLs, templates e launcher; publicar artefatos Positronic |
 | Templates/projetos | `positronic/share/templates/{identity,project,global-skills}` e `@positronic/projects` | Empacotar scaffold/Git init/bootstrap existentes e validar pós-install |
 | Launcher | [`positronic-dev.sh`](../../scripts/positronic-dev.sh) | Reusar resolução/isolar estado; launcher dev não substitui installer |
 | Auth/harness/attach | `@positronic/global-agent`, servidor e `attach <url>` | Preservar autoridade; integrar bearer no cliente existente e comprovar cross-host |
@@ -407,8 +407,8 @@ como `candidate-verified` e aceito pelo installer para os ensaios de F4.F4.
 
 `release-manifest.json` é um artefato versionado e publicado pelo CI de
 F4.F2, validado por `schemas/release-manifest.schema.json`. Identifica
-versão, imagem, digest OCI, plataforma, SHA do superprojeto, gitlink do
-runtime (ou origem após F3.8), revisão do contrato, resultados dos checks
+versão, imagem, digest OCI, plataforma, SHA do monorepo, base upstream e
+lista de patches homologadas em F3.8, revisão do contrato, resultados dos checks
 e referências a checksums/SBOM/provenance. É publicado para a candidata
 verificada e depois para a promoção estável; não contém estado de um host.
 
@@ -1367,5 +1367,5 @@ Memory/Docker respeita os aceites específicos descritos acima.
 - [Plano de HOME global](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)
   e [paths de projetos](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md)
   — gates G-R15 e G-R7, respectivamente, com aceite instalado em F4.F4.
-- Upstream local `source/opencode/install` e ferramentas de build — fontes
+- Upstream local `install` e ferramentas de build — fontes
   de reuso, sem presumir publicação/compatibilidade Positronic.

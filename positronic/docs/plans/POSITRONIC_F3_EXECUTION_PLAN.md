@@ -1,6 +1,6 @@
 # Plano F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched
 
-- **Status:** F3.P concluída em 2026-10-19 com [baselines e contratos registrados](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md); F3.A concluída em 2026-10-19 com [relatório de Dockerização](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md); F3.4 concluída em 2026-10-19 com [relatório de Skills registry](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md). F3.8 e F3.0 continuam abertas. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
+- **Status:** F3.P concluída em 2026-10-19 com [baselines e contratos registrados](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md); F3.A concluída em 2026-10-19 com [relatório de Dockerização](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md); F3.4 concluída em 2026-10-19 com [relatório de Skills registry](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md). F3.8 concluída em 2026-10-19 com [relatório do fork patched](../reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md). F3.0 continua aberta. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
 - **Date:** 2026-09-18 (original) / 2026-10-19 (divisão em F3/F4/F5) / 2026-10-19 (decisões de execução registradas)
 - **Revisão:** 2026-10-19 — pré-condições e ondas reconciliadas com D1–D4, build local separado da publicação, fronteira de workspaces esclarecida e validações tornadas verificáveis. [Relatório desta revisão](../reports/POSITRONIC_F3_PLAN_REVIEW_2026-10-19.md). Versão anterior preservada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md); nenhum aceite operacional novo. Decisões do operador preservadas em [D1–D4](#decisões-de-execução-registradas-em-2026-10-19)
 - **Phase:** F3
@@ -102,7 +102,7 @@ pendentes** até homologação.
 
 | Componente | Fonte disponível | Trabalho de F3 |
 |---|---|---|
-| Installer/build | `source/opencode/install` e build Bun upstream | Reusar build, empacotar templates/launcher e gerar imagem local em F3.A; URLs, publicação e installer são F4 |
+| Installer/build | `install` e build Bun upstream | Reusar build, empacotar templates/launcher e gerar imagem local em F3.A; URLs, publicação e installer são F4 |
 | Templates/projetos | `positronic/share/templates/{identity,project,global-skills}` e `@positronic/projects` | Empacotar scaffold/Git init/bootstrap existentes e validar na imagem local; pós-install em F4.F4 |
 | Launcher | [`positronic-dev.sh`](../../scripts/positronic-dev.sh) | Reusar resolução/isolar estado; launcher dev não substitui installer |
 | Auth/harness/attach | `@positronic/global-agent`, servidor e `attach <url>` | Preservar autoridade; integrar bearer no cliente existente e comprovar cross-host (F4.F6) |
@@ -637,13 +637,15 @@ comandos e descoberta não viram slash commands implícitos.
 
 ### F3.8 — Reestruturação para independência (fork patched)
 
-**Estado:** reestruturação planejada, sem entrega executada. F3.8.1/F3.8.2
-registram o inventário preliminar a confirmar. A referência anterior ao
-draft `POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md` não tem arquivo no checkout
-revisado; produzir e versionar a auditoria antes de usá-la como evidência.
-Aplicam-se os ADRs vigentes; `opencode serve` conserva a autoridade e o
-estado é preservado. Até o corte, a origem é o gitlink fixo; depois, o
-monorepo/base upstream/patches registrados no manifesto de release.
+**Estado:** concluída localmente em 2026-10-19, RP0–RP4. A
+[auditoria](./POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md) foi produzida antes
+de RP0 e confirmou todos os workspaces/diffs. O [relatório de execução](../reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md)
+registra 26 patches, 15 ADRs, fachada/adapters, clone independente, sync real
+em 105,320 segundos sem conflitos/ajustes manuais e candidata OCI final
+`positronic:dev-b1b3eed535b8`. O [catálogo final](../../upstream/patches.json)
+substitui o inventário preliminar abaixo como fonte das contagens atuais.
+`opencode serve` conserva autoridade/contratos e não houve migração de HOME.
+O produto mantém a base upstream original; o bump do ensaio não foi promovido.
 
 **Contexto:** o superprojeto abriga o `source/opencode` como submódulo
 operando como core do produto. A densidade de patches Positronic nesse
@@ -812,37 +814,37 @@ vigente acompanha RP4; decisões de storage/autoridade continuam preservadas.
 
 **F3.8.6 — Definition of Done de F3.8**
 
-- [ ] Auditoria da candidata produzida e versionada, com escopo/revisão e
+- [x] Auditoria da candidata produzida e versionada, com escopo/revisão e
       inventário de patches/dependências confirmando F3.8.1/F3.8.2; o
       draft ausente não é usado como evidência de auditoria já executada.
-- [ ] ADRs das famílias confirmadas (0031–0041 são propostas) escritos com
+- [x] ADRs das famílias confirmadas (0031–0041 são propostas) escritos com
       justificativa, diff mínimo, teste de regressão e caminho de eliminação.
-- [ ] Capabilities movidas para a raiz em RP0; dependências transitórias
+- [x] Capabilities movidas para a raiz em RP0; dependências transitórias
       no submódulo eliminadas em RP1 e independência final comprovada em RP4.
-- [ ] Pacote `@positronic/opencode-core` reembalando os símbolos de
+- [x] Pacote `@positronic/opencode-core` reembalando os símbolos de
       F3.8.2 marcados "reembalar", versionado, empacotável e consumido
       pelos workspaces locais, com changelog.
-- [ ] Adapters de `FileLock` e `makeGlobalNode` em `packages/platform/` e
+- [x] Adapters de `FileLock` e `makeGlobalNode` em `packages/platform/` e
       `packages/runtime/`, com testes de interoperabilidade entre processos,
       identidade dos services e composição com o runtime upstream.
-- [ ] Um sync upstream real executado e medido, com relatório em
+- [x] Um sync upstream real executado e medido, com relatório em
       `reports/POSITRONIC_F38_UPSTREAM_SYNC_<data>.md`.
-- [ ] Lista de patches vigente revisada; patches com mais de 6 meses
+- [x] Lista de patches vigente revisada; patches com mais de 6 meses
       recebem decisão registrada.
-- [ ] `source/opencode` deixa de ser submódulo; aplicação em
+- [x] `source/opencode` deixa de ser submódulo; aplicação em
       `packages/opencode/`, fachada em `packages/opencode-core/` e todos
       os workspaces transitivos têm fonte no monorepo, sem duplicatas (RP4).
-- [ ] Registro de build identifica a nova origem do runtime; imagem
+- [x] Registro de build identifica a nova origem do runtime; imagem
       reconstruída e aceites locais afetados repetidos na revisão final.
       F4 consome essa origem no manifesto e executa G-R7/G-R15.
-- [ ] Workspaces, imports, locks, typecheck, drivers de integração,
+- [x] Workspaces, imports, locks, typecheck, drivers de integração,
       scripts de sync/build, geração SDK e checks documentais adaptados
       ao monorepo; comandos atuais documentados e exercitados sem o
       diretório `source/opencode`. Paths do snapshot anterior são históricos.
-- [ ] Validação V2, `bun run docs:capabilities:check` e typecheck de todos
+- [x] Validação V2, `bun run docs:capabilities:check` e typecheck de todos
       os workspaces Positronic/CLI/TUI e adapters alterados passam no novo
       layout; incluir dependências upstream modificadas e consumidores SDK.
-- [ ] A reestruturação não altera contratos vigentes: `opencode serve`
+- [x] A reestruturação não altera contratos vigentes: `opencode serve`
       continua autoridade, audit append-only preservado, OKF/Heartbeat/Dream
       continuam opt-in, Journal/Memory não migram automaticamente.
 
@@ -1125,7 +1127,7 @@ as quatro ondas seguintes entregam e validam a candidata final.
       CAS, separação de comandos e descoberta não viram slash commands
       implícitos. Catálogo público MCP migrou para F5. Implementação e
       limite de leitura do diretório legado: [relatório F3.4](../reports/POSITRONIC_F3_SKILLS_REGISTRY_2026-10-19.md).
-- [ ] **F3.8 — Fork patched.** Capabilities movidas para a raiz (RP0);
+- [x] **F3.8 — Fork patched.** Capabilities movidas para a raiz (RP0);
       aplicação, workspaces transitivos e fachada `@positronic/opencode-core`
       independentes do submódulo (RP1); patches catalogados com ADRs de
       numeração confirmada e aplicados (RP2);
@@ -1291,7 +1293,7 @@ registradas em revisão posterior desta seção.
 |---|---|---|---|
 | **D1 — Onda inicial** | A primeira onda de implementação é **F3.A — Dockerização**, preparada por F3.P | Produzir `positronic/Dockerfile` + `.dockerignore`, entrypoints `run`/`server`/`version`, healthcheck real, labels OCI, paths/HOME/UID/GID e seed/config corrigidos (C03–C07). F3.4, F3.8 e os aceites finais F3.0 são posteriores; a preparação read-only de G2 acompanha a primeira onda (D4). | §"Sequência e decisões ainda abertas" e §F3.A |
 | **D2 — Lacunas C08/C09/C10/C11** | Tratar como **correções obrigatórias em F3**, antes dos aceites | C08/C09 (prévia MCP e snapshots com `env`): omitir credenciais inline na prévia pública, preservar CAS/fingerprint e o vínculo de snapshots privados. C10/C11 (Journal): corrigir `BundleJournalStore` para não coletar operações expiradas em novas escritas e alinhar o diagnóstico `retention-policy-required` à ADR 0030. Nenhuma exceção permanente. | §F3.0 (C08/C09/C10/C11) e revisão do código de 2026-10-17 |
-| **D3 — Draft de auditoria F3.8** | **Não tocar agora**; produzir/consumir quando entrarmos em F3.8 | RP0/RP1 continuam aguardando o draft `POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md`. Não usar documento inexistente como evidência. | §F3.8.1/F3.8.6 e nota sobre o draft ausente |
+| **D3 — Draft de auditoria F3.8** | Diferido na decisão inicial; **cumprido em F3.8** em 2026-10-19 | Auditoria `POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md` produzida e versionada antes de RP0. Evidências no relatório F3.8. | §F3.8.1/F3.8.6 e nota sobre o draft ausente |
 | **D4 — Escopo de F3.0.5 (G2)** | **Incluir na primeira onda**, mas apenas no limite permitido pelo plano: inventário read-only e plano de recuperação proposto | A parte mutável (corte coordenado, replay/integração Memory, rollback com backup verificável) continua exigindo autorização explícita por alvo e ação do operador antes de qualquer escrita. Sem autorização, G2 permanece aberto. | §F3.0.5 |
 | **D5 — Repositório público vs pessoal** | `bill-kopp-ai-dev/alternative-positronic` é **work-in-progress** (força-push permitida, preserva C01–C23); `p-bean-labs/positronic` é **release** (força-push vedada, nasce limpa) | Clonagem manual do operador **entre F3.A e F4.F2**, a partir do commit do superprojeto que produziu a **primeira imagem OCI candidata local** homologada, com `source/opencode` no gitlink homologado em F3.8. Repo da org começa **privado** até o primeiro `git tag vX.Y.Z` em F4.F1. Repo pessoal vira **read-only** após a clonagem, preservando relatórios históricos. **Sem fork**, **sem mirror**, **sem transferência** via GitHub; apenas `git clone --no-local` + `git push` inicial. Slug `pbeanlabs` no Docker Hub (vide [registry-namespace.md](../registry-namespace.md)) e slug `p-bean-labs/positronic` no GitHub compartilham a raiz por convenção e são identificadores independentes. | Novo; detalhe em [`positronic/docs/repository-fork-strategy.md`](../repository-fork-strategy.md) |
 
@@ -1371,6 +1373,7 @@ F3 não introduz nível novo.
 | 2026-10-19 | Execução F3.P — pré-condições e preparação | Concluídos desenho/pins de bases amd64, origem/Bun 1.3.14, probe/seed/config, projeção MCP e retenção Journal; fixture estática R12 e metadados/proposta G2 preparados. Instalação congelada sem scripts, typecheck 13/13 em cache e check documental passaram; gitlink/HEAD alinhados, fork limpo. [Baseline e anexos](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md). P0.4/P2.3/publicação P0.1 mantêm seus gates. Sem imagem, smokes, inferência, escrita no HOME real, commit/push ou novo aceite operacional. |
 
 | 2026-10-19 | Execução F3.A — Dockerização | Candidata local `positronic:dev-07c54d5e6c7f` construída de fontes limpas e gitlink fixo, com OCI/USER/health, seed exclusivo, config/assets e upgrades internos bloqueados. Vinte grupos Docker, TUI/Harness, backends em processos nativos e regressões focadas passaram. [Relatório e anexos](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md). Commits locais para procedência; nenhuma publicação, inferência real ou escrita no HOME do operador. F3.4/F3.8/F3.0 e gates F4/F5 permanecem próprios. |
+| 2026-10-19 | Execução F3.8 — fork patched | Auditoria completa, ADRs 0031–0045, workspaces incorporados e fachada/adapters. Histórico original preservado como pai Git; gitlink retirado após sync real com zero ajustes manuais. Clone independente, 22 typechecks, regressões e candidata OCI `positronic:dev-b1b3eed535b8` passaram. [Relatório](../reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md). F3.0/F4/F5 mantêm gates próprios; nenhum HOME real migrado ou push/publicação executado. |
 
 ## References
 
@@ -1398,5 +1401,5 @@ F3 não introduz nível novo.
 - [Plano de HOME global](./closed/POSITRONIC_CAPABILITY_GLOBAL_AGENT_HOME_PLAN.md)
   e [paths de projetos](./closed/POSITRONIC_CAPABILITY_PROJECTS_DEFAULT_PATH_PLAN.md)
   — gate G-R7.
-- Upstream local `source/opencode/install` e ferramentas de build — fontes
+- Upstream local `install` e ferramentas de build — fontes
   de reuso, sem presumir publicação/compatibilidade Positronic.

@@ -60,8 +60,8 @@ bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
 ```
 
-O clone contem o codigo do projeto na raiz e o runtime do fork no submodulo
-`source/opencode`.
+O clone contém o runtime, as capabilities e os workspaces upstream em
+`packages/`, com um único lockfile e histórico Git. Não há submódulo.
 
 ## Criar o comando `positronic`
 
@@ -211,7 +211,7 @@ Edite normalmente em `~/Projects/alternative-positronic`. Reinicie
 validada, execute os checks relevantes dentro do submodulo:
 
 ```bash
-cd "$HOME/Projects/alternative-positronic/source/opencode"
+cd "$HOME/Projects/alternative-positronic"
 bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
 ```
@@ -220,7 +220,7 @@ Os testes nao devem ser executados a partir da raiz do submodulo. Execute-os
 por pacote, por exemplo:
 
 ```bash
-cd "$HOME/Projects/alternative-positronic/source/opencode"
+cd "$HOME/Projects/alternative-positronic"
 bun --cwd packages/tui test
 ```
 
@@ -239,7 +239,7 @@ bun --cwd packages/tui typecheck
 bun --cwd packages/opencode typecheck
 ```
 
-Nao use `git submodule update --remote` na rotina de testes: ele pode adiantar
+O runtime não usa submódulo após F3.8. No layout histórico, `git submodule update --remote` podia adiantar
 o runtime para uma revisao que ainda nao foi integrada no repositorio raiz.
 
 ## Limites atuais
@@ -1739,7 +1739,7 @@ nao misture refactors amplos com a correcao em validacao.
    exemplo, para uma rota TUI:
 
    ```bash
-   cd "$HOME/Projects/alternative-positronic/source/opencode"
+   cd "$HOME/Projects/alternative-positronic"
    bun --cwd packages/tui typecheck
    bun --cwd packages/opencode typecheck
    ```
@@ -1748,7 +1748,7 @@ nao misture refactors amplos com a correcao em validacao.
    exemplo:
 
    ```bash
-   cd "$HOME/Projects/alternative-positronic/source/opencode"
+   cd "$HOME/Projects/alternative-positronic"
    bun --cwd packages/tui test
    ```
 
@@ -1769,7 +1769,7 @@ nao misture refactors amplos com a correcao em validacao.
    ```bash
    cd "$HOME/Projects/alternative-positronic"
    git status --short
-   git -C source/opencode status --short
+   git status --short
    ```
 
 10. Faca commit somente quando a correcao e sua validacao estiverem completas.
@@ -1784,9 +1784,9 @@ nao misture refactors amplos com a correcao em validacao.
 
 **Revisões-base:** superprojeto `3676818e9`; submódulo `source/opencode` `5dd9fea3cb19e4b98112f29173cd1adf549c6fda` (o driver estava no worktree durante a execução).
 
-O driver `source/opencode/tests/integration/mcp-local-image-smoke/percival-v2.ts`
+O driver `tests/integration/mcp-local-image-smoke/percival-v2.ts`
 carrega apenas os quatro servidores do registry v2 e lê suas configurações
-locais. Rode-o a partir de `source/opencode`:
+locais. Rode-o a partir da raiz do monorepo:
 
 ```bash
 bun tests/integration/mcp-local-image-smoke/percival-v2.ts \

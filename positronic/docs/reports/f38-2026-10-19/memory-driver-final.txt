@@ -1,0 +1,91 @@
+bun test v1.3.14 (0d9b296a)
+
+test/memory-clean-initialization.test.ts:
+(pass) graphify: clean runtime ignores local graphs and legacy HOME state, creates empty and survives restart [108.60ms]
+(pass) graphify: incompatible global artifacts block startup and initial create without changing files [4.03ms]
+(pass) graphify: concurrent first creates publish exactly one empty generation [16.10ms]
+(pass) graphify: archive recovers a failed runtime without restart and permits manual publication [18.34ms]
+(pass) graphify: startup blocks incompatible manifest without repairing or resetting storage [13.70ms]
+(pass) graphify: startup blocks incompatible settings without repairing or resetting storage [12.52ms]
+(pass) graphify: startup blocks incompatible coordinator without repairing or resetting storage [12.05ms]
+(pass) graphify: startup blocks incompatible published-graph without repairing or resetting storage [16.76ms]
+(pass) graphify: startup blocks incompatible missing-graph without repairing or resetting storage [10.68ms]
+
+ 9 pass
+ 9 filtered out
+ 0 fail
+ 74 expect() calls
+Ran 9 tests across 1 file. [1.62s]
+bun test v1.3.14 (0d9b296a)
+
+test/memory-global-storage.test.ts:
+(pass) graphify: absent server HOME is read-only; create, CAS, restart and separate HOMEs [48.50ms]
+(pass) graphify: replacing publication retains live leases and invalidates node/cursor tokens [44.31ms]
+(pass) graphify: global mutation locks, revision invalidation and durable Dream gate [46.37ms]
+(pass) sqlite: absent server HOME is read-only; create, CAS, restart and separate HOMEs [30.33ms]
+(pass) sqlite: replacing publication retains live leases and invalidates node/cursor tokens [38.90ms]
+(pass) sqlite: global mutation locks, revision invalidation and durable Dream gate [44.44ms]
+(pass) global authority rejects noncanonical HOME, symlinks, insecure paths and incompatible artifacts without reset [2.18ms]
+(pass) archiveLegacy moves unrecognized entries out of the way and unblocks fresh publication [14.23ms]
+(pass) archiveLegacy distinguishes absent storage from filesystem failures [1.16ms]
+(pass) corrupt versioned global settings and lost published artifact block reads and preserve state [12.20ms]
+
+ 10 pass
+ 0 fail
+ 80 expect() calls
+Ran 10 tests across 1 file. [1.76s]
+bun test v1.3.14 (0d9b296a)
+
+test/memory-global-operations.test.ts:
+(pass) graphify: global recreate preserves manual supports and suppressions, and no-sources retains the base [149.12ms]
+(pass) graphify: version, source selection, budgets and exact destructive acknowledgements are enforced before mutation [55.46ms]
+(pass) sqlite: global recreate preserves manual supports and suppressions, and no-sources retains the base [113.24ms]
+(pass) sqlite: version, source selection, budgets and exact destructive acknowledgements are enforced before mutation [40.46ms]
+
+ 4 pass
+ 0 fail
+ 36 expect() calls
+Ran 4 tests across 1 file. [1.96s]
+bun test v1.3.14 (0d9b296a)
+
+test/memory-recall.test.ts:
+(pass) recall prioritizes current session/project, complements authorized external origins, deduplicates and escapes content [8.92ms]
+[21:20:38.213] WARN (#12): Memory recall unavailable {
+  sessionID: "current",
+}
+[21:20:38.317] WARN (#17): Memory recall unavailable {
+  sessionID: "current",
+}
+(pass) global context can recall without active project; deny, timeout and disabled omit references [121.87ms]
+
+ 2 pass
+ 0 fail
+ 15 expect() calls
+Ran 2 tests across 1 file. [1.56s]
+bun test v1.3.14 (0d9b296a)
+
+test/dream-runtime.test.ts:
+(pass) graphify: initialization preserves real sessions and old storage, starts no local coordinator and exposes global Dream without importing local settings [459.41ms]
+(pass) sqlite: initialization preserves real sessions and old storage, starts no local coordinator and exposes global Dream without importing local settings [197.17ms]
+
+ 2 pass
+ 0 fail
+ 24 expect() calls
+Ran 2 tests across 1 file. [2.07s]
+bun test v1.3.14 (0d9b296a)
+
+test/server/httpapi-positronic-memory.test.ts:
+(pass) global status opens without a capsule and create publishes empty graph through the global protocol [1076.34ms]
+(pass) old mutation contracts are refused and SDK/TUI transport query the same server graph from multiple directories [687.74ms]
+(pass) Policy denies B before projection, counts, search, traversal and recall; filter/principal spoofing cannot grant access [794.63ms]
+(pass) manual evidence CAS, selective retraction/restore and settings CAS survive project changes [872.42ms]
+(pass) registered legacy tools use global contracts and preserve server session provenance [207.55ms]
+{"remote":true,"authenticated":true,"narrow":"80x24","artifacts":"/tmp/positronic-memory-mg5-graphify-WnRpup"}
+(pass) authenticated remote Navigator renders the server global graph and narrow filtered view [2244.60ms]
+(pass) memory admin archive recovers status and manually publishes a graph without server restart [181.46ms]
+
+ 7 pass
+ 0 fail
+ 65 expect() calls
+Ran 7 tests across 1 file. [9.84s]
+{"backend":"graphify","result":"PASS","contract":"global-memory-ADR-0022","suites":["test/memory-clean-initialization.test.ts","test/memory-global-storage.test.ts","test/memory-global-operations.test.ts","test/memory-recall.test.ts","test/dream-runtime.test.ts","test/server/httpapi-positronic-memory.test.ts"]}
