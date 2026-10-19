@@ -276,3 +276,9 @@ sem ADR nova ou atualizada.
 ## Licença
 
 MIT — ver [`LICENSE`](./LICENSE).
+
+## Imagem Docker candidata local
+
+O build, os entrypoints `run`/`server`/`version`, os mounts e os secrets da
+etapa F3.A estão documentados em [docker-runtime.md](./docs/docker-runtime.md).
+A imagem local usa o gitlink fixado; F3.8 adapta sua origem ao monorepo.

@@ -1,0 +1,86 @@
+FROM docker.io/oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef AS build
+USER root
+COPY positronic/build/debian-snapshot.sh /build-debian.sh
+RUN sh /build-debian.sh gcc libc6-dev libssl-dev binutils git ca-certificates
+WORKDIR /build
+COPY source/opencode/ source/opencode/
+COPY positronic/share/ positronic/share/
+COPY positronic/runtime/ positronic/runtime/
+COPY positronic/build/ positronic/build/
+COPY positronic/opencode.example.jsonc positronic/opencode.example.jsonc
+ARG POSITRONIC_COMMIT
+ARG POSITRONIC_FORK
+ARG POSITRONIC_SOURCE_TREE
+ARG POSITRONIC_VERSION
+ARG TARGETARCH
+ARG POSITRONIC_UPSTREAM
+ENV POSITRONIC_COMMIT=${POSITRONIC_COMMIT} POSITRONIC_FORK=${POSITRONIC_FORK} POSITRONIC_VERSION=${POSITRONIC_VERSION} POSITRONIC_SOURCE_TREE=${POSITRONIC_SOURCE_TREE} POSITRONIC_UPSTREAM=${POSITRONIC_UPSTREAM}
+RUN test "$TARGETARCH" = amd64 && test -n "$POSITRONIC_COMMIT" && test -n "$POSITRONIC_FORK" && test -n "$POSITRONIC_SOURCE_TREE" && test -n "$POSITRONIC_VERSION" && test "$(bun --version)" = 1.3.14
+WORKDIR /build/source/opencode
+# No prepare, electron downloads, node-gyp downloads or mutable lifecycle hooks.
+# Selected locked packages include prebuilt native libraries; audit them below.
+RUN sha256sum bun.lock > /tmp/bun-lock.sha256 && bun install --frozen-lockfile --ignore-scripts && sha256sum -c /tmp/bun-lock.sha256
+RUN gzip -dc /build/positronic/build/models.dev.json.gz > /tmp/models.dev.json && cd /tmp && sha256sum -c /build/positronic/build/models.dev.sha256
+ENV OPENCODE_VERSION=${POSITRONIC_VERSION} OPENCODE_CHANNEL=positronic-oci MODELS_DEV_API_JSON=/tmp/models.dev.json
+RUN bun run packages/opencode/script/build.ts --single --skip-install --skip-embed-web-ui
+WORKDIR /build
+RUN mkdir -p /out/bin /out/runtime /out/build && \
+    cp source/opencode/packages/opencode/dist/opencode-linux-x64/bin/opencode /out/bin/opencode && \
+    gcc -std=c11 -O2 -Wall -Wextra -Werror -o /out/bin/positronic-seed positronic/runtime/seed.c -lcrypto && \
+    cp positronic/runtime/*.ts /out/runtime/ && \
+    bun positronic/build/package.ts && \
+    bun positronic/build/native-audit.ts && \
+    cp /usr/share/positronic-build/debian-packages.tsv /out/build/debian-build-packages.tsv && \
+    cp /usr/share/positronic-build/debian-indices.sha256 /out/build/debian-build-indices.sha256 && \
+    cp positronic/build/models.dev.sha256 /out/build/ && \
+    cp source/opencode/bun.lock /out/build/ && \
+    cp source/opencode/LICENSE /out/LICENSE && \
+    printf '#!/bin/sh\nexec /usr/local/bin/bun /opt/positronic/runtime/entrypoint.ts "$@"\n' > /out/bin/positronic && \
+    printf '#!/bin/sh\nexec /usr/local/bin/bun /opt/positronic/runtime/healthcheck.ts\n' > /out/bin/positronic-healthcheck && \
+    chmod 755 /out/bin/* && \
+    readelf -h /out/bin/opencode > /out/build/elf.txt && \
+    ldd /out/bin/opencode /out/bin/positronic-seed > /out/build/ldd-build.txt && \
+    sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /out/build/ldd-build.txt
+
+FROM docker.io/oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0 AS runtime
+USER root
+COPY positronic/build/debian-snapshot.sh /build-debian.sh
+RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 && \
+    groupadd --gid 10001 positronic && useradd --uid 10001 --gid 10001 --home-dir /home/positronic --shell /bin/bash positronic && \
+    install -d -m 0700 -o 10001 -g 10001 /home/positronic && rm /build-debian.sh
+COPY --from=build /out/ /opt/positronic/
+RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,readonly \
+    cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \
+    cp /usr/share/positronic-build/debian-indices.sha256 /opt/positronic/build/debian-runtime-indices.sha256 && \
+    ldd /opt/positronic/bin/opencode /opt/positronic/bin/positronic-seed > /opt/positronic/build/ldd-runtime.txt && \
+    ldd /native-files/* >> /opt/positronic/build/ldd-runtime.txt && \
+    sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /opt/positronic/build/ldd-runtime.txt && \
+    ! grep -q 'not found' /opt/positronic/build/ldd-runtime.txt && \
+    ln -s /opt/positronic/bin/positronic /usr/local/bin/positronic
+ARG POSITRONIC_COMMIT
+ARG POSITRONIC_VERSION
+ARG POSITRONIC_FORK
+ARG POSITRONIC_SOURCE_TREE
+ARG POSITRONIC_UPSTREAM
+LABEL org.opencontainers.image.source="https://github.com/bill-kopp-ai-dev/alternative-positronic" \
+      org.opencontainers.image.revision="${POSITRONIC_COMMIT}" \
+      org.opencontainers.image.version="${POSITRONIC_VERSION}" \
+      org.opencontainers.image.licenses="MIT" \
+      io.positronic.fork="${POSITRONIC_FORK}" \
+      io.positronic.upstream="${POSITRONIC_UPSTREAM}" \
+      io.positronic.source-tree="${POSITRONIC_SOURCE_TREE}" \
+      io.positronic.contract="pblabs-agent-runtime-v0.1" \
+      org.opencontainers.image.description="Positronic open source agent"
+ENV HOME=/home/positronic PATH=/opt/positronic/bin:/usr/local/bin:/usr/bin:/bin \
+    XDG_DATA_HOME=/home/positronic/.positronic/runtime/data \
+    XDG_CONFIG_HOME=/home/positronic/.positronic/runtime/config \
+    XDG_STATE_HOME=/home/positronic/.positronic/runtime/state \
+    XDG_CACHE_HOME=/home/positronic/.positronic/runtime/cache \
+    TMPDIR=/home/positronic/.positronic/runtime/tmp \
+    BUN_RUNTIME_TRANSPILER_CACHE_PATH=0 OPENCODE_DISABLE_AUTOUPDATE=true \
+    POSITRONIC_IMMUTABLE_RUNTIME=true POSITRONIC_SERVER_PASSWORD_FILE=/run/secrets/server_password
+WORKDIR /home/positronic
+USER 10001:10001
+HEALTHCHECK --interval=30s --timeout=5s --start-period=60s --retries=3 CMD ["/opt/positronic/bin/positronic-healthcheck"]
+ENTRYPOINT ["/opt/positronic/bin/positronic"]
+CMD ["server"]

@@ -1,0 +1,8 @@
+{
+  "name": "@positronic/oci-runtime",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "typecheck": "../../source/opencode/node_modules/.bin/tsgo --noEmit"
+  }
+}

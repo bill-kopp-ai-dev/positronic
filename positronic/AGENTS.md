@@ -187,6 +187,8 @@ Para contornar, versionamos:
   `packages/opencode` e nos 11 packages `@positronic/*`. Se o turbo for
   morto por sinal (137/139), faz fallback para `bun typecheck` por
   pacote. Cache hit é reutilizado entre execuções.
+- O wrapper também executa `bun typecheck` no package OCI em
+  `positronic/runtime/`, cobrindo launcher, probe, build helpers e fixture do probe.
 - `.githooks/pre-push` — hook local no repo raiz que valida a versão do
   bun (mesma checagem do hook upstream) e delega para o wrapper.
 

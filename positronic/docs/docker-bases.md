@@ -1,6 +1,7 @@
 # Bases e probe da candidata local F3
 
-Decisão técnica de preparação, 2026-10-19 (P0.2/P1.1). Plataforma inicial:
+Decisão técnica de preparação, 2026-10-19 (P0.2/P1.1). Implementação e
+homologação: [runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md). Plataforma inicial:
 `linux/amd64`. Pins consultados no registry oficial com
 `docker buildx imagetools inspect`; nenhuma camada/container foi executada.
 

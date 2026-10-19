@@ -63,3 +63,10 @@ e lista/hash dos patches. O registro continua local em F3; publicação e
 `release-manifest.json` pertencem a F4.
 
 Resultados e evidências: [baseline de F3.P](./reports/POSITRONIC_F3_BASELINE_2026-10-19.md).
+
+## Implementação F3.A
+
+O script `positronic/scripts/positronic-docker-build.py` materializa o registro
+por build e exige gitlink/HEAD alinhados e fontes limpas no aceite. Builds
+`--allow-dirty` guardam patches/hashes e têm identificação própria. Ver
+[runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md).

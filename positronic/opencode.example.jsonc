@@ -1,12 +1,7 @@
 {
   "$schema": "https://opencode.ai/config.json",
-
-// alternative-positronic — permissive + experimental.positronic configuration
-//
-// POSITRONIC_HOME and POSITRONIC_PROJECTS select durable storage. The runtime
-// services are built into the fork; EXPERIMENTAL_POSITRONIC=true remains an
-// opt-in override for compatibility with feature-flagged deployments.
-
+  // Storage: POSITRONIC_HOME / POSITRONIC_PROJECTS. Policy is persisted separately.
+  "autoupdate": false,
   "permission": {
     "edit": "allow",
     "bash": "allow",
@@ -14,75 +9,15 @@
     "websearch": "allow",
     "task": "allow",
     "external_directory": "ask",
-    "doom_loop": "ask"
+    "doom_loop": "ask",
   },
-
-  // Storage reuses OpenCode upstream. We do not override <cwd>/.opencode/.
-  // Positronic additions live under:
-  //   $POSITRONIC_HOME/             global state
-  //   <projectPath>/.positronic/    per-project state
-
-  // experimental.positronic feature block.
-  // Each @positronic/* package reads from this block at startup.
   "experimental": {
     "positronic": {
-      "enabled": true,
-
-      // Path overrides (env vars win if set)
-      "home": "${POSITRONIC_HOME:-$HOME/.positronic}",
-      // Diretorio pai do registry; o runtime acrescenta /Projects.
-      "projects_root": "${POSITRONIC_PROJECTS:-$HOME}",
-
-      // Agent mode — permissive by default
-      "trust_default": "full",
-
-      // MCP Docker broker configuration
-      "mcp_docker_broker": {
-        "registry_path": "${POSITRONIC_HOME:-$HOME/.positronic}/mcp/registry.json",
-        "default_network": "bridge",
-        "require_digest_pinning": true
-      },
-
-      // Memory / Graphify configuration. GRAPHIFY_MAX_CONTEXTS in the
-      // environment overrides `graphify_max_contexts` (default 16). The
-      // runtime currently ignores `backend` and `fallback_sqlite_path` from
-      // this block; set them via environment or until F2.3 lands, fall back
-      // to the default Graphify JSON backend.
       "memory": {
-        "backend": "graphify",       // "graphify" | "sqlite" (ignored at runtime today)
-        "graphify_endpoint": "${GRAPHIFY_ENDPOINT:-http://localhost:8742}",
-        "graphify_max_contexts": 16,
-        "dream_interval_hours": 6,
-        "fallback_sqlite_path": "${POSITRONIC_HOME:-$HOME/.positronic}/memory.sqlite"
+        "backend": "graphify",
+        "recall": { "enabled": false },
       },
-
-      // Journal configuration
-      "journal": {
-        "root_path": "${POSITRONIC_HOME:-$HOME/.positronic}/journals",
-        "auto_append_on_completion": true
-      },
-
-      // Schedule configuration
-      "schedule": {
-        "root_path": "${POSITRONIC_HOME:-$HOME/.positronic}/schedules",
-        "max_concurrent": 16,
-        "max_attention_failures": 3
-      },
-
-      // Goal configuration
-      "goal": {
-        "default_max_turns": 25,
-        "default_max_duration_seconds": 1800,
-        "default_max_tokens": 200000,
-        "no_progress_threshold": 50,
-        "evidence_required": true
-      }
-    }
+    },
   },
-
-  // Default agent remains OpenCode upstream's "build" agent
-  // (defined natively in source/opencode/packages/opencode/src/agent/agent.ts).
-  // Positronic augments it via system-context sources wired in
-  // `opencode serve` (identity, project metadata, MCP Docker, Workshop,
-  // memory and Dream status).
+  // Dream uses global CAS settings; Heartbeat, MCP and Journal OKF stay opt-in.
 }

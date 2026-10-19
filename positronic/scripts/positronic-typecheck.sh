@@ -87,6 +87,9 @@ if ! command -v bun >/dev/null 2>&1; then
   exit 2
 fi
 
+# The OCI launcher/probe/build helpers live outside the fork workspaces.
+(cd "$repo_root/positronic/runtime" && bun typecheck)
+
 echo "positronic-typecheck: scoped to ${#filter_args[@]} packages" >&2
 
 # Preferência: turbo com filtro. Se turbo falhar por infra (ex.: SIGSEGV),
