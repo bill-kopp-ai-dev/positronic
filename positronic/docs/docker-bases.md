@@ -2,8 +2,9 @@
 
 Decisão técnica de preparação, 2026-10-19 (P0.2/P1.1). Implementação e
 homologação: [runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md). Plataforma inicial:
-`linux/amd64`. Pins consultados no registry oficial com
-`docker buildx imagetools inspect`; nenhuma camada/container foi executada.
+`linux/amd64`. Na preparação F3.P, os pins foram consultados no registry
+oficial com `docker buildx imagetools inspect`, sem executar camadas/containers.
+A homologação posterior de F3.A está no relatório vinculado acima.
 
 | Estágio | Referência exata do manifest amd64 |
 |---|---|

@@ -1,0 +1,11 @@
+{
+  "image": "positronic:dev-07c54d5e6c7f",
+  "result": "pass",
+  "rendered": [
+    "Ask anything",
+    "Agent Harness",
+    "Positronic Global Rules"
+  ],
+  "exitCode": 0,
+  "providerCalls": 0
+}

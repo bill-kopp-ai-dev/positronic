@@ -1,0 +1,132 @@
+{
+  "image": "positronic:dev-07c54d5e6c7f",
+  "fixture": "/tmp/positronic-f3a-fixture-gtifsope",
+  "checks": [
+    {
+      "check": "version without writable HOME and OCI labels",
+      "result": "pass",
+      "imageId": "sha256:143319f8e60ad8c55d4d045d4aef8667870bebbe801ba346f38351e2175f478a"
+    },
+    {
+      "check": "authenticated Docker healthy, non-TTY server, readonly root and cap-drop ALL",
+      "result": "pass"
+    },
+    {
+      "check": "UID 10001, no Docker socket/CLI and no source checkout",
+      "result": "pass"
+    },
+    {
+      "check": "seed manifest content, modes and ownership; empty journal",
+      "result": "pass",
+      "seedFiles": 14,
+      "uid": 10001,
+      "gid": 10001,
+      "fileMode": "0600",
+      "journalEmpty": true
+    },
+    {
+      "check": "wrapper, raw CLI, HTTP upgrade refused offline",
+      "result": "pass"
+    },
+    {
+      "check": "CLI statuses 4, 2 and 1 preserved by exec",
+      "result": "pass"
+    },
+    {
+      "check": "probe stopped/wrong port, wrong password and startup secret conflict",
+      "result": "pass"
+    },
+    {
+      "check": "real Docker unhealthy on authentication failure and healthy after recovery",
+      "result": "pass"
+    },
+    {
+      "check": "real scaffold, Git commit/author/branch, runtime native PTY shell, skip-git and bootstrap-only",
+      "result": "pass"
+    },
+    {
+      "check": "installed skill discovery without checkout",
+      "result": "pass",
+      "skills": [
+        "docker-desktop",
+        "journaling-dream-worker",
+        "journaling-workflow",
+        "mcp-docker-workflow",
+        "memory-care",
+        "memory-maintenance",
+        "memory-navigation-workflow",
+        "project-bootstrap",
+        "skill-creator"
+      ]
+    },
+    {
+      "check": "real command API loads complete project-bootstrap and skill-creator assets",
+      "result": "pass",
+      "commands": [
+        {
+          "name": "project-create",
+          "length": 21553,
+          "bootstrap": true,
+          "creator": false
+        },
+        {
+          "name": "skill-create",
+          "length": 4149,
+          "bootstrap": false,
+          "creator": true
+        }
+      ]
+    },
+    {
+      "check": "real global config reader loads Graphify/recall false and autoupdate false",
+      "result": "pass"
+    },
+    {
+      "check": "wrapper rejects symlink, preserves external target and honors absolute HOME/project roots",
+      "result": "pass"
+    },
+    {
+      "check": "invalid config fails through strict reader; alternate config is preserved and diagnosed",
+      "result": "pass"
+    },
+    {
+      "check": "corrupt product asset and missing project template stop before runtime",
+      "result": "pass"
+    },
+    {
+      "check": "five explicit secret mappings consumed by real provider CLI; no inference",
+      "result": "pass"
+    },
+    {
+      "check": "SIGTERM graceful exit 0 and recreation preserves bytes/modes/ownership",
+      "result": "pass",
+      "stopSeconds": 0.387
+    },
+    {
+      "check": "runtime SQLite integrity after stop/recreate",
+      "result": "pass",
+      "databases": [
+        "data/opencode/opencode-positronic-oci.db"
+      ]
+    },
+    {
+      "check": "no product writes outside persistent HOME",
+      "result": "pass"
+    },
+    {
+      "check": "probe bounded response, 401, redirect, invalid JSON and timeout",
+      "result": "pass",
+      "probeCases": [
+        "healthy",
+        "401",
+        "redirect",
+        "invalid-json",
+        "oversized",
+        "false",
+        "empty-version",
+        "timeout"
+      ],
+      "passed": 8
+    }
+  ]
+}

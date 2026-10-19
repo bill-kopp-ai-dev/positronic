@@ -1,9 +1,10 @@
 # Contrato do seed exclusivo — F3.P / C03–C07
 
 Desenho de 2026-10-19. Implementação Linux da imagem e evidências em
-[runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md). Os helpers atuais
-`positronic-dev.sh` e `positronic-skill-workshop/src/seed-templates.ts`
-não cumprem integralmente este contrato; não são evidência de aceite.
+[runtime OCI](./docker-runtime.md) e [relatório F3.A](./reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
+A imagem usa `runtime/seed.c`, inclusive para `seedSkill`. O launcher
+`positronic-dev.sh` e o fallback do helper em execução de fontes continuam
+fora desta homologação; não são evidência de aceite.
 
 ## Destinos e precedência
 

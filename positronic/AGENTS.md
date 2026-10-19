@@ -29,6 +29,9 @@ A tese central:
 
 - **Base entregue:** F1.1–F1.8, F2.1–F2.8 e o refactor histórico “Skills F4” (lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13). Esse aceite não conclui a nova fase F4 de distribuição.
 - **Entregue:** packages, CLI, HTTP V2, rotas TUI, broker MCP, Skills/Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`, nos limites dos relatórios existentes.
+- **F3.A local entregue (2026-10-19):** imagem `positronic:dev-07c54d5e6c7f`,
+  seed/config/assets, health, TUI e smokes conforme o [relatório F3.A](./docs/reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
+  Origem ainda por gitlink; F3.8 exige revalidação. F3.4/F3.8/F3.0 seguem abertos.
 - **Próximas fases:** [F3](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) — reestruturação/fork patched, imagem Docker, seed/HOME, skills locais e aceites herdados; [F4](./docs/plans/POSITRONIC_F4_EXECUTION_PLAN.md) — release/IaC/install/upgrade, operações, remoto, site e G-R7/G-R15; [F5](./docs/plans/POSITRONIC_F5_EXECUTION_PLAN.md) — MCP App Store, Native MCP Manager e executor restrito. F3 independe do installer de F4; F4 independe do executor de F5.
 - **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.
 - **TUI MCP:** `/mcp` organiza Overview, Installed, Global, Local e Discover; `mcp server` oferece gestão CLI. Catalogs/Profiles F5 permanecem como superfícies arquivadas de leitura, fora do caminho de invocação.

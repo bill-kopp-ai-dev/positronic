@@ -1,0 +1,12 @@
+{
+  "name": "positronic",
+  "version": "0.1.0-dev.07c54d5e6c7f",
+  "commit": "07c54d5e6c7f5f8b9008a758059904618c37292f",
+  "runtime": "bun/1.3.14",
+  "contractRevision": "pblabs-agent-runtime-v0.1",
+  "sourceLayout": "gitlink",
+  "fork": "ea8fc8280a7c5501c131e8ca4683a88196b926e2",
+  "upstreamBase": "3dd1b3053979971d8eb03ef37b29de07b892d95c",
+  "sourceTree": "5b168980eb01f6c75240a40d0d4145be0ff887c6f883747b6af06ce346410a83",
+  "platform": "linux/amd64"
+}

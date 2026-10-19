@@ -1,0 +1,7 @@
+C /run
+A /run/secrets
+A /run/secrets/inference_api_key
+A /run/secrets/server_password
+C /usr
+C /usr/sbin
+A /usr/sbin/docker-init

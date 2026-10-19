@@ -309,6 +309,11 @@ preservados; decisões novas ou divergentes seguem o gate de ADR aplicável.
 
 ### F3.A — Dockerização
 
+**Estado:** concluída em 2026-10-19 com a candidata local
+`positronic:dev-07c54d5e6c7f`, conforme o
+[relatório e evidências F3.A](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
+Origem provisória por gitlink; a revisão final de F3.8 exige revalidação.
+
 **Objetivo:** entregar uma **imagem OCI candidata local** que forneça o
 artefato canônico para a publicação F4. O guia PBLabs exige Dockerfile próprio, build reproduzível,
 entrypoint documentado e labels OCI de procedência (§2.1, §2.2, §6.1). O
@@ -539,43 +544,43 @@ compilados e assets necessários.
 
 **DoD de F3.A:**
 
-- [ ] `Dockerfile` por produto (positronic) em `positronic/Dockerfile`,
+- [x] `Dockerfile` por produto (positronic) em `positronic/Dockerfile`,
       com `BASE` por digest, multi-stage e `USER` não-root.
-- [ ] `.dockerignore` ajustada; build local `docker buildx build
+- [x] `.dockerignore` ajustada; build local `docker buildx build
       --platform linux/amd64 --load -f positronic/Dockerfile
       -t positronic:dev-<revisão> .` da raiz conclui sem warnings críticos.
       `.dockerignore` na raiz do contexto ou `positronic/Dockerfile.dockerignore`
       exclui `.git`, `node_modules`, estado, credenciais e backups, preservando
       lockfiles, patches e assets necessários. Não copiar segredos para camadas.
-- [ ] Entry points `run`/`server`/`version` documentados e
+- [x] Entry points `run`/`server`/`version` documentados e
       exercitados em `docker run`.
-- [ ] Probe HTTP do modo `server` demonstra `healthy` e `unhealthy` em
+- [x] Probe HTTP do modo `server` demonstra `healthy` e `unhealthy` em
       containers de fixture, com auth configurada e sem vazar credenciais;
       inspecionar apenas a configuração do healthcheck não fecha o aceite.
-- [ ] Labels OCI `org.opencontainers.image.{source,revision,version,licenses}`
+- [x] Labels OCI `org.opencontainers.image.{source,revision,version,licenses}`
       presentes e verificáveis no build local via `docker image inspect`;
       inspeção do registry ocorre em F4.F2.
-- [ ] `version --json` retorna `name`, `version`, `commit`, `runtime` e
+- [x] `version --json` retorna `name`, `version`, `commit`, `runtime` e
       revisão do contrato coerentes com labels/registro, sem escrita no HOME.
-- [ ] Sem socket/API do Docker Engine no core; smoke usa `--cap-drop=ALL`,
+- [x] Sem socket/API do Docker Engine no core; smoke usa `--cap-drop=ALL`,
       usuário 10001:10001 e `--init` ou tratamento equivalente de filhos/sinais.
-- [ ] TUI via `docker run -it` e servidor via `docker run` sem TTY funcionam;
+- [x] TUI via `docker run -it` e servidor via `docker run` sem TTY funcionam;
       `SIGTERM` encerra no prazo documentado, sem órfãos nem corrupção na
       fixture, preservando exit codes de subcomandos. Compose/boot são F4.F3.
-- [ ] Origem do runtime e contexto de build identificados; nenhum checkout
+- [x] Origem do runtime e contexto de build identificados; nenhum checkout
       é necessário para executar a imagem instalada.
-- [ ] Contrato de HOME/paths/XDG/UID/GID homologado; seed/configuração e
+- [x] Contrato de HOME/paths/XDG/UID/GID homologado; seed/configuração e
       arquivos de fixture persistem após recriar o container. Registrar
       separadamente o aceite Memory/Docker ainda diferido pela ADR 0022.
-- [ ] Seed exclusivo, config global efetiva, assets/scaffold e
+- [x] Seed exclusivo, config global efetiva, assets/scaffold e
       preservação de preexistentes demonstrados conforme contrato acima;
       C03–C07 tratados na imagem, sem depender do installer de F4.
-- [ ] Auto-update e upgrades internos CLI/HTTP recusados na imagem sem
+- [x] Auto-update e upgrades internos CLI/HTTP recusados na imagem sem
       baixar/executar instaladores upstream; atualização externa é F4.
-- [ ] Leitor de secrets por provider demonstrado em fixture sem credenciais
+- [x] Leitor de secrets por provider demonstrado em fixture sem credenciais
       reais; inferência real usa autorização quando exigida, sem virar
       dependência do health ou do comando `version`.
-- [ ] Shell e Git homologados na imagem, com execução de comando local e
+- [x] Shell e Git homologados na imagem, com execução de comando local e
       criação de projeto/Git reais em fixture sob UID/GID de produção;
       registrar dependências de runtime incluídas e limitações, sem usar
       apenas `version`/health como prova das ferramentas essenciais.
@@ -1104,13 +1109,15 @@ as quatro ondas seguintes entregam e validam a candidata final.
 
 - [x] **F3.P — Pré-condições.** Desenho/pins e baselines registrados;
       pendências e autorizações diferidas têm gate/dono explícitos.
-- [ ] **F3.A — Dockerização.** Imagem `positronic:dev-<revisão>` builda em
+- [x] **F3.A — Dockerização.** Imagem `positronic:dev-<revisão>` builda em
       `linux/amd64`, sobe via `docker run`, responde a `version`/health,
       tem `USER` não-root, smoke com `--cap-drop=ALL`, labels OCI e healthcheck
       real. Seed/assets e config global efetiva ajustados (C03–C07).
       Origem do runtime e contexto de build identificados; nenhum
       checkout é necessário para executar a imagem. Upgrades internos
       upstream bloqueados (C02/C22); publicação/installer são F4.
+      Aceite local em 2026-10-19: [relatório F3.A](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md);
+      F3.8 revalida a origem/layout final.
 - [ ] **F3.4 — Skills registry.** Skills autorais/obtidas continuam
       passando pelo Workshop; staging, aprovação global/local, edição
       CAS, separação de comandos e descoberta não viram slash commands
@@ -1359,6 +1366,8 @@ F3 não introduz nível novo.
 | 2026-10-19 | Revisão criteriosa contra plano, decisões e código | [20 grupos de achados](../reports/POSITRONIC_F3_PLAN_REVIEW_2026-10-19.md) corrigidos: F3.P/D1–D4 reconciliados; tabela anterior tinha 15 linhas, com P3.4 duplicado agora absorvido por P1.4; namespace/publicação diferidos a F4; origem/Bun/cwd de checks corrigidos; health, entrypoints, secrets, seed e Docker verificáveis; upgrades internos bloqueados na candidata; fachada/workspaces/locks e etapas RP0–RP4 esclarecidos; regressões MCP/Journal, ambientes e critérios de fechamento alinhados. Revisão documental, sem implementação, execução de smokes ou fechamento de aceites. |
 | 2026-10-19 | Decisão D5 — estratégia de repositório público vs pessoal | Adicionada linha **D5** à tabela de decisões: `bill-kopp-ai-dev/alternative-positronic` permanece WIP do operador (preserva C01–C23); `p-bean-labs/positronic` será criado **limpo** via `git clone --no-local` + `git push` (sem fork/mirror/transfer) entre F3.A e F4.F2, começa privado até o primeiro `git tag vX.Y.Z` em F4.F1. Documento de governança em [`positronic/docs/repository-fork-strategy.md`](../repository-fork-strategy.md) com receita de clonagem, dependências, anti-padrões e separação explícita entre o slug Docker Hub `pbeanlabs/positronic` e o slug GitHub `p-bean-labs/positronic`. Sem execução de build/runtime; sem modificação de ADRs vigentes. |
 | 2026-10-19 | Execução F3.P — pré-condições e preparação | Concluídos desenho/pins de bases amd64, origem/Bun 1.3.14, probe/seed/config, projeção MCP e retenção Journal; fixture estática R12 e metadados/proposta G2 preparados. Instalação congelada sem scripts, typecheck 13/13 em cache e check documental passaram; gitlink/HEAD alinhados, fork limpo. [Baseline e anexos](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md). P0.4/P2.3/publicação P0.1 mantêm seus gates. Sem imagem, smokes, inferência, escrita no HOME real, commit/push ou novo aceite operacional. |
+
+| 2026-10-19 | Execução F3.A — Dockerização | Candidata local `positronic:dev-07c54d5e6c7f` construída de fontes limpas e gitlink fixo, com OCI/USER/health, seed exclusivo, config/assets e upgrades internos bloqueados. Vinte grupos Docker, TUI/Harness, backends em processos nativos e regressões focadas passaram. [Relatório e anexos](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md). Commits locais para procedência; nenhuma publicação, inferência real ou escrita no HOME do operador. F3.4/F3.8/F3.0 e gates F4/F5 permanecem próprios. |
 
 ## References
 
