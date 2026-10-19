@@ -1,8 +1,8 @@
 # Plano F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched
 
 - **Status:** plano enxuto após divisão; F3 agora cobre reestruturação interna (F3.8), Dockerização (F3.A), gerência local de skills (F3.4), identidade/HOME e os aceites herdados. As subfases IaC, instalação/atualização, operação, remoto, doc site e MCP App Store migraram para [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
-- **Date:** 2026-09-18 (original) / 2026-10-19 (divisão em F3/F4/F5)
-- **Revisão:** 2026-10-19 — revisão conjunta F3/F4/F5: dependências sem ciclos, seed/config/assets restaurados e aceites com dono único. Versão anterior preservada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md); nenhum aceite operacional novo
+- **Date:** 2026-09-18 (original) / 2026-10-19 (divisão em F3/F4/F5) / 2026-10-19 (decisões de execução registradas)
+- **Revisão:** 2026-10-19 — revisão conjunta F3/F4/F5: dependências sem ciclos, seed/config/assets restaurados e aceites com dono único. Versão anterior preservada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md); nenhum aceite operacional novo. Decisões de execução (onda inicial, correções CXX, draft de auditoria F3.8 e escopo de F3.0.5) registradas em [§"Decisões de execução registradas em 2026-10-19"](#decisões-de-execução-registradas-em-2026-10-19)
 - **Phase:** F3
 - **Depends:** F1/F2, refactor de skills historicamente chamado F4 e follow-ups disponíveis. A nova fase F4 de distribuição e a fase F5 de catálogo não são pré-requisitos de F3
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — guia aprovado em 19/10/2026; F3 absorve as seções de runtime/packaging/Docker-first; F4 cobre a publicação e instalação; F5 cobre a MCP App Store
@@ -1021,6 +1021,42 @@ definitivas do índice; `linux/arm64`. Resolver essas escolhas no
 planejamento de execução; não substituir os contratos vigentes por
 conveniência do release.
 
+<a id="decisões-de-execução-registradas-em-2026-10-19"></a>
+
+## Decisões de execução registradas em 2026-10-19
+
+Esta seção registra, sem reabrir os ADRs vigentes, as escolhas feitas pelo
+operador em 2026-10-19 antes do início da execução de F3. Elas **não
+substituem os contratos vigentes** (ADRs 0001–0030, ADRs propostos 0031–0041
+ainda em rascunho) nem antecipam F4/F5; cada item aponta para a cláusula do
+plano que ele resolve ou para o trabalho que ele libera. Reversões devem ser
+registradas em revisão posterior desta seção.
+
+| # | Decisão | Consequência para F3 | Origem no plano |
+|---|---|---|---|
+| **D1 — Onda inicial** | A execução começa por **F3.A — Dockerização** | Produzir `positronic/Dockerfile` + `.dockerignore`, entrypoints `run`/`server`/`version`, healthcheck real, labels OCI, paths/HOME/UID/GID e seed/config corrigidos (C03–C07). F3.4, F3.8 e F3.0 viram ondas subsequentes e reusam o build local. | §"Sequência e decisões ainda abertas" (1/4) e §F3.A |
+| **D2 — Lacunas C08/C09/C10/C11** | Tratar como **correções obrigatórias em F3**, antes dos aceites | C08/C09 (prévia MCP e snapshots com `env`): omitir credenciais inline na prévia pública, preservar CAS/fingerprint e o vínculo de snapshots privados. C10/C11 (Journal): corrigir `BundleJournalStore` para não coletar operações expiradas em novas escritas e alinhar o diagnóstico `retention-policy-required` à ADR 0030. Nenhuma exceção permanente. | §F3.0 (C08/C09/C10/C11) e revisão do código de 2026-10-17 |
+| **D3 — Draft de auditoria F3.8** | **Não tocar agora**; produzir/consumir quando entrarmos em F3.8 | RP0/RP1 continuam aguardando o draft `POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md`. Não usar documento inexistente como evidência. | §F3.8.1/F3.8.6 e nota sobre o draft ausente |
+| **D4 — Escopo de F3.0.5 (G2)** | **Incluir na primeira onda**, mas apenas no limite permitido pelo plano: inventário read-only e plano de recuperação proposto | A parte mutável (corte coordenado, replay/integração Memory, rollback com backup verificável) continua exigindo autorização explícita por alvo e ação do operador antes de qualquer escrita. Sem autorização, G2 permanece aberto. | §F3.0.5 |
+
+**Itens explicitamente fora do escopo desta execução:**
+
+- Publicação em Docker Hub, `release-manifest.json`, assinatura e `linux/arm64`
+  → continuam F4.1–F4.2.
+- Transporte `stdio` confiável, executor host restrito, catálogo MCP aberto →
+  continuam F5.
+- Instalação/upgrade, IaC, operações, remoto, doc site → continuam F4.
+- Gates pós-instalação **G-R7** e **G-R15** → continuam F4.F4; os links
+  preservados em F3 mantêm a rastreabilidade, mas não fecham nada.
+- Décisão sobre o namespace real do Docker Hub, schemas PBLabs finais e URLs
+  definitivas do índice → permanecem pendentes até homologação da publicação
+  candidata de F4.F2.
+
+**Rastreabilidade:** estas decisões foram registradas em conversa com o
+operador em 2026-10-19 antes do início da execução e ficam vinculadas a esta
+revisão. Mudanças devem atualizar esta tabela e a linha correspondente do
+histórico no final do plano.
+
 ## Riscos / Pendências
 
 - **R-Alt-12 — Build multiplataforma:** compilação Bun e assets precisam de
@@ -1072,6 +1108,7 @@ F3 não introduz nível novo.
 | 2026-10-19 | Incorporação da revisão de execução | Removido o ciclo de gates; F3.A/F3.B fecham com candidatas e a estável espera o aceite global. Gates herdados renomeados G-R7/G-R15, com âncoras antigas preservadas. Contrato proposto de HOME persistente, XDG, mounts e UID/GID alinhado aos smokes instalados. Origem de build pelo gitlink até F3.8 explicitada; imagem runtime dispensa checkout. CI publica `release-manifest.json`; installer grava `deployment.lock` local após validação. Scripts/workflows têm dono por subfase/repositório. Broker v2 integra o Native MCP Manager com inventário único e executor restrito sujeito a ADR. Nenhum aceite operacional fechado; sem execução de build/runtime. |
 | 2026-10-19 | Divisão de F3 em F3/F4/F5 | Plano dividido em três fases: **F3** (reestruturação interna + Dockerização + Skills local + fork patched + F3.0), **F4** (release + IaC + install/upgrade + operação + remoto + doc site) e **F5** (MCP App Store aberta). A versão anterior (2312 linhas) foi arquivada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md). F3.B → F4.F2; F3.C → F4.F4; F3.2 → F4.F3; F3.3 → F4.F1; F3.5 → F4.F6; F3.6 → F4.F7; F3.7 → F4.F5; F3.D → F5. Gate F3B/R15 → F4 G-R15. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |
 | 2026-10-19 | Revisão conjunta da divisão F3/F4/F5 | Removidas dependências de installer/publicação F4 e de entregas F5. Seed/config/assets C03–C07 restaurados; correções locais C08–C12 com dono F3. G-R7/G-R15 delegados integralmente a F4.F4 com âncoras preservadas. RP0–RP4 usam build e pacote locais, portam checks/drivers/SDK e medem um sync identificado. DoD local separado dos aceites sucessores; registros históricos preservados. Revisão documental, sem execução de runtime ou fechamento de gates. |
+| 2026-10-19 | Decisões de execução registradas | Adicionada a seção ["Decisões de execução registradas em 2026-10-19"](#decisões-de-execução-registradas-em-2026-10-19) com quatro decisões do operador (D1 onda inicial = F3.A; D2 correções obrigatórias C08/C09/C10/C11; D3 draft de auditoria F3.8 diferido; D4 escopo de F3.0.5 com parte mutável ainda exigindo autorização). Itens explicitamente fora do escopo da execução listados (publicação/registry, `linux/arm64`, assinatura, executor F5, F4 e gates pós-instalação). Sem execução de build/runtime; cabeçalho do plano atualizado. |
 
 ## References
 
