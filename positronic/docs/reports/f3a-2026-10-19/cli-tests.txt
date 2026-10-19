@@ -1,0 +1,16 @@
+bun test v1.3.14 (0d9b296a)
+
+test/server/httpapi-global.test.ts:
+(pass) global HttpApi > upgrades to the requested version [58.41ms]
+(pass) global HttpApi > rejects invalid upgrade payloads [33.38ms]
+(pass) global HttpApi > rejects invalid upgrade target versions [23.31ms]
+(pass) global HttpApi > rejects unsupported upgrade content types [21.57ms]
+
+test/cli/serve/serve-process.test.ts:
+(pass) opencode serve (subprocess) > starts, binds a port, and serves /global/health [2199.21ms]
+(pass) opencode serve (subprocess) > kills the subprocess on scope close [1974.10ms]
+
+ 6 pass
+ 0 fail
+ 10 expect() calls
+Ran 6 tests across 2 files. [6.41s]

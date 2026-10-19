@@ -1,0 +1,22 @@
+bun test v1.3.14 (0d9b296a)
+
+test/memory-runtime.test.ts:
+(pass) global startup config wins over project config and freezes backend until disposal [35.12ms]
+(pass) invalid global config disables Memory without silently falling back to a writable backend [2.08ms]
+
+test/memory-global-storage.test.ts:
+(pass) graphify: absent server HOME is read-only; create, CAS, restart and separate HOMEs [46.81ms]
+(pass) graphify: replacing publication retains live leases and invalidates node/cursor tokens [45.76ms]
+(pass) graphify: global mutation locks, revision invalidation and durable Dream gate [46.11ms]
+(pass) sqlite: absent server HOME is read-only; create, CAS, restart and separate HOMEs [31.32ms]
+(pass) sqlite: replacing publication retains live leases and invalidates node/cursor tokens [47.25ms]
+(pass) sqlite: global mutation locks, revision invalidation and durable Dream gate [41.34ms]
+(pass) global authority rejects noncanonical HOME, symlinks, insecure paths and incompatible artifacts without reset [6.10ms]
+(pass) archiveLegacy moves unrecognized entries out of the way and unblocks fresh publication [9.67ms]
+(pass) archiveLegacy distinguishes absent storage from filesystem failures [5.27ms]
+(pass) corrupt versioned global settings and lost published artifact block reads and preserve state [8.61ms]
+
+ 12 pass
+ 0 fail
+ 88 expect() calls
+Ran 12 tests across 2 files. [2.06s]

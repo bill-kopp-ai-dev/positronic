@@ -80,13 +80,13 @@ Journal permaneceu vazio. Contagens não são somadas entre tentativas.
 - [Build bruto](./f3a-2026-10-19/build.log.gz), [inspect OCI](./f3a-2026-10-19/image-inspect.json),
   [version JSON](./f3a-2026-10-19/version.json), [manifesto de assets](./f3a-2026-10-19/assets.json).
 - [20 grupos Docker](./f3a-2026-10-19/smoke.json), [diff do filesystem](./f3a-2026-10-19/docker-diff.txt),
-  [log do servidor](./f3a-2026-10-19/server.log). O diff contém só os mountpoints
+  [log do servidor](./f3a-2026-10-19/server.txt). O diff contém só os mountpoints
   injetados pelo Docker para init/secrets; nenhuma escrita do produto fora do HOME.
 - [TUI](./f3a-2026-10-19/tui.json) e [transcript PTY](./f3a-2026-10-19/tui.ansi.gz);
   [config global em processos nativos](./f3a-2026-10-19/native-config.json).
-- [Seed C](./f3a-2026-10-19/seed-tests.log), [CLI/HTTP/serve](./f3a-2026-10-19/cli-tests.log),
-  [skills](./f3a-2026-10-19/skill-tests.log), [Memory nativa](./f3a-2026-10-19/memory-tests.log),
-  [typecheck](./f3a-2026-10-19/typecheck.log), [capabilities](./f3a-2026-10-19/capabilities-check.log).
+- [Seed C](./f3a-2026-10-19/seed-tests.txt), [CLI/HTTP/serve](./f3a-2026-10-19/cli-tests.txt),
+  [skills](./f3a-2026-10-19/skill-tests.txt), [Memory nativa](./f3a-2026-10-19/memory-tests.txt),
+  [typecheck](./f3a-2026-10-19/typecheck.txt), [capabilities](./f3a-2026-10-19/capabilities-check.txt).
 - [Auditoria nativa](./f3a-2026-10-19/native-audit.json), [ldd runtime](./f3a-2026-10-19/ldd-runtime.txt),
   [metafile](./f3a-2026-10-19/metafile.json.gz), listas e índices Debian no mesmo diretório.
 - [SHA256SUMS](./f3a-2026-10-19/SHA256SUMS) cobre todos os anexos.

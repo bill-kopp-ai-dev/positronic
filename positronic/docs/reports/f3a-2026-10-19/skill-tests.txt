@@ -1,0 +1,28 @@
+bun test v1.3.14 (0d9b296a)
+
+test/meta-skill.test.ts:
+(pass) bundled global skills match the versioned install templates [2.26ms]
+(pass) skill-creator meta-skill > uses the same valid v1 frontmatter required of proposed skills [1.20ms]
+(pass) project-bootstrap meta-skill > uses the same valid v1 frontmatter required of proposed skills [0.08ms]
+(pass) project-bootstrap meta-skill > creates an R&D brief and forbids direct writes to the capsule [0.07ms]
+(pass) project-bootstrap meta-skill > only references capabilities that exist in this build [0.05ms]
+(pass) project-bootstrap meta-skill > explains how to handle a missing <name> [0.02ms]
+
+test/seed-templates.test.ts:
+(pass) SeedTemplates > seedSkill writes a fresh skill with 0700 directory and 0600 file modes [6.74ms]
+(pass) SeedTemplates > seedSkill is non-destructive when the file already exists (operator edit preserved) [0.77ms]
+(pass) SeedTemplates > seedSkill rejects a relative home and an invalid skill name [0.31ms]
+(pass) SeedTemplates > assertUnderRoot rejects a target that escapes the global skills root [0.18ms]
+(pass) SeedTemplates > seedAll seeds every bundled skill whose mirror is present and reports the rest as absent [2.29ms]
+(pass) SeedTemplates > discoverSkills returns the bundled names after a fresh install [2.26ms]
+(pass) SeedTemplates > discoverSkills is empty on a fresh, empty HOME [0.24ms]
+(pass) SeedTemplates > upgradeDiff is identical when the on-disk skill matches the proposal [0.50ms]
+(pass) SeedTemplates > upgradeDiff returns added/removed lines for a meaningful change [0.56ms]
+(pass) SeedTemplates > upgradeSkill without confirm returns the diff but never writes [0.81ms]
+(pass) SeedTemplates > upgradeSkill with confirm replaces the file and re-applies 0600 mode [0.49ms]
+(pass) SeedTemplates > upgradeAll never writes; every per-skill entry is unconfirmed [3.23ms]
+
+ 18 pass
+ 0 fail
+ 60 expect() calls
+Ran 18 tests across 2 files. [350.00ms]

@@ -1,0 +1,37 @@
+$ ../../source/opencode/node_modules/.bin/tsgo --noEmit
+positronic-typecheck: scoped to 13 packages
+
+   • Packages in scope: @opencode-ai/tui, @positronic/global-agent, @positronic/goal, @positronic/heartbeat, @positronic/journal, @positronic/mcp-docker, @positronic/memory-explorer, @positronic/memory-graphify, @positronic/policy-hierarchy, @positronic/projects, @positronic/schedule, @positronic/skill-workshop, opencode
+   • Running typecheck in 13 packages
+   • Remote caching disabled
+
+@opencode-ai/tui:typecheck: cache hit, replaying logs 87f1b8fe64d0c017
+@positronic/heartbeat:typecheck: cache hit, replaying logs d6a7491e21eba1cd
+opencode:typecheck: cache hit, replaying logs 7043854728807409
+@positronic/journal:typecheck: cache hit, replaying logs 52a51719ba5eebd0
+@positronic/memory-explorer:typecheck: cache hit, replaying logs cca44af0b7ca3c79
+opencode:typecheck: $ tsgo --noEmit
+@opencode-ai/tui:typecheck: $ tsgo --noEmit
+@positronic/heartbeat:typecheck: $ tsgo --noEmit
+@positronic/journal:typecheck: $ tsgo --noEmit
+@positronic/memory-explorer:typecheck: $ tsgo --noEmit
+@positronic/policy-hierarchy:typecheck: cache hit, replaying logs c665ccecd9f62bb2
+@positronic/policy-hierarchy:typecheck: $ tsgo --noEmit
+@positronic/skill-workshop:typecheck: cache miss, executing 88048549c0729026
+@positronic/mcp-docker:typecheck: cache hit, replaying logs 1cfa245ebfb3b384
+@positronic/mcp-docker:typecheck: $ tsgo --noEmit
+@positronic/projects:typecheck: cache hit, replaying logs 71c5e2e2aec00d61
+@positronic/projects:typecheck: $ tsgo --noEmit
+@positronic/memory-graphify:typecheck: cache hit, replaying logs 51bc3f12890f473e
+@positronic/memory-graphify:typecheck: $ tsgo --noEmit
+@positronic/global-agent:typecheck: cache hit, replaying logs 4b55051d5b36c30f
+@positronic/schedule:typecheck: cache hit, replaying logs 1ec70066cf8173e1
+@positronic/schedule:typecheck: $ tsgo --noEmit
+@positronic/goal:typecheck: cache hit, replaying logs 4fd0909914567ef2
+@positronic/global-agent:typecheck: $ tsgo --noEmit
+@positronic/goal:typecheck: $ tsgo --noEmit
+@positronic/skill-workshop:typecheck: $ tsgo --noEmit
+
+ Tasks:    13 successful, 13 total
+Cached:    12 cached, 13 total
+  Time:    1.286s
