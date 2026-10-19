@@ -29,7 +29,16 @@ const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, 
 const managed = new ManagedServers(paths)
 const installed = await managed.install({ id: "local_smoke", displayName: "Local smoke", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
 if (installed.activated || Object.keys(await managed.effective(projects[0]!)).length) throw new Error("new installation was available before activation")
-const allowed = await managed.allowProject(installed.id, { projectKey: Paths.projectKeyForPath(projects[0]!), projectRoot: projects[0]! }, installed.revision)
+const preview = await managed.previewTransition({
+  id: installed.id,
+  targetScope: "local",
+  expectedServerRevision: installed.revision,
+  projects: [{ projectKey: Paths.projectKeyForPath(projects[0]!), projectRoot: projects[0]! }],
+  activateWhenReady: false,
+  saveDisabledDraft: true,
+})
+if (preview.blockers.length) throw new Error(preview.blockers.join("; "))
+const allowed = (await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).server
 await managed.saveConfig(installed.id, projects[0], { network: "none", mounts: [], allowedTools: ["ping"] }, 0)
 await managed.activate(installed.id, true, allowed.revision)
 if (Object.keys(await managed.effective(projects[1]!)).length) throw new Error("local server leaked into unassigned project")

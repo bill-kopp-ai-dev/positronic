@@ -1054,10 +1054,10 @@ index 0000000000000000000000000000000000000000..a2b30d52c38099da6a45150434a6efcd
 +console.log(JSON.stringify({ migrationBackup: migration.backup, results }))
 diff --git c/tests/integration/mcp-local-image-smoke/run.ts i/tests/integration/mcp-local-image-smoke/run.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..64efaa308dd6b2dc63f3e4c0963b92354528ce42
+index 0000000000000000000000000000000000000000..6815894be49bc2ac2743525db351964e3f0ee045
 --- /dev/null
 +++ i/tests/integration/mcp-local-image-smoke/run.ts
-@@ -0,0 +1,52 @@
+@@ -0,0 +1,61 @@
 +import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { dirname, join } from "node:path"
@@ -1089,7 +1089,16 @@ index 0000000000000000000000000000000000000000..64efaa308dd6b2dc63f3e4c0963b9235
 +const managed = new ManagedServers(paths)
 +const installed = await managed.install({ id: "local_smoke", displayName: "Local smoke", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
 +if (installed.activated || Object.keys(await managed.effective(projects[0]!)).length) throw new Error("new installation was available before activation")
-+const allowed = await managed.allowProject(installed.id, { projectKey: Paths.projectKeyForPath(projects[0]!), projectRoot: projects[0]! }, installed.revision)
++const preview = await managed.previewTransition({
++  id: installed.id,
++  targetScope: "local",
++  expectedServerRevision: installed.revision,
++  projects: [{ projectKey: Paths.projectKeyForPath(projects[0]!), projectRoot: projects[0]! }],
++  activateWhenReady: false,
++  saveDisabledDraft: true,
++})
++if (preview.blockers.length) throw new Error(preview.blockers.join("; "))
++const allowed = (await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).server
 +await managed.saveConfig(installed.id, projects[0], { network: "none", mounts: [], allowedTools: ["ping"] }, 0)
 +await managed.activate(installed.id, true, allowed.revision)
 +if (Object.keys(await managed.effective(projects[1]!)).length) throw new Error("local server leaked into unassigned project")

@@ -6,6 +6,13 @@ const root = resolve(import.meta.dir, "../..")
 const catalog = await Bun.file(join(root, "positronic/upstream/patches.json")).json()
 const families = await Bun.file(join(root, "positronic/upstream/families.json")).json()
 
+test("inherited ignore rules cannot omit audited sources from a new clone", () => {
+  const result = Bun.spawnSync(["git", "ls-files", "-z"], { cwd: root })
+  expect(result.exitCode).toBe(0)
+  const tracked = new Set(result.stdout.toString().split("\0"))
+  expect(catalog.managedPaths.filter((path: string) => !tracked.has(path))).toEqual([])
+})
+
 // A missing/reverted hunk, missing owned source or altered native patch must
 // fail before sync/build. Behavioral package regressions run alongside this gate.
 for (const family of families) {

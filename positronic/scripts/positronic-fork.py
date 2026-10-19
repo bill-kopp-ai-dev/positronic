@@ -186,6 +186,9 @@ def verify():
         if item["target"] not in seen and (not (path.is_file() or path.is_symlink()) or digest(content(path)) != item["sha256"]):
             raise SystemExit(f"Historical fork file was lost or changed without a patch: {item['source']}")
     if managed() != set(record["managedPaths"]): raise SystemExit("Managed sources changed; regenerate catalog")
+    tracked = set(git("ls-files", "-z").decode().split("\0"))
+    missing = sorted(set(record["managedPaths"]) - tracked)
+    if missing: raise SystemExit(f"Audited sources missing from Git (check inherited ignore rules): {missing}")
     for directory in (ROOT / "packages").glob("positronic-*"):
         for path in directory.rglob("*.ts"):
             if "node_modules" in path.parts: continue

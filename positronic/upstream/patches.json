@@ -11377,7 +11377,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "e16a489707d76c4fbf8fb04d5778ee44233924f6086a394d6ae1be305340f4a1",
+      "sha256": "921c41abaa55eb453f2e77a60e3f02448b662dfab56a358aac0e091411802bdf",
       "files": [
         {
           "path": "packages/opencode/test/f1-v2-integration.test.ts",
@@ -11424,7 +11424,7 @@
         {
           "path": "tests/integration/mcp-local-image-smoke/run.ts",
           "status": "A",
-          "sha256": "437fed603595fdde641e2d99046e9d29cb69bac1f0dc45aaa7a601d2737c6386",
+          "sha256": "6939efbb2c98a166f9283b3398a8d5851a37c89bb6f1a08a13de7f861c9d132b",
           "mode": "100644"
         },
         {
