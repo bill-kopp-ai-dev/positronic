@@ -5,8 +5,10 @@
 | [POSITRONIC_F0_EXECUTION_PLAN.md](./closed/POSITRONIC_F0_EXECUTION_PLAN.md) | entregue | F0 — Skeleton + Sync Infra |
 | [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) | concluído (F1.1--F1.8); pendências delegadas para [planos específicos](#plans-por-capability) | F1 — Projects + Journal + Goals + Schedules + Permissive |
 | [POSITRONIC_F2_EXECUTION_PLAN.md](./closed/POSITRONIC_F2_EXECUTION_PLAN.md) | implementação concluída; pendências delegadas para [MCP plan](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md), [Schedule Preapproval](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) e F3.5 | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |
-| [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) | esboço — inclui seed idempotente da workflow skill `skill-creator` | F3 — Installer + Release + Marketplace + Remote Clients |
-| [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | histórico; substituído pela capability MCP com broker Positronic | arquivado |
+| [POSITRONIC_F3_EXECUTION_PLAN.md](./POSITRONIC_F3_EXECUTION_PLAN.md) | enxuto após divisão em 19/10/2026; cobre F3.0 (aceites herdados), F3.8 (fork patched), F3.A (Dockerização) e F3.4 (Skills local); referência arquivada em [closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md) | F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched |
+| [POSITRONIC_F4_EXECUTION_PLAN.md](./POSITRONIC_F4_EXECUTION_PLAN.md) | novo em 19/10/2026; absorve release pipeline (F3.3), boot (F3.2), install/upgrade (F3.C), operação (F3.7), remoto (F3.5) e doc site (F3.6) | F4 — Release, IaC, Instalação, Operação, Remoto e Documentação |
+| [POSITRONIC_F5_EXECUTION_PLAN.md](./POSITRONIC_F5_EXECUTION_PLAN.md) | novo em 19/10/2026; absorve MCP App Store aberta (F3.D); referência arquivada em [closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | F5 — MCP App Store aberta |
+| [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | histórico; substituído pela capability MCP com broker Positronic e pelo F5 atual | arquivado |
 
 ## Plans por capability
 
