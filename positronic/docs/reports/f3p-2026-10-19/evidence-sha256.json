@@ -1,0 +1,11 @@
+{
+  "build-base.txt": "ec1686d44b5a45b8624841d5815dee40ef735371f7fc7c9a858a7687d8cda734",
+  "bun-checksum.txt": "526b934f6647a17c4f84d83f94d3d5e83202ada81150139c260bb20a7b6fb9ad",
+  "bun-release-SHASUMS256.txt": "0fec8a7c8c72e903dba7ca24b533f9e924da296e65dec32418f68389ccd26165",
+  "capabilities.txt": "4b07c3f2cb6fbc93c5d071c0c3dd544125c330e95d15415d0bbe9c9a80d7e6f7",
+  "frozen-install.txt": "87113280669fb9b8145ba3768e1ff713002376ed55918d4f5c9ca8e3f19cea58",
+  "g2-metadata.json": "44f2020728935188c3887f47f7606eba8e63fad4e1809a3440225bbc530341b5",
+  "runtime-base.txt": "734a23568d30d84d8344fe720f9ba4c93764fa539f6c924061048a5f5abeceac",
+  "typecheck-stderr.txt": "9a413aaeb8bad65722906a965e100b328560c3ed34ac3789d4d7d9ef3dcd6bde",
+  "typecheck.txt": "7ff204e198f45ed1b1870fa7477cc117a6410f777bd9e3983f2446cf7f1b2974"
+}

@@ -1,6 +1,6 @@
 # Plano F3 — Reestruturação, Dockerização, Identidade/HOME, Fork patched
 
-- **Status:** planejado; nenhum aceite novo fechado. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
+- **Status:** execução iniciada; F3.P concluída em 2026-10-19 como preparação, com [baselines e contratos registrados](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md). Nenhum aceite operacional novo fechado; F3.A, F3.4, F3.8 e F3.0 continuam abertas. F3 cobre pré-condições (F3.P), Dockerização (F3.A), gerência local de skills (F3.4), reestruturação interna (F3.8), identidade/HOME e aceites herdados (F3.0). IaC, instalação/atualização, operação, remoto, doc site e MCP App Store pertencem a [F4](./POSITRONIC_F4_EXECUTION_PLAN.md) e [F5](./POSITRONIC_F5_EXECUTION_PLAN.md)
 - **Date:** 2026-09-18 (original) / 2026-10-19 (divisão em F3/F4/F5) / 2026-10-19 (decisões de execução registradas)
 - **Revisão:** 2026-10-19 — pré-condições e ondas reconciliadas com D1–D4, build local separado da publicação, fronteira de workspaces esclarecida e validações tornadas verificáveis. [Relatório desta revisão](../reports/POSITRONIC_F3_PLAN_REVIEW_2026-10-19.md). Versão anterior preservada em [`closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md); nenhum aceite operacional novo. Decisões do operador preservadas em [D1–D4](#decisões-de-execução-registradas-em-2026-10-19)
 - **Phase:** F3
@@ -23,7 +23,9 @@ skills já entregue. “F5 Catalog/Gateway” designa a proposta histórica
 substituída pela ADR 0004-ter. As fases ativas F4 (distribuição) e F5
 (MCP App Store) são os planos novos, sem mudança retroativa desses aceites.
 
-Esta revisão é documental. Resultados de testes/smokes citados são históricos; a
+As revisões anteriores à execução de F3.P são documentais. Os resultados de
+checks locais novos estão no [baseline de 19/10](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md);
+os testes/smokes das entregas herdadas citados abaixo são históricos. A
 [revisão dos planos arquivados](../reports/POSITRONIC_F3_CLOSED_PLANS_REVIEW_2026-10-17.md)
 e a [inspeção do código](../reports/POSITRONIC_F3_CODE_REVIEW_2026-10-17.md)
 permanecem como evidência, com snapshot
@@ -228,14 +230,17 @@ ao build de implementação e validação que só podem terminar em F3.A.
 Não constitui aceite operacional. D1–D4 continuam vigentes: F3.P prepara
 F3.A e a preparação read-only de G2 pode ocorrer em paralelo (D4).
 
-**Estado:** itens ainda abertos. A tabela anterior continha 15 linhas,
+**Estado:** preparação concluída em 2026-10-19, conforme o
+[relatório de execução e rastreabilidade por item](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md).
+Implementação/homologação de F3.A e os gates posteriores continuam abertos.
+A tabela anterior continha 15 linhas,
 com P3.4 duplicando P1.4; P3.4 fica absorvido por P1.4. Os IDs são
 preservados para rastreabilidade. Decisões técnicas rotineiras cabem ao
 agente dentro dos contratos vigentes; os gates humanos são os de F3.0.
 
-Todos os arquivos de decisão citados abaixo são **entregáveis a criar**, e
-não fontes já existentes. `reports/` e `decisions/` nesta seção são relativos
-a `positronic/docs/`.
+Os documentos de preparação citados abaixo foram criados nesta execução;
+seus desenhos não atestam implementação do runtime. `reports/` e
+`decisions/` nesta seção são relativos a `positronic/docs/`.
 
 | ID | Pendência e evidência exigida | Gate / responsável |
 |---|---|---|
@@ -270,17 +275,30 @@ antecipados são baselines e precisam de revalidação se o corte F3.8 os afetar
 
 **Critério de saída / DoD de F3.P:**
 
-- [ ] P0.2/P0.3/P1.1–P1.4 com desenho, fontes e pins registrados nos
+- [x] P0.2/P0.3/P1.1–P1.4 com desenho, fontes e pins registrados nos
       documentos indicados; P3.1–P3.3 com resultados em
       `reports/POSITRONIC_F3_BASELINE_<data>.md`.
-- [ ] P2.1/P2.2 têm desenho de conformidade e critérios de regressão;
+- [x] P2.1/P2.2 têm desenho de conformidade e critérios de regressão;
       implementar/testar permanece nos gates F3 correspondentes.
-- [ ] Falhas de baseline têm diagnóstico e dono; aprovação dos checks
+- [x] Falhas de baseline têm diagnóstico e dono; aprovação dos checks
       e smokes permanece obrigatória no aceite da candidata final.
-- [ ] P0.1/P0.4/P2.3 explicitamente diferidos ao gate correto; não
+- [x] P0.1/P0.4/P2.3 explicitamente diferidos ao gate correto; não
       exigir namespace público, todos os ADRs ou LLM real para iniciar F3.A.
-- [ ] P3.4 absorvido por P1.4, sem checklist duplicado.
-- [ ] D4 tem trilha paralela de preparação, sem escrita no HOME real.
+- [x] P3.4 absorvido por P1.4, sem checklist duplicado.
+- [x] D4 tem trilha paralela de preparação, sem escrita no HOME real.
+
+**Evidências de saída (19/10):** [origem/Bun](../build-origin.md),
+[bases/probe](../docker-bases.md), [seed](../seed-contract.md),
+[auditoria JSONC](../reports/POSITRONIC_OPENCODE_EXAMPLE_AUDIT_2026-10-19.md),
+[projeção MCP](../mcp-redaction.md), [retenção Journal](../journal-retention-runtime.md),
+[fixture R12](../f3-memory-navigation-fixture.md) e
+[inventário/proposta G2](../reports/POSITRONIC_F3_G2_PREPARATION_2026-10-19.md).
+Typecheck: 13/13 tarefas em cache, exit 0; capabilities check: exit 0;
+instalação congelada com scripts ignorados: exit 0, lock inalterado.
+Bun temporário 1.3.14; Bun instalado do operador 1.4.2 preservado.
+P0.4 fica em F3.8 (próximo ID observado 0031, reconfirmar antes da auditoria);
+P2.3 aguarda provider/modelo/autorização em F3.0.4; homologação pública
+P0.1 fica em F4.F2. Nenhum build ou smoke do produto foi executado.
 
 **Limites:** F3.P permite inspeção, documentos e checks locais de baseline
 (com seus caches/arquivos temporários), sem build da imagem nem execução de
@@ -1084,7 +1102,7 @@ As cinco subfases F3.P/F3.A/F3.4/F3.8/F3.0 têm critérios próprios. O
 resumo abaixo é o **aceite de fechamento de F3**; F3.P é preparação,
 as quatro ondas seguintes entregam e validam a candidata final.
 
-- [ ] **F3.P — Pré-condições.** Desenho/pins e baselines registrados;
+- [x] **F3.P — Pré-condições.** Desenho/pins e baselines registrados;
       pendências e autorizações diferidas têm gate/dono explícitos.
 - [ ] **F3.A — Dockerização.** Imagem `positronic:dev-<revisão>` builda em
       `linux/amd64`, sobe via `docker run`, responde a `version`/health,
@@ -1340,6 +1358,7 @@ F3 não introduz nível novo.
 | 2026-10-19 | Adição da subfase F3.P (pendências prévias) | Levantamento do operador identificou 14 pendências (P0/P1/P2/P3) antes do primeiro `docker build` de F3.A. Adicionada a seção ["F3.P — Resolução de pendências anteriores a F3"](#f3p--pendências-de-resolução-anterior-a-f3a) com tabela de itens, encadeamento `F3.P → F3.A → F3.4 → F3.8 → F3.0`, critério de saída, out of scope e DoD. Tabela "Entregas F3" passa de quatro para cinco subfases. P0.1–P3 (14 itens) endereçados via arquivos em `positronic/docs/` e `reports/POSITRONIC_F3_BASELINE_<data>.md`. Sem modificação de ADRs vigentes; sem execução de build/runtime. |
 | 2026-10-19 | Revisão criteriosa contra plano, decisões e código | [20 grupos de achados](../reports/POSITRONIC_F3_PLAN_REVIEW_2026-10-19.md) corrigidos: F3.P/D1–D4 reconciliados; tabela anterior tinha 15 linhas, com P3.4 duplicado agora absorvido por P1.4; namespace/publicação diferidos a F4; origem/Bun/cwd de checks corrigidos; health, entrypoints, secrets, seed e Docker verificáveis; upgrades internos bloqueados na candidata; fachada/workspaces/locks e etapas RP0–RP4 esclarecidos; regressões MCP/Journal, ambientes e critérios de fechamento alinhados. Revisão documental, sem implementação, execução de smokes ou fechamento de aceites. |
 | 2026-10-19 | Decisão D5 — estratégia de repositório público vs pessoal | Adicionada linha **D5** à tabela de decisões: `bill-kopp-ai-dev/alternative-positronic` permanece WIP do operador (preserva C01–C23); `p-bean-labs/positronic` será criado **limpo** via `git clone --no-local` + `git push` (sem fork/mirror/transfer) entre F3.A e F4.F2, começa privado até o primeiro `git tag vX.Y.Z` em F4.F1. Documento de governança em [`positronic/docs/repository-fork-strategy.md`](../repository-fork-strategy.md) com receita de clonagem, dependências, anti-padrões e separação explícita entre o slug Docker Hub `pbeanlabs/positronic` e o slug GitHub `p-bean-labs/positronic`. Sem execução de build/runtime; sem modificação de ADRs vigentes. |
+| 2026-10-19 | Execução F3.P — pré-condições e preparação | Concluídos desenho/pins de bases amd64, origem/Bun 1.3.14, probe/seed/config, projeção MCP e retenção Journal; fixture estática R12 e metadados/proposta G2 preparados. Instalação congelada sem scripts, typecheck 13/13 em cache e check documental passaram; gitlink/HEAD alinhados, fork limpo. [Baseline e anexos](../reports/POSITRONIC_F3_BASELINE_2026-10-19.md). P0.4/P2.3/publicação P0.1 mantêm seus gates. Sem imagem, smokes, inferência, escrita no HOME real, commit/push ou novo aceite operacional. |
 
 ## References
 

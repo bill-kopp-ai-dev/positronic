@@ -31,7 +31,7 @@
 | Camada | Tag | Origem | Imutabilidade |
 |---|---|---|---|
 | Dev local (F3.A, F3.8) | `positronic:dev-<sha-curto>` | build local | substituível |
-| Auditoria F3.8 | `pbeanlabs/positronic:dev-<sha-curto>` | build local; **sem push** | substituível |
+| Auditoria F3.8 | `positronic:dev-<sha-curto>-fork` | build local; **sem push** | substituível |
 | Release F4 | `pbeanlabs/positronic:<semver>` | build reproduzível F4.F1 | imutável |
 | Release F4 | `pbeanlabs/positronic:latest` | aponta para o último `<semver>` | mutável |
 
@@ -39,8 +39,8 @@
 ao commit que produziu a imagem. Para builds do fork patched, anexar sufixo:
 
 - `positronic:dev-a511b19-fork` — imagem de F3.A baseada no fork patched local.
-- `pbeanlabs/positronic:dev-a511b19-fork` — mesmo conteúdo, mas tag
-  reservada para F4.F2 (sem push nesta fase).
+- `pbeanlabs/positronic:dev-a511b19-fork` — exemplo de tag reservada para
+  F4.F2; não criar essa tag em F3, conforme o plano vigente.
 
 ## 3. Política de push (gate **F4.F2**)
 
@@ -75,9 +75,9 @@ ao commit que produziu a imagem. Para builds do fork patched, anexar sufixo:
 
 - **2FA** é **obrigatório** na conta Docker Hub. Tipo preferido: **TOTP**
   (Authy, 1Password, Aegis). **Não** usar SMS.
-- **PAT** chamado `positronic-dev-f3` (criado em 2026-10-19) tem escopo
-  `Read, Write, Public` e **não foi ativado** em nenhum host. Será
-  ativado apenas em F4.F2.
+- **PAT ainda não gerado**, conforme confirmação do operador registrada
+  no histórico de 2026-10-19. Geração/escopos de `positronic-release-f4`
+  serão homologados em F4.F2, sem ativação em hosts de desenvolvimento.
 - O PAT **não é** armazenado em texto deste documento. Referência externa:
   gerenciador de senhas do operador.
 - Rotação do PAT: a cada release F4 ou após suspeita de exposição.
@@ -112,6 +112,9 @@ virar **aceite operacional** (gate F4.F2):
   (`p.bean.labs@gmail.com`), e 2FA TOTP ativado. PAT **não** foi gerado
   nesta data, em respeito à vedação de §3 até F4.F2. P0.1 do plano F3
   considerado **resolvido em F3.P**; itens remanescentes ficam em F4.F2.
+- 2026-10-19: execução de F3.P reconciliou a tabela de tags com a vedação
+  de prefixo público em F3 e removeu a afirmação contraditória de PAT criado.
+  Nenhuma consulta a conta, geração de token, login ou push foi realizada.
 
 ## 8. Referências
 
