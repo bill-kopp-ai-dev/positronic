@@ -1,0 +1,54 @@
+{
+  "image": "sha256:d0e1b20902743990ee9532ef4b5b2dab7f7feec0471a4ab74e1f8e54f79f065f",
+  "cases": [
+    {
+      "scenario": "legacy CLI SIGKILL leaves a running container (reproduced)",
+      "passed": true
+    },
+    {
+      "scenario": "normal",
+      "passed": true
+    },
+    {
+      "scenario": "ignore-eof",
+      "passed": true
+    },
+    {
+      "scenario": "list-error",
+      "passed": true
+    },
+    {
+      "scenario": "initialize-hang",
+      "passed": true
+    },
+    {
+      "scenario": "call-hang",
+      "passed": true
+    },
+    {
+      "scenario": "CLI SIGKILL cleans A and preserves live B; recovery preserves live owners",
+      "passed": true
+    },
+    {
+      "scenario": "cancellation before CID publication",
+      "passed": true
+    },
+    {
+      "scenario": "HTTP/CLI shared discovery error cleans container",
+      "passed": true
+    },
+    {
+      "scenario": "Engine unavailable retains recoverable ownership",
+      "passed": true
+    },
+    {
+      "scenario": "broker SIGKILL; wrong Engine retains evidence; restart recovers",
+      "passed": true
+    }
+  ],
+  "cleanup": {
+    "containers": 0,
+    "pendingExecutions": 0
+  },
+  "success": true
+}

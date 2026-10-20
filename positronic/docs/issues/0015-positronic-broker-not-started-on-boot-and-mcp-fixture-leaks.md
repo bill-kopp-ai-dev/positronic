@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — diagnóstico elaborado em 2026-10-20; reprodução pendente de isolamento controlado. Sem correção nem feature planejada |
+| Status | **Em validação** — correções implementadas, ponte nativa implantada e regressões exercitadas em 2026-10-20. Reboot real e percurso humano W.b pendentes; ver adendo de execução ao final |
 | Severidade | Alta — bloqueia o aceite W.b/F3.0.1 (smoke supervisionado dos quatro servidores MCP via TUI Positronic) e qualquer uso supervisionado que pressuponha o broker autoritativo. Risco colateral: criação de containers Percival duplicados a cada inicialização ad-hoc, fora do escopo do `inventory/profile v2` |
 | Componentes | `positronic/scripts/positronic-dev.sh`; `positronic/Dockerfile` (ENTRYPOINT/CMD); ausência de `positronic/docker-compose.yml` ou unit systemd; ausência de autostart em `~/.config/hypr/autostart.lua`; runtime Docker do operador (`/home/bill/Projects/nanobot/docker-compose.yml` é o paralelismo funcional) |
 | Comportamento reproduzido em | Host Omarchy do operador, sessão gráfica Hyprland ativa em 2026-10-20; `ps -ef | grep -E 'opencode serve|positronic serve|positronic-dev\.sh'` → vazio após reboot matinal; `ss -ltn | grep -E ':4096|:12790'` → vazio; apenas `127.0.0.1:18790` (nanobot Percival) e `127.0.0.1:8765` (gateway WebSocket) estavam em escuta. HOME `~/.positronic` está consistente: o último `audit.jsonl` registrado em 2026-10-17T19:38 (F2.8), runtime/bin sem alteração desde 2026-09-24, nenhum lock stale |
@@ -204,7 +204,7 @@ e não é trabalho de uma única issue. Esta issue **abre apenas o registro
 do estado atual**; cada item acima vira uma issue específica no momento
 em que o operador autorizar.
 
-## Critérios de aceite
+## Critérios originais (histórico; substituídos pelo adendo de execução)
 
 - [ ] Reprodução controlada (em ambiente isolado) confirmando que, após o
       reboot e sem ação manual, **nenhum** processo Positronic (`opencode serve`,
@@ -289,3 +289,50 @@ curl -fsS http://127.0.0.1:4096/global/health
 | 2026-10-20 | Agente executou as cinco pré-condições da seção 0 do runbook F3.0.1 e constatou broker ausente. Relatório de investigação apresentado ao operador. |
 | 2026-10-20 | Operador informou inicialização manual do Positronic; agente reexecutou as pré-condições e detectou a duplicação dos 6 IDs Percival em 7 containers avulsos. |
 | 2026-10-20 | Operador decidiu converter o conjunto em issue aberta; agente redigiu este registro com base no que foi observado, sem mutação da HOME, do registry v2 ou dos containers existentes. |
+
+## Adendo de execução — 2026-10-20
+
+O operador autorizou executar o [plano 0015](../plans/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md).
+A [ADR 0046](../decisions/0046-mcp-execution-ownership.md) define ownership
+MCP e a ponte nativa temporária; o [relatório](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md)
+contém artefatos, verificações, backup, rollout e limites.
+
+O repro sintético confirmou container vivo após SIGKILL do CLI Docker no
+transporte anterior. A correção cria ownership privado antes de create,
+confere CID/labels no Engine ao encerrar e recupera donos mortos após crash.
+Descoberta HTTP/CLI, refresh e fixtures usam o mesmo mecanismo. Comandos
+desejados continuam estáveis; execuções simultâneas da mesma imagem podem ser
+legítimas e têm dono/contexto identificáveis.
+
+A amostra atual não continha os nomes históricos. A soma original de treze
+containers/sete avulsos é incompatível com a tabela que lista doze extras.
+EXPOSE não comprova HTTP nem publicação de porta. SHA da imagem não é
+identidade de runtime e imagem local não exige registry privado. Os seis
+containers fixos são geridos pelo broker nanobot, sem restart individual;
+foram preservados, junto com gateway/broker. Não houve limpeza por imagem,
+prefixo Percival, ausência de label ou prune.
+
+A ponte supervisiona `opencode serve` nativo, com binário fixado por hash,
+HOME/UID atuais, senha privada, lock de autoridade e linger. O comando
+`positronic` conecta por attach. O Compose de referência foi testado em HOME
+nova UID 10001; MCP dentro do core OCI continua aguardando F5.
+
+Critérios efetivos desta correção:
+
+- [x] Reproduzir a lacuna de cleanup em isolamento; histórico inconclusivo não
+  é apresentado como atribuição comprovada dos avulsos.
+- [x] ADR define runtime temporário, ownership e ausência de migração de HOME.
+- [x] Implementar cleanup/recuperação compartilhados e provar zero sobras nas
+  fixtures, com preservação de clientes/containers alheios.
+- [x] Fixture F3.0.1: três runs sequenciais e duas concorrentes, quatro IDs por run.
+- [x] Smoke real Percival v2: quatro IDs, três calls e duas transições por servidor.
+- [x] Preparar e instalar supervisão nativa com autenticação, backup e boot opt-in.
+- [x] Registrar ausência atual dos avulsos históricos; remediação não aplicável
+  nesta amostra, sem inventar remoção de sete ou doze containers.
+- [ ] Após reboot coordenado, sem login gráfico, uma autoridade responde no
+  endpoint esperado e executa MCP conforme gates vigentes.
+- [ ] Operador completa percurso TUI W.b/F3.0.1 e anexa sua evidência humana.
+
+O primeiro critério original descrevia **ausência** após boot; isso é
+baseline do defeito. O aceite corrigido exige **presença** após boot. Health
+do core OCI e habilitação de unit/linger não substituem essa evidência.

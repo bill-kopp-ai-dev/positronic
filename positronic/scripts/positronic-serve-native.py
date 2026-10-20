@@ -1,0 +1,113 @@
+#!/usr/bin/env python3
+"""Temporary native bridge (ADR 0046). A pinned opencode serve owns the runtime."""
+import argparse
+import base64
+import hashlib
+import json
+import os
+from pathlib import Path
+import socket
+import stat
+import subprocess
+import sys
+import time
+import urllib.request
+
+
+def private_file(path):
+    descriptor = os.open(path, os.O_RDONLY | os.O_NOFOLLOW | os.O_NONBLOCK)
+    with os.fdopen(descriptor) as stream:
+        info = os.fstat(stream.fileno())
+        if not stat.S_ISREG(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077 or info.st_size > 16384:
+            raise ValueError("expected a private file owned by the service UID")
+        return stream.read()
+
+
+def main():
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument("config", type=Path)
+    parser.add_argument("action", choices=["serve", "attach", "health", "cli"])
+    parser.add_argument("arguments", nargs=argparse.REMAINDER)
+    args = parser.parse_args()
+    config = json.loads(private_file(args.config))
+    for name in ["home", "projects", "binary", "release", "passwordFile", "opencodeConfig", "docker"]:
+        if not Path(config[name]).is_absolute():
+            raise ValueError(f"{name} must be absolute")
+    home = Path(config["home"]).resolve(strict=True)
+    if home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
+        raise ValueError("HOME must already exist, private and owned by the service UID")
+    binary = Path(config["binary"]).resolve(strict=True)
+    if hashlib.sha256(binary.read_bytes()).hexdigest() != config["sha256"]:
+        raise ValueError("native runtime checksum mismatch")
+    password = private_file(config["passwordFile"]).removesuffix("\n")
+    if not password or any(char in password for char in "\r\n\0"):
+        raise ValueError("invalid password file")
+    port = config.get("port", 4096)
+    if not isinstance(port, int) or not 0 < port < 65536:
+        raise ValueError("invalid port")
+    environment = dict(os.environ)
+    environment.update(config.get("environment", {}))
+    environment.update({
+        "POSITRONIC_HOME": str(home), "POSITRONIC_PROJECTS": config["projects"],
+        "EXPERIMENTAL_POSITRONIC": "true", "OPENCODE_CONFIG": config["opencodeConfig"],
+        "OPENCODE_SERVER_PASSWORD": password,
+        "OPENCODE_DISABLE_AUTOUPDATE": "true", "POSITRONIC_IMMUTABLE_RUNTIME": "true",
+        "POSITRONIC_PROJECT_TEMPLATES_DIR": str(Path(config["release"]) / "share/templates/project"),
+        "POSITRONIC_SKILL_ASSETS_DIR": str(Path(config["release"]) / "share/templates/global-skills"),
+        "POSITRONIC_CLI": config["cli"],
+        "DOCKER_CONTEXT": config["dockerContext"],
+        "PATH": str(Path(config["docker"]).parent) + ":" + environment.get("PATH", "/usr/bin:/bin"),
+    })
+    environment.pop("DOCKER_HOST", None)
+    for kind in ["data", "config", "state", "cache"]:
+        environment[f"XDG_{kind.upper()}_HOME"] = str(home / "runtime" / kind)
+    environment["TMPDIR"] = str(home / "runtime/tmp")
+    os.umask(0o077)
+    os.chdir(Path.home())
+    if args.action == "health":
+        request = urllib.request.Request(f"http://127.0.0.1:{port}/global/health", headers={
+            "Authorization": "Basic " + base64.b64encode(f"opencode:{password}".encode()).decode(),
+        })
+        deadline = time.monotonic() + 30
+        while True:
+            try:
+                with urllib.request.urlopen(request, timeout=2) as response:
+                    body = response.read(16385)
+                    result = json.loads(body) if len(body) <= 16384 else {}
+                    if response.status == 200 and result.get("healthy") is True and result.get("version"):
+                        print(json.dumps({"healthy": True, "version": result["version"]}))
+                        return
+            except (OSError, ValueError):
+                pass
+            if time.monotonic() >= deadline:
+                raise ValueError("native server readiness failed")
+            time.sleep(0.5)
+    if args.action == "serve":
+        for key in ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "XDG_STATE_HOME", "XDG_CACHE_HOME", "TMPDIR"]:
+            Path(environment[key]).mkdir(parents=True, exist_ok=True, mode=0o700)
+        deadline = time.monotonic() + 30
+        while True:
+            engine = subprocess.run([config["docker"], "--context", config["dockerContext"], "info", "--format", "{{.ID}}"],
+                                    capture_output=True, text=True, timeout=5, env=environment)
+            if engine.returncode == 0 and engine.stdout.strip() == config["engine"]:
+                break
+            if time.monotonic() >= deadline:
+                raise ValueError("pinned Docker Engine not ready")
+            time.sleep(1)
+        with socket.socket() as probe:
+            probe.setsockopt(socket.SOL_SOCKET, socket.SO_REUSEADDR, 1)
+            probe.bind(("127.0.0.1", port))
+        command = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(port)]
+    elif args.action == "attach":
+        command = [str(binary), "attach", f"http://127.0.0.1:{port}", *args.arguments]
+    else:
+        command = [str(binary), *args.arguments]
+    os.execve(binary, command, environment)
+
+
+if __name__ == "__main__":
+    try:
+        main()
+    except (OSError, ValueError, KeyError, subprocess.SubprocessError):
+        print("positronic native: preflight failed; check private config, runtime hash, ownership, Engine and port", file=sys.stderr)
+        sys.exit(78)

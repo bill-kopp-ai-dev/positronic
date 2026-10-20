@@ -49,6 +49,8 @@
 | [0044](./0044-build-support.md) | Build, workspaces e suporte | Accepted | 2026-10-19 | F3.8 |
 | [0045](./0045-documentation-assets.md) | Documentação e assets incorporados | Accepted | 2026-10-19 | F3.8 |
 
+| [0046](./0046-mcp-execution-ownership.md) | Ownership MCP e ponte nativa temporária de boot | Accepted | 2026-10-20 | F3/F4 |
+
 ## Convenções
 
 Cada ADR segue:

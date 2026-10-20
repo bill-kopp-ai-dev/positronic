@@ -2,7 +2,8 @@ import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { Client } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js"
-import { StdioClientTransport } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js"
+import { managedStdio } from "../../../packages/opencode/src/mcp/managed-stdio"
+import { assertFixtureClean } from "./lifecycle"
 import { Paths } from "../../../packages/positronic-projects/src/index"
 import { ManagedServers } from "../../../packages/positronic-mcp-docker/src/managed"
 import { make } from "../../../packages/positronic-mcp-docker/src/service"
@@ -10,7 +11,11 @@ import { Effect } from "../../../packages/opencode/node_modules/effect/dist/inde
 
 async function docker(args: string[]): Promise<string> {
   const process = Bun.spawn(["docker", ...args], { stdout: "pipe", stderr: "pipe" })
-  const [stdout, stderr, status] = await Promise.all([new Response(process.stdout).text(), new Response(process.stderr).text(), process.exited])
+  const [stdout, stderr, status] = await Promise.all([
+    new Response(process.stdout).text(),
+    new Response(process.stderr).text(),
+    process.exited,
+  ])
   if (status !== 0) throw new Error(stderr.trim() || `docker ${args[0]} failed`)
   return stdout.trim()
 }
@@ -27,8 +32,16 @@ for (const project of projects) {
 }
 const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
 const managed = new ManagedServers(paths)
-const installed = await managed.install({ id: "local_smoke", displayName: "Local smoke", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
-if (installed.activated || Object.keys(await managed.effective(projects[0]!)).length) throw new Error("new installation was available before activation")
+const installed = await managed.install({
+  id: "local_smoke",
+  displayName: "Local smoke",
+  description: "",
+  version: "1",
+  scope: "local",
+  source: { type: "local-image", imageId },
+})
+if (installed.activated || Object.keys(await managed.effective(projects[0]!)).length)
+  throw new Error("new installation was available before activation")
 const preview = await managed.previewTransition({
   id: installed.id,
   targetScope: "local",
@@ -41,11 +54,13 @@ if (preview.blockers.length) throw new Error(preview.blockers.join("; "))
 const allowed = (await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).server
 await managed.saveConfig(installed.id, projects[0], { network: "none", mounts: [], allowedTools: ["ping"] }, 0)
 await managed.activate(installed.id, true, allowed.revision)
-if (Object.keys(await managed.effective(projects[1]!)).length) throw new Error("local server leaked into unassigned project")
+if (Object.keys(await managed.effective(projects[1]!)).length)
+  throw new Error("local server leaked into unassigned project")
 const command = (await Effect.runPromise(make(paths).activeConfigs(projects[0]!))).local_smoke?.command
-if (!command || !command.includes("--pull=never") || command.at(-1) !== imageId) throw new Error("local image command is not pinned")
+if (!command || !command.includes("--pull=never") || command.at(-1) !== imageId)
+  throw new Error("local image command is not pinned")
 const client = new Client({ name: "positronic-smoke", version: "1" })
-const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
+const transport = managedStdio({ command: command[0]!, args: [...command.slice(1)] }, managed)
 try {
   await client.connect(transport)
   const listed = await client.listTools()
@@ -55,7 +70,18 @@ try {
   if (result.content[0]?.type !== "text" || result.content[0].text !== "pong") throw new Error("tool call failed")
   const current = await managed.inspect(installed.id)
   await managed.activate(installed.id, false, current.revision)
-  try { await managed.authorize(projects[0]!, installed.id, "ping"); throw new Error("deactivation did not revoke a connected client") }
-  catch (cause) { if (cause instanceof Error && cause.message === "deactivation did not revoke a connected client") throw cause }
-  console.log(JSON.stringify({ imageId, initialized: true, tools: ["ping"], result: "pong", deniedAfterDeactivation: true }))
-} finally { await client.close() }
+  try {
+    await managed.authorize(projects[0]!, installed.id, "ping")
+    throw new Error("deactivation did not revoke a connected client")
+  } catch (cause) {
+    if (cause instanceof Error && cause.message === "deactivation did not revoke a connected client") throw cause
+  }
+  console.log(
+    JSON.stringify({ imageId, initialized: true, tools: ["ping"], result: "pong", deniedAfterDeactivation: true }),
+  )
+} finally {
+  await client.close().finally(() => transport.close())
+  const current = await managed.inspect(installed.id)
+  await managed.delete(installed.id, current.revision, installed.id)
+  console.log(JSON.stringify({ cleanup: await assertFixtureClean(managed, home) }))
+}

@@ -1070,7 +1070,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
                   throw cause
                 })
               if (command instanceof McpSchema.McpDockerError) return { tools: [], error: command.message }
-              return await discoverManagedTools(command)
+              return await discoverManagedTools(command, mcpDocker.managedServers)
             }
             case "browse-path":
               return await mcpDocker.managedServers.browsePath(input.directory)

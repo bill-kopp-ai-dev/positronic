@@ -5,6 +5,7 @@ import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { Paths } from "@positronic/projects"
 import { mcpAuditPath, registryPath } from "./paths"
+import { Executions, homeIdentity, isManagedCommand } from "./execution"
 import {
   InstalledServer,
   McpDockerError,
@@ -61,6 +62,19 @@ export async function projectRootForDirectory(directory: string): Promise<string
 }
 
 export class ManagedServers {
+  private recovery?: ReturnType<Executions["recover"]>
+  execution(command: readonly string[], directory?: string) {
+    return new Executions(this.paths.home).acquire(command, directory)
+  }
+
+  ownsCommand(command: readonly string[]) {
+    return isManagedCommand(this.paths.home, command)
+  }
+
+  recoverExecutions() {
+    return new Executions(this.paths.home).recover()
+  }
+
   constructor(
     private readonly paths: Paths.PositronicPaths,
     private readonly inspectImage: (image: string) => Promise<{ Id: string; RepoDigests?: readonly string[] }> = inspectDockerImage,
@@ -538,6 +552,10 @@ export class ManagedServers {
   }
 
   async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[]; refreshKey: string }>> {
+    await (this.recovery ??= this.recoverExecutions().catch((cause) => {
+      this.recovery = undefined
+      throw cause
+    }))
     const registry = await this.registry()
     const root = await projectRootForDirectory(projectRoot)
     const projectKey = root ? Paths.projectKeyForPath(root) : undefined
@@ -591,6 +609,8 @@ export class ManagedServers {
     })
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
+      "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
+      "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
       "--network", config.network,
       ...config.mounts.flatMap((mount) => ["--mount", `type=bind,src=${mount.source},dst=${mount.target}${mount.readonly ? ",readonly" : ""}`]),
       ...environment,

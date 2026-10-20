@@ -487,6 +487,13 @@ Compose em fixture descartável. O lock instalado é aceite de F4.F4.
 
 ### F4.F3 — Boot integration (modo serviço)
 
+**Adendo 2026-10-20:** [ADR 0046](../decisions/0046-mcp-execution-ownership.md)
+entrega uma ponte nativa temporária opt-in para MCP no host atual, com binário
+fixado, systemd user e linger. O [Compose de referência](../../compose/core.compose.yml)
+foi exercitado em fixture OCI. Isso não encerra installer/F4.F4, reboot real,
+G2 ou executor F5. Ver [relatório 0015](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
+
+
 **Estado:** unit/start/stop/status do produto ainda sem aceite de distribuição
 até a entrega de F4.F4. A supervisão canônica passa a ser **Docker Compose /
 Docker daemon**, não systemd direto; uma unit `systemd --user` pode

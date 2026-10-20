@@ -1,0 +1,26 @@
+{
+  "health": {
+    "healthy": true,
+    "version": "0.1.0-native.8d2955ff15a9.dirty.2192147fbecf"
+  },
+  "anonymousConfigStatus": 401,
+  "mcp": {
+    "agentmail": "connected",
+    "khan-calendar": "connected",
+    "deep-research": "connected",
+    "notes": "connected",
+    "weather": "connected",
+    "osm": "connected"
+  },
+  "stopCleanup": true,
+  "startFreshOwnership": true,
+  "systemdCrashRecovery": true,
+  "enabled": "enabled",
+  "linger": "yes",
+  "registryAndProfilesUnchanged": true,
+  "preservedContainers": 8,
+  "activeOwnedContainers": 6,
+  "pendingExecutions": 0,
+  "bootWithoutLoginConfigured": true,
+  "hostReboot": "pending operator window"
+}

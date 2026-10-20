@@ -2393,3 +2393,12 @@ F3 não introduz nível novo.
   — gate G-R7.
 - Upstream local `install` e ferramentas de build — fontes
   de reuso, sem presumir publicação/compatibilidade Positronic.
+
+## Adendo de execução — issue 0015 (2026-10-20)
+
+Lifecycle MCP, descoberta e fixtures foram corrigidos sob a ADR 0046.
+Fixture F3.0.1: cinco runs, quatro IDs por run, zero containers próprios ao
+final. Smoke Percival real: quatro IDs, três calls e duas transições por ID,
+zero sobras. A ponte nativa usa a HOME existente no mesmo UID; Compose OCI
+foi testado separadamente. W.b humano, reboot real, G2 e Memory/Docker
+continuam pendentes. [Relatório e evidências](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md).

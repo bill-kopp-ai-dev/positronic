@@ -15,12 +15,13 @@
 // - o percurso TUI real (W.b/F3.0.1) permanece fora desta fixture e é
 //   responsabilidade do operador.
 
-import { mkdir, mkdtemp, writeFile } from "node:fs/promises"
+import { mkdir, mkdtemp, writeFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 
 import { Client } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/index.js"
-import { StdioClientTransport } from "../../../packages/opencode/node_modules/@modelcontextprotocol/sdk/dist/esm/client/stdio.js"
+import { managedStdio } from "../../../packages/opencode/src/mcp/managed-stdio"
+import { assertFixtureClean } from "./lifecycle"
 
 import { Paths } from "../../../packages/positronic-projects/src/index"
 import { ManagedServers } from "../../../packages/positronic-mcp-docker/src/managed"
@@ -106,6 +107,7 @@ type InstallOutcome = {
   called: boolean
   result?: string
   removed: boolean
+  errors: string[]
 }
 
 const outcomes: InstallOutcome[] = []
@@ -118,95 +120,114 @@ for (const fixture of SERVERS) {
   // Kahn Calendar: provider atual confinado a `network: none`, sem dependência
   // externa. As demais mantêm o mesmo alvo da fixture para preservar a
   // cobertura nominal dos quatro IDs no broker.
-  const mounts = fixture.id === "notes"
-    ? [{ source: notesVault, target: "/vault", readonly: false }]
-    : []
+  const mounts = fixture.id === "notes" ? [{ source: notesVault, target: "/vault", readonly: false }] : []
 
-  const installed = await managed.install({
-    id,
-    displayName: fixture.displayName,
-    description: fixture.description,
-    version: "f3-0-1",
-    scope: "local",
-    source: { type: "local-image", imageId },
-  })
-  if (installed.activated) throw new Error(`${id} should be installed but not yet activated`)
-
-  const preview = await managed.previewTransition({
-    id: installed.id,
-    targetScope: "local",
-    expectedServerRevision: installed.revision,
-    projects: [{ projectKey: Paths.projectKeyForPath(firstProject), projectRoot: firstProject }],
-    activateWhenReady: false,
-    saveDisabledDraft: true,
-  })
-  if (preview.blockers.length) throw new Error(`${id}: ${preview.blockers.join("; ")}`)
-
-  const applied = await managed.applyTransition(
-    preview.proposal,
-    preview.previewToken,
-    crypto.randomUUID(),
-  )
-
-  // A configuração precisa ser persistida explicitamente para propagar
-  // `env.POSITRONIC_FIXTURE_TOOL` ao container — o `preview` inicial não tem
-  // um `basis` (server novo) e portanto não grava config. A revisão atual do
-  // config é `0` porque o `applyTransition` acima não chegou a escrever um
-  // config de fato para o destino (apenas o snapshot em `manifest`).
-  const configInput = {
-    network: "none" as const,
-    mounts,
-    env: { POSITRONIC_FIXTURE_TOOL: fixture.tool },
-    allowedTools: [fixture.tool],
+  const outcome: InstallOutcome = {
+    id: fixture.id,
+    tool: fixture.tool,
+    allowed: false,
+    called: false,
+    removed: false,
+    errors: [],
   }
-  await managed.saveConfig(installed.id, firstProject, configInput, 0)
-  await managed.activate(installed.id, true, applied.server.revision)
+  await (async () => {
+    const installed = await managed.install({
+      id,
+      displayName: fixture.displayName,
+      description: fixture.description,
+      version: "f3-0-1",
+      scope: "local",
+      source: { type: "local-image", imageId },
+    })
+    if (installed.activated) throw new Error(`${id} should be installed but not yet activated`)
 
-  // Garantir isolamento entre projetos locais: `secondProject` permanece
-  // sem visibilidade do servidor recém-instalado.
-  if (Object.keys(await managed.effective(secondProject)).length) {
-    throw new Error(`${id} leaked into the unassigned project`)
-  }
+    const preview = await managed.previewTransition({
+      id: installed.id,
+      targetScope: "local",
+      expectedServerRevision: installed.revision,
+      projects: [{ projectKey: Paths.projectKeyForPath(firstProject), projectRoot: firstProject }],
+      activateWhenReady: false,
+      saveDisabledDraft: true,
+    })
+    if (preview.blockers.length) throw new Error(`${id}: ${preview.blockers.join("; ")}`)
 
-  const command = (await Effect.runPromise(make(paths).activeConfigs(firstProject)))[id]?.command
-  if (!command || !command.includes("--pull=never") || command.at(-1) !== imageId) {
-    throw new Error(`${id}: local-image command is not pinned`)
-  }
+    const applied = await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())
 
-  const client = new Client({ name: "positronic-fixture-f3-0-1", version: "f3-0-1" })
-  const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
-  const outcome: InstallOutcome = { id: fixture.id, tool: fixture.tool, allowed: false, called: false, removed: false }
-  try {
-    await client.connect(transport)
-    const listed = await client.listTools()
-    const toolNames = listed.tools.map((tool) => tool.name)
-    if (!toolNames.includes(fixture.tool)) {
-      throw new Error(`${id}: tool discovery missing ${fixture.tool}; tools=${toolNames.join(",")}`)
+    // A configuração precisa ser persistida explicitamente para propagar
+    // `env.POSITRONIC_FIXTURE_TOOL` ao container — o `preview` inicial não tem
+    // um `basis` (server novo) e portanto não grava config. A revisão atual do
+    // config é `0` porque o `applyTransition` acima não chegou a escrever um
+    // config de fato para o destino (apenas o snapshot em `manifest`).
+    const configInput = {
+      network: "none" as const,
+      mounts,
+      env: { POSITRONIC_FIXTURE_TOOL: fixture.tool },
+      allowedTools: [fixture.tool],
+    }
+    await managed.saveConfig(installed.id, firstProject, configInput, 0)
+    await managed.activate(installed.id, true, applied.server.revision)
+
+    // Garantir isolamento entre projetos locais: `secondProject` permanece
+    // sem visibilidade do servidor recém-instalado.
+    if (Object.keys(await managed.effective(secondProject)).length) {
+      throw new Error(`${id} leaked into the unassigned project`)
     }
 
-    await managed.authorize(firstProject, installed.id, fixture.tool)
-    outcome.allowed = true
-    const result = await client.callTool({ name: fixture.tool, arguments: {} })
-    outcome.called = true
-    const text = result.content[0]
-    if (text?.type !== "text" || text.text !== fixture.toolResult) {
-      throw new Error(`${id}: unexpected tool result ${JSON.stringify(result.content)}`)
+    const command = (await Effect.runPromise(make(paths).activeConfigs(firstProject)))[id]?.command
+    if (!command || !command.includes("--pull=never") || command.at(-1) !== imageId) {
+      throw new Error(`${id}: local-image command is not pinned`)
     }
-    outcome.result = fixture.toolResult
 
-    const current = await managed.inspect(installed.id)
-    const deleteConfirmation = id
-    await managed.delete(id, current.revision, deleteConfirmation)
-    outcome.removed = true
-  } finally {
-    await client.close()
-    outcomes.push(outcome)
-  }
+    const client = new Client({ name: "positronic-fixture-f3-0-1", version: "f3-0-1" })
+    const transport = managedStdio({ command: command[0]!, args: [...command.slice(1)] }, managed)
+    try {
+      await client.connect(transport)
+      const listed = await client.listTools()
+      const toolNames = listed.tools.map((tool) => tool.name)
+      if (!toolNames.includes(fixture.tool)) {
+        throw new Error(`${id}: tool discovery missing ${fixture.tool}; tools=${toolNames.join(",")}`)
+      }
+
+      await managed.authorize(firstProject, installed.id, fixture.tool)
+      outcome.allowed = true
+      const result = await client.callTool({ name: fixture.tool, arguments: {} })
+      outcome.called = true
+      const text = result.content[0]
+      if (text?.type !== "text" || text.text !== fixture.toolResult) {
+        throw new Error(`${id}: unexpected tool result ${JSON.stringify(result.content)}`)
+      }
+      outcome.result = fixture.toolResult
+    } finally {
+      await client.close().finally(() => transport.close())
+    }
+  })().catch((cause) => outcome.errors.push(cause instanceof Error ? cause.message : String(cause)))
+  await managed
+    .inspect(id)
+    .then(async (current) => {
+      await managed.delete(id, current.revision, id)
+      outcome.removed = true
+    })
+    .catch(() => outcome.errors.push("Installation cleanup failed; retain fixture HOME"))
+  outcomes.push(outcome)
 }
+const cleanup = await assertFixtureClean(managed, home).catch((cause) => ({ error: cause.message }))
+const success =
+  outcomes.every((outcome) => outcome.removed && outcome.called && !outcome.errors.length) && !("error" in cleanup)
+if (success && process.env.POSITRONIC_MCP_SMOKE_KEEP !== "1") await rm(root, { recursive: true, force: true })
+if (!success) process.exitCode = 1
 
-console.log(JSON.stringify({
-  fixtureTag,
-  imageId,
-  backend: "local-image",
-  runs: outcomes,
-}, null, 2))
+console.log(
+  JSON.stringify(
+    {
+      fixtureTag,
+      imageId,
+      backend: "local-image",
+      cleanup,
+      success,
+      ...(!success ? { retainedSmokeDirectory: root } : {}),
+      runs: outcomes,
+    },
+    null,
+    2,
+  ),
+)

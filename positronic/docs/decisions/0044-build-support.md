@@ -46,3 +46,11 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Adendo — issue 0015 (2026-10-20)
+
+A [ADR 0046](0046-mcp-execution-ownership.md) orienta fixtures com cleanup
+verificado no Engine e ponte nativa fixada por hash. Os drivers sintéticos
+exercitam SIGKILL, deadlines, concorrência e recuperação; o Compose OCI
+continua sem executor MCP. Build nativo e instalação são opt-in, com backup
+e sem migração de HOME. Resultados no relatório da issue 0015.

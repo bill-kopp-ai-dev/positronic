@@ -1,0 +1,69 @@
+# ADR 0046 — Ownership das execuções MCP e ponte nativa de boot
+
+- **Status:** Accepted para implementação; ativação no host após validação.
+- **Data:** 2026-10-20.
+- **Autorização:** operador pediu executar o plano da issue 0015 nesta sessão.
+- **Fases:** lifecycle F3; ponte de disponibilidade F4, temporária até F5.
+
+## Decisão
+
+Manter `opencode serve` como autoridade. A capability MCP adquire uma execução
+Docker com identidade UUID, labels opacas da HOME, CID e registro privado
+atômico em `mcp/executions/`. Inventário/perfis v2 e gates permanecem vigentes.
+O registro contém boot ID, PID e início Linux do processo, contexto Docker e
+ID do Engine; não contém env, argv da imagem ou credenciais.
+
+Separar `docker create` de `docker start --attach --interactive`: a aquisição
+publica ownership antes de criar, aguarda a resposta de create e só então
+entrega o transporte. Assim cancelar a conexão não permite uma criação tardia
+sem registro. `--rm`, `--pull=never`, entrypoint e isolamento são preservados.
+O transporte da aplicação fecha o CLI e remove somente o CID cujas labels
+coincidem com a execução e HOME. Consulta posterior ao Engine confirma remoção.
+Falhas preservam registro `cleanup-pending` e geram diagnóstico sem stderr bruto.
+
+Recuperar automaticamente somente registros de dono comprovadamente morto no
+mesmo host (machine ID, boot ID, PID e start time). Dono vivo ou ambíguo é
+preservado. Engine/contexto divergente impede remoção. Conexões concorrentes
+têm ownership independente. Nenhuma remoção por imagem, nome Percival ou prune.
+Recuperação é idempotente, inclusive entre processos; labels/CID são conferidos
+antes de cada remoção e ausência só é sucesso quando o Engine respondeu.
+
+A descrição desejada do MCP continua determinística. UUID, CID e contexto
+efêmero são adquiridos no start, fora de `activeConfigs`/`refreshKey`.
+Serializar operações de troca/refresh por instância protege o store de clientes.
+
+Para o host atual, autorizar ponte **opt-in** `systemd --user` que supervisiona
+um binário nativo fixado por hash, no UID/HOME existentes, com Docker CLI local.
+Essa exceção temporária a F4.F3 permite MCP antes do executor F5. Compose segue
+o contrato canônico OCI e não recebe socket Docker. Não migrar HOME, semear
+config por cima da existente ou ativar timers/capabilities por consequência.
+Lock por HOME, senha por arquivo privado, loopback, cleanup e rollback são
+parte do launcher. Boot sem login usa linger explícito. Reboot real requer
+janela do operador, pois interrompe outros produtos deste host.
+
+## Reuso e consequências
+
+Reutilizar StdioClientTransport do SDK, finalizers Effect, Docker Engine e
+systemd; sem outra dependência ou daemon. A pesquisa de forks existente não
+oferece ownership/recuperação equivalente. O helper Docker fica na capability;
+a adaptação SDK fica na aplicação. Ownership operacional não é nova identidade
+de Session, EventV2 ou migração do registry.
+
+Limites: crash durante create pode exigir reconciliação posterior. Registro
+ambíguo ou Engine indisponível é falha observável; não inventar cleanup bem
+sucedido. Docker fora de Linux não satisfaz a prova de morte `/proc` e exige
+remediação explícita. Boot canônico OCI não prova disponibilidade MCP.
+
+## Verificação
+
+Fixture adversarial no Engine real: EOF, falha/timeout, CLI morto, dois donos,
+SIGKILL/recovery e Engine indisponível; fixture F3.0.1 repetida e concorrente.
+Testes de lifecycle da aplicação, tipos, catálogo e replay. Registrar resultados
+e pendências no relatório da issue 0015, sem atribuir os avulsos históricos a
+esta causa sem eventos/IDs suficientes.
+
+## Referências
+
+- [Plano](../plans/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md)
+- [Broker vigente](0004-ter-mcp-local-broker.md)
+- [Família MCP](0042-mcp-skills.md), [HTTP](0038-http-sdk.md), [CLI](0037-cli-commands.md)

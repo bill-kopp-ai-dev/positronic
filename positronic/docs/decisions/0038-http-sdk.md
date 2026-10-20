@@ -45,3 +45,11 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Adendo — issue 0015 (2026-10-20)
+
+A [ADR 0046](0046-mcp-execution-ownership.md) define ownership por execução,
+cleanup verificado no Engine, descoberta compartilhada com prazo e recuperação
+de donos mortos. Comandos desejados continuam estáveis; UUID/CID são adquiridos
+no start. Serve usa o FileLock existente para excluir outra autoridade na HOME.
+Testes e resultados ficam no relatório da issue 0015.

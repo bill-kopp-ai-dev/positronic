@@ -17,6 +17,10 @@
 # Ferramenta não mapeada cai na resposta "pong", preservando compatibilidade
 # com a fixture histórica e fornecendo um stub visivelmente fora do catálogo.
 
+# Adversarial modes exercise the real Engine without credentials or networks.
+if [ "$POSITRONIC_FIXTURE_MODE" = "ignore-eof" ] || [ "$POSITRONIC_FIXTURE_MODE" = "initialize-hang" ]; then
+  trap '' TERM
+fi
 case "$POSITRONIC_FIXTURE_TOOL" in
   ping)                TOOL="ping";                 RESULT="pong" ;;
   mail_get_status)     TOOL="mail_get_status";      RESULT="agentmail-fixture-ok" ;;
@@ -35,13 +39,22 @@ while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
   case "$line" in
     *'"method":"initialize"'*)
+      [ "$POSITRONIC_FIXTURE_MODE" = "initialize-hang" ] && continue
       printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"positronic-local-smoke","version":"1.0.0"}}}\n' "$id"
       ;;
     *'"method":"tools/list"'*)
+      if [ "$POSITRONIC_FIXTURE_MODE" = "list-error" ]; then
+        printf '{"jsonrpc":"2.0","id":%s,"error":{"code":-32603,"message":"synthetic list failure"}}\n' "$id"
+        continue
+      fi
       printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"%s","description":"Local smoke tool","inputSchema":{"type":"object","properties":{}}}]}}\n' "$id" "$TOOL"
       ;;
     *'"method":"tools/call"'*)
+      [ "$POSITRONIC_FIXTURE_MODE" = "call-hang" ] && continue
       printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"%s"}]}}\n' "$id" "$RESULT"
       ;;
   esac
 done
+if [ "$POSITRONIC_FIXTURE_MODE" = "ignore-eof" ] || [ "$POSITRONIC_FIXTURE_MODE" = "initialize-hang" ]; then
+  while :; do sleep 1; done
+fi

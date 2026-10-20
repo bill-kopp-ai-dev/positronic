@@ -1,0 +1,27 @@
+# Canonical OCI core reference. MCP managed execution still requires F5.
+# Use an explicitly provisioned HOME owned by 10001:10001; never the native HOME.
+name: positronic-core
+services:
+  agent:
+    image: ${POSITRONIC_IMAGE:?Set a verified local image ID or registry digest}
+    pull_policy: never
+    restart: unless-stopped
+    init: true
+    read_only: true
+    cap_drop: [ALL]
+    command: [server]
+    ports:
+      - "127.0.0.1:${POSITRONIC_HOST_PORT:-4096}:4096"
+    environment:
+      POSITRONIC_SERVER_PORT: "4096"
+      POSITRONIC_SERVER_PASSWORD_FILE: /run/secrets/server_password
+    volumes:
+      - type: bind
+        source: ${POSITRONIC_OCI_HOME:?Provision a new private UID 10001 HOME}
+        target: /home/positronic
+    secrets:
+      - server_password
+    stop_grace_period: 60s
+secrets:
+  server_password:
+    file: ${POSITRONIC_OCI_PASSWORD_FILE:?Set a private password file readable by UID 10001}

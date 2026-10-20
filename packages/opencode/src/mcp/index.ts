@@ -26,7 +26,7 @@ import { McpOAuthCallback } from "./oauth-callback"
 import { McpAuth } from "./auth"
 import { EventV2Bridge } from "@/event-v2-bridge"
 import { TuiEvent } from "@/server/tui-event"
-import { Cause, Effect, Exit, Layer, Context, Schema, Stream } from "effect"
+import { Cause, Effect, Exit, Layer, Context, Schema, Stream, Semaphore } from "effect"
 import { EffectBridge } from "@/effect/bridge"
 import { InstanceState } from "@/effect/instance-state"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
@@ -35,6 +35,7 @@ import { McpCatalog } from "./catalog"
 import { McpEvent } from "@opencode-ai/schema/mcp-event"
 import { McpBrowser } from "./browser"
 import { McpDocker } from "@positronic/mcp-docker"
+import { managedStdio, ManagedStdioTransport } from "./managed-stdio"
 
 const DEFAULT_TIMEOUT = 30_000
 const CLIENT_OPTIONS = {
@@ -141,6 +142,7 @@ interface AuthResult {
 // --- Effect Service ---
 
 interface State {
+  mutations: ReturnType<typeof Semaphore.makeUnsafe>
   config: Record<string, ConfigMCPV1.Info>
   managedCommands: Record<string, string>
   status: Record<string, Status>
@@ -214,7 +216,7 @@ const layer = Layer.effect(
     const browser = yield* McpBrowser.Service
     const mcpDocker = yield* McpDocker.Service
 
-    type Transport = StdioClientTransport | StreamableHTTPClientTransport | SSEClientTransport
+    type Transport = StdioClientTransport | ManagedStdioTransport | StreamableHTTPClientTransport | SSEClientTransport
 
     /**
      * Connect a client via the given transport with resource safety:
@@ -232,7 +234,12 @@ const layer = Layer.effect(
             },
             catch: (e) => (e instanceof Error ? e : new Error(String(e))),
           }),
-        (t, exit) => (Exit.isFailure(exit) ? Effect.tryPromise(() => t.close()).pipe(Effect.ignore) : Effect.void),
+        (t, exit) =>
+          Exit.isFailure(exit)
+            ? Effect.tryPromise(() => t.close()).pipe(
+                Effect.catch(() => Effect.logError("MCP cleanup-pending; inspect private execution records")),
+              )
+            : Effect.void,
       )
     })
 
@@ -349,17 +356,20 @@ const layer = Layer.effect(
       const [cmd, ...args] = mcp.command
       const baseDir = yield* InstanceState.directory
       const cwd = mcp.cwd ? path.resolve(baseDir, mcp.cwd) : baseDir
-      const transport = new StdioClientTransport({
-        stderr: "pipe",
-        command: cmd,
-        args,
-        cwd,
-        env: {
-          ...process.env,
-          ...(cmd === "opencode" ? { BUN_BE_BUN: "1" } : {}),
-          ...mcp.environment,
+      const transport = managedStdio(
+        {
+          stderr: "pipe",
+          command: cmd,
+          args,
+          cwd,
+          env: {
+            ...process.env,
+            ...(cmd === "opencode" ? { BUN_BE_BUN: "1" } : {}),
+            ...mcp.environment,
+          },
         },
-      })
+        mcpDocker.managedServers,
+      )
 
       const connectTimeout = mcp.timeout ?? DEFAULT_TIMEOUT
       return yield* connectTransport(transport, connectTimeout).pipe(
@@ -498,15 +508,18 @@ const layer = Layer.effect(
       Effect.fn("MCP.state")(function* () {
         const cfg = yield* cfgSvc.get()
         const bridge = yield* EffectBridge.make()
-        const dockerConfig = yield* mcpDocker.activeConfigs(yield* InstanceState.directory).pipe(
-          Effect.catch((error) =>
-            Effect.logWarning("failed to load project Docker MCP activation", { error }).pipe(
-              Effect.as({} as Record<string, McpDocker.LocalMcpConfig>),
+        const dockerConfig = yield* mcpDocker
+          .activeConfigs(yield* InstanceState.directory)
+          .pipe(
+            Effect.catch((error) =>
+              Effect.logWarning("failed to load project Docker MCP activation", { error }).pipe(
+                Effect.as({} as Record<string, McpDocker.LocalMcpConfig>),
+              ),
             ),
-          ),
-        )
+          )
         const config = { ...dockerConfig, ...(cfg.mcp ?? {}) }
         const s: State = {
+          mutations: Semaphore.makeUnsafe(1),
           config: {},
           managedCommands: {},
           status: {},
@@ -531,7 +544,11 @@ const layer = Layer.effect(
 
               if (dockerConfig[key]) {
                 s.config[key] = mcp
-                if (!cfg.mcp?.[key]) s.managedCommands[key] = JSON.stringify(dockerConfig[key].command)
+                if (!cfg.mcp?.[key])
+                  s.managedCommands[key] = JSON.stringify({
+                    command: dockerConfig[key].command,
+                    refreshKey: dockerConfig[key].refreshKey,
+                  })
               }
 
               const result = yield* create(key, mcp)
@@ -556,7 +573,11 @@ const layer = Layer.effect(
               clients,
               (client) =>
                 Effect.gen(function* () {
-                  const pid = client.transport instanceof StdioClientTransport ? client.transport.pid : null
+                  const pid =
+                    client.transport instanceof StdioClientTransport ||
+                    client.transport instanceof ManagedStdioTransport
+                      ? client.transport.pid
+                      : null
                   if (typeof pid === "number") {
                     const pids = yield* descendants(pid)
                     for (const dpid of pids) {
@@ -565,7 +586,9 @@ const layer = Layer.effect(
                       } catch {}
                     }
                   }
-                  yield* Effect.tryPromise(() => client.close()).pipe(Effect.ignore)
+                  yield* Effect.tryPromise(() => client.close()).pipe(
+                    Effect.catch(() => Effect.logError("MCP cleanup-pending; inspect private execution records")),
+                  )
                 }),
               { concurrency: "unbounded" },
             )
@@ -583,7 +606,9 @@ const layer = Layer.effect(
       delete s.defs[name]
       delete s.instructions[name]
       if (!client) return Effect.void
-      return Effect.tryPromise(() => client.close()).pipe(Effect.ignore)
+      return Effect.tryPromise(() => client.close()).pipe(
+        Effect.catch(() => Effect.logError("MCP cleanup-pending; inspect private execution records")),
+      )
     }
 
     const storeClient = Effect.fnUntraced(function* (
@@ -642,7 +667,9 @@ const layer = Layer.effect(
         .map(([name, item]) => ({
           name,
           instructions: item,
-          tools: (s.defs[name] ?? []).map((tool) => McpCatalog.toolName(name, tool.name)).filter((tool) => visible.has(tool)),
+          tools: (s.defs[name] ?? [])
+            .map((tool) => McpCatalog.toolName(name, tool.name))
+            .filter((tool) => visible.has(tool)),
         }))
     })
 
@@ -662,59 +689,81 @@ const layer = Layer.effect(
 
     const refreshManaged = Effect.fn("MCP.refreshManaged")(function* () {
       const s = yield* InstanceState.get(state)
-      const cfg = yield* cfgSvc.get()
-      const directory = yield* InstanceState.directory
-      const desired = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch((cause) =>
-        Effect.logWarning("failed to refresh managed MCP servers", { cause }).pipe(Effect.as(undefined)),
-      ))
-      if (!desired) {
-        for (const name of Object.keys(s.managedCommands)) {
-          yield* closeClient(s, name)
-          delete s.config[name]
-          delete s.managedCommands[name]
-          s.status[name] = { status: "failed", error: "Managed MCP inventory unavailable" }
-        }
-        return
-      }
-      const names = new Set([...Object.keys(s.managedCommands), ...Object.keys(desired)])
-      for (const name of names) {
-        if (cfg.mcp?.[name]) continue
-        const next = desired[name]
-        if (!next) {
-          if (!s.managedCommands[name]) continue
-          yield* closeClient(s, name)
-          delete s.config[name]
-          delete s.managedCommands[name]
-          s.status[name] = { status: "disabled" }
-          continue
-        }
-        const command = JSON.stringify({ command: next.command, refreshKey: next.refreshKey })
-        if (s.managedCommands[name] === command && s.status[name]?.status === "connected" && s.clients[name]) continue
-        const configured = { ...next, command: [...next.command] }
-        s.config[name] = configured
-        s.managedCommands[name] = command
-        yield* createAndStore(name, configured)
-      }
+      return yield* s.mutations.withPermits(1)(
+        Effect.gen(function* () {
+          const cfg = yield* cfgSvc.get()
+          const directory = yield* InstanceState.directory
+          const desired = yield* mcpDocker
+            .activeConfigs(directory)
+            .pipe(
+              Effect.catch((cause) =>
+                Effect.logWarning("failed to refresh managed MCP servers", { cause }).pipe(Effect.as(undefined)),
+              ),
+            )
+          if (!desired) {
+            for (const name of Object.keys(s.managedCommands)) {
+              yield* closeClient(s, name)
+              delete s.config[name]
+              delete s.managedCommands[name]
+              s.status[name] = { status: "failed", error: "Managed MCP inventory unavailable" }
+            }
+            return
+          }
+          const names = new Set([...Object.keys(s.managedCommands), ...Object.keys(desired)])
+          for (const name of names) {
+            if (cfg.mcp?.[name]) continue
+            const next = desired[name]
+            if (!next) {
+              if (!s.managedCommands[name]) continue
+              yield* closeClient(s, name)
+              delete s.config[name]
+              delete s.managedCommands[name]
+              s.status[name] = { status: "disabled" }
+              continue
+            }
+            const command = JSON.stringify({ command: next.command, refreshKey: next.refreshKey })
+            if (s.managedCommands[name] === command && s.status[name]?.status === "connected" && s.clients[name])
+              continue
+            const configured = { ...next, command: [...next.command] }
+            s.config[name] = configured
+            s.managedCommands[name] = command
+            yield* createAndStore(name, configured)
+          }
+        }),
+      )
     })
 
     const add = Effect.fn("MCP.add")(function* (name: string, mcp: ConfigMCPV1.Info) {
       const s = yield* InstanceState.get(state)
-      s.config[name] = mcp
-      yield* createAndStore(name, mcp)
-      return { status: s.status }
+      return yield* s.mutations.withPermits(1)(
+        Effect.gen(function* () {
+          s.config[name] = mcp
+          yield* createAndStore(name, mcp)
+          return { status: s.status }
+        }),
+      )
     })
 
     const connect = Effect.fn("MCP.connect")(function* (name: string) {
-      const mcp = yield* requireMcpConfig(name)
-      yield* createAndStore(name, { ...mcp, enabled: true })
+      const s = yield* InstanceState.get(state)
+      return yield* s.mutations.withPermits(1)(
+        Effect.gen(function* () {
+          const mcp = yield* requireMcpConfig(name)
+          yield* createAndStore(name, { ...mcp, enabled: true })
+        }),
+      )
     })
 
     const disconnect = Effect.fn("MCP.disconnect")(function* (name: string) {
-      yield* requireMcpConfig(name)
       const s = yield* InstanceState.get(state)
-      yield* closeClient(s, name)
-      delete s.clients[name]
-      s.status[name] = { status: "disabled" }
+      return yield* s.mutations.withPermits(1)(
+        Effect.gen(function* () {
+          yield* requireMcpConfig(name)
+          yield* closeClient(s, name)
+          delete s.clients[name]
+          s.status[name] = { status: "disabled" }
+        }),
+      )
     })
 
     function requestTimeout(s: State, name: string, configured: McpEntry | undefined, fallback?: number) {
@@ -745,7 +794,7 @@ const layer = Layer.effect(
         const managed = isManaged
           ? yield* Effect.tryPromise({
               try: () => mcpDocker.managedServers.inspect(clientName),
-              catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
+              catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
             }).pipe(Effect.catch(() => Effect.succeed(undefined)))
           : undefined
         for (const def of listed) {
@@ -754,14 +803,18 @@ const layer = Layer.effect(
           if (managed) {
             const config = yield* Effect.tryPromise({
               try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
-              catch: (cause) => cause instanceof Error ? cause : new Error(String(cause)),
+              catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
             }).pipe(Effect.catch(() => Effect.succeed(undefined)))
             if (!config?.allowedTools.includes(def.name)) continue
           }
           result[McpCatalog.toolName(clientName, def.name)] = {
-            def, client, timeout,
+            def,
+            client,
+            timeout,
             authorize: managed ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
-            recordResult: managed ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result) : undefined,
+            recordResult: managed
+              ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result)
+              : undefined,
           }
         }
       }

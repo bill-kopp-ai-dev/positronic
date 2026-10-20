@@ -2,15 +2,15 @@
 
 **Plano:** [F3.0.1 — Smoke E2E MCP de quatro servidores (antigo R9)](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9)
 
-**Data UTC:** 2026-10-20 (stub — preencher com a data real do ensaio quando executado)
+**Data UTC:** 2026-10-20.
 
-**Status:** stub criado em 2026-10-20 aguardando execução. Conteúdo abaixo é o template com os campos a serem preenchidos pelo operador ou pelo agente após a execução da fixture F3.0.1 e/ou do smoke Percival MCP v2.
+**Status:** fixture automatizada aprovada em cinco runs (três sequenciais e duas concorrentes). Smoke operacional Percival v2 aprovado separadamente. Seção 3 permanece pendente do percurso humano W.b; ver [relatório 0015](POSITRONIC_ISSUE_0015_2026-10-20.md).
 
 **Fronteira deste relatório:** cobre exclusivamente os dois fluxos
 declarados em
 [`TEST-GUIDE.md`](../../../TEST-GUIDE.md#f3-0-1-mcp-fixture) para F3.0.1
 — **Fixture MCP local sem credenciais (F3.0.1)** e **Smoke Percival MCP v2
-(operador)** — sem credenciais em ambos os casos.
+(operador)** — fixture sem credenciais; smoke operacional real reutiliza mounts privados somente leitura e faz chamadas seguras, sem registrar credenciais ou payloads.
 
 ---
 
@@ -18,30 +18,31 @@ declarados em
 
 | Item | Valor (preencher) |
 |---|---|
-| Revisão superprojeto | (ex.: `git rev-parse HEAD`) |
-| Revisão do monorepo fork `source/opencode` (se aplicável) | (ex.: `git -C source/opencode rev-parse HEAD`) |
-| Commit do driver da fixture | (SHA do commit que adicionou `tests/integration/mcp-local-image-smoke/run-f3-0-1.ts`) |
-| ID da imagem base (Docker) | (output de `docker image inspect positronic-mcp-local-smoke-f3-0-1:<UTC> --format '{{.Id}}'`) |
-| Tag da imagem | (formato `positronic-mcp-local-smoke-f3-0-1:<UTC-ISO>`) |
+| Revisão superprojeto | `8d2955ff15a94fbca1a50c6783e685c98c4e4072` + delta |
+| Layout | Monorepo autocontido; sem segundo workspace/submódulo |
+| Commit do driver da fixture | Base `8d2955ff15a9` + delta da issue 0015, ainda não commitado |
+| ID da imagem base (Docker) | `sha256:2bc1ce4498fb6a827389f8ed9d4e79fa54c376e2787837280185e9926423012f` |
+| Tag da imagem | `positronic-mcp-local-smoke-f3-0-1:2026-10-20T12-20-47-705Z` |
 | Backend MCP | `local-image` |
-| Provider | (stub determinístico — sem LLM) |
+| Provider | stub determinístico — sem LLM |
 
 ## 2. Fixture MCP local sem credenciais (F3.0.1)
 
 Esta seção é preenchida pelo agente após executar:
 
 ```bash
-bun tests/integration/mcp-local-image-smoke/run-f3-0-1.ts
+cd packages/positronic-mcp-docker
+bun ../../tests/integration/mcp-local-image-smoke/run-f3-0-1.ts
 ```
 
 | ID nominal | ID registrado | tool esperada | resultado da tool | autorizado | chamada | removido |
 |---|---|---|---|---|---|---|
-| `agentmail` | `f3-0-1-agentmail-1` | `mail_get_status` | `agentmail-fixture-ok` | yes/no | yes/no | yes/no |
-| `khan-calendar` | `f3-0-1-khan-calendar-2` | `khan_get_status` | `khan-calendar-fixture-ok` | yes/no | yes/no | yes/no |
-| `deep-research` | `f3-0-1-deep-research-3` | `ping` | `pong` | yes/no | yes/no | yes/no |
-| `notes` | `f3-0-1-notes-4` | `notes_get_status` | `notes-fixture-ok` | yes/no | yes/no | yes/no |
+| `agentmail` | `f3-0-1-agentmail-1` | `mail_get_status` | `agentmail-fixture-ok` | yes | yes | yes |
+| `khan-calendar` | `f3-0-1-khan-calendar-2` | `khan_get_status` | `khan-calendar-fixture-ok` | yes | yes | yes |
+| `deep-research` | `f3-0-1-deep-research-3` | `ping` | `pong` | yes | yes | yes |
+| `notes` | `f3-0-1-notes-4` | `notes_get_status` | `notes-fixture-ok` | yes | yes | yes |
 
-**Cobertura nominal por servidor:** 4/4 esperados.
+**Cobertura nominal:** 4/4 em cada uma das cinco runs, `success=true`, `cleanup.containers=0`, `cleanup.pendingExecutions=0`. [Evidência da primeira run](issue-0015-2026-10-20/fixture-1.json); runs 2–5 no mesmo diretório.
 
 **Log completo (anexar):** o driver imprime um JSON único com
 `fixtureTag`, `imageId`, `backend: "local-image"` e o array `runs`.
@@ -94,7 +95,7 @@ a esta seção sem incluir credenciais, mounts reais ou conteúdo de tools.
   apenas para o provider atual, CI/release postergada para F4.F1) estão
   preservadas.
 
-**Resultado (preencher):** aprovado / aprovado-com-ressalvas / reprovado.
+**Resultado:** fixture aprovada. Aceite conjunto F3.0.1 permanece pendente da seção 3 humana. O [smoke operacional automatizado](issue-0015-2026-10-20/percival.json) passou 4/4, mas não substitui W.b.
 
 **Próximo passo:** F3.0.3 — Pipeline integrada Stage II do Journal
 (`journal-bridge-g2.test.ts`), após agente apresentar evidência da execução

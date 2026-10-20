@@ -1,0 +1,48 @@
+{
+  "fixtureTag": "positronic-mcp-local-smoke-f3-0-1:2026-10-20T12-20-55-415Z",
+  "imageId": "sha256:fb54503d83472990f157a629125cc91a6218be5addc82242cefa392dd205a682",
+  "backend": "local-image",
+  "cleanup": {
+    "containers": 0,
+    "pendingExecutions": 0
+  },
+  "success": true,
+  "runs": [
+    {
+      "id": "agentmail",
+      "tool": "mail_get_status",
+      "allowed": true,
+      "called": true,
+      "removed": true,
+      "errors": [],
+      "result": "agentmail-fixture-ok"
+    },
+    {
+      "id": "khan-calendar",
+      "tool": "khan_get_status",
+      "allowed": true,
+      "called": true,
+      "removed": true,
+      "errors": [],
+      "result": "khan-calendar-fixture-ok"
+    },
+    {
+      "id": "deep-research",
+      "tool": "ping",
+      "allowed": true,
+      "called": true,
+      "removed": true,
+      "errors": [],
+      "result": "pong"
+    },
+    {
+      "id": "notes",
+      "tool": "notes_get_status",
+      "allowed": true,
+      "called": true,
+      "removed": true,
+      "errors": [],
+      "result": "notes-fixture-ok"
+    }
+  ]
+}

@@ -1,0 +1,52 @@
+{
+  "schemaVersion": 2,
+  "isolatedHome": true,
+  "isolatedProject": true,
+  "results": [
+    {
+      "id": "agentmail",
+      "imageId": "sha256:e104ac7549510d4fff5c103c66f60ddc105b297dc4ee430801cd0bb6e1ecc104",
+      "tool": "mail_get_status",
+      "listedTools": 24,
+      "calls": 3,
+      "refreshKeysChanged": 2,
+      "liveSessionConnected": true,
+      "deleted": true
+    },
+    {
+      "id": "khan-calendar",
+      "imageId": "sha256:55cd5a038d22e253693d1d0681e108f57b41f060ecbeb231dad3e2f7edd51914",
+      "tool": "khan_get_status",
+      "listedTools": 12,
+      "calls": 3,
+      "refreshKeysChanged": 2,
+      "liveSessionConnected": true,
+      "deleted": true
+    },
+    {
+      "id": "deep-research",
+      "imageId": "sha256:265891c14514c809e9c05587549631426ef080219c03fde21e5d703623d3793d",
+      "tool": "research_quick_search",
+      "listedTools": 5,
+      "calls": 3,
+      "refreshKeysChanged": 2,
+      "liveSessionConnected": true,
+      "deleted": true
+    },
+    {
+      "id": "notes",
+      "imageId": "sha256:ef4082ef13905cdaa0da23830bcc6c5b88ca3beb30074e11d56593d11a097460",
+      "tool": "notes_get_status",
+      "listedTools": 12,
+      "calls": 3,
+      "refreshKeysChanged": 2,
+      "liveSessionConnected": true,
+      "deleted": true
+    }
+  ],
+  "cleanup": {
+    "containers": 0,
+    "pendingExecutions": 0
+  },
+  "success": true
+}

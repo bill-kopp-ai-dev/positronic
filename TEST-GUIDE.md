@@ -1786,10 +1786,10 @@ nao misture refactors amplos com a correcao em validacao.
 
 O driver `tests/integration/mcp-local-image-smoke/percival-v2.ts`
 carrega apenas os quatro servidores do registry v2 e lê suas configurações
-locais. Rode-o a partir da raiz do monorepo:
+locais. Rode-o a partir de `packages/positronic-mcp-docker`:
 
 ```bash
-bun tests/integration/mcp-local-image-smoke/percival-v2.ts \
+bun ../../tests/integration/mcp-local-image-smoke/percival-v2.ts \
   "$HOME/.positronic/mcp/registry.json" \
   "$HOME/.positronic/mcp/servers"
 ```
@@ -1803,8 +1803,8 @@ containers criados são removidos no final. Ele não altera o registry ou os
 containers existentes do operador.
 
 AgentMail e Deep Research usam os mounts de credenciais já configurados, sem
-copiar o conteúdo dos arquivos; Khan Calendar usa seu mount em modo somente
-leitura. Notes usa um vault vazio descartável, gravável só para inicialização.
+copiar o conteúdo dos arquivos; Khan Calendar usa workspace descartável.
+Notes usa um vault vazio descartável, gravável só para inicialização.
 As chamadas externas ficam limitadas a `mail_get_status`,
 `khan_get_status`, `research_quick_search` com uma consulta pública fixa e
 `notes_get_status`. O driver não registra conteúdo retornado nem logs dos
@@ -1841,12 +1841,34 @@ e de escopo por API.
 
 **Pré-requisitos:** Docker Engine ativo e nenhum segredo necessário. Não usar com credenciais reais.
 
-**Execução (a partir da raiz do monorepo):**
+**Execução (cwd: `packages/positronic-mcp-docker`):**
 
 ```bash
-bun tests/integration/mcp-local-image-smoke/run-f3-0-1.ts
+bun ../../tests/integration/mcp-local-image-smoke/run-f3-0-1.ts
 ```
 
 **Saída esperada:** um único JSON com `fixtureTag`, `imageId`, `backend: "local-image"` e o array `runs` — uma entrada por ID, com `allowed`, `called`, `result` e `removed`.
 
 **Quando NÃO usar:** se o objetivo é validar runtime + credenciais reais das imagens Percival, use o smoke MCP v2 do Percival acima. Para F3.0.1, registre a saída da fixture e o relatório `reports/POSITRONIC_F3_MCP_SMOKE_<data>.md` (data UTC do ensaio); o percurso supervisionado pela TUI real permanece gate humano W.b/F3.0.1.
+
+## Regressão da issue 0015 — lifecycle e boot MCP
+
+[Relatório de 2026-10-20](positronic/docs/reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
+A fixture F3.0.1 agora devolve `success`, `cleanup.containers` e
+`cleanup.pendingExecutions`, além dos quatro outcomes. Falhas preservam HOME
+e resultado parcial; zero instalações no registry não basta para cleanup.
+
+No diretório `packages/positronic-mcp-docker`, usando Bun 1.3.14 e Engine local:
+
+```bash
+bun ../../tests/integration/mcp-local-image-smoke/adversarial.ts
+bun ../../tests/integration/mcp-local-image-smoke/broker.ts /caminho/absoluto/opencode-compilado
+```
+
+O primeiro reproduz o transporte antigo e verifica EOF, timeout, SIGKILL,
+concorrência, cancelamento pré-CID e recuperação com Engine indisponível.
+O segundo usa HTTP real do binário compilado para refresh, disable/delete,
+exclusão de outra autoridade e restart após crash. Ambos usam recursos
+sintéticos próprios. Não chamar os seis MCPs fixos nanobot como cleanup.
+Boot/reboot e TUI humana têm aceites separados; o [runbook nativo](positronic/docs/native-broker.md)
+descreve operação e rollback.

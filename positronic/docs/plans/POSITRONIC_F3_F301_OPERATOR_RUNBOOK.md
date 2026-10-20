@@ -22,9 +22,9 @@
 | Verificação | Comando/Como confirmar | Estado |
 |---|---|---|
 | **Docker Engine ativo** | `docker info` retorna JSON sem `ERROR` | ☐ |
-| **Registry Percival disponível** (imagens em `localhost:5000/percival/...`) | `docker image ls localhost:5000/percival/agentmail` (e as outras três) | ☐ |
+| **Imagens locais presentes por ID imutável** | `docker image inspect sha256:<ID-completo> --format '{{.Id}}'` para as quatro imagens; tag/registry documentam procedência, sem pull implícito | ☐ |
 | **Mounts de credenciais existentes** | Checar `~/.positronic/mcp` (ou a HOME em uso): ver se há caminhos de vault para Notes | ☐ |
-| **Servidor Positronic em `opencode serve`** ativo | Confirmar pela mesma TUI ou `positronic serve status` | ☐ |
+| **Servidor Positronic em `opencode serve`** ativo | `systemctl --user status positronic-broker-native.service` e probe autenticado descrito no [runbook nativo](../native-broker.md); conferir PID, versão e HOME | ☐ |
 | **Positronic HOME não bloqueada** por locks stale | `ls ~/.positronic/mcp/registry.lock` (deve estar ausente) | ☐ |
 
 > **Regra geral:** se qualquer pré-condição falhar, **pare e reporte**
@@ -34,6 +34,18 @@
 ---
 
 ## 1. Entrar na rota MCP
+
+Abrir `positronic` conecta por `attach` ao servidor supervisionado da ponte.
+Conferir o endpoint `127.0.0.1:4096`, versão e HOME antes do percurso. A senha
+Basic auth e o token `mcp/operator.token` são credenciais distintas; usar o
+fluxo administrativo existente que envia `x-positronic-operator`, sem tokens
+em argv/URL. Fechar a TUI deve preservar o serviço.
+
+Os seis IDs reais já existem na HOME do operador. Para instalar os quatro
+IDs deste roteiro, usar uma HOME de ensaio provisionada; não reinstalar por
+cima do inventário real. Delete/reinstall na HOME real exige plano de backup
+e ação explícita sobre os IDs existentes.
+
 
 | Passo | Atalho / comando | Confirmação esperada |
 |---|---|---|
@@ -56,7 +68,7 @@ A TUI oferece `Install local image` no diálogo **MCP actions** (ver [`packages/
 
 | Passo TUI | Resposta do operador | Por quê |
 |---|---|---|
-| Entrar em **Installed** → acionar **MCP actions** → **Install local image** | `sha256:<imageId-AgentMail>` (escolha na lista) | Imagem local `localhost:5000/percival/agentmail` |
+| Entrar em **Installed** → acionar **MCP actions** → **Install local image** | `sha256:<imageId-AgentMail>` (escolha na lista) | Imagem local por `sha256` completo; registry privado não obrigatório |
 | **Server ID** | `agentmail` | minúsculo, sem espaços |
 | **Display name** | `AgentMail (Percival)` | identidade humana |
 | **Description** | `Real Percival AgentMail for F3.0.1 supervised run` | |
@@ -128,7 +140,7 @@ Caminho típico: **`MCP actions → Configure`** (ver [`packages/tui/src/feature
 
 | Etapa TUI | Decisão do operador |
 |---|---|
-| Network | **AgentMail/Notes: `none`** \| **Khan: `none` (F3.0.1 #2)** \| **Deep Research: `bridge`** |
+| Network | **AgentMail: `bridge`** \| **Notes: `none`** \| **Khan: `none` (F3.0.1 #2)** \| **Deep Research: `bridge`** |
 | Mounts | **AgentMail**: mount read-only do host para o vault (não versione o path absoluto!) \| **Khan**: `KHAN_WORKSPACE_DIR` → diretório confinado \| **Deep Research**: nenhum \| **Notes**: vault descartável `~/.positronic-reports/f3-0-1-notes-vault-<UTC>/` |
 | Discover tools | Clicar **Discover tools using these settings** (`[space]` ou `return`) |
 | **REVISÃO DA ALLOWLIST** antes de ativar | **Veja o quadro abaixo** |

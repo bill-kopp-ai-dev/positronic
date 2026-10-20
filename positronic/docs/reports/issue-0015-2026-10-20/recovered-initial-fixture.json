@@ -1,0 +1,12 @@
+{
+  "recovered": [
+    {
+      "run": "b0ed11cd-915d-4e82-b9cc-7308b580f0d7",
+      "status": "recovered"
+    }
+  ],
+  "cleanup": {
+    "containers": 0,
+    "pendingExecutions": 0
+  }
+}

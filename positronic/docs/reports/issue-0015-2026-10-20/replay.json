@@ -1,0 +1,10 @@
+{
+  "initial": "e373e795ca2a09e6e25f95fdacd12a53d2216677",
+  "upstreamBase": "3dd1b3053979971d8eb03ef37b29de07b892d95c",
+  "upstreamCommit": null,
+  "result": "daf1c1a7f41d8a431220835a5fe59461c8a84180",
+  "patchCatalogSha256": "aa7a4e649d38650aa01ae94e79a928e7625cd7c170a48fcad03c86efcff84e91",
+  "manualAdjustmentFiles": [],
+  "conflicts": [],
+  "replaySeconds": 4.944
+}

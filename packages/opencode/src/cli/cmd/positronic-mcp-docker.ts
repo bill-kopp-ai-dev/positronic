@@ -1,8 +1,7 @@
 import { Effect } from "effect"
 import { McpDocker } from "@positronic/mcp-docker"
 import { Projects } from "@positronic/projects"
-import { Client } from "@modelcontextprotocol/sdk/client/index.js"
-import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
+import { discoverManagedTools } from "@/server/routes/instance/httpapi/mcp-discovery"
 import { cmd } from "./cmd"
 import { CliError, effectCmd } from "../effect-cmd"
 
@@ -95,6 +94,7 @@ export const PositronicMcpServerCommand = cmd({
     .command(PositronicMcpServerMetadataCommand)
     .command(PositronicMcpServerPreviewCommand)
     .command(PositronicMcpServerDiscoverCommand)
+    .command(PositronicMcpServerRecoverRunsCommand)
     .command(PositronicMcpServerDeleteCommand)
     .command(PositronicMcpServerRestoreCommand)
     .demandCommand(),
@@ -314,19 +314,24 @@ export const PositronicMcpServerDiscoverCommand = effectCmd({
   command: "discover <id>",
   describe: "initialize a configured server and list its tools",
   instance: false,
-  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).option("project", { type: "string" }),
+  builder: (yargs) =>
+    yargs.positional("id", { type: "string", demandOption: true }).option("project", { type: "string" }),
   handler: Effect.fn("Cli.positronic.mcp.server.discover")(function* (args) {
     const docker = yield* McpDocker.Service
     const command = yield* managedCall(() => docker.managedServers.discoveryCommand(args.id, args.project))
-    const tools = yield* managedCall(async () => {
-      const client = new Client({ name: "positronic-mcp-inspector", version: "0.1.0" })
-      const transport = new StdioClientTransport({ command: command[0]!, args: [...command.slice(1)] })
-      try {
-        await client.connect(transport)
-        return (await client.listTools()).tools.map((tool) => tool.name)
-      } finally { await client.close() }
-    })
-    console.log(JSON.stringify({ tools }, null, 2))
+    const result = yield* managedCall(() => discoverManagedTools(command, docker.managedServers))
+    if (result.error) return yield* new CliError({ message: result.error })
+    console.log(JSON.stringify({ tools: result.tools.map((tool) => tool.name) }, null, 2))
+  }),
+})
+
+export const PositronicMcpServerRecoverRunsCommand = effectCmd({
+  command: "recover-runs",
+  describe: "reconcile owned MCP containers after a dead process; preserve live owners",
+  instance: false,
+  handler: Effect.fn("Cli.positronic.mcp.server.recoverRuns")(function* () {
+    const docker = yield* McpDocker.Service
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.recoverExecutions()), null, 2))
   }),
 })
 
