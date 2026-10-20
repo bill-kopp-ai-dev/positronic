@@ -427,10 +427,16 @@ const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.Doc
   identifier: "PositronicMcpProfiles",
 })
 const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
+const McpRuntimeObservation = Schema.Struct({
+  status: Schema.Literals(["not-started", "starting", "ready", "degraded"]),
+  generation: Schema.optional(Schema.String),
+  cause: Schema.optional(Schema.Literals(["connection-failed", "transport-closed", "generation-mismatch", "observation-unavailable", "identity-mismatch"])),
+})
 
 const McpInstalledResponse = Schema.Struct({
   servers: Schema.Array(McpSchema.InstalledServer),
   statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus),
+  runtime: Schema.Record(Schema.String, McpRuntimeObservation),
   projectStatuses: Schema.Record(Schema.String, Schema.Record(Schema.String, McpSchema.ManagedServerStatus)),
   retainedProjects: Schema.Record(Schema.String, Schema.Array(Schema.String)),
   currentDirectory: Schema.String,
@@ -510,6 +516,7 @@ const McpTransitionResult = Schema.Struct({
   server: McpSchema.InstalledServer,
   backup: Schema.String,
   idempotencyKey: Schema.String,
+  runtime: Schema.optional(Schema.Record(Schema.String, McpRuntimeObservation)),
 })
 export type McpTransitionChoices = Schema.Schema.Type<typeof McpTransitionChoices>
 export type McpTransitionApply = Schema.Schema.Type<typeof McpTransitionApply>
@@ -581,6 +588,7 @@ const McpManagedCommand = Schema.Union([
     mounts: Schema.optional(Schema.Array(McpSchema.Mount)),
   }),
   Schema.Struct({ action: Schema.Literal("browse-path"), directory: Schema.String }),
+  Schema.Struct({ action: Schema.Literal("reconnect"), id: Schema.String }),
 ])
 export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
 const McpManagedResult = Schema.Union([
@@ -588,6 +596,7 @@ const McpManagedResult = Schema.Union([
   McpSchema.ServerConfig,
   Schema.Struct({ forgotten: Schema.Literal(true) }),
   Schema.Struct({ backup: Schema.String }),
+  Schema.Record(Schema.String, McpRuntimeObservation),
   Schema.Struct({
     tools: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) })),
     error: Schema.optional(Schema.String),

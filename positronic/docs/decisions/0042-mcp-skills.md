@@ -54,3 +54,11 @@ cleanup verificado no Engine, descoberta compartilhada com prazo e recuperação
 de donos mortos. Comandos desejados continuam estáveis; UUID/CID são adquiridos
 no start. Serve usa o FileLock existente para excluir outra autoridade na HOME.
 Testes e resultados ficam no relatório da issue 0015.
+
+## Adendo — issue 0017 (2026-10-20)
+
+O cliente MCP conectado, a lista de tools carregada e a geração efetiva são
+expostos como observação da instância. Leituras administrativas não iniciam
+conexões. Apply de escopo retorna o commit e a reconciliação runtime em campos
+separados; reconexão explícita reutiliza o semáforo por instância. O estado de
+setup do perfil não prova disponibilidade do cliente.

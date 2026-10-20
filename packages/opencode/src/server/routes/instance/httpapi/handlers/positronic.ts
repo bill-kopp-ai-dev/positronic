@@ -28,6 +28,7 @@ import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Tokens } from "@positronic/global-agent/tokens"
 import { McpDocker, McpSchema } from "@positronic/mcp-docker"
+import { MCP } from "@/mcp"
 import { SkillWorkshop } from "@positronic/skill-workshop"
 import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 import { Dream } from "@/dream"
@@ -383,6 +384,12 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const globalAgent = yield* GlobalAgent.Service
     const tokens = yield* Tokens.Service
     const mcpDocker = yield* McpDocker.Service
+    const mcp = yield* MCP.Service
+    const reconcileManagedMcp = (name: string) => mcp.reconcileManaged(name).pipe(
+      Effect.catchCause(() => Effect.logWarning("managed MCP reconciliation failed", { server: name }).pipe(
+        Effect.as({ [name]: { status: "degraded" as const, cause: "connection-failed" as const } }),
+      )),
+    )
     const workshop = yield* SkillWorkshop.Service
     const skillManage = yield* SkillManage
     const dream = yield* Dream.Service
@@ -911,6 +918,15 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         catch: asMcpReadError,
       })
       const directory = yield* InstanceState.directory
+      const observed = yield* mcp.managedObservation()
+      const effective = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch(() => Effect.succeed(undefined)))
+      const runtime = Object.fromEntries(Object.entries(observed).map(([id, item]) => {
+        const expected = effective?.[id]?.refreshKey
+        if (expected === undefined) return [id, { ...item, status: "degraded" as const, cause: "observation-unavailable" as const }]
+        if (Bun.hash(expected).toString(16) !== item.generation)
+          return [id, { ...item, status: "degraded" as const, cause: "generation-mismatch" as const }]
+        return [id, item]
+      }))
       const currentProjectRoot = yield* Effect.tryPromise({
         try: () => McpDocker.Managed.projectRootForDirectory(directory),
         catch: asMcpReadError,
@@ -965,6 +981,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       return {
         servers: registry.servers,
         statuses,
+        runtime,
         projectStatuses,
         retainedProjects,
         currentDirectory: directory,
@@ -1015,7 +1032,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     }) {
       yield* requireMcpOperator()
       const input = ctx.payload
-      return yield* Effect.tryPromise({
+      if (input.action === "reconnect") return yield* reconcileManagedMcp(input.id)
+      const result = yield* Effect.tryPromise({
         try: async () => {
           switch (input.action) {
             case "install":
@@ -1078,6 +1096,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         },
         catch: asMcpManagedError,
       })
+      if (input.action === "activate" || input.action === "image" || input.action === "save-config" || input.action === "delete" || input.action === "recover-transition")
+        yield* reconcileManagedMcp(input.id)
+      if (input.action === "restore" && "id" in result) yield* reconcileManagedMcp(result.id)
+      return result
     })
 
     const resolveTransitionProjects = (keys: readonly string[]) =>
@@ -1123,12 +1145,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
           try: () => mcpDocker.managedServers.inspect(input.proposal.id),
           catch: asMcpManagedError,
         })
-        if (kind === "scope" && server.scope === input.proposal.targetScope)
-          return yield* new HttpApiError.BadRequest({})
         if (kind === "projects" && (server.scope !== "local" || input.proposal.targetScope !== "local"))
           return yield* new HttpApiError.BadRequest({})
         const selected = yield* resolveTransitionProjects(input.proposal.projects.map((project) => project.projectKey))
-        return yield* Effect.tryPromise({
+        const result = yield* Effect.tryPromise({
           try: () =>
             mcpDocker.managedServers.applyTransition(
               {
@@ -1142,6 +1162,8 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             ),
           catch: asMcpManagedError,
         })
+        const runtime = yield* reconcileManagedMcp(input.proposal.id)
+        return { ...result, runtime }
       })
 
     const mcpCatalogs = Effect.fn("PositronicHttpApi.mcpCatalogs")(function* () {

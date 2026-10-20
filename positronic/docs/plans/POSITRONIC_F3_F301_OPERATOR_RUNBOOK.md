@@ -443,11 +443,15 @@ A TUI aciona `managed.activate(id, true, revision)` (ver [`packages/tui/src/feat
 > Se o smoke exigir reativação explícita, use apenas o item `nextAction()`
 > ("Resolve → Activate") que aparecer no topo do menu.
 
-**Confirmação esperada:** o servidor aparece como `◉ Activated` na lista, com `status: ready`.
+**Confirmação esperada:** a configuração aparece como `Setup complete`; o
+estado operacional só aparece como `Ready` quando o cliente MCP da geração
+atual conectou e carregou o catálogo no contexto observado. `Starting`,
+`Degraded`, `Not started` ou `Not observed here` não aprovam disponibilidade.
+Use **MCP actions → Reconnect** após uma falha e aguarde a próxima observação.
 
 **Evidência a coletar (1 entrada por servidor):**
 ```
-activate <id>: revision=<n+1>, status=ready, ts=<UTC>
+activate <id>: revision=<n+1>, setup=<state>, runtime=<state>, generation=<opaque>, ts=<UTC>
 ```
 
 > **Se aparecer `status: pending-configuration` ou `image-missing`:**

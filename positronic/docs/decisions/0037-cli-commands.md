@@ -54,3 +54,10 @@ cleanup verificado no Engine, descoberta compartilhada com prazo e recuperação
 de donos mortos. Comandos desejados continuam estáveis; UUID/CID são adquiridos
 no start. Serve usa o FileLock existente para excluir outra autoridade na HOME.
 Testes e resultados ficam no relatório da issue 0015.
+
+## Adendo — issue 0017 (2026-10-20)
+
+Comandos CLI que gravam inventário/perfil mantêm semântica de commit de
+configuração. A disponibilidade MCP é observada na instância `opencode serve`
+e pode ser reconciliada pelo endpoint administrativo autenticado; CLI não
+declara que o commit, por si só, conectou o servidor.

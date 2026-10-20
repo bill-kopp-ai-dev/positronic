@@ -5,12 +5,12 @@ import { Paths } from "@positronic/projects"
 import stripAnsi from "strip-ansi"
 import { TextAttributes, type InputRenderable, type Renderable, type ScrollBoxRenderable } from "@opentui/core"
 import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
-import { createEffect, createMemo, createSignal, For, Index, onMount, Show } from "solid-js"
+import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js"
 import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 import { Frame, navigateToReturnRoute } from "../projects/frame"
 import { DialogSelect } from "../../../ui/dialog-select"
 import { useDialog } from "../../../ui/dialog"
-import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
+import { ManagedMcpApi, managedDisplayState, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
 
 function ProjectPicker(props: {
   api: TuiPluginApi
@@ -339,6 +339,10 @@ export function SetupEditor(props: {
 
 const statusLabel = (status?: string) => {
   if (status === "ready") return "Ready"
+  if (status === "runtime-degraded") return "Degraded"
+  if (status === "runtime-starting") return "Starting"
+  if (status === "runtime-not-started") return "Not started"
+  if (status === "runtime-unobserved") return "Not observed here"
   if (status === "pending-configuration") return "Needs setup"
   if (status === "pending-tools") return "Choose tools"
   if (status === "unassigned") return "No access"
@@ -354,7 +358,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
   const initial = sections.find((item) => item === params?.section) ?? "overview"
   const [section, setSection] = createSignal<Section>(initial)
-  const [inventory, setInventory] = createSignal<Awaited<ReturnType<typeof ManagedMcpApi.installed>>>({ servers: [], statuses: {}, projectStatuses: {}, retainedProjects: {}, currentDirectory: "" })
+  const [inventory, setInventory] = createSignal<Awaited<ReturnType<typeof ManagedMcpApi.installed>>>({ servers: [], statuses: {}, runtime: {}, projectStatuses: {}, retainedProjects: {}, currentDirectory: "" })
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [detail, setDetail] = createSignal<{ server: InstalledServer; config?: ServerConfig }>()
   const [notice, setNotice] = createSignal(params?.section === "catalogs" || params?.section === "profiles"
@@ -388,12 +392,23 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     (section() === "local" && server.scope === "local"),
   ))
   const selected = createMemo(() => rows()[Math.min(selectedIndex(), Math.max(0, rows().length - 1))])
+  const operationalLabel = (server: InstalledServer) => {
+    const setup = inventory().statuses[server.id]?.status
+    if (setup !== "ready" || !server.activated) return statusLabel(setup)
+    const runtime = inventory().runtime[server.id]
+    if (runtime?.status === "ready") return statusLabel("ready")
+    if (runtime?.status === "starting") return statusLabel("runtime-starting")
+    if (runtime?.status === "degraded") return statusLabel("runtime-degraded")
+    return statusLabel("runtime-not-started")
+  }
   const detailState = createMemo(() => {
     const server = detail()?.server
     const project = currentAllowedProject()
-    return (server?.scope === "local" && project
+    const setup = (server?.scope === "local" && project
       ? inventory().projectStatuses[server.id]?.[project.projectKey]?.status
       : undefined) ?? inventory().statuses[server?.id ?? ""]?.status ?? "pending-configuration"
+    return managedDisplayState(setup, !!server?.activated, inventory().runtime[server?.id ?? ""],
+      server?.scope !== "local" || project?.projectRoot === inventory().currentProjectRoot)
   })
   const selectedProjectStatuses = createMemo(() => detail()?.server.allowedProjects.map((project) => ({
     ...project, status: inventory().projectStatuses[detail()?.server.id ?? ""]?.[project.projectKey]?.status,
@@ -407,6 +422,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   )
   const nextAction = createMemo(() => {
     const status = detailState()
+    if (status === "runtime-degraded" || status === "runtime-not-started") return "Reconnect"
     if (status === "error" && inventory().statuses[detail()?.server.id ?? ""]?.reason?.includes("recovery")) return "Restore previous scope"
     if (detail()?.server.scope === "local") {
       if (!detail()?.server.allowedProjects.length) return "Choose local projects"
@@ -847,6 +863,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
       }
       if (!server) return
       if (action === "resolve") {
+        if (detailState() === "runtime-degraded" || detailState() === "runtime-not-started") return await run({ action: "reconnect", id: server.id })
         if (detailState() === "error" && inventory().statuses[server.id]?.reason?.includes("recovery")) {
           const backup = await ask("Scope transition snapshot directory", "")
           if (!backup) return
@@ -868,6 +885,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
         return await configure(server)
       }
       if (action === "activate") return await run({ action: "activate", id: server.id, activated: !isActive(server), revision: server.revision })
+      if (action === "reconnect") return await run({ action: "reconnect", id: server.id })
       if (action === "configure") return await configure(server)
       if (action === "discover") return await discoverTools(server)
       if (action === "scope") return await changeScope(server)
@@ -910,7 +928,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     ],
   }))
 
-  // The MCP layout fetches the server inventory on mount only. Using
+  // The MCP layout polls the runtime snapshot while mounted. Using
   // `createEffect` would track `selected()` (which `refresh()` reads
   // synchronously before its first await), so every navigation would
   // re-trigger a full `installed` round-trip. On a backend that returns a
@@ -918,6 +936,10 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   // server list and made `up`/`down` look like it kept cycling between
   // servers without any further input.
   onMount(() => { void refresh() })
+  onMount(() => {
+    const timer = setInterval(() => { if (!pending()) void refresh() }, 15000)
+    onCleanup(() => clearInterval(timer))
+  })
   createEffect(() => { void loadDetail(selected()) })
   createEffect(() => {
     section()
@@ -943,7 +965,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
             <Show when={section() === "overview"}><text>{inventory().servers.length} installed · {inventory().servers.filter(isActive).length} on</text></Show>
             <Show when={rows().length === 0}><text fg={props.api.theme.current.textMuted}>No servers. Press a to install a local image.</text></Show>
             <scrollbox ref={(element: ScrollBoxRenderable) => (serverList = element)} flexGrow={1} minHeight={0} verticalScrollbarOptions={{ visible: false }}>
-              <For each={rows()}>{(server, index) => <box id={`mcp-server-${server.id}`} onMouseUp={() => setSelectedIndex(index())} paddingLeft={1} paddingBottom={1} backgroundColor={selected()?.id === server.id ? props.api.theme.current.backgroundElement : undefined} flexDirection="column"><text fg={selected()?.id === server.id ? props.api.theme.current.primary : props.api.theme.current.text}>{selected()?.id === server.id ? "▸ " : "  "}{server.displayName}</text><text fg={props.api.theme.current.textMuted}>{server.id} · {server.scope} · {server.scope === "local" ? `${Object.values(inventory().projectStatuses[server.id] ?? {}).filter((item) => item.status === "ready").length}/${server.allowedProjects.length} set up` : statusLabel(inventory().statuses[server.id]?.status)}</text></box>}</For>
+              <For each={rows()}>{(server, index) => <box id={`mcp-server-${server.id}`} onMouseUp={() => setSelectedIndex(index())} paddingLeft={1} paddingBottom={1} backgroundColor={selected()?.id === server.id ? props.api.theme.current.backgroundElement : undefined} flexDirection="column"><text fg={selected()?.id === server.id ? props.api.theme.current.primary : props.api.theme.current.text}>{selected()?.id === server.id ? "▸ " : "  "}{server.displayName}</text><text fg={props.api.theme.current.textMuted}>{server.id} · {server.scope} · {server.scope === "local" ? `${Object.values(inventory().projectStatuses[server.id] ?? {}).filter((item) => item.status === "ready").length}/${server.allowedProjects.length} set up` : operationalLabel(server)}</text></box>}</For>
             </scrollbox>
           </box>
           <scrollbox ref={(element: ScrollBoxRenderable) => (detailScroll = element)} flexGrow={1} minWidth={0} minHeight={0} paddingLeft={2} paddingRight={1} paddingTop={1} verticalScrollbarOptions={{ visible: false }}>
@@ -961,6 +983,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
                 <Show when={detail()?.server.scope === "local"}><text>Project setups complete: {readyProjects()} of {selectedProjectStatuses().length}</text></Show>
                 <text wrapMode="word">Project context: {currentProjectRoot() || currentDirectory() || "checking"}</text>
                 <text>Access here: {statusLabel(detailState())}{detailState() === "unassigned" && currentProjectRoot() ? ` · ${currentProjectRoot()} is not assigned` : ""}</text>
+                <Show when={inventory().runtime[detail()?.server.id ?? ""]?.generation}><text fg={props.api.theme.current.textMuted}>Runtime generation: {inventory().runtime[detail()?.server.id ?? ""]?.generation}</text></Show>
+                <Show when={inventory().runtime[detail()?.server.id ?? ""]?.cause}><text fg={props.api.theme.current.error}>Runtime cause: {inventory().runtime[detail()?.server.id ?? ""]?.cause}</text></Show>
                 <Show when={nextAction()}><text fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>Next: {nextAction()}</text></Show>
                 <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
               </box>

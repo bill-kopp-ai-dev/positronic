@@ -311,6 +311,7 @@ it.instance("disconnect removes protocol data and reconnect establishes a new se
     const mcp = yield* MCP.Service
     yield* mcp.add("reconnect-server", remote(server.url))
     expect((yield* mcp.status())["reconnect-server"]?.status).toBe("connected")
+    expect((yield* mcp.managedObservation())["reconnect-server"]).toBeUndefined()
 
     yield* mcp.disconnect("reconnect-server")
     expect((yield* mcp.status())["reconnect-server"]?.status).toBe("disabled")

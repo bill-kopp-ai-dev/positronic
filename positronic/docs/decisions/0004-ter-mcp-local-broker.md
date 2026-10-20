@@ -51,6 +51,21 @@ a projetos definidos; a ativação precisa ser uma decisão separada do alcance.
    existir uma política explícita de limpeza. Diretórios montados e imagens
    nunca fazem parte do snapshot.
 
+## Adendo — issue 0017 (2026-10-20)
+
+O registry v2 continua representando configuração desejada. A prontidão
+operacional é uma projeção efêmera da instância `serve`, vinculada ao
+`refreshKey` efetivo: configuração completa sem cliente e catálogo MCP
+conectados não é `Ready`. Leituras administrativas não iniciam reconexões;
+`Reconnect` e mutações HTTP que alteram elegibilidade ou perfil usam a
+reconciliação serializada já pertencente ao serviço MCP.
+
+Falha posterior ao commit não reverte escopo nem snapshot. A resposta separa
+commit e observação runtime; revogação continua fechando o cliente e removendo
+tools pelo gate existente. A TUI só afirma prontidão para a geração atual no
+contexto observado. Observação ausente, falha ou geração divergente aparece
+como estado operacional distinto.
+
 ## Consequências
 
 O projeto assume a manutenção de um broker pequeno, dos schemas e da

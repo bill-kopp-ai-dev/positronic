@@ -623,10 +623,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d3170c33a480561800d46e1126b17986aa0fcf08
+index 0000000000000000000000000000000000000000..fc681c20582e889ac2abb12596867bb0018b967b
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1576 @@
+@@ -0,0 +1,1585 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1056,10 +1056,16 @@ index 0000000000000000000000000000000000000000..d3170c33a480561800d46e1126b17986
 +  identifier: "PositronicMcpProfiles",
 +})
 +const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
++const McpRuntimeObservation = Schema.Struct({
++  status: Schema.Literals(["not-started", "starting", "ready", "degraded"]),
++  generation: Schema.optional(Schema.String),
++  cause: Schema.optional(Schema.Literals(["connection-failed", "transport-closed", "generation-mismatch", "observation-unavailable", "identity-mismatch"])),
++})
 +
 +const McpInstalledResponse = Schema.Struct({
 +  servers: Schema.Array(McpSchema.InstalledServer),
 +  statuses: Schema.Record(Schema.String, McpSchema.ManagedServerStatus),
++  runtime: Schema.Record(Schema.String, McpRuntimeObservation),
 +  projectStatuses: Schema.Record(Schema.String, Schema.Record(Schema.String, McpSchema.ManagedServerStatus)),
 +  retainedProjects: Schema.Record(Schema.String, Schema.Array(Schema.String)),
 +  currentDirectory: Schema.String,
@@ -1139,6 +1145,7 @@ index 0000000000000000000000000000000000000000..d3170c33a480561800d46e1126b17986
 +  server: McpSchema.InstalledServer,
 +  backup: Schema.String,
 +  idempotencyKey: Schema.String,
++  runtime: Schema.optional(Schema.Record(Schema.String, McpRuntimeObservation)),
 +})
 +export type McpTransitionChoices = Schema.Schema.Type<typeof McpTransitionChoices>
 +export type McpTransitionApply = Schema.Schema.Type<typeof McpTransitionApply>
@@ -1210,6 +1217,7 @@ index 0000000000000000000000000000000000000000..d3170c33a480561800d46e1126b17986
 +    mounts: Schema.optional(Schema.Array(McpSchema.Mount)),
 +  }),
 +  Schema.Struct({ action: Schema.Literal("browse-path"), directory: Schema.String }),
++  Schema.Struct({ action: Schema.Literal("reconnect"), id: Schema.String }),
 +])
 +export type McpManagedCommand = Schema.Schema.Type<typeof McpManagedCommand>
 +const McpManagedResult = Schema.Union([
@@ -1217,6 +1225,7 @@ index 0000000000000000000000000000000000000000..d3170c33a480561800d46e1126b17986
 +  McpSchema.ServerConfig,
 +  Schema.Struct({ forgotten: Schema.Literal(true) }),
 +  Schema.Struct({ backup: Schema.String }),
++  Schema.Record(Schema.String, McpRuntimeObservation),
 +  Schema.Struct({
 +    tools: Schema.Array(Schema.Struct({ name: Schema.String, description: Schema.optional(Schema.String) })),
 +    error: Schema.optional(Schema.String),
@@ -2450,10 +2459,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44ceef90d484f
+index 0000000000000000000000000000000000000000..2abec47aa074b188a609b17d4d3f9fc0a10248cf
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1616 @@
+@@ -0,0 +1,1638 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -2484,6 +2493,7 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +import { GlobalAgent } from "@positronic/global-agent"
 +import { Tokens } from "@positronic/global-agent/tokens"
 +import { McpDocker, McpSchema } from "@positronic/mcp-docker"
++import { MCP } from "@/mcp"
 +import { SkillWorkshop } from "@positronic/skill-workshop"
 +import { Service as SkillManage } from "@positronic/skill-workshop/manage"
 +import { Dream } from "@/dream"
@@ -2839,6 +2849,12 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +    const globalAgent = yield* GlobalAgent.Service
 +    const tokens = yield* Tokens.Service
 +    const mcpDocker = yield* McpDocker.Service
++    const mcp = yield* MCP.Service
++    const reconcileManagedMcp = (name: string) => mcp.reconcileManaged(name).pipe(
++      Effect.catchCause(() => Effect.logWarning("managed MCP reconciliation failed", { server: name }).pipe(
++        Effect.as({ [name]: { status: "degraded" as const, cause: "connection-failed" as const } }),
++      )),
++    )
 +    const workshop = yield* SkillWorkshop.Service
 +    const skillManage = yield* SkillManage
 +    const dream = yield* Dream.Service
@@ -3367,6 +3383,15 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +        catch: asMcpReadError,
 +      })
 +      const directory = yield* InstanceState.directory
++      const observed = yield* mcp.managedObservation()
++      const effective = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch(() => Effect.succeed(undefined)))
++      const runtime = Object.fromEntries(Object.entries(observed).map(([id, item]) => {
++        const expected = effective?.[id]?.refreshKey
++        if (expected === undefined) return [id, { ...item, status: "degraded" as const, cause: "observation-unavailable" as const }]
++        if (Bun.hash(expected).toString(16) !== item.generation)
++          return [id, { ...item, status: "degraded" as const, cause: "generation-mismatch" as const }]
++        return [id, item]
++      }))
 +      const currentProjectRoot = yield* Effect.tryPromise({
 +        try: () => McpDocker.Managed.projectRootForDirectory(directory),
 +        catch: asMcpReadError,
@@ -3421,6 +3446,7 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +      return {
 +        servers: registry.servers,
 +        statuses,
++        runtime,
 +        projectStatuses,
 +        retainedProjects,
 +        currentDirectory: directory,
@@ -3471,7 +3497,8 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +    }) {
 +      yield* requireMcpOperator()
 +      const input = ctx.payload
-+      return yield* Effect.tryPromise({
++      if (input.action === "reconnect") return yield* reconcileManagedMcp(input.id)
++      const result = yield* Effect.tryPromise({
 +        try: async () => {
 +          switch (input.action) {
 +            case "install":
@@ -3534,6 +3561,10 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +        },
 +        catch: asMcpManagedError,
 +      })
++      if (input.action === "activate" || input.action === "image" || input.action === "save-config" || input.action === "delete" || input.action === "recover-transition")
++        yield* reconcileManagedMcp(input.id)
++      if (input.action === "restore" && "id" in result) yield* reconcileManagedMcp(result.id)
++      return result
 +    })
 +
 +    const resolveTransitionProjects = (keys: readonly string[]) =>
@@ -3579,12 +3610,10 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +          try: () => mcpDocker.managedServers.inspect(input.proposal.id),
 +          catch: asMcpManagedError,
 +        })
-+        if (kind === "scope" && server.scope === input.proposal.targetScope)
-+          return yield* new HttpApiError.BadRequest({})
 +        if (kind === "projects" && (server.scope !== "local" || input.proposal.targetScope !== "local"))
 +          return yield* new HttpApiError.BadRequest({})
 +        const selected = yield* resolveTransitionProjects(input.proposal.projects.map((project) => project.projectKey))
-+        return yield* Effect.tryPromise({
++        const result = yield* Effect.tryPromise({
 +          try: () =>
 +            mcpDocker.managedServers.applyTransition(
 +              {
@@ -3598,6 +3627,8 @@ index 0000000000000000000000000000000000000000..607f67c709a3a0c9db24b6d791f44cee
 +            ),
 +          catch: asMcpManagedError,
 +        })
++        const runtime = yield* reconcileManagedMcp(input.proposal.id)
++        return { ...result, runtime }
 +      })
 +
 +    const mcpCatalogs = Effect.fn("PositronicHttpApi.mcpCatalogs")(function* () {

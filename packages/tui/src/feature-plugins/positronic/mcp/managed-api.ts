@@ -25,6 +25,15 @@ export type ServerConfig = {
   allowedTools: string[]
 }
 export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
+export type RuntimeStatus = { status: "not-started" | "starting" | "ready" | "degraded"; generation?: string; cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch" }
+export function managedDisplayState(setup: ServerStatus["status"] | undefined, activated: boolean, runtime: RuntimeStatus | undefined, contextMatches: boolean) {
+  if (setup !== "ready" || !activated) return setup ?? "pending-configuration"
+  if (!contextMatches) return "runtime-unobserved"
+  if (runtime?.status === "ready") return "ready"
+  if (runtime?.status === "starting") return "runtime-starting"
+  if (runtime?.status === "degraded") return "runtime-degraded"
+  return "runtime-not-started"
+}
 export type ProjectItem = { projectRoot: string; summary?: { projectKey: string; displayName: string; projectRoot: string; open: boolean }; issue?: string }
 export type TransitionProposal = {
   id: string; targetScope: "global" | "local"; expectedServerRevision: number
@@ -53,6 +62,7 @@ export type Command =
   | { action: "recover-transition"; id: string; backup: string; revision: number; confirmation: string }
   | { action: "discover"; id: string; projectRoot?: string; network?: ServerConfig["network"]; mounts?: ServerConfig["mounts"] }
   | { action: "browse-path"; directory: string }
+  | { action: "reconnect"; id: string }
 
 const base = "/experimental/positronic/mcp"
 
@@ -70,6 +80,7 @@ export const ManagedMcpApi = {
   installed: (api: TuiPluginApi) => request<{
     servers: InstalledServer[]
     statuses: Record<string, ServerStatus>
+    runtime: Record<string, RuntimeStatus>
     projectStatuses: Record<string, Record<string, ServerStatus>>
     retainedProjects: Record<string, string[]>
     currentDirectory: string
@@ -83,7 +94,7 @@ export const ManagedMcpApi = {
     return await response.json() as { items: ProjectItem[] }
   },
   preview: (api: TuiPluginApi, kind: "scope" | "projects", choices: TransitionChoices, token: string) => request<TransitionPreview>(api, kind === "scope" ? "/preview-scope-transition" : "/preview-project-selection", choices, token),
-  apply: (api: TuiPluginApi, kind: "scope" | "projects", input: { proposal: TransitionProposal; previewToken: string; idempotencyKey: string; confirmationId?: string }, token: string) => request<{ server: InstalledServer; backup: string; idempotencyKey: string }>(api, kind === "scope" ? "/apply-scope-transition" : "/apply-project-selection", input, token),
+  apply: (api: TuiPluginApi, kind: "scope" | "projects", input: { proposal: TransitionProposal; previewToken: string; idempotencyKey: string; confirmationId?: string }, token: string) => request<{ server: InstalledServer; backup: string; idempotencyKey: string; runtime?: Record<string, RuntimeStatus> }>(api, kind === "scope" ? "/apply-scope-transition" : "/apply-project-selection", input, token),
   command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: { name: string; description?: string }[]; error?: string } | { directory: string; entries: { path: string; kind: "directory" | "file" }[] } | { forgotten: true }>(api, "/managed/command", command, token),
   localToken: async () => {
     const home = Paths.resolvePositronicPaths().home

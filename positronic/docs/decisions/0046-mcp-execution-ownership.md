@@ -89,3 +89,11 @@ A seleção fica no wrapper; o fallback HTTP e o cache compartilhado mantêm
 seus contratos. Rollout exige uma release nova e backup com a autoridade
 parada; a remediação anterior usa descarte dirigido da instância indevida.
 Resultados e limites ficam no relatório da issue 0016.
+
+## Adendo — issue 0017 (2026-10-20)
+
+O broker distingue setup do perfil de disponibilidade MCP observada na
+instância. O identificador apresentado é derivado do `refreshKey`; argv,
+env, paths e credenciais não são publicados. Um cliente desconectado ou cuja
+geração diverge não satisfaz `Ready`. Esta observação não muda ownership,
+recovery, labels, CID ou regras de cleanup da ADR.

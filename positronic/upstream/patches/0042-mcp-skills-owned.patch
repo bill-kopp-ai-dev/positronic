@@ -1,9 +1,9 @@
 diff --git c/packages/opencode/src/mcp/managed-stdio.ts i/packages/opencode/src/mcp/managed-stdio.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..46c1996d5262e83e3fa81d9ea35cbafd9a1ce29f
+index 0000000000000000000000000000000000000000..a3eb0b3819b5e0d53b6240dc4bca686e0c2227ac
 --- /dev/null
 +++ i/packages/opencode/src/mcp/managed-stdio.ts
-@@ -0,0 +1,82 @@
+@@ -0,0 +1,87 @@
 +import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js"
 +import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 +import type { ManagedServers } from "@positronic/mcp-docker/managed"
@@ -20,6 +20,7 @@ index 0000000000000000000000000000000000000000..46c1996d5262e83e3fa81d9ea35cbafd
 +  onerror?: Transport["onerror"]
 +  onmessage?: Transport["onmessage"]
 +  private acquiring?: ReturnType<ManagedServers["execution"]>
++  private acquired?: Awaited<ReturnType<ManagedServers["execution"]>>
 +  private stdio?: StdioClientTransport
 +  private starting?: Promise<void>
 +  private closing?: Promise<void>
@@ -36,11 +37,15 @@ index 0000000000000000000000000000000000000000..46c1996d5262e83e3fa81d9ea35cbafd
 +  get stderr() {
 +    return this.stdio?.stderr ?? null
 +  }
++  get ownsExecution() {
++    return !!this.acquired?.run && !!this.acquired.container
++  }
 +
 +  async start() {
 +    if (this.acquiring || this.closed) throw new Error("Managed MCP transport already started or closed")
 +    this.acquiring = this.managed.execution([this.parameters.command, ...(this.parameters.args ?? [])], this.parameters.cwd)
 +    const execution = await this.acquiring
++    this.acquired = execution
 +    if (this.closed) {
 +      await execution.close()
 +      throw new Error("Managed MCP start cancelled")
@@ -357,10 +362,10 @@ index 0000000000000000000000000000000000000000..e50abad62ac0a49277eec61058c0071f
 +export * as Adapter from "./adapter"
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..80562383a0bdf1775fb9d32ced691eccc6c024b9
+index 0000000000000000000000000000000000000000..7744b266de521b93cdd4e9b2118c9671d5c9681f
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,255 @@
+@@ -0,0 +1,263 @@
 +import { createHash } from "node:crypto"
 +import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 +import { join, resolve } from "node:path"
@@ -369,6 +374,7 @@ index 0000000000000000000000000000000000000000..80562383a0bdf1775fb9d32ced691ecc
 +const prefix = "io.positronic"
 +const uuid = /^[a-f0-9-]{36}$/
 +const cid = /^[a-f0-9]{64}$/
++const serverName = /^[a-z0-9][a-z0-9_-]{0,62}$/
 +const RecordSchema = Schema.Struct({
 +  version: Schema.Literal(1),
 +  run: Schema.String,
@@ -409,6 +415,13 @@ index 0000000000000000000000000000000000000000..80562383a0bdf1775fb9d32ced691ecc
 +  )
 +}
 +
++export function containerName(run: string, command: readonly string[]) {
++  const label = `${prefix}.server-name=`
++  const server = command.find((value) => value.startsWith(label))?.slice(label.length)
++  if (!server || !serverName.test(server)) return `positronic-mcp-${run}`
++  return `positronic-mcp-${server.replaceAll("_", "-")}-${run.replaceAll("-", "").slice(0, 12)}`
++}
++
 +export class Executions {
 +  constructor(private readonly home: string) {}
 +
@@ -447,7 +460,7 @@ index 0000000000000000000000000000000000000000..80562383a0bdf1775fb9d32ced691ecc
 +        "--cidfile",
 +        join(directory, "cid"),
 +        "--name",
-+        `positronic-mcp-${run}`,
++        containerName(run, command),
 +        "--label",
 +        `${prefix}.run=${run}`,
 +        "--label", `${prefix}.context=${record.context}`,
@@ -632,10 +645,10 @@ index 0000000000000000000000000000000000000000..e25ae7dbe17898af82536ecb3295f41c
 +export * as McpDocker from "."
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a4b98b675d73588bb70f015dd4c49ff629fe4164
+index 0000000000000000000000000000000000000000..af3f2e383d85ab4ea834b84f3ea7ba081dec29c1
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,814 @@
+@@ -0,0 +1,815 @@
 +import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -1248,6 +1261,7 @@ index 0000000000000000000000000000000000000000..a4b98b675d73588bb70f015dd4c49ff6
 +    return [
 +      "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
 +      "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
++      "--label", `io.positronic.server-name=${server.id}`,
 +      "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
 +      "--network", config.network,
 +      ...config.mounts.flatMap((mount) => ["--mount", `type=bind,src=${mount.source},dst=${mount.target}${mount.readonly ? ",readonly" : ""}`]),
@@ -2451,15 +2465,15 @@ index 0000000000000000000000000000000000000000..44e711223ec2af77a548f6d9e797e82f
 +})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3e5e3b41d9cb328bdbdcb301d83dbd2fe53f1279
+index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2687e203c
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/execution.test.ts
-@@ -0,0 +1,66 @@
+@@ -0,0 +1,82 @@
 +import { expect, test } from "bun:test"
 +import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
-+import { Executions, homeIdentity, isManagedCommand } from "../src/execution"
++import { containerName, Executions, homeIdentity, isManagedCommand } from "../src/execution"
 +
 +test("only the stable managed command for this HOME acquires ownership", () => {
 +  const command = [
@@ -2476,6 +2490,22 @@ index 0000000000000000000000000000000000000000..3e5e3b41d9cb328bdbdcb301d83dbd2f
 +  expect(isManagedCommand("/fixture/home", ["docker", "run", "sha256:fixture"])).toBe(false)
 +  expect(homeIdentity("/fixture/home")).toBe(homeIdentity("/fixture/home"))
 +  expect(command.join(" ")).not.toContain("/fixture/home")
++})
++
++test("container names include a validated server ID and a unique run suffix", () => {
++  const command = ["--label", "io.positronic.server-name=deep_research"]
++  expect(containerName("43e036fb-a091-4c17-a8b0-df2e2fce6b10", command)).toBe("positronic-mcp-deep-research-43e036fba091")
++  expect(containerName("26b073bd-4e12-44c6-89d6-a704630f12f2", command)).toBe("positronic-mcp-deep-research-26b073bd4e12")
++  expect(containerName("eec8e6b0-a091-4c17-a8b0-df2e2fce6b10", ["io.positronic.server-name=notes"])).toBe(
++    "positronic-mcp-notes-eec8e6b0a091",
++  )
++})
++
++test("container names fall back to the full run UUID when the server label is missing or invalid", () => {
++  const run = "43e036fb-a091-4c17-a8b0-df2e2fce6b10"
++  expect(containerName(run, [])).toBe(`positronic-mcp-${run}`)
++  expect(containerName(run, ["io.positronic.server-name=../notes"])).toBe(`positronic-mcp-${run}`)
++  expect(containerName(run, ["io.positronic.server-name=Notes"])).toBe(`positronic-mcp-${run}`)
 +})
 +
 +test("recovery preserves malformed and foreign owner records without calling Docker", async () => {
@@ -2523,14 +2553,15 @@ index 0000000000000000000000000000000000000000..3e5e3b41d9cb328bdbdcb301d83dbd2f
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..441618ecc05268cf14669a0a9edbf5e307b45d53
+index 0000000000000000000000000000000000000000..f66061d8ec09cb5b8363c7110e46187f655f5a38
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,496 @@
+@@ -0,0 +1,499 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
++import { createHash } from "node:crypto"
 +import { Paths } from "@positronic/projects"
 +import { ManagedServers, type TransitionInput } from "../src/managed"
 +import { mcpAuditPath } from "../src/paths"
@@ -2560,12 +2591,14 @@ index 0000000000000000000000000000000000000000..441618ecc05268cf14669a0a9edbf5e3
 +
 +describe("managed MCP servers", () => {
 +  test("discovers from an unsaved draft without changing the saved profile", async () => {
-+    const { managed, first, second } = await setup()
++    const { managed, home, first, second } = await setup()
 +    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
 +    await transition(managed, { id: server.id, targetScope: "local", expectedServerRevision: server.revision,
 +      projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })
 +    const command = await managed.discoveryCommand("notes", first, { network: "bridge", mounts: [{ source: first, target: "/vault", readonly: true }] })
 +    expect(command).toContain("bridge")
++    expect(command).toContain("io.positronic.server-name=notes")
++    expect(command).toContain(`io.positronic.server=${createHash("sha256").update(`${home}:${server.id}:${server.configurationId}`).digest("hex")}`)
 +    expect(command).toContain(`type=bind,src=${first},dst=/vault,readonly`)
 +    expect(await managed.config("notes", first)).toBeUndefined()
 +    expect(managed.discoveryCommand("notes", second, { network: "none", mounts: [] })).rejects.toThrow("not assigned")

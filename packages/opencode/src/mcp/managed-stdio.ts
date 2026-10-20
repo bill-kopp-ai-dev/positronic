@@ -14,6 +14,7 @@ export class ManagedStdioTransport implements Transport {
   onerror?: Transport["onerror"]
   onmessage?: Transport["onmessage"]
   private acquiring?: ReturnType<ManagedServers["execution"]>
+  private acquired?: Awaited<ReturnType<ManagedServers["execution"]>>
   private stdio?: StdioClientTransport
   private starting?: Promise<void>
   private closing?: Promise<void>
@@ -30,11 +31,15 @@ export class ManagedStdioTransport implements Transport {
   get stderr() {
     return this.stdio?.stderr ?? null
   }
+  get ownsExecution() {
+    return !!this.acquired?.run && !!this.acquired.container
+  }
 
   async start() {
     if (this.acquiring || this.closed) throw new Error("Managed MCP transport already started or closed")
     this.acquiring = this.managed.execution([this.parameters.command, ...(this.parameters.args ?? [])], this.parameters.cwd)
     const execution = await this.acquiring
+    this.acquired = execution
     if (this.closed) {
       await execution.close()
       throw new Error("Managed MCP start cancelled")

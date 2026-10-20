@@ -5861,10 +5861,10 @@ index 0000000000000000000000000000000000000000..3101ff56f8eead91c7d74fcaf7fd0d14
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c1214a147569
+index 0000000000000000000000000000000000000000..4f9a323393497c049ea2acf003bcc79832024857
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
-@@ -0,0 +1,1006 @@
+@@ -0,0 +1,1030 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -5872,12 +5872,12 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +import stripAnsi from "strip-ansi"
 +import { TextAttributes, type InputRenderable, type Renderable, type ScrollBoxRenderable } from "@opentui/core"
 +import { useKeyboard, useTerminalDimensions } from "@opentui/solid"
-+import { createEffect, createMemo, createSignal, For, Index, onMount, Show } from "solid-js"
++import { createEffect, createMemo, createSignal, For, Index, onCleanup, onMount, Show } from "solid-js"
 +import { OPENCODE_BASE_MODE, useBindings } from "../../../keymap"
 +import { Frame, navigateToReturnRoute } from "../projects/frame"
 +import { DialogSelect } from "../../../ui/dialog-select"
 +import { useDialog } from "../../../ui/dialog"
-+import { ManagedMcpApi, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
++import { ManagedMcpApi, managedDisplayState, type Command, type InstalledServer, type ServerConfig, type ProjectItem, type TransitionChoices, type TransitionPreview } from "./managed-api"
 +
 +function ProjectPicker(props: {
 +  api: TuiPluginApi
@@ -6206,6 +6206,10 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +
 +const statusLabel = (status?: string) => {
 +  if (status === "ready") return "Ready"
++  if (status === "runtime-degraded") return "Degraded"
++  if (status === "runtime-starting") return "Starting"
++  if (status === "runtime-not-started") return "Not started"
++  if (status === "runtime-unobserved") return "Not observed here"
 +  if (status === "pending-configuration") return "Needs setup"
 +  if (status === "pending-tools") return "Choose tools"
 +  if (status === "unassigned") return "No access"
@@ -6221,7 +6225,7 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +  const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
 +  const initial = sections.find((item) => item === params?.section) ?? "overview"
 +  const [section, setSection] = createSignal<Section>(initial)
-+  const [inventory, setInventory] = createSignal<Awaited<ReturnType<typeof ManagedMcpApi.installed>>>({ servers: [], statuses: {}, projectStatuses: {}, retainedProjects: {}, currentDirectory: "" })
++  const [inventory, setInventory] = createSignal<Awaited<ReturnType<typeof ManagedMcpApi.installed>>>({ servers: [], statuses: {}, runtime: {}, projectStatuses: {}, retainedProjects: {}, currentDirectory: "" })
 +  const [selectedIndex, setSelectedIndex] = createSignal(0)
 +  const [detail, setDetail] = createSignal<{ server: InstalledServer; config?: ServerConfig }>()
 +  const [notice, setNotice] = createSignal(params?.section === "catalogs" || params?.section === "profiles"
@@ -6255,12 +6259,23 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +    (section() === "local" && server.scope === "local"),
 +  ))
 +  const selected = createMemo(() => rows()[Math.min(selectedIndex(), Math.max(0, rows().length - 1))])
++  const operationalLabel = (server: InstalledServer) => {
++    const setup = inventory().statuses[server.id]?.status
++    if (setup !== "ready" || !server.activated) return statusLabel(setup)
++    const runtime = inventory().runtime[server.id]
++    if (runtime?.status === "ready") return statusLabel("ready")
++    if (runtime?.status === "starting") return statusLabel("runtime-starting")
++    if (runtime?.status === "degraded") return statusLabel("runtime-degraded")
++    return statusLabel("runtime-not-started")
++  }
 +  const detailState = createMemo(() => {
 +    const server = detail()?.server
 +    const project = currentAllowedProject()
-+    return (server?.scope === "local" && project
++    const setup = (server?.scope === "local" && project
 +      ? inventory().projectStatuses[server.id]?.[project.projectKey]?.status
 +      : undefined) ?? inventory().statuses[server?.id ?? ""]?.status ?? "pending-configuration"
++    return managedDisplayState(setup, !!server?.activated, inventory().runtime[server?.id ?? ""],
++      server?.scope !== "local" || project?.projectRoot === inventory().currentProjectRoot)
 +  })
 +  const selectedProjectStatuses = createMemo(() => detail()?.server.allowedProjects.map((project) => ({
 +    ...project, status: inventory().projectStatuses[detail()?.server.id ?? ""]?.[project.projectKey]?.status,
@@ -6274,6 +6289,7 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +  )
 +  const nextAction = createMemo(() => {
 +    const status = detailState()
++    if (status === "runtime-degraded" || status === "runtime-not-started") return "Reconnect"
 +    if (status === "error" && inventory().statuses[detail()?.server.id ?? ""]?.reason?.includes("recovery")) return "Restore previous scope"
 +    if (detail()?.server.scope === "local") {
 +      if (!detail()?.server.allowedProjects.length) return "Choose local projects"
@@ -6714,6 +6730,7 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +      }
 +      if (!server) return
 +      if (action === "resolve") {
++        if (detailState() === "runtime-degraded" || detailState() === "runtime-not-started") return await run({ action: "reconnect", id: server.id })
 +        if (detailState() === "error" && inventory().statuses[server.id]?.reason?.includes("recovery")) {
 +          const backup = await ask("Scope transition snapshot directory", "")
 +          if (!backup) return
@@ -6735,6 +6752,7 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +        return await configure(server)
 +      }
 +      if (action === "activate") return await run({ action: "activate", id: server.id, activated: !isActive(server), revision: server.revision })
++      if (action === "reconnect") return await run({ action: "reconnect", id: server.id })
 +      if (action === "configure") return await configure(server)
 +      if (action === "discover") return await discoverTools(server)
 +      if (action === "scope") return await changeScope(server)
@@ -6777,7 +6795,7 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +    ],
 +  }))
 +
-+  // The MCP layout fetches the server inventory on mount only. Using
++  // The MCP layout polls the runtime snapshot while mounted. Using
 +  // `createEffect` would track `selected()` (which `refresh()` reads
 +  // synchronously before its first await), so every navigation would
 +  // re-trigger a full `installed` round-trip. On a backend that returns a
@@ -6785,6 +6803,10 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +  // server list and made `up`/`down` look like it kept cycling between
 +  // servers without any further input.
 +  onMount(() => { void refresh() })
++  onMount(() => {
++    const timer = setInterval(() => { if (!pending()) void refresh() }, 15000)
++    onCleanup(() => clearInterval(timer))
++  })
 +  createEffect(() => { void loadDetail(selected()) })
 +  createEffect(() => {
 +    section()
@@ -6810,7 +6832,7 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +            <Show when={section() === "overview"}><text>{inventory().servers.length} installed · {inventory().servers.filter(isActive).length} on</text></Show>
 +            <Show when={rows().length === 0}><text fg={props.api.theme.current.textMuted}>No servers. Press a to install a local image.</text></Show>
 +            <scrollbox ref={(element: ScrollBoxRenderable) => (serverList = element)} flexGrow={1} minHeight={0} verticalScrollbarOptions={{ visible: false }}>
-+              <For each={rows()}>{(server, index) => <box id={`mcp-server-${server.id}`} onMouseUp={() => setSelectedIndex(index())} paddingLeft={1} paddingBottom={1} backgroundColor={selected()?.id === server.id ? props.api.theme.current.backgroundElement : undefined} flexDirection="column"><text fg={selected()?.id === server.id ? props.api.theme.current.primary : props.api.theme.current.text}>{selected()?.id === server.id ? "▸ " : "  "}{server.displayName}</text><text fg={props.api.theme.current.textMuted}>{server.id} · {server.scope} · {server.scope === "local" ? `${Object.values(inventory().projectStatuses[server.id] ?? {}).filter((item) => item.status === "ready").length}/${server.allowedProjects.length} set up` : statusLabel(inventory().statuses[server.id]?.status)}</text></box>}</For>
++              <For each={rows()}>{(server, index) => <box id={`mcp-server-${server.id}`} onMouseUp={() => setSelectedIndex(index())} paddingLeft={1} paddingBottom={1} backgroundColor={selected()?.id === server.id ? props.api.theme.current.backgroundElement : undefined} flexDirection="column"><text fg={selected()?.id === server.id ? props.api.theme.current.primary : props.api.theme.current.text}>{selected()?.id === server.id ? "▸ " : "  "}{server.displayName}</text><text fg={props.api.theme.current.textMuted}>{server.id} · {server.scope} · {server.scope === "local" ? `${Object.values(inventory().projectStatuses[server.id] ?? {}).filter((item) => item.status === "ready").length}/${server.allowedProjects.length} set up` : operationalLabel(server)}</text></box>}</For>
 +            </scrollbox>
 +          </box>
 +          <scrollbox ref={(element: ScrollBoxRenderable) => (detailScroll = element)} flexGrow={1} minWidth={0} minHeight={0} paddingLeft={2} paddingRight={1} paddingTop={1} verticalScrollbarOptions={{ visible: false }}>
@@ -6828,6 +6850,8 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +                <Show when={detail()?.server.scope === "local"}><text>Project setups complete: {readyProjects()} of {selectedProjectStatuses().length}</text></Show>
 +                <text wrapMode="word">Project context: {currentProjectRoot() || currentDirectory() || "checking"}</text>
 +                <text>Access here: {statusLabel(detailState())}{detailState() === "unassigned" && currentProjectRoot() ? ` · ${currentProjectRoot()} is not assigned` : ""}</text>
++                <Show when={inventory().runtime[detail()?.server.id ?? ""]?.generation}><text fg={props.api.theme.current.textMuted}>Runtime generation: {inventory().runtime[detail()?.server.id ?? ""]?.generation}</text></Show>
++                <Show when={inventory().runtime[detail()?.server.id ?? ""]?.cause}><text fg={props.api.theme.current.error}>Runtime cause: {inventory().runtime[detail()?.server.id ?? ""]?.cause}</text></Show>
 +                <Show when={nextAction()}><text fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>Next: {nextAction()}</text></Show>
 +                <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
 +              </box>
@@ -6873,10 +6897,10 @@ index 0000000000000000000000000000000000000000..add9dbce24f50b079874d92e6397c121
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a0747341e2e854d176562e184d3dd98543f31631
+index 0000000000000000000000000000000000000000..acb4fd3c324499609e4ed6e671caee43ef5d088c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
-@@ -0,0 +1,93 @@
+@@ -0,0 +1,104 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Paths } from "@positronic/projects"
 +import { join } from "node:path"
@@ -6904,6 +6928,15 @@ index 0000000000000000000000000000000000000000..a0747341e2e854d176562e184d3dd985
 +  allowedTools: string[]
 +}
 +export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
++export type RuntimeStatus = { status: "not-started" | "starting" | "ready" | "degraded"; generation?: string; cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch" }
++export function managedDisplayState(setup: ServerStatus["status"] | undefined, activated: boolean, runtime: RuntimeStatus | undefined, contextMatches: boolean) {
++  if (setup !== "ready" || !activated) return setup ?? "pending-configuration"
++  if (!contextMatches) return "runtime-unobserved"
++  if (runtime?.status === "ready") return "ready"
++  if (runtime?.status === "starting") return "runtime-starting"
++  if (runtime?.status === "degraded") return "runtime-degraded"
++  return "runtime-not-started"
++}
 +export type ProjectItem = { projectRoot: string; summary?: { projectKey: string; displayName: string; projectRoot: string; open: boolean }; issue?: string }
 +export type TransitionProposal = {
 +  id: string; targetScope: "global" | "local"; expectedServerRevision: number
@@ -6932,6 +6965,7 @@ index 0000000000000000000000000000000000000000..a0747341e2e854d176562e184d3dd985
 +  | { action: "recover-transition"; id: string; backup: string; revision: number; confirmation: string }
 +  | { action: "discover"; id: string; projectRoot?: string; network?: ServerConfig["network"]; mounts?: ServerConfig["mounts"] }
 +  | { action: "browse-path"; directory: string }
++  | { action: "reconnect"; id: string }
 +
 +const base = "/experimental/positronic/mcp"
 +
@@ -6949,6 +6983,7 @@ index 0000000000000000000000000000000000000000..a0747341e2e854d176562e184d3dd985
 +  installed: (api: TuiPluginApi) => request<{
 +    servers: InstalledServer[]
 +    statuses: Record<string, ServerStatus>
++    runtime: Record<string, RuntimeStatus>
 +    projectStatuses: Record<string, Record<string, ServerStatus>>
 +    retainedProjects: Record<string, string[]>
 +    currentDirectory: string
@@ -6962,7 +6997,7 @@ index 0000000000000000000000000000000000000000..a0747341e2e854d176562e184d3dd985
 +    return await response.json() as { items: ProjectItem[] }
 +  },
 +  preview: (api: TuiPluginApi, kind: "scope" | "projects", choices: TransitionChoices, token: string) => request<TransitionPreview>(api, kind === "scope" ? "/preview-scope-transition" : "/preview-project-selection", choices, token),
-+  apply: (api: TuiPluginApi, kind: "scope" | "projects", input: { proposal: TransitionProposal; previewToken: string; idempotencyKey: string; confirmationId?: string }, token: string) => request<{ server: InstalledServer; backup: string; idempotencyKey: string }>(api, kind === "scope" ? "/apply-scope-transition" : "/apply-project-selection", input, token),
++  apply: (api: TuiPluginApi, kind: "scope" | "projects", input: { proposal: TransitionProposal; previewToken: string; idempotencyKey: string; confirmationId?: string }, token: string) => request<{ server: InstalledServer; backup: string; idempotencyKey: string; runtime?: Record<string, RuntimeStatus> }>(api, kind === "scope" ? "/apply-scope-transition" : "/apply-project-selection", input, token),
 +  command: (api: TuiPluginApi, command: Command, token: string) => request<InstalledServer | ServerConfig | { backup: string } | { tools: { name: string; description?: string }[]; error?: string } | { directory: string; entries: { path: string; kind: "directory" | "file" }[] } | { forgotten: true }>(api, "/managed/command", command, token),
 +  localToken: async () => {
 +    const home = Paths.resolvePositronicPaths().home
@@ -23236,33 +23271,43 @@ index 0000000000000000000000000000000000000000..01e9fa60822c5b63ea75a43431872bc2
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts i/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c210a8336895480e6e38ad9dc49e6b272948e2e8
+index 0000000000000000000000000000000000000000..f4befbd9f2e3ef1aa1e60924103ed039cd1e73ea
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/mcp-managed-api.test.ts
-@@ -0,0 +1,24 @@
+@@ -0,0 +1,34 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
-+import { ManagedMcpApi } from "../../../src/feature-plugins/positronic/mcp/managed-api"
++import { ManagedMcpApi, managedDisplayState } from "../../../src/feature-plugins/positronic/mcp/managed-api"
 +
 +test("MCP management sends the operator credential only in the mutation header", async () => {
 +  const calls: { path: string; init?: RequestInit }[] = []
 +  const api = {
 +    request: async (path: string, init?: RequestInit) => {
 +      calls.push({ path, init })
-+      return Response.json({ servers: [], statuses: {} })
++      return Response.json({ servers: [], statuses: {}, runtime: {} })
 +    },
 +  } as unknown as TuiPluginApi
 +  await ManagedMcpApi.installed(api)
 +  await ManagedMcpApi.command(api, { action: "activate", id: "notes", activated: true, revision: 1 }, "private-operator-token")
 +  await ManagedMcpApi.command(api, { action: "discover", id: "notes", projectRoot: "/projects/one", network: "none", mounts: [] }, "private-operator-token")
 +  await ManagedMcpApi.command(api, { action: "browse-path", directory: "/projects/one" }, "private-operator-token")
++  await ManagedMcpApi.command(api, { action: "reconnect", id: "notes" }, "private-operator-token")
 +  expect(calls[0]?.path).toBe("/experimental/positronic/mcp/installed")
 +  expect(calls[1]?.path).toBe("/experimental/positronic/mcp/managed/command")
 +  expect(calls[1]?.init?.headers).toEqual({ "content-type": "application/json", "x-positronic-operator": "private-operator-token" })
 +  expect(JSON.parse(String(calls[2]?.init?.body))).toEqual({ action: "discover", id: "notes", projectRoot: "/projects/one", network: "none", mounts: [] })
 +  expect(JSON.parse(String(calls[3]?.init?.body))).toEqual({ action: "browse-path", directory: "/projects/one" })
-+  expect(calls.slice(2).map((call) => call.init?.headers)).toEqual([calls[1]?.init?.headers, calls[1]?.init?.headers])
++  expect(JSON.parse(String(calls[4]?.init?.body))).toEqual({ action: "reconnect", id: "notes" })
++  expect(calls.slice(2).map((call) => call.init?.headers)).toEqual([calls[1]?.init?.headers, calls[1]?.init?.headers, calls[1]?.init?.headers])
 +  expect(JSON.stringify(calls.map((call) => call.path))).not.toContain("private-operator-token")
++})
++
++test("managed Ready requires an observed connected runtime in the current context", () => {
++  expect(managedDisplayState("ready", true, undefined, true)).toBe("runtime-not-started")
++  expect(managedDisplayState("ready", true, { status: "degraded", cause: "generation-mismatch" }, true)).toBe("runtime-degraded")
++  expect(managedDisplayState("ready", true, { status: "ready", generation: "current" }, true)).toBe("ready")
++  expect(managedDisplayState("ready", true, { status: "ready" }, false)).toBe("runtime-unobserved")
++  expect(managedDisplayState("pending-tools", true, { status: "ready" }, true)).toBe("pending-tools")
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
 new file mode 100644

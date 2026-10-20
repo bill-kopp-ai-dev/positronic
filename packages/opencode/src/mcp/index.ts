@@ -157,6 +157,12 @@ export interface ServerInstructions {
   tools: string[]
 }
 
+export type ManagedObservation = {
+  status: "not-started" | "starting" | "ready" | "degraded"
+  generation?: string
+  cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"
+}
+
 /** An MCP tool in its native shape; consumers adapt it to their own tool format. */
 export interface McpTool {
   /** Shared cached definition; consumers must copy rather than mutate it. */
@@ -169,6 +175,8 @@ export interface McpTool {
 
 export interface Interface {
   readonly status: () => Effect.Effect<Record<string, Status>>
+  readonly managedObservation: () => Effect.Effect<Record<string, ManagedObservation>>
+  readonly reconcileManaged: (name?: string) => Effect.Effect<Record<string, ManagedObservation>>
   readonly clients: () => Effect.Effect<Record<string, MCPClient>>
   readonly instructions: () => Effect.Effect<ServerInstructions[]>
   readonly tools: () => Effect.Effect<Record<string, McpTool>>
@@ -651,6 +659,32 @@ const layer = Layer.effect(
       return result
     })
 
+    const managedObservation = Effect.fn("MCP.managedObservation")(function* () {
+      if (!(yield* InstanceState.has(state))) return {}
+      const s = yield* InstanceState.get(state)
+      return Object.fromEntries(Object.keys(s.managedCommands).map((name) => {
+        const client = s.clients[name]
+        const ownsExecution = client?.transport instanceof ManagedStdioTransport && client.transport.ownsExecution
+        const connected = s.status[name]?.status === "connected" && !!client && !!s.defs[name] && ownsExecution
+        const failed = s.status[name]?.status === "failed"
+        const command = JSON.parse(s.managedCommands[name]!) as { refreshKey?: string }
+        return [name, {
+          status: connected ? "ready" : failed ? "degraded" : "starting",
+          generation: command.refreshKey ? Bun.hash(command.refreshKey).toString(16) : undefined,
+          ...(!ownsExecution && client ? { cause: "identity-mismatch" }
+            : failed ? { cause: s.status[name]?.status === "failed" && s.status[name].error === "Connection closed"
+            ? "transport-closed"
+            : "connection-failed" } : {}),
+        } satisfies ManagedObservation]
+      }))
+    })
+
+    const reconcileManaged = Effect.fn("MCP.reconcileManaged")(function* (name?: string) {
+      yield* refreshManaged()
+      const observed = yield* managedObservation()
+      return name ? { [name]: observed[name] ?? { status: "not-started" as const } } : observed
+    })
+
     const clients = Effect.fn("MCP.clients")(function* () {
       yield* refreshManaged()
       const s = yield* InstanceState.get(state)
@@ -704,7 +738,6 @@ const layer = Layer.effect(
             for (const name of Object.keys(s.managedCommands)) {
               yield* closeClient(s, name)
               delete s.config[name]
-              delete s.managedCommands[name]
               s.status[name] = { status: "failed", error: "Managed MCP inventory unavailable" }
             }
             return
@@ -1109,6 +1142,8 @@ const layer = Layer.effect(
 
     return Service.of({
       status,
+      managedObservation,
+      reconcileManaged,
       clients,
       instructions,
       tools,
