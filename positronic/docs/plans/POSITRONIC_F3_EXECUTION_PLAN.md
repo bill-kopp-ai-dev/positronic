@@ -873,6 +873,43 @@ vigente acompanha RP4; decisões de storage/autoridade continuam preservadas.
 > configurações/allowlists antes da ativação e confirma as exclusões.
 > A fixture automatizada não substitui esse percurso.
 >
+> **F3.0.1 — desvios autorizados (2026-10-20).** A verificação de
+> pré-condições do [roteiro do operador](./POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
+> §0 encontrou conflitos com o percurso original. O operador autorizou
+> cinco desvios, registrados em [§0.1](./POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
+> e prevalentes sobre o texto original do roteiro:
+>
+> - **D1 — escopo HOME real, sem `install` e sem `delete`.** A "HOME de
+>   ensaio" do roteiro não existe e os quatro IDs já estão instalados
+>   (o broker rejeita ID duplicado com `MCP server ID already exists`).
+>   O percurso **reconfigura in-place** os 4 servidores reais e **não**
+>   executa o `delete` tipado. Consequência aceita: os 4 MCPs de produção
+>   ficam reconfigurados e ativados ao final, **sem snapshot pré-smoke**
+>   e portanto sem rollback automático do inventário. As exclusões
+>   tipadas são reportadas como `N/A`.
+> - **D2 — Khan Calendar corrigido para `network: "none"`.** A
+>   configuração real estava em `bridge` com mount gravável de um host
+>   path real, contrariando a decisão F3.0.1 #2. Passa a `none` com
+>   workspace sintético confinado à fixture. É uma mudança de segurança
+>   efetiva no inventário, não apenas evidência de smoke.
+> - **D3 — rótulos da TUI corrigidos** para os literais do código vigente
+>   (`Configure network, mounts and tools`, `Discover and allow tools`,
+>   `Switch to Local`/`Switch to Global`); `Manage scope`/`Change scope`
+>   não existem.
+> - **D4 — mount do Khan no workspace sintético é gravável.** O roteiro
+>   original deixa o modo de escrita implícito. Read-only quebraria
+>   `discover tools` (que inicializa o `khal.db`) e a chamada segura
+>   `khan_get_status`. A segurança vem da construção — destino novo e
+>   vazio, modo `0700`, `network: "none"`, descartável — e não do
+>   read-only; o path antigo com `khal.conf` real deixa de ser alcançado.
+> - **D5 — `Project context` do smoke é `cevap-unesp`.** Projeto de baixa
+>   importância, com `.positronic/mcp/` vazio (o `Switch to Local` do §5.2
+>   não colide com setup pré-existente) e `trust: "minimal"`. Impacto
+>   registrado: com `minimal`, toda permissão sem regra explícita cai em
+>   `ask` ([`store.ts:211`](../../../packages/positronic-policy-hierarchy/src/store.ts#L211)),
+>   então a §6 pode exibir prompt de permissão — não afeta §3.1/§5, que
+>   usam o fluxo administrativo `x-positronic-operator`.
+>
 > **F3.0.2:** o operador acompanha a TUI e autoriza o **provider
 > stub-arquivo-temp** (`<tmpdir>/positronic-f302-<rand>/effects/`)
 > e os efeitos do ensaio. Confirma manualmente eventual retry com possível
