@@ -1,4 +1,36 @@
 #!/bin/sh
+#
+# MCP stdio stub para a fixture F3.0.1 (e a fiação legada usada por run.ts).
+# A tool anunciada em `tools/list` e respondida em `tools/call` é selecionada
+# via `$POSITRONIC_FIXTURE_TOOL` lida do ambiente do container. Esse env é
+# propagado pelo `ServerConfig.env` configurado pelo driver sem credenciais
+# reais, preservando a fronteira F3.0.1: nenhum segredo, nenhuma rede, nenhum
+# ID de produção. A lógica abaixo cobre os quatro IDs exigidos pela
+# fixture (`agentmail`, `khan-calendar`, `deep-research`, `notes`).
+#
+# Conjunto de tools reconhecidas e respostas determinísticas:
+#   ping                       -> "pong"
+#   mail_get_status            -> "agentmail-fixture-ok"
+#   khan_get_status            -> "khan-calendar-fixture-ok"
+#   notes_get_status           -> "notes-fixture-ok"
+#
+# Ferramenta não mapeada cai na resposta "pong", preservando compatibilidade
+# com a fixture histórica e fornecendo um stub visivelmente fora do catálogo.
+
+case "$POSITRONIC_FIXTURE_TOOL" in
+  ping)                TOOL="ping";                 RESULT="pong" ;;
+  mail_get_status)     TOOL="mail_get_status";      RESULT="agentmail-fixture-ok" ;;
+  khan_get_status)     TOOL="khan_get_status";      RESULT="khan-calendar-fixture-ok" ;;
+  notes_get_status)    TOOL="notes_get_status";     RESULT="notes-fixture-ok" ;;
+  *)
+    if [ -z "$POSITRONIC_FIXTURE_TOOL" ]; then
+      TOOL="ping"; RESULT="pong"
+    else
+      TOOL="$POSITRONIC_FIXTURE_TOOL"; RESULT="pong"
+    fi
+    ;;
+esac
+
 while IFS= read -r line; do
   id=$(printf '%s' "$line" | sed -n 's/.*"id":\([0-9][0-9]*\).*/\1/p')
   case "$line" in
@@ -6,10 +38,10 @@ while IFS= read -r line; do
       printf '{"jsonrpc":"2.0","id":%s,"result":{"protocolVersion":"2025-06-18","capabilities":{"tools":{}},"serverInfo":{"name":"positronic-local-smoke","version":"1.0.0"}}}\n' "$id"
       ;;
     *'"method":"tools/list"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"ping","description":"Local smoke tool","inputSchema":{"type":"object","properties":{}}}]}}\n' "$id"
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"tools":[{"name":"%s","description":"Local smoke tool","inputSchema":{"type":"object","properties":{}}}]}}\n' "$id" "$TOOL"
       ;;
     *'"method":"tools/call"'*)
-      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"pong"}]}}\n' "$id"
+      printf '{"jsonrpc":"2.0","id":%s,"result":{"content":[{"type":"text","text":"%s"}]}}\n' "$id" "$RESULT"
       ;;
   esac
 done

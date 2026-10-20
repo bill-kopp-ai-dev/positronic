@@ -1827,3 +1827,26 @@ removidas.
 O percurso de instalação/edição/escopo/exclusão pela TUI real e a fixture CI
 sem credenciais permanecem pendentes; o driver cobre a integração de runtime
 e de escopo por API.
+
+<a name="f3-0-1-mcp-fixture"></a>
+## Fixture MCP local sem credenciais (F3.0.1)
+
+**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
+
+**Fronteira:** a fixture roda em HOME temporário isolado do operador, com rede `none`, sem registry OCI privado, sem credenciais reais e sem mutação em HOME real. As ferramentas expostas (`mail_get_status`, `khan_get_status`, `notes_get_status`, `ping`) são **stubs determinísticos** da fixture, não provam os clients HTTP nem os providers reais das imagens Percival.
+
+**Imagem base:** a mesma `Dockerfile` de [alpine:3.20](./tests/integration/mcp-local-image-smoke/Dockerfile) + [`server.sh`](./tests/integration/mcp-local-image-smoke/server.sh), publicada com tag versionada por execução (`positronic-mcp-local-smoke-f3-0-1:<UTC>`). O `server.sh` recebe o nome da tool via `$POSITRONIC_FIXTURE_TOOL` lido do ambiente do container, evitando duplicação de Dockerfiles.
+
+**Driver:** [`tests/integration/mcp-local-image-smoke/run-f3-0-1.ts`](./tests/integration/mcp-local-image-smoke/run-f3-0-1.ts) — variante dedicada que **não substitui** `run.ts`. Para os quatro IDs (AgentMail, Khan Calendar, Deep Research, Notes) ele instala manifestos `local-image` distintos sobre o mesmo `imageId`, ativa cada um em escopo `local`, exercita `initialize`/`tools/list`/chamada protegida pelo `allowlist` de `ServerConfig`, valida isolamento entre projetos e remove a instalação com confirmação tipada.
+
+**Pré-requisitos:** Docker Engine ativo e nenhum segredo necessário. Não usar com credenciais reais.
+
+**Execução (a partir da raiz do monorepo):**
+
+```bash
+bun tests/integration/mcp-local-image-smoke/run-f3-0-1.ts
+```
+
+**Saída esperada:** um único JSON com `fixtureTag`, `imageId`, `backend: "local-image"` e o array `runs` — uma entrada por ID, com `allowed`, `called`, `result` e `removed`.
+
+**Quando NÃO usar:** se o objetivo é validar runtime + credenciais reais das imagens Percival, use o smoke MCP v2 do Percival acima. Para F3.0.1, registre a saída da fixture e o relatório `reports/POSITRONIC_F3_MCP_SMOKE_<data>.md` (data UTC do ensaio); o percurso supervisionado pela TUI real permanece gate humano W.b/F3.0.1.
