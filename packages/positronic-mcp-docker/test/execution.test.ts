@@ -2,7 +2,7 @@ import { expect, test } from "bun:test"
 import { mkdtemp, mkdir, writeFile, readFile, rm } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
-import { Executions, homeIdentity, isManagedCommand } from "../src/execution"
+import { containerName, Executions, homeIdentity, isManagedCommand } from "../src/execution"
 
 test("only the stable managed command for this HOME acquires ownership", () => {
   const command = [
@@ -19,6 +19,22 @@ test("only the stable managed command for this HOME acquires ownership", () => {
   expect(isManagedCommand("/fixture/home", ["docker", "run", "sha256:fixture"])).toBe(false)
   expect(homeIdentity("/fixture/home")).toBe(homeIdentity("/fixture/home"))
   expect(command.join(" ")).not.toContain("/fixture/home")
+})
+
+test("container names include a validated server ID and a unique run suffix", () => {
+  const command = ["--label", "io.positronic.server-name=deep_research"]
+  expect(containerName("43e036fb-a091-4c17-a8b0-df2e2fce6b10", command)).toBe("positronic-mcp-deep-research-43e036fba091")
+  expect(containerName("26b073bd-4e12-44c6-89d6-a704630f12f2", command)).toBe("positronic-mcp-deep-research-26b073bd4e12")
+  expect(containerName("eec8e6b0-a091-4c17-a8b0-df2e2fce6b10", ["io.positronic.server-name=notes"])).toBe(
+    "positronic-mcp-notes-eec8e6b0a091",
+  )
+})
+
+test("container names fall back to the full run UUID when the server label is missing or invalid", () => {
+  const run = "43e036fb-a091-4c17-a8b0-df2e2fce6b10"
+  expect(containerName(run, [])).toBe(`positronic-mcp-${run}`)
+  expect(containerName(run, ["io.positronic.server-name=../notes"])).toBe(`positronic-mcp-${run}`)
+  expect(containerName(run, ["io.positronic.server-name=Notes"])).toBe(`positronic-mcp-${run}`)
 })
 
 test("recovery preserves malformed and foreign owner records without calling Docker", async () => {

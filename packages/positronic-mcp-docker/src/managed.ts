@@ -610,6 +610,7 @@ export class ManagedServers {
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
       "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
+      "--label", `io.positronic.server-name=${server.id}`,
       "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
       "--network", config.network,
       ...config.mounts.flatMap((mount) => ["--mount", `type=bind,src=${mount.source},dst=${mount.target}${mount.readonly ? ",readonly" : ""}`]),

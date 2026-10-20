@@ -2,6 +2,7 @@ import { describe, expect, test } from "bun:test"
 import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 import { tmpdir } from "node:os"
 import { join } from "node:path"
+import { createHash } from "node:crypto"
 import { Paths } from "@positronic/projects"
 import { ManagedServers, type TransitionInput } from "../src/managed"
 import { mcpAuditPath } from "../src/paths"
@@ -31,12 +32,14 @@ async function transition(managed: ManagedServers, input: TransitionInput) {
 
 describe("managed MCP servers", () => {
   test("discovers from an unsaved draft without changing the saved profile", async () => {
-    const { managed, first, second } = await setup()
+    const { managed, home, first, second } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
     await transition(managed, { id: server.id, targetScope: "local", expectedServerRevision: server.revision,
       projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })
     const command = await managed.discoveryCommand("notes", first, { network: "bridge", mounts: [{ source: first, target: "/vault", readonly: true }] })
     expect(command).toContain("bridge")
+    expect(command).toContain("io.positronic.server-name=notes")
+    expect(command).toContain(`io.positronic.server=${createHash("sha256").update(`${home}:${server.id}:${server.configurationId}`).digest("hex")}`)
     expect(command).toContain(`type=bind,src=${first},dst=/vault,readonly`)
     expect(await managed.config("notes", first)).toBeUndefined()
     expect(managed.discoveryCommand("notes", second, { network: "none", mounts: [] })).rejects.toThrow("not assigned")

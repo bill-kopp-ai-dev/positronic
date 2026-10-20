@@ -1,6 +1,6 @@
 # Plano — nomes legíveis para containers MCP do Positronic
 
-- **Status:** rascunho.
+- **Status:** concluído em 2026-10-20.
 - **Data:** 2026-10-20.
 - **Capability:** `experimental.positronic.mcp.*`, pacote `@positronic/mcp-docker`.
 - **Fase:** manutenção da capability MCP entregue em F2; não antecipa o executor host restrito planejado para F5.
@@ -180,10 +180,16 @@ continuam sujeitos ao cleanup normal.
 
 - **2026-10-20 — rascunho criado:** proposta derivada da inspeção de
   `execution.ts`/`managed.ts`; nenhum código ou container foi alterado.
+- **2026-10-20 — execução concluída:** MCPN.0–MCPN.3 implementados; testes
+  focados (33) e typecheck passaram. Smoke Docker em HOME temporária criou
+  duas execuções do mesmo servidor com nomes distintos e confirmou cleanup
+  dos dois containers. Sem commit nesta execução.
 
 ### Checklist de execução
 
-- [ ] MCPN.0 — Confirmar contrato e compatibilidade.
-- [ ] MCPN.1 — Propagar identidade legível do servidor.
-- [ ] MCPN.2 — Gerar nome amigável na aquisição.
-- [ ] MCPN.3 — Testes de regressão e verificação.
+- [x] MCPN.0 — Confirmar contrato e compatibilidade; ownership continua
+  baseado em Engine, CID, UUID e labels, sem consumidores que interpretem o nome.
+- [x] MCPN.1 — Propagar `io.positronic.server-name` mantendo a label hash.
+- [x] MCPN.2 — Gerar nome amigável validado, com sufixo de 12 hex e fallback
+  para o UUID integral.
+- [x] MCPN.3 — Testes focados, typecheck e smoke Docker concluídos.

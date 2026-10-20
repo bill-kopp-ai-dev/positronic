@@ -6,6 +6,7 @@ import { Schema } from "effect"
 const prefix = "io.positronic"
 const uuid = /^[a-f0-9-]{36}$/
 const cid = /^[a-f0-9]{64}$/
+const serverName = /^[a-z0-9][a-z0-9_-]{0,62}$/
 const RecordSchema = Schema.Struct({
   version: Schema.Literal(1),
   run: Schema.String,
@@ -46,6 +47,13 @@ export function isManagedCommand(home: string, command: readonly string[]) {
   )
 }
 
+export function containerName(run: string, command: readonly string[]) {
+  const label = `${prefix}.server-name=`
+  const server = command.find((value) => value.startsWith(label))?.slice(label.length)
+  if (!server || !serverName.test(server)) return `positronic-mcp-${run}`
+  return `positronic-mcp-${server.replaceAll("_", "-")}-${run.replaceAll("-", "").slice(0, 12)}`
+}
+
 export class Executions {
   constructor(private readonly home: string) {}
 
@@ -84,7 +92,7 @@ export class Executions {
         "--cidfile",
         join(directory, "cid"),
         "--name",
-        `positronic-mcp-${run}`,
+        containerName(run, command),
         "--label",
         `${prefix}.run=${run}`,
         "--label", `${prefix}.context=${record.context}`,
