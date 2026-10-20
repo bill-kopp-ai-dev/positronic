@@ -876,7 +876,7 @@ vigente acompanha RP4; decisões de storage/autoridade continuam preservadas.
 > **F3.0.1 — desvios autorizados (2026-10-20).** A verificação de
 > pré-condições do [roteiro do operador](./POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
 > §0 encontrou conflitos com o percurso original. O operador autorizou
-> cinco desvios, registrados em [§0.1](./POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
+> seis desvios, registrados em [§0.1](./POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
 > e prevalentes sobre o texto original do roteiro:
 >
 > - **D1 — escopo HOME real, sem `install` e sem `delete`.** A "HOME de
@@ -909,6 +909,21 @@ vigente acompanha RP4; decisões de storage/autoridade continuam preservadas.
 >   `ask` ([`store.ts:211`](../../../packages/positronic-policy-hierarchy/src/store.ts#L211)),
 >   então a §6 pode exibir prompt de permissão — não afeta §3.1/§5, que
 >   usam o fluxo administrativo `x-positronic-operator`.
+> - **D6 — `notes_get_status` está fora do escopo deste smoke.**
+>   A invocação segura de `notes_get_status` não pode ser confirmada:
+>   o container do `notes` sobe e morre imediatamente durante a §6 —
+>   o entrypoint da imagem aborta antes do handshake MCP com a mensagem
+>   `the configured vault path is not readable and writable by the
+>   container user`. A causa raiz comprovada (permissão `0700` do
+>   bind mount versus o usuário efetivo do container) está registrada
+>   na [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md);
+>   a correção (preparação do diretório, captura de stderr, separação de
+>   `setup` versus `runtime`) **não** faz parte de F3.0.1. O gate W.b
+>   humano da §6 passa a exigir **3 de 4** chamadas seguras confirmadas
+>   (`mail_get_status`, `khan_get_status`, `research_quick_search`);
+>   `notes_get_status` é registrada como
+>   `blocked-by-issue-0017`. Resultado final do smoke vira
+>   **aprovado-com-ressalvas**, com a ressalva vinculada à Issue 0017.
 >
 > **F3.0.2:** o operador acompanha a TUI e autoriza o **provider
 > stub-arquivo-temp** (`<tmpdir>/positronic-f302-<rand>/effects/`)

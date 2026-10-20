@@ -15,7 +15,7 @@
 > responsável pelo percurso; o agente permanece passivo enquanto este
 > roteiro é executado.
 
-> **📌 Revisão de 2026-10-20 — cinco desvios autorizados (D1–D5).**
+> **📌 Revisão de 2026-10-20 — seis desvios autorizados (D1–D6).**
 > A verificação de pré-condições encontrou conflitos que tornavam o
 > percurso original inaplicável. O operador autorizou em 2026-10-20:
 >
@@ -31,9 +31,18 @@
 >   (read-only quebraria `discover tools` e `khan_get_status`).
 > - **D5** — o `Project context` do smoke é **`cevap-unesp`** (projeto de
 >   baixa importância, com `.positronic/mcp/` vazio).
+> - **D6** — **a chamada segura de `notes_get_status` está fora do escopo
+>   deste smoke.** O servidor `notes` falha em reconectar (entrada do
+>   container emite `the configured vault path is not readable and
+>   writable by the container user`, registrado na
+>   [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md)).
+>   A correção **não** faz parte de F3.0.1. O gate W.b da §6 passa a
+>   contar **3/4** chamadas seguras confirmadas
+>   (`mail_get_status`, `khan_get_status`, `research_quick_search`);
+>   `notes_get_status` é registrada como `blocked-by-issue-0017`.
 >
 > **Leia a [§0.1](file:///../../docs/plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md) antes
-> de executar.** As decisões D1–D5 **prevalecem** sobre o texto original
+> de executar.** As decisões D1–D6 **prevalecem** sobre o texto original
 > em qualquer conflito.
 
 ---
@@ -99,8 +108,8 @@ engine: 3ff6ad9a-7b61-4001-847a-8bffd1742cc7  docker context: default
 
 ## 0.1 Decisões do operador sobre este percurso (2026-10-20)
 
-Três desvios foram encontrados na verificação de pré-condições e
-autorizados explicitamente pelo operador. **Vigem sobre o texto original
+Seis desvios foram encontrados na verificação de pré-condições (e durante a §6)
+e autorizados explicitamente pelo operador. **Vigem sobre o texto original
 deste roteiro.**
 
 | # | Desvio | Decisão |
@@ -109,6 +118,8 @@ deste roteiro.**
 | **D2** | **Khan Calendar corrigido para `network: "none"`.** A configuração real estava em `bridge` com mount gravável de host path real. Passa a `none` + workspace sintético confinado à fixture. | Autorizado — corrigir |
 | **D3** | **Rótulos da TUI corrigidos** para os literais do código vigente. | Autorizado — corrigir |
 | **D4** | **Mount do Khan permanece gravável.** O roteiro original não especifica o modo de escrita. O Khan precisa gravar `khal.db`; um mount read-only quebraria `discover tools` e a chamada `khan_get_status`. | Autorizado — gravável |
+| **D5** | **Projeto do smoke é `cevap-unesp`** (baixa importância; `.positronic/mcp/` vazio; `trust: minimal`). | Autorizado — `cevap-unesp` |
+| **D6** | **A chamada segura de `notes_get_status` está fora do escopo do smoke.** O container do `notes` sobe e morre imediatamente por recusa do entrypoint da imagem diante da permissão `0700` do vault — ver [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md). Correção registrada em 0017, **não** tratada em F3.0.1. Gate W.b da §6 sai de 4/4 para **3/4**; `notes_get_status` registrado como `blocked-by-issue-0017`. | Autorizado — fora do escopo |
 
 ### D1 — O que muda no percurso
 
@@ -518,13 +529,35 @@ A TUI normalmente não expõe um "Run tool" direto. Use o caminho real de invoca
 > A tool invocada deve ser apenas uma das 4 chamadas seguras. Não tente
 > tools que não passaram pela allowlist.
 
+> **⚠️ STOP AND INFORM — D6 (2026-10-20).** A chamada segura do `notes`
+> (`notes_get_status`) **não** é executada neste smoke. O container do
+> `notes` falha em reconectar: o entrypoint da imagem emite
+> `the configured vault path is not readable and writable by the
+> container user` e aborta antes do handshake MCP. A causa raiz
+> comprovada (permissão `0700` do bind mount versus o usuário efetivo
+> do container) e o defeito de resiliência secundário
+> (`RestartPreventExitStatus=78`) estão registrados na
+> [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md)
+> — **fora do escopo de F3.0.1**. A correção do vault (UID do container,
+> preparação do diretório) é trabalho de F4/F5. O gate W.b desta seção
+> passa a exigir **3 de 4** chamadas seguras confirmadas; a entrada
+> `notes_get_status` é registrada como `blocked-by-issue-0017`.
+
 **Evidência (1 entrada por servidor):**
 ```
-call <id>.<tool>: arguments={<chave>=<valor>}, outcome=success|denied, ts=<UTC>
+call <id>.<tool>: arguments={<chave>=<valor>}, outcome=success|denied|blocked-by-issue-0017, ts=<UTC>
 ```
 
 > **Não cole o payload bruto** se contiver credenciais. Sintetize os
 > argumentos (`{query: "..."}` é seguro; um payload IMAP/SMTP **não é**).
+
+**Contagem esperada do gate W.b — D6:**
+```
+safe_calls_expected: 4   # mail_get_status, khan_get_status,
+                         # research_quick_search, notes_get_status
+safe_calls_success: 3   # notes_get_status bloqueada por issue-0017
+safe_calls_blocked: 1   # notes_get_status
+```
 
 ---
 
@@ -596,15 +629,16 @@ jq -c 'select(.capability | startswith("experimental.positronic.mcp.server"))' \
 Em seguida **remova** qualquer linha que carregue `project` ou `tool` apontando para credenciais (Khan: tokens de calendário; Notes: conteúdo da vault). Cole apenas **contagens**:
 
 ```
-audit_summary (D1 — esperado):
+audit_summary (D1 + D6 — esperado):
   configure_started: 4        # substitui install_* (não houve install; ver §2)
   configure_committed: 4
   activate_started: 0         # já estavam activated:true (ver §4/D1)
   activate_committed: 0
   transition_started: 8       # G→L × 4 + L→G × 4
   transition_committed: 8
-  call_allowed: 4
-  call_succeeded: 4
+  call_allowed: 3             # D6: notes_get_status não invocada neste smoke
+  call_succeeded: 3           # mail_get_status, khan_get_status, research_quick_search
+  call_blocked: 1             # D6: notes_get_status (issue-0017)
   delete_started: 0           # §7 cancelada por D1
   delete_committed: 0
 ```
@@ -631,7 +665,8 @@ público.
 | Linha 39–42 (`IDs das imagens`) | **D1: §2 foi cancelado** — preencher com os IDs do inventário real + `docker image inspect … --format '{{.Id}}'` (mesmos valores de [TEST-GUIDE.md:L1830-L1833](file:///../../../../TEST-GUIDE.md#L1830)) |
 | Linha 47–48 (Transição G→L e L→G) | passos 5.2 e 5.3 |
 | Linha 49 (Exclusões tipadas) | **`N/A — cancelado por D1`** (§7 não executada) |
-| Linha 51 (Resultado final) | aprovado / aprovado-com-ressalvas / reprovado |
+| Linha 50 (chamadas seguras) | **3 de 4** — `notes_get_status` registrada como `blocked-by-issue-0017` (D6, ver §6); resultados `success` para `mail_get_status`, `khan_get_status`, `research_quick_search` |
+| Linha 51 (Resultado final) | **aprovado-com-ressalvas** (gate W.b sai de 4/4 para 3/4 em razão de D6; correção registrada em [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md), fora do escopo de F3.0.1) |
 
 Atualize também o `data UTC` do relatório para a data real do ensaio.
 
@@ -650,6 +685,15 @@ Atualize também o `data UTC` do relatório para a data real do ensaio.
 >   14/8/14/17.
 > - Registrar que a §7 (`delete`) não ocorreu e que **não existe snapshot
 >   pré-smoke** do inventário.
+> - **D6 (2026-10-20):** registrar que `notes_get_status` foi declarada
+>   **fora do escopo deste smoke** porque o container do `notes` falha em
+>   permanecer ativo — o entrypoint da imagem aborta antes do handshake
+>   MCP com `the configured vault path is not readable and writable by
+>   the container user`; investigar e corrigir é trabalho da
+>   [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md),
+>   não de F3.0.1. O gate W.b da §6 termina em **3/4** chamadas seguras
+>   confirmadas; o desvio deve aparecer tanto no relatório de F3.0.1
+>   quanto no `POSITRONIC_ISSUE_0017_2026-10-20.md` para manter o vínculo.
 
 ---
 
@@ -690,3 +734,49 @@ Atualize também o `data UTC` do relatório para a data real do ensaio.
 fixture agent-driven `bun tests/integration/mcp-local-image-smoke/run-f3-0-1.ts`)
 será rodada pelo agente quando autorizado; o output entra na seção 2
 do mesmo relatório.
+
+---
+
+## 12. Fechamento do runbook (2026-10-20)
+
+Este runbook atinge o resultado **aprovado-com-ressalvas** do gate W.b
+do F3.0.1, em conjunto com a fixture automatizada aprovada em cinco
+runs.
+
+- **Gate W.b — chamadas seguras:**
+  - ✅ `mail_get_status` (agentmail), `khan_get_status` (khan-calendar),
+    `research_quick_search` (deep-research) — **3 de 4** confirmadas.
+  - ❌ `notes_get_status` — **`blocked-by-issue-0017`** (D6); container
+    `notes` rejeitado pelo entrypoint da imagem com `the configured
+    vault path is not readable and writable by the container user`;
+    correção registrada em
+    [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md),
+    fora do escopo de F3.0.1.
+
+- **Inventário pós-smoke (D1):** 6 servidores permanecem em
+  `scope: global, activated: true`. Não houve `delete` (§7 cancelada
+  por D1) e **não há snapshot pré-smoke** para rollback. Containers
+  ativos: 5 de 6 (sem `notes`, por Issue 0017). Mudança de segurança
+  efetiva: Khan Calendar trocou `network: bridge` por
+  `network: none` + workspace sintético (D2/D4).
+
+- **Auditoria:** janela 2026-10-20T17:00Z → 23:59Z, 48 linhas
+  `experimental.positronic.mcp.server.*`. Arquivo privado:
+  `~/.positronic-reports/f3-0-1-mcp-audit-20261020T230300Z.sanitized.jsonl`
+  (modo `0600`). Paths de host redatados; **não** anexar ao relatório
+  público.
+
+- **Relatório público preenchido:**
+  [`docs/reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md`](../reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md),
+  §3 e §4, com `status: aprovado-com-ressalvas`.
+
+- **Pendência fora do escopo deste runbook:** correção do `notes`
+  (vault UID + captura de stderr do container antes do handshake)
+  pertence a **F4/F5**, não a F3.0.1. Mantida como item da Issue 0017.
+
+> **STOP AND INFORM.** O `Ctrl+C` da TUI foi aplicado pelo operador
+> em 2026-10-20. Antes de qualquer novo percurso MCP, conferir o
+> inventário atual (`cat ~/.positronic/mcp/registry.json`) e aplicar
+> `docker ps --filter name=positronic-mcp` para confirmar que os 5
+> containers persistidos correspondem ao estado autoritativo.
+
