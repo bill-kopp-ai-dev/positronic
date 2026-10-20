@@ -23,6 +23,32 @@ def private_file(path):
         return stream.read()
 
 
+def attach_arguments(arguments, home):
+    # Resolve before the shared chdir: the native bridge connects to a local
+    # server. Remote paths remain available through the unmodified cli action.
+    result = list(arguments)
+    options = result[:result.index("--")] if "--" in result else result
+    directories = [index for index, value in enumerate(options) if value == "--dir" or value.startswith("--dir=")]
+    if len(directories) > 1 or any(value == "--no-dir" or value.startswith(("--no-dir=", "--dir.")) for value in options):
+        raise ValueError("ambiguous attach directory")
+    if not directories:
+        return ["--dir", str(home), *result]
+    index = directories[0]
+    value = options[index].partition("=")[2] if options[index].startswith("--dir=") else (
+        options[index + 1] if index + 1 < len(options) else ""
+    )
+    if not value or (options[index] == "--dir" and value.startswith("-")):
+        raise ValueError("attach directory requires a value")
+    directory = Path(value).resolve(strict=True)
+    if not directory.is_dir():
+        raise ValueError("attach directory must exist")
+    if options[index].startswith("--dir="):
+        result[index] = "--dir=" + str(directory)
+    else:
+        result[index + 1] = str(directory)
+    return result
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("config", type=Path)
@@ -34,7 +60,7 @@ def main():
         if not Path(config[name]).is_absolute():
             raise ValueError(f"{name} must be absolute")
     home = Path(config["home"]).resolve(strict=True)
-    if home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
+    if not home.is_dir() or home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
         raise ValueError("HOME must already exist, private and owned by the service UID")
     binary = Path(config["binary"]).resolve(strict=True)
     if hashlib.sha256(binary.read_bytes()).hexdigest() != config["sha256"]:
@@ -62,6 +88,7 @@ def main():
     for kind in ["data", "config", "state", "cache"]:
         environment[f"XDG_{kind.upper()}_HOME"] = str(home / "runtime" / kind)
     environment["TMPDIR"] = str(home / "runtime/tmp")
+    arguments = attach_arguments(args.arguments, home) if args.action == "attach" else args.arguments
     os.umask(0o077)
     os.chdir(Path.home())
     if args.action == "health":
@@ -99,7 +126,7 @@ def main():
             probe.bind(("127.0.0.1", port))
         command = [str(binary), "serve", "--hostname", "127.0.0.1", "--port", str(port)]
     elif args.action == "attach":
-        command = [str(binary), "attach", f"http://127.0.0.1:{port}", *args.arguments]
+        command = [str(binary), "attach", f"http://127.0.0.1:{port}", *arguments]
     else:
         command = [str(binary), *args.arguments]
     os.execve(binary, command, environment)
@@ -109,5 +136,5 @@ if __name__ == "__main__":
     try:
         main()
     except (OSError, ValueError, KeyError, subprocess.SubprocessError):
-        print("positronic native: preflight failed; check private config, runtime hash, ownership, Engine and port", file=sys.stderr)
+        print("positronic native: preflight failed; check private config, runtime hash, ownership, attach directory, Engine and port", file=sys.stderr)
         sys.exit(78)

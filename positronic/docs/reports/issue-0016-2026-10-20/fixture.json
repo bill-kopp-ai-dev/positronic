@@ -1,0 +1,17 @@
+{
+  "result": "pass",
+  "fixture": "/tmp/positronic-attach-context-_yptjfu3",
+  "release": "/tmp/positronic-issue-0016-final/release",
+  "checks": [
+    "default and simultaneous reattach reuse six CIDs; remaining client and cached MCP tool functional",
+    "three temporary TUI contexts: Ctrl-C, failed teardown retry and client timeout/SIGKILL; zero leftovers; A unchanged",
+    "assertion after connection executes context finalizer and preserves A",
+    "concurrent B/C disposal preserves persistent A",
+    "invalid, missing, unreadable records and unavailable Engine fail visibly",
+    "real TUI /path HTTP requests carry the configured or explicit directory"
+  ],
+  "contexts": 7,
+  "finalContainers": 0,
+  "finalRecords": 0,
+  "providerCalls": 0
+}

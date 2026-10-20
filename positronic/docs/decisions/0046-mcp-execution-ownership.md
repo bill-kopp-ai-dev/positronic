@@ -67,3 +67,25 @@ esta causa sem eventos/IDs suficientes.
 - [Plano](../plans/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md)
 - [Broker vigente](0004-ter-mcp-local-broker.md)
 - [Família MCP](0042-mcp-skills.md), [HTTP](0038-http-sdk.md), [CLI](0037-cli-commands.md)
+
+## Adendo — issue 0016 (2026-10-20)
+
+O operador autorizou executar o plano da issue 0016. A ação `attach` da
+ponte nativa transmite sempre `--dir`: na ausência de escolha explícita,
+usa `home` da configuração privada. Diretórios locais explícitos são
+resolvidos no cwd original do chamador e validados antes do exec. Opções
+vazias, repetidas ou negadas falham no preflight. O caminho `cli` conserva
+o attach upstream, inclusive destinos remotos.
+
+Detach encerra somente o cliente. Fixtures que criam contextos exclusivos
+encerram seus clientes e chamam `POST /instance/dispose` com o diretório
+explícito, sem workspace. O finalizer existente fecha os transportes MCP;
+a prova de cleanup consulta o Engine e os registros por HOME e contexto.
+Falhas de leitura, registro inválido e Engine indisponível impedem aceite.
+O contexto persistente conserva seus CIDs e permanece funcional durante o
+descarte de outros contextos. Recovery continua preservando donos vivos.
+
+A seleção fica no wrapper; o fallback HTTP e o cache compartilhado mantêm
+seus contratos. Rollout exige uma release nova e backup com a autoridade
+parada; a remediação anterior usa descarte dirigido da instância indevida.
+Resultados e limites ficam no relatório da issue 0016.

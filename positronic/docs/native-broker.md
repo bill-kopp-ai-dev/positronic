@@ -17,10 +17,49 @@ loginctl show-user "$USER" -p Linger
 ```
 
 O comando cotidiano `positronic` abre a TUI por `attach` a
-`http://127.0.0.1:4096`. `positronic /caminho/do/projeto` conecta com esse
-diretório. Fechar a TUI conserva o serviço. Outros comandos CLI continuam
+`http://127.0.0.1:4096`, passando explicitamente `--dir` com o campo `home`
+de `native.json`. Nesta instalação o default é `/home/bill/.positronic`,
+independentemente do cwd do shell ou do serviço. `projects` define a base de
+projetos, não o diretório do attach. `positronic /caminho/do/projeto` conecta
+com esse diretório; caminhos relativos existentes são resolvidos no shell
+chamador antes de mudar o cwd. A ação privada `attach` também aceita
+`--dir=<diretório>`; opção vazia, repetida, negada ou diretório local inválido
+falha no preflight. `positronic attach <url> --dir <destino>` usa o CLI upstream
+e conserva suporte a diretórios remotos.
+
+Fechar a TUI conserva o serviço e a instância compartilhada. Outros comandos CLI continuam
 disponíveis; `positronic-server-cli` é o adapter fixado usado pelas skills.
 Não há comando `serve status`: status pertence ao supervisor.
+
+## Contextos temporários e attach de teste
+
+Smokes usam HOME própria e diretório exclusivo. Depois de encerrar/aguardar
+todos os clientes desse diretório, o driver solicita
+`POST /instance/dispose?directory=<diretório-absoluto-codificado>` com Basic
+auth em header, sem workspace ou header de diretório divergente. Aguarda
+zero containers ativos/parados com labels de HOME/contexto e zero registros
+de execução desse contexto. A resposta `true` sozinha não comprova cleanup.
+Não consultar `/path` ou `/mcp` depois do descarte: a consulta recria a instância.
+
+`tests/integration/mcp-local-image-smoke/lifecycle.ts` fornece
+`disposeFixtureContext`, `contextInventory` e `assertContextClean`. O verificador
+por contexto não executa recovery de outros contextos; registros inválidos ou
+ilegíveis e Engine indisponível são falhas. O driver preserva manifesto e HOME
+para diagnóstico, inclusive quando uma falha de teardown exige nova tentativa.
+SIGKILL do próprio driver exige finalização externa usando esse manifesto.
+
+```bash
+# cwd: packages/positronic-mcp-docker; a release candidata deve existir
+python3 ../../positronic/tests/native-attach-smoke.py \
+  --release /tmp/positronic-native-candidate/release \
+  --bun /caminho/absoluto/bun-1.3.14 --docker-context default
+```
+
+O smoke cria seis instalações sintéticas sem rede nem credenciais reais,
+valida a TUI em PTY, observa o diretório HTTP e verifica isolamento de cleanup.
+Reattach no mesmo contexto reutiliza o conjunto MCP. A remediação de um
+contexto indevido no host usa o mesmo endpoint com alvo confirmado e sem
+clientes que possam recriá-lo. Não usar restart como prova desse isolamento.
 
 Probe autenticado, sem senha no argv:
 

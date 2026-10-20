@@ -5,8 +5,16 @@ para executar o checkout de desenvolvimento do `<positronic>` como agente
 principal. O codigo continua editavel: toda alteracao entra em vigor ao
 reiniciar a TUI, sem build ou reinstalacao.
 
-> A Fase 3 ainda nao fornece instalador ou servico systemd. Esta e a forma
-> recomendada de operar a versao de desenvolvimento hoje.
+> Este guia cobre o checkout editável. Para a ponte nativa fixada por hash,
+> com serviço systemd e attach ao broker, consulte
+> [operação nativa](positronic/docs/native-broker.md). Em uma instalação nativa,
+> preserve o launcher instalado ao seguir apenas as instruções de testes.
+
+Smokes de attach/MCP devem usar HOME e contexto exclusivos, registrar seu
+manifesto e descartar explicitamente a instância após a saída da TUI.
+Fechar a TUI conserva a instância do broker. O
+[smoke da issue 0016](positronic/tests/native-attach-smoke.py) verifica zero
+containers e registros por contexto sem afetar o contexto persistente.
 
 ## O que sera instalado
 

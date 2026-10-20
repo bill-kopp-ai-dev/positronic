@@ -14,6 +14,15 @@ import sqlite3
 import subprocess
 
 
+def render_launcher(invocation):
+    return f'''#!/bin/sh
+set -eu
+if [ "$#" -eq 0 ]; then exec {invocation} attach; fi
+if [ -d "$1" ]; then exec {invocation} attach --dir "$@"; fi
+exec {invocation} cli "$@"
+'''
+
+
 def snapshot(source, target):
     if not source.exists():
         return
@@ -114,12 +123,7 @@ def main():
     cli.parent.mkdir(parents=True, exist_ok=True)
     cli.write_text(f'#!/bin/sh\nexec {invocation} cli "$@"\n')
     cli.chmod(0o755)
-    launcher.write_text(f'''#!/bin/sh
-set -eu
-if [ "$#" -eq 0 ]; then exec {invocation} attach; fi
-if [ -d "$1" ]; then exec {invocation} attach --dir "$@"; fi
-exec {invocation} cli "$@"
-''')
+    launcher.write_text(render_launcher(invocation))
     launcher.chmod(0o755)
     unit.parent.mkdir(parents=True, exist_ok=True)
     unit.write_text((destination / "positronic-broker-native.service").read_text().replace("@RELEASE@", str(destination)).replace("@CONFIG@", str(config_path)))

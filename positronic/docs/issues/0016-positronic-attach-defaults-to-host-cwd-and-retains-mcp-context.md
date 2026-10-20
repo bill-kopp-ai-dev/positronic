@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — causa reproduzida em 2026-10-20; contexto inesperado continua no processo do broker |
+| Status | **Corrigida e implantada** em 2026-10-20 — attach explícito, teardown isolado e validação automatizada no host aprovados; [relatório](../reports/POSITRONIC_ISSUE_0016_2026-10-20.md) |
 | Severidade | Média-alta — cada contexto inesperado inicia seis containers MCP e os mantém até descarte explícito ou encerramento do broker |
 | Componentes | `positronic/scripts/positronic-serve-native.py`; launcher instalado por `positronic/scripts/positronic-native-install.py`; `packages/opencode/src/cli/cmd/attach.ts`; `packages/opencode/src/server/routes/instance/httpapi/middleware/workspace-routing.ts`; `packages/opencode/src/server/routes/instance/httpapi/middleware/instance-context.ts`; `packages/opencode/src/project/instance-store.ts`; `packages/opencode/src/mcp/index.ts` |
 | Contexto pretendido nesta instalação | `/home/bill/.positronic` |
@@ -89,20 +89,21 @@ da instância correspondente no servidor compartilhado.
 
 ## Critérios de aceite
 
-- [ ] O caminho de attach padrão passa um `--dir` explícito vindo da
+- [x] O caminho de attach padrão passa um `--dir` explícito vindo da
   configuração de instalação, com `/home/bill/.positronic` como valor nesta
   instalação, ou usa outro mecanismo explícito que produza o mesmo contexto.
-- [ ] Um teste do launcher a partir de um diretório de trabalho diferente
+- [x] Um teste do launcher a partir de um diretório de trabalho diferente
   confirma que a instância criada continua sendo `/home/bill/.positronic`.
-- [ ] Um teste de integração com diretório temporário confirma que o teardown
+- [x] Um teste de integração com diretório temporário confirma que o teardown
   do fixture remove todos e somente os containers próprios desse contexto,
   inclusive após o cliente TUI encerrar.
-- [ ] A conexão persistente no contexto pretendido permanece funcional durante
+- [x] A conexão persistente no contexto pretendido permanece funcional durante
   o teardown do contexto temporário.
-- [ ] O teste verifica zero registros pendentes e zero containers próprios do
+- [x] O teste verifica zero registros pendentes e zero containers próprios do
   contexto temporário depois do cleanup; falhas retêm evidências para recovery.
-- [ ] A validação do operador confirma seis containers gerenciados no contexto
-  pretendido e nenhum conjunto ativo em `/home/bill`.
+- [x] A validação automatizada no host do operador confirma seis containers
+  gerenciados no contexto pretendido e nenhum conjunto ativo em `/home/bill`.
+  O aceite humano W.b é separado desta verificação técnica.
 
 ## Limites
 

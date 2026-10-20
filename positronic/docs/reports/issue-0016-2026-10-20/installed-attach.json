@@ -1,0 +1,47 @@
+{
+  "result": "pass",
+  "checks": [
+    {
+      "cwd": "/home/bill",
+      "arguments": [],
+      "argv": [
+        "/home/bill/.local/share/positronic/native/14c6dffb4d2cc224/opencode",
+        "attach",
+        "http://127.0.0.1:4096",
+        "--dir",
+        "/home/bill/.positronic"
+      ],
+      "rendered": true,
+      "exitCode": 0
+    },
+    {
+      "cwd": "/tmp",
+      "arguments": [],
+      "argv": [
+        "/home/bill/.local/share/positronic/native/14c6dffb4d2cc224/opencode",
+        "attach",
+        "http://127.0.0.1:4096",
+        "--dir",
+        "/home/bill/.positronic"
+      ],
+      "rendered": true,
+      "exitCode": 0
+    },
+    {
+      "cwd": "/home/bill",
+      "arguments": [
+        ".positronic"
+      ],
+      "argv": [
+        "/home/bill/.local/share/positronic/native/14c6dffb4d2cc224/opencode",
+        "attach",
+        "http://127.0.0.1:4096",
+        "--dir",
+        "/home/bill/.positronic"
+      ],
+      "rendered": true,
+      "exitCode": 0
+    }
+  ],
+  "providerCalls": 0
+}

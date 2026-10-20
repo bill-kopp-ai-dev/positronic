@@ -1,0 +1,8 @@
+{
+  "release": "/home/bill/.local/share/positronic/native/14c6dffb4d2cc224",
+  "sha256": "14c6dffb4d2cc2241a9d081040e1e88ba2ef7f7606b825ac5bc005b4d521a13c",
+  "backup": "/home/bill/.local/state/positronic/backups/issue-0015-20261020T155933Z-9d4e10",
+  "unit": "/home/bill/.config/systemd/user/positronic-broker-native.service",
+  "enabled": true,
+  "lingerRequested": false
+}
