@@ -2,11 +2,11 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — 2026-10-20, diagnosticada durante o smoke W.b/F3.0.1 |
-| Severidade | Alta — o servidor MCP some do runtime sem erro visível, a TUI continua reportando `Ready`, e a ferramenta fica ausente para o agente sem que nenhuma auditoria registre a falha |
-| Componentes | `packages/positronic-mcp-docker/src/managed.ts` (labels e ciclo de vida do container); `packages/opencode/src/mcp/index.ts:457-470` (`onclose` → `Connection closed`); `packages/tui/src/feature-plugins/positronic/mcp/manage.tsx:384-397` (derivação de `Ready` a partir do registry); `packages/positronic-mcp-docker/src/registry.json` |
+| Status | **Aberta** — 2026-10-20, causa raiz comprovada (permissão do vault); correção pendente |
+| Severidade | Alta — o servidor MCP sobe e morre sem erro visível, a TUI continua reportando `Ready`, e a ferramenta fica ausente para o agente sem que nenhuma auditoria registre a falha |
+| Componentes | Entryppoint da imagem `notes` (recusa de vault pré-existente); `packages/opencode/src/mcp/index.ts:457-470` (`onclose` → `Connection closed`); `packages/tui/src/feature-plugins/positronic/mcp/manage.tsx:384-397` (derivação de `Ready` a partir do registry); lifecycle do container em `packages/positronic-mcp-docker/src/managed.ts` |
 | Servidor afetado | `notes` (imagem `sha256:ef4082ef1390…`), durante o percurso F3.0.1 §5.3 |
-| Relação | Complementa a [Issue 0015](./0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md) — a 0015 cobre ownership e recuperação de containers; esta cobre a **lacuna entre o commit da configuração e a criação efetiva do container** |
+| Relação | Complementa a [Issue 0015](./0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md) — a 0015 cobre ownership e recuperação de containers; esta cobre o **erro silencioso quando o entrypoint do container recusa a configuração antes do handshake** |
 
 ## Resumo
 
@@ -98,6 +98,17 @@ chamar a ferramenta porque ela não estava anunciada.
 
 ## Causa raiz
 
+> ⚠️ **Correção de 2026-10-20.** A análise original abaixo atribuía a falha a
+> uma transação ausente entre commit de configuração e criação de container.
+> **Essa hipótese foi refutada.** A causa real é demonstrada na seção
+> [Causa raiz comprovada](#causa-raiz-comprovada): o container do `notes`
+> **sobe e morre imediatamente**, rejeitado pelo próprio entrypoint da imagem
+> por causa da permissão do diretório do vault. O texto original é preservado
+> abaixo por registrar uma hipótese plausível que a evidência descartou.
+
+<details>
+<summary>Hipótese original (refutada em 2026-10-20)</summary>
+
 O commit da configuração e a criação do container são **operações
 independentes sem transação entre elas**.
 
@@ -129,6 +140,67 @@ sucesso — a diferença é que o `notes` não chegou a ser criado.
 O `journalctl` do serviço não registra erro para o `notes`; o caminho de
 criação não emite log em caso de falha silenciosa.
 
+</details>
+
+## Causa raiz comprovada
+
+O container do `notes` **é criado, sobe e morre imediatamente**. Não é
+falha de criação nem de configuração do broker: é o **próprio entrypoint da
+imagem** que recusa a operação e encerra o processo.
+
+**Mensagem exata do entrypoint:**
+
+```
+the configured vault path is not readable and writable by the container user
+```
+
+Obtida executando o comando que o broker monta
+([`Managed.command`](file:///../../../packages/positronic-mcp-docker/src/managed.ts#L604)):
+
+```bash
+docker run --pull=never --rm --init --interactive \
+  --network none \
+  --mount type=bind,src=/home/bill/.positronic-reports/f3-0-1-notes-vault-20261020T172539Z,dst=/vault \
+  sha256:ef4082ef13905cdaa0da23830bcc6c5b88ca3beb30074e11d56593d11a097460
+```
+
+**A variável é exclusivamente a permissão do diretório**, provado por
+experimento controlado — a única variável alterada foi o modo:
+
+| Modo do vault | Resultado do entrypoint |
+| --- | --- |
+| `0700` (estado atual) | ❌ `the configured vault path is not readable and writable by the container user` |
+| `0777` (teste) | ✅ `Initializing Notes MCP with root_dir=/vault` |
+
+O diretório está `1000:1000 0700` no host. O container do `notes` executa com
+**UID diferente**, e um bind mount `0700` de outro owner bloqueia o acesso do
+usuário do container — que aborta antes do handshake MCP.
+
+**Por que o `khan-calendar` não falha:** o entrypoint dele **cria** o
+diretório de trabalho (`Wrote khal.conf to /data/khal.conf`), portanto não
+exige que o caminho já exista com permissão legível. O `notes` **exige** um
+vault pré-existente e utilizável, o que transforma uma permissão de host em
+condição de bloqueio.
+
+**Hipóteses refutadas durante a investigação:**
+
+| Hipótese | Resultado |
+| --- | --- |
+| Transação ausente entre config e container | ❌ O container é criado e executa |
+| `configurationId` regenerado invalida identidade | ❌ `configurationId` é estável e casa entre registry e config |
+| Container Engine inexistente | ❌ Engine é o daemon Docker; ID casa e `docker info` responde |
+| Registry v1 incompatível | ❌ `schemaVersion: 2` nos dois lados |
+| Divergência de `imageId` | ❌ registry e Docker reportam o mesmo `sha256:ef4082ef…` |
+| UID do container sem privilégio | ❌ Khan grava no bind mount `0700` com o mesmo mecanismo |
+| Falha de preflight do broker | ❌ Preflight passa; broker sobe e serve 5 MCPs |
+
+**Confirmação de que o problema é reproduzível e não transitório:** após
+reboot da máquina (boot `1ac441e3-d389-42ec-896d-97be45f72afc`) e
+`reset-failed` + `start`, o broker subiu saudável
+(`{"healthy":true,"version":"0.1.0-native.16d5405bcb16.dirty.36c300d8af89"}`),
+5 servidores conectaram e o `notes` continuou em
+`MCP error -32000: Connection closed`.
+
 ## Impacto
 
 - **Gate humano comprometido.** O §4 do roteiro assume `Ready` como
@@ -137,13 +209,17 @@ criação não emite log em caso de falha silenciosa.
 - **Evidência de §6 incompleta sem sinal.** `call_succeeded` esperado de 4
   cai para 3 sem nenhuma linha de falha no audit, e a causa não é
   distinguível de uma configuração errada.
-- **Recuperação exige restart.** O serviço não recria o container ausente
-  em runtime; só um ciclo completo de startup o faz, o que encerra a
-  sessão TUI do operador.
+- **Falha recuperável não é recuperável.** `reset-failed` + `start` do
+  serviço restaura o broker e 5 servidores, mas o `notes` volta a falhar
+  porque a causa é o mount, não o estado do serviço.
+- **Divergência de segurança entre imagens equivalentes.** Dois servidores
+  com o mesmo desenho (`network: none` + bind mount gravável em diretório
+  `0700`) têm contratos de acesso opostos: o Khan grava no vault, o Notes o
+  recusa. O operador não tem como saber isso pela TUI.
 
 ## Critérios de aceitação
 
-1. Falha ao criar container após commit de configuração deve producir
+1. Falha ao criar container após commit de configuração deve produzir
    **reversão ou estado degradado explícito** no registry — nunca
    `Ready` com container ausente.
 2. O audit deve gravar `result: "failed"` com causa específica
@@ -152,7 +228,11 @@ criação não emite log em caso de falha silenciosa.
 3. A TUI deve refletir o status real do container MCP; `Ready` exige
    container correspondente, não apenas configuração válida.
 4. `onclose` deve propagar um erro que distinga ausência de container
-   de término inesperado.
+   de término inesperado. Hoje o sintoma `Connection closed` é idêntico
+   para container que nunca subiu e container que morreu — **esta falha
+   real foi diagnosticada como "container ausente" durante a investigação,
+   porque nada no caminho de erro revela que o entrypoint recusou o
+   mount**.
 5. Container de geração anterior (`percival.mcp-docker.*`) não deve ser
    aceito silenciosamente como provedor de um servidor cujo
    `io.positronic.server` não corresponde — deve haver detecção e
@@ -160,6 +240,14 @@ criação não emite log em caso de falha silenciosa.
 6. Teste de integração: transição de escopo que altera `configurationId`
    deve resultar em exatamente um container gerenciado por servidor, com
    contagem `executions/` igual ao número de servidores ativados.
+7. **Novo:** o stderr do container deve ser capturado e registrado quando o
+   processo MCP terminar antes do handshake. A linha
+   `the configured vault path is not readable and writable by the container user`
+   existe e é suficiente para diagnosticar, mas hoje é descartada.
+8. **Novo:** a validação de montagem deve verificar se o usuário efetivo do
+   container consegue ler e escrever no caminho, antes de aceitar a
+   configuração — ou documentar que o diretório precisa ser preparado para
+   o UID do container.
 
 ## Evidência de contorno
 
@@ -220,3 +308,43 @@ falha de `notes` não foi recuperada. Nenhuma ferramenta nem modelo foi
 invocado; `notes_get_status` e o gate W.b permanecem pendentes. A issue continua
 aberta até a causa da falha e os demais itens de auditoria/integração serem
 resolvidos.
+
+### Diagnóstico da causa real — 2026-10-20
+
+A causa foi isolada por experimento controlado e está documentada em
+[Causa raiz comprovada](#causa-raiz-comprovada). Resumo:
+
+O container do `notes` **sobe e morre**, rejeitado pelo entrypoint da imagem
+com `the configured vault path is not readable and writable by the container
+user`. A variável é **exclusivamente a permissão do diretório do vault**:
+`0700` falha, `0777` inicializa. O bind mount é `1000:1000` no host e o
+usuário do container difere, então um vault `0700` bloqueia o acesso.
+
+Isso explica por que a hipótese original — container ausente — estava
+errada, e por que a investigação via `docker ps` não via o entrypoint não
+encontrou nada: o container de fato é criado e executa.
+
+**Estado intermediário:** durante a investigação o serviço ficou `failed`
+com `status=78/CONFIG` (preflight) após reboot da máquina
+(boot `1ac441e3-d389-42ec-896d-97be45f72afc`). A causa foi transitória e
+independente: o mesmo launcher, executado com o mesmo `native.json` e sob
+unidade systemd equivalente, sobe e responde
+`{"healthy":true,"version":"0.1.0-native.16d5405bcb16.dirty.36c300d8af89"}`.
+`reset-failed` + `start` restaurou o broker. **Defeito de resiliência
+secundário identificado:** a unit tem `RestartPreventExitStatus=78`, de modo
+que uma falha única de preflight no boot deixa o broker permanentemente
+morto, sem nova tentativa — o `positronic` do terminal passa a falhar com
+`Unable to connect`.
+
+**Pendências de correção do `notes`:**
+
+1. Tornar o vault acessível ao UID efetivo do container, ou declarar no
+   contrato do servidor qual preparação o diretório exige.
+2. Corrigir o critério 4 — o caminho de erro precisa distinguir recusa de
+   pré-handshake de término inesperado.
+3. Capturar o stderr do container no lifecycle (critério 7), hoje
+   descartado.
+
+**Gate W.b do smoke F3.0.1:** permanece em 3 de 4 chamadas seguras
+confirmadas (`mail_get_status`, `khan_get_status`, `research_quick_search`).
+`notes_get_status` continua bloqueado por esta issue.
