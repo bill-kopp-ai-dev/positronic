@@ -1020,7 +1020,18 @@ não autoriza leitura ou mutação em HOME real. Os itens F3.0.1–F3.0.5 devem
 ter evidências e relatórios próprios; fixtures não substituem aceite em
 ambiente real quando esse aceite é exigido.
 
-**F3.0.1 — Smoke E2E MCP de quatro servidores (antigo R9)**
+**F3.0.1 — Smoke E2E MCP de quatro servidores (antigo R9)** — **diferido sem cobertura (parte TUI Percival); parte fixture CI permanece como trabalho da sessão**
+
+**Status (2026-10-21 UTC):** a parte TUI do smoke Percival (`install-local`,
+`configure`, `discover-tools`, `activate`, alternar Global ↔ Local,
+`delete` com confirmação tipada, mais o relatório com IDs de imagens
+reais) exige Docker Engine ativo, revisão humana de allowlists e
+percurso manual por 4 servidores. Cai na regra "se o teste exige
+trabalho adicional, abandone" ([Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md)).
+A parte fixture CI (extensão do `tests/integration/mcp-local-image-smoke/run.ts`
+para os 4 IDs via manifestos `local-image`, mais seção própria do
+`TEST-GUIDE.md`) **permanece como trabalho do agente nesta sessão**
+— trabalho mecânico finito, sem decisão humana nova.
 
 **Origem:** [broker v2](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e
 [transições](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md),
@@ -1080,7 +1091,9 @@ antigo.
    F3 ("F3 independe do installer de F4"). A correção do pipeline atual
    de release é trabalho F4.F1; C21 descreve o workflow histórico, não o atual.
 
-**Trabalho restante:**
+**Trabalho restante (dividido pela regra, 2026-10-21 UTC):**
+
+*Mantido como trabalho da sessão (parte fixture CI):*
 
 - [ ] Estender `tests/integration/mcp-local-image-smoke/run.ts` para os
       quatro IDs (`agentmail`, `khan-calendar`, `deep-research`, `notes`)
@@ -1091,18 +1104,18 @@ antigo.
       MCP local sem credenciais (F3.0.1)** e **Smoke Percival MCP v2
       (operador)**, com comandos, pré-requisitos e fronteiras de cada
       família.
-- [ ] Com Docker Engine ativo, percorrer pela TUI real cada servidor:
-      `install-local`, `configure`, `discover-tools`, revisar allowlist antes
-      de ativar, `activate`, alternar Global ↔ Local numa sessão Positronic
-      ativa, verificar tools disponíveis e chamadas sem reiniciar e executar
-      `delete` com confirmação tipada.
-- [ ] Registrar no `TEST-GUIDE.md` e em
-      `reports/POSITRONIC_F3_MCP_SMOKE_<data>.md` a data, revisões, IDs
-      das imagens, resultados por servidor, transições de escopo e
-      exclusões tipadas do smoke Percival. A seção da fixture CI recebe
-      seus próprios identificadores (commit, SHA da imagem base, IDs
-      locais); nenhum dos dois relatórios inclui credenciais ou
-      conteúdo privado.
+
+*Diferido sem cobertura (parte TUI Percival + relatório), ver
+[Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md):*
+
+- [~] ~~Com Docker Engine ativo, percorrer pela TUI real cada servidor…~~
+      Diferido sem cobertura — exige Docker Engine + revisão humana de
+      allowlists + percurso manual por 4 servidores.
+- [~] ~~Registrar no `TEST-GUIDE.md` e em
+      `reports/POSITRONIC_F3_MCP_SMOKE_<data>.md`…~~  Diferido — exige
+      IDs reais de imagens Percival e decisões por servidor (allowlists).
+      A parte "Fixture CI F3.0.1" do `TEST-GUIDE.md` continua sendo
+      registrada (item anterior).
 
 **Responsabilidades:** fixture e documentação podem ser preparadas pelo
 agente. O percurso TUI requer operador, Docker Engine e revisão humana das
@@ -1509,7 +1522,20 @@ absolutos do HOME ou payload bruto de tool calls.
 a escolha e autorização do provider/modelo dependem do operador. A avaliação
 não deve consultar dados do HOME real.
 
-**F3.0.5 — Gate G2 de Journal em HOME real (antigo R13.1)**
+**F3.0.5 — Gate G2 de Journal em HOME real (antigo R13.1)** — **diferido sem cobertura**
+
+**Status (2026-10-21 UTC):** fechado sem cobertura nesta sessão
+([Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md)).
+O capítulo é gate humano e mutável por natureza (linha 1515: "gate
+humano e mutável"), com 9 passos incluindo revisão editorial
+pré-corte, `projection-repair` dry-run, replay autorizado, 6
+invariantes de rollback demonstrado e alvo `/home/bill/.positronic`
+real. A regra "se o teste exige trabalho adicional, abandone" se
+aplica em leitura dupla: G2 já justificaria o diferimento pela
+natureza humana; a regra nova **confirma e elimina pressão** para
+qualquer automação desta sessão. Os marcos de 2026-10-15 (importação
+local de 117 entradas) e de 2026-10-16 (repair de 115/115 revisões)
+permanecem como referência histórica.
 
 **Origem:** [Journal principal](./closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md)
 e R13.1 do residual. Este é um gate humano e mutável.
