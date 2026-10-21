@@ -24,7 +24,7 @@
   "changedEntriesOnCopy": 7,
   "removedEntriesOnCopy": 0,
   "preservedPayloadDomains": {
-    "identity": false,
+    "identity": true,
     "journals": true,
     "journal-state": true,
     "memory": true,
@@ -34,5 +34,6 @@
     "state.json": true
   },
   "emptyIdentityVersionsDirectoryCreated": true,
-  "postStartSqliteDatabasesPassed": 14
+  "postStartSqliteDatabasesPassed": 14,
+  "identityPayloadPreserved": true
 }
