@@ -1,8 +1,8 @@
 # Plano F4.0 — Reconciliação com a IaC reformulada e prova do agente em container persistente
 
-- **Status:** F4.0.1 concluída; backup durável consistente, restauração e core healthy sobre cópia verificados; G-4.0-A fechado. G-4.0-B aberto. F4.0.2 aguarda comando explícito do operador para sua janela de poweroff.
+- **Status:** F4.0.1 concluída; G-4.0-A fechado. F4.0.2 em execução: preparação e P1–P4 passaram; aguardando comando explícito do operador para P5 poweroff/boot. P6–P7 e G-4.0-B abertos.
 - **Date:** 2026-10-21
-- **Revisão:** 2026-10-21 — F4.0.1 concluída com backup/restore, quiescência e core healthy sobre cópia; G-4.0-A fechado. F4.0.2 e G-4.0-B permanecem abertos.
+- **Revisão:** 2026-10-21 — F4.0.2: preparação e P1–P4 aprovados no host; P5 aguarda comando explícito para poweroff; P6–P7 e G-4.0-B abertos.
 - **Phase:** F4.0
 - **Depends:** imagem dockerizada e contratos de paths/HOME entregues por F3.A; fork patched no monorepo de F3.8; ponte MCP nativa opt-in de ADR 0046 já validada no host; ADRs vigentes
 - **Blocks:** F5.F2 (IaC + Docker Hub) e F5.F3 (modo serviço/boot) **não** dependem desta fase para prosseguirem documentalmente, mas **F5.F4 (instalação) e G-R7/G-R15 não podem ser aceitos antes do gate G-4.0-B**, porque a persistência do HOME e a prova pós-reboot são pré-requisitos de um installer auditável; `deployment.lock` é entregue somente em F5.F4
@@ -256,6 +256,12 @@ Detalhes, autorizações, configuração local e retomada nativa constam no
 
 ## F4.0.2 — Prova do agente em container persistente (com boot)
 
+> **Estado em 2026-10-21:** preparação do host e P1–P4 passaram. P5 exige
+> poweroff/religamento reais e aguarda comando explícito do operador; P6–P7
+> ainda não foram executados. O agente e a unit estão healthy/ativos.
+> [Roteiro](../guides/f40-core-host-proof.md) e
+> [relatório de execução](../reports/POSITRONIC_F40_2026-10-21.md).
+
 **Objetivo:** rodar o agente a partir da imagem OCI na máquina de testes,
 consumindo `/home/bill/.positronic` como estado durável, com o container
 subindo sozinho no boot e sobrevivendo a um **poweroff + reboot real**, e provar
@@ -337,21 +343,21 @@ observação pós-reboot arquivado.
 
 **DoD de F4.0.2:**
 
-- [ ] `positronic-core.service` versionada (system-level, `oneshot`,
+- [x] `positronic-core.service` implementada no repositório (system-level, `oneshot`,
       `RemainAfterExit`, `After/Requires docker.service`, `WantedBy=multi-user.target`).
-- [ ] `docker.service` e unit core habilitados no host de teste; registrado como
+- [x] `docker.service` e unit core habilitados no host de teste; registrado como
       pré-condição (sem `sudo systemctl enable` automatizado pelo repositório).
-- [ ] P1: core sobe e fica `healthy`.
-- [ ] P2: agente responde autenticado com UID/GID efetivo aprovado em F4.0.1.
-- [ ] P3: estado durável é o do operador (`/home/bill/.positronic`), sem
+- [x] P1: core sobe e fica `healthy`.
+- [x] P2: agente responde autenticado com UID/GID efetivo aprovado em F4.0.1.
+- [x] P3: estado durável é o do operador (`/home/bill/.positronic`), sem
       re-semeadura por cima; spot-check antes/depois anexado.
-- [ ] P4: ciclo stop/start preserva estado.
+- [x] P4: ciclo stop/start preserva estado.
 - [ ] **P5: poweroff e religamento reais; core volta `healthy` sem intervenção
       manual.**
 - [ ] P6: persistência pós-reboot confirmada (claims/journals/operations/
       checkpoints).
 - [ ] P7: upgrade por ID local preserva o estado durável; recuperação documentada.
-- [ ] Em todas as provas: `docker.sock` ausente do core; init único; sem
+- [x] Nas provas executadas: `docker.sock` ausente do core; init único; sem
       `down -v`/prune.
 - [ ] Relatório de execução arquivado com IDs de imagem, timestamps e resultado de P1–P7.
 
@@ -466,6 +472,11 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 
 | Data | Mudança |
 |---|---|
+| 2026-10-21 | F4.0.2 iniciada: unit de sistema e helpers locais de corte/backup/restore/fixture, preservação offline, boot e upgrade implementados; testes locais e `systemd-analyze verify` passaram. Runtime real depende do terminal do operador; P1–P7 e G-4.0-B permanecem abertos. |
+| 2026-10-21 | F4.0.2 preparação do host concluída: `resume-prepare` revalidou archives por extração limpa no host, reaproveitou o `quick_check` associado ao mesmo hash, confirmou fixture healthy e origem sem delta bloqueante. Ponte nativa mantida `inactive/disabled` sob hold; seis containers autorizados parados; core ainda não instalado/iniciado. Próximo passo: `setup`; P1–P7 e G-4.0-B continuam abertos. |
+| 2026-10-21 | Primeira subida da unit: preflight passou e o core ficou healthy, mas `ExecStartPost` falhou porque `docker top -eo uid,gid,comm` não incluía o PID requerido pela API Docker. Core parado; observação pós-execução passou (zero mudanças inesperadas no estado; HOME sem delta). Corrigido para `pid,uid,gid,comm`, novo hash fixado com recibo privado e preflight passou. Unit continua habilitada/failed até reset + nova partida; P1–P7 e G-4.0-B abertos. |
+| 2026-10-21 | Após restart, `ready` passou; `before-boot` encontrou comparação de IDs curtos de `docker ps -q` contra IDs completos do Compose. Corrigido para `docker ps --no-trunc -q`; observação pós-start passou, hash fixado com recibo privado e `preflight` passou com o core ativo. `before-boot` ainda precisa ser repetido no terminal para P1–P4; P5–P7 e G-4.0-B permanecem abertos. |
+| 2026-10-21 | `before-boot` passou P1–P4: health autenticado, versão/UID/GID/mounts/socket, preservação do estado sem deltas inesperados e ciclo stop/start; HOME sem alterações. Unit `active (exited)`, agente healthy. P5 requer comando explícito para poweroff; P6/P7 e G-4.0-B abertos. |
 | 2026-10-21 | F4.0.1 concluída: após bloquear a ponte nativa e parar seis containers Percival com mounts RW sobre o HOME, a quiescência passou; backup durável e restore por hash/bytes/ownership/modos/symlinks verificados; 14 SQLite passaram `quick_check`; core candidate ficou healthy sobre cópia com projeto aprovado somente leitura e preservou journals, estado, policy e payloads de identidade. Compatibilidade atual e status do G2 diferido conferidos. G-4.0-A fechado; G-4.0-B aberto. Poweroff permanece sujeito a comando explícito. |
 | 2026-10-21 | Pós-prova: operador retomou a ponte nativa (`enabled/running`); gateway/broker Percival voltaram `healthy` e os quatro MCPs originais foram restaurados. Como houve retomada de writers depois do snapshot, F4.0.2 exige novo corte e backup. |
 | 2026-10-21 | Revisão conjunta dos três planos: boot de sistema incorporado em F5.F3; `deployment.lock` mantido em F5.F4; ID local distinto de digest OCI; HOME/paths/UID/GID e seed conferidos no código; writers exclusivos, compatibilidade/G2, backup e recuperação anteriores à prova. Memory/Docker não homologada por comparação offline. Links e numeração corrigidos; nenhum runtime executado ou gate fechado. |
