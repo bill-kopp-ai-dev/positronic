@@ -2572,10 +2572,10 @@ index 0000000000000000000000000000000000000000..522081b8fac6d1c32f78569c1d1a39a1
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-schedule.ts i/packages/opencode/src/cli/cmd/positronic-schedule.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4a9c97de0048e09fdb939ce0388718826e62a61b
+index 0000000000000000000000000000000000000000..e906247cef745b756a409c621a03b93f5957e52c
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-schedule.ts
-@@ -0,0 +1,299 @@
+@@ -0,0 +1,304 @@
 +import type { Argv } from "yargs"
 +import { Effect } from "effect"
 +import { Schedule } from "@positronic/schedule"
@@ -2870,7 +2870,12 @@ index 0000000000000000000000000000000000000000..4a9c97de0048e09fdb939ce038871882
 +  handler: Effect.fn("Cli.positronic.schedule.retry")(function* (args) {
 +    const run = yield* withCliError(Effect.gen(function* () {
 +      const schedules = yield* Schedule.Service
-+      return yield* schedules.retryRun(args.runID as string, Boolean(args.iUnderstandPossibleDuplicate))
++      return yield* schedules.retryRun(
++        args.runID as string,
++        Boolean(args.iUnderstandPossibleDuplicate),
++        undefined,
++        "operator:cli",
++      )
 +    }))
 +    UI.println(`retry queued for ${run.id} (attempt ${run.attempts})`)
 +  }),

@@ -1246,10 +1246,10 @@ index 0000000000000000000000000000000000000000..b74691dbd1bc6051e834cd7675721ffc
 +export * from "./paths"
 diff --git c/packages/positronic-global-agent/src/tokens.ts i/packages/positronic-global-agent/src/tokens.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e73dc2162199a3aa5bb1f0724cd7b47fd75d024a
+index 0000000000000000000000000000000000000000..40edb438c20edf68495b3418d5751bdeb513573a
 --- /dev/null
 +++ i/packages/positronic-global-agent/src/tokens.ts
-@@ -0,0 +1,251 @@
+@@ -0,0 +1,256 @@
 +import { appendFile, chmod, mkdir, rename, rm, writeFile } from "node:fs/promises"
 +import { createHash, randomBytes, timingSafeEqual } from "node:crypto"
 +import { dirname } from "node:path"
@@ -1296,6 +1296,7 @@ index 0000000000000000000000000000000000000000..e73dc2162199a3aa5bb1f0724cd7b47f
 +  readonly revoke: (id: string) => Effect.Effect<boolean, TokenError>
 +  readonly active: () => Effect.Effect<boolean, TokenError>
 +  readonly authenticate: (input: { readonly token: string; readonly remote?: string }) => Effect.Effect<"allow" | "deny" | "rate_limited", TokenError>
++  readonly identify?: (input: { readonly token: string }) => Effect.Effect<string | undefined, TokenError>
 +}
 +
 +export class Service extends Context.Service<Service, Interface>()("@positronic/GlobalAgentTokens") {}
@@ -1462,6 +1463,10 @@ index 0000000000000000000000000000000000000000..e73dc2162199a3aa5bb1f0724cd7b47f
 +          return "allow" as const
 +        }),
 +      ))
++    }),
++    identify: Effect.fn("GlobalAgentTokens.identify")(function* (input) {
++      const document = yield* semaphore.withPermits(1)(read())
++      return document.tokens.find((item) => item.revokedAt === undefined && equalHash(item.hash, hash(input.token)))?.id
 +    }),
 +  }
 +}

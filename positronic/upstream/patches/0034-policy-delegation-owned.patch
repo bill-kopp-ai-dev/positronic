@@ -79,10 +79,10 @@ index 0000000000000000000000000000000000000000..7d5c6f5b73a824e9d96f8d082c9c5cf6
 +export * as Paths from "./paths"
 diff --git c/packages/positronic-policy-hierarchy/src/schema.ts i/packages/positronic-policy-hierarchy/src/schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..80ab9657287c60e5356cfc0b40a9761ce9c1cc3d
+index 0000000000000000000000000000000000000000..397301573e5999da8d5a05d4aac6868b68152685
 --- /dev/null
 +++ i/packages/positronic-policy-hierarchy/src/schema.ts
-@@ -0,0 +1,78 @@
+@@ -0,0 +1,79 @@
 +import { Schema } from "effect"
 +
 +export const POLICY_SCHEMA_VERSION = 2
@@ -137,6 +137,7 @@ index 0000000000000000000000000000000000000000..80ab9657287c60e5356cfc0b40a9761c
 +  sessionID: Schema.optional(Schema.String),
 +  scheduleID: Schema.optional(Schema.String),
 +  scheduleRunID: Schema.optional(Schema.String),
++  acknowledgedBy: Schema.optional(Schema.String),
 +  callID: Schema.optional(Schema.String),
 +})
 +export interface AuditEvent extends Schema.Schema.Type<typeof AuditEvent> {}

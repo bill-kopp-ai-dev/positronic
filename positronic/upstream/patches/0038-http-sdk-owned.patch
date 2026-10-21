@@ -2461,10 +2461,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..95c85d03b6e3021d3aa6eeb5077325bab8b2263b
+index 0000000000000000000000000000000000000000..7d73ce9aa49def15ef1fcc7d692bab70b0b21a19
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1646 @@
+@@ -0,0 +1,1663 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -2477,6 +2477,7 @@ index 0000000000000000000000000000000000000000..95c85d03b6e3021d3aa6eeb5077325ba
 +import { MemoryGraph } from "@positronic/memory-graphify"
 +import { asMemoryError } from "../groups/memory"
 +import { Effect } from "effect"
++import { HttpServerRequest } from "effect/unstable/http"
 +import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 +import { Projects } from "@positronic/projects"
 +import { Paths } from "@positronic/projects"
@@ -2494,6 +2495,7 @@ index 0000000000000000000000000000000000000000..95c85d03b6e3021d3aa6eeb5077325ba
 +import { Policy } from "@positronic/policy-hierarchy"
 +import { GlobalAgent } from "@positronic/global-agent"
 +import { Tokens } from "@positronic/global-agent/tokens"
++import { ServerAuth } from "@/server/auth"
 +import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 +import { MCP } from "@/mcp"
 +import { SkillWorkshop } from "@positronic/skill-workshop"
@@ -2850,6 +2852,20 @@ index 0000000000000000000000000000000000000000..95c85d03b6e3021d3aa6eeb5077325ba
 +    const policy = yield* Policy.Service
 +    const globalAgent = yield* GlobalAgent.Service
 +    const tokens = yield* Tokens.Service
++    const retryAcknowledgedBy = Effect.gen(function* () {
++      if (yield* ServerAuth.LocalOperator) return "operator:local"
++      const request = yield* HttpServerRequest.HttpServerRequest
++      const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? "")?.[1]
++      if (bearer) {
++        if (!tokens.identify) return undefined
++        const tokenID = yield* tokens.identify({ token: bearer }).pipe(Effect.mapError(asInternal))
++        if (tokenID) return `operator:token:${tokenID}`
++        return undefined
++      }
++      const config = yield* ServerAuth.Config
++      if (ServerAuth.required(config)) return `operator:basic:${config.username}`
++      return undefined
++    })
 +    const mcpDocker = yield* McpDocker.Service
 +    const mcp = yield* MCP.Service
 +    const reconcileManagedMcp = (name: string) => mcp.reconcileManaged(name).pipe(
@@ -3306,8 +3322,9 @@ index 0000000000000000000000000000000000000000..95c85d03b6e3021d3aa6eeb5077325ba
 +      payload: { confirmPossibleDuplicate?: boolean }
 +    }) {
 +      const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
++      const acknowledgedBy = yield* retryAcknowledgedBy
 +      const run = yield* schedule
-+        .retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id)
++        .retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id, acknowledgedBy)
 +        .pipe(Effect.mapError(asScheduleError))
 +      yield* Effect.logInfo("schedule blocked run retry requested", {
 +        scheduleID: item.schedule.id,

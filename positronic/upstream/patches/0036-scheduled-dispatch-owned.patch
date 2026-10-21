@@ -3477,10 +3477,10 @@ index 0000000000000000000000000000000000000000..cbb2813807b3aed2031e3f44ee51ad52
 +export * as Schedule from "."
 diff --git c/packages/positronic-schedule/src/paths.ts i/packages/positronic-schedule/src/paths.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..bf2e19e5cf3f0b82c39e9ac341b67bd97aa50c11
+index 0000000000000000000000000000000000000000..b08015b170508774e6dd8f41e2d99ba7c324a120
 --- /dev/null
 +++ i/packages/positronic-schedule/src/paths.ts
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,29 @@
 +import { isAbsolute, resolve } from "node:path"
 +
 +export function schedulesRootForHome(home: string): string {
@@ -3503,10 +3503,8 @@ index 0000000000000000000000000000000000000000..bf2e19e5cf3f0b82c39e9ac341b67bd9
 +  return resolve(home)
 +}
 +
-+// D10 (F3.0.2): JSONL do sistema é compartilhado com positronic-policy-hierarchy.
-+// Aqui só compomos o path; a escrita da linha `schedule.retry-acknowledged`
-+// é feita por `ScheduleStore` em acoplamento fraco, sem validar contra o
-+// schema `AuditEvent` daquele pacote (ver Issue 0018).
++// O JSONL do sistema é compartilhado com positronic-policy-hierarchy.
++// ScheduleStore valida os eventos de retry contra o schema AuditEvent.
 +export function systemAuditLogPathForHome(home: string): string {
 +  return resolve(home, "logs", "audit.jsonl")
 +}
@@ -3720,10 +3718,10 @@ index 0000000000000000000000000000000000000000..cc477665e71700f8c052848f85b35450
 +export * as Schema from "./schema"
 diff --git c/packages/positronic-schedule/src/service.ts i/packages/positronic-schedule/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..df2e2b2e3974be0a02e48b5be718430eb73a3331
+index 0000000000000000000000000000000000000000..4b2fb16878fb7dab214ea4a5f31ff2ff12666d37
 --- /dev/null
 +++ i/packages/positronic-schedule/src/service.ts
-@@ -0,0 +1,217 @@
+@@ -0,0 +1,222 @@
 +import { Context, Effect, Layer } from "effect"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Paths } from "@positronic/projects"
@@ -3888,7 +3886,12 @@ index 0000000000000000000000000000000000000000..df2e2b2e3974be0a02e48b5be718430e
 +   * @example yield* schedules.retryRun(runID)
 +   * @adr 0020
 +   */
-+  readonly retryRun: (runID: string, confirmPossibleDuplicate?: boolean, expectedScheduleID?: string) => Effect.Effect<ScheduleRun, ScheduleError>
++  readonly retryRun: (
++    runID: string,
++    confirmPossibleDuplicate?: boolean,
++    expectedScheduleID?: string,
++    acknowledgedBy?: string,
++  ) => Effect.Effect<ScheduleRun, ScheduleError>
 +  /**
 +   * Lists historical runs for a schedule ID.
 +   *
@@ -3943,16 +3946,17 @@ index 0000000000000000000000000000000000000000..df2e2b2e3974be0a02e48b5be718430e
 +export * from "./policy-decision"
 diff --git c/packages/positronic-schedule/src/store.ts i/packages/positronic-schedule/src/store.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ddb0b307c069f5f52ddef56e72655f9bffb3892e
+index 0000000000000000000000000000000000000000..5626d631912d63547770cbd8c9ada215b6c6fa0c
 --- /dev/null
 +++ i/packages/positronic-schedule/src/store.ts
-@@ -0,0 +1,979 @@
+@@ -0,0 +1,977 @@
 +import { mkdirSync } from "node:fs"
 +import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { appendFileSync } from "node:fs"
 +import { basename, dirname, join } from "node:path"
 +import { Database } from "bun:sqlite"
 +import { Effect, Schema } from "effect"
++import { AuditEvent } from "@positronic/policy-hierarchy/schema"
 +import { nextCronAt, validateCron } from "./cron"
 +import { authorizationFingerprint, authorizationState } from "./authorization"
 +import type { AuthorizationState } from "./authorization"
@@ -4323,7 +4327,12 @@ index 0000000000000000000000000000000000000000..ddb0b307c069f5f52ddef56e72655f9b
 +    return this.retryRunWithAcknowledgement(runID, false)
 +  }
 +
-+  retryRunWithAcknowledgement(runID: string, confirmPossibleDuplicate = false, expectedScheduleID?: string): Effect.Effect<ScheduleRun, ScheduleError> {
++  retryRunWithAcknowledgement(
++    runID: string,
++    confirmPossibleDuplicate = false,
++    expectedScheduleID?: string,
++    acknowledgedBy?: string,
++  ): Effect.Effect<ScheduleRun, ScheduleError> {
 +    const self = this
 +    return Effect.try({
 +      try: () => {
@@ -4360,14 +4369,11 @@ index 0000000000000000000000000000000000000000..ddb0b307c069f5f52ddef56e72655f9b
 +        } finally {
 +          db.close()
 +        }
-+        // F3.0.2 D7 + D10: gravar `schedule.retry-acknowledged` no audit
-+        // JSONL do sistema **apenas** quando o cliente confirmou possível
-+        // duplicação. A escrita acontece **fora** da transação SQLite para
-+        // que um erro de I/O do audit não estoure a operação de retry.
-+        // A origem é declarada pelo cliente (D7) — forgery registrada na
-+        // Issue 0018; o realinhamento para operator-id autenticado é F4.
++        // Gravar o acknowledgment no audit apenas quando o operador
++        // confirmou possível duplicação. A identidade vem do caller
++        // confiável; a borda HTTP a deriva do principal autenticado.
 +        if (isUncertainAcknowledgement) {
-+          self.appendRetryAcknowledgedAudit({ scheduleID: run.scheduleID, runID })
++          self.appendRetryAcknowledgedAudit({ scheduleID: run.scheduleID, runID, acknowledgedBy })
 +        }
 +        return run
 +      },
@@ -4375,15 +4381,10 @@ index 0000000000000000000000000000000000000000..ddb0b307c069f5f52ddef56e72655f9b
 +    })
 +  }
 +
-+  // F3.0.2 D7 + D10: append cru (JSON.stringify) em
-+  // $POSITRONIC_HOME/logs/audit.jsonl. Acoplamento fraco — não valida
-+  // contra o schema `AuditEvent` de `positronic-policy-hierarchy`. A
-+  // origem `acknowledgedBy` é literal declarada pelo cliente; ver
-+  // Issue 0018 para o realinhamento em F4.
-+  private appendRetryAcknowledgedAudit(payload: { scheduleID: string; runID: string }): void {
++  private appendRetryAcknowledgedAudit(payload: { scheduleID: string; runID: string; acknowledgedBy?: string }): void {
 +    const path = Paths.systemAuditLogPathForHome(this.home)
 +    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-+    const line = {
++    const line = Schema.decodeUnknownSync(AuditEvent)({
 +      ts: new Date().toISOString(),
 +      level: "info",
 +      permission: "schedule.retry-acknowledged",
@@ -4392,8 +4393,8 @@ index 0000000000000000000000000000000000000000..ddb0b307c069f5f52ddef56e72655f9b
 +      scope: "schedule",
 +      scheduleID: payload.scheduleID,
 +      scheduleRunID: payload.runID,
-+      acknowledgedBy: "operator:tui",
-+    }
++      acknowledgedBy: payload.acknowledgedBy ?? "operator:tui",
++    })
 +    appendFileSync(path, JSON.stringify(line) + "\n", { encoding: "utf8", mode: 0o600 })
 +  }
 +
