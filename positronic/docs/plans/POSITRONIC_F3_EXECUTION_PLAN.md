@@ -1108,15 +1108,22 @@ antigo.
 agente. O percurso TUI requer operador, Docker Engine e revisão humana das
 allowlists/configurações antes da ativação.
 
-**F3.0.2 — Smoke integrado de schedules (antigo R10)** — **P3 (cobertura manual)**
+**F3.0.2 — Smoke integrado de schedules (antigo R10)** — **diferido sem cobertura**
 
-**Status (2026-10-21 UTC):** descontinuado como smoke automatizado.
-Driver e fixture foram removidos do disco. Cobertura por teste
-unitário vigente + procedimentos manuais sob demanda (P3). Veja a
-[Issue 0019](./0019-f302-smoke-driver-deferred-to-manual-coverage.md).
-A regra operacional "stub × LLM real é P0" foi registrada no
-[runbook F3.0.2](./POSITRONIC_F3_F302_OPERATOR_RUNBOOK.md) e o D12
-(documentos fora de sincronia) também.
+**Status (2026-10-21 UTC):** **fechado sem cobertura nesta sessão.**
+A regra "se o teste exige trabalho adicional, abandone" foi aplicada
+honestamente após a [Issue 0019](./0019-f302-smoke-driver-deferred-to-manual-coverage.md):
+mesmo a cobertura manual "P3" exigia criar schedules `f302-*` no HOME,
+escolher um comando exato confinado (não documentado), e intervir na
+TUI — trabalho rejeitado pela regra. Cobertura residual está na
+suíte unitária vigente (critérios 1, 3, 4 e 7); critérios 2, 5 e 6
+não estão cobertos nesta sessão. Detalhes:
+[Issue 0020](./0020-f302-deferred-without-coverage.md).
+
+**Não há trabalho pendente neste capítulo.** Reabertura em F4
+exige rationale nova — não é herança deste defer. O backup
+`~/.positronic/schedules.pre-f302-672c7876/` permanece no disco
+até decisão explícita do operador.
 
 **Origem:** [issue 0008](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md),
 [preapproval](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) e
