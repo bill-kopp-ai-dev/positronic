@@ -4,7 +4,7 @@
 
 **Data UTC:** 2026-10-20.
 
-**Status:** **aprovado-com-ressalvas** em 2026-10-20. Fixture automatizada aprovada em cinco runs (três sequenciais e duas concorrentes). Smoke Percival v2 (parte humana W.b) aprovado para 3 dos 4 servidores-alvo (`agentmail`, `khan-calendar`, `deep-research`); a 4ª chamada (`notes_get_status`) está **fora do escopo deste smoke** em razão da [Issue 0017](POSITRONIC_ISSUE_0017_2026-10-20.md), cuja correção é trabalho de F4/F5, não de F3.0.1. O inventário de produção foi reconfigurado in-place conforme D1/D2/D4 (ver §3 e [runbook do operador](../plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)).
+**Status:** **aprovado** em 2026-10-21 UTC (gate W.b do F3.0.1: **4 de 4** chamadas seguras confirmadas; D6 convertido em desvio histórico pela resolução da [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md)). **Estado em 2026-10-20 (data do smoke):** *aprovado-com-ressalvas* — 3 das 4 chamadas seguras confirmadas naquele dia; a 4ª (`notes_get_status`) estava `blocked-by-issue-0017`. Fixture automatizada aprovada em cinco runs (três sequenciais e duas concorrentes). Smoke Percival v2 (parte humana W.b) aprovado para 3 dos 4 servidores-alvo (`agentmail`, `khan-calendar`, `deep-research`) na data original. A remediação do `notes` ocorreu fora deste runbook (release `0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf`) e está refletida na §3 e no [runbook do operador](../plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md).
 
 **Fronteira deste relatório:** cobre exclusivamente os dois fluxos
 declarados em
@@ -79,8 +79,8 @@ registrados em [§0.1 do runbook](../plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.m
 | Khan Calendar — `khan_get_status` (chamada segura) | ✅ `Servidor operacional. Workspace /data, khal.conf compatível com o layout, lock desabilitado, calendário nanobot em /data/data/nanobot.` (`build: MiniMax-M3 · 17.1s`). 2 pares `call.allowed`/`call.succeeded` no audit privado. |
 | Deep Research — tools anunciadas | redeclaradas via `discover tools` (reconfiguração §3.1) |
 | Deep Research — `research_quick_search` (consulta fixa MCP) | ✅ 5 itens retornados sobre `"positronic beam"`, com tempo de pensamento `559ms` (`build: MiniMax-M3 · 23.2s`). 2 pares `call.allowed`/`call.succeeded` no audit privado. |
-| Notes — tools anunciadas | n/d — o container sobe e morre na inicialização; o agente não chega a anunciar `tools/list` |
-| Notes — `notes_get_status` (vault descartável) | ❌ **`blocked-by-issue-0017`** (D6). Causa: entrypoint da imagem emite `the configured vault path is not readable and writable by the container user` e aborta antes do handshake MCP. |
+| Notes — tools anunciadas | redeclaradas via `discover tools` após remediação 2026-10-21 UTC (vault com ACL restrita para UID 65532) |
+| Notes — `notes_get_status` (vault descartável) | ✅ **`Succeeded`** em 2026-10-21 UTC (release `0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf`). Audit: `experimental.positronic.mcp.server.call id=notes tool=notes_get_status result=succeeded` + lifecycle `attempt 299cd68a-… stage=tools-list result=succeeded`. Ver D6 (histórico) e [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md) (fechada). |
 | Transição Global → Local sem reinício (`refreshKey` mudou) | ✅ — 6 transições iniciadas e 6 comitadas entre 18:12:50Z e 18:26:26Z (`agentmail`, `khan-calendar`, `deep-research`, `notes`, `weather`, `osm`) |
 | Transição Local → Global sem reinício (`refreshKey` mudou) | ✅ — par G→L realizado, mesmo intervalo de tempo. `projectsAllowed=[]` ao final. |
 | Exclusões tipadas | **N/A — cancelado por D1** (§7 não executada) |
@@ -134,9 +134,9 @@ config_started: 4
 config_committed: 4
 transition_started: 12      # G→L + L→G para os 6 servidores do inventário
 transition_committed: 12
-call_allowed: 8             # 4 agentmail + 2 deep-research + 2 khan-calendar
-call_succeeded: 8           # idem
-call_blocked: 1             # D6: notes_get_status (issue-0017)
+call_allowed: 9             # 4 agentmail + 2 deep-research + 2 khan-calendar + 1 notes (2026-10-21 UTC, pós-remediação)
+call_succeeded: 9           # idem (audit `result: succeeded` em todos os pares, incluindo notes_get_status)
+call_blocked: 0             # D6 resolvido em 2026-10-21 UTC — nenhuma chamada bloqueada no gate W.b
 delete_started: 0           # §7 cancelada por D1
 delete_committed: 0
 ```
@@ -175,10 +175,12 @@ ativo (Issue 0017).
   apenas para o provider atual, CI/release postergada para F4.F1) estão
   preservadas.
 
-**Resultado:** **aprovado-com-ressalvas** — gate humano W.b atinge
-3/4 chamadas seguras confirmadas. O caminho de **F3.0.1** está
-fechado no que depende deste smoke; a Issue 0017 é herança de F3.0.1
-para F4/F5.
+**Resultado (atualizado 2026-10-21 UTC):** **aprovado** — gate humano
+W.b atinge **4/4 chamadas seguras confirmadas**; D6 e a Issue 0017
+foram resolvidos em release posterior pelo operador. **Estado no
+dia do smoke (2026-10-20):** *aprovado-com-ressalvas* — 3/4
+chamadas seguras confirmadas; a 4ª (`notes_get_status`) figurava
+como `blocked-by-issue-0017`.
 
 **Próximo passo:** F3.0.3 — Pipeline integrada Stage II do Journal
 (`journal-bridge-g2.test.ts`). A Issue 0017 e a preparação do vault

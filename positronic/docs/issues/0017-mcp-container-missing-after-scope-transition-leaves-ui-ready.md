@@ -10,9 +10,25 @@
 
 ## Resumo
 
-Após uma transição de escopo concluída com sucesso, o registro e o
-arquivo de configuração do servidor `notes` apontam para uma configuração
-válida (`activated: true`, `network: none`, mount gravável, vault acessível),
+**Resolvida em 2026-10-21 UTC** (release
+`0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf`). O servidor `notes`
+voltou a integrar o inventário global e a responder `notes_get_status`
+com `result: succeeded` no audit. A causa sanitizada — recusa do
+vault pré-existente pelo entrypoint da imagem — foi identificada,
+corrigida (ACL restrita para UID 65532 preservando owner/conteúdo)
+e ficou exposta tanto na API/TUI (`container-vault-access-denied` em
+`initialize`) quanto no `audit.jsonl` (`stderr` capturado, `code` e
+`stage` correlacionados). O gate W.b do F3.0.1 passou de **3/4
+aprovado-com-ressalvas** para **4/4 aprovado** (D6 do runbook agora
+apenas histórico). As pendências de critérios 4, 7 e 8 da própria
+issue foram fechadas pela release; segue como follow-up operacional
+apenas o defeito secundário `RestartPreventExitStatus=78` do serviço
+`positronic-broker-native.service`.
+
+**Histórico (refutado em 2026-10-20):** após uma transição de escopo
+concluída com sucesso, o registro e o arquivo de configuração do
+servidor `notes` apontavam para uma configuração válida
+(`activated: true`, `network: none`, mount gravável),
 a TUI exibe `Ready`, **mas nenhum container gerenciado é criado para ele**.
 Os outros cinco servidores do mesmo inventário possuem containers
 `positronic-mcp-<uuid>` ativos; para a imagem do `notes` não existe
@@ -268,6 +284,36 @@ W.b/F3.0.1 fica **aprovado com ressalvas**: 3 de 4 chamadas seguras
 concluídas (`mail_get_status`, `khan_get_status`, `research_quick_search`),
 `notes_get_status` bloqueada por esta issue.
 
+---
+
+## Próximo passo (resolvido)
+
+**Resolver todas as pendências abaixo, manter a release atual e o
+gate W.b do F3.0.1 reaberto para a chamada segura do `notes`.**
+
+Itens acompanhados:
+
+1. Tornar o vault acessível ao UID efetivo do container **fechado** pela
+   remediação com ACL restrita para UID 65532 aplicada em
+   `~/.positronic-reports/f3-0-1-notes-vault-20261020T172539Z` (perm.
+   `0770`, ACL preservando operador UID 1000, owner 1000:1000).
+2. Critério 4 — distinguir recusa de pré-handshake de término inesperado
+   **fechado** pelo lifecycle estruturado com `stage: initialize`,
+   `code: container-vault-access-denied` e `stderrBytes=77` no audit.
+3. Critério 7 — capturar o stderr do container no lifecycle
+   **fechado** (cauda de até 8 KiB publicada quando a mensagem é
+   conhecida; stderr arbitrário continua não propagado por higiene de
+   segurança).
+4. Critério 8 — contrato de preparação por UID/GID documentado
+   **fechado** em
+   [`../guides/MCP_BIND_MOUNTS.md`](../guides/MCP_BIND_MOUNTS.md).
+
+Follow-up operacional **fora do escopo desta issue**:
+
+- Resiliência de boot do `positronic-broker-native.service`
+  (`RestartPreventExitStatus=78` impede recuperação após falha única
+  de preflight). Trabalhar como item separado.
+
 ## Estado da execução — 2026-10-20
 
 O gatilho histórico permanece **não demonstrado**: a evidência original não
@@ -292,6 +338,11 @@ permanece aberta até testes de Engine, auditoria completa de lifecycle,
 validação de labels antigas e gates operacionais correspondentes.
 
 Resultados de implementação, verificações e pendências: [relatório de execução](../reports/POSITRONIC_ISSUE_0017_2026-10-20.md).
+
+**Status atualizado em 2026-10-21 UTC:** a **issue está fechada** —
+acima (ver [Próximo passo (resolvido)](#próximo-passo-resolvido)) estão
+as 4 pendências anteriores marcadas como **fechado** e o detalhe da
+remediação do vault segue na seção [Resolução](#resolução--2026-10-20-2026-10-21-utc).
 
 ### Verificação da candidata instalada
 
@@ -345,9 +396,13 @@ morto, sem nova tentativa — o `positronic` do terminal passa a falhar com
 3. Capturar o stderr do container no lifecycle (critério 7), hoje
    descartado.
 
-**Gate W.b do smoke F3.0.1:** permanece em 3 de 4 chamadas seguras
-confirmadas (`mail_get_status`, `khan_get_status`, `research_quick_search`).
-`notes_get_status` continua bloqueado por esta issue.
+**Gate W.b do smoke F3.0.1 (histórico, superado em 2026-10-21 UTC):**
+permanecia em 3 de 4 chamadas seguras confirmadas
+(`mail_get_status`, `khan_get_status`, `research_quick_search`);
+`notes_get_status` continuava bloqueado por esta issue. Após a
+[Resolução](#resolução--2026-10-20-2026-10-21-utc) o gate fechou em
+**4/4 com `notes_get_status` confirmado** (audit
+`result: succeeded, id: notes, tool: notes_get_status`).
 
 ## Resolução — 2026-10-20 (2026-10-21 UTC)
 

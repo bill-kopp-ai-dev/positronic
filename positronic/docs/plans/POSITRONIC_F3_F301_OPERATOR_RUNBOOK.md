@@ -19,6 +19,12 @@
 > A verificação de pré-condições encontrou conflitos que tornavam o
 > percurso original inaplicável. O operador autorizou em 2026-10-20:
 >
+> **Nota de fechamento 2026-10-21 UTC:** o desvio **D6 (issue 0017) está
+> resolvido** — o `notes` voltou a integrar o inventário e o gate W.b
+> do F3.0.1 fechou em **4 de 4 com `notes_get_status succeeded`**.
+> As entradas abaixo refletem o estado no dia do smoke (D6 como
+> desvio); a §12 traz o fechamento atualizado.
+>
 > - **D1** — rodar na **HOME real**, **sem** `install` (§2 cancelado) e
 >   **sem** `delete` (§7 cancelado). Servidores reais são reconfigurados e
 >   permanecem ativados.
@@ -737,42 +743,46 @@ do mesmo relatório.
 
 ---
 
-## 12. Fechamento do runbook (2026-10-20)
+## 12. Fechamento do runbook (2026-10-20, atualizado 2026-10-21 UTC)
 
-Este runbook atinge o resultado **aprovado-com-ressalvas** do gate W.b
-do F3.0.1, em conjunto com a fixture automatizada aprovada em cinco
-runs.
+**Status final: aprovado (gate W.b 4 de 4).** D6 foi convertido em
+desvio histórico pela resolução da
+[Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md)
+em 2026-10-21 UTC.
 
-- **Gate W.b — chamadas seguras:**
+- **Gate W.b — chamadas seguras (estado atual):**
   - ✅ `mail_get_status` (agentmail), `khan_get_status` (khan-calendar),
-    `research_quick_search` (deep-research) — **3 de 4** confirmadas.
-  - ❌ `notes_get_status` — **`blocked-by-issue-0017`** (D6); container
-    `notes` rejeitado pelo entrypoint da imagem com `the configured
-    vault path is not readable and writable by the container user`;
-    correção registrada em
-    [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md),
-    fora do escopo de F3.0.1.
+    `research_quick_search` (deep-research) — **3 de 4** confirmadas
+    em 2026-10-20 (no dia do smoke).
+  - ✅ `notes_get_status` — **confirmada em 2026-10-21 UTC**, audit
+    `experimental.positronic.mcp.server.call id=notes tool=notes_get_status
+    result=succeeded` (release
+    `0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf`).
+  - **Gate W.b total: 4 de 4 aprovado.**
 
 - **Inventário pós-smoke (D1):** 6 servidores permanecem em
   `scope: global, activated: true`. Não houve `delete` (§7 cancelada
   por D1) e **não há snapshot pré-smoke** para rollback. Containers
-  ativos: 5 de 6 (sem `notes`, por Issue 0017). Mudança de segurança
-  efetiva: Khan Calendar trocou `network: bridge` por
-  `network: none` + workspace sintético (D2/D4).
+  ativos: **6 de 6** desde a remediação do `notes` (vault com ACL
+  restrita para UID 65532, preservando owner/conteúdo/operador UID 1000).
+  Mudança de segurança efetiva: Khan Calendar trocou `network: bridge`
+  por `network: none` + workspace sintético (D2/D4).
 
-- **Auditoria:** janela 2026-10-20T17:00Z → 23:59Z, 48 linhas
-  `experimental.positronic.mcp.server.*`. Arquivo privado:
+- **Auditoria:** janela 2026-10-20T17:00Z → 2026-10-21T00:11Z, com
+  adições da remediação (containers `notes` attempted/failed/succeeded
+  e a chamada segura). Arquivo privado:
   `~/.positronic-reports/f3-0-1-mcp-audit-20261020T230300Z.sanitized.jsonl`
   (modo `0600`). Paths de host redatados; **não** anexar ao relatório
-  público.
-
-- **Relatório público preenchido:**
+  público. O relatório público está atualizado para refletir o gate
+  W.b final (4/4 aprovado) em
   [`docs/reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md`](../reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md),
-  §3 e §4, com `status: aprovado-com-ressalvas`.
+  §3 e §4, com `status: aprovado`.
 
-- **Pendência fora do escopo deste runbook:** correção do `notes`
-  (vault UID + captura de stderr do container antes do handshake)
-  pertence a **F4/F5**, não a F3.0.1. Mantida como item da Issue 0017.
+- **Pendência que sobrevive:** defeito secundário
+  `RestartPreventExitStatus=78` do serviço `positronic-broker-native.service`,
+  registrado pela própria
+  [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md)
+  (follow-up operacional fora do escopo de F3.0.1).
 
 > **STOP AND INFORM.** O `Ctrl+C` da TUI foi aplicado pelo operador
 > em 2026-10-20. Antes de qualquer novo percurso MCP, conferir o

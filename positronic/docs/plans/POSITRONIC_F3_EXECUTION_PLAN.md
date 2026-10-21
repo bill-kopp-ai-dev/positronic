@@ -910,20 +910,29 @@ vigente acompanha RP4; decisões de storage/autoridade continuam preservadas.
 >   então a §6 pode exibir prompt de permissão — não afeta §3.1/§5, que
 >   usam o fluxo administrativo `x-positronic-operator`.
 > - **D6 — `notes_get_status` está fora do escopo deste smoke.**
->   A invocação segura de `notes_get_status` não pode ser confirmada:
->   o container do `notes` sobe e morre imediatamente durante a §6 —
->   o entrypoint da imagem aborta antes do handshake MCP com a mensagem
+>   *(histórico, resolvido em 2026-10-21 UTC)* A invocação segura de
+>   `notes_get_status` não pôde ser confirmada no dia do smoke:
+>   o container do `notes` subia e morria imediatamente durante a §6 —
+>   o entrypoint da imagem abortava antes do handshake MCP com a mensagem
 >   `the configured vault path is not readable and writable by the
 >   container user`. A causa raiz comprovada (permissão `0700` do
->   bind mount versus o usuário efetivo do container) está registrada
->   na [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md);
->   a correção (preparação do diretório, captura de stderr, separação de
->   `setup` versus `runtime`) **não** faz parte de F3.0.1. O gate W.b
->   humano da §6 passa a exigir **3 de 4** chamadas seguras confirmadas
->   (`mail_get_status`, `khan_get_status`, `research_quick_search`);
->   `notes_get_status` é registrada como
->   `blocked-by-issue-0017`. Resultado final do smoke vira
->   **aprovado-com-ressalvas**, com a ressalva vinculada à Issue 0017.
+>   bind mount versus o usuário efetivo do container) estava
+>   registrada na
+>   [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md);
+>   o gate W.b fechou em **3 de 4** com
+>   `notes_get_status` registrado como `blocked-by-issue-0017`, e o
+>   resultado final do smoke ficou como
+>   **aprovado-com-ressalvas**.
+>
+>   **Resolução em 2026-10-21 UTC** (release
+>   `0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf`): a Issue 0017 foi
+>   fechada com remediação por ACL restrita para UID 65532 no vault
+>   `~/.positronic-reports/f3-0-1-notes-vault-20261020T172539Z/`. O
+>   broker reporta agora **6 MCPs conectados** (`docker ps` confirma
+>   `positronic-mcp-notes-94a65eebfeed` ativo) e o audit
+>   `experimental.positronic.mcp.server.call id=notes tool=notes_get_status result=succeeded`
+>   figura entre 21:10Z da janela do smoke. O gate W.b do F3.0.1 passa
+>   a **4 de 4 aprovado** (resalva D6 convertida em histórico).
 >
 > **F3.0.2:** o operador acompanha a TUI e autoriza o **provider
 > stub-arquivo-temp** (`<HOME-efeitos>/f3-0-2-effects-<rand>/`)
@@ -2358,7 +2367,7 @@ registradas em revisão posterior desta seção.
 | **D4 — Escopo de F3.0.5 (G2)** | **Incluir na primeira onda**, mas apenas no limite permitido pelo plano: inventário read-only e plano de recuperação proposto | A parte mutável (corte coordenado, replay/integração Memory, rollback com backup verificável) continua exigindo autorização explícita por alvo e ação do operador antes de qualquer escrita. Sem autorização, G2 permanece aberto. | §F3.0.5 |
 | **D5 — Repositório público vs pessoal** | `bill-kopp-ai-dev/alternative-positronic` é WIP; `p-bean-labs/positronic` é release com force-push vedado | Operação manual antes de F4.F2, a partir de commit monorepo homologado após F3.8, sem gitlink. Preservar histórico pessoal e verificar privacidade de todos os objetos a publicar. `git clone --no-local` não limpa histórico nem remove relatórios/segredos; `git rm` não remove ancestrais. Sanitização/snapshot sem histórico exige desenho e aprovação separados em F4, preservando base/atribuição/patches. Repo da org começa privado; tornar público requer ação explícita na plataforma após os gates de release, não ocorre por criar tag. Não executar receitas destrutivas ou publicar por esta decisão. | Decisão preservada com correção dos limites técnicos; [`repository-fork-strategy.md`](../repository-fork-strategy.md) contém receita histórica não validada, a revisar em F4 antes do uso |
 | **D7 — `acknowledgedBy` declarado pelo cliente (F3.0.2)** | A linha `schedule.retry-acknowledged` em `$POSITRONIC_HOME/logs/audit.jsonl` registra `acknowledgedBy: "operator:tui"` como **declaração livre do cliente** | O plano (decisão #2 de 2026-10-19) desencoraja esse caminho ao alertar que "não aceitar a origem `operator:tui` como declaração livre do cliente; vincular ao caminho autenticado observado". O operador autorizou o caminho A explícito em 2026-10-20. Consequência: a forgery do campo é trivial para um cliente malicioso; **registrada na [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md)** e o relatório do F3.0.2 trata o caminho A como **lacuna declarada**. Quando o caminho B (operator-id autenticado) ou C (assinatura do cliente) estiver disponível, `retryRunWithAcknowledgement` aceita `acknowledgedBy` por argumento e mantém compatibilidade com a linha atual. | §F3.0.2 e [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) |
-| **D8 — `notes_write` substituído por `fixture_writes_md` (F3.0.2)** | O par B do critério 2 exercita uma ferramenta local `fixture_writes_md` registrada no driver, com mesma `permission` efetiva, no lugar do `notes_write` MCP | O servidor `notes` MCP real continua fora de combate pela [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md). A correção do `notes_write` Percival real fica aguardando solução da Issue 0017 (sob responsabilidade do operador, fora do escopo do F3.0.2). A substituição preserva o critério "B = ferramenta que escreve `*.md` com permission própria e regra `deny` no projeto" sem dependência da imagem Percival. | §F3.0.2 critério 2 |
+| **D8 — `notes_write` substituído por `fixture_writes_md` (F3.0.2)** | O par B do critério 2 exercita uma ferramenta local `fixture_writes_md` registrada no driver, com mesma `permission` efetiva, no lugar do `notes_write` MCP | Decisão preservada por isolamento: o `notes` MCP real voltou a operar em 2026-10-21 UTC (Issue 0017 fechada), mas o critério 2 do F3.0.2 **continua** exercitando a ferramenta local `fixture_writes_md`, evitando acoplamento do driver de smoke com a imagem Percival e preservando a regra "B = ferramenta que escreve `*.md` com permission própria e regra `deny` no projeto". Quando o critério 2 quiser exercitar `notes_write` real, é trabalho futuro (F4), já com integração nativa possível. | §F3.0.2 critério 2 |
 | **D9 — `$POSITRONIC_HOME` real no F3.0.2** | O smoke integrado escreve em `~/.positronic/schedules/`, `~/.positronic/logs/audit.jsonl` e `~/.positronic-reports/f3-0-2-effects-<rand>/` (não usa HOME temporário) | Decisão registrada em 2026-10-20. Efeitos do driver mutam o inventário real de schedules e gravam linhas reais no `audit.jsonl` do sistema. Pré-condição: `cp -a ~/.positronic/schedules ~/.positronic/schedules.pre-f302-<rand>` como salvaguarda antes de rodar o driver integrado. | §F3.0.2 e [runbook F3.0.2](../plans/POSITRONIC_F3_F302_OPERATOR_RUNBOOK.md) |
 | **D10 — Acoplamento fraco entre `positronic-schedule` e o `AuditEvent` do `positronic-policy-hierarchy` (F3.0.2)** | A linha `schedule.retry-acknowledged` é gravada no `$POSITRONIC_HOME/logs/audit.jsonl` como JSON cru, sem validação contra o schema `AuditEvent` de `positronic-policy-hierarchy` | Estender `AuditEvent` forçaria regeneração do SDK JS experimental e dos consumidores que dependem da forma atual. O plano (decisão #2) não exige validação de schema para a nova linha. Consequência: a linha é honesta no `audit.jsonl` mas **invisível** ao consumidor que itera apenas eventos tipados como `AuditEvent`. Trabalho de F4 (extensão do `AuditEvent` + regeneração do SDK) recupera esse alinhamento. | §F3.0.2 e [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) |
 
