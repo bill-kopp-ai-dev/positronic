@@ -926,9 +926,29 @@ vigente acompanha RP4; decisões de storage/autoridade continuam preservadas.
 >   **aprovado-com-ressalvas**, com a ressalva vinculada à Issue 0017.
 >
 > **F3.0.2:** o operador acompanha a TUI e autoriza o **provider
-> stub-arquivo-temp** (`<tmpdir>/positronic-f302-<rand>/effects/`)
+> stub-arquivo-temp** (`<HOME-efeitos>/f3-0-2-effects-<rand>/`)
 > e os efeitos do ensaio. Confirma manualmente eventual retry com possível
 > duplicação e exclusão tipada; registrar os resultados no relatório.
+>
+> **F3.0.2 — desvios autorizados (2026-10-20).** A preparação do
+> smoke integrado registrou quatro desvios em relação ao texto
+> original, prevalentes sobre o capítulo F3.0.2:
+>
+> - **D7 — `acknowledgedBy` declarado pelo cliente.** O retry com
+>   possível duplicação grava a linha `schedule.retry-acknowledged`
+>   em `$POSITRONIC_HOME/logs/audit.jsonl` com
+>   `acknowledgedBy: "operator:tui"`. O caminho autenticado
+>   (operator-id ou assinatura) é trabalho da Issue 0018.
+> - **D8 — `fixture_writes_md` no lugar de `notes_write`.** A
+>   ferramenta do par B é registrada in-process no driver; o
+>   `notes_write` MCP real fica aguardando Issue 0017.
+> - **D9 — `$POSITRONIC_HOME` real.** O driver escreve em
+>   `~/.positronic/schedules/`, `~/.positronic/logs/audit.jsonl`
+>   e `~/.positronic-reports/f3-0-2-effects-<rand>/`, com backup
+>   prévio de `schedules/`.
+> - **D10 — Acoplamento fraco com `positronic-policy-hierarchy`.** A
+>   linha do audit é JSON cru (sem schema `AuditEvent`), invisível
+>   ao consumidor tipado; realinhamento é trabalho de F4.
 >
 > **F3.0.3 — Nenhuma ação do operador.**
 >
@@ -2337,6 +2357,10 @@ registradas em revisão posterior desta seção.
 | **D3 — Draft de auditoria F3.8** | Diferido na decisão inicial; **cumprido em F3.8** em 2026-10-19 | Auditoria `POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md` produzida e versionada antes de RP0. Evidências no relatório F3.8. | §F3.8.1/F3.8.6 e nota sobre o draft ausente |
 | **D4 — Escopo de F3.0.5 (G2)** | **Incluir na primeira onda**, mas apenas no limite permitido pelo plano: inventário read-only e plano de recuperação proposto | A parte mutável (corte coordenado, replay/integração Memory, rollback com backup verificável) continua exigindo autorização explícita por alvo e ação do operador antes de qualquer escrita. Sem autorização, G2 permanece aberto. | §F3.0.5 |
 | **D5 — Repositório público vs pessoal** | `bill-kopp-ai-dev/alternative-positronic` é WIP; `p-bean-labs/positronic` é release com force-push vedado | Operação manual antes de F4.F2, a partir de commit monorepo homologado após F3.8, sem gitlink. Preservar histórico pessoal e verificar privacidade de todos os objetos a publicar. `git clone --no-local` não limpa histórico nem remove relatórios/segredos; `git rm` não remove ancestrais. Sanitização/snapshot sem histórico exige desenho e aprovação separados em F4, preservando base/atribuição/patches. Repo da org começa privado; tornar público requer ação explícita na plataforma após os gates de release, não ocorre por criar tag. Não executar receitas destrutivas ou publicar por esta decisão. | Decisão preservada com correção dos limites técnicos; [`repository-fork-strategy.md`](../repository-fork-strategy.md) contém receita histórica não validada, a revisar em F4 antes do uso |
+| **D7 — `acknowledgedBy` declarado pelo cliente (F3.0.2)** | A linha `schedule.retry-acknowledged` em `$POSITRONIC_HOME/logs/audit.jsonl` registra `acknowledgedBy: "operator:tui"` como **declaração livre do cliente** | O plano (decisão #2 de 2026-10-19) desencoraja esse caminho ao alertar que "não aceitar a origem `operator:tui` como declaração livre do cliente; vincular ao caminho autenticado observado". O operador autorizou o caminho A explícito em 2026-10-20. Consequência: a forgery do campo é trivial para um cliente malicioso; **registrada na [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md)** e o relatório do F3.0.2 trata o caminho A como **lacuna declarada**. Quando o caminho B (operator-id autenticado) ou C (assinatura do cliente) estiver disponível, `retryRunWithAcknowledgement` aceita `acknowledgedBy` por argumento e mantém compatibilidade com a linha atual. | §F3.0.2 e [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) |
+| **D8 — `notes_write` substituído por `fixture_writes_md` (F3.0.2)** | O par B do critério 2 exercita uma ferramenta local `fixture_writes_md` registrada no driver, com mesma `permission` efetiva, no lugar do `notes_write` MCP | O servidor `notes` MCP real continua fora de combate pela [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md). A correção do `notes_write` Percival real fica aguardando solução da Issue 0017 (sob responsabilidade do operador, fora do escopo do F3.0.2). A substituição preserva o critério "B = ferramenta que escreve `*.md` com permission própria e regra `deny` no projeto" sem dependência da imagem Percival. | §F3.0.2 critério 2 |
+| **D9 — `$POSITRONIC_HOME` real no F3.0.2** | O smoke integrado escreve em `~/.positronic/schedules/`, `~/.positronic/logs/audit.jsonl` e `~/.positronic-reports/f3-0-2-effects-<rand>/` (não usa HOME temporário) | Decisão registrada em 2026-10-20. Efeitos do driver mutam o inventário real de schedules e gravam linhas reais no `audit.jsonl` do sistema. Pré-condição: `cp -a ~/.positronic/schedules ~/.positronic/schedules.pre-f302-<rand>` como salvaguarda antes de rodar o driver integrado. | §F3.0.2 e [runbook F3.0.2](../plans/POSITRONIC_F3_F302_OPERATOR_RUNBOOK.md) |
+| **D10 — Acoplamento fraco entre `positronic-schedule` e o `AuditEvent` do `positronic-policy-hierarchy` (F3.0.2)** | A linha `schedule.retry-acknowledged` é gravada no `$POSITRONIC_HOME/logs/audit.jsonl` como JSON cru, sem validação contra o schema `AuditEvent` de `positronic-policy-hierarchy` | Estender `AuditEvent` forçaria regeneração do SDK JS experimental e dos consumidores que dependem da forma atual. O plano (decisão #2) não exige validação de schema para a nova linha. Consequência: a linha é honesta no `audit.jsonl` mas **invisível** ao consumidor que itera apenas eventos tipados como `AuditEvent`. Trabalho de F4 (extensão do `AuditEvent` + regeneração do SDK) recupera esse alinhamento. | §F3.0.2 e [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) |
 
 **Itens explicitamente fora do escopo desta execução:**
 

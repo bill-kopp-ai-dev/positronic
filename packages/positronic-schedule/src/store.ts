@@ -1,5 +1,6 @@
 import { mkdirSync } from "node:fs"
 import { mkdir, readdir, readFile, rename, rm, writeFile } from "node:fs/promises"
+import { appendFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
@@ -378,8 +379,10 @@ export class ScheduleStore {
     return Effect.try({
       try: () => {
         const db = self.open()
+        let isUncertainAcknowledgement = false
+        let run: ScheduleRun = { id: runID, scheduleID: "", startedAt: 0, status: "running", attempts: 0 }
         try {
-          return db.transaction(() => {
+          run = db.transaction(() => {
             const existing = db.query<{ schedule_id: string; started_at: number; status: RunStatus; attempts: number }, [string]>(
               "SELECT schedule_id, started_at, status, attempts FROM schedule_runs WHERE id = ?",
             ).get(runID)
@@ -387,7 +390,8 @@ export class ScheduleStore {
             if (expectedScheduleID && existing.schedule_id !== expectedScheduleID) {
               throw new ScheduleError({ reason: "missing", message: `run ${runID} does not belong to this schedule` })
             }
-            if (existing.status !== "blocked" && !(existing.status === "uncertain" && confirmPossibleDuplicate)) {
+            const isUncertainDuplicative = existing.status === "uncertain" && confirmPossibleDuplicate
+            if (existing.status !== "blocked" && !isUncertainDuplicative) {
               throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is not retryable without duplicate acknowledgement` })
             }
             const latestEventAt = db.query<{ at: number }, [string]>(
@@ -400,15 +404,48 @@ export class ScheduleStore {
             ).run(attempts, runID, existing.status)
             if (result.changes !== 1) throw new ScheduleError({ reason: "invalid-input", message: `run ${runID} is no longer retryable` })
             db.prepare("INSERT INTO schedule_run_events (id, run_id, at, status, attempt, detail) VALUES (?, ?, ?, ?, ?, ?)")
-              .run(crypto.randomUUID(), runID, now, "running", attempts, existing.status === "uncertain" ? "operator retry acknowledged possible duplicate" : "operator retry")
+              .run(crypto.randomUUID(), runID, now, "running", attempts, isUncertainDuplicative ? "operator retry acknowledged possible duplicate" : "operator retry")
+            isUncertainAcknowledgement = isUncertainDuplicative
             return { id: runID, scheduleID: existing.schedule_id, startedAt: existing.started_at, status: "running" as const, attempts }
           })()
         } finally {
           db.close()
         }
+        // F3.0.2 D7 + D10: gravar `schedule.retry-acknowledged` no audit
+        // JSONL do sistema **apenas** quando o cliente confirmou possível
+        // duplicação. A escrita acontece **fora** da transação SQLite para
+        // que um erro de I/O do audit não estoure a operação de retry.
+        // A origem é declarada pelo cliente (D7) — forgery registrada na
+        // Issue 0018; o realinhamento para operator-id autenticado é F4.
+        if (isUncertainAcknowledgement) {
+          self.appendRetryAcknowledgedAudit({ scheduleID: run.scheduleID, runID })
+        }
+        return run
       },
       catch: (cause) => (cause instanceof ScheduleError ? cause : io(Paths.scheduleDbPathForHome(self.home), cause)),
     })
+  }
+
+  // F3.0.2 D7 + D10: append cru (JSON.stringify) em
+  // $POSITRONIC_HOME/logs/audit.jsonl. Acoplamento fraco — não valida
+  // contra o schema `AuditEvent` de `positronic-policy-hierarchy`. A
+  // origem `acknowledgedBy` é literal declarada pelo cliente; ver
+  // Issue 0018 para o realinhamento em F4.
+  private appendRetryAcknowledgedAudit(payload: { scheduleID: string; runID: string }): void {
+    const path = Paths.systemAuditLogPathForHome(this.home)
+    mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
+    const line = {
+      ts: new Date().toISOString(),
+      level: "info",
+      permission: "schedule.retry-acknowledged",
+      pattern: payload.scheduleID,
+      action: "allow",
+      scope: "schedule",
+      scheduleID: payload.scheduleID,
+      scheduleRunID: payload.runID,
+      acknowledgedBy: "operator:tui",
+    }
+    appendFileSync(path, JSON.stringify(line) + "\n", { encoding: "utf8", mode: 0o600 })
   }
 
   markRunningUncertain(): Effect.Effect<number, ScheduleError> {

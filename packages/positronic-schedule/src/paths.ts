@@ -20,4 +20,12 @@ export function assertScheduleHome(home: string): string {
   return resolve(home)
 }
 
+// D10 (F3.0.2): JSONL do sistema é compartilhado com positronic-policy-hierarchy.
+// Aqui só compomos o path; a escrita da linha `schedule.retry-acknowledged`
+// é feita por `ScheduleStore` em acoplamento fraco, sem validar contra o
+// schema `AuditEvent` daquele pacote (ver Issue 0018).
+export function systemAuditLogPathForHome(home: string): string {
+  return resolve(home, "logs", "audit.jsonl")
+}
+
 export * as Paths from "./paths"
