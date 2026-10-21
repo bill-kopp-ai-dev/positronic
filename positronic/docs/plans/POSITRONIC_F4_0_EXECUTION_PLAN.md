@@ -1,8 +1,8 @@
 # Plano F4.0 — Reconciliação com a IaC reformulada e prova do agente em container persistente
 
-- **Status:** F4.0.1 parcialmente executada; candidata, Compose e fixture verificados. Aguarda pausa dos writers e backup consistente; G-4.0-A e G-4.0-B abertos. F4.0.2 não iniciada.
+- **Status:** F4.0.1 concluída; backup durável consistente, restauração e core healthy sobre cópia verificados; G-4.0-A fechado. G-4.0-B aberto. F4.0.2 aguarda comando explícito do operador para sua janela de poweroff.
 - **Date:** 2026-10-21
-- **Revisão:** 2026-10-21 — execução parcial de F4.0.1 registrada com evidências de build limpo, identidade, inventário, Compose e fixture. Sequência F4.0.1 → F4.0.2 preservada; nenhum gate fechado.
+- **Revisão:** 2026-10-21 — F4.0.1 concluída com backup/restore, quiescência e core healthy sobre cópia; G-4.0-A fechado. F4.0.2 e G-4.0-B permanecem abertos.
 - **Phase:** F4.0
 - **Depends:** imagem dockerizada e contratos de paths/HOME entregues por F3.A; fork patched no monorepo de F3.8; ponte MCP nativa opt-in de ADR 0046 já validada no host; ADRs vigentes
 - **Blocks:** F5.F2 (IaC + Docker Hub) e F5.F3 (modo serviço/boot) **não** dependem desta fase para prosseguirem documentalmente, mas **F5.F4 (instalação) e G-R7/G-R15 não podem ser aceitos antes do gate G-4.0-B**, porque a persistência do HOME e a prova pós-reboot são pré-requisitos de um installer auditável; `deployment.lock` é entregue somente em F5.F4
@@ -135,9 +135,10 @@ Ele separa o que **existe** do que está **ausente** do que está **aspiracional
 
 > **Execução em 2026-10-21:** candidata limpa construída por ID local,
 > D1–D4 resolvidos e overlay/fixture validados com UID/GID 1000:1000 e paths
-> preservados. Corte de writers e backup verificável aguardam execução
-> do comando de pausa pelo operador;
-> **G-4.0-A permanece aberto**. [Relatório e anexos](../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
+> preservados. Após pausar a ponte nativa e seis containers do Percival com
+> mounts RW sobre o estado, o corte ficou sem bloqueios. Backup, restauração,
+> SQLite e core healthy sobre a cópia foram verificados;
+> **G-4.0-A fechado**. [Relatório e anexos](../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
 
 **Objetivo:** produzir o inventário verificável (o inventário desta seção é a
 linha de base), resolver D1–D4 e os bloqueios de HOME/ownership/coexistência
@@ -217,10 +218,12 @@ UID/GID, exclusividade, compatibilidade, backup e janela definidos.
       tag `dev-*` usada só como alias e evidência de build preservada.
 - [x] `docker.sock` **ausente** de todas as mounts do core OCI.
 - [x] Documentação de runtime registra `server`→`serve` como tradução interna.
-- [ ] Inventário anexado; mapeamento HOME/estado/projetos e UID/GID validado
+- [x] Inventário anexado; mapeamento HOME/estado/projetos e UID/GID validado
       em fixture, preservando paths/identidades e os requisitos do seed.
-- [ ] Compatibilidade/G2 conferidos; exclusividade dos writers, backup
-      verificável, retomada nativa e janela de poweroff documentados.
+- [x] Compatibilidade atual e status do G2 histórico conferidos; exclusividade
+      dos writers demonstrada no corte, backup restaurável verificado, retomada
+      nativa documentada e janela de poweroff condicionada a comando explícito.
+      O G2 de F3.0.5 permanece diferido sob ADR 0047 e não é declarado fechado.
 
 ### Ponto de retomada — F4.0.1
 
@@ -228,26 +231,21 @@ A candidata é `positronic:dev-27ca3d0fa0e6`, fixada pelo ID local
 `sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0`.
 O Engine de sistema está `enabled/active`, conforme saída do operador.
 A ponte nativa estava `enabled/failed`, com `ExecMainStatus=78` e linger
-habilitado; sua pausa ainda não foi executada nesta etapa.
+habilitado. O operador executou a pausa; o hold reversível está ativo.
 
 O operador autorizou montar somente `cevap-unesp` como projeto, em modo
 somente leitura e no path original. HOME, estado e cwd são preservados em
-`/home/bill/...`, com UID/GID efetivos 1000:1000. A fixture sintética e sua
-restauração passaram; o ensaio sobre cópia do estado durável segue pendente.
+`/home/bill/...`, com UID/GID efetivos 1000:1000. A fixture sintética, backup
+do estado durável, restauração e ensaio sobre a cópia passaram.
 
-O próximo comando deve ser executado pelo operador no terminal, sem sudo,
-pois esta sessão não acessa o barramento systemd:
-
-```bash
-python3 /home/bill/Projects/alternative-positronic/positronic/docs/reports/f401-2026-10-21/host-pause.py pause
-```
-
-Após confirmar a quiescência, capturar e verificar o backup privado dos
-domínios duráveis, incluindo SQLite/sidecars e baseline do HOME preparado,
-restaurar em diretório isolado e validar a configuração/identidades na cópia.
-Os descendentes de `runtime/tmp` e `runtime/cache` ficam fora do archive e
-permanecem preservados na origem. Somente então avaliar o fechamento de
-G-4.0-A. O gate histórico G2 de F3.0.5 permanece diferido sob ADR 0047;
+Resultado da pausa, corte estável, archive, restauração e validação da
+candidata sobre a cópia constam no relatório e nos anexos sanitizados.
+Os descendentes de `runtime/tmp` e `runtime/cache` ficaram fora do archive e
+foram preservados na origem. A ponte nativa está mantida no hold reversível;
+use `host-pause.py resume` no terminal do operador para recuperar a habilitação
+anterior e iniciar a unit. Se a execução da prova for adiada após a retomada,
+será necessário pausar novamente e obter um corte novo antes de F4.0.2.
+O gate histórico G2 de F3.0.5 permanece diferido sob ADR 0047;
 esta verificação não representa seu fechamento.
 
 A janela de poweroff da futura F4.0.2 foi definida com o operador: somente
@@ -467,6 +465,6 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 
 | Data | Mudança |
 |---|---|
-| 2026-10-21 | Execução parcial de F4.0.1: catálogo sincronizado com a correção commitada da issue 0018; candidata limpa `27ca3d0fa0e6` construída e fixada por ID local; D1–D4 resolvidos, overlay e fixture validados; inventário e evidências anexados. Registradas autorização do projeto somente leitura e janela de poweroff condicionada a comando explícito. Pausa de writers, backup e ensaio sobre cópia durável pendentes; G-4.0-A/G-4.0-B abertos, F4.0.2 não iniciada. |
+| 2026-10-21 | F4.0.1 concluída: após bloquear a ponte nativa e parar seis containers Percival com mounts RW sobre o HOME, a quiescência passou; backup durável e restore por hash/bytes/ownership/modos/symlinks verificados; 14 SQLite passaram `quick_check`; core candidate ficou healthy sobre cópia com projeto aprovado somente leitura e preservou journals, estado, policy e payloads de identidade. Compatibilidade atual e status do G2 diferido conferidos. G-4.0-A fechado; G-4.0-B aberto. Poweroff permanece sujeito a comando explícito. |
 | 2026-10-21 | Revisão conjunta dos três planos: boot de sistema incorporado em F5.F3; `deployment.lock` mantido em F5.F4; ID local distinto de digest OCI; HOME/paths/UID/GID e seed conferidos no código; writers exclusivos, compatibilidade/G2, backup e recuperação anteriores à prova. Memory/Docker não homologada por comparação offline. Links e numeração corrigidos; nenhum runtime executado ou gate fechado. |
 | 2026-10-21 | Criação inicial como F3.6, renumerada para **F4.0** na mesma data após verificação de que a série F3.1–F3.8 já estava integralmente em uso no plano F3 arquivado. Cascata: **F4.0** (esta fase) → **F5.0** (antigo F4) → **F6.0** (antigo F5); documentos em `plans/closed/` e `reports/` preservam a numeração histórica. Conteúdo: F4.0.1 (reconciliação: inventário + desvios D1–D7, corrigindo D1–D4) e F4.0.2 (prova em container persistente, unit **system-level**, reboot real, P1–P7). Persistência reaproveita `/home/bill/.positronic` (padrão do sibling `~/.nanobot`). Escopo da IaC limitado ao mínimo; `positronic-iac` completo, publicação, installer e executor MCP permanecem F5.0/F6.0. Sem execução de build/runtime nesta revisão. |

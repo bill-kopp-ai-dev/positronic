@@ -1,0 +1,38 @@
+{
+  "syntheticSecret": true,
+  "restoredDurableCopyOnly": true,
+  "imageId": "sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0",
+  "version": "0.1.0-dev.27ca3d0fa0e6",
+  "health": "healthy",
+  "uid": 1000,
+  "gid": 1000,
+  "home": "/home/bill",
+  "positronicHome": "/home/bill/.positronic",
+  "projects": "/home/bill",
+  "cwd": "/home/bill",
+  "approvedProjectReadOnly": true,
+  "networkInternalOffline": true,
+  "rootFilesystemReadOnly": true,
+  "capDrop": [
+    "ALL"
+  ],
+  "noNewPrivileges": true,
+  "dockerSocketAbsent": true,
+  "hostPort": "127.0.0.1:14096",
+  "containerAndNetworkRemoved": true,
+  "addedEntriesOnCopy": 7,
+  "changedEntriesOnCopy": 7,
+  "removedEntriesOnCopy": 0,
+  "preservedPayloadDomains": {
+    "identity": false,
+    "journals": true,
+    "journal-state": true,
+    "memory": true,
+    "mcp": true,
+    "global-skills": true,
+    "policy.json": true,
+    "state.json": true
+  },
+  "emptyIdentityVersionsDirectoryCreated": true,
+  "postStartSqliteDatabasesPassed": 14
+}
