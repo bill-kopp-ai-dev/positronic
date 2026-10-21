@@ -1,0 +1,97 @@
+{
+  "name": "positronic-f401-fixture",
+  "networks": {
+    "core": {
+      "name": "positronic-f401-fixture",
+      "driver": "bridge",
+      "ipam": {},
+      "internal": true
+    }
+  },
+  "secrets": {
+    "server_password": {
+      "name": "positronic-f401-fixture_server_password",
+      "file": "/tmp/positronic-f401-fixture-tlz4rau_/password"
+    }
+  },
+  "services": {
+    "agent": {
+      "restart": "no",
+      "cap_drop": [
+        "ALL"
+      ],
+      "command": [
+        "server"
+      ],
+      "entrypoint": null,
+      "environment": {
+        "HOME": "/home/bill",
+        "OPENCODE_DISABLE_MODELS_FETCH": "true",
+        "POSITRONIC_HOME": "/home/bill/.positronic",
+        "POSITRONIC_JOURNAL_OKF": "1",
+        "POSITRONIC_PROJECTS": "/home/bill",
+        "POSITRONIC_SERVER_PASSWORD_FILE": "/run/secrets/server_password",
+        "POSITRONIC_SERVER_PORT": "4096",
+        "XDG_CACHE_HOME": "/home/bill/.positronic/runtime/cache",
+        "XDG_CONFIG_HOME": "/home/bill/.positronic/runtime/config",
+        "XDG_DATA_HOME": "/home/bill/.positronic/runtime/data",
+        "XDG_STATE_HOME": "/home/bill/.positronic/runtime/state"
+      },
+      "image": "sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0",
+      "init": true,
+      "networks": {
+        "core": null
+      },
+      "pull_policy": "never",
+      "read_only": true,
+      "secrets": [
+        {
+          "source": "server_password",
+          "target": "/run/secrets/server_password"
+        }
+      ],
+      "security_opt": [
+        "no-new-privileges:true"
+      ],
+      "stop_grace_period": "1m0s",
+      "user": "1000:1000",
+      "volumes": [
+        {
+          "type": "bind",
+          "source": "/tmp/positronic-f401-fixture-tlz4rau_/process-home",
+          "target": "/home/bill",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/tmp/positronic-f401-fixture-tlz4rau_/state",
+          "target": "/home/bill/.positronic",
+          "bind": {
+            "create_host_path": false
+          }
+        },
+        {
+          "type": "bind",
+          "source": "/tmp/positronic-f401-fixture-tlz4rau_/project",
+          "target": "/home/bill/Projects/cevap-unesp",
+          "read_only": true,
+          "bind": {
+            "create_host_path": false
+          }
+        }
+      ],
+      "working_dir": "/home/bill",
+      "ports": [
+        {
+          "mode": "ingress",
+          "host_ip": "127.0.0.1",
+          "target": 4096,
+          "published": "14096",
+          "protocol": "tcp"
+        }
+      ]
+    }
+  }
+}

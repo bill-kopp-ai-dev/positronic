@@ -1,0 +1,40 @@
+# Host-test overlay for the operator's existing POSITRONIC_HOME.
+# Compose with !override support is required. Use with core.compose.yml.
+# The base's POSITRONIC_OCI_HOME interpolation still needs the prepared process HOME.
+services:
+  agent:
+    user: "${POSITRONIC_UID:?Set the operator UID}:${POSITRONIC_GID:?Set the operator GID}"
+    working_dir: /home/bill
+    security_opt: [no-new-privileges:true]
+    environment:
+      HOME: /home/bill
+      POSITRONIC_HOME: /home/bill/.positronic
+      POSITRONIC_PROJECTS: /home/bill
+      POSITRONIC_JOURNAL_OKF: "1"
+      POSITRONIC_SERVER_PORT: "4096"
+      XDG_DATA_HOME: /home/bill/.positronic/runtime/data
+      XDG_CONFIG_HOME: /home/bill/.positronic/runtime/config
+      XDG_STATE_HOME: /home/bill/.positronic/runtime/state
+      XDG_CACHE_HOME: /home/bill/.positronic/runtime/cache
+    volumes: !override
+      - type: bind
+        source: ${POSITRONIC_OCI_HOME:?Prepare a private process HOME for the operator UID/GID}
+        target: /home/bill
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${POSITRONIC_OCI_STATE:?Set the existing POSITRONIC_HOME source}
+        target: /home/bill/.positronic
+        bind:
+          create_host_path: false
+      - type: bind
+        source: ${POSITRONIC_PROJECT_SOURCE:?Set the approved cevap-unesp source}
+        target: /home/bill/Projects/cevap-unesp
+        read_only: true
+        bind:
+          create_host_path: false
+    networks: [core]
+networks:
+  core:
+    name: positronic-f40-core
+    driver: bridge

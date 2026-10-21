@@ -1,0 +1,12 @@
+{
+  "verified": true,
+  "bytesOwnershipModesSymlinksMatch": true,
+  "entries": 50,
+  "files": 21,
+  "logicalBytes": 664900,
+  "excludedDescendants": [
+    "runtime/tmp",
+    "runtime/cache"
+  ],
+  "archiveSha256": "845bf7f4cc8135edc24c2b0fce37c176000420e035df5b269ea1d24ffae1f5ad"
+}

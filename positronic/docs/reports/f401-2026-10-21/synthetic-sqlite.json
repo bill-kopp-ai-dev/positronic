@@ -1,0 +1,16 @@
+{
+  "databases": [
+    {
+      "path": "heartbeats/heartbeats.sqlite",
+      "result": "ok"
+    },
+    {
+      "path": "runtime/data/opencode/opencode-positronic-oci.db",
+      "result": "ok"
+    },
+    {
+      "path": "schedules/schedules.sqlite",
+      "result": "ok"
+    }
+  ]
+}

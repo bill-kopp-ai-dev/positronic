@@ -66,6 +66,11 @@ Erros do wrapper: upgrade `69`, seed `73`, preflight `78`. Códigos do core,
 inclusive `2`/`4`, são preservados; configuração inválida falha no leitor
 estrito real, sem fallback para defaults.
 
+`server` é o contrato público do entrypoint da imagem, usado também por
+`command: [server]` no Compose. O wrapper traduz esse alias internamente para
+`serve --hostname 0.0.0.0 --port "$POSITRONIC_SERVER_PORT"`; `server` não é
+um subcomando próprio do core upstream.
+
 ```bash
 docker run --rm --read-only --cap-drop=ALL --network none \
   positronic:dev-<commit> version --json
@@ -104,6 +109,29 @@ em `$POSITRONIC_HOME/runtime/{data,config,state,cache,tmp}` antes do core.
 Produto imutável: `/opt/positronic`. Logs operacionais: stdout/stderr;
 logs/audits de arquivo permanecem nos paths canônicos do HOME, incluindo
 `runtime/data/opencode/log/` e `.positronic/logs/audit.jsonl`.
+
+Para a prova F4.0, `compose/core.host-test.override.yml` substitui a mount
+da referência por um HOME de processo preparado, mais a raiz de estado no
+destino `/home/bill/.positronic`. Preserva `HOME=/home/bill`,
+`POSITRONIC_PROJECTS=/home/bill` e cwd `/home/bill`, com UID/GID efetivos
+1000:1000. O projeto autorizado `cevap-unesp` é uma mount separada somente
+leitura; o HOME pessoal completo não é montado. A referência canônica
+continua usando HOME novo com o UID/GID padrão da imagem.
+
+O overlay requer suporte do Compose à tag `!override`; sua renderização
+foi verificada na versão local. A configuração privada da máquina fica em
+`/home/bill/.local/share/positronic/f40/compose.env`, com imagem fixada pelo
+ID local completo e porta do host 14096. Para conferir o resultado:
+
+```bash
+docker compose --env-file /home/bill/.local/share/positronic/f40/compose.env \
+  -f positronic/compose/core.compose.yml \
+  -f positronic/compose/core.host-test.override.yml config
+```
+
+O gate G-4.0-A exige exclusividade, backup e recuperação verificados antes
+do primeiro start com o estado real. Evidências e procedimento de retomada
+estão no [relatório F4.0.1](./reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
 
 `assets.json` enumera origens/destinos/hashes. O launcher verifica todos
 antes de semear identidade, policy, skills e config. O helper C/Linux usa

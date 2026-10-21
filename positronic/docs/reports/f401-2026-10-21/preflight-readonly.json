@@ -1,0 +1,26 @@
+{
+  "readOnlyInventory": true,
+  "seedDestinationMetadataSafe": true,
+  "unsafeDestinations": [],
+  "existingSeedTargets": [
+    "global-skills/docker-desktop/SKILL.md",
+    "global-skills/journaling-dream-worker/SKILL.md",
+    "global-skills/journaling-workflow/SKILL.md",
+    "global-skills/mcp-docker-workflow/SKILL.md",
+    "global-skills/memory-care/SKILL.md",
+    "global-skills/memory-maintenance/SKILL.md",
+    "global-skills/memory-navigation-workflow/SKILL.md",
+    "global-skills/project-bootstrap/SKILL.md",
+    "global-skills/skill-creator/SKILL.md",
+    "AGENTS.md",
+    "identity/SOUL.md",
+    "identity/USER.md",
+    "policy.json"
+  ],
+  "missingSeedTargets": [
+    "runtime/config/opencode/opencode.jsonc"
+  ],
+  "nativeEffectiveConfigEqualsImageSeed": true,
+  "legacyJournalFilesPresent": [],
+  "alternateGlobalConfigPresent": []
+}

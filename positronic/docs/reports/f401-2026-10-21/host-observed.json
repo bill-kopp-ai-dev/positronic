@@ -1,0 +1,15 @@
+{
+  "source": "operator terminal output, 2026-10-21",
+  "docker.service": {
+    "enabled": true,
+    "active": true
+  },
+  "positronic-broker-native.service": {
+    "ActiveState": "failed",
+    "SubState": "failed",
+    "UnitFileState": "enabled",
+    "Result": "exit-code",
+    "ExecMainStatus": 78
+  },
+  "Linger": true
+}

@@ -1,8 +1,8 @@
 # Plano F4.0 — Reconciliação com a IaC reformulada e prova do agente em container persistente
 
-- **Status:** plano novo; reconciliação do core com a estratégia Docker-first PBLabs e primeira prova de execução do agente a partir de imagem OCI em host persistente
+- **Status:** F4.0.1 parcialmente executada; candidata, Compose e fixture verificados. Aguarda pausa dos writers e backup consistente; G-4.0-A e G-4.0-B abertos. F4.0.2 não iniciada.
 - **Date:** 2026-10-21
-- **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: identidade local da imagem, HOME/UID/GID, exclusividade, recuperação e boot reconciliados com o runtime. Sequência F4.0.1 → F4.0.2 preservada; nenhum gate executado ou fechado
+- **Revisão:** 2026-10-21 — execução parcial de F4.0.1 registrada com evidências de build limpo, identidade, inventário, Compose e fixture. Sequência F4.0.1 → F4.0.2 preservada; nenhum gate fechado.
 - **Phase:** F4.0
 - **Depends:** imagem dockerizada e contratos de paths/HOME entregues por F3.A; fork patched no monorepo de F3.8; ponte MCP nativa opt-in de ADR 0046 já validada no host; ADRs vigentes
 - **Blocks:** F5.F2 (IaC + Docker Hub) e F5.F3 (modo serviço/boot) **não** dependem desta fase para prosseguirem documentalmente, mas **F5.F4 (instalação) e G-R7/G-R15 não podem ser aceitos antes do gate G-4.0-B**, porque a persistência do HOME e a prova pós-reboot são pré-requisitos de um installer auditável; `deployment.lock` é entregue somente em F5.F4
@@ -133,6 +133,12 @@ Ele separa o que **existe** do que está **ausente** do que está **aspiracional
 
 ## F4.0.1 — Reconciliação
 
+> **Execução em 2026-10-21:** candidata limpa construída por ID local,
+> D1–D4 resolvidos e overlay/fixture validados com UID/GID 1000:1000 e paths
+> preservados. Corte de writers e backup verificável aguardam execução
+> do comando de pausa pelo operador;
+> **G-4.0-A permanece aberto**. [Relatório e anexos](../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
+
 **Objetivo:** produzir o inventário verificável (o inventário desta seção é a
 linha de base), resolver D1–D4 e os bloqueios de HOME/ownership/coexistência
 abaixo. D5 é entregue em F4.0.2; D6/D7 pertencem a F5.F2/F5.F4.
@@ -200,21 +206,54 @@ UID/GID, exclusividade, compatibilidade, backup e janela definidos.
 
 **DoD de F4.0.1:**
 
-- [ ] Evidência de identidade da candidata anexada (image inspect + `version --json`
+- [x] Evidência de identidade da candidata anexada (image inspect + `version --json`
       coerentes, User padrão 10001:10001 e UID/GID efetivo do override, arch amd64,
       snapshot Debian registrado).
-- [ ] `docker compose config` do override local renderiza com
+- [x] `docker compose config` do override local renderiza com
       `security_opt no-new-privileges:true`, rede `core` explícita, `read_only`,
       `cap_drop ALL`, `init`, `restart: unless-stopped`, porta loopback, HOME
       bind-mount e secret.
-- [ ] Imagem referenciada pelo **ID local completo**; `pull_policy: never`;
+- [x] Imagem referenciada pelo **ID local completo**; `pull_policy: never`;
       tag `dev-*` usada só como alias e evidência de build preservada.
-- [ ] `docker.sock` **ausente** de todas as mounts do core OCI.
-- [ ] Documentação de runtime registra `server`→`serve` como tradução interna.
+- [x] `docker.sock` **ausente** de todas as mounts do core OCI.
+- [x] Documentação de runtime registra `server`→`serve` como tradução interna.
 - [ ] Inventário anexado; mapeamento HOME/estado/projetos e UID/GID validado
       em fixture, preservando paths/identidades e os requisitos do seed.
 - [ ] Compatibilidade/G2 conferidos; exclusividade dos writers, backup
       verificável, retomada nativa e janela de poweroff documentados.
+
+### Ponto de retomada — F4.0.1
+
+A candidata é `positronic:dev-27ca3d0fa0e6`, fixada pelo ID local
+`sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0`.
+O Engine de sistema está `enabled/active`, conforme saída do operador.
+A ponte nativa estava `enabled/failed`, com `ExecMainStatus=78` e linger
+habilitado; sua pausa ainda não foi executada nesta etapa.
+
+O operador autorizou montar somente `cevap-unesp` como projeto, em modo
+somente leitura e no path original. HOME, estado e cwd são preservados em
+`/home/bill/...`, com UID/GID efetivos 1000:1000. A fixture sintética e sua
+restauração passaram; o ensaio sobre cópia do estado durável segue pendente.
+
+O próximo comando deve ser executado pelo operador no terminal, sem sudo,
+pois esta sessão não acessa o barramento systemd:
+
+```bash
+python3 /home/bill/Projects/alternative-positronic/positronic/docs/reports/f401-2026-10-21/host-pause.py pause
+```
+
+Após confirmar a quiescência, capturar e verificar o backup privado dos
+domínios duráveis, incluindo SQLite/sidecars e baseline do HOME preparado,
+restaurar em diretório isolado e validar a configuração/identidades na cópia.
+Os descendentes de `runtime/tmp` e `runtime/cache` ficam fora do archive e
+permanecem preservados na origem. Somente então avaliar o fechamento de
+G-4.0-A. O gate histórico G2 de F3.0.5 permanece diferido sob ADR 0047;
+esta verificação não representa seu fechamento.
+
+A janela de poweroff da futura F4.0.2 foi definida com o operador: somente
+após comando explícito seu e após fixture, backup e recuperação verificados.
+Detalhes, autorizações, configuração local e retomada nativa constam no
+[relatório F4.0.1](../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
 
 ## F4.0.2 — Prova do agente em container persistente (com boot)
 
@@ -428,5 +467,6 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 
 | Data | Mudança |
 |---|---|
+| 2026-10-21 | Execução parcial de F4.0.1: catálogo sincronizado com a correção commitada da issue 0018; candidata limpa `27ca3d0fa0e6` construída e fixada por ID local; D1–D4 resolvidos, overlay e fixture validados; inventário e evidências anexados. Registradas autorização do projeto somente leitura e janela de poweroff condicionada a comando explícito. Pausa de writers, backup e ensaio sobre cópia durável pendentes; G-4.0-A/G-4.0-B abertos, F4.0.2 não iniciada. |
 | 2026-10-21 | Revisão conjunta dos três planos: boot de sistema incorporado em F5.F3; `deployment.lock` mantido em F5.F4; ID local distinto de digest OCI; HOME/paths/UID/GID e seed conferidos no código; writers exclusivos, compatibilidade/G2, backup e recuperação anteriores à prova. Memory/Docker não homologada por comparação offline. Links e numeração corrigidos; nenhum runtime executado ou gate fechado. |
 | 2026-10-21 | Criação inicial como F3.6, renumerada para **F4.0** na mesma data após verificação de que a série F3.1–F3.8 já estava integralmente em uso no plano F3 arquivado. Cascata: **F4.0** (esta fase) → **F5.0** (antigo F4) → **F6.0** (antigo F5); documentos em `plans/closed/` e `reports/` preservam a numeração histórica. Conteúdo: F4.0.1 (reconciliação: inventário + desvios D1–D7, corrigindo D1–D4) e F4.0.2 (prova em container persistente, unit **system-level**, reboot real, P1–P7). Persistência reaproveita `/home/bill/.positronic` (padrão do sibling `~/.nanobot`). Escopo da IaC limitado ao mínimo; `positronic-iac` completo, publicação, installer e executor MCP permanecem F5.0/F6.0. Sem execução de build/runtime nesta revisão. |

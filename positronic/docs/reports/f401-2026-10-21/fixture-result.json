@@ -1,0 +1,23 @@
+{
+  "syntheticStateOnly": true,
+  "uid": 1000,
+  "gid": 1000,
+  "home": "/home/bill",
+  "positronicHome": "/home/bill/.positronic",
+  "projects": "/home/bill",
+  "cwd": "/home/bill",
+  "seedFiles": 14,
+  "healthyBeforeAndAfterRestart": true,
+  "personalizationAndMode0400Preserved": true,
+  "projectWriteRefusedWithEROFS": true,
+  "noDoublePositronicDirectory": true,
+  "noDockerSocket": true,
+  "readonlyRootfs": true,
+  "capDrop": [
+    "ALL"
+  ],
+  "securityOpt": [
+    "no-new-privileges:true"
+  ],
+  "containerAndNetworkRemoved": true
+}
