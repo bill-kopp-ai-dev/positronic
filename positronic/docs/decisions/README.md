@@ -51,6 +51,8 @@
 
 | [0046](./0046-mcp-execution-ownership.md) | Ownership MCP e ponte nativa temporária de boot | Accepted | 2026-10-20 | F3/F4 |
 
+| [0047](./0047-abandon-rule.md) | Quando um teste exige trabalho adicional, abandone | Accepted | 2026-10-21 | F3.x |
+
 ## Convenções
 
 Cada ADR segue:
