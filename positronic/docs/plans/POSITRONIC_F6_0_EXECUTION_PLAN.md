@@ -2,7 +2,7 @@
 
 - **Status:** plano ativo da MCP App Store extraída de F3.D; o [F5 Catalog/Gateway arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) é histórico já substituído pela ADR 0004-ter, sem reativação de migração/Gateway
 - **Date:** 2026-10-19
-- **Revisão:** 2026-10-21 — alinhamento à reformulação PBLabs (`positronic-bean-IaC`): três modalidades (Público / Premium / Custom) com P0 = Docker Hub + GitHub (+ GitHub Pages opcional); contrato MCP App (`server.json` + extensão PBLabs); Trusted Docker executor como superfície semanticamente limitada com ADR em F6.3; WUD restrito ao `core`; placeholders `<NAMESPACE>` até homologação; sem mudança de aceite
+- **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: dependências do Manager/executor, responsáveis por IaC/backup, metadados de export e critérios de catálogo reconciliados; nenhum aceite fechado
 - **Phase:** F6.0
 - **Depends:** integração/release de F6.0 requerem F3/F5.0 concluídos e deployment F5.F4. Preparação de catálogo/schema/ADR pode ocorrer antes; o executor é entrega de F6.3, usando os scripts de F5.0 como base
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — Parte II (MCP App Store) e a arquitetura do **Native MCP Manager + Trusted Docker executor** como únicos donos do lifecycle dos MCPs; complementado por [`PBLabs_MCP_Distribution_Services_Strategy_v2.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_MCP_Distribution_Services_Strategy_v2.0.md), [`iac-docker-first-strategy_v2.0_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/iac-docker-first-strategy_v2.0_dockerhub.md) e [`stack_v0.3_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/stack_v0.3_dockerhub.md). F6.0 é a tradução dessa parte do guia para o escopo Positronic dentro do **Serviço Público (P0)**.
@@ -41,7 +41,9 @@ Esta revisão é documental. Resultados de testes/smokes citados são histórico
 os relatórios e snapshots remanescentes em
 [`reports/POSITRONIC_F3_CODE_REVIEW_2026-10-17.md`](../reports/POSITRONIC_F3_CODE_REVIEW_2026-10-17.md)
 e [`reports/POSITRONIC_F3_CLOSED_PLANS_REVIEW_2026-10-17.md`](../reports/POSITRONIC_F3_CLOSED_PLANS_REVIEW_2026-10-17.md)
-permanecem como evidência. A inspeção de código não foi refeita após a divisão.
+permanecem como evidência. Os achados C08/C09/C19/C20 são do snapshot de 17/10; esta revisão
+confere seus contratos e dependências com F4.0/F5.0, sem executar runtime
+ou declarar as correções implementadas.
 
 ## Precedência das decisões e resultado da auditoria
 
@@ -59,7 +61,7 @@ Os pontos com impacto específico em F6.0:
 | [0017](../decisions/0017-global-agent-runtime.md) | `LocalOperator` continua exclusivo in-process; admin MCP usa `x-positronic-operator`, não LocalOperator. |
 | [0029](../decisions/0029-process-exitcode-preservation.md) | Códigos de saída específicos preservados no Manager/executor; rollback explícito do CI não é garantia. |
 | [0046](../decisions/0046-mcp-execution-ownership.md) | Superfície `MCP host-bound` atual (issue 0015); F6.3 generaliza para OCI por **ADR específica** (protocolo, autenticação, paths/mounts, recovery, transporte), sem assumir a equivalência entre os dois modos. |
-| [0004-ter](../decisions/0004-ter-mcp-local-broker.md) e achado C09 | Snapshots MCP copiam configuração privada e podem conter credenciais; não incluem imagens ou conteúdo dos mounts. F5.F6 cobre backup operacional. Não atribuir a eles ACL/intents/outbox do Journal. |
+| [0004-ter](../decisions/0004-ter-mcp-local-broker.md) e achado C09 | Snapshots MCP copiam configuração privada e podem conter credenciais; não incluem imagens ou conteúdo dos mounts. F5.F5 cobre backup operacional. Não atribuir a eles ACL/intents/outbox do Journal. |
 
 Notas adicionais da reformulação PBLabs (`positronic-bean-IaC`):
 
@@ -118,7 +120,7 @@ homologação; placeholders `<NAMESPACE>` permanecem válidos como tal.
 
 | Componente | Fonte disponível | Trabalho de F6.0 |
 |---|---|---|
-| Broker MCP v2 | [`@positronic/mcp-docker`](../../../packages/positronic-mcp-docker/) (path do snapshot pré-F3.8) e [plano MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | Usar o package portado por F3.8; ativação e inventário continuam nos serviços do broker |
+| Broker MCP v2 | [`@positronic/mcp-docker`](../../../packages/positronic-mcp-docker/) (path atual do monorepo pós-F3.8) e [plano MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) | Usar o package portado por F3.8; ativação e inventário continuam nos serviços do broker |
 | Catálogo arquivado | [`closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md`](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | Histórico de Gateway/migração; preservado como referência, não como gate do broker local |
 | Editor guiado de setup | [`closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md`](./closed/POSITRONIC_MCP_SETUP_EDITOR_UX_PLAN.md) | Reusado para obter imagens distribuídas; download não dispensa configuração |
 | Imagem dockerizada | [Plano F3](./closed/POSITRONIC_F3_EXECUTION_PLAN.md) (F3.A) | Imagem Positronic serve como runtime do Manager; o container do agente é o que hospeda o broker |
@@ -148,7 +150,7 @@ detalha o status de cada plano arquivado. Para F6.0, valem em particular:
   identidade/contexto, editor CAS/snapshots, leitura/busca e smoke em processos
   loopback separados. F6.0 não toca o Harness.
 
-O [rascunho F6.0 arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) trata
+O [rascunho histórico F5 Catalog/Gateway arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) trata
 de migração/Gateway e **não** é gate do broker local; F6.0 o preserva apenas
 como histórico. A revisão do código (C08/C09) já sinalizou que a prévia MCP
 inclui `ServerConfig.env` e que snapshots podem conter credenciais; F6.0
@@ -168,8 +170,8 @@ requisito normativo de garantia já implementada, com foco em F6.0.
 | C14–C16 | Rotas/comandos e parte do refactor Skills já existem; bootstrap-only só orienta o operador | Publicar nomes reais e distinguir CLI headless de fluxo conversacional; aplicar ao catálogo MCP |
 | C19/C20 | TUI/MCP/Harness usam autoridades distintas; `LocalOperator` continua exclusivo in-process | Admin MCP via `x-positronic-operator`; sem inferir LocalOperator de bearer/Basic |
 
-As correções de runtime identificadas são trabalho restante da candidata;
-esta revisão altera o plano. Os ADRs não são relaxados para acomodar C08/C09.
+Na execução, conferir quais achados do snapshot permanecem na candidata,
+corrigir os abertos e revalidar os já tratados. Esta revisão altera o plano. Os ADRs não são relaxados para acomodar C08/C09.
 As marcas de implementação anterior significam presença de mecanismos, sem
 certificar conformidade integral nesses pontos.
 
@@ -221,7 +223,8 @@ A **Positronic MCP App Store** do MVP é o conjunto de:
    instalar, configurar, habilitar, atualizar e remover MCPs.
 
 A loja não contém contas, pagamento, rating público, reviews
-automatizados, execução remota de MCPs nem backend de banco. Estar no
+automatizados, hospedagem SaaS de MCPs nem backend de banco. O executor
+no host da instalação continua no escopo de F6.3. Estar no
 Docker MCP Catalog oficial é **opcional**; não é pré-requisito.
 
 **Repositório do índice (adaptação do §11.1):**
@@ -328,8 +331,9 @@ gerados por CI.
 
 - [ ] Repositório público `positronic-mcp-index` com README, CONTRIBUTING,
       SECURITY, `catalog.yaml`, `schemas/positronic-mcp-app.schema.json`,
-      `servers/<id>/README.md`, `servers/<id>/server.json` e
-      `servers/<id>/positronic.app.yaml`.
+      `servers/<id>/README.md` e `servers/<id>/positronic.app.yaml`;
+      `server.json` quando existente/aplicável, preservando a autoria upstream
+      para entradas comunitárias, conforme o contrato acima.
 - [ ] `<NAMESPACE>` homologado antes de qualquer publicação (fase P0-A do
       guia); nenhuma identidade inventada para substituir o placeholder.
 - [ ] Scripts `validate.py`, `generate_catalog.py`, `verify_oci.py`
@@ -345,7 +349,8 @@ gerados por CI.
       o ensaio instalado completo pertence a F6.2/F6.3.
 - [ ] Pelo menos **um MCP comunitário** com `source_class: community` e
       `image` apontando para o registry original, sem rebranding nem
-      mirror Positronic.
+      mirror Positronic; digest/plataforma e handshake real de baixo risco
+      verificados em host descartável, com evidência de curadoria.
 - [ ] Placeholders e metadados inconsistentes recusados; revisão do índice,
       imagem/digest/plataforma e evidência de curadoria rastreáveis.
 
@@ -413,11 +418,11 @@ revisões, idempotência e recuperação; remoção interrompe a sessão e remov
 o container gerenciado, preservando dados montados, credenciais e imagens
 compartilhadas. Excluir esses dados exige ação e confirmação próprias.
 
-Ordem de entrega: o `install` do Manager é exercitável antes de F6.3 com
-o executor definitivo, mas **a experiência first-class só está completa
-quando o Trusted Docker executor existir** (P0-F do guia). F6.2 não fecha
-seu critério de saída com um caminho `docker` genérico usado apenas como
-provisório.
+Ordem de entrega: catálogo/schema e a superfície do Manager podem ser
+preparados antes do fechamento de F6.3. O `install` integrado só é
+exercitado após a ADR e a prova vertical do executor restrito; não exige
+que todos os aceites F6.3 já estejam concluídos. F6.2/F6.3 fecham sobre a
+mesma candidata, sem caminho Docker genérico provisório (P0-F do guia).
 
 **`capabilities.lock` (adaptação do §14.5):**
 
@@ -436,6 +441,10 @@ installed_mcp_apps:
     platform: linux/amd64
     enabled: true
     review_status: approved
+    catalog_revision: <COMMIT_DO_INDICE_VERIFICADO>
+    installation_id: <ID_LOCAL_DA_INSTALACAO>
+    inventory_revision: <REVISAO_OBSERVADA_DO_INVENTARIO>
+    profile_revision: <REVISAO_OBSERVADA_DO_PERFIL>
 ```
 
 O estado operacional pode exigir um banco/arquivo local ao agente;
@@ -577,7 +586,8 @@ privilégios; o helper só opera containers vinculados à instalação autorizad
 
 - API semanticamente limitada ao lifecycle e sessões acima; nenhuma operação
   Docker arbitrária (`run`, `exec`, `pull` sem digest validado,
-  `rm`/`stop` fora do escopo de um `remove` aprovado).
+  `rm`/`stop` sobre containers sem ownership comprovado ou sem autorização
+  para a operação semântica `remove`/`stop` correspondente).
 - Install/update obtêm a imagem por digest aprovado em operação separada.
   Abrir sessão exige imagem local inspecionada e usa `--pull=never`, sem
   pull implícito durante invocação; nenhuma tag mutável aceita em runtime.
@@ -633,8 +643,9 @@ privilégios; o helper só opera containers vinculados à instalação autorizad
   muda quando o processo deixa de rodar no host do operador.
 - Até essa ADR ser aprovada e implementada, o comportamento continua o
   da 0046 e novas instalações permanecem marcadas
-  `enabled: false` em `mcp/registry.json` — a marcação não é
-  removida pelo Native MCP Manager nem por qualquer caminho de catálogo.
+  `enabled: false` em `mcp/registry.json`. Instalar, descobrir catálogo ou
+  importar export nunca ativa; após F6.2/F6.3, somente `enable` explícito
+  e autorizado pode mudar esse estado pelos serviços do broker.
 - `install` bem-sucedido do executor **não** implica ativação: ativação
   é decisão do Native MCP Manager (F6.2) contra o broker local.
 
@@ -693,11 +704,11 @@ append-only exercitado sem payloads.
 - [ ] Imagem Positronic-base e imagens compartilhadas preservadas por
       padrão; remoção exige confirmação explícita; nenhum wrapper
       genérico do Docker CLI/Engine é introduzido.
-- [ ] Integração com a IaC de F5.F5 exercitada no deployment de
+- [ ] Integração com a IaC de F5.F2/F5.F4 exercitada no deployment de
       referência: bootstrap, update e recuperação do executor cobertos
       por extensões entregues em F6.0 aos scripts de F5.F4. Coordenar sessões,
       inventário/perfis, metadados de origem e export com backup/restore
-      de F5.F6; rollback não reativa MCP ou restaura grants obsoletos.
+      de F5.F5; rollback não reativa MCP ou restaura grants obsoletos.
 
 ## Definition of Done (F6.0)
 
@@ -737,7 +748,7 @@ Journal não são mecanismos de snapshot MCP.
       exposto ao agente/LLM; `install/instantiate/start/stop/update/remove`
       mediados e `list`/`inspect` por escopo do chamador; `stdio` ponta a
       ponta com handshake real; audit append-only sem payloads; integração
-      com a IaC de F5.F5 exercitada.
+      com a IaC de F5.F2/F5.F4 exercitada.
 - [ ] Snapshots privados com permissões restritas (C09); prévias públicas
       omitem valores de credenciais/`env` e preservam CAS privado (C08).
 - [ ] Admin MCP via `x-positronic-operator`; `LocalOperator` continua
@@ -756,7 +767,7 @@ Journal não são mecanismos de snapshot MCP.
 - [ ] F3 (Dockerização) e F5.0 (release/install) fechados antes do release
       da MCP App Store. F6.0 publica seus MCPs e uma nova candidata core
       com Manager/adaptador, reutilizando o workflow de F5.F2. IaC de
-      F5.F5 recebe extensões versionadas para o helper; install/update/
+      F5.F2/F5.F4 recebe extensões versionadas para o helper; install/update/
       recover e gates afetados são revalidados antes de promover o novo
       digest. Não injetar código na imagem estável de F5.0 em execução.
 - [ ] `capabilities.lock` consistente com o estado do broker; divergência
@@ -794,14 +805,15 @@ first-class:
    pelo fluxo de F5.F2 após os gates desta release.
 4. **P0-H — Falha, segurança e recuperação.** Cenários de registry
    indisponível, release com probe malsucedido, limites de pull do Docker
-   Hub (100 pulls/6h para clientes anônimos) e tentativa de operação
+   Hub (limites vigentes para clientes anônimos) e tentativa de operação
    Docker arbitrária a partir de prompt ou manifest.
 
 Os aceites de F3/F5.0 são entradas com revisão identificada; repetir os
 afetados, incluindo G-R7/G-R15 se houver impacto, na nova candidata F6.0.
 `deployment.lock` continua registrando somente a imagem core aplicada;
 MCPs pertencem ao broker e seu export `capabilities.lock`. O bootstrap do
-helper é parte da IaC ampliada em F6.0, sem assumir executor já entregue em F4.
+helper é parte da IaC ampliada em F6.0, sem assumir executor já entregue
+em F4.0 ou F5.0.
 
 A ordem não autoriza operação em HOME real nem efeitos externos.
 Permanecem em aberto: `<NAMESPACE>` real de GitHub/Docker Hub (até a
@@ -828,8 +840,9 @@ substituir os contratos vigentes por conveniência do release.
   mudança de fronteira de autorização, não extensão mecânica. A ADR de
   F6.3 precisa declarar o que muda; sem ela, instalações novas seguem
   `enabled: false` e vale o comportamento host-bound vigente.
-- **Pull limits do Docker Hub:** 100 pulls/6h para clientes anônimos
-  (IPv4/subnet IPv6 /64) afetam bootstrap e updates em VPS. Mitigação:
+- **Pull limits do Docker Hub:** os limites vigentes de pulls anônimos
+  afetam bootstrap e updates em VPS; conferir a política do registry na
+  execução, sem fixar no installer os números do guia de referência. Mitigação:
   preservar imagens locais, evitar pulls em loop, retry com backoff para
   HTTP 429 e permitir uso de digest já presente. Não trocar
   silenciosamente uma imagem aprovada por fallback de outro registry.
@@ -837,7 +850,7 @@ substituir os contratos vigentes por conveniência do release.
   protótipo. Endpoint ausente não pode apagar nem desativar MCP já
   instalado; degrada para cache + erro claro.
 - **Snapshots e credenciais:** snapshots podem conter `ServerConfig.env`
-  com segredos inline (C09). Tratamento continua em F5.F6; F6.0 herda como
+  com segredos inline (C09). Tratamento continua em F5.F5; F6.0 herda como
   conformidade transversal.
 - **Mirror e rebranding:** MCPs comunitários devem manter a imagem e a
   origem upstream; F6.0 não publica mirror Positronic.
@@ -880,6 +893,7 @@ documentado em [F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
 
 | Data | Escopo | Resultado |
 |---|---|---|
+| 2026-10-21 | Revisão conjunta F4.0/F5.0/F6.0 | IaC referenciada em F5.F2/F5.F4 e backup em F5.F5; `install` integrado depende da ADR/prova vertical do executor; `server.json` condicional e autoria upstream preservados; export identifica instalação/revisões; `stop` autorizado distinguido de remoção arbitrária; ativação explícita distinta de instalação; limites de registry tratados como política a conferir. Nenhum runtime executado ou gate fechado. |
 | 2026-10-21 | Alinhamento com a estratégia de IaC reformulada (`/home/bill/Downloads/positronic-bean-IaC`) | Docker Hub como registry principal declarado; GitHub/GitHub Actions como fonte e canal de release; GitHub Pages explicitamente **opcional** para `catalog.json`/`app.json`, com aceite de degradação controlada quando o endpoint falta. F6.0 limitado ao **Serviço Público (P0)**; Premium (P1) e Custom (P2) movidas para Out of Scope. Contrato MCP App consolidado (`server.json` + `positronic.app.yaml` + `catalog.yaml`/`catalog.json`/`app.json`). F6.3: superfície canônica do executor (`install/instantiate/start/stop/update/remove/inspect/list/open_stdio/close_stdio`), declarada como extensão do ciclo de ownership da §32; ADR passa a ser pré-requisito explícito de implementação; prova `stdio` exige `initialize` + `tools/list` + chamada de baixo risco (container `running` não conta); novo bloco "Distinção obrigatória entre ADR 0046 e F6.3" impede tratar host-bound e OCI como equivalentes e mantém `enabled: false` em `mcp/registry.json`. F6.2: tabela de ownership referenciada à §32 e ordem de entrega alinhada a P0-F. Sequência remapeada para P0-A/P0-F/P0-H com homologação de `<NAMESPACE>` antes de qualquer publicação. Riscos novos: pull limits do Docker Hub, endpoint público do catálogo, ADR 0046→OCI e multi-produto/Percival. Nenhuma execução de build/runtime. |
 | 2026-10-19 | Extração de F6.0 a partir de F3.D (revisão de 19/10/2026) | Plano novo com 3 subfases (F6.1 catálogo, F6.2 Native MCP Manager, F6.3 executor host restrito + `stdio`); F3.D → F6.0; ADR 0004-ter preservada como autoridade local; broker v2 integra o Manager. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |
 | 2026-10-19 | Revisão conjunta da divisão F3/F5.0/F6.0 | DoD F6.1 limitado a catálogo/imagens verificadas; executor deixou de ser pré-requisito do catálogo. ADR/prova vertical antecedem integração Manager/executor. Canal stdio por instalação/revisão, validação independente de política e remoção preservando dados explicitados. Check C08 indevidamente marcado como entregue removido e snapshots MCP distinguidos de Journal. Nova candidata core e extensões IaC entregues por F6.0, com gates afetados revalidados. Revisão documental, sem execução de runtime ou fechamento de gates. |
@@ -919,7 +933,7 @@ documentado em [F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
 - [ADR 0046 — MCP execution ownership](../decisions/0046-mcp-execution-ownership.md)
   — superfície `host-bound` vigente; F6.3 generaliza a fronteira para OCI
   por ADR própria, sem assumir equivalência entre os dois modos.
-- [Catálogo F6.0 arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
+- [Catálogo histórico F5 arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md)
   — histórico de migração/Gateway; preservado como referência, não como
   gate do broker local.
 - [Plano MCP v2](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e
