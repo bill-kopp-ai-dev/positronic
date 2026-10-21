@@ -623,10 +623,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fc681c20582e889ac2abb12596867bb0018b967b
+index 0000000000000000000000000000000000000000..fee3d0b16ac204cc1af1e6880ff11d13467e39ae
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1585 @@
+@@ -0,0 +1,1587 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1060,6 +1060,8 @@ index 0000000000000000000000000000000000000000..fc681c20582e889ac2abb12596867bb0
 +  status: Schema.Literals(["not-started", "starting", "ready", "degraded"]),
 +  generation: Schema.optional(Schema.String),
 +  cause: Schema.optional(Schema.Literals(["connection-failed", "transport-closed", "generation-mismatch", "observation-unavailable", "identity-mismatch"])),
++  message: Schema.optional(Schema.String),
++  warnings: Schema.optional(Schema.Array(Schema.String)),
 +})
 +
 +const McpInstalledResponse = Schema.Struct({
@@ -2459,10 +2461,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2abec47aa074b188a609b17d4d3f9fc0a10248cf
+index 0000000000000000000000000000000000000000..95c85d03b6e3021d3aa6eeb5077325bab8b2263b
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1638 @@
+@@ -0,0 +1,1646 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -3384,8 +3386,16 @@ index 0000000000000000000000000000000000000000..2abec47aa074b188a609b17d4d3f9fc0
 +      })
 +      const directory = yield* InstanceState.directory
 +      const observed = yield* mcp.managedObservation()
++      const legacy = yield* Effect.tryPromise(() => mcpDocker.managedServers.legacyServers()).pipe(Effect.option)
 +      const effective = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch(() => Effect.succeed(undefined)))
-+      const runtime = Object.fromEntries(Object.entries(observed).map(([id, item]) => {
++      const runtime = Object.fromEntries(registry.servers.map((server) => {
++        const id = server.id
++        const item = {
++          ...(observed[id] ?? { status: "not-started" as const }),
++          ...(legacy._tag === "None" ? { warnings: ["legacy-label-check-unavailable"] }
++            : legacy.value.includes(id) ? { warnings: ["legacy-label-schema: Percival container is not managed by Positronic"] } : {}),
++        }
++        if (!observed[id]) return [id, item]
 +        const expected = effective?.[id]?.refreshKey
 +        if (expected === undefined) return [id, { ...item, status: "degraded" as const, cause: "observation-unavailable" as const }]
 +        if (Bun.hash(expected).toString(16) !== item.generation)
@@ -4103,13 +4113,13 @@ index 0000000000000000000000000000000000000000..2abec47aa074b188a609b17d4d3f9fc0
 +)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..33118a6b99a1ac2ec8cb6f587d9f2f2adfaf289b
+index 0000000000000000000000000000000000000000..8b6d0e27e155cdaf5eb79d02fde621a8a472b4c5
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/mcp-discovery.ts
-@@ -0,0 +1,31 @@
+@@ -0,0 +1,39 @@
 +import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 +import type { ManagedServers } from "@positronic/mcp-docker/managed"
-+import { managedStdio } from "@/mcp/managed-stdio"
++import { managedStdio, ManagedStdioTransport } from "@/mcp/managed-stdio"
 +import { withTimeout } from "@/util/timeout"
 +
 +export async function discoverManagedTools(
@@ -4123,11 +4133,19 @@ index 0000000000000000000000000000000000000000..33118a6b99a1ac2ec8cb6f587d9f2f2a
 +  // Container diagnostics must not write over the interactive terminal.
 +  const transport = managedStdio({ command: command[0]!, args: [...command.slice(1)], stderr: "ignore" }, managed)
 +  const result = await withTimeout(
-+    client.connect(transport).then(async () => ({
-+      tools: (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description })),
-+    })),
++    client.connect(transport).then(async () => {
++      if (transport instanceof ManagedStdioTransport) transport.initialized()
++      const tools = (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description }))
++      if (transport instanceof ManagedStdioTransport) await transport.ready()
++      return { tools }
++    }),
 +    30_000,
-+  ).catch(() => ({ tools: [], error: "Could not list tools. Check the image, mounts and network, then try again." }))
++  ).catch(async (cause) => ({
++    tools: [],
++    error: transport instanceof ManagedStdioTransport
++      ? await transport.failed(cause).then(() => transport.diagnostic, () => "MCP lifecycle audit failed")
++      : "Could not list tools. Check the image, mounts and network, then try again.",
++  }))
 +  const cleanup = await client
 +    .close()
 +    .then(() => transport.close())

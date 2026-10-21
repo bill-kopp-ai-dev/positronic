@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — 2026-10-20, causa raiz comprovada (permissão do vault); correção pendente |
+| Status | **Resolvida** — 2026-10-20 (implantação concluída em 2026-10-21 UTC): diagnóstico, auditoria, runtime e acesso do vault corrigidos; seis MCPs conectados |
 | Severidade | Alta — o servidor MCP sobe e morre sem erro visível, a TUI continua reportando `Ready`, e a ferramenta fica ausente para o agente sem que nenhuma auditoria registre a falha |
 | Componentes | Entryppoint da imagem `notes` (recusa de vault pré-existente); `packages/opencode/src/mcp/index.ts:457-470` (`onclose` → `Connection closed`); `packages/tui/src/feature-plugins/positronic/mcp/manage.tsx:384-397` (derivação de `Ready` a partir do registry); lifecycle do container em `packages/positronic-mcp-docker/src/managed.ts` |
 | Servidor afetado | `notes` (imagem `sha256:ef4082ef1390…`), durante o percurso F3.0.1 §5.3 |
@@ -259,7 +259,7 @@ lookup por identidade `io.positronic.server` falha. A issue 0016 registra
 esse mesmo tipo de divergência de contexto; aqui a divergência é de esquema
 de labels.
 
-## Próximo passo
+## Próximo passo histórico (superado pela resolução abaixo)
 
 Diagnosticar o ponto exato de falha na criação do container antes de
 corrigir. O serviço precisa ser instrumentado ou a criação repetida em
@@ -348,3 +348,33 @@ morto, sem nova tentativa — o `positronic` do terminal passa a falhar com
 **Gate W.b do smoke F3.0.1:** permanece em 3 de 4 chamadas seguras
 confirmadas (`mail_get_status`, `khan_get_status`, `research_quick_search`).
 `notes_get_status` continua bloqueado por esta issue.
+
+## Resolução — 2026-10-20 (2026-10-21 UTC)
+
+A release `0.1.0-native.2546acbe5ea7.dirty.dbc585d12abf` está instalada.
+Antes da remediação, a própria candidata registrou a recusa real do vault
+como `container-vault-access-denied`, etapa `initialize`, com tentativa e
+execução correlacionadas. A causa sanitizada aparece na API/TUI e permanece
+no audit após o cleanup. Erros arbitrários não expõem stderr, env ou argv.
+
+O vault foi preparado com ACL restrita para UID 65532, preservando owner,
+conteúdo, ACL anterior e acesso do operador UID 1000 por herança. Nenhum
+`chmod 0777`, troca do usuário da imagem ou adoção de container Percival.
+`Reconnect` retornou `ready`; `/mcp` confirmou **6 conectados**, com
+**6 containers e 6 registros acquired**. `notes_get_status` concluiu com
+sucesso em probe gerenciada independente, sem modelo. Os oito containers
+alheios foram preservados. A chamada direta não substitui o gate humano W.b.
+
+| Critério | Evidência final |
+| --- | --- |
+| 1 e 3 | Degradação contextual na API/TUI; `Ready` exige cliente, catálogo, geração e consulta ao Engine fixado com CID/labels corretos. Registry continua sendo intenção, conforme refinamento aprovado no plano. |
+| 2 | Lifecycle durável por tentativa: `result: failed`, etapa, código e execução. Falha inconclusiva de create usa `container-create-unknown`, sem inventar ausência. |
+| 4 e 7 | Recusa real antes do handshake preservada; falhas de initialize, tools/list e fechamento posterior têm mensagens distintas. Stderr é drenado, com cauda de até 8 KiB; somente a mensagem conhecida é publicada. |
+| 5 | Inventário/TUI reportam `legacy-label-schema`; fixture prova que o candidato Percival continua intacto. |
+| 6 | Integração HTTP Global → Local → Global, Notes por último, IDs novos e retry idempotente: exatamente um CID/registro por servidor/contexto após cada apply. Reconnects concorrentes e cleanup também validados. |
+| 8 | Contrato de preparação por UID/GID documentado na UI e no [guia de mounts](../guides/MCP_BIND_MOUNTS.md); ACL validada com a imagem real. A checagem do host não é apresentada como prova de acesso pelo container. |
+
+Resultados, hashes, rollback e limites no [relatório atualizado](../reports/POSITRONIC_ISSUE_0017_2026-10-20.md#resolução-final).
+O comportamento secundário `RestartPreventExitStatus=78` permanece um follow-up
+operacional de boot; não foi alterado por esta correção de MCP/vault. Nenhum
+reboot nem aceite humano W.b foi executado nesta resolução.

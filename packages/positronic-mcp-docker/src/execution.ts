@@ -110,6 +110,17 @@ export class Executions {
       run,
       container,
       command: ["docker", ...docker, "start", "--attach", "--interactive", container],
+      observe: async () => {
+        const deadline = Date.now() + 3_000
+        const engine = await invoke(docker, ["info", "--format", "{{.ID}}"], 3_000).catch(() => undefined)
+        if (engine === undefined) return "engine-unavailable" as const
+        if (engine.trim() !== record.engine) return "identity-mismatch" as const
+        const output = await invoke(docker, ["ps", "--no-trunc", "--quiet", "--filter", `id=${container}`,
+          "--filter", `label=${prefix}.home=${record.home}`, "--filter", `label=${prefix}.run=${run}`,
+          "--filter", `label=${prefix}.server=${record.server}`], Math.max(1, deadline - Date.now())).catch(() => undefined)
+        if (output === undefined) return "engine-unavailable" as const
+        return output.trim() === container ? "running" as const : "container-not-running" as const
+      },
       close: () =>
         (closing.promise ??= cleanup(directory, acquired).catch(async (cause) => {
           await save(directory, { ...acquired, state: "cleanup-pending" })

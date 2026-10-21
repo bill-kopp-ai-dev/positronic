@@ -62,3 +62,18 @@ expostos como observação da instância. Leituras administrativas não iniciam
 conexões. Apply de escopo retorna o commit e a reconciliação runtime em campos
 separados; reconexão explícita reutiliza o semáforo por instância. O estado de
 setup do perfil não prova disponibilidade do cliente.
+# Adendo — diagnóstico do entrypoint MCP (issue 0017, 2026-10-20)
+
+O transporte gerenciado drena stderr desde antes do start, conserva somente
+uma cauda limitada em memória e publica mensagens reconhecidas por allowlist.
+Saída arbitrária, argv, env e caminhos não entram no audit nem na API. Cada
+tentativa tem UUID, etapa e resultado durável, mesmo quando o container já foi
+removido. Falhas de initialize são distintas de tools/list e de fechamento
+posterior. Cleanup intencional não conta como falha de runtime.
+
+Bind mounts precisam ser preparados para o UID/GID efetivo da imagem,
+inclusive ACLs de diretório e arquivos existentes. A validação no host prova
+somente acesso do broker; não prova acesso do container. Não mudar usuário,
+chmod ou ownership implicitamente. A UI e o guia de operação explicam esse
+contrato. Candidatos com labels Percival são reportados em leitura, sem adoção
+ou cleanup. Saúde efêmera continua fora do registry v2 (ADR 0046).

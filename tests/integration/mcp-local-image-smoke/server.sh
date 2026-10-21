@@ -18,6 +18,12 @@
 # com a fixture histórica e fornecendo um stub visivelmente fora do catálogo.
 
 # Adversarial modes exercise the real Engine without credentials or networks.
+if [ "$POSITRONIC_FIXTURE_MODE" = "stderr-exit" ]; then
+  head -c 65536 /dev/zero | tr '\000' x >&2
+  printf 'private-token=%s\n' "$POSITRONIC_FIXTURE_SECRET" >&2
+  printf 'the configured vault path is not readable and writable by the container user\n' >&2
+  exit 1
+fi
 if [ "$POSITRONIC_FIXTURE_MODE" = "ignore-eof" ] || [ "$POSITRONIC_FIXTURE_MODE" = "initialize-hang" ]; then
   trap '' TERM
 fi

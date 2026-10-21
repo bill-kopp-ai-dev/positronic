@@ -61,3 +61,9 @@ Apply de transição mantém o resultado de configuração mesmo se a reconcilia
 falhar e retorna o estado runtime separadamente. A ação autenticada `reconnect`
 solicita reconciliação pelo serviço MCP existente. Clientes gerados são
 regenerados a partir do contrato HTTP.
+# Adendo — issue 0017: diagnóstico sanitizado
+
+O inventário e as respostas de reconciliação MCP incluem `message` opcional
+de lifecycle e `warnings` de labels antigas. São mensagens controladas, sem
+stderr arbitrário ou credenciais. A consulta confirma container em execução
+no Engine; falha de consulta degrada a observação. O SDK é regenerado.

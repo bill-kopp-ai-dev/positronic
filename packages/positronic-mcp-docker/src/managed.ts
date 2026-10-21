@@ -50,6 +50,15 @@ export type TransitionPreview = {
 
 export type TransitionResult = { server: InstalledServer; backup: string; idempotencyKey: string }
 
+export type LifecycleEvent = {
+  attempt: string
+  run?: string
+  stage: "acquire" | "create" | "start" | "initialize" | "tools-list" | "close" | "resolve"
+  code?: string
+  stderr?: string
+  stderrBytes?: number
+}
+
 export async function projectRootForDirectory(directory: string): Promise<string | undefined> {
   let current = await realpath(directory).catch(() => undefined)
   while (current) {
@@ -73,6 +82,22 @@ export class ManagedServers {
 
   recoverExecutions() {
     return new Executions(this.paths.home).recover()
+  }
+
+  async recordLifecycle(command: readonly string[], directory: string | undefined, result: "started" | "succeeded" | "failed", event: LifecycleEvent) {
+    if (!this.ownsCommand(command)) throw new Error("Not a managed MCP command")
+    const id = command.find((value) => value.startsWith("io.positronic.server-name="))?.slice("io.positronic.server-name=".length)
+    if (!id || !idPattern.test(id)) throw new Error("Managed MCP server identity unavailable")
+    await this.audit("lifecycle", id, result, directory, undefined, event)
+  }
+
+  async legacyServers(): Promise<string[]> {
+    const proc = Bun.spawn(["docker", "ps", "--all", "--filter", "label=percival.mcp-docker.managed-by", "--format", '{{.Label "percival.mcp-docker.server-id"}}'], {
+      stdout: "pipe", stderr: "ignore", timeout: 5_000,
+    })
+    const [output, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
+    if (code !== 0) throw new Error("MCP legacy label inspection unavailable")
+    return [...new Set(output.split(/\s+/).filter((id) => idPattern.test(id)))]
   }
 
   constructor(
@@ -572,6 +597,10 @@ export class ManagedServers {
         refreshKey: `${server.revision}:${server.configurationId ?? ""}:${config.revision}`,
       }] as const
     }))
+    await Promise.all(entries.map((entry, index) => entry.status === "rejected"
+      ? this.audit("lifecycle", candidates[index]!.id, "failed", projectRoot, undefined, {
+        attempt: crypto.randomUUID(), stage: "resolve", code: "configuration-resolution-failed",
+      }) : undefined))
     return Object.fromEntries(entries.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []))
   }
 
@@ -695,12 +724,12 @@ export class ManagedServers {
     })
   }
 
-  private async audit(action: string, id: string, result: string, project?: string, tool?: string): Promise<void> {
+  private async audit(action: string, id: string, result: string, project?: string, tool?: string, lifecycle?: LifecycleEvent): Promise<void> {
     const file = mcpAuditPath(this.paths)
     await mkdir(dirname(file), { recursive: true, mode: 0o700 })
     const handle = await open(file, "a", 0o600)
     try {
-      await handle.writeFile(JSON.stringify({ ts: new Date().toISOString(), capability: `experimental.positronic.mcp.server.${action}`, id, result, project, tool }) + "\n")
+      await handle.writeFile(JSON.stringify({ ts: new Date().toISOString(), capability: `experimental.positronic.mcp.server.${action}`, id, result, project, tool, ...lifecycle }) + "\n")
       await handle.sync()
     } finally { await handle.close() }
   }

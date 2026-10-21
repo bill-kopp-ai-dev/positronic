@@ -45,3 +45,8 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+# Adendo — issue 0017: mounts e diagnóstico
+
+Setup explica que o host e o usuário da imagem precisam acessar os mounts.
+Detalhes de runtime mostram a etapa/causa sanitizada e avisos de labels
+Percival; containers legados não satisfazem `Ready` nem são adotados.

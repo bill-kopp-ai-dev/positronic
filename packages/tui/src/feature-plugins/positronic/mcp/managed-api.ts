@@ -25,7 +25,7 @@ export type ServerConfig = {
   allowedTools: string[]
 }
 export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
-export type RuntimeStatus = { status: "not-started" | "starting" | "ready" | "degraded"; generation?: string; cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch" }
+export type RuntimeStatus = { status: "not-started" | "starting" | "ready" | "degraded"; generation?: string; cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"; message?: string; warnings?: readonly string[] }
 export function managedDisplayState(setup: ServerStatus["status"] | undefined, activated: boolean, runtime: RuntimeStatus | undefined, contextMatches: boolean) {
   if (setup !== "ready" || !activated) return setup ?? "pending-configuration"
   if (!contextMatches) return "runtime-unobserved"

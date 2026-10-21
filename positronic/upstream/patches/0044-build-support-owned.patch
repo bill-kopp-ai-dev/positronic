@@ -1237,10 +1237,10 @@ index 0000000000000000000000000000000000000000..e1ac9f558938076824dafbe3267f239e
 +}
 diff --git c/tests/integration/mcp-local-image-smoke/server.sh i/tests/integration/mcp-local-image-smoke/server.sh
 new file mode 100644
-index 0000000000000000000000000000000000000000..d54d01c3064538bd5e89df80e1aa83debea462c8
+index 0000000000000000000000000000000000000000..07c9b8e4eed1ea833577d81790ca2d1e57764289
 --- /dev/null
 +++ i/tests/integration/mcp-local-image-smoke/server.sh
-@@ -0,0 +1,60 @@
+@@ -0,0 +1,66 @@
 +#!/bin/sh
 +#
 +# MCP stdio stub para a fixture F3.0.1 (e a fiação legada usada por run.ts).
@@ -1261,6 +1261,12 @@ index 0000000000000000000000000000000000000000..d54d01c3064538bd5e89df80e1aa83de
 +# com a fixture histórica e fornecendo um stub visivelmente fora do catálogo.
 +
 +# Adversarial modes exercise the real Engine without credentials or networks.
++if [ "$POSITRONIC_FIXTURE_MODE" = "stderr-exit" ]; then
++  head -c 65536 /dev/zero | tr '\000' x >&2
++  printf 'private-token=%s\n' "$POSITRONIC_FIXTURE_SECRET" >&2
++  printf 'the configured vault path is not readable and writable by the container user\n' >&2
++  exit 1
++fi
 +if [ "$POSITRONIC_FIXTURE_MODE" = "ignore-eof" ] || [ "$POSITRONIC_FIXTURE_MODE" = "initialize-hang" ]; then
 +  trap '' TERM
 +fi

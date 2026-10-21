@@ -54,3 +54,11 @@ verificado no Engine e ponte nativa fixada por hash. Os drivers sintéticos
 exercitam SIGKILL, deadlines, concorrência e recuperação; o Compose OCI
 continua sem executor MCP. Build nativo e instalação são opt-in, com backup
 e sem migração de HOME. Resultados no relatório da issue 0015.
+
+## Adendo — fixture da issue 0017
+
+A fixture Docker MCP inclui recusa sintética antes do handshake com stderr
+acima de 64 KiB e segredo descartável. O driver da issue 0017 usa HOME isolada,
+Engine real, imagem Notes fixada e handlers HTTP de produção; espera cleanup
+assíncrono por contexto antes de contar sobras. Builds nativos são preparados
+em checkout isolado, preservando mudanças concorrentes do workspace.

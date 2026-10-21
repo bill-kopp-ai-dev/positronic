@@ -919,8 +919,16 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       })
       const directory = yield* InstanceState.directory
       const observed = yield* mcp.managedObservation()
+      const legacy = yield* Effect.tryPromise(() => mcpDocker.managedServers.legacyServers()).pipe(Effect.option)
       const effective = yield* mcpDocker.activeConfigs(directory).pipe(Effect.catch(() => Effect.succeed(undefined)))
-      const runtime = Object.fromEntries(Object.entries(observed).map(([id, item]) => {
+      const runtime = Object.fromEntries(registry.servers.map((server) => {
+        const id = server.id
+        const item = {
+          ...(observed[id] ?? { status: "not-started" as const }),
+          ...(legacy._tag === "None" ? { warnings: ["legacy-label-check-unavailable"] }
+            : legacy.value.includes(id) ? { warnings: ["legacy-label-schema: Percival container is not managed by Positronic"] } : {}),
+        }
+        if (!observed[id]) return [id, item]
         const expected = effective?.[id]?.refreshKey
         if (expected === undefined) return [id, { ...item, status: "degraded" as const, cause: "observation-unavailable" as const }]
         if (Bun.hash(expected).toString(16) !== item.generation)

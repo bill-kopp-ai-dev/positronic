@@ -161,6 +161,8 @@ export type ManagedObservation = {
   status: "not-started" | "starting" | "ready" | "degraded"
   generation?: string
   cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"
+  message?: string
+  warnings?: string[]
 }
 
 /** An MCP tool in its native shape; consumers adapt it to their own tool format. */
@@ -381,11 +383,15 @@ const layer = Layer.effect(
 
       const connectTimeout = mcp.timeout ?? DEFAULT_TIMEOUT
       return yield* connectTransport(transport, connectTimeout).pipe(
-        Effect.map((client): { client: MCPClient | undefined; status: Status } => ({
-          client,
-          status: { status: "connected" },
-        })),
+        Effect.map((client): { client: MCPClient | undefined; status: Status } => {
+          if (transport instanceof ManagedStdioTransport) transport.initialized()
+          return { client, status: { status: "connected" } }
+        }),
         Effect.catch((error): Effect.Effect<{ client: MCPClient | undefined; status: Status }> => {
+          if (transport instanceof ManagedStdioTransport) return Effect.promise(async () => {
+            await transport.failed(error)
+            return { client: undefined, status: { status: "failed", error: transport.diagnostic! } }
+          })
           const msg = error instanceof Error ? error.message : String(error)
           return Effect.succeed({ client: undefined, status: { status: "failed", error: msg } })
         }),
@@ -415,6 +421,8 @@ const layer = Layer.effect(
           if (!listed) {
             return yield* Effect.fail(new Error("Failed to get tools"))
           }
+          const transport = mcpClient.transport
+          if (transport instanceof ManagedStdioTransport) yield* Effect.tryPromise(() => transport.ready())
           return {
             mcpClient,
             status,
@@ -422,9 +430,16 @@ const layer = Layer.effect(
             instructions: mcpClient.getInstructions()?.trim(),
           } satisfies CreateResult
         }).pipe(
-          Effect.catchCause((cause) =>
-            Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore, Effect.andThen(Effect.failCause(cause))),
-          ),
+          Effect.catchCause((cause) => Effect.gen(function* () {
+            const transport = mcpClient.transport
+            if (transport instanceof ManagedStdioTransport && !Cause.hasInterruptsOnly(cause))
+              yield* Effect.tryPromise(() => transport.failed(Cause.squash(cause))).pipe(Effect.onError(() =>
+                Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)))
+            yield* Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)
+            if (transport instanceof ManagedStdioTransport && !Cause.hasInterruptsOnly(cause))
+              return yield* Effect.fail(new Error(transport.diagnostic))
+            return yield* Effect.failCause(cause)
+          })),
         )
       },
       Effect.map((result): CreateResult => result),
@@ -463,12 +478,13 @@ const layer = Layer.effect(
     )
 
     function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number) {
+      const transport = client.transport
       client.onclose = () => {
         if (s.clients[name] !== client) return
         delete s.clients[name]
         delete s.defs[name]
         delete s.instructions[name]
-        s.status[name] = { status: "failed", error: "Connection closed" }
+        s.status[name] = { status: "failed", error: transport instanceof ManagedStdioTransport ? transport.diagnostic ?? "transport-closed" : "Connection closed" }
         bridge.fork(
           Effect.logWarning("MCP connection closed", { server: name }).pipe(
             Effect.andThen(events.publish(ToolsChanged, { server: name })),
@@ -662,21 +678,27 @@ const layer = Layer.effect(
     const managedObservation = Effect.fn("MCP.managedObservation")(function* () {
       if (!(yield* InstanceState.has(state))) return {}
       const s = yield* InstanceState.get(state)
-      return Object.fromEntries(Object.keys(s.managedCommands).map((name) => {
+      return Object.fromEntries(yield* Effect.forEach(Object.keys(s.managedCommands), (name) => Effect.gen(function* () {
         const client = s.clients[name]
-        const ownsExecution = client?.transport instanceof ManagedStdioTransport && client.transport.ownsExecution
-        const connected = s.status[name]?.status === "connected" && !!client && !!s.defs[name] && ownsExecution
+        const transport = client?.transport
+        const ownsExecution = transport instanceof ManagedStdioTransport && transport.ownsExecution
+        const engine = transport instanceof ManagedStdioTransport
+          ? yield* Effect.promise(() => transport.observe()) : undefined
+        const connected = s.status[name]?.status === "connected" && !!client && !!s.defs[name] && ownsExecution && engine === "running"
         const failed = s.status[name]?.status === "failed"
+        const message = s.status[name]?.status === "failed" ? s.status[name].error : engine !== "running" ? engine : undefined
         const command = JSON.parse(s.managedCommands[name]!) as { refreshKey?: string }
         return [name, {
-          status: connected ? "ready" : failed ? "degraded" : "starting",
+          status: connected ? "ready" : failed || engine ? "degraded" : "starting",
           generation: command.refreshKey ? Bun.hash(command.refreshKey).toString(16) : undefined,
-          ...(!ownsExecution && client ? { cause: "identity-mismatch" }
+          ...(message ? { message } : {}),
+          ...(engine && engine !== "running" ? { cause: "observation-unavailable" }
+            : !ownsExecution && client ? { cause: "identity-mismatch" }
             : failed ? { cause: s.status[name]?.status === "failed" && s.status[name].error === "Connection closed"
             ? "transport-closed"
             : "connection-failed" } : {}),
         } satisfies ManagedObservation]
-      }))
+      }), { concurrency: 4 }))
     })
 
     const reconcileManaged = Effect.fn("MCP.reconcileManaged")(function* (name?: string) {

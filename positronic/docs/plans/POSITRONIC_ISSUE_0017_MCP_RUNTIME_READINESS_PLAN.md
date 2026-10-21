@@ -1,6 +1,6 @@
 # Plano da issue 0017 — Disponibilidade MCP após transições de escopo
 
-- **Status:** correção de UI/API implementada e candidata instalada em 2026-10-20; `notes` continua falhando e W.b está bloqueado. Pendências no [relatório de execução](../reports/POSITRONIC_ISSUE_0017_2026-10-20.md).
+- **Status:** concluído tecnicamente e implantado em 2026-10-20 (2026-10-21 UTC). Seis MCPs conectados; `notes_get_status` validada em probe gerenciada. W.b continua sendo aceite humano separado. Ver [resolução final](../reports/POSITRONIC_ISSUE_0017_2026-10-20.md#resolução-final).
 - **Data:** 2026-10-20.
 - **Issue:** [0017 — container MCP ausente e TUI Ready](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md).
 - **Base inspecionada:** `16d5405bcb1655a4c06293d79a48ea333df99ca2`, branch `main`.
@@ -379,3 +379,20 @@ técnicas acima; fechar W.b/F3.0.1 exige também o aceite humano correspondente.
 - [Transições MCP](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md).
 - [Runbook F3.0.1](./POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md).
 - [Redação de dados MCP](../mcp-redaction.md).
+
+## Encerramento técnico
+
+A resolução final confirma a recusa de vault pelo UID/GID `65532:65532`,
+implementa diagnóstico e audit de lifecycle com stderr limitado/sanitizado,
+consulta o Engine ao observar disponibilidade e reporta labels Percival.
+A preparação explícita por UID/GID atende ao critério 8 pela alternativa
+contratual/documental, sem fingir uma validação genérica de ACL no host para
+usuários arbitrários dos entrypoints.
+
+Integração HTTP com Engine real cobriu transições nos dois sentidos com
+Notes por último, mudança de configuração, retries idempotentes, cardinalidade,
+falhas concorrentes, tools/list, encerramento posterior e cleanup sem sobras.
+A release final foi instalada com backup; a recusa foi comprovada antes da
+ACL e a recuperação confirmou seis clientes/containers/execuções. A chamada
+segura direta ao Notes teve sucesso e audit próprio. Isso conclui a correção;
+não transforma o smoke humano anterior em 4/4 nem executa W.b ou reboot.

@@ -290,6 +290,7 @@ export function SetupEditor(props: {
     {label("network:bridge", `${network() === "bridge" ? "◉" : "○"} Internet access · bridge network`)}
     {label("network:host", `${network() === "host" ? "◉" : "○"} Host network · shares this computer's network (advanced)`)}
     <text attributes={TextAttributes.BOLD}>Mounts · {mounts().length}</text>
+    <Show when={mounts().length > 0}><text wrapMode="word" fg={props.api.theme.current.textMuted}>{"Prepare host paths and existing files for the image's UID/GID (docker image inspect IMAGE --format '{{.Config.User}}'). Broker access alone does not prove container access. Grant an ACL or matching ownership; use Discover tools to verify."}</text></Show>
     <Index each={mounts()}>{(mount, index) => <box flexDirection="column">
       <text>Host source → server destination</text>
       <input ref={(input: InputRenderable) => fields.set(`source:${index}`, input)} onMouseDown={() => setFocus(controls().findIndex((control) => control.key === `source:${index}`))} value={mount().source} onInput={(value) => updateMount(index, { source: value })} placeholder="/absolute/path/on/host" />
@@ -985,6 +986,8 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
                 <text>Access here: {statusLabel(detailState())}{detailState() === "unassigned" && currentProjectRoot() ? ` · ${currentProjectRoot()} is not assigned` : ""}</text>
                 <Show when={inventory().runtime[detail()?.server.id ?? ""]?.generation}><text fg={props.api.theme.current.textMuted}>Runtime generation: {inventory().runtime[detail()?.server.id ?? ""]?.generation}</text></Show>
                 <Show when={inventory().runtime[detail()?.server.id ?? ""]?.cause}><text fg={props.api.theme.current.error}>Runtime cause: {inventory().runtime[detail()?.server.id ?? ""]?.cause}</text></Show>
+                <Show when={inventory().runtime[detail()?.server.id ?? ""]?.message}><text wrapMode="word" fg={props.api.theme.current.error}>{inventory().runtime[detail()?.server.id ?? ""]?.message}</text></Show>
+                <For each={inventory().runtime[detail()?.server.id ?? ""]?.warnings ?? []}>{(warning) => <text wrapMode="word" fg={props.api.theme.current.warning}>{warning}</text>}</For>
                 <Show when={nextAction()}><text fg={props.api.theme.current.warning ?? props.api.theme.current.primary}>Next: {nextAction()}</text></Show>
                 <Show when={inventory().statuses[detail()?.server.id ?? ""]?.reason}><text fg={props.api.theme.current.error}>{inventory().statuses[detail()?.server.id ?? ""]?.reason}</text></Show>
               </box>

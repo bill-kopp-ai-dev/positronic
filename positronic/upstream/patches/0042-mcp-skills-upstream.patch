@@ -79,7 +79,7 @@ index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..1fdccd113d87a762918d38078214679b
        if (result.isError)
          throw new Error(
 diff --git c/packages/opencode/src/mcp/index.ts i/packages/opencode/src/mcp/index.ts
-index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721b8dc746a 100644
+index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e22c5f8c6 100644
 --- c/packages/opencode/src/mcp/index.ts
 +++ i/packages/opencode/src/mcp/index.ts
 @@ -26,7 +26,7 @@ import { McpOAuthCallback } from "./oauth-callback"
@@ -110,7 +110,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
    status: Record<string, Status>
    clients: Record<string, MCPClient>
    defs: Record<string, MCPToolDef[]>
-@@ -153,16 +157,26 @@ export interface ServerInstructions {
+@@ -153,16 +157,28 @@ export interface ServerInstructions {
    tools: string[]
  }
  
@@ -118,6 +118,8 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
 +  status: "not-started" | "starting" | "ready" | "degraded"
 +  generation?: string
 +  cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"
++  message?: string
++  warnings?: string[]
 +}
 +
  /** An MCP tool in its native shape; consumers adapt it to their own tool format. */
@@ -137,7 +139,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
    readonly clients: () => Effect.Effect<Record<string, MCPClient>>
    readonly instructions: () => Effect.Effect<ServerInstructions[]>
    readonly tools: () => Effect.Effect<Record<string, McpTool>>
-@@ -208,8 +222,9 @@ const layer = Layer.effect(
+@@ -208,8 +224,9 @@ const layer = Layer.effect(
      const auth = yield* McpAuth.Service
      const events = yield* EventV2Bridge.Service
      const browser = yield* McpBrowser.Service
@@ -148,7 +150,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
  
      /**
       * Connect a client via the given transport with resource safety:
-@@ -227,7 +242,12 @@ const layer = Layer.effect(
+@@ -227,7 +244,12 @@ const layer = Layer.effect(
              },
              catch: (e) => (e instanceof Error ? e : new Error(String(e))),
            }),
@@ -162,7 +164,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
        )
      })
  
-@@ -344,17 +364,20 @@ const layer = Layer.effect(
+@@ -344,25 +366,32 @@ const layer = Layer.effect(
        const [cmd, ...args] = mcp.command
        const baseDir = yield* InstanceState.directory
        const cwd = mcp.cwd ? path.resolve(baseDir, mcp.cwd) : baseDir
@@ -193,7 +195,67 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
  
        const connectTimeout = mcp.timeout ?? DEFAULT_TIMEOUT
        return yield* connectTransport(transport, connectTimeout).pipe(
-@@ -493,9 +516,20 @@ const layer = Layer.effect(
+-        Effect.map((client): { client: MCPClient | undefined; status: Status } => ({
+-          client,
+-          status: { status: "connected" },
+-        })),
++        Effect.map((client): { client: MCPClient | undefined; status: Status } => {
++          if (transport instanceof ManagedStdioTransport) transport.initialized()
++          return { client, status: { status: "connected" } }
++        }),
+         Effect.catch((error): Effect.Effect<{ client: MCPClient | undefined; status: Status }> => {
++          if (transport instanceof ManagedStdioTransport) return Effect.promise(async () => {
++            await transport.failed(error)
++            return { client: undefined, status: { status: "failed", error: transport.diagnostic! } }
++          })
+           const msg = error instanceof Error ? error.message : String(error)
+           return Effect.succeed({ client: undefined, status: { status: "failed", error: msg } })
+         }),
+@@ -392,6 +421,8 @@ const layer = Layer.effect(
+           if (!listed) {
+             return yield* Effect.fail(new Error("Failed to get tools"))
+           }
++          const transport = mcpClient.transport
++          if (transport instanceof ManagedStdioTransport) yield* Effect.tryPromise(() => transport.ready())
+           return {
+             mcpClient,
+             status,
+@@ -399,9 +430,16 @@ const layer = Layer.effect(
+             instructions: mcpClient.getInstructions()?.trim(),
+           } satisfies CreateResult
+         }).pipe(
+-          Effect.catchCause((cause) =>
+-            Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore, Effect.andThen(Effect.failCause(cause))),
+-          ),
++          Effect.catchCause((cause) => Effect.gen(function* () {
++            const transport = mcpClient.transport
++            if (transport instanceof ManagedStdioTransport && !Cause.hasInterruptsOnly(cause))
++              yield* Effect.tryPromise(() => transport.failed(Cause.squash(cause))).pipe(Effect.onError(() =>
++                Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)))
++            yield* Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)
++            if (transport instanceof ManagedStdioTransport && !Cause.hasInterruptsOnly(cause))
++              return yield* Effect.fail(new Error(transport.diagnostic))
++            return yield* Effect.failCause(cause)
++          })),
+         )
+       },
+       Effect.map((result): CreateResult => result),
+@@ -440,12 +478,13 @@ const layer = Layer.effect(
+     )
+ 
+     function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number) {
++      const transport = client.transport
+       client.onclose = () => {
+         if (s.clients[name] !== client) return
+         delete s.clients[name]
+         delete s.defs[name]
+         delete s.instructions[name]
+-        s.status[name] = { status: "failed", error: "Connection closed" }
++        s.status[name] = { status: "failed", error: transport instanceof ManagedStdioTransport ? transport.diagnostic ?? "transport-closed" : "Connection closed" }
+         bridge.fork(
+           Effect.logWarning("MCP connection closed", { server: name }).pipe(
+             Effect.andThen(events.publish(ToolsChanged, { server: name })),
+@@ -493,9 +532,20 @@ const layer = Layer.effect(
        Effect.fn("MCP.state")(function* () {
          const cfg = yield* cfgSvc.get()
          const bridge = yield* EffectBridge.make()
@@ -215,7 +277,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
            status: {},
            clients: {},
            defs: {},
-@@ -516,6 +550,15 @@ const layer = Layer.effect(
+@@ -516,6 +566,15 @@ const layer = Layer.effect(
                  return
                }
  
@@ -231,7 +293,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
                const result = yield* create(key, mcp)
                s.status[key] = result.status
                if (result.mcpClient) {
-@@ -538,7 +581,11 @@ const layer = Layer.effect(
+@@ -538,7 +597,11 @@ const layer = Layer.effect(
                clients,
                (client) =>
                  Effect.gen(function* () {
@@ -244,7 +306,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
                    if (typeof pid === "number") {
                      const pids = yield* descendants(pid)
                      for (const dpid of pids) {
-@@ -547,7 +594,9 @@ const layer = Layer.effect(
+@@ -547,7 +610,9 @@ const layer = Layer.effect(
                        } catch {}
                      }
                    }
@@ -255,7 +317,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
                  }),
                { concurrency: "unbounded" },
              )
-@@ -565,7 +614,9 @@ const layer = Layer.effect(
+@@ -565,7 +630,9 @@ const layer = Layer.effect(
        delete s.defs[name]
        delete s.instructions[name]
        if (!client) return Effect.void
@@ -266,7 +328,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
      }
  
      const storeClient = Effect.fnUntraced(function* (
-@@ -589,6 +640,7 @@ const layer = Layer.effect(
+@@ -589,6 +656,7 @@ const layer = Layer.effect(
      })
  
      const status = Effect.fn("MCP.status")(function* () {
@@ -274,28 +336,34 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
        const s = yield* InstanceState.get(state)
  
        const cfg = yield* cfgSvc.get()
-@@ -607,20 +659,51 @@ const layer = Layer.effect(
+@@ -607,20 +675,57 @@ const layer = Layer.effect(
        return result
      })
  
 +    const managedObservation = Effect.fn("MCP.managedObservation")(function* () {
 +      if (!(yield* InstanceState.has(state))) return {}
 +      const s = yield* InstanceState.get(state)
-+      return Object.fromEntries(Object.keys(s.managedCommands).map((name) => {
++      return Object.fromEntries(yield* Effect.forEach(Object.keys(s.managedCommands), (name) => Effect.gen(function* () {
 +        const client = s.clients[name]
-+        const ownsExecution = client?.transport instanceof ManagedStdioTransport && client.transport.ownsExecution
-+        const connected = s.status[name]?.status === "connected" && !!client && !!s.defs[name] && ownsExecution
++        const transport = client?.transport
++        const ownsExecution = transport instanceof ManagedStdioTransport && transport.ownsExecution
++        const engine = transport instanceof ManagedStdioTransport
++          ? yield* Effect.promise(() => transport.observe()) : undefined
++        const connected = s.status[name]?.status === "connected" && !!client && !!s.defs[name] && ownsExecution && engine === "running"
 +        const failed = s.status[name]?.status === "failed"
++        const message = s.status[name]?.status === "failed" ? s.status[name].error : engine !== "running" ? engine : undefined
 +        const command = JSON.parse(s.managedCommands[name]!) as { refreshKey?: string }
 +        return [name, {
-+          status: connected ? "ready" : failed ? "degraded" : "starting",
++          status: connected ? "ready" : failed || engine ? "degraded" : "starting",
 +          generation: command.refreshKey ? Bun.hash(command.refreshKey).toString(16) : undefined,
-+          ...(!ownsExecution && client ? { cause: "identity-mismatch" }
++          ...(message ? { message } : {}),
++          ...(engine && engine !== "running" ? { cause: "observation-unavailable" }
++            : !ownsExecution && client ? { cause: "identity-mismatch" }
 +            : failed ? { cause: s.status[name]?.status === "failed" && s.status[name].error === "Connection closed"
 +            ? "transport-closed"
 +            : "connection-failed" } : {}),
 +        } satisfies ManagedObservation]
-+      }))
++      }), { concurrency: 4 }))
 +    })
 +
 +    const reconcileManaged = Effect.fn("MCP.reconcileManaged")(function* (name?: string) {
@@ -327,7 +395,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
          }))
      })
  
-@@ -638,24 +721,82 @@ const layer = Layer.effect(
+@@ -638,24 +743,82 @@ const layer = Layer.effect(
        return yield* storeClient(s, name, result.mcpClient, result.defs!, result.instructions, mcp.timeout)
      })
  
@@ -419,7 +487,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
      })
  
      function requestTimeout(s: State, name: string, configured: McpEntry | undefined, fallback?: number) {
-@@ -664,12 +805,14 @@ const layer = Layer.effect(
+@@ -664,12 +827,14 @@ const layer = Layer.effect(
      }
  
      const tools = Effect.fn("MCP.tools")(function* () {
@@ -434,7 +502,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
  
        for (const [clientName, client] of Object.entries(s.clients)) {
          if (s.status[clientName]?.status !== "connected") continue
-@@ -680,8 +823,32 @@ const layer = Layer.effect(
+@@ -680,8 +845,32 @@ const layer = Layer.effect(
            continue
          }
          const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
@@ -468,7 +536,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
          }
        }
        return result
-@@ -714,10 +881,12 @@ const layer = Layer.effect(
+@@ -714,10 +903,12 @@ const layer = Layer.effect(
      }
  
      const prompts = Effect.fn("MCP.prompts")(function* () {
@@ -481,7 +549,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resources,
-@@ -728,6 +897,7 @@ const layer = Layer.effect(
+@@ -728,6 +919,7 @@ const layer = Layer.effect(
      })
  
      const resourceTemplates = Effect.fn("MCP.resourceTemplates")(function* (clientName?: string) {
@@ -489,7 +557,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resourceTemplates,
-@@ -743,6 +913,7 @@ const layer = Layer.effect(
+@@ -743,6 +935,7 @@ const layer = Layer.effect(
        label: string,
        meta?: Record<string, unknown>,
      ) {
@@ -497,7 +565,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
        const s = yield* InstanceState.get(state)
        const client = s.clients[clientName]
        if (!client) {
-@@ -971,6 +1142,8 @@ const layer = Layer.effect(
+@@ -971,6 +1164,8 @@ const layer = Layer.effect(
  
      return Service.of({
        status,
@@ -506,7 +574,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..9930d8c522f7dc1600571f3a7d1c7721
        clients,
        instructions,
        tools,
-@@ -998,7 +1171,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
+@@ -998,7 +1193,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
  export const node = LayerNode.make({
    service: Service,
    layer: layer,

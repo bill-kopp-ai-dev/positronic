@@ -1,6 +1,6 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import type { ManagedServers } from "@positronic/mcp-docker/managed"
-import { managedStdio } from "@/mcp/managed-stdio"
+import { managedStdio, ManagedStdioTransport } from "@/mcp/managed-stdio"
 import { withTimeout } from "@/util/timeout"
 
 export async function discoverManagedTools(
@@ -14,11 +14,19 @@ export async function discoverManagedTools(
   // Container diagnostics must not write over the interactive terminal.
   const transport = managedStdio({ command: command[0]!, args: [...command.slice(1)], stderr: "ignore" }, managed)
   const result = await withTimeout(
-    client.connect(transport).then(async () => ({
-      tools: (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description })),
-    })),
+    client.connect(transport).then(async () => {
+      if (transport instanceof ManagedStdioTransport) transport.initialized()
+      const tools = (await client.listTools()).tools.map((tool) => ({ name: tool.name, description: tool.description }))
+      if (transport instanceof ManagedStdioTransport) await transport.ready()
+      return { tools }
+    }),
     30_000,
-  ).catch(() => ({ tools: [], error: "Could not list tools. Check the image, mounts and network, then try again." }))
+  ).catch(async (cause) => ({
+    tools: [],
+    error: transport instanceof ManagedStdioTransport
+      ? await transport.failed(cause).then(() => transport.diagnostic, () => "MCP lifecycle audit failed")
+      : "Could not list tools. Check the image, mounts and network, then try again.",
+  }))
   const cleanup = await client
     .close()
     .then(() => transport.close())

@@ -431,6 +431,8 @@ const McpRuntimeObservation = Schema.Struct({
   status: Schema.Literals(["not-started", "starting", "ready", "degraded"]),
   generation: Schema.optional(Schema.String),
   cause: Schema.optional(Schema.Literals(["connection-failed", "transport-closed", "generation-mismatch", "observation-unavailable", "identity-mismatch"])),
+  message: Schema.optional(Schema.String),
+  warnings: Schema.optional(Schema.Array(Schema.String)),
 })
 
 const McpInstalledResponse = Schema.Struct({

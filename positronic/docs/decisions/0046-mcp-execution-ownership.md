@@ -97,3 +97,20 @@ instância. O identificador apresentado é derivado do `refreshKey`; argv,
 env, paths e credenciais não são publicados. Um cliente desconectado ou cuja
 geração diverge não satisfaz `Ready`. Esta observação não muda ownership,
 recovery, labels, CID ou regras de cleanup da ADR.
+
+### Diagnóstico e acesso do usuário da imagem
+
+Cada tentativa passa a ter UUID de correlação e evento lifecycle durável;
+adquirir a execução prova create, não handshake. O transporte drena stderr
+antes do start e conserva até 8 KiB em memória; somente texto reconhecido
+por allowlist é publicado. A recusa de vault do Notes é registrada com
+`container-vault-access-denied`, etapa `initialize`, execução e tentativa.
+Outros erros recebem código de etapa, sem publicar saída arbitrária. Timeout
+de create conserva `container-create-unknown`, sem inventar ausência.
+
+`Ready` também consulta o Engine fixado e exige CID/labels correspondentes
+em execução. A inspeção administrativa sinaliza labels Percival sem atribuir
+ownership. Bind mounts exigem preparação explícita para UID/GID da imagem;
+a validação de acesso no host continua sendo somente uma verificação do
+broker. A remediação do vault deve usar ACL/ownership restritos, com backup,
+sem `chmod 0777`, sem trocar usuário da imagem ou adotar containers antigos.
