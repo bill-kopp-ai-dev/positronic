@@ -183,11 +183,13 @@ de uma restauração no alvo. Não sobrescrever automaticamente todo o HOME
 com snapshot anterior. Se a instalação nativa for retomada antes da prova,
 será necessário outro corte e backup após pausar novamente.
 
-**Estado operacional:** a ponte nativa segue sob o hold reversível enquanto a
-prova OCI não for autorizada. Para restaurar a habilitação anterior e iniciar
-a unit, o operador executa `python3 /home/bill/Projects/alternative-positronic/positronic/docs/reports/f401-2026-10-21/host-pause.py resume`
-no terminal da sessão. Se a instalação nativa for retomada antes de F4.0.2,
-a próxima prova precisa repetir corte e backup.
+**Estado operacional após a prova:** o operador executou `host-pause.py resume`;
+a unit nativa voltou `enabled/running`. Gateway e broker Percival foram
+restaurados e estão `healthy`; os quatro MCPs Percival originais também estão
+em execução. A retomada da ponte iniciou ainda seis containers MCP Positronic.
+[Resumo sanitizado](./f401-2026-10-21/host-restoration.json). Como writers
+foram retomados após o snapshot, F4.0.2 precisa repetir pausa, corte e backup
+imediatamente antes da primeira escrita no estado real.
 
 G-4.0-A foi fechado após as verificações acima. G-4.0-B segue aberto; não houve
 core OCI sobre o estado real, unit system-level de boot, poweroff ou reboot.

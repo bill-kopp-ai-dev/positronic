@@ -231,7 +231,9 @@ A candidata é `positronic:dev-27ca3d0fa0e6`, fixada pelo ID local
 `sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0`.
 O Engine de sistema está `enabled/active`, conforme saída do operador.
 A ponte nativa estava `enabled/failed`, com `ExecMainStatus=78` e linger
-habilitado. O operador executou a pausa; o hold reversível está ativo.
+habilitado. A pausa e a retomada foram executadas pelo operador; agora está
+`enabled/running`. Gateway, broker e quatro MCPs Percival também foram
+restaurados; gateway e broker estão saudáveis.
 
 O operador autorizou montar somente `cevap-unesp` como projeto, em modo
 somente leitura e no path original. HOME, estado e cwd são preservados em
@@ -241,10 +243,9 @@ do estado durável, restauração e ensaio sobre a cópia passaram.
 Resultado da pausa, corte estável, archive, restauração e validação da
 candidata sobre a cópia constam no relatório e nos anexos sanitizados.
 Os descendentes de `runtime/tmp` e `runtime/cache` ficaram fora do archive e
-foram preservados na origem. A ponte nativa está mantida no hold reversível;
-use `host-pause.py resume` no terminal do operador para recuperar a habilitação
-anterior e iniciar a unit. Se a execução da prova for adiada após a retomada,
-será necessário pausar novamente e obter um corte novo antes de F4.0.2.
+foram preservados na origem. A ponte foi retomada após a prova sobre a cópia;
+como ela voltou antes de F4.0.2, será necessário pausar novamente e obter um
+corte/backup atualizado imediatamente antes dessa etapa.
 O gate histórico G2 de F3.0.5 permanece diferido sob ADR 0047;
 esta verificação não representa seu fechamento.
 
@@ -466,5 +467,6 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 | Data | Mudança |
 |---|---|
 | 2026-10-21 | F4.0.1 concluída: após bloquear a ponte nativa e parar seis containers Percival com mounts RW sobre o HOME, a quiescência passou; backup durável e restore por hash/bytes/ownership/modos/symlinks verificados; 14 SQLite passaram `quick_check`; core candidate ficou healthy sobre cópia com projeto aprovado somente leitura e preservou journals, estado, policy e payloads de identidade. Compatibilidade atual e status do G2 diferido conferidos. G-4.0-A fechado; G-4.0-B aberto. Poweroff permanece sujeito a comando explícito. |
+| 2026-10-21 | Pós-prova: operador retomou a ponte nativa (`enabled/running`); gateway/broker Percival voltaram `healthy` e os quatro MCPs originais foram restaurados. Como houve retomada de writers depois do snapshot, F4.0.2 exige novo corte e backup. |
 | 2026-10-21 | Revisão conjunta dos três planos: boot de sistema incorporado em F5.F3; `deployment.lock` mantido em F5.F4; ID local distinto de digest OCI; HOME/paths/UID/GID e seed conferidos no código; writers exclusivos, compatibilidade/G2, backup e recuperação anteriores à prova. Memory/Docker não homologada por comparação offline. Links e numeração corrigidos; nenhum runtime executado ou gate fechado. |
 | 2026-10-21 | Criação inicial como F3.6, renumerada para **F4.0** na mesma data após verificação de que a série F3.1–F3.8 já estava integralmente em uso no plano F3 arquivado. Cascata: **F4.0** (esta fase) → **F5.0** (antigo F4) → **F6.0** (antigo F5); documentos em `plans/closed/` e `reports/` preservam a numeração histórica. Conteúdo: F4.0.1 (reconciliação: inventário + desvios D1–D7, corrigindo D1–D4) e F4.0.2 (prova em container persistente, unit **system-level**, reboot real, P1–P7). Persistência reaproveita `/home/bill/.positronic` (padrão do sibling `~/.nanobot`). Escopo da IaC limitado ao mínimo; `positronic-iac` completo, publicação, installer e executor MCP permanecem F5.0/F6.0. Sem execução de build/runtime nesta revisão. |
