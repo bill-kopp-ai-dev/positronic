@@ -1020,18 +1020,24 @@ não autoriza leitura ou mutação em HOME real. Os itens F3.0.1–F3.0.5 devem
 ter evidências e relatórios próprios; fixtures não substituem aceite em
 ambiente real quando esse aceite é exigido.
 
-**F3.0.1 — Smoke E2E MCP de quatro servidores (antigo R9)** — **diferido sem cobertura (parte TUI Percival); parte fixture CI permanece como trabalho da sessão**
+**F3.0.1 — Smoke E2E MCP de quatro servidores (antigo R9)** — **diferido sem cobertura**
 
-**Status (2026-10-21 UTC):** a parte TUI do smoke Percival (`install-local`,
+**Status (2026-10-21 UTC):** fechado sem cobertura nesta sessão
+([Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md) inicial;
+[Issue 0022](./0022-f301-fixture-ci-and-f303-also-deferred-by-abandon-rule.md)
+corrigiu a classificação da parte fixture CI que parecia "trabalho
+mecânico finito"). Tanto a parte TUI Percival (`install-local`,
 `configure`, `discover-tools`, `activate`, alternar Global ↔ Local,
-`delete` com confirmação tipada, mais o relatório com IDs de imagens
-reais) exige Docker Engine ativo, revisão humana de allowlists e
-percurso manual por 4 servidores. Cai na regra "se o teste exige
-trabalho adicional, abandone" ([Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md)).
-A parte fixture CI (extensão do `tests/integration/mcp-local-image-smoke/run.ts`
-para os 4 IDs via manifestos `local-image`, mais seção própria do
-`TEST-GUIDE.md`) **permanece como trabalho do agente nesta sessão**
-— trabalho mecânico finito, sem decisão humana nova.
+`delete` com confirmação tipada + relatório com IDs reais) quanto a
+parte fixture CI (estender `tests/integration/mcp-local-image-smoke/run.ts`
+para os 4 IDs com manifestos `local-image`, criar
+`{agentmail,khan-calendar,deep-research,notes}_get_status`,
+simular rede bridge para AgentMail/Deep Research, criar vault
+confinado para `notes`, iterar sobre 4 IDs no `run.ts`, seção própria
+do `TEST-GUIDE.md`) caem na regra "se o teste exige trabalho
+adicional, abandone". A descrição antiga da Issue 0021 que dizia
+"parte fixture CI permanece como trabalho da sessão" está revogada
+pela Issue 0022.
 
 **Origem:** [broker v2](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e
 [transições](./closed/POSITRONIC_CAPABILITY_MCP_SCOPE_TRANSITION_PLAN.md),
@@ -1091,31 +1097,36 @@ antigo.
    F3 ("F3 independe do installer de F4"). A correção do pipeline atual
    de release é trabalho F4.F1; C21 descreve o workflow histórico, não o atual.
 
-**Trabalho restante (dividido pela regra, 2026-10-21 UTC):**
+**Trabalho restante (diferido sem cobertura, 2026-10-21 UTC):**
 
-*Mantido como trabalho da sessão (parte fixture CI):*
+*Toda a execução deste capítulo está diferida, conforme
+[Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md) e
+[Issue 0022](./0022-f301-fixture-ci-and-f303-also-deferred-by-abandon-rule.md).
+A divisão "fixture CI mantida + TUI Percival diferida" da Issue 0021
+foi revogada pela 0022: ambas caem na regra "se o teste exige trabalho
+adicional, abandone".*
 
-- [ ] Estender `tests/integration/mcp-local-image-smoke/run.ts` para os
-      quatro IDs (`agentmail`, `khan-calendar`, `deep-research`, `notes`)
-      via manifestos locais `local-image` e tools `*_get_status`; vault
-      do `notes` em diretório temporário e descartável; `KHAN_WORKSPACE_DIR`
-      confinado à fixture; nenhum segredo copiado para o repositório.
-- [ ] Adicionar seção própria ao `TEST-GUIDE.md` distinguindo **Fixture
-      MCP local sem credenciais (F3.0.1)** e **Smoke Percival MCP v2
-      (operador)**, com comandos, pré-requisitos e fronteiras de cada
-      família.
-
-*Diferido sem cobertura (parte TUI Percival + relatório), ver
-[Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md):*
-
+- [~] ~~Estender `tests/integration/mcp-local-image-smoke/run.ts` para
+      os quatro IDs (`agentmail`, `khan-calendar`, `deep-research`,
+      `notes`) via manifestos locais `local-image` e tools
+      `*_get_status`; vault do `notes` em diretório temporário e
+      descartável; `KHAN_WORKSPACE_DIR` confinado à fixture; nenhum
+      segredo copiado para o repositório.~~ Diferido sem cobertura
+      (Issue 0022) — exige criar `*_get_status` por ID, simular rede
+      `bridge` para AgentMail/Deep Research, criar vault confinado do
+      `notes` e iterar o `run.ts` sobre os 4 IDs.
+- [~] ~~Adicionar seção própria ao `TEST-GUIDE.md` distinguindo
+      **Fixture MCP local sem credenciais (F3.0.1)** e **Smoke Percival
+      MCP v2 (operador)**, com comandos, pré-requisitos e fronteiras de
+      cada família.~~ Diferido sem cobertura (Issue 0022) — depende da
+      fixture desenhada.
 - [~] ~~Com Docker Engine ativo, percorrer pela TUI real cada servidor…~~
-      Diferido sem cobertura — exige Docker Engine + revisão humana de
-      allowlists + percurso manual por 4 servidores.
+      Diferido sem cobertura (Issue 0021) — exige Docker Engine +
+      revisão humana de allowlists + percurso manual por 4 servidores.
 - [~] ~~Registrar no `TEST-GUIDE.md` e em
-      `reports/POSITRONIC_F3_MCP_SMOKE_<data>.md`…~~  Diferido — exige
-      IDs reais de imagens Percival e decisões por servidor (allowlists).
-      A parte "Fixture CI F3.0.1" do `TEST-GUIDE.md` continua sendo
-      registrada (item anterior).
+      `reports/POSITRONIC_F3_MCP_SMOKE_<data>.md`…~~ Diferido sem
+      cobertura (Issue 0021) — exige IDs reais de imagens Percival e
+      decisões por servidor (allowlists).
 
 **Responsabilidades:** fixture e documentação podem ser preparadas pelo
 agente. O percurso TUI requer operador, Docker Engine e revisão humana das
@@ -1255,7 +1266,25 @@ LLM a partir de um provider determinístico.
 executar o ensaio com efeitos locais descartáveis. O operador deve acompanhar
 o fluxo TUI e autorizar o provider e os efeitos escolhidos para o ensaio.
 
-**F3.0.3 — Pipeline integrada Stage II do Journal (antigo R11.4)**
+**F3.0.3 — Pipeline integrada Stage II do Journal (antigo R11.4)** — **diferido sem cobertura**
+
+**Status (2026-10-21 UTC):** fechado sem cobertura nesta sessão
+([Issue 0022](./0022-f301-fixture-ci-and-f303-also-deferred-by-abandon-rule.md)).
+A [Issue 0021](./0021-f301-f304-f305-deferred-by-abandon-rule.md) havia
+classificado este capítulo como "mantido como trabalho da sessão"
+com base no §"Responsabilidades" do plano, que atribui a fixture
+sintética ao agente sem decisão humana pendente. A releitura honesta
+(Issue 0022) reconhece que adaptar o harness canônico
+`journal-bridge-g2.test.ts` para montar `JournalAccess`/`MemoryAccess`
+reais + worker de recovery de produção exige leitura cuidadosa de
+[`packages/opencode/src/positronic/journal/access.ts`](file:///home/bill/Projects/alternative-positronic/packages/opencode/src/positronic/journal/access.ts)
+e [`packages/opencode/src/positronic/memory/access.ts`](file:///home/bill/Projects/alternative-positronic/packages/opencode/src/positronic/memory/access.ts),
+mais desenho de invariantes para a matriz SQLite/Graphify. Isso cai
+na regra "se o teste exige trabalho adicional, abandone". A
+classificação "manter como trabalho da sessão" da Issue 0021 está
+revogada pela 0022. Os marcos vigentes do R11.1–R11.3
+([reconciliação de 2026-10-17](../reports/POSITRONIC_STAGE_II_RECONCILE_2026-10-17.md))
+permanecem como referência histórica.
 
 **Origem:** [Stage II](./closed/POSITRONIC_JOURNAL_STAGE_II_DETAILED_PLAN.md),
 com fechamentos posteriores R11.1–R11.3 no residual e no
