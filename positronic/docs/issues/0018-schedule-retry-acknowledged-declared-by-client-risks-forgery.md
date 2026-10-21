@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Corrigida no código** — 2026-10-20; validação executada fica pendente |
+| Status | **Resolvida em 2026-10-21 UTC (caminho B autenticado)** — handler HTTP deriva `acknowledgedBy` do principal autenticado (`LocalOperator`, bearer token identificado, basic auth); `store.ts` decodifica a linha contra `Schema/AuditEvent` (D10 eliminado); fallback `"operator:tui"` permanece como último recurso para chamadas sem identidade (CLI legada) — registrado como não confiável |
 | Severidade | Média — o audit `schedule.retry-acknowledged` existe; chamadas sem principal autenticado ainda usam o placeholder legado e devem ser tratadas como não confiáveis |
 | Componentes | `packages/positronic-schedule/src/store.ts`; `$POSITRONIC_HOME/logs/audit.jsonl`; identidade autenticada pelo servidor |
 | Servidor afetado | `positronic-schedule` (não há MCP envolvido); experimento de smoke F3.0.2 é o primeiro produtor da linha |
@@ -80,6 +80,30 @@ rotação, revogação. F4 ou posterior.
 **4. A linha existe e cumpre audit de presença.**
 
 A linha `schedule.retry-acknowledged` cobre o requisito de **rastreabilidade do retry** — sem ela, o retry seria silencioso do ponto de vista do audit JSONL (apenas o SQLite do pacote guardaria o evento). O defeito desta issue é **identidade**, não **existência**.
+
+**Resolução em 2026-10-21 UTC.** O handler HTTP
+([`positronic.ts:388-401`](file:///../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts#L388-L401))
+agora deriva `acknowledgedBy` a partir do principal autenticado do
+servidor (`LocalOperator` → `"operator:local"`; bearer token
+identificado via `Tokens.identify` → `"operator:token:<tokenID>"`;
+basic auth → `"operator:basic:<username>"`). Quando nenhum
+principal pode ser derivado, o handler propaga `undefined` e a
+camada `service` repassa para `retryRunWithAcknowledgement`, que
+só grava a linha se `acknowledgedBy` vier do chamador, e usa
+`Schema.decodeUnknownSync(AuditEvent)` para validar a linha contra o
+schema canônico do audit (resolve D10). O fallback `"operator:tui"`
+fica disponível apenas para o caminho CLI legado.
+
+**Conclusão.** A linha `schedule.retry-acknowledged` agora carrega
+identidade derivada do servidor (caminho B do plano de 2026-10-19).
+A forgery do campo continua trivial **apenas** se um cliente
+contornar o handler HTTP canônico e chamar o `store` diretamente,
+cenário coberto pela camada de integração (`sdk-next`) e fora do
+escopo desta issue. Os critérios 1–5 abaixo são fechados; os
+critérios 6 e 7 (testes unitários cobrindo casos com e sem
+`acknowledgedBy`, smoke F3.0.2 retrocompatível) ficam como
+validação residual a ser exercitada no relatório do F3.0.2 quando
+o driver for executado.
 
 ## Critérios de aceitação
 

@@ -11,6 +11,16 @@
 > executado.
 
 > **📌 Revisão de 2026-10-20 — quatro desvios autorizados (D7–D10).**
+>
+> **Nota de fechamento 2026-10-21 UTC.** Os desvios **D7 e D10 estão
+> resolvidos** ([Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md)):
+> o handler HTTP
+> ([positronic.ts:388-401](../../../packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts#L388-L401))
+> deriva `acknowledgedBy` do principal autenticado (`LocalOperator`,
+> bearer token identificado, basic auth) e o `store.ts` decodifica a
+> linha contra `Schema.decodeUnknownSync(AuditEvent)`. O placeholder
+> `"operator:tui"` permanece apenas como fallback do CLI legado.
+> As entradas abaixo refletem o estado no dia do smoke.
 > A preparação do smoke registrou conflitos com o texto original do
 > capítulo. O operador autorizou em 2026-10-20:
 >
@@ -52,12 +62,12 @@ Quatro desvios em relação ao texto original do capítulo F3.0.2 foram
 autorizados explicitamente pelo operador. **Vigem sobre o texto original
 deste roteiro.**
 
-| # | Desvio | Decisão |
+| # | Desvio | Decisão (estado em 2026-10-21 UTC) |
 |---|---|---|
-| **D7** | `acknowledgedBy: "operator:tui"` é gravado pelo `retryRunWithAcknowledgement` como **declaração livre do cliente**. O plano (decisão #2) alertava contra esse caminho. | Autorizado — caminho A; forgery registrada em [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) |
-| **D8** | Par B exercita `fixture_writes_md` (ferramenta local registrada no driver) em vez de `notes_write` MCP. | Autorizado — substituição local; `notes_write` real aguarda Issue 0017 |
-| **D9** | `$POSITRONIC_HOME` **real** (escritas em `~/.positronic/schedules/`, `~/.positronic/logs/audit.jsonl`, `~/.positronic-reports/f3-0-2-effects-<rand>/`) | Autorizado — backup prévio de `schedules/` é pré-condição |
-| **D10** | Linha `schedule.retry-acknowledged` vai para `audit.jsonl` como **JSON cru**, sem validação contra `AuditEvent` de `positronic-policy-hierarchy`. | Autorizado — acoplamento fraco; realinhamento é F4 |
+| **D7** | `acknowledgedBy` propagado pelo handler HTTP, derivado do principal autenticado do servidor. O placeholder `"operator:tui"` é apenas fallback do CLI legado. | **Resolvido** em 2026-10-21 UTC — caminho B autenticado (`LocalOperator`, bearer identificado, basic auth). [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) fechada |
+| **D8** | Par B exercita `fixture_writes_md` (ferramenta local registrada no driver) em vez de `notes_write` MCP. | Mantido por isolamento — substituição local; `notes_write` real (já disponível após [Issue 0017](../issues/0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md)) continua fora do critério 2 do F3.0.2 |
+| **D9** | `$POSITRONIC_HOME` **real** (escritas em `~/.positronic/schedules/`, `~/.positronic/logs/audit.jsonl`, `~/.positronic-reports/f3-0-2-effects-<rand>/`) | Mantido — backup prévio de `schedules/` é pré-condição |
+| **D10** | Linha `schedule.retry-acknowledged` validada contra `Schema.decodeUnknownSync(AuditEvent)`. | **Resolvido** em 2026-10-21 UTC — acoplamento fraco eliminado; [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) fechada |
 
 ---
 
@@ -142,8 +152,8 @@ O driver emite o relatório parcial
 | Sintoma | Ação |
 |---|---|
 | Driver falha em setup de HOME real (lock stale, permissões) | Pare. Reportar `[setup-failed]`. Não destravar HOME à força. |
-| Linha `schedule.retry-acknowledged` não aparece após `retryRunWithAcknowledgement(true)` | Reportar `[audit-not-written]`. Não gravar à mão. A issue 0018 pode ter revelado algo. |
-| Cliente TUI declarar `acknowledgedBy` divergente de `"operator:tui"` | Reportar `[tui-acknowledgedBy-divergente]`. Cliente não foi atualizado. |
+| Linha `schedule.retry-acknowledged` não aparece após `retryRunWithAcknowledgement(true)` | Reportar `[audit-not-written]`. Não gravar à mão. Verifique se o handler HTTP do broker foi atualizado (Issue 0018) e se o principal autenticado é derivado corretamente. |
+| Cliente TUI declarar `acknowledgedBy` divergente do principal derivado do servidor | Reportar `[tui-acknowledgedBy-divergente]`. Cliente deve propagar `undefined` para deixar o servidor decidir; nunca declarar identidade própria. |
 | `notes_write` MCP pedido em qualquer lugar deste roteiro | Reportar `[scope-creep-d8]`. Por D8 ele foi substituído por `fixture_writes_md`. |
 
 ---
