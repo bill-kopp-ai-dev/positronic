@@ -7,7 +7,7 @@
 | Componentes | `positronic/scripts/positronic-dev.sh`; `positronic/Dockerfile` (ENTRYPOINT/CMD); ausência de `positronic/docker-compose.yml` ou unit systemd; ausência de autostart em `~/.config/hypr/autostart.lua`; runtime Docker do operador (`/home/bill/Projects/nanobot/docker-compose.yml` é o paralelismo funcional) |
 | Comportamento reproduzido em | Host Omarchy do operador, sessão gráfica Hyprland ativa em 2026-10-20; `ps -ef | grep -E 'opencode serve|positronic serve|positronic-dev\.sh'` → vazio após reboot matinal; `ss -ltn | grep -E ':4096|:12790'` → vazio; apenas `127.0.0.1:18790` (nanobot Percival) e `127.0.0.1:8765` (gateway WebSocket) estavam em escuta. HOME `~/.positronic` está consistente: o último `audit.jsonl` registrado em 2026-10-17T19:38 (F2.8), runtime/bin sem alteração desde 2026-09-24, nenhum lock stale |
 | Aberto em | 2026-10-20 |
-| Origem | Operador iniciou o roteiro [`POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md`](../plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md) para validar F3.0.1; antes de tocar na TUI MCP pediu que o agente (a) executasse as cinco pré-condições da seção 0 e (b) implantasse a imagem `positronic:dev-b1b3eed535b8` porque ela deveria estar rodando. As pré-condições revelaram que (i) o broker Positronic não estava ativo e (ii) a inicialização manual produziu, em paralelo, **uma duplicata das quatro imagens Percival usadas por F3.0.1** (`agentmail`, `khan-calendar`, `deep-research`, `notes`) mais `osm` e `weather`. Esse conjunto é uma issue composta porque a causa raiz (deploy/autostart) é distinta do efeito colateral (multiplicação de containers) |
+| Origem | Operador iniciou o roteiro [`POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md`](../plans/closed/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md) para validar F3.0.1; antes de tocar na TUI MCP pediu que o agente (a) executasse as cinco pré-condições da seção 0 e (b) implantasse a imagem `positronic:dev-b1b3eed535b8` porque ela deveria estar rodando. As pré-condições revelaram que (i) o broker Positronic não estava ativo e (ii) a inicialização manual produziu, em paralelo, **uma duplicata das quatro imagens Percival usadas por F3.0.1** (`agentmail`, `khan-calendar`, `deep-research`, `notes`) mais `osm` e `weather`. Esse conjunto é uma issue composta porque a causa raiz (deploy/autostart) é distinta do efeito colateral (multiplicação de containers) |
 
 ## TL;DR
 
@@ -20,7 +20,7 @@ não tem nem compose, nem unit systemd, nem entrada Hyprland, nem wrapper no
 shell do operador. O resultado prático é:
 
 1. toda reinicialização da máquina deixa o operador sem o broker Positronic,
-   quebrando qualquer aceite que dependa dele (F3.0.1 e F4.x);
+   quebrando qualquer aceite que dependa dele (F3.0.1 e F5.0.x);
 2. ao tentar suprir a lacuna manualmente, o operador (ou um agente) precisa
    recriar **todas** as dependências do runtime, e o caminho hoje usado
    produz containers extras a partir das mesmas imagens Percival — duplicatas
@@ -30,7 +30,7 @@ shell do operador. O resultado prático é:
 
 A correção desta issue não está dentro do escopo de F3.0.1 e exige decisão do
 operador sobre o caminho de deploy (systemd user service, `docker compose` no
-monorepo, ou adiamento para F4 quando o installer oficial chegar).
+monorepo, ou adiamento para F5.0 quando o installer oficial chegar).
 
 ## Sintomas e limites da investigação
 
@@ -80,7 +80,7 @@ O daemon Docker garante a sobrevivência via `unless-stopped` mesmo sem
 systemd; o operador não precisa fazer mais nada após o boot. **Esse
 mecanismo equivalente não existe para o Positronic** e o plano F3.A
 documenta a imagem pronta mas não o serviço de runtime. O alvo correto
-para o runtime pertence à fase F4 ([release/IaC/install/upgrade](../plans/POSITRONIC_F4_EXECUTION_PLAN.md)).
+para o runtime pertence à fase F5.0 ([release/IaC/install/upgrade](../plans/POSITRONIC_F5_0_EXECUTION_PLAN.md)).
 
 ### 3 — A inicialização manual multiplicou containers Percival
 
@@ -108,7 +108,7 @@ importantes:**
   registros referenciam o `imageId` (digest imutável), portanto os
   containers duplicados **não quebram o schema** do registry — eles
   apenas disputam portas e visibilidade local;
-- do ponto de vista do [`POSITRONIC_F3_EXECUTION_PLAN.md`](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9),
+- do ponto de vista do [`POSITRONIC_F3_EXECUTION_PLAN.md`](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9),
   a inicialização manual **estourou a fronteira de transporte único stdio**
   (decisão #1) ao expor HTTP paralelo; **a fronteira fixture × CI (decisão
   #3) também foi violada** ao criar containers fora do `localhost:5000/percival/...`
@@ -143,9 +143,9 @@ Esta issue **não** cobre:
 
 ## Hipóteses consideradas (não eliminadas por falta de evidência controlada)
 
-1. **Plano F3.A entregou só a imagem**; o serviço de runtime pertence a F4
+1. **Plano F3.A entregou só a imagem**; o serviço de runtime pertence a F5.0
    e ainda não foi codificado nem instalado. **A confirmar** revisando o
-   branch atual e os ADRs de F4.
+   branch atual e os ADRs de F5.0.
 2. **Houve regressão em um wrapper de runtime** (e.g. um unit `positronic-server.service`
    que existia e foi removido acidentalmente). **A confirmar** via `git log -p
    --all -- ~/.config/systemd/user/positronic*` antes da issue ser fechada.
@@ -258,12 +258,12 @@ curl -fsS http://127.0.0.1:4096/global/health
 
 ## Referências
 
-- Plano F3 atual: [`POSITRONIC_F3_EXECUTION_PLAN.md`](../plans/POSITRONIC_F3_EXECUTION_PLAN.md)
+- Plano F3 atual: [`POSITRONIC_F3_EXECUTION_PLAN.md`](../plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md)
   (em particular § "Filosofia e limites de F3", "Reuso e pré-requisitos
   existentes" e "F3.0 — Aceites operacionais herdados do plano de capabilities",
   que é a parte que motivou esta issue).
 - Roteiro W.b em curso:
-  [`POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md`](../plans/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
+  [`POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md`](../plans/closed/POSITRONIC_F3_F301_OPERATOR_RUNBOOK.md)
   e o relatório stub
   [`POSITRONIC_F3_MCP_SMOKE_2026-10-20.md`](../reports/POSITRONIC_F3_MCP_SMOKE_2026-10-20.md).
 - Entrega F3.A documentada: [`POSITRONIC_F3_DOCKER_2026-10-19.md`](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md)
@@ -292,7 +292,7 @@ curl -fsS http://127.0.0.1:4096/global/health
 
 ## Adendo de execução — 2026-10-20
 
-O operador autorizou executar o [plano 0015](../plans/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md).
+O operador autorizou executar o [plano 0015](../plans/closed/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md).
 A [ADR 0046](../decisions/0046-mcp-execution-ownership.md) define ownership
 MCP e a ponte nativa temporária; o [relatório](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md)
 contém artefatos, verificações, backup, rollout e limites.
@@ -315,7 +315,7 @@ prefixo Percival, ausência de label ou prune.
 A ponte supervisiona `opencode serve` nativo, com binário fixado por hash,
 HOME/UID atuais, senha privada, lock de autoridade e linger. O comando
 `positronic` conecta por attach. O Compose de referência foi testado em HOME
-nova UID 10001; MCP dentro do core OCI continua aguardando F5.
+nova UID 10001; MCP dentro do core OCI continua aguardando F6.0.
 
 Critérios efetivos desta correção:
 

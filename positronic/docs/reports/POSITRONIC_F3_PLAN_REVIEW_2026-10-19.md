@@ -9,7 +9,7 @@
 
 | ID | Problema encontrado | Correção no plano e evidência |
 |---|---|---|
-| PR01 | F3.P exigia namespace público antes do primeiro build, mas D1 e os limites de execução adiam a publicação a F4 | Namespace ficou em F4.F2; candidata F3 usa tag local e image ID, sem alegar digest de registry. A fronteira segue [F4](../plans/POSITRONIC_F4_EXECUTION_PLAN.md). |
+| PR01 | F3.P exigia namespace público antes do primeiro build, mas D1 e os limites de execução adiam a publicação a F4 | Namespace ficou em F4.F2; candidata F3 usa tag local e image ID, sem alegar digest de registry. A fronteira segue [F5.0](../plans/POSITRONIC_F5_0_EXECUTION_PLAN.md). |
 | PR02 | F3.P se dizia somente documental e proibia runtime, mas exigia probe validado e baselines executados; incluía gates diferidos na cadeia obrigatória | Separados desenho anterior ao build, checks locais de baseline e implementação/smokes em F3.A. ADRs F3.8 e provider F3.0.4 bloqueiam apenas seus respectivos gates. |
 | PR03 | A tabela de F3.P tinha 15 linhas apesar de anunciar 14; P1.4/P3.4 duplicavam a auditoria JSONC | P3.4 absorvido por P1.4, IDs antigos preservados. Resumo/DoD incluem cinco subfases, com preparação e quatro ondas. |
 | PR04 | A sequência colocava todo G2 na última onda, contrariando D4, e não incorporava F3.P de modo consistente com D1 | F3.P prepara F3.A; inventário read-only e proposta G2 acompanham a primeira onda. Aceite mutável de G2 permanece posterior e especificamente autorizado. D3 continua adiando a auditoria F3.8. |

@@ -6,9 +6,9 @@
 > atual: o desenvolvimento segue no repo pessoal.
 
 - **Status:** estratégia registrada; clonagem **diferida** para entre F3.A
-  e F4.F2.
+  e F5.F2.
 - **Origem da decisão:** decisão **D5** do plano de execução F3
-  ([POSITRONIC_F3_EXECUTION_PLAN.md](./plans/POSITRONIC_F3_EXECUTION_PLAN.md)).
+  ([POSITRONIC_F3_EXECUTION_PLAN.md](plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md)).
 - **Última atualização:** 2026-10-19.
 
 ## 1. Identidade
@@ -16,10 +16,10 @@
 | Campo | Repositório pessoal | Repositório público |
 |---|---|---|
 | URL atual | <https://github.com/bill-kopp-ai-dev/alternative-positronic> | (a criar) <https://github.com/p-bean-labs/positronic> |
-| Propósito | WIP do operador, branches experimentais, force-push permitido, preserva histórico C01–C23 | Release, p.ex.: F4.4 e F5. Privacidade do ledger não muda; apenas o **release** sai daqui. |
+| Propósito | WIP do operador, branches experimentais, force-push permitido, preserva histórico C01–C23 | Release, p.ex.: F5.0 e F6.0. Privacidade do ledger não muda; apenas o **release** sai daqui. |
 | Branch principal | `main` | `main` (com proteção obrigatória) |
 | Force-push em `main` | Permitido pelo operador | **Vedado** por branch protection |
-| Privacidade inicial | (já privado/público, irrelevante para a decisão) | **Privado** até o primeiro `git tag vX.Y.Z` em F4.F1 |
+| Privacidade inicial | (já privado/público, irrelevante para a decisão) | **Privado** até o primeiro `git tag vX.Y.Z` em F5.F1 |
 | Fontes F3.8 | Monorepo, base upstream/patches por SHA | Mesmo commit do monorepo que F3.8 homologar |
 | Relatórios C01–C23 | Sim, no `positronic/docs/reports/` | Não; ficam **só** no repo pessoal |
 
@@ -45,7 +45,7 @@ A clonagem é **ação do operador**, não automatizada. Sequência:
    o suficiente para virar o commit-base do release. Se sim, segue-se;
    senão, F3.A continua.
 4. Operador executa manualmente a clonagem (receita abaixo) **antes** de
-   qualquer push em registry público, **antes** de F4.F2.
+   qualquer push em registry público, **antes** de F5.F2.
 5. Após a clonagem, o repo pessoal passa para **read-only** via
    `Archive this repository` (Settings → Danger zone). Não deletar.
 
@@ -100,7 +100,7 @@ git push -u release main
 ## 5. Após a clonagem
 
 - O repo `p-bean-labs/positronic` permanece **privado** até o primeiro
-  `git tag vX.Y.Z` em F4.F1. O `git tag` marca a transição para público.
+  `git tag vX.Y.Z` em F5.F1. O `git tag` marca a transição para público.
 - O hook `pre-push` (já existente em `.githooks/pre-push` do superprojeto)
   precisa virar GitHub Action check no repo da org, referenciado pela
   branch protection.
@@ -111,8 +111,8 @@ git push -u release main
 
 | Identificador | Onde vive | Quem opera |
 |---|---|---|
-| `pbeanlabs/positronic` (imagens Docker) | Docker Hub, registry `docker.io/pbeanlabs/positronic` | F4.F2 |
-| `p-bean-labs/positronic` (repositório GitHub) | GitHub, org `p-bean-labs` | F4.F1 e F4.F2 |
+| `pbeanlabs/positronic` (imagens Docker) | Docker Hub, registry `docker.io/pbeanlabs/positronic` | F5.F2 |
+| `p-bean-labs/positronic` (repositório GitHub) | GitHub, org `p-bean-labs` | F5.F1 e F5.F2 |
 | `bill-kopp-ai-dev/alternative-positronic` (WIP) | GitHub, owner pessoal | F3 e indefinidamente |
 
 Os três compartilham a raiz `pbeanlabs`/`p-bean-labs` por **convenção**,
@@ -123,10 +123,10 @@ do outro.
 
 - 2026-10-19: criação deste documento e da decisão D5 no plano F3. Slug
   `positronic` na org confirmado pelo operador; privacidade inicial
-  **privada** até o primeiro tag em F4.F1. Clone ainda **não** executado.
+  **privada** até o primeiro tag em F5.F1. Clone ainda **não** executado.
 
 ## 8. Referências
 
-- [POSITRONIC_F3_EXECUTION_PLAN.md](./plans/POSITRONIC_F3_EXECUTION_PLAN.md) — decisão D5.
-- [POSITRONIC_F4_EXECUTION_PLAN.md](./plans/POSITRONIC_F4_EXECUTION_PLAN.md) — gates F4.F1 e F4.F2 onde a clonagem e o primeiro release se materializam.
+- [POSITRONIC_F3_EXECUTION_PLAN.md](plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) — decisão D5.
+- [POSITRONIC_F5_0_EXECUTION_PLAN.md](./plans/POSITRONIC_F5_0_EXECUTION_PLAN.md) — gates F5.F1 e F5.F2 onde a clonagem e o primeiro release se materializam.
 - [positronic/docs/registry-namespace.md](./registry-namespace.md) — guarda-chuva do `pbeanlabs/positronic` no Docker Hub; **independente** deste documento.

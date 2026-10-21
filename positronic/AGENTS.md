@@ -29,14 +29,14 @@ A tese central:
 
 ## Status atual
 
-- **Base entregue:** F1.1–F1.8, F2.1–F2.8 e o refactor histórico “Skills F4” (lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13). Esse aceite não conclui a nova fase F4 de distribuição.
+- **Base entregue:** F1.1–F1.8, F2.1–F2.8 e o refactor histórico “Skills F4” (lacunas saneadas em 2026-09-22; ver `closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md` §13). Esse aceite não conclui a nova fase F5.0 de distribuição.
 - **Entregue:** packages, CLI, HTTP V2, rotas TUI, broker MCP, Skills/Workshop, memória, Dream, Global Agent remoto e rebranding visual `<positronic>`, nos limites dos relatórios existentes.
 - **F3.A local entregue (2026-10-19):** imagem `positronic:dev-07c54d5e6c7f`,
   seed/config/assets, health, TUI e smokes conforme o [relatório F3.A](./docs/reports/POSITRONIC_F3_DOCKER_2026-10-19.md).
   Esse registro é anterior ao corte. F3.8 revalidou a candidata monorepo `positronic:dev-b1b3eed535b8`; ver [relatório](./docs/reports/POSITRONIC_F38_FORK_PATCHED_2026-10-19.md). F3.4 e F3.8 concluídas localmente; F3.0 segue com gates próprios.
-- **Issue 0015 (2026-10-20):** lifecycle MCP com ownership/CID e recuperação, fixtures sem sobras e ponte nativa systemd implantada sob a [ADR 0046](./docs/decisions/0046-mcp-execution-ownership.md). Stop/start, crash e attach validados; reboot real e W.b humano pendentes. [Relatório](./docs/reports/POSITRONIC_ISSUE_0015_2026-10-20.md). Compose permanece canônico para OCI; MCP no core OCI aguarda F5.
+- **Issue 0015 (2026-10-20):** lifecycle MCP com ownership/CID e recuperação, fixtures sem sobras e ponte nativa systemd implantada sob a [ADR 0046](./docs/decisions/0046-mcp-execution-ownership.md). Stop/start, crash e attach validados; reboot real e W.b humano pendentes. [Relatório](./docs/reports/POSITRONIC_ISSUE_0015_2026-10-20.md). Compose permanece canônico para OCI; MCP no core OCI aguarda F6.0.
 - **Issue 0016 (2026-10-20):** attach nativo transmite `--dir <config.home>`, caminhos relativos usam cwd do chamador e fixtures descartam/verificam contextos exclusivos. Release corrigida instalada; contexto indevido removido com preservação dos seis MCPs pretendidos e dos containers alheios. [Relatório](./docs/reports/POSITRONIC_ISSUE_0016_2026-10-20.md). Aceite humano W.b e reboot mantêm seus gates próprios.
-- **Próximas fases:** [F3](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) — reestruturação/fork patched, imagem Docker, seed/HOME, skills locais e aceites herdados; [F4](./docs/plans/POSITRONIC_F4_EXECUTION_PLAN.md) — release/IaC/install/upgrade, operações, remoto, site e G-R7/G-R15; [F5](./docs/plans/POSITRONIC_F5_EXECUTION_PLAN.md) — MCP App Store, Native MCP Manager e executor restrito. F3 independe do installer de F4; F4 independe do executor de F5.
+- **Próximas fases:** [F3](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) — reestruturação/fork patched, imagem Docker, seed/HOME, skills locais e aceites herdados; [F4.0](./docs/plans/POSITRONIC_F4_0_EXECUTION_PLAN.md) — reconciliação com a IaC reformulada e prova do agente em container persistente com boot; [F5.0](./docs/plans/POSITRONIC_F5_0_EXECUTION_PLAN.md) — release/IaC/install/upgrade, operações, remoto, site e G-R7/G-R15; [F6.0](./docs/plans/POSITRONIC_F6_0_EXECUTION_PLAN.md) — MCP App Store, Native MCP Manager e executor restrito. F4.0 bloqueia o aceite do installer de F5.0; F5.0 independe do executor de F6.0.
 - **Em execução:** capability MCP sob a [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) e o [plano MCP](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md): imagens locais, inventário v2, classes Global/Local e gestão pela TUI. O plano F5 Docker MCP Catalog/Gateway é histórico e não define o runtime do agente.
 - **TUI MCP:** `/mcp` organiza Overview, Installed, Global, Local e Discover; `mcp server` oferece gestão CLI. Catalogs/Profiles F5 permanecem como superfícies arquivadas de leitura, fora do caminho de invocação.
 
@@ -44,7 +44,7 @@ A tese central:
 
 ### Antes de implementar features grandes
 
-1. Identifique em qual fase a feature vive (F1–F5), usando os planos ativos; “Skills F4” e “F5 Catalog/Gateway” arquivados são registros históricos distintos
+1. Identifique em qual fase a feature vive (F1–F6), usando os planos ativos; “Skills F4” e “F5 Catalog/Gateway” arquivados são registros históricos distintos
 2. Revise os ADRs vigentes para ver se conflita
 3. Se houver conflito, escreva/atualize um ADR antes de implementar
 4. Busque forks/plugins maduros em [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md)
@@ -194,7 +194,8 @@ checkpoints adicionais de recuperação. A independência não exige mover HOME.
 | F1 | `@positronic/projects`, `@positronic/journal`, `@positronic/goal`, `@positronic/schedule`, `@positronic/policy-hierarchy`, `@positronic/global-agent` (skeleton) |
 | F2 | `@positronic/mcp-docker`, `@positronic/skill-workshop`, `@positronic/memory-graphify`, `@positronic/memory-explorer` |
 | F3 | Reestruturação fork patched, imagem Docker/seed/HOME, gerência local de skills, correções de runtime/fixtures C08–C12 e aceites herdados F3.0 |
-| F4 | Release/IaC/install/upgrade, boot Compose, operações/doctor/backup/audit, remoto, site, G-R7/G-R15; sem dependência do catálogo/executor F5 |
-| F5 | MCP App Store aberta, catálogo/imagens curadas, Native MCP Manager e executor host restrito/stdio, com ADR antes da implementação |
+| F4.0 | Reconciliação do core com a IaC reformulada e prova do agente em container persistente com boot real; bloqueia o aceite do installer de F5.0 |
+| F5.0 | Release/IaC/install/upgrade, boot Compose, operações/doctor/backup/audit, remoto, site, G-R7/G-R15; sem dependência do catálogo/executor F6.0 |
+| F6.0 | MCP App Store aberta, catálogo/imagens curadas, Native MCP Manager e executor host restrito/stdio, com ADR antes da implementação |
 
 Não antecipe features de fase posterior sem alinhamento explícito.
