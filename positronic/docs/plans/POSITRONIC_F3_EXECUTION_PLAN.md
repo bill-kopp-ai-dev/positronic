@@ -1108,7 +1108,15 @@ antigo.
 agente. O percurso TUI requer operador, Docker Engine e revisão humana das
 allowlists/configurações antes da ativação.
 
-**F3.0.2 — Smoke integrado de schedules (antigo R10)**
+**F3.0.2 — Smoke integrado de schedules (antigo R10)** — **P3 (cobertura manual)**
+
+**Status (2026-10-21 UTC):** descontinuado como smoke automatizado.
+Driver e fixture foram removidos do disco. Cobertura por teste
+unitário vigente + procedimentos manuais sob demanda (P3). Veja a
+[Issue 0019](./0019-f302-smoke-driver-deferred-to-manual-coverage.md).
+A regra operacional "stub × LLM real é P0" foi registrada no
+[runbook F3.0.2](./POSITRONIC_F3_F302_OPERATOR_RUNBOOK.md) e o D12
+(documentos fora de sincronia) também.
 
 **Origem:** [issue 0008](./closed/POSITRONIC_ISSUE_0008_GLOBAL_SESSION_SCHEDULE_PLAN.md),
 [preapproval](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) e
@@ -1121,10 +1129,7 @@ corrigida (paths de Policy resolvidos ao montar a camada, com 26/26 na suíte
 composta). Bloqueio/retry, invalidação, `deny`, controles de escopo e UX foram
 exercitados em execuções distintas no
 [smoke parcial](../reports/POSITRONIC_SCHEDULE_SMOKE_2026-10-17.md).
-A chamada manual então observada já era permitida pela policy própria da
-sessão: prova ausência do contexto de grants, sem provar bloqueio manual.
-Resta uma única corrida encadeada A/B. Os testes canônicos vigentes que
-encapsulam o desenho esperado estão em
+Os testes canônicos vigentes que encapsulam o desenho esperado estão em
 [`packages/positronic-schedule/test/dispatcher.test.ts`](../../../packages/positronic-schedule/test/dispatcher.test.ts)
 (`does not automatically replay an uncertain once delivery` e
 `keeps policy-blocked once runs retryable`) e em

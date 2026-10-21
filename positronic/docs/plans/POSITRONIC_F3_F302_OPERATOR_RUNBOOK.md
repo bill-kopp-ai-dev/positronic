@@ -69,37 +69,63 @@ deste roteiro.**
 | **D9** | `$POSITRONIC_HOME` **real** (escritas em `~/.positronic/schedules/`, `~/.positronic/logs/audit.jsonl`, `~/.positronic-reports/f3-0-2-effects-<rand>/`) | Mantido — backup prévio de `schedules/` é pré-condição |
 | **D10** | Linha `schedule.retry-acknowledged` validada contra `Schema.decodeUnknownSync(AuditEvent)`. | **Resolvido** em 2026-10-21 UTC — acoplamento fraco eliminado; [Issue 0018](../issues/0018-schedule-retry-acknowledged-declared-by-client-risks-forgery.md) fechada |
 
+### D11 — O servidor `opencode serve` é o dispatcher (2026-10-20)
+
+Registrado na sessão preparatória do F3.0.2 antes da
+[Issue 0019](../issues/0019-f302-smoke-driver-deferred-to-manual-coverage.md).
+Deixou de ser operacional: o driver não foi construído e
+`tests/integration/schedule-smoke/` foi removido. Mantido aqui para
+que F4 não reabra a discussão do `Dispatcher.makeDispatcher` no
+driver.
+
+### Regra — stub × LLM real é P0 (2026-10-21)
+
+> **Se o operador pediu driver com LLM real e o subagente (ou um
+> turno anterior) entregou `trigger: (s) => Effect.succeed({status:
+> "succeeded", detail: "stub ..."})`, trate como P0. Descarte o stub
+> do subagente sem executar. Registre o stub descartado como Issue
+> nova antes de continuar.**
+
+Aplicável em F3.x e em qualquer F4 subsequente em que um driver de
+smoke deva fazer chamadas reais de LLM/Provider.
+
+### D12 — divergência plano × runbook sobre provider (2026-10-21)
+
+Plano §F3.0.2 pede "trigger-stub in-process" (decisão #1); runbook §0
+exige "MiniMax-M3 real". Os dois documentos nunca foram
+reconciliados. Esta Issue 0019 fecha a divergência por descontinuação
+do F3.0.2 como smoke automatizado; plano e runbook precisarão ser
+alinhados em F4 com a decisão explícita.
+
 ---
 
 ## 1. Drivers automatizados
 
-O driver integrado vive em
-[`tests/integration/schedule-smoke/run-f3-0-2.ts`](../../../tests/integration/schedule-smoke/run-f3-0-2.ts)
-(produzido nesta sessão). Cobre os critérios:
+**Status (2026-10-21 UTC):** o driver automatizado do F3.0.2 foi
+descontinuado. Esta seção está mantida como referência para F4 e
+detalha **quais critérios ficam cobertos pela suíte unitária vigente**
+e **quais migram para cobertura manual do operador** (P3). Veja a
+[Issue 0019](../issues/0019-f302-smoke-driver-deferred-to-manual-coverage.md).
 
 - **1.** A bloqueia sem grant; TUI e audit mostram bloqueio + IDs
-  `scheduleID`/`runID`.
-- **2.** Grant de A = `bash` com pattern exato confinado **não**
-  é herdado por B = `fixture_writes_md` × `**/*.md`, **nem** por
-  chamada manual sob policy própria restritiva, **nem** permite
-  comando fora do pattern; retry preserva `runID` e confere efeito
-  em `~/.positronic-reports/f3-0-2-effects-<rand>/bash.txt`.
-- **3.** B recebe grant próprio que permite passar pelo trigger,
-  mas regra `deny` da ferramenta no projeto a bloqueia como
-  `skipped` terminal; verificar evento de audit com scope e IDs.
-  B não é elegível para retry de bloqueio.
-- **4.** Editar o prompt de A exige confirmação `invalidate <name>`
-  (delegado ao driver); aprovação antiga fica obsoleta e bloqueia.
-- **5.** Remover somente o `deny` do controle afetado; observar
-  nova ocorrência recorrente de A bloqueada por `approval-stale`;
-  conferir `current`; guardar run bloqueado; pausar ocorrências
-  extras. Controle `once` em agenda separada (`f302-once-retry`).
-- **7.** Controles de outra sessão → `skipped`; schedule sem
-  `projectPath` → `blocked`; audit sanitizado sem prompt, email
-  ou credenciais.
-
-**Fora do driver (gate humano W.d, §6):** critério 6 — TUI `a`,
-`Shift+R`, `x`, com confirmação `retry-possible-duplicate`.
+  `scheduleID`/`runID`. → Coberto por
+  [`packages/positronic-schedule/test/dispatcher.test.ts`](../../../packages/positronic-schedule/test/dispatcher.test.ts)
+  (`keeps policy-blocked once runs retryable`).
+- **3.** B recebe grant próprio; regra `deny` no projeto a bloqueia
+  como `skipped` terminal. → Coberto pela mesma suíte +
+  [`policy-decision.test.ts`](../../../packages/positronic-schedule/test/policy-decision.test.ts).
+- **4.** Editar o prompt de A exige `invalidate <name>`. → Coberto
+  pelo teste `updatePrompt strips grants silently`
+  ([Issue 0014](./closed/0014-schedule-update-prompt-strips-grants-silently.md))
+  e a invariante `setGrants` em store.
+- **7.** Outra sessão → `skipped`; sem `projectPath` → `blocked`;
+  audit sanitizado. → Coberto pelos testes da suíte
+  [`positronic-policy-hierarchy`](../../../packages/positronic-policy-hierarchy/src/store.ts)
+  (audit JSONL append-only).
+- **2, 5.** Grant de A (comando exato confinado, retry preservando
+  `runID`); `once` × retry com confirmação `retry-possible-duplicate` →
+  **Cobertura manual do operador** (P3). Procedimento em §3 abaixo.
+- **6.** TUI `a`, `Shift+R`, `x` → gate humano W.d do §6 abaixo.
 
 ---
 
@@ -113,29 +139,87 @@ Esta seção **não pode ser preenchida pelo agente**. O operador deve:
    somente leitura. Colar no relatório.
 3. Com a definição B visível, preparar um cenário `uncertain`:
    - Pausar o dispatcher (cron do HOME real);
-   - Provocar uma falha transitória (simulada via driver);
+   - Provocar uma falha transitória (simulada por mudança de
+     provider ou por remoção temporária do `permission.deny` no
+     `.positronic/policy.json` do projeto sintético);
    - Conferir que o status do run vira `uncertain` na TUI.
 4. Pressionar `Shift+R` no run `uncertain`, digitar exatamente
    `retry-possible-duplicate` quando a UI pedir. Capturar:
    - o prompt da TUI (texto literal);
    - a linha gravada em `~/.positronic/logs/audit.jsonl`
      (sanitizar paths antes de colar);
-   - o `runID` preservado entre tentativas.
-5. Pressionar `x` em uma definição de teste, digitar o `id` literal
-   quando a UI pedir. Capturar o diálogo de confirmação.
-6. **NÃO** praticar `x` em `f302-sched-A` nem `f302-sched-B`
-   antes de o relatório ser gerado — preserve o estado para as
-   próximas checagens.
+   - o `runID` preservado entre tentativas;
+   - o `acknowledgedBy` da linha (esperado: `operator:basic:<user>`
+     se o operador entrou com Basic auth).
+5. Pressionar `x` em uma definição de teste (não em `f302-sched-A`
+   nem em `f302-sched-B`), digitar o `id` literal quando a UI
+   pedir. Capturar o diálogo de confirmação.
 
 > **STOP AND INFORM.** O critério 6 só fecha com o seu console.
-> O driver cobre 1–5 e 7 sozinho; parar e esperar a sua confirmação.
+> O driver foi descontinuado (Issue 0019); agora **nada** de 1–5/7
+> é automatizado. Tudo é manual, e o operador segue este runbook
+> como roteiro.
 
 ---
 
-## 3. Critério 7 — audit sanitizado
+## 3. Critérios 2 e 5 — cobertura manual do operador (P3)
 
-O driver emite o relatório parcial
-`docs/reports/POSITRONIC_F3_SCHEDULE_SMOKE_<data>.md` com:
+Com o driver automatizado descontinuado (Issue 0019), os critérios
+que dependiam de LLM real ficam como procedimento manual de ~10
+minutos. Esta seção **não pode ser automatizada** — o operador
+executa sob demanda, contra o `~/.positronic` real.
+
+### 3.1 Critério 2 — grant de A + retry preservando `runID`
+
+1. O schedule `f302-sched-A` já está no `schedules.db` real (recorde:
+   backup `~/.positronic/schedules.pre-f302-672c7876/` contém o
+   estado anterior; em 2026-10-20 foi recriado com `grants: []`).
+   Confirme com `sqlite3 ~/.positronic/schedules.db "SELECT name,
+   cron FROM schedules"`.
+2. Conceda grant via TUI ou HTTP:
+   `POST /positronic/schedule/f302-sched-A/grant` com
+   `[{permission: "bash", pattern: "<comando-exato-confinado>"}]`.
+   O `comando-exato-confinado` é o registrado em §0.1.2 (decorado
+   em §4 abaixo).
+3. Acompanhe o tick de 5 s na TUI; o run deve aparecer
+   `succeeded` com `runID` fixo. Capture a linha em
+   `~/.positronic/logs/audit.jsonl`.
+4. Tentativa do mesmo comando fora do pattern (ex.: `bash`,
+   redirecionador) **deve** ser bloqueada como `approval-mismatch`
+   com `runID` idêntico ao anterior (não é um novo run).
+5. Editar o prompt via `updatePrompt` deve pedir
+   `invalidate f302-sched-A` e o run seguinte é bloqueado por
+   `approval-stale`. Capture a linha.
+
+### 3.2 Critério 5 — `once` × retry com `retry-possible-duplicate`
+
+1. Dispense o schedule `f302-once-retry` (já no store).
+2. Acione-o uma vez; observe o primeiro run `uncertain` na TUI.
+3. `Shift+R`; quando a UI pedir a confirmação, digite
+   exatamente `retry-possible-duplicate`. Capture:
+   - a linha `schedule.retry-acknowledged` em `audit.jsonl`;
+   - o campo `acknowledgedBy` real (esperado:
+     `operator:basic:<user>` ou `operator:token:<id>`);
+   - o `runID` preservado entre tentativas.
+
+### 3.3 Saída do procedimento
+
+Anexar ao relatório da Issue 0019 (ou abrir uma Issue 0020 quando
+esta for fechada) os artefatos:
+
+- contagens por `result` em `audit.jsonl` filtradas por
+  `metadata.scheduleID` (`sqlite3 ... -A column` ou
+  [`jq`](https://jqlang.org/) com `select(.metadata.scheduleID)`);
+- amostra de linhas de `schedule.retry-acknowledged` com
+  `acknowledgedBy` visível;
+- capturas de tela da TUI.
+
+---
+
+## 4. Critério 7 — audit sanitizado
+
+O critério 7 (audit sanitizado, ausência de prompt/email/credenciais)
+**ainda é verificável manualmente** e segue a mesma forma de antes:
 
 - contagens por `result` para `experimental.positronic.schedule.*`
   (paralelo aos eventos de `audit.jsonl`);
