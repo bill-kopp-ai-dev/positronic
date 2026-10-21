@@ -52,6 +52,7 @@ export const AuditEvent = Schema.Struct({
   sessionID: Schema.optional(Schema.String),
   scheduleID: Schema.optional(Schema.String),
   scheduleRunID: Schema.optional(Schema.String),
+  acknowledgedBy: Schema.optional(Schema.String),
   callID: Schema.optional(Schema.String),
 })
 export interface AuditEvent extends Schema.Schema.Type<typeof AuditEvent> {}

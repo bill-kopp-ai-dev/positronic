@@ -44,6 +44,7 @@ export interface Interface {
   readonly revoke: (id: string) => Effect.Effect<boolean, TokenError>
   readonly active: () => Effect.Effect<boolean, TokenError>
   readonly authenticate: (input: { readonly token: string; readonly remote?: string }) => Effect.Effect<"allow" | "deny" | "rate_limited", TokenError>
+  readonly identify?: (input: { readonly token: string }) => Effect.Effect<string | undefined, TokenError>
 }
 
 export class Service extends Context.Service<Service, Interface>()("@positronic/GlobalAgentTokens") {}
@@ -210,6 +211,10 @@ export function make(paths: Paths.PositronicPaths): Interface {
           return "allow" as const
         }),
       ))
+    }),
+    identify: Effect.fn("GlobalAgentTokens.identify")(function* (input) {
+      const document = yield* semaphore.withPermits(1)(read())
+      return document.tokens.find((item) => item.revokedAt === undefined && equalHash(item.hash, hash(input.token)))?.id
     }),
   }
 }

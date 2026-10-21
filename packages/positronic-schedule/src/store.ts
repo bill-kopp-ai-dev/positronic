@@ -4,6 +4,7 @@ import { appendFileSync } from "node:fs"
 import { basename, dirname, join } from "node:path"
 import { Database } from "bun:sqlite"
 import { Effect, Schema } from "effect"
+import { AuditEvent } from "@positronic/policy-hierarchy/schema"
 import { nextCronAt, validateCron } from "./cron"
 import { authorizationFingerprint, authorizationState } from "./authorization"
 import type { AuthorizationState } from "./authorization"
@@ -374,7 +375,12 @@ export class ScheduleStore {
     return this.retryRunWithAcknowledgement(runID, false)
   }
 
-  retryRunWithAcknowledgement(runID: string, confirmPossibleDuplicate = false, expectedScheduleID?: string): Effect.Effect<ScheduleRun, ScheduleError> {
+  retryRunWithAcknowledgement(
+    runID: string,
+    confirmPossibleDuplicate = false,
+    expectedScheduleID?: string,
+    acknowledgedBy?: string,
+  ): Effect.Effect<ScheduleRun, ScheduleError> {
     const self = this
     return Effect.try({
       try: () => {
@@ -411,14 +417,11 @@ export class ScheduleStore {
         } finally {
           db.close()
         }
-        // F3.0.2 D7 + D10: gravar `schedule.retry-acknowledged` no audit
-        // JSONL do sistema **apenas** quando o cliente confirmou possível
-        // duplicação. A escrita acontece **fora** da transação SQLite para
-        // que um erro de I/O do audit não estoure a operação de retry.
-        // A origem é declarada pelo cliente (D7) — forgery registrada na
-        // Issue 0018; o realinhamento para operator-id autenticado é F4.
+        // Gravar o acknowledgment no audit apenas quando o operador
+        // confirmou possível duplicação. A identidade vem do caller
+        // confiável; a borda HTTP a deriva do principal autenticado.
         if (isUncertainAcknowledgement) {
-          self.appendRetryAcknowledgedAudit({ scheduleID: run.scheduleID, runID })
+          self.appendRetryAcknowledgedAudit({ scheduleID: run.scheduleID, runID, acknowledgedBy })
         }
         return run
       },
@@ -426,15 +429,10 @@ export class ScheduleStore {
     })
   }
 
-  // F3.0.2 D7 + D10: append cru (JSON.stringify) em
-  // $POSITRONIC_HOME/logs/audit.jsonl. Acoplamento fraco — não valida
-  // contra o schema `AuditEvent` de `positronic-policy-hierarchy`. A
-  // origem `acknowledgedBy` é literal declarada pelo cliente; ver
-  // Issue 0018 para o realinhamento em F4.
-  private appendRetryAcknowledgedAudit(payload: { scheduleID: string; runID: string }): void {
+  private appendRetryAcknowledgedAudit(payload: { scheduleID: string; runID: string; acknowledgedBy?: string }): void {
     const path = Paths.systemAuditLogPathForHome(this.home)
     mkdirSync(dirname(path), { recursive: true, mode: 0o700 })
-    const line = {
+    const line = Schema.decodeUnknownSync(AuditEvent)({
       ts: new Date().toISOString(),
       level: "info",
       permission: "schedule.retry-acknowledged",
@@ -443,8 +441,8 @@ export class ScheduleStore {
       scope: "schedule",
       scheduleID: payload.scheduleID,
       scheduleRunID: payload.runID,
-      acknowledgedBy: "operator:tui",
-    }
+      acknowledgedBy: payload.acknowledgedBy ?? "operator:tui",
+    })
     appendFileSync(path, JSON.stringify(line) + "\n", { encoding: "utf8", mode: 0o600 })
   }
 

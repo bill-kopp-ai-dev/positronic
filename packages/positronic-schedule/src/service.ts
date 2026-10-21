@@ -162,7 +162,12 @@ export interface Interface {
    * @example yield* schedules.retryRun(runID)
    * @adr 0020
    */
-  readonly retryRun: (runID: string, confirmPossibleDuplicate?: boolean, expectedScheduleID?: string) => Effect.Effect<ScheduleRun, ScheduleError>
+  readonly retryRun: (
+    runID: string,
+    confirmPossibleDuplicate?: boolean,
+    expectedScheduleID?: string,
+    acknowledgedBy?: string,
+  ) => Effect.Effect<ScheduleRun, ScheduleError>
   /**
    * Lists historical runs for a schedule ID.
    *

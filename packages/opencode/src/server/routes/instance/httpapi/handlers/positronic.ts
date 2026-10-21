@@ -10,6 +10,7 @@ import { DreamReview } from "@/positronic/memory/dream-review"
 import { MemoryGraph } from "@positronic/memory-graphify"
 import { asMemoryError } from "../groups/memory"
 import { Effect } from "effect"
+import { HttpServerRequest } from "effect/unstable/http"
 import { HttpApiBuilder, HttpApiError } from "effect/unstable/httpapi"
 import { Projects } from "@positronic/projects"
 import { Paths } from "@positronic/projects"
@@ -27,6 +28,7 @@ import { resolve } from "node:path"
 import { Policy } from "@positronic/policy-hierarchy"
 import { GlobalAgent } from "@positronic/global-agent"
 import { Tokens } from "@positronic/global-agent/tokens"
+import { ServerAuth } from "@/server/auth"
 import { McpDocker, McpSchema } from "@positronic/mcp-docker"
 import { MCP } from "@/mcp"
 import { SkillWorkshop } from "@positronic/skill-workshop"
@@ -383,6 +385,20 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
     const policy = yield* Policy.Service
     const globalAgent = yield* GlobalAgent.Service
     const tokens = yield* Tokens.Service
+    const retryAcknowledgedBy = Effect.gen(function* () {
+      if (yield* ServerAuth.LocalOperator) return "operator:local"
+      const request = yield* HttpServerRequest.HttpServerRequest
+      const bearer = /^Bearer\s+(.+)$/i.exec(request.headers.authorization ?? "")?.[1]
+      if (bearer) {
+        if (!tokens.identify) return undefined
+        const tokenID = yield* tokens.identify({ token: bearer }).pipe(Effect.mapError(asInternal))
+        if (tokenID) return `operator:token:${tokenID}`
+        return undefined
+      }
+      const config = yield* ServerAuth.Config
+      if (ServerAuth.required(config)) return `operator:basic:${config.username}`
+      return undefined
+    })
     const mcpDocker = yield* McpDocker.Service
     const mcp = yield* MCP.Service
     const reconcileManagedMcp = (name: string) => mcp.reconcileManaged(name).pipe(
@@ -839,8 +855,9 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       payload: { confirmPossibleDuplicate?: boolean }
     }) {
       const item = yield* schedule.get(ctx.params.name).pipe(Effect.mapError(asScheduleError))
+      const acknowledgedBy = yield* retryAcknowledgedBy
       const run = yield* schedule
-        .retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id)
+        .retryRun(ctx.params.runID, ctx.payload.confirmPossibleDuplicate, item.schedule.id, acknowledgedBy)
         .pipe(Effect.mapError(asScheduleError))
       yield* Effect.logInfo("schedule blocked run retry requested", {
         scheduleID: item.schedule.id,

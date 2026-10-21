@@ -2,9 +2,9 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — 2026-10-20, divergência explícita em relação ao plano F3.0.2 (decisão #2, 2026-10-19); correção autocontida em F4 |
-| Severidade | Média — o audit `schedule.retry-acknowledged` ainda existe e cumpre sua função de rastreabilidade, mas a coluna `acknowledgedBy` é honesta apenas para clientes bem-comportados; clientes maliciosos podem forjar a origem |
-| Componentes | [`packages/positronic-schedule/src/store.ts:retrylWithAcknowledgement`](file:///../../packages/positronic-schedule/src/store.ts); `$POSITRONIC_HOME/logs/audit.jsonl`; futuro consumidor autenticado (operator-id / assinatura de cliente) |
+| Status | **Corrigida no código** — 2026-10-20; validação executada fica pendente |
+| Severidade | Média — o audit `schedule.retry-acknowledged` existe; chamadas sem principal autenticado ainda usam o placeholder legado e devem ser tratadas como não confiáveis |
+| Componentes | `packages/positronic-schedule/src/store.ts`; `$POSITRONIC_HOME/logs/audit.jsonl`; identidade autenticada pelo servidor |
 | Servidor afetado | `positronic-schedule` (não há MCP envolvido); experimento de smoke F3.0.2 é o primeiro produtor da linha |
 | Relação | Complementa a [Issue 0017](./0017-mcp-container-missing-after-scope-transition-leaves-ui-ready.md) — 0017 trata de defeito silencioso na imagem do container MCP, esta 0018 trata de **provedor de identidade** do audit. Sem vínculo operacional direto entre os dois |
 
@@ -87,46 +87,53 @@ A linha `schedule.retry-acknowledged` cobre o requisito de **rastreabilidade do 
    como argumento explícito e usa esse valor quando presente;
    quando ausente, registra `acknowledgedBy: "operator:tui"` como
    **placeholder declarado** (não como identidade).
-2. A camada HTTP injeta `acknowledgedBy = "<operator-session-id>"`
-   a partir do `x-positronic-operator` validado.
-3. A TUI passa o operator-id da sessão visível quando confirma o retry
-   pelo `R`/`Shift+R`. O handler HTTP existente (CLI/HTTP) também
-   injeta.
+2. A camada HTTP deriva `acknowledgedBy` no servidor a partir do
+   principal autenticado: ID interno do token bearer ou usuário Basic
+   configurado. Chamadas `LocalOperator` recebem `operator:local`.
+   `x-positronic-operator` é uma credencial do broker MCP, não um ID de
+   sessão, e não é usado como identidade do retry.
+3. A TUI não envia identidade declarada. O handler HTTP atribui o
+   principal que a middleware validou; o CLI local passa `operator:cli`.
 4. Consumidores do `audit.jsonl` que dependem de identidade do operator
    (alertas, dashboards) tratam a string literal `"operator:tui"`
    como **não-confiável** e buscam o operator-id real.
 5. O schema `AuditEvent` em
    `positronic-policy-hierarchy/Schema/AuditEvent` é estendido com
-   `acknowledgedBy?: Schema.String`; o `audit.jsonl` valida contra
-   o schema; o SDK JS experimental é regenerado.
+   `acknowledgedBy?: Schema.String`; a linha do retry valida contra
+   o schema. O SDK JS não expõe esse schema e não requer regeneração
+   enquanto o contrato público Protocol/HttpApi não mudar.
 6. Os testes unitários de `positronic-schedule` cobrem (a) chamada com
    `acknowledgedBy` explícito, (b) chamada sem `acknowledgedBy`
-   registra o placeholder declarado, (c) chamada forjada por
-   cliente malicioso é rejeitada **antes** de gravar a linha (caminho
-   B em diante).
+   registra o placeholder declarado, (c) identidade enviada pelo cliente
+   não altera o principal derivado no servidor.
 7. O smoke F3.0.2 permanece retrocompatível: o driver pode omitir
    `acknowledgedBy` e produzir o placeholder; smoke não quebra.
 
-## Próximo passo
+## Contexto histórico
 
-A correção auto-contida desta issue pertence a **F4** (regeneração de
-SDK exige fluxo de release). O F3.0.2 fecha com a lacuna declarada em
-relatório (D7). Nenhum gate F3.0.x fica **bloqueado** por esta issue;
-o critério "rastreabilidade do retry" já é cumprido pelo placeholder.
+O F3.0.2 foi planejado para fechar com a lacuna D7 declarada; nenhum gate
+F3.0.x dependia da atribuição de identidade. A correção foi implementada
+depois, sem alterar o contrato público Protocol/HttpApi, portanto não
+exigiu regenerar o SDK.
 
 A Issue 0017 (vault `notes`) e esta Issue 0018 (forgery
 `acknowledgedBy`) **não** estão acopladas: a primeira é infraestrutura
 MCP, esta é identidade do audit. O F3.0.2 entrega com 3 dos 4
 critérios do capítulo fechados (1, 2, 7; 6 fica para o gate humano
-TUI). O quarto desvio (D10) trata do acoplamento fraco, não desta
-issue.
+TUI). O quarto desvio (D10) tratava do acoplamento fraco; a linha de retry
+agora valida contra `AuditEvent`.
 
 ## Estado da execução — 2026-10-20
 
-- **Não houve execução do F3.0.2 ainda.** O patch do
-  `store.ts` ainda será gravado nesta sessão, com o placeholder
-  declarado (`acknowledgedBy: "operator:tui"`), conforme autorização
-  explícita do operador.
-- **A Issue 0018 está aberta.** Nenhum commit declara fechamento.
-- O caminho B (`operator-id` autenticado) já está descrito nos
-  critérios de aceitação; é trabalho de F4.
+- `retryRunWithAcknowledgement` aceita a identidade opcional; o handler
+  HTTP deriva a identidade do principal autenticado e o CLI identifica a
+  chamada local. Requests não fornecem `acknowledgedBy` no payload.
+- O evento de retry passa pelo schema compartilhado `AuditEvent`, que
+  agora inclui `acknowledgedBy` opcional. Chamadas sem principal
+  comprovável mantêm `operator:tui` apenas como placeholder legado.
+- A TUI não precisa propagar credenciais de identidade: o servidor
+  resolve o principal da autenticação já aplicada à requisição. O header
+  `x-positronic-operator` é um token MCP compartilhado e não é identidade
+  de operador.
+- A execução não foi validada nesta alteração; testes e typecheck ficam
+  pendentes.

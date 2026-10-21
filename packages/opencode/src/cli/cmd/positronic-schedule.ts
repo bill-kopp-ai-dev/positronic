@@ -292,7 +292,12 @@ export const PositronicScheduleRetryCommand = effectCmd({
   handler: Effect.fn("Cli.positronic.schedule.retry")(function* (args) {
     const run = yield* withCliError(Effect.gen(function* () {
       const schedules = yield* Schedule.Service
-      return yield* schedules.retryRun(args.runID as string, Boolean(args.iUnderstandPossibleDuplicate))
+      return yield* schedules.retryRun(
+        args.runID as string,
+        Boolean(args.iUnderstandPossibleDuplicate),
+        undefined,
+        "operator:cli",
+      )
     }))
     UI.println(`retry queued for ${run.id} (attempt ${run.attempts})`)
   }),
