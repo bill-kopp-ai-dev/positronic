@@ -200,7 +200,7 @@ installer F5.0 ou do executor MCP F6.0.
 
 - [Helper da prova](../../scripts/positronic-core-proof.py): `gate`, `prepare`, `resume_prepare`, `post_boot`, `resume_native`, `upgrade`.
 - [Unit de sistema](../../systemd/positronic-core.service).
-- [Plano F4.0](./POSITRONIC_F4_0_EXECUTION_PLAN.md).
+- [Plano F4.0 (arquivado em 22/10/2026)](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md).
 - [Plano F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md).
 - [Relatório histórico](../reports/POSITRONIC_F40_2026-10-21.md).
 - [Runbook e recuperação](../guides/f40-core-host-proof.md).

@@ -2,7 +2,7 @@
 
 - **Data:** 2026-10-21
 - **Estado:** F4.0.1 concluída; backup durável, restauração e core saudável sobre cópia verificados. G-4.0-A fechado; G-4.0-B aberto e F4.0.2 aguarda comando explícito para sua janela de poweroff.
-- **Plano:** [F4.0.1](../plans/POSITRONIC_F4_0_EXECUTION_PLAN.md#f401--reconciliação).
+- **Plano:** [F4.0.1](../plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md#f401--reconciliação) (arquivado em 22/10/2026).
 - **Anexos sanitizados:** [f401-2026-10-21](./f401-2026-10-21/). Backups e manifests com nomes privados ficam fora do Git.
 
 ## Candidata e desvios D1–D4

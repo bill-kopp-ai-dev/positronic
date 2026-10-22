@@ -1,8 +1,8 @@
 # Plano F4.0 — Reconciliação com a IaC reformulada e prova do agente em container persistente
 
-- **Status:** F4.0.1 e F4.0.2 concluídas; G-4.0-A e G-4.0-B fechados.
+- **Status:** **arquivado em 2026-10-22.** F4.0.1 e F4.0.2 concluídas; G-4.0-A e G-4.0-B fechados. A tentativa de 21/10 foi encerrada como terminal e a autoridade devolvida ao agente nativo sob a [ADR 0048](../../decisions/0048-proof-lifecycle.md); P1–P7 permanecem **aceites históricos**, não disponibilidade do core OCI. Este plano é preservado para a numeração histórica.
 - **Date:** 2026-10-21
-- **Revisão:** 2026-10-21 — P1–P7 passaram no host; relatório final arquivado; G-4.0-B aprovado.
+- **Revisão:** 2026-10-22 — encerrada e arquivada; P1–P7 e G-4.0-B mantidos como aceite histórico, devolução ao nativo observada e reconciliada. Relatório final [POSITRONIC_F40_2026-10-21](../../reports/POSITRONIC_F40_2026-10-21.md) com adendo de 22/10.
 - **Phase:** F4.0
 - **Depends:** imagem dockerizada e contratos de paths/HOME entregues por F3.A; fork patched no monorepo de F3.8; ponte MCP nativa opt-in de ADR 0046 já validada no host; ADRs vigentes
 - **Blocks:** F5.F2 (IaC + Docker Hub) e F5.F3 (modo serviço/boot) **não** dependem desta fase para prosseguirem documentalmente, mas **F5.F4 (instalação) e G-R7/G-R15 não podem ser aceitos antes do gate G-4.0-B**, porque a persistência do HOME e a prova pós-reboot são pré-requisitos de um installer auditável; `deployment.lock` é entregue somente em F5.F4
@@ -13,7 +13,7 @@
 > fase, a série de fases foi renumerada para eliminar colisões com o histórico
 > do plano F3: **F4.0** (esta fase) → **F5.0** (o antigo plano F4) → **F6.0**
 > (o antigo plano F5). F3.1–F3.8 já estavam em uso no [plano F3
-> arquivado](./closed/POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md);
+> arquivado](./POSITRONIC_F3_EXECUTION_PLAN_v2026-10-19.md);
 > publicação, instalação, operações, remoto e site agora pertencem a
 > F5.F1–F5.F7. “Skills F4” e “F5 Catalog/Gateway” nos arquivos históricos
 > conservam seus significados originais. F4.0 é uma **fase de reconciliação e
@@ -41,7 +41,7 @@ que o lifecycle boot-persistente funciona fora de um fixture descartável.
 
 A prova **não** é um smoke descartável. Um smoke com fixture temporária já foi
 feito por F3.A (`positronic:dev-07c54d5e6c7f`, ver
-[`reports/POSITRONIC_F3_DOCKER_2026-10-19.md`](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md)).
+[`reports/POSITRONIC_F3_DOCKER_2026-10-19.md`](../../reports/POSITRONIC_F3_DOCKER_2026-10-19.md)).
 O que F3.A **não** provou e F4.0 tem de provar:
 
 1. o agente sobe a partir da imagem **em um host real**, consumindo o estado
@@ -66,17 +66,17 @@ O que F3.A **não** provou e F4.0 tem de provar:
 
 Aplicam-se as revisões normativas de cada ADR e as substituições explícitas,
 conforme matriz em
-[`POSITRONIC_F3_EXECUTION_PLAN.md`](./closed/POSITRONIC_F3_EXECUTION_PLAN.md#precedência-das-decisões-e-resultado-da-auditoria).
+[`POSITRONIC_F3_EXECUTION_PLAN.md`](./POSITRONIC_F3_EXECUTION_PLAN.md#precedência-das-decisões-e-resultado-da-auditoria).
 Os pontos com impacto específico em F4.0:
 
 | Decisão | Contrato vigente e impacto em F4.0 |
 |---|---|
-| [0001](../decisions/0001-fork-strategy.md) | Release não agenda rebase; origem é a árvore fixada. A imagem de F4.0 é a candidata do fork patched (F3.8), sem estouro de camada. |
-| [0003](../decisions/0003-server-mode.md) | `opencode serve` é a autoridade do agente. F4.0 **não** cria `positronicd`/daemon/PID/socket próprios; o lifecycle é `docker compose` + unit de boot. |
-| [0004-ter](../decisions/0004-ter-mcp-local-broker.md) | Broker Positronic local é a autoridade dos MCPs instalados. F4.0 não toca o broker nem o ownership MCP; a prova de boot do core não prova disponibilidade MCP. |
-| [0017](../decisions/0017-global-agent-runtime.md) | `LocalOperator` é in-process e não é concedido por HTTP/bearer/localhost. A prova de boot confirma o servidor sobe e adota o HOME; ela **não** exercita o Harness remoto. |
-| [0029](../decisions/0029-process-exitcode-preservation.md) | Launcher/installer/scripts preservam exit code específico não-zero. Scripts de F4.0 respeitam a tabela do entrypoint (69 upgrade interno, 73 seed, 78 preflight). |
-| [0046](../decisions/0046-mcp-execution-ownership.md) | Lifecycle MCP com ownership/CID no host atual via ponte **opt-in** `systemd --user`. F4.0 opera o **core**; a ponte MCP existente **não** é movida para dentro do container, e `docker.sock` **não** é exposto ao container do agente. |
+| [0001](../../decisions/0001-fork-strategy.md) | Release não agenda rebase; origem é a árvore fixada. A imagem de F4.0 é a candidata do fork patched (F3.8), sem estouro de camada. |
+| [0003](../../decisions/0003-server-mode.md) | `opencode serve` é a autoridade do agente. F4.0 **não** cria `positronicd`/daemon/PID/socket próprios; o lifecycle é `docker compose` + unit de boot. |
+| [0004-ter](../../decisions/0004-ter-mcp-local-broker.md) | Broker Positronic local é a autoridade dos MCPs instalados. F4.0 não toca o broker nem o ownership MCP; a prova de boot do core não prova disponibilidade MCP. |
+| [0017](../../decisions/0017-global-agent-runtime.md) | `LocalOperator` é in-process e não é concedido por HTTP/bearer/localhost. A prova de boot confirma o servidor sobe e adota o HOME; ela **não** exercita o Harness remoto. |
+| [0029](../../decisions/0029-process-exitcode-preservation.md) | Launcher/installer/scripts preservam exit code específico não-zero. Scripts de F4.0 respeitam a tabela do entrypoint (69 upgrade interno, 73 seed, 78 preflight). |
+| [0046](../../decisions/0046-mcp-execution-ownership.md) | Lifecycle MCP com ownership/CID no host atual via ponte **opt-in** `systemd --user`. F4.0 opera o **core**; a ponte MCP existente **não** é movida para dentro do container, e `docker.sock` **não** é exposto ao container do agente. |
 
 ### O que a ADR 0046 proíbe e por que isso importa aqui
 
@@ -98,29 +98,29 @@ Ele separa o que **existe** do que está **ausente** do que está **aspiracional
 
 | Item | Evidência | Veredito |
 |---|---|---|
-| Dockerfile do agente, multi-stage, bases fixadas por digest SHA256 | [`positronic/Dockerfile:1`](../../Dockerfile#L1), [`:51`](../../Dockerfile#L51) | **correto**, padrão equivalente ao Percival |
-| Usuário final não-root UID/GID 10001:10001, HOME 0700 `/home/positronic` | [`Dockerfile:55-56`](../../Dockerfile#L55-L56), [`:92`](../../Dockerfile#L92) | **correto** |
-| Secrets por arquivo em `/run/secrets`, validados com `O_NOFOLLOW` | [`Dockerfile:90`](../../Dockerfile#L90), [`runtime/common.ts:3-19`](../../runtime/common.ts#L3-L19) | **correto**, mais estrito que o padrão comum |
-| XDG/TMPDIR sob `$POSITRONIC_HOME/runtime/...`, `umask(0o077)` | [`Dockerfile:83-90`](../../Dockerfile#L83-L90), [`entrypoint.ts:26-33`](../../runtime/entrypoint.ts#L26-L33), [`:85`](../../runtime/entrypoint.ts#L85) | **correto** |
-| Preflight de paths/seed/legados com exit codes específicos | [`entrypoint.ts:80-122`](../../runtime/entrypoint.ts#L80-L122), [`common.ts`](../../runtime/common.ts) | **correto** |
-| `HEALTHCHECK` real por `/opt/positronic/bin/positronic-healthcheck`, embutido na imagem | [`Dockerfile:93`](../../Dockerfile#L93) | **correto**; o healthcheck é do próprio agente e não depende de serviço auxiliar |
-| `ENTRYPOINT` = `positronic`, `CMD ["server"]` | [`Dockerfile:94-95`](../../Dockerfile#L94-L95) | **correto**; `server` é alias de wrapper para `serve` (ver "Desvio D1") |
-| Build script canônico, SemVer + SHA completo + recusa de dirty + `--platform linux/amd64`, evidência fora do contexto | [`scripts/positronic-docker-build.py:17-74`](../../scripts/positronic-docker-build.py#L17-L74) | **correto**, equivalente ao `percival-docker-build.py` |
-| Compose de referência com `read_only`, `cap_drop: ALL`, `init`, `restart: unless-stopped`, porta loopback, HOME bind-mount e secret | [`compose/core.compose.yml`](../../compose/core.compose.yml) | **parcial**, ver desvios D2/D3/D4 |
-| Wrapper que traduz `server`→`serve --hostname 0.0.0.0 --port $POSITRONIC_SERVER_PORT` | [`entrypoint.ts:54-63`](../../runtime/entrypoint.ts#L54-L63), [`:124-131`](../../runtime/entrypoint.ts#L124-L131) | **correto**, ver desvio D1 |
-| Ponte MCP nativa com unit `systemd --user`, linger, `RestartPreventExitStatus=78` | [`systemd/positronic-broker-native.service`](../../systemd/positronic-broker-native.service), validado em [`reports/POSITRONIC_ISSUE_0015_2026-10-20.md`](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md) | **correto** (é ADR 0046), **não** toca o core OCI |
+| Dockerfile do agente, multi-stage, bases fixadas por digest SHA256 | [`positronic/Dockerfile:1`](../../../Dockerfile#L1), [`:51`](../../../Dockerfile#L51) | **correto**, padrão equivalente ao Percival |
+| Usuário final não-root UID/GID 10001:10001, HOME 0700 `/home/positronic` | [`Dockerfile:55-56`](../../../Dockerfile#L55-L56), [`:92`](../../../Dockerfile#L92) | **correto** |
+| Secrets por arquivo em `/run/secrets`, validados com `O_NOFOLLOW` | [`Dockerfile:90`](../../../Dockerfile#L90), [`runtime/common.ts:3-19`](../../../runtime/common.ts#L3-L19) | **correto**, mais estrito que o padrão comum |
+| XDG/TMPDIR sob `$POSITRONIC_HOME/runtime/...`, `umask(0o077)` | [`Dockerfile:83-90`](../../../Dockerfile#L83-L90), [`entrypoint.ts:26-33`](../../../runtime/entrypoint.ts#L26-L33), [`:85`](../../../runtime/entrypoint.ts#L85) | **correto** |
+| Preflight de paths/seed/legados com exit codes específicos | [`entrypoint.ts:80-122`](../../../runtime/entrypoint.ts#L80-L122), [`common.ts`](../../../runtime/common.ts) | **correto** |
+| `HEALTHCHECK` real por `/opt/positronic/bin/positronic-healthcheck`, embutido na imagem | [`Dockerfile:93`](../../../Dockerfile#L93) | **correto**; o healthcheck é do próprio agente e não depende de serviço auxiliar |
+| `ENTRYPOINT` = `positronic`, `CMD ["server"]` | [`Dockerfile:94-95`](../../../Dockerfile#L94-L95) | **correto**; `server` é alias de wrapper para `serve` (ver "Desvio D1") |
+| Build script canônico, SemVer + SHA completo + recusa de dirty + `--platform linux/amd64`, evidência fora do contexto | [`scripts/positronic-docker-build.py:17-74`](../../../scripts/positronic-docker-build.py#L17-L74) | **correto**, equivalente ao `percival-docker-build.py` |
+| Compose de referência com `read_only`, `cap_drop: ALL`, `init`, `restart: unless-stopped`, porta loopback, HOME bind-mount e secret | [`compose/core.compose.yml`](../../../compose/core.compose.yml) | **parcial**, ver desvios D2/D3/D4 |
+| Wrapper que traduz `server`→`serve --hostname 0.0.0.0 --port $POSITRONIC_SERVER_PORT` | [`entrypoint.ts:54-63`](../../../runtime/entrypoint.ts#L54-L63), [`:124-131`](../../../runtime/entrypoint.ts#L124-L131) | **correto**, ver desvio D1 |
+| Ponte MCP nativa com unit `systemd --user`, linger, `RestartPreventExitStatus=78` | [`systemd/positronic-broker-native.service`](../../../systemd/positronic-broker-native.service), validado em [`reports/POSITRONIC_ISSUE_0015_2026-10-20.md`](../../reports/POSITRONIC_ISSUE_0015_2026-10-20.md) | **correto** (é ADR 0046), **não** toca o core OCI |
 
 ### Desvios e pendências de distribuição
 
 | ID | Desvio | Evidência | Gravidade | Correção em F4.0 |
 |---|---|---|---|---|
-| **D1** | `command: [server]` é um **alias de wrapper**; o subcomando real do core é `serve` | [`core.compose.yml:12`](../../compose/core.compose.yml#L12) vs [`runtime/entrypoint.ts:54`](../../runtime/entrypoint.ts#L54) | Baixa (funciona), mas **confunde as camadas** | Manter `server` como contrato **público e documentado** do entrypoint da imagem, e registrar explicitamente a tradução interna `server→serve`. Não trocar; apenas documentar. |
-| **D2** | `security_opt: no-new-privileges:true` **ausente** no compose, embora o guia e o padrão Percival o exijam e o Dockerfile já rode não-root | [`core.compose.yml`](../../compose/core.compose.yml) vs [`nanobot/docker-compose.yml:32`](file:///home/bill/Projects/nanobot/docker-compose.yml#L32) | Média | Adicionar `security_opt: ["no-new-privileges:true"]`. Reforça o `cap_drop: ALL` já presente. |
-| **D3** | Identidade local da candidata precisa ser fixada; o build local não garante `RepoDigests` | [`core.compose.yml:6-7`](../../compose/core.compose.yml#L6-L7), [`positronic-docker-build.py`](../../scripts/positronic-docker-build.py) | Média | Usar o `Id` completo `sha256:…` de `docker image inspect` e manter `pull_policy: never`. Digest de manifesto OCI `repo@sha256:…` só existe após publicação/importação correspondente; obtenção explícita da imagem precede o start. Não é necessário publicar em registry para F4.0. |
-| **D4** | Compose não declara **rede** nem isolamento de egress; sem `networks` explícito o Compose cria rede default com bridge do host | [`core.compose.yml`](../../compose/core.compose.yml) | Baixa (o bind de porta já é loopback) | Declarar rede explícita do core (`core`) no override local, para identificar a topologia. Uma bridge nomeada não restringe egress; qualquer restrição exige política própria. |
-| **D5** | **Não existe** unit de boot para o core OCI. A única unit versionada é a ponte MCP nativa (`WantedBy=default.target`), que **não** supervisiona o Compose | [`systemd/positronic-broker-native.service`](../../systemd/positronic-broker-native.service), [ADR 0046](../decisions/0046-mcp-execution-ownership.md) | **Alta — bloqueia a prova** | Criar unit **system-level** (`Type=oneshot`, `RemainAfterExit`) que dependa de `docker.service` habilitado pelo operador e faça `docker compose up -d agent`, com dependência de `docker.service`. Ver F4.0.2. |
-| **D6** | **Não existe** `publish-image.yml`; a imagem nunca vai a registry; builds são só locais `positronic:dev-*` | [`scripts/positronic-docker-build.py:53`](../../scripts/positronic-docker-build.py#L53) | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2). A prova usa imagem **local por ID imutável**, coerente com a forma como o host de teste opera hoje. |
-| **D7** | **Não existe** `positronic-iac/`; não há `install.sh`, `preflight.sh`, `deploy-core.sh`, `update-core.sh`, `recover-core.sh`, `deployment.lock` | Prescrição em [F5.0 §F5.F2/F5.F4](./POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f4--instalação-e-atualização); **ausente em disco** | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2/F5.F4). F4.0 entrega o **mínimo** de provisioning (um script de setup e a unit de boot) para a prova, não o installer completo. |
+| **D1** | `command: [server]` é um **alias de wrapper**; o subcomando real do core é `serve` | [`core.compose.yml:12`](../../../compose/core.compose.yml#L12) vs [`runtime/entrypoint.ts:54`](../../../runtime/entrypoint.ts#L54) | Baixa (funciona), mas **confunde as camadas** | Manter `server` como contrato **público e documentado** do entrypoint da imagem, e registrar explicitamente a tradução interna `server→serve`. Não trocar; apenas documentar. |
+| **D2** | `security_opt: no-new-privileges:true` **ausente** no compose, embora o guia e o padrão Percival o exijam e o Dockerfile já rode não-root | [`core.compose.yml`](../../../compose/core.compose.yml) vs [`nanobot/docker-compose.yml:32`](file:///home/bill/Projects/nanobot/docker-compose.yml#L32) | Média | Adicionar `security_opt: ["no-new-privileges:true"]`. Reforça o `cap_drop: ALL` já presente. |
+| **D3** | Identidade local da candidata precisa ser fixada; o build local não garante `RepoDigests` | [`core.compose.yml:6-7`](../../../compose/core.compose.yml#L6-L7), [`positronic-docker-build.py`](../../../scripts/positronic-docker-build.py) | Média | Usar o `Id` completo `sha256:…` de `docker image inspect` e manter `pull_policy: never`. Digest de manifesto OCI `repo@sha256:…` só existe após publicação/importação correspondente; obtenção explícita da imagem precede o start. Não é necessário publicar em registry para F4.0. |
+| **D4** | Compose não declara **rede** nem isolamento de egress; sem `networks` explícito o Compose cria rede default com bridge do host | [`core.compose.yml`](../../../compose/core.compose.yml) | Baixa (o bind de porta já é loopback) | Declarar rede explícita do core (`core`) no override local, para identificar a topologia. Uma bridge nomeada não restringe egress; qualquer restrição exige política própria. |
+| **D5** | **Não existe** unit de boot para o core OCI. A única unit versionada é a ponte MCP nativa (`WantedBy=default.target`), que **não** supervisiona o Compose | [`systemd/positronic-broker-native.service`](../../../systemd/positronic-broker-native.service), [ADR 0046](../../decisions/0046-mcp-execution-ownership.md) | **Alta — bloqueia a prova** | Criar unit **system-level** (`Type=oneshot`, `RemainAfterExit`) que dependa de `docker.service` habilitado pelo operador e faça `docker compose up -d agent`, com dependência de `docker.service`. Ver F4.0.2. |
+| **D6** | **Não existe** `publish-image.yml`; a imagem nunca vai a registry; builds são só locais `positronic:dev-*` | [`scripts/positronic-docker-build.py:53`](../../../scripts/positronic-docker-build.py#L53) | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2). A prova usa imagem **local por ID imutável**, coerente com a forma como o host de teste opera hoje. |
+| **D7** | **Não existe** `positronic-iac/`; não há `install.sh`, `preflight.sh`, `deploy-core.sh`, `update-core.sh`, `recover-core.sh`, `deployment.lock` | Prescrição em [F5.0 §F5.F2/F5.F4](../POSITRONIC_F5_0_EXECUTION_PLAN.md#f5f4--instalação-e-atualização); **ausente em disco** | Alta para F5.0, **não bloqueia** a prova | **Fora de escopo de F4.0** (é F5.F2/F5.F4). F4.0 entrega o **mínimo** de provisioning (um script de setup e a unit de boot) para a prova, não o installer completo. |
 
 ### O que NÃO se reconcilia aqui (delimitado a F5.0/F6.0)
 
@@ -138,7 +138,7 @@ Ele separa o que **existe** do que está **ausente** do que está **aspiracional
 > preservados. Após pausar a ponte nativa e seis containers do Percival com
 > mounts RW sobre o estado, o corte ficou sem bloqueios. Backup, restauração,
 > SQLite e core healthy sobre a cópia foram verificados;
-> **G-4.0-A fechado**. [Relatório e anexos](../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
+> **G-4.0-A fechado**. [Relatório e anexos](../../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
 
 **Objetivo:** produzir o inventário verificável (o inventário desta seção é a
 linha de base), resolver D1–D4 e os bloqueios de HOME/ownership/coexistência
@@ -252,15 +252,15 @@ esta verificação não representa seu fechamento.
 A janela de poweroff da futura F4.0.2 foi definida com o operador: somente
 após comando explícito seu e após fixture, backup e recuperação verificados.
 Detalhes, autorizações, configuração local e retomada nativa constam no
-[relatório F4.0.1](../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
+[relatório F4.0.1](../../reports/POSITRONIC_F4_0_1_RECONCILIATION_2026-10-21.md).
 
 ## F4.0.2 — Prova do agente em container persistente (com boot)
 
 > **Estado em 2026-10-21:** preparação do host e P1–P4 passaram. P5 exige
 > poweroff/religamento reais e aguarda comando explícito do operador; P6–P7
 > ainda não foram executados. O agente e a unit estão healthy/ativos.
-> [Roteiro](../guides/f40-core-host-proof.md) e
-> [relatório de execução](../reports/POSITRONIC_F40_2026-10-21.md).
+> [Roteiro](../../guides/f40-core-host-proof.md) e
+> [relatório de execução](../../reports/POSITRONIC_F40_2026-10-21.md).
 
 **Objetivo:** rodar o agente a partir da imagem OCI na máquina de testes,
 consumindo `/home/bill/.positronic` como estado durável, com o container
@@ -388,7 +388,19 @@ relatório está arquivado. Este gate é a evidência de que core OCI + HOME dur
 do plano F5.0** dependem dele, porque não faz sentido aceitar um installer sobre
 uma topologia de boot que não foi provada. Sem este gate, F5.F2 e F5.F3 podem
 avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
-**Status: aprovado em 2026-10-21**, com P1–P7 e relatório [F4.0.2](../reports/POSITRONIC_F40_2026-10-21.md).
+**Status: aprovado em 2026-10-21**, com P1–P7 e relatório [F4.0.2](../../reports/POSITRONIC_F40_2026-10-21.md).
+
+> **Adendo 2026-10-22 — aceite histórico, não disponibilidade.** A
+> [auditoria da issue 0023](../../reports/POSITRONIC_ISSUE_0023_2026-10-22.md)
+> recalculou os archives e confirmou a cadeia de boot/checkpoints. O atestado
+> humano de poweroff que sustenta P5 mantém-se válido; um boot posterior não o
+> substitui. A tentativa foi encerrada como `completed` com
+> `authority: native` e o host reconciliado por observação, sem repetir
+> stop/start. Portanto: **este gate libera documentalmente F5.F4/G-R7/G-R15, mas
+> não concede disponibilidade do core OCI, não reabre W.b da issue 0015 e não
+> autoriza reutilizar unit, env ou corte desta tentativa.** Ver
+> [ADR 0048](../../decisions/0048-proof-lifecycle.md) e o adendo de uso em
+> [F5.0](../POSITRONIC_F5_0_EXECUTION_PLAN.md#adendo--uso-do-aceite-histórico-f40-2026-10-22).
 
 ## Riscos e controles
 
@@ -427,6 +439,18 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
   parar o core se ambos usam o mesmo HOME.
 - Cada prova tem evidência anexada e datada; nada é aceito por "deve funcionar".
 
+> **Estado em 2026-10-22, após encerramento.** Os critérios acima descrevem o
+> que a tentativa de 21/10 demonstrou **naquele corte**, não a topologia
+> vigente. O core OCI não é a autoridade actual: a **ponte nativa**
+> (`positronic-broker-native.service`) arrancou sozinha no boot de 2026-10-22
+> (`Result=success`, `NRestarts=0`, health autenticado em `127.0.0.1:4096`),
+> e o `positronic-core.service` foi desabilitado e removido de
+> `/etc/systemd/system`. Convivência entre os dois autores do mesmo HOME é
+> vedada pela [ADR 0046](../../decisions/0046-mcp-execution-ownership.md); o
+> runtime OCI como autoridade permanente é responsabilidade do installer
+> F5.0 ([F5.F4](../POSITRONIC_F5_0_EXECUTION_PLAN.md)) e do executor MCP em
+> [F6.0](../POSITRONIC_F6_0_EXECUTION_PLAN.md).
+
 ## Out of scope
 
 - Publicação em registry, `release-manifest.json`, pull anônimo, `publish-image.yml` → **F5.F2**.
@@ -442,23 +466,23 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 
 ## Referências
 
-- [Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação](./POSITRONIC_F5_0_EXECUTION_PLAN.md)
-- [Plano F6.0 — MCP App Store aberta](./POSITRONIC_F6_0_EXECUTION_PLAN.md)
-- [Plano F3 (arquivado — referência da matriz de precedência)](./closed/POSITRONIC_F3_EXECUTION_PLAN.md)
-- [ADR 0001 — Fork strategy](../decisions/0001-fork-strategy.md)
-- [ADR 0003 — Server mode](../decisions/0003-server-mode.md)
-- [ADR 0004-ter — MCP local broker](../decisions/0004-ter-mcp-local-broker.md)
-- [ADR 0017 — Global agent runtime](../decisions/0017-global-agent-runtime.md)
-- [ADR 0029 — Exit code preservation](../decisions/0029-process-exitcode-preservation.md)
-- [ADR 0046 — MCP execution ownership / native boot bridge](../decisions/0046-mcp-execution-ownership.md)
-- [Dockerfile do agente](../../Dockerfile)
-- [Compose de referência do core](../../compose/core.compose.yml)
-- [Wrapper de runtime / entrypoint](../../runtime/entrypoint.ts)
-- [Contratos de runtime (secrets, porta, providers)](../../runtime/common.ts)
-- [Build script canônico da imagem](../../scripts/positronic-docker-build.py)
-- [Smoke F3.A (referência; fixture descartável)](../../tests/docker-smoke.py)
-- [Relatório F3.A — Dockerização](../reports/POSITRONIC_F3_DOCKER_2026-10-19.md)
-- [Relatório issue 0015 — ponte MCP nativa validada](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md)
+- [Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação](../POSITRONIC_F5_0_EXECUTION_PLAN.md)
+- [Plano F6.0 — MCP App Store aberta](../POSITRONIC_F6_0_EXECUTION_PLAN.md)
+- [Plano F3 (arquivado — referência da matriz de precedência)](./POSITRONIC_F3_EXECUTION_PLAN.md)
+- [ADR 0001 — Fork strategy](../../decisions/0001-fork-strategy.md)
+- [ADR 0003 — Server mode](../../decisions/0003-server-mode.md)
+- [ADR 0004-ter — MCP local broker](../../decisions/0004-ter-mcp-local-broker.md)
+- [ADR 0017 — Global agent runtime](../../decisions/0017-global-agent-runtime.md)
+- [ADR 0029 — Exit code preservation](../../decisions/0029-process-exitcode-preservation.md)
+- [ADR 0046 — MCP execution ownership / native boot bridge](../../decisions/0046-mcp-execution-ownership.md)
+- [Dockerfile do agente](../../../Dockerfile)
+- [Compose de referência do core](../../../compose/core.compose.yml)
+- [Wrapper de runtime / entrypoint](../../../runtime/entrypoint.ts)
+- [Contratos de runtime (secrets, porta, providers)](../../../runtime/common.ts)
+- [Build script canônico da imagem](../../../scripts/positronic-docker-build.py)
+- [Smoke F3.A (referência; fixture descartável)](../../../tests/docker-smoke.py)
+- [Relatório F3.A — Dockerização](../../reports/POSITRONIC_F3_DOCKER_2026-10-19.md)
+- [Relatório issue 0015 — ponte MCP nativa validada](../../reports/POSITRONIC_ISSUE_0015_2026-10-20.md)
 - [Dockerfile do sibling Percival (referência de padrão)](file:///home/bill/Projects/nanobot/Dockerfile)
 - [Compose do sibling Percival (referência de padrão)](file:///home/bill/Projects/nanobot/docker-compose.yml)
 - [Compose do broker MCP do sibling (mediação de `docker.sock`)](file:///home/bill/Projects/nanobot/docker-compose.mcp-broker.yml)
@@ -485,19 +509,47 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 | 2026-10-21 | P7: primeira candidata foi rejeitada antes de tocar o estado porque o worktree herdou `umask 077` e empacotou `entrypoint.ts` como `0600`. Reconstruída em worktree temporário com modos Git; candidata limpa `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`, commit `f699f311d224dd2ad7cccf8a6c1191cf196d2888`, `entrypoint.ts` `0644`. Tentativa de upgrade parou ao solicitar `sudo` interativo, antes de criar backup ou parar o core; core antigo continua healthy, Compose segue no ID antigo e writers nativos permanecem pausados. P7 e G-4.0-B abertos; executar no terminal do operador conforme relatório F4.0.2. |
 | 2026-10-21 | P7 passou no terminal do operador: backup pré-upgrade de state/HOME criado e restore validado; fixture candidata healthy; Compose trocado para `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`. Core final healthy/autenticado, UID/GID aprovados, mounts corretos e `docker.sock` ausente. Comparação: zero adições/remoções/diferenças inesperadas, cinco alterações operacionais e HOME sem delta; imagem anterior `sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0` retida. Recuperação documentada no runbook. G-4.0-B aprovado; F4.0.2 concluída. Corrigido pós-prova o `umask` de `build-upgrade`, que havia tornado o entrypoint da primeira candidata ilegível. |
 | 2026-10-21 | Criação inicial como F3.6, renumerada para **F4.0** na mesma data após verificação de que a série F3.1–F3.8 já estava integralmente em uso no plano F3 arquivado. Cascata: **F4.0** (esta fase) → **F5.0** (antigo F4) → **F6.0** (antigo F5); documentos em `plans/closed/` e `reports/` preservam a numeração histórica. Conteúdo: F4.0.1 (reconciliação: inventário + desvios D1–D7, corrigindo D1–D4) e F4.0.2 (prova em container persistente, unit **system-level**, reboot real, P1–P7). Persistência reaproveita `/home/bill/.positronic` (padrão do sibling `~/.nanobot`). Escopo da IaC limitado ao mínimo; `positronic-iac` completo, publicação, installer e executor MCP permanecem F5.0/F6.0. Sem execução de build/runtime nesta revisão. |
+| 2026-10-22 | Issue 0023 e [ADR 0048](../../decisions/0048-proof-lifecycle.md) introduziram o ciclo de vida de tentativa (selo imutável por commit, bundle confiado, encerramento terminal). A tentativa de 21/10 foi encerrada como `completed` com `authority: native` e o host reconciliado por observação; a auditoria recalculou os quatro archives sem divergência. G-4.0-B e P1–P7 permanecem **aceites históricos**, não disponibilidade do core OCI nem reutilizáveis por F5.F4. Reboot real de 2026-10-22 validou em boot real a correção de ordenação da [ponte nativa](../../../systemd/positronic-broker-native.service) (`After=docker.service`): arrancou 5 s antes do `docker.service` e ainda assim reportou `Result=success`, `NRestarts=0`. O `positronic-core.service` foi desabilitado e removido de `/etc/systemd/system`; a ponte nativa é a autoridade actual. Corrigida a leitura anterior de que o relatório `POSITRONIC_F40_2026-10-21.md` não existia: existe e contém o adendo de 22/10. Plano arquivado em `closed/`; F5.0/F6.0 seguem activos. |
 
 ## Adendo — auditoria e ciclo de vida (2026-10-22)
 
-A [issue 0023](../issues/0023-f402-cancelled-by-input-drift-and-reboot.md)
+A [issue 0023](../../issues/0023-f402-cancelled-by-input-drift-and-reboot.md)
 distingue G-4.0-B histórico do preflight operacional. A auditoria confirmou
 P1–P7, cadeia de boot/InvocationID, atestado humano e hashes atuais dos quatro
 archives contra os recibos. Não houve nova extração. O aceite permanece
 histórico; a topologia local foi devolvida ao nativo e não permite continuar
 o corte antigo. Não repetir F4.0.2 apenas para regularizar seu ponteiro.
 
-A [ADR 0048](../decisions/0048-proof-lifecycle.md) e o [runbook revisado](../guides/f40-core-host-proof.md)
+A [ADR 0048](../../decisions/0048-proof-lifecycle.md) e o [runbook revisado](../../guides/f40-core-host-proof.md)
 fixam bundle por commit, baseline da tentativa, transição de upgrade sem
 alterar a preparação original e encerramento com handoff verificável. Nova
 homologação exige outro bundle/corte e janela operacional. Estado atual,
-testes e classificação final estão no [relatório 0023](../reports/POSITRONIC_ISSUE_0023_2026-10-22.md).
+testes e classificação final estão no [relatório 0023](../../reports/POSITRONIC_ISSUE_0023_2026-10-22.md).
 Boot nativo com MCP e W.b continuam pertencendo à issue 0015.
+
+### Topologia verificada em 2026-10-22
+
+O que a [ADR 0048](../../decisions/0048-proof-lifecycle.md) não fixa é o estado
+efectivo do host depois do encerramento. Registado aqui para que o arquivo não
+seja lido como uma topologia ainda em vigor:
+
+- **Autoridade vigente:** `positronic-broker-native.service` (`enabled`,
+  `active (running)`, `Result=success`, `NRestarts=0`), servindo em
+  `127.0.0.1:4096` com health autenticado. Arrancou no boot de 2026-10-22
+  **5 s antes** do `docker.service` e mesmo assim passou o preflight — é a
+  validação em frio da correcção `After=docker.service` +
+  `TimeoutExpired` contabilizado como Engine em subida. Sem o hold de prova
+  (drop-in `90-f40-proof.conf` ausente).
+- **Unit OCI:** `positronic-core.service` desabilitada e removida de
+  `/etc/systemd/system`; o container `positronic-core-agent-1` foi removido. As
+  imagens candidatas (`2a85d512…`, `86a81e1f…`) e o template versionado
+  [`positronic-core.service`](../../../systemd/positronic-core.service) preservam-se
+  para F5.F4.
+- **MCPs:** seis `positronic-mcp-*` reconstruídos pelo broker após o reboot
+  (IDs novos a cada arranque — execução efémera por chamada), a par dos seis
+  `percival-mcp-*` do gateway Nanobot. A de-duplicação entre os dois brokers
+  está por decidir; ver
+  [análise](../../reports/POSITRONIC_MCP_DUPLICATION_ANALYSIS_2026-10-22.md).
+- **Bloqueio estrutural para MCP no core OCI:** inalterado — sem
+  `docker.sock`, `read_only` e `cap_drop: ALL`, o core não pode gerir MCPs;
+  depende de [F6.3](../POSITRONIC_F6_0_EXECUTION_PLAN.md).

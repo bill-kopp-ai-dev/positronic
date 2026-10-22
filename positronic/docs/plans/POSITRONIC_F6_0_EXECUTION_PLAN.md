@@ -670,6 +670,15 @@ append-only exercitado sem payloads.
       transporte `stdio` e mapeamento de paths core↔host. Mounts
       validados no host do executor; um path do container core não é
       automaticamente um path autorizado no host.
+- [ ] ADR de paths/mounts declara o **escopo de acesso do core ao host**
+      como escolha explícita e versionada do operador — mínima, por projeto
+      ou acesso integral — e define o que cada escopo enxerga, o que é
+      legível vs gravável e o mapeamento core↔host. O escopo não altera os
+      invariantes de hardening (`read_only`, `cap_drop: ALL`,
+      `no-new-privileges`, sem `docker.sock`); caso VPS de uso principal
+      motivate acesso integral, essa opção é declarada na ADR com os seus
+      limites, e não assumida por omissão. Ver
+      [Escopo de acesso do core ao host](#riscos--pendências).
 - [ ] ADR declara a relação com a [ADR 0046](../decisions/0046-mcp-execution-ownership.md)
       de forma explícita: o que muda quando o MCP deixa de rodar no host
       do operador, o que permanece igual e quais invariantes (ownership,
@@ -840,6 +849,28 @@ substituir os contratos vigentes por conveniência do release.
   mudança de fronteira de autorização, não extensão mecânica. A ADR de
   F6.3 precisa declarar o que muda; sem ela, instalações novas seguem
   `enabled: false` e vale o comportamento host-bound vigente.
+- **Escopo de acesso do core ao host (lacuna conhecida, operador 2026-10-22):**
+  o plano **não** prevê montar o HOME inteiro do operador no core. O Compose
+  do core é hoje o dono do container e a montagem é a declarada em
+  `core.compose.yml` + `core.host-test.override.yml`: um process HOME
+  próprio, `$POSITRONIC_HOME` e o(s) projeto(s) aprovado(s) — este último
+  `read_only`. O `probe()` da prova F4.0 valida os mounts **exatos** e
+  falha se divergirem, e a ADR 0046/ADR 0003 mantêm o Compose como único dono
+  do core. Montar a pasta home inteira é, portanto, **outro pedido, com outra
+  decisão** — não uma linha de compose. Como o agente é Pensado para
+  implantação em **VPS**, onde o acesso ao host como um todo é o caso de uso
+  principal, a escolha do **escopo de acesso** na instalação deve ser uma
+  decisão explícita e versionada, não implícita: mínima (mounts aprovados),
+  por projeto, ou **acesso integral ao host**. Os invariantes de
+  `read_only`, `cap_drop: ALL`, `no-new-privileges` e a não exposição de
+  `docker.sock` continuam obrigatórios em qualquer escopo; «acesso integral»
+  amplia **quais caminhos** o core enxerga, **não** os privilégios do
+  container. O mapeamento core↔host, o que é legível vs gravável e a
+  aprovação do operador por escopo pertencem à ADR de paths/mounts de F6.3
+  (ver [DoD F6.3](#f63--executor-host-restrito--transporte-stdio)) e à
+  IaC ampliada de F5.F2/F5.F4 — não a esta revisão. Registado aqui como
+  pendência de âmbito para o planeamento de F6.3, sem criar identidade,
+  caminho canónico ou escopo novo por conta própria.
 - **Pull limits do Docker Hub:** os limites vigentes de pulls anônimos
   afetam bootstrap e updates em VPS; conferir a política do registry na
   execução, sem fixar no installer os números do guia de referência. Mitigação:
@@ -897,6 +928,7 @@ documentado em [F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
 | 2026-10-21 | Alinhamento com a estratégia de IaC reformulada (`/home/bill/Downloads/positronic-bean-IaC`) | Docker Hub como registry principal declarado; GitHub/GitHub Actions como fonte e canal de release; GitHub Pages explicitamente **opcional** para `catalog.json`/`app.json`, com aceite de degradação controlada quando o endpoint falta. F6.0 limitado ao **Serviço Público (P0)**; Premium (P1) e Custom (P2) movidas para Out of Scope. Contrato MCP App consolidado (`server.json` + `positronic.app.yaml` + `catalog.yaml`/`catalog.json`/`app.json`). F6.3: superfície canônica do executor (`install/instantiate/start/stop/update/remove/inspect/list/open_stdio/close_stdio`), declarada como extensão do ciclo de ownership da §32; ADR passa a ser pré-requisito explícito de implementação; prova `stdio` exige `initialize` + `tools/list` + chamada de baixo risco (container `running` não conta); novo bloco "Distinção obrigatória entre ADR 0046 e F6.3" impede tratar host-bound e OCI como equivalentes e mantém `enabled: false` em `mcp/registry.json`. F6.2: tabela de ownership referenciada à §32 e ordem de entrega alinhada a P0-F. Sequência remapeada para P0-A/P0-F/P0-H com homologação de `<NAMESPACE>` antes de qualquer publicação. Riscos novos: pull limits do Docker Hub, endpoint público do catálogo, ADR 0046→OCI e multi-produto/Percival. Nenhuma execução de build/runtime. |
 | 2026-10-19 | Extração de F6.0 a partir de F3.D (revisão de 19/10/2026) | Plano novo com 3 subfases (F6.1 catálogo, F6.2 Native MCP Manager, F6.3 executor host restrito + `stdio`); F3.D → F6.0; ADR 0004-ter preservada como autoridade local; broker v2 integra o Manager. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |
 | 2026-10-19 | Revisão conjunta da divisão F3/F5.0/F6.0 | DoD F6.1 limitado a catálogo/imagens verificadas; executor deixou de ser pré-requisito do catálogo. ADR/prova vertical antecedem integração Manager/executor. Canal stdio por instalação/revisão, validação independente de política e remoção preservando dados explicitados. Check C08 indevidamente marcado como entregue removido e snapshots MCP distinguidos de Journal. Nova candidata core e extensões IaC entregues por F6.0, com gates afetados revalidados. Revisão documental, sem execução de runtime ou fechamento de gates. |
+| 2026-10-22 | Escopo de acesso do core ao host | Registada a lacuna de que o plano não prevê montar o HOME inteiro no core, apesar do alvo VPS. Acrescentado aos Riscos/Pendências e como item do DoD de F6.3: a escolha de escopo de acesso (mínima, por projeto ou integral) passa a ser decisão explícita e versionada do operador, declarada na ADR de paths/mounts. Hardening (`read_only`, `cap_drop: ALL`, `no-new-privileges`, sem `docker.sock`) explícito como invariante em qualquer escopo. Revisão documental; nenhum runtime, mount ou escopo novo executado. |
 
 ## References
 

@@ -2,7 +2,7 @@
 
 - **Data de início:** 2026-10-21.
 - **Estado:** F4.0.2 concluída; P1–P7 passaram. G-4.0-B aprovado em 2026-10-21.
-- **Plano:** [F4.0.2](../plans/POSITRONIC_F4_0_EXECUTION_PLAN.md#f402--prova-do-agente-em-container-persistente-com-boot).
+- **Plano:** [F4.0.2](../plans/closed/POSITRONIC_F4_0_EXECUTION_PLAN.md#f402--prova-do-agente-em-container-persistente-com-boot) (arquivado em 22/10/2026).
 - **Roteiro:** [comandos, evidências e recuperação](../guides/f40-core-host-proof.md).
 
 ## Entrega local

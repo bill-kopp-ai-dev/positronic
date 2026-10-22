@@ -4,7 +4,7 @@
 - **Date:** 2026-10-19
 - **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: G-4.0-B explícito, boot de sistema incorporado de F4.0, build/release/Compose compatíveis com o runtime e numeração reconciliada; nenhum aceite fechado
 - **Phase:** F5.0
-- **Depends:** runtime/build de F3.A e F3.8 para preparação/publicação candidata; aceites F3.0 para promoção estável. G-4.0-B de [F4.0](./POSITRONIC_F4_0_EXECUTION_PLAN.md) é obrigatório antes do aceite de F5.F4/G-R7/G-R15. Preparação de F5.F2/F5.F3 pode avançar antes desse gate; ADRs vigentes. F6.0 não é pré-requisito de F5.0
+- **Depends:** runtime/build de F3.A e F3.8 para preparação/publicação candidata; aceites F3.0 para promoção estável. G-4.0-B de [F4.0](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md) (arquivada em 22/10/2026) foi satisfeito com o bridge nativo `positronic-broker-native.service`, antes do aceite de F5.F4/G-R7/G-R15. Preparação de F5.F2/F5.F3 pode avançar; ADRs vigentes. F6.0 não é pré-requisito de F5.0
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — guia aprovado em 19/10/2026 e mantido em [`/home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md), complementado por [`PBLabs_MCP_Distribution_Services_Strategy_v2.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_MCP_Distribution_Services_Strategy_v2.0.md), [`iac-docker-first-strategy_v2.0_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/iac-docker-first-strategy_v2.0_dockerhub.md) e [`stack_v0.3_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/stack_v0.3_dockerhub.md) — fixam Docker Hub como registry público principal, GitHub como fonte de curadoria/IaC, três modalidades de entrega (Público / Premium / Custom), Native MCP Manager + Trusted Docker executor como única superfície para MCPs, e o contrato MCP App (`server.json` + `positronic.app.yaml` + `catalog.yaml`/`catalog.json`/`app.json`). F5.0 é a tradução operacional dessa estratégia para o escopo **Positronic**, depois que F3 entrega a imagem dockerizada e os contratos de paths/HOME.
 
 ## Goal
@@ -605,9 +605,12 @@ Compose em fixture descartável. O lock instalado é aceite de F5.F4.
 
 **Base:** a [ADR 0046](../decisions/0046-mcp-execution-ownership.md)
 entrega uma ponte MCP nativa temporária `systemd --user`, opt-in, no host
-atual. Ela não supervisiona o core OCI. [F4.0](./POSITRONIC_F4_0_EXECUTION_PLAN.md)
-prova o core com unit **de sistema** e boot frio; F5.F3 incorpora essa unit
-na IaC instalada, sem criar uma alternativa equivalente `--user` por omissão.
+atual. A [F4.0](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md) foi arquivada em
+22/10/2026 com o `positronic-broker-native.service` (`systemd --user`,
+`Wants/After=docker.service`) como autoridade corrente e boot frio validado;
+a unit do core OCI foi desabilitada e removida. F5.F3 incorpora a unit nativa
+validada na IaC instalada, sem criar uma alternativa equivalente `--user` por
+omissão.
 
 **Estado:** o aceite de distribuição permanece aberto. A preparação usa
 Compose/installer candidato; o fechamento é entrada de F5.F4, sem exigir
@@ -1550,9 +1553,10 @@ Memory/Docker respeita os aceites específicos descritos acima.
   — fase predecessora que entrega imagem dockerizada, contratos de paths/HOME
   e F3.8 (fork patched). Publicação candidata usa F3.A/F3.8; promoção
   estável exige também os aceites F3.0.
-- [Plano F4.0 — Reconciliação e prova persistente](./POSITRONIC_F4_0_EXECUTION_PLAN.md)
-  — G-4.0-B bloqueia o aceite de F5.F4/G-R7/G-R15; unit de sistema é a
-  referência incorporada em F5.F3.
+- [Plano F4.0 — Reconciliação e prova persistente](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md)
+  — arquivado em 22/10/2026 com G-4.0-B satisfeito pelo bridge nativo
+  `positronic-broker-native.service`; essa unit é a referência incorporada
+  em F5.F3.
 - [Plano F6.0 — MCP App Store aberta](./POSITRONIC_F6_0_EXECUTION_PLAN.md)
   — fase sucessora que reusa manifesto/IaC; entrega o **Native MCP Manager**
   e o **Trusted Docker executor** (gap P0 decidido por ADR em F6.3).
