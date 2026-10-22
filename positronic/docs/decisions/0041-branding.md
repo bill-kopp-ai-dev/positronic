@@ -44,3 +44,10 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Complemento — indicador de projeto (2026-10-22)
+
+A [ADR 0049](./0049-tui-project-indicator.md) compõe os slots existentes com
+ordem 50 e estado privado por ativação de PositronicRoutes. Preserva os
+footers nativos como fallback. A cobertura adicional da família
+`tui-capabilities` exercita concorrência, lifecycle e apresentação de Home/Chat.

@@ -8705,6 +8705,533 @@ index 0000000000000000000000000000000000000000..b191e7f5021c47dc77d8109700863737
 +          : error.message
 +  return `${explanation}${error.code ? ` · ${error.code}` : ""}${error.reason ? ` · ${error.reason}` : ""}`
 +}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..17e1dd22ab55deabde7c9b669f600796e6ace961
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx
+@@ -0,0 +1,93 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import type { BoxRenderable } from "@opentui/core"
++import { createMemo, createSignal, Show, type Accessor } from "solid-js"
++import { useTuiPaths } from "../../../context/runtime"
++import { abbreviateHome } from "../../../runtime"
++import { fit, projectPath, shortVersion } from "./format"
++import { ProjectPath } from "./sidebar"
++import type { IndicatorState } from "./store"
++import { Wordmark } from "./wordmark"
++
++export function ProjectChatFooter(props: { api: TuiPluginApi; state: Accessor<IndicatorState>; sessionID: string }) {
++  const paths = useTuiPaths()
++  const [width, setWidth] = createSignal(38)
++  const theme = () => props.api.theme.current
++  const has = createMemo(() =>
++    props.api.state.provider.some(
++      (item) => item.id !== "opencode" || Object.values(item.models).some((model) => model.cost?.input !== 0),
++    ),
++  )
++  const show = () => !has() && !props.api.kv.get("dismissed_getting_started", false)
++  const path = createMemo(() => {
++    const project = props.state().active
++    if (project) return projectPath(project, paths.home)
++    const session = props.api.state.session.get(props.sessionID)
++    const dir = session?.directory || props.api.state.path.directory || paths.cwd
++    const branch = session?.directory === props.api.state.path.directory ? props.api.state.vcs?.branch : undefined
++    return abbreviateHome(dir, paths.home) + (branch ? `:${branch}` : "")
++  })
++
++  return (
++    <box
++      gap={1}
++      width="100%"
++      onSizeChange={function (this: BoxRenderable) {
++        setWidth(this.width)
++      }}
++    >
++      <Show when={show()}>
++        <box
++          backgroundColor={theme().backgroundElement}
++          paddingTop={1}
++          paddingBottom={1}
++          paddingLeft={2}
++          paddingRight={2}
++          flexDirection="row"
++          gap={1}
++        >
++          <text flexShrink={0} fg={theme().text}>
++            ⬖
++          </text>
++          <box flexGrow={1} gap={1}>
++            <box flexDirection="row" justifyContent="space-between">
++              <text fg={theme().text}>
++                <b>Getting started</b>
++              </text>
++              <text fg={theme().textMuted} onMouseDown={() => props.api.kv.set("dismissed_getting_started", true)}>
++                ✕
++              </text>
++            </box>
++            <text fg={theme().textMuted}>{"<positronic> includes free models so you can start immediately."}</text>
++            <text fg={theme().textMuted}>
++              Connect from 75+ providers to use other models, including Claude, GPT, Gemini etc
++            </text>
++            <box flexDirection="row" gap={1} justifyContent="space-between">
++              <text fg={theme().text}>Connect provider</text>
++              <text fg={theme().textMuted}>/connect</text>
++            </box>
++          </box>
++        </box>
++      </Show>
++      <box>
++        <Show when={props.state().active}>
++          {(project) => (
++            <text fg={theme().text} wrapMode="none">
++              <span style={{ fg: theme().accent ?? theme().primary }}>● </span>
++              {fit(project().displayName, width() - 2)}
++            </text>
++          )}
++        </Show>
++        <ProjectPath api={props.api} path={path()} width={width()} />
++        <Show when={props.state().error}>
++          <text fg={theme().textMuted}>
++            {fit(props.state().active ? "Project unavailable · stale" : "Project unavailable", width())}
++          </text>
++        </Show>
++      </box>
++      <text fg={theme().textMuted} wrapMode="none">
++        <span style={{ fg: theme().success }}>•</span> <Wordmark api={props.api} />{" "}
++        {fit(shortVersion(props.api.app.version), width() - 16)}
++      </text>
++    </box>
++  )
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..62d243fcd914b459f4d6a2f17f35f263c0fd4431
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/format.ts
+@@ -0,0 +1,17 @@
++import { abbreviateHome } from "../../../runtime"
++import { clip } from "../memory/presentation"
++import { safeStats, type ProjectSummary } from "../projects/types"
++import stripAnsi from "strip-ansi"
++
++export function fit(value: string, width: number) {
++  return clip(stripAnsi(value.replace(/[\r\n]/g, " ")).replace(/[\u0080-\u009f]/g, ""), width)
++}
++
++export function shortVersion(version: string) {
++  return version.match(/^(0|[1-9]\d*)\.(0|[1-9]\d*)\.(0|[1-9]\d*)(?=$|[-+])/)?.[0] ?? version
++}
++
++export function projectPath(project: ProjectSummary, home: string) {
++  const branch = safeStats(project).branch
++  return fit(abbreviateHome(project.projectRoot, home) + (branch ? `:${branch}` : ""), Infinity)
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..6a42720d8019d8394cb70505fec27b6ed7c459ef
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx
+@@ -0,0 +1,111 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import type { BoxRenderable } from "@opentui/core"
++import { useTerminalDimensions } from "@opentui/solid"
++import { createMemo, createSignal, Show, type Accessor } from "solid-js"
++import { useTuiPaths } from "../../../context/runtime"
++import { useHomeSessionDestination } from "../../../routes/home/session-destination"
++import { abbreviateHome } from "../../../runtime"
++import { fit, projectPath } from "./format"
++import { ProjectPath } from "./sidebar"
++import type { IndicatorState } from "./store"
++import { Wordmark } from "./wordmark"
++
++export function ProjectHome(props: { api: TuiPluginApi; state: Accessor<IndicatorState> }) {
++  const paths = useTuiPaths()
++  const destination = useHomeSessionDestination()
++  const dimensions = useTerminalDimensions()
++  const [width, setWidth] = createSignal(Math.max(1, dimensions().width - 4))
++  const directory = createMemo(() => {
++    const selected = destination?.destination()
++    if (!selected || selected.type === "new") return ""
++    const branch =
++      selected.directory === (props.api.state.path.directory || paths.cwd) ? props.api.state.vcs?.branch : undefined
++    return abbreviateHome(selected.directory, paths.home) + (branch ? `:${branch}` : "")
++  })
++  const label = () =>
++    fit(
++      props.state().active?.displayName ??
++        (props.state().error ? "Project unavailable" : props.state().confirmed ? "no project" : "Loading project…"),
++      Infinity,
++    )
++  const path = () => {
++    const project = props.state().active
++    return project ? projectPath(project, paths.home) : fit(directory(), Infinity)
++  }
++  const mcp = createMemo(() => props.api.state.mcp())
++  const connected = () => mcp().filter((item) => item.status === "connected").length
++  const version = () => fit(props.api.app.version, Infinity)
++  const empty = () => props.state().confirmed && !props.state().active && !props.state().error
++  const stale = () => props.state().active && props.state().error
++  const inline = () =>
++    Bun.stringWidth(
++      [
++        ["● " + label(), path(), empty() ? "/projects-navigator" : "", stale() ? "Project unavailable · stale" : ""]
++          .filter(Boolean)
++          .join(" "),
++        mcp().length ? `⊙ ${connected()} MCP /status` : "",
++        `<positronic>_ ${version()}`,
++      ]
++        .filter(Boolean)
++        .join("  "),
++    ) <= width()
++  const open = () => props.api.keymap.dispatchCommand("positronic.projects-navigator.open")
++
++  return (
++    <box
++      width="100%"
++      paddingTop={1}
++      paddingBottom={1}
++      paddingLeft={2}
++      paddingRight={2}
++      flexShrink={0}
++      gap={inline() ? 2 : 0}
++      flexDirection={inline() ? "row" : "column"}
++      onSizeChange={function (this: BoxRenderable) {
++        setWidth(Math.max(1, this.width - 4))
++      }}
++    >
++      <box flexDirection={inline() ? "row" : "column"} gap={inline() ? 1 : 0} flexShrink={0}>
++        <text wrapMode="none" fg={props.api.theme.current.text}>
++          <span style={{ fg: props.api.theme.current.accent ?? props.api.theme.current.primary }}>
++            {props.state().active ? "● " : "○ "}
++          </span>
++          {fit(label(), width() - 2)}
++        </text>
++        <Show when={path()}>
++          <ProjectPath api={props.api} path={path()} width={width()} />
++        </Show>
++        <Show when={empty()}>
++          <text fg={props.api.theme.current.textMuted} onMouseDown={open}>
++            {fit("/projects-navigator", width())}
++          </text>
++        </Show>
++        <Show when={stale()}>
++          <text fg={props.api.theme.current.textMuted}>{fit("Project unavailable · stale", width())}</text>
++        </Show>
++      </box>
++      <Show when={mcp().length > 0}>
++        <text fg={props.api.theme.current.text}>
++          <span
++            style={{
++              fg: mcp().some((item) => item.status === "failed")
++                ? props.api.theme.current.error
++                : connected()
++                  ? props.api.theme.current.success
++                  : props.api.theme.current.textMuted,
++            }}
++          >
++            ⊙{" "}
++          </span>
++          {connected()} MCP <span style={{ fg: props.api.theme.current.textMuted }}>/status</span>
++        </text>
++      </Show>
++      <Show when={inline()}>
++        <box flexGrow={1} />
++      </Show>
++      <text fg={props.api.theme.current.textMuted} wrapMode="char" flexShrink={0}>
++        <Wordmark api={props.api} /> {version()}
++      </text>
++    </box>
++  )
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..36c4272d7825c8841e3438bc15e5c2df2b0886d1
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/index.ts
+@@ -0,0 +1,33 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { createComponent } from "solid-js"
++import { ProjectHome } from "./home"
++import { ProjectSidebar } from "./sidebar"
++import { ProjectChatFooter } from "./chat-footer"
++import { createProjectIndicator } from "./store"
++
++export function registerProjectIndicator(api: TuiPluginApi) {
++  const indicator = createProjectIndicator({
++    request: (path, init) => api.request(path, init),
++    signal: api.lifecycle.signal,
++    route: () => api.route.current.name,
++    report: (code) => console.error(`[positronic.project-indicator] ${code}`),
++  })
++  api.lifecycle.onDispose(indicator.dispose)
++  // The host owns removal of scoped slot registrations on plugin disposal.
++  api.slots.register({
++    order: 50,
++    slots: {
++      home_footer: () => createComponent(ProjectHome, { api, state: indicator.state }),
++      sidebar_content: () => createComponent(ProjectSidebar, { api, state: indicator.state }),
++      sidebar_footer: (_ctx, props) =>
++        createComponent(ProjectChatFooter, {
++          api,
++          state: indicator.state,
++          get sessionID() {
++            return props.session_id
++          },
++        }),
++    },
++  })
++  return indicator.refresh
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..61ecdeb8d68105743cc45294f19ffd5917b3e377
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx
+@@ -0,0 +1,54 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import type { BoxRenderable } from "@opentui/core"
++import { createSignal, Show, type Accessor } from "solid-js"
++import { useTuiPaths } from "../../../context/runtime"
++import { fit, projectPath } from "./format"
++import type { IndicatorState } from "./store"
++
++export function ProjectPath(props: { api: TuiPluginApi; path: string; width: number }) {
++  const path = () => fit(props.path, props.width)
++  const split = () => path().lastIndexOf("/") + 1
++  return (
++    <text wrapMode="none">
++      <span style={{ fg: props.api.theme.current.textMuted }}>{path().slice(0, split())}</span>
++      <span style={{ fg: props.api.theme.current.text }}>{path().slice(split())}</span>
++    </text>
++  )
++}
++
++export function ProjectSidebar(props: { api: TuiPluginApi; state: Accessor<IndicatorState> }) {
++  const paths = useTuiPaths()
++  const [width, setWidth] = createSignal(37)
++  return (
++    <Show when={props.state().active || props.state().error}>
++      <box
++        gap={0}
++        width="100%"
++        onSizeChange={function (this: BoxRenderable) {
++          setWidth(this.width)
++        }}
++      >
++        <text fg={props.api.theme.current.text}>
++          <b>Project</b>
++        </text>
++        <Show when={props.state().active}>
++          {(project) => (
++            <>
++              <text fg={props.api.theme.current.text} wrapMode="none">
++                {fit(project().displayName, width())}
++              </text>
++              <text fg={props.api.theme.current.textMuted} wrapMode="none">
++                {fit(projectPath(project(), paths.home), width())}
++              </text>
++            </>
++          )}
++        </Show>
++        <Show when={props.state().error}>
++          <text fg={props.api.theme.current.textMuted} wrapMode="none">
++            {fit(props.state().active ? "Project unavailable · stale" : "Project unavailable", width())}
++          </text>
++        </Show>
++      </box>
++    </Show>
++  )
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ccaa5ce0728f986afbb9dae4595ce666a3ee33b4
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/store.ts
+@@ -0,0 +1,165 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { Option, Schema } from "effect"
++import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
++import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
++
++// Decode the wire boundary locally without importing the registry's filesystem services.
++const Summary = Schema.Struct({
++  name: Schema.String,
++  displayName: Schema.String,
++  projectKey: Schema.String,
++  projectRoot: Schema.String,
++  createdAt: Schema.Number,
++  trust: Schema.Literals(["full", "minimal", "default"]),
++  open: Schema.Boolean,
++  git: Schema.Boolean,
++  description: Schema.optional(Schema.String),
++  stats: Schema.optional(
++    Schema.Struct({
++      lastActivityAt: Schema.optional(Schema.Number),
++      entryCount: Schema.optional(Schema.Number),
++      fileCount: Schema.Number,
++      dirCount: Schema.Number,
++      sensitiveCount: Schema.Number,
++      treeTruncated: Schema.Boolean,
++      branch: Schema.optional(Schema.String),
++    }),
++  ),
++})
++const decode = Schema.decodeUnknownOption(Schema.Struct({ projects: Schema.Array(Summary) }))
++
++export type IndicatorState = {
++  active?: ProjectSummary
++  confirmed: boolean
++  loading: boolean
++  error?: "http" | "payload" | "network" | "timeout"
++}
++
++/** Local scheduling seams keep tests independent of the process clock and network. */
++export type IndicatorSchedule = {
++  every: (fn: () => void, ms: number) => () => void
++  after: (fn: () => void, ms: number) => () => void
++}
++
++const schedule: IndicatorSchedule = {
++  every(fn, ms) {
++    const timer = setInterval(fn, ms)
++    return () => clearInterval(timer)
++  },
++  after(fn, ms) {
++    const timer = setTimeout(fn, ms)
++    return () => clearTimeout(timer)
++  },
++}
++
++export function createProjectIndicator(input: {
++  request: TuiPluginApi["request"]
++  signal: AbortSignal
++  route?: () => string
++  schedule?: IndicatorSchedule
++  report?: (code: NonNullable<IndicatorState["error"]>) => void
++}) {
++  return createRoot((dispose) => {
++    const [state, setState] = createSignal<IndicatorState>({ confirmed: false, loading: true })
++    const clock = input.schedule ?? schedule
++    const runtime = {
++      disposed: false,
++      revision: 0,
++      queued: false,
++      controller: undefined as AbortController | undefined,
++      previousRoute: input.route?.(),
++      reported: undefined as IndicatorState["error"],
++    }
++
++    function load() {
++      if (runtime.disposed || runtime.controller) return
++      const revision = runtime.revision
++      const controller = new AbortController()
++      runtime.controller = controller
++      setState((value) => ({ ...value, loading: true }))
++      // Race also bounds JSON decoding and transports that don't settle after abort.
++      const deadline = Promise.withResolvers<never>()
++      const cancel = clock.after(() => {
++        deadline.reject(new Error("timeout"))
++        controller.abort()
++      }, 10_000)
++      const aborted = () => {
++        cancel()
++        deadline.reject(new Error("disposed"))
++      }
++      controller.signal.addEventListener("abort", aborted, { once: true })
++      const request = Promise.resolve()
++        .then(() => {
++          if (controller.signal.aborted) throw new Error("disposed")
++          return input.request("/experimental/positronic/projects/opened", { signal: controller.signal })
++        })
++        .then(async (response) => {
++          if (controller.signal.aborted) throw new Error("disposed")
++          if (!response.ok) throw new Error("http")
++          const payload = await response.json().catch(() => {
++            throw new Error("payload")
++          })
++          const decoded = decode(payload)
++          if (Option.isNone(decoded) || decoded.value.projects.length > 1) throw new Error("payload")
++          const project = decoded.value.projects[0]
++          return project ? { ...project, stats: project.stats ?? { ...EMPTY_PROJECT_STATS } } : undefined
++        })
++      void Promise.race([request, deadline.promise])
++        .then(
++          (active) => {
++            if (runtime.disposed || revision !== runtime.revision) return
++            runtime.reported = undefined
++            setState({ active, confirmed: true, loading: false })
++          },
++          (cause: unknown) => {
++            if (runtime.disposed || revision !== runtime.revision) return
++            const error =
++              cause instanceof Error &&
++              (cause.message === "http" || cause.message === "payload" || cause.message === "timeout")
++                ? cause.message
++                : "network"
++            setState((value) => ({ ...value, loading: false, error }))
++            if (runtime.reported === error) return
++            runtime.reported = error
++            input.report?.(error)
++          },
++        )
++        .finally(() => {
++          cancel()
++          controller.signal.removeEventListener("abort", aborted)
++          runtime.controller = undefined
++          if (!runtime.queued || runtime.disposed) return
++          runtime.queued = false
++          load()
++        })
++    }
++
++    function refresh() {
++      if (runtime.disposed) return
++      runtime.revision++
++      if (runtime.controller) {
++        runtime.queued = true
++        return
++      }
++      load()
++    }
++
++    const stop = clock.every(load, 15_000)
++    onCleanup(() => {
++      runtime.disposed = true
++      runtime.queued = false
++      stop()
++      runtime.controller?.abort()
++      input.signal.removeEventListener("abort", dispose)
++    })
++    input.signal.addEventListener("abort", dispose, { once: true })
++    createEffect(() => {
++      const current = input.route?.()
++      if (runtime.previousRoute === "projects" && current !== "projects") refresh()
++      runtime.previousRoute = current
++    })
++    if (input.signal.aborted) dispose()
++    load()
++    return { state, refresh, dispose }
++  })
++}
+diff --git c/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx i/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..884bd8bcae4db814130b4db516f42a6941c01468
+--- /dev/null
++++ i/packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx
+@@ -0,0 +1,12 @@
++import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++
++export function Wordmark(props: { api: TuiPluginApi }) {
++  return (
++    <>
++      <span style={{ fg: props.api.theme.current.textMuted }}>{"<posit"}</span>
++      <span style={{ fg: props.api.theme.current.primary }}>ronic</span>
++      <span style={{ fg: props.api.theme.current.textMuted }}>{">"}</span>
++      <span style={{ fg: props.api.theme.current.primary }}>_</span>
++    </>
++  )
++}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/bindings.ts i/packages/tui/src/feature-plugins/positronic/projects/bindings.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..f896508177ee7283953e3417efb908cf68dde1e8
@@ -10253,10 +10780,10 @@ index 0000000000000000000000000000000000000000..c72d5b75b120a60a4463356f1132f693
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/projects/layout.tsx i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8aa581b18c855791a87aa3e299a3b4af73322231
+index 0000000000000000000000000000000000000000..ea359636e6f7dd16c162157f18ebbcdbde12cece
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/projects/layout.tsx
-@@ -0,0 +1,1088 @@
+@@ -0,0 +1,1090 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { TextAttributes } from "@opentui/core"
@@ -10355,7 +10882,7 @@ index 0000000000000000000000000000000000000000..8aa581b18c855791a87aa3e299a3b4af
 + */
 +export type Pane = "list" | "tree"
 +
-+export function ProjectsLayout(props: { api: TuiPluginApi }) {
++export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () => void }) {
 +  const [mode, setMode] = createSignal<Mode>("browse")
 +  const [selectedIndex, setSelectedIndex] = createSignal(0)
 +  const [filterText, setFilterText] = createSignal("")
@@ -10486,6 +11013,7 @@ index 0000000000000000000000000000000000000000..8aa581b18c855791a87aa3e299a3b4af
 +          `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
 +          { method: "POST" },
 +        )
++        props.onProjectChange?.()
 +      } catch (error) {
 +        const restored = new Map(optimisticOpenStates())
 +        restored.delete(key)
@@ -10539,6 +11067,7 @@ index 0000000000000000000000000000000000000000..8aa581b18c855791a87aa3e299a3b4af
 +        `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
 +        { method: "DELETE" },
 +      )
++      props.onProjectChange?.()
 +      const refreshed = await refetch()
 +      if (refreshed?.error) throw new Error(refreshed.error)
 +      setOptimisticOpenStates(new Map())
@@ -12149,10 +12678,10 @@ index 0000000000000000000000000000000000000000..d1a878b5e29ef5fb21778000d4494b3e
 +  | "error"
 diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..e774bb85ae9a53a3dc50a5f275f79614cd28ed88
+index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64bad05bbf46
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
-@@ -0,0 +1,162 @@
+@@ -0,0 +1,170 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Match, Switch } from "solid-js"
@@ -12165,6 +12694,8 @@ index 0000000000000000000000000000000000000000..e774bb85ae9a53a3dc50a5f275f79614
 +import { HeartbeatLayout } from "./heartbeat/layout"
 +import { ScheduleWorkshopLayout } from "./schedules/layout"
 +import { JournalWorkspace } from "./journal/workspace"
++import { registerProjectIndicator } from "./project-indicator"
++
 +const ROUTES = [
 +  "projects",
 +  "journal-navigator",
@@ -12199,11 +12730,11 @@ index 0000000000000000000000000000000000000000..e774bb85ae9a53a3dc50a5f275f79614
 +  return typeof value?.sessionID === "string" ? value.sessionID : undefined
 +}
 +
-+function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] }) {
++function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; refreshProject: () => void }) {
 +  return (
 +    <Switch>
 +      <Match when={props.route === "projects"}>
-+        <ProjectsLayout api={props.api} />
++        <ProjectsLayout api={props.api} onProjectChange={props.refreshProject} />
 +      </Match>
 +      <Match when={props.route === "journal-navigator"}>
 +        <JournalWorkspace api={props.api} />
@@ -12231,7 +12762,13 @@ index 0000000000000000000000000000000000000000..e774bb85ae9a53a3dc50a5f275f79614
 +}
 +
 +const tui: TuiPlugin = async (api) => {
-+  api.route.register(ROUTES.map((route) => ({ name: route, render: () => <RouteView api={api} route={route} /> })))
++  const refreshProject = registerProjectIndicator(api)
++  api.route.register(
++    ROUTES.map((route) => ({
++      name: route,
++      render: () => <RouteView api={api} route={route} refreshProject={refreshProject} />,
++    })),
++  )
 +  api.keymap.registerLayer({
 +    commands: [
 +      ...ROUTES.map((route) => ({
@@ -24851,6 +25388,650 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    empty.app.renderer.destroy()
 +  })
 +}
+diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ec97d44d48d67113b080e211859624a51676aa28
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
+@@ -0,0 +1,242 @@
++import { afterEach, describe, expect, test } from "bun:test"
++import { createSignal } from "solid-js"
++import {
++  createProjectIndicator,
++  type IndicatorSchedule,
++  type IndicatorState,
++} from "../../../src/feature-plugins/positronic/project-indicator/store"
++import { fit, shortVersion } from "../../../src/feature-plugins/positronic/project-indicator/format"
++import { makeSummary } from "./__fixtures__"
++
++const cleanup: (() => void)[] = []
++afterEach(() => cleanup.splice(0).forEach((dispose) => dispose()))
++const flush = () => Bun.sleep(0)
++
++function setup() {
++  const jobs = new Set<{ fn: () => void; ms: number; repeat: boolean }>()
++  const clock: IndicatorSchedule = {
++    every(fn, ms) {
++      const job = { fn, ms, repeat: true }
++      jobs.add(job)
++      return () => {
++        jobs.delete(job)
++      }
++    },
++    after(fn, ms) {
++      const job = { fn, ms, repeat: false }
++      jobs.add(job)
++      return () => {
++        jobs.delete(job)
++      }
++    },
++  }
++  const calls: {
++    path: string
++    signal?: AbortSignal | null
++    result: ReturnType<typeof Promise.withResolvers<Response>>
++  }[] = []
++  const errors: IndicatorState["error"][] = []
++  const lifecycle = new AbortController()
++  const [route, setRoute] = createSignal("home")
++  const store = createProjectIndicator({
++    request: (path, init) => {
++      const result = Promise.withResolvers<Response>()
++      calls.push({ path, signal: init?.signal, result })
++      return result.promise
++    },
++    signal: lifecycle.signal,
++    route,
++    schedule: clock,
++    report: (error) => errors.push(error),
++  })
++  cleanup.push(store.dispose)
++  return {
++    ...store,
++    calls,
++    errors,
++    lifecycle,
++    setRoute,
++    jobs,
++    respond(value: unknown, status = 200) {
++      calls.at(-1)!.result.resolve(Response.json(value, { status }))
++    },
++    tick(ms: number) {
++      Array.from(jobs)
++        .filter((job) => job.ms === ms)
++        .forEach((job) => {
++          if (!job.repeat) jobs.delete(job)
++          job.fn()
++        })
++    },
++  }
++}
++
++describe("project indicator presentation", () => {
++  test.each([
++    ["0.1.0-native.abcdef.1234", "0.1.0"],
++    ["0.1.0-native.abcdef.dirty.1234", "0.1.0"],
++    ["1.18.31-dev.abcdef", "1.18.31"],
++    ["12.20.300", "12.20.300"],
++    ["1.2.3+metadata", "1.2.3"],
++    ["1.2.3-rc.1", "1.2.3"],
++    ["local", "local"],
++    ["01.2.3-dev", "01.2.3-dev"],
++    ["1.2.3garbage", "1.2.3garbage"],
++  ])("version %s → %s", (input, expected) => expect(shortVersion(input)).toBe(expected))
++
++  test("clips cells, keeps graphemes and cleans control sequences", () => {
++    expect(fit("界界界", 5)).toBe("界界…")
++    expect(fit("ábc", 2)).toBe("á…")
++    expect(fit("👨‍👩‍👧‍👦abc", 3)).toBe("👨‍👩‍👧‍👦…")
++    expect(fit("\x1b[31mred\x1b[0m\n\tline\x00", 30)).toBe("red line")
++    expect(fit("hello", 0)).toBe("")
++    expect(fit("a\rb\u009b31mred\u009b0m\u0085", 20)).toBe("a bred")
++  })
++})
++
++describe("project indicator store", () => {
++  test("loads the opened project, confirms empty and recovers from stale errors", async () => {
++    const view = setup()
++    expect(view.state()).toEqual({ confirmed: false, loading: true })
++    await flush()
++    expect(view.calls[0]!.path).toBe("/experimental/positronic/projects/opened")
++    const project = makeSummary({ displayName: "Active", open: true })
++    view.respond({ projects: [project] })
++    await flush()
++    expect(view.state().active).toEqual(project)
++    view.tick(15_000)
++    await flush()
++    view.respond({}, 503)
++    await flush()
++    expect(view.state()).toMatchObject({ active: project, confirmed: true, loading: false, error: "http" })
++    view.refresh()
++    await flush()
++    view.respond({}, 503)
++    await flush()
++    expect(view.errors).toEqual(["http"])
++    view.refresh()
++    await flush()
++    view.respond({ projects: [] })
++    await flush()
++    expect(view.state()).toEqual({ active: undefined, confirmed: true, loading: false })
++    view.refresh()
++    await flush()
++    view.respond({}, 503)
++    await flush()
++    expect(view.errors).toEqual(["http", "http"])
++  })
++
++  test.each([
++    {},
++    { projects: null },
++    { projects: [{}] },
++    { projects: [makeSummary({ displayName: "A" }), makeSummary({ displayName: "B" })] },
++    { projects: [{ ...makeSummary({ displayName: "A" }), stats: { branch: 3 } }] },
++  ])("rejects incompatible payload %j without confirming absence", async (payload) => {
++    const view = setup()
++    await flush()
++    view.respond(payload)
++    await flush()
++    expect(view.state()).toEqual({ confirmed: false, loading: false, error: "payload" })
++  })
++
++  test("accepts missing legacy stats without crashing presentation", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [{ ...makeSummary({ displayName: "Legacy" }), stats: undefined }] })
++    await flush()
++    expect(view.state().active?.stats.fileCount).toBe(0)
++    expect(view.state().error).toBeUndefined()
++  })
++
++  test("rejects malformed JSON and sanitizes network failures", async () => {
++    const view = setup()
++    await flush()
++    view.calls[0]!.result.resolve(new Response("not JSON"))
++    await flush()
++    expect(view.state().error).toBe("payload")
++    view.refresh()
++    await flush()
++    view.calls[1]!.result.reject(new Error("secret path /private/operator/token"))
++    await flush()
++    expect(view.state().error).toBe("network")
++    expect(view.errors).toEqual(["payload", "network"])
++  })
++
++  test("coalesces overlapping polls and invalidations, discarding an older response", async () => {
++    const view = setup()
++    await flush()
++    view.tick(15_000)
++    view.refresh()
++    view.refresh()
++    expect(view.calls).toHaveLength(1)
++    view.respond({ projects: [makeSummary({ displayName: "Old" })] })
++    await flush()
++    expect(view.calls).toHaveLength(2)
++    expect(view.state().confirmed).toBeFalse()
++    expect(view.state().active).toBeUndefined()
++    view.respond({ projects: [makeSummary({ displayName: "New" })] })
++    await flush()
++    expect(view.state().active?.displayName).toBe("New")
++    expect(view.jobs.size).toBe(1)
++  })
++
++  test("timeout aborts and permits retry, including a late transport response", async () => {
++    const view = setup()
++    await flush()
++    const original = view.calls[0]!
++    view.tick(10_000)
++    await flush()
++    expect(original.signal?.aborted).toBeTrue()
++    expect(view.state().error).toBe("timeout")
++    view.tick(15_000)
++    await flush()
++    expect(view.calls).toHaveLength(2)
++    view.respond({ projects: [] })
++    await flush()
++    original.result.resolve(Response.json({ projects: [makeSummary({ displayName: "Late" })] }))
++    await flush()
++    expect(view.state()).toEqual({ active: undefined, confirmed: true, loading: false })
++  })
++
++  test("route exit invalidates and lifecycle abort disposes timers, effects and requests", async () => {
++    const view = setup()
++    await flush()
++    view.respond({ projects: [] })
++    await flush()
++    view.setRoute("projects")
++    view.setRoute("session")
++    await flush()
++    expect(view.calls).toHaveLength(2)
++    view.lifecycle.abort()
++    await flush()
++    expect(view.jobs.size).toBe(0)
++    expect(view.calls[1]!.signal?.aborted).toBeTrue()
++    const before = view.state()
++    view.respond({ projects: [makeSummary({ displayName: "Discarded" })] })
++    view.refresh()
++    view.setRoute("projects")
++    view.setRoute("home")
++    await flush()
++    expect(view.state()).toBe(before)
++    expect(view.calls).toHaveLength(2)
++  })
++
++  test("separate activations own one timer each and start clean after disposal", async () => {
++    const first = setup()
++    const second = setup()
++    await flush()
++    first.respond({ projects: [makeSummary({ displayName: "First" })] })
++    second.respond({ projects: [] })
++    await flush()
++    expect(first.state().active?.displayName).toBe("First")
++    expect(second.state().active).toBeUndefined()
++    expect(first.jobs.size).toBe(1)
++    expect(second.jobs.size).toBe(1)
++    first.dispose()
++    expect(first.jobs.size).toBe(0)
++    const next = setup()
++    expect(next.state()).toEqual({ confirmed: false, loading: true })
++    expect(second.jobs.size).toBe(1)
++  })
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
+new file mode 100644
+index 0000000000000000000000000000000000000000..224154f26c98248750c823ed66706d3fba2569aa
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx
+@@ -0,0 +1,390 @@
++/** @jsxImportSource @opentui/solid */
++import { afterEach, expect, test } from "bun:test"
++import type { TuiHostSlotMap, TuiPluginApi, TuiSlotContext, TuiSlotPlugin } from "@opencode-ai/plugin/tui"
++import { createSlot, createSolidSlotRegistry, testRender, useRenderer } from "@opentui/solid"
++import { RGBA } from "@opentui/core"
++import { createSignal, onCleanup, Show } from "solid-js"
++import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
++import { OpencodeKeymapProvider } from "../../../src/keymap"
++import { TuiPathsProvider } from "../../../src/context/runtime"
++import { SyncContext, useSync } from "../../../src/context/sync"
++import {
++  HomeSessionDestinationProvider,
++  useHomeSessionDestination,
++  type HomeSessionDestination,
++} from "../../../src/routes/home/session-destination"
++import HomeFooter from "../../../src/feature-plugins/home/footer"
++import SidebarFooter from "../../../src/feature-plugins/sidebar/footer"
++import { registerProjectIndicator } from "../../../src/feature-plugins/positronic/project-indicator"
++import { ProjectsLayout } from "../../../src/feature-plugins/positronic/projects/layout"
++import { api, makeSummary } from "./__fixtures__"
++
++const cleanup: (() => void)[] = []
++afterEach(() => cleanup.splice(0).forEach((dispose) => dispose()))
++const version = "0.1.0-native.abcdef123456.dirty.abcdef123456"
++const project = makeSummary({
++  displayName: "cevap-unesp",
++  open: true,
++  projectRoot: "/home/bill/Projects/cevap-unesp",
++  stats: { fileCount: 1, dirCount: 1, sensitiveCount: 0, treeTruncated: false, branch: "main" },
++})
++
++async function settle(app: Awaited<ReturnType<typeof testRender>>) {
++  await Bun.sleep(0)
++  await app.renderOnce()
++  await app.renderOnce()
++}
++
++async function setup(
++  options: {
++    screen?: "home" | "chat"
++    width?: number
++    projects?: unknown[]
++    status?: number
++    pending?: boolean
++    onboarding?: boolean
++    destination?: HomeSessionDestination
++    mcp?: { name: string; status: "connected" | "failed" }[]
++    light?: boolean
++  } = {},
++) {
++  const response = { projects: options.projects ?? [project], status: options.status ?? 200, pending: options.pending }
++  const commands: string[] = []
++  const lifecycle = new AbortController()
++  const disposers: (() => void | Promise<void>)[] = []
++  const control = { refresh: () => {}, deactivate: () => {}, calls: 0 }
++  const [dismissed, setDismissed] = createSignal(false)
++  const meta = {
++    id: "native",
++    source: "internal" as const,
++    spec: "native",
++    target: "native",
++    first_time: 0,
++    last_time: 0,
++    time_changed: 0,
++    load_count: 1,
++    fingerprint: "",
++    state: "first" as const,
++  }
++
++  function Harness() {
++    const renderer = useRenderer()
++    const theme = options.light
++      ? {
++          ...api.theme,
++          current: {
++            ...api.theme.current,
++            text: RGBA.fromHex("#111111"),
++            textMuted: RGBA.fromHex("#555555"),
++            primary: RGBA.fromHex("#0000aa"),
++          },
++        }
++      : api.theme
++    const registry = createSolidSlotRegistry<TuiHostSlotMap, TuiSlotContext>(renderer, { theme })
++    const Slot = createSlot(registry)
++    const native = (plugin: TuiSlotPlugin, id: string) => registry.register({ ...plugin, id })
++    const local = {
++      theme,
++      renderer,
++      app: { version },
++      state: {
++        path: { directory: "/home/bill/.positronic" },
++        vcs: { branch: "session-branch" },
++        mcp: () => options.mcp ?? [{ name: "fixture", status: "connected" }],
++        provider: options.onboarding ? [] : [{ id: "paid", models: {} }],
++        session: { get: () => ({ directory: "/home/bill/.positronic" }) },
++      },
++      kv: { get: () => dismissed(), set: (_key: string, value: boolean) => setDismissed(value) },
++      keymap: {
++        dispatchCommand: (command: string) => {
++          commands.push(command)
++        },
++      },
++      route: { current: { name: "home" } },
++      lifecycle: {
++        signal: lifecycle.signal,
++        onDispose(fn: () => void | Promise<void>) {
++          disposers.push(fn)
++          return () => {}
++        },
++      },
++      request: async () => {
++        control.calls++
++        if (response.pending) return new Promise<Response>(() => {})
++        return Response.json({ projects: response.projects }, { status: response.status })
++      },
++      slots: {
++        register(plugin: TuiSlotPlugin) {
++          native(plugin, "native-" + Math.random())
++          return "native"
++        },
++      },
++    } as unknown as TuiPluginApi
++    void HomeFooter.tui(local, undefined, meta)
++    void SidebarFooter.tui(local, undefined, meta)
++    registry.register({ id: "context", order: 100, slots: { sidebar_content: () => <text>Context</text> } })
++    // Mimic the host's scope ownership while exercising the real slot registry.
++    local.slots.register = (plugin: TuiSlotPlugin) => {
++      const remove = native(plugin, "indicator")
++      control.deactivate = () => {
++        lifecycle.abort()
++        remove()
++        disposers.forEach((fn) => void fn())
++      }
++      return "indicator"
++    }
++    control.refresh = registerProjectIndicator(local)
++    onCleanup(() => control.deactivate())
++    function Home() {
++      const selected = useHomeSessionDestination()
++      if (options.destination) selected?.setDestination(options.destination)
++      return <Slot name="home_footer" mode="single_winner" />
++    }
++    return (
++      <TuiPathsProvider value={{ home: "/home/bill", cwd: "/work", state: "/tmp/indicator", worktree: "/work" }}>
++        <Show
++          when={options.screen === "chat"}
++          fallback={
++            <SyncContext.Provider value={{ path: local.state.path } as ReturnType<typeof useSync>}>
++              <HomeSessionDestinationProvider>
++                <Home />
++              </HomeSessionDestinationProvider>
++            </SyncContext.Provider>
++          }
++        >
++          <box width={42} paddingLeft={2} paddingRight={2}>
++            <text>Session title</text>
++            <box paddingRight={1}>
++              <Slot name="sidebar_content" session_id="session" />
++            </box>
++            <Slot name="sidebar_footer" mode="single_winner" session_id="session" />
++          </box>
++        </Show>
++      </TuiPathsProvider>
++    )
++  }
++
++  const app = await testRender(() => <Harness />, {
++    width: options.width ?? 160,
++    height: options.width === 60 ? 20 : 45,
++  })
++  cleanup.push(() => app.renderer.destroy())
++  await settle(app)
++  return { app, control, response, commands, frame: () => app.captureCharFrame() }
++}
++
++test("Home real slot shows operator project instead of divergent session directory and full build", async () => {
++  const view = await setup()
++  expect(view.frame()).toContain("● cevap-unesp")
++  expect(view.frame()).toContain("~/Projects/cevap-unesp:main")
++  expect(view.frame()).not.toContain(".positronic")
++  expect(view.frame()).toContain("1 MCP /status")
++  expect(view.frame()).toContain("<positronic>_")
++  expect(view.frame()).toContain(version)
++  expect(view.control.calls).toBe(1)
++  view.control.deactivate()
++  await settle(view.app)
++  expect(view.frame()).not.toContain("● cevap-unesp")
++  expect(view.frame()).toContain("~/.positronic:session-branch")
++})
++
++test("Chat real slots precede Context, shorten version and restore native footer on deactivation", async () => {
++  const view = await setup({ screen: "chat" })
++  const frame = view.frame()
++  expect(frame.indexOf("Project")).toBeLessThan(frame.indexOf("Context"))
++  expect(frame.indexOf("Session title")).toBeLessThan(frame.indexOf("Project"))
++  expect(frame).toContain("~/Projects/cevap-unesp:main")
++  expect(frame).not.toContain(".positronic")
++  expect(frame).toContain("• <positronic>_ 0.1.0")
++  expect(frame).not.toContain("OpenCode")
++  expect(frame).not.toContain("-native")
++  expect(view.control.calls).toBe(1)
++  view.control.deactivate()
++  await settle(view.app)
++  expect(view.frame()).toContain("OpenCode")
++  expect(view.frame()).toContain("~/.positronic:session-branch")
++})
++
++test("Home absence preserves selected destination and clickable Navigator command", async () => {
++  const view = await setup({
++    projects: [],
++    destination: { type: "directory", directory: "/other/destination", subdirectory: false },
++  })
++  expect(view.frame()).toContain("○ no project")
++  expect(view.frame()).toContain("/other/destination")
++  expect(view.frame()).not.toContain("session-branch")
++  const lines = view.frame().split("\n")
++  const row = lines.findIndex((line) => line.includes("/projects-navigator"))
++  expect(row).toBeGreaterThanOrEqual(0)
++  await view.app.mockMouse.click(lines[row]!.indexOf("/projects-navigator") + 1, row)
++  expect(view.commands).toEqual(["positronic.projects-navigator.open"])
++})
++
++test("Home new-session destination has no invented path, empty MCP has no block", async () => {
++  const view = await setup({ projects: [], destination: { type: "new" }, mcp: [] })
++  expect(view.frame()).toContain("no project")
++  expect(view.frame()).not.toContain(".positronic")
++  expect(view.frame()).not.toContain("/status")
++  expect(view.frame()).toContain(version)
++})
++
++test.each([{ pending: true }, { status: 503 }])(
++  "Home retains identity and failed MCP during loading/failure %j",
++  async (options) => {
++    const view = await setup({ ...options, mcp: [{ name: "failed", status: "failed" }] })
++    expect(view.frame()).toContain(options.pending ? "Loading project" : "Project unavailable")
++    expect(view.frame()).not.toContain("no project")
++    expect(view.frame()).toContain("0 MCP /status")
++    expect(view.frame()).toContain(version)
++    expect(view.frame()).toContain("<positronic>_")
++  },
++)
++
++test("Chat confirmed absence preserves session path/branch and onboarding can be dismissed", async () => {
++  const view = await setup({ screen: "chat", projects: [], onboarding: true })
++  expect(view.frame()).toContain("~/.positronic:session-branch")
++  expect(view.frame()).not.toContain("Project")
++  expect(view.frame()).toContain("Getting started")
++  expect(view.frame()).toContain("Connect provider")
++  const lines = view.frame().split("\n")
++  const row = lines.findIndex((line) => line.includes("✕"))
++  await view.app.mockMouse.click(lines[row]!.indexOf("✕"), row)
++  await settle(view.app)
++  expect(view.frame()).not.toContain("Getting started")
++  expect(view.frame()).toContain("• <positronic>_ 0.1.0")
++})
++
++test("Chat failed initial read remains unavailable and stale selection recovers", async () => {
++  const view = await setup({ screen: "chat", status: 503 })
++  expect(view.frame()).toContain("Project unavailable")
++  expect(view.frame()).toContain("~/.positronic:session-branch")
++  expect(view.frame()).not.toContain("no project")
++  view.response.status = 200
++  view.control.refresh()
++  await settle(view.app)
++  expect(view.frame()).toContain("● cevap-unesp")
++  expect(view.frame()).not.toContain("unavailable")
++  view.response.status = 503
++  view.control.refresh()
++  await settle(view.app)
++  expect(view.frame()).toContain("● cevap-unesp")
++  expect(view.frame()).toContain("Project unavailable · stale")
++})
++
++test.each([false, true])(
++  "60×20 Home clips wide Unicode and controls while keeping complete version (light=%s)",
++  async (light) => {
++    const view = await setup({
++      width: 60,
++      light,
++      projects: [
++        {
++          ...project,
++          displayName: "\x1b[31m界á👨‍👩‍👧‍👦".repeat(30) + "\n\x00",
++          projectRoot: "/home/bill/Projects/" + "界".repeat(60),
++        },
++      ],
++    })
++    expect(view.frame()).toContain("…")
++    expect(view.frame()).not.toContain("\x1b")
++    expect(view.frame()).toContain("<positronic>_")
++    expect(view.frame().replaceAll(/\s/g, "")).toContain(version)
++    expect(view.frame()).toContain("1 MCP /status")
++  },
++)
++
++test("42-column sidebar clips within content/footer budgets", async () => {
++  const view = await setup({
++    screen: "chat",
++    width: 60,
++    projects: [
++      {
++        ...project,
++        displayName: "界".repeat(50),
++        projectRoot: "/home/bill/Projects/" + "wide".repeat(40),
++      },
++    ],
++  })
++  const lines = view
++    .frame()
++    .split("\n")
++    .map((line) => line.trimEnd())
++  expect(view.frame()).toContain("…")
++  expect(view.frame()).toContain("• <positronic>_ 0.1.0")
++  lines.forEach((line) => expect(Bun.stringWidth(line)).toBeLessThanOrEqual(40))
++  const names = lines.filter((line) => line.includes("界"))
++  expect(names).toHaveLength(2)
++  expect(Bun.stringWidth(names[0]!.trim())).toBeLessThanOrEqual(37)
++  expect(Bun.stringWidth(names[1]!.trim())).toBeLessThanOrEqual(38)
++})
++
++// Use the real Navigator and its keymap, so the callback is checked at the mutation boundary.
++async function navigator(method: "POST" | "DELETE", failure = false, leave = false) {
++  const mutation = Promise.withResolvers<Response>()
++  const events: string[] = []
++  const control = { hide: () => {} }
++  const summary = makeSummary({ ...project, open: method === "DELETE" })
++  function Harness() {
++    const renderer = useRenderer()
++    const keymap = createDefaultOpenTuiKeymap(renderer)
++    const [visible, setVisible] = createSignal(true)
++    control.hide = () => setVisible(false)
++    const local = {
++      ...api,
++      renderer,
++      route: { current: { name: "projects" }, navigate() {} },
++      request: async (path: string, init?: RequestInit) => {
++        if (init?.method === method) {
++          events.push(method)
++          return mutation.promise
++        }
++        if (path.endsWith("/projects")) {
++          if (events.includes(method)) {
++            events.push("refetch")
++            return new Response("failed", { status: 503 })
++          }
++          return Response.json({ items: [{ summary, projectRoot: summary.projectRoot }] })
++        }
++        if (path.includes("/tree?"))
++          return Response.json({ nodes: [], truncated: false, projectRoot: summary.projectRoot, depth: 3 })
++        if (path.includes("/journal/"))
++          return Response.json({ entries: [], header: { displayName: summary.displayName } })
++        return Response.json({ path: ".", content: "{}", size: 2, mtime: 0 })
++      },
++    } as unknown as TuiPluginApi
++    return (
++      <OpencodeKeymapProvider keymap={keymap}>
++        <Show when={visible()}>
++          <ProjectsLayout api={local} onProjectChange={() => events.push("invalidate")} />
++        </Show>
++      </OpencodeKeymapProvider>
++    )
++  }
++  const app = await testRender(() => <Harness />, { width: 140, height: 45 })
++  cleanup.push(() => app.renderer.destroy())
++  await settle(app)
++  if (method === "DELETE") {
++    app.mockInput.pressKey("c")
++    await settle(app)
++    app.mockInput.pressKey("y")
++  }
++  if (method === "POST") app.mockInput.pressEnter()
++  await settle(app)
++  expect(events).toContain(method)
++  if (leave) control.hide()
++  mutation.resolve(new Response(null, { status: failure ? 503 : 204 }))
++  await settle(app)
++  return events
++}
++
++test.each(["POST", "DELETE"] as const)("Navigator %s invalidates before a failing list refetch", async (method) => {
++  expect(await navigator(method)).toEqual([method, "invalidate", "refetch"])
++})
++
++test.each(["POST", "DELETE"] as const)("Navigator %s failure does not invent selection", async (method) => {
++  expect(await navigator(method, true)).toEqual([method])
++})
++
++test("Navigator mutation completing after unmount still invalidates", async () => {
++  expect(await navigator("POST", false, true)).toEqual(["POST", "invalidate", "refetch"])
++})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts i/packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..51985f9235c2411da552996bab2590f9d62b0209

@@ -96,7 +96,7 @@ function isConflictError(error: unknown): error is Error & { __conflict: { curre
  */
 export type Pane = "list" | "tree"
 
-export function ProjectsLayout(props: { api: TuiPluginApi }) {
+export function ProjectsLayout(props: { api: TuiPluginApi; onProjectChange?: () => void }) {
   const [mode, setMode] = createSignal<Mode>("browse")
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [filterText, setFilterText] = createSignal("")
@@ -227,6 +227,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
           `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
           { method: "POST" },
         )
+        props.onProjectChange?.()
       } catch (error) {
         const restored = new Map(optimisticOpenStates())
         restored.delete(key)
@@ -280,6 +281,7 @@ export function ProjectsLayout(props: { api: TuiPluginApi }) {
         `/experimental/positronic/projects/${encodeURIComponent(key)}/open`,
         { method: "DELETE" },
       )
+      props.onProjectChange?.()
       const refreshed = await refetch()
       if (refreshed?.error) throw new Error(refreshed.error)
       setOptimisticOpenStates(new Map())

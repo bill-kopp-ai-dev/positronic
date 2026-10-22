@@ -1,0 +1,165 @@
+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { Option, Schema } from "effect"
+import { createEffect, createRoot, createSignal, onCleanup } from "solid-js"
+import { EMPTY_PROJECT_STATS, type ProjectSummary } from "../projects/types"
+
+// Decode the wire boundary locally without importing the registry's filesystem services.
+const Summary = Schema.Struct({
+  name: Schema.String,
+  displayName: Schema.String,
+  projectKey: Schema.String,
+  projectRoot: Schema.String,
+  createdAt: Schema.Number,
+  trust: Schema.Literals(["full", "minimal", "default"]),
+  open: Schema.Boolean,
+  git: Schema.Boolean,
+  description: Schema.optional(Schema.String),
+  stats: Schema.optional(
+    Schema.Struct({
+      lastActivityAt: Schema.optional(Schema.Number),
+      entryCount: Schema.optional(Schema.Number),
+      fileCount: Schema.Number,
+      dirCount: Schema.Number,
+      sensitiveCount: Schema.Number,
+      treeTruncated: Schema.Boolean,
+      branch: Schema.optional(Schema.String),
+    }),
+  ),
+})
+const decode = Schema.decodeUnknownOption(Schema.Struct({ projects: Schema.Array(Summary) }))
+
+export type IndicatorState = {
+  active?: ProjectSummary
+  confirmed: boolean
+  loading: boolean
+  error?: "http" | "payload" | "network" | "timeout"
+}
+
+/** Local scheduling seams keep tests independent of the process clock and network. */
+export type IndicatorSchedule = {
+  every: (fn: () => void, ms: number) => () => void
+  after: (fn: () => void, ms: number) => () => void
+}
+
+const schedule: IndicatorSchedule = {
+  every(fn, ms) {
+    const timer = setInterval(fn, ms)
+    return () => clearInterval(timer)
+  },
+  after(fn, ms) {
+    const timer = setTimeout(fn, ms)
+    return () => clearTimeout(timer)
+  },
+}
+
+export function createProjectIndicator(input: {
+  request: TuiPluginApi["request"]
+  signal: AbortSignal
+  route?: () => string
+  schedule?: IndicatorSchedule
+  report?: (code: NonNullable<IndicatorState["error"]>) => void
+}) {
+  return createRoot((dispose) => {
+    const [state, setState] = createSignal<IndicatorState>({ confirmed: false, loading: true })
+    const clock = input.schedule ?? schedule
+    const runtime = {
+      disposed: false,
+      revision: 0,
+      queued: false,
+      controller: undefined as AbortController | undefined,
+      previousRoute: input.route?.(),
+      reported: undefined as IndicatorState["error"],
+    }
+
+    function load() {
+      if (runtime.disposed || runtime.controller) return
+      const revision = runtime.revision
+      const controller = new AbortController()
+      runtime.controller = controller
+      setState((value) => ({ ...value, loading: true }))
+      // Race also bounds JSON decoding and transports that don't settle after abort.
+      const deadline = Promise.withResolvers<never>()
+      const cancel = clock.after(() => {
+        deadline.reject(new Error("timeout"))
+        controller.abort()
+      }, 10_000)
+      const aborted = () => {
+        cancel()
+        deadline.reject(new Error("disposed"))
+      }
+      controller.signal.addEventListener("abort", aborted, { once: true })
+      const request = Promise.resolve()
+        .then(() => {
+          if (controller.signal.aborted) throw new Error("disposed")
+          return input.request("/experimental/positronic/projects/opened", { signal: controller.signal })
+        })
+        .then(async (response) => {
+          if (controller.signal.aborted) throw new Error("disposed")
+          if (!response.ok) throw new Error("http")
+          const payload = await response.json().catch(() => {
+            throw new Error("payload")
+          })
+          const decoded = decode(payload)
+          if (Option.isNone(decoded) || decoded.value.projects.length > 1) throw new Error("payload")
+          const project = decoded.value.projects[0]
+          return project ? { ...project, stats: project.stats ?? { ...EMPTY_PROJECT_STATS } } : undefined
+        })
+      void Promise.race([request, deadline.promise])
+        .then(
+          (active) => {
+            if (runtime.disposed || revision !== runtime.revision) return
+            runtime.reported = undefined
+            setState({ active, confirmed: true, loading: false })
+          },
+          (cause: unknown) => {
+            if (runtime.disposed || revision !== runtime.revision) return
+            const error =
+              cause instanceof Error &&
+              (cause.message === "http" || cause.message === "payload" || cause.message === "timeout")
+                ? cause.message
+                : "network"
+            setState((value) => ({ ...value, loading: false, error }))
+            if (runtime.reported === error) return
+            runtime.reported = error
+            input.report?.(error)
+          },
+        )
+        .finally(() => {
+          cancel()
+          controller.signal.removeEventListener("abort", aborted)
+          runtime.controller = undefined
+          if (!runtime.queued || runtime.disposed) return
+          runtime.queued = false
+          load()
+        })
+    }
+
+    function refresh() {
+      if (runtime.disposed) return
+      runtime.revision++
+      if (runtime.controller) {
+        runtime.queued = true
+        return
+      }
+      load()
+    }
+
+    const stop = clock.every(load, 15_000)
+    onCleanup(() => {
+      runtime.disposed = true
+      runtime.queued = false
+      stop()
+      runtime.controller?.abort()
+      input.signal.removeEventListener("abort", dispose)
+    })
+    input.signal.addEventListener("abort", dispose, { once: true })
+    createEffect(() => {
+      const current = input.route?.()
+      if (runtime.previousRoute === "projects" && current !== "projects") refresh()
+      runtime.previousRoute = current
+    })
+    if (input.signal.aborted) dispose()
+    load()
+    return { state, refresh, dispose }
+  })
+}

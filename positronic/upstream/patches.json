@@ -4376,6 +4376,13 @@
     "packages/tui/src/feature-plugins/positronic/memory/requests.ts",
     "packages/tui/src/feature-plugins/positronic/memory/types.ts",
     "packages/tui/src/feature-plugins/positronic/memory/workspace.tsx",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/format.ts",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/index.ts",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/store.ts",
+    "packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx",
     "packages/tui/src/feature-plugins/positronic/projects/README.md",
     "packages/tui/src/feature-plugins/positronic/projects/bindings.ts",
     "packages/tui/src/feature-plugins/positronic/projects/browse.tsx",
@@ -4603,6 +4610,8 @@
     "packages/tui/test/feature-plugins/positronic/memory-context.test.tsx",
     "packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx",
     "packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx",
+    "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
+    "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
     "packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts",
     "packages/tui/test/feature-plugins/positronic/projects-browse.test.tsx",
     "packages/tui/test/feature-plugins/positronic/projects-confirm.test.tsx",
@@ -9373,7 +9382,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "756a5165f06eea994242826bbaa32e0f6d78a6237b6e6dbba6ab364f6e159511",
+      "sha256": "0e18f8148a8934f0b2ad6a3307bb09f23039e2df9e09c19530781f49ec83d068",
       "files": [
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-harness/api.ts",
@@ -9640,6 +9649,48 @@
           "mode": "100644"
         },
         {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/chat-footer.tsx",
+          "status": "A",
+          "sha256": "b66b4cc0f27be879d3622d05e9ed4d0aa82d1d566f7eb7652c455d5fece3b04e",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/format.ts",
+          "status": "A",
+          "sha256": "a81e9557f5149edbba2e4f340bab5f6cb080e8751b9f5135905e0fe49b1a4867",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/home.tsx",
+          "status": "A",
+          "sha256": "6409bc952d0d2fd243d2d566556cb712b917d4eb2898dd6a0fe524800e3f0c6b",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/index.ts",
+          "status": "A",
+          "sha256": "0022d20f9493e41a0d8065afe6eddbe313c18bd54b025a455d74afdaead92abb",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/sidebar.tsx",
+          "status": "A",
+          "sha256": "dd2bd5274e30192f514fad1f6d1f8bf27a66835dcb30cc826834be93cb6ae928",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/store.ts",
+          "status": "A",
+          "sha256": "9873131ead23967034a29d9980fd4ffa4919931fc90f6fb9aa6ade9796162e5f",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/src/feature-plugins/positronic/project-indicator/wordmark.tsx",
+          "status": "A",
+          "sha256": "988ebbe5e74ef11776cc0846e95056aa880a6d740059143d2605ab326d5575db",
+          "mode": "100644"
+        },
+        {
           "path": "packages/tui/src/feature-plugins/positronic/projects/bindings.ts",
           "status": "A",
           "sha256": "574bfd7f398ee294b43545fb90e04742a993249ccb500cc67263d1c298ce27c5",
@@ -9690,7 +9741,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/projects/layout.tsx",
           "status": "A",
-          "sha256": "1ee2ce6c2f10eb3e6863cc994ee2728d77645b2f2aecaf12fdec6b689d08d726",
+          "sha256": "51634f4ccfd8ea6a3918dc657d160dfbe521c4ae3803b62f60305aa5145fa8e9",
           "mode": "100644"
         },
         {
@@ -9726,7 +9777,7 @@
         {
           "path": "packages/tui/src/feature-plugins/positronic/routes.tsx",
           "status": "A",
-          "sha256": "995632900ea231e9be56ba085418786fa2696a3f7f9bc215210242c7ca63a185",
+          "sha256": "9bd6abe4819c94cd9a54c6a477550214ac9bdf076808f71829e84104c2692b94",
           "mode": "100644"
         },
         {
@@ -10183,6 +10234,18 @@
           "path": "packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx",
           "status": "A",
           "sha256": "d6809a247f2e2ff49a2ad89a3046151674b009888aee3f47fe7406fdb37e6c3d",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
+          "status": "A",
+          "sha256": "09d338acba1132c43faffaa48e70ab9407929c49ba462cd59cc003fa081fbb79",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
+          "status": "A",
+          "sha256": "a006ba21402b944f9d9c3b964b5992301b27041b815e68803a5a6ae837ab1e27",
           "mode": "100644"
         },
         {

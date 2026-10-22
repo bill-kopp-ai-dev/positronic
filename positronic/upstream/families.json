@@ -120,7 +120,9 @@
     "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
     "tests": [
       "packages/tui/test/config.test.tsx",
-      "packages/tui/test/editor.test.ts"
+      "packages/tui/test/editor.test.ts",
+      "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
+      "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"

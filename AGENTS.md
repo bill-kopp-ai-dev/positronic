@@ -15,6 +15,38 @@ implicitly. Run package tests from package directories.
 - The product branch in this repo is `main`.
 - Upstream sources are pinned by SHA in `positronic/upstream/patches.json`.
 
+## Native Release Build and Installation
+
+Changes to the Positronic TUI are not visible in an already installed `positronic` command until a new native release is built, installed, and its server and TUI processes are restarted. Never assume the checkout is the version currently running.
+
+1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.3.14). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
+
+   ```sh
+   BUN=/path/to/pinned/bun
+   BUILD_DIR="/tmp/positronic-native-$(date -u +%Y%m%dT%H%M%SZ)"
+   python3 positronic/scripts/positronic-native-build.py --bun "$BUN" --output "$BUILD_DIR"
+   ```
+
+   Review `$BUILD_DIR/release/build.json`, the build record, and the reported version before installation. Do not build with an unpinned system Bun or reuse a prior output directory.
+
+2. Before replacing a release, inspect the active deployment and `positronic-broker-native.service`; confirm the current version, health, MCP connections, and that no session is actively working. Read the deployment settings from `~/.config/positronic/native.json` and the user service configuration. Preserve the configured HOME, projects directory, OpenCode config, and any already-authorized Journal opt-in. Do not print or copy credentials into logs or documentation.
+
+3. Stop the service so its current owner releases the HOME, then install the explicit build using those existing settings:
+
+   ```sh
+   systemctl --user stop positronic-broker-native.service
+   python3 positronic/scripts/positronic-native-install.py \
+     --release "$BUILD_DIR/release" \
+     --home "$POSITRONIC_HOME" \
+     --projects "$POSITRONIC_PROJECTS" \
+     --opencode-config "$OPENCODE_CONFIG"
+   systemctl --user start positronic-broker-native.service
+   ```
+
+   Set the three path variables from the existing deployment; append `--journal-okf` to the install command only when that opt-in is already configured. `--enable` and `--linger` change service startup policy and are not routine release-install flags. The installer keeps the prior release and creates a backup; do not bypass its HOME ownership check.
+
+4. Confirm `positronic --version` reports the built release, the user service is active, and health and MCP connectivity match the pre-install baseline. Exit any already-open TUI and launch `positronic` again; a running TUI process keeps the old code loaded. Check the changed screen in the newly launched TUI before considering the release deployed. If checks fail, use the installer backup and previous installed release to restore the prior deployment.
+
 ## Branch Names
 
 Use a short branch name of at most three words, separated by hyphens. Do not use slashes or type prefixes such as `feat/` or `fix/`.

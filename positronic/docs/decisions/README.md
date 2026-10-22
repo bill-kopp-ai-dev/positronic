@@ -55,6 +55,8 @@
 
 | [0048](./0048-proof-lifecycle.md) | Ciclo de vida e inputs da prova persistente | Accepted | 2026-10-22 | F4/F5 |
 
+| [0049](./0049-tui-project-indicator.md) | Projeto selecionado e identidade nos footers da TUI | Accepted | 2026-10-22 | F3.x |
+
 ## Convenções
 
 Cada ADR segue:
@@ -68,4 +70,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0049`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0050`. Confirmar novamente os arquivos antes de alocar.

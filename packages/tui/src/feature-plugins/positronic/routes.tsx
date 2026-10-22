@@ -10,6 +10,8 @@ import { McpLayout, type McpSection } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
 import { ScheduleWorkshopLayout } from "./schedules/layout"
 import { JournalWorkspace } from "./journal/workspace"
+import { registerProjectIndicator } from "./project-indicator"
+
 const ROUTES = [
   "projects",
   "journal-navigator",
@@ -44,11 +46,11 @@ function sessionID(api: TuiPluginApi) {
   return typeof value?.sessionID === "string" ? value.sessionID : undefined
 }
 
-function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] }) {
+function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; refreshProject: () => void }) {
   return (
     <Switch>
       <Match when={props.route === "projects"}>
-        <ProjectsLayout api={props.api} />
+        <ProjectsLayout api={props.api} onProjectChange={props.refreshProject} />
       </Match>
       <Match when={props.route === "journal-navigator"}>
         <JournalWorkspace api={props.api} />
@@ -76,7 +78,13 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number] })
 }
 
 const tui: TuiPlugin = async (api) => {
-  api.route.register(ROUTES.map((route) => ({ name: route, render: () => <RouteView api={api} route={route} /> })))
+  const refreshProject = registerProjectIndicator(api)
+  api.route.register(
+    ROUTES.map((route) => ({
+      name: route,
+      render: () => <RouteView api={api} route={route} refreshProject={refreshProject} />,
+    })),
+  )
   api.keymap.registerLayer({
     commands: [
       ...ROUTES.map((route) => ({

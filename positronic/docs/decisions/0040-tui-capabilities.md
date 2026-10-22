@@ -50,3 +50,10 @@ storage, política, defaults opt-in ou migração de HOME.
 Setup explica que o host e o usuário da imagem precisam acessar os mounts.
 Detalhes de runtime mostram a etapa/causa sanitizada e avisos de labels
 Percival; containers legados não satisfazem `Ready` nem são adotados.
+
+## Complemento — indicador de projeto (2026-10-22)
+
+A [ADR 0049](./0049-tui-project-indicator.md) compõe os slots existentes com
+ordem 50 e estado privado por ativação de PositronicRoutes. Preserva os
+footers nativos como fallback. A cobertura adicional da família
+`tui-capabilities` exercita concorrência, lifecycle e apresentação de Home/Chat.
