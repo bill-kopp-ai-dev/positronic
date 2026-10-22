@@ -114,9 +114,16 @@ def main():
             Path(environment[key]).mkdir(parents=True, exist_ok=True, mode=0o700)
         deadline = time.monotonic() + 30
         while True:
-            engine = subprocess.run([config["docker"], "--context", config["dockerContext"], "info", "--format", "{{.ID}}"],
-                                    capture_output=True, text=True, timeout=5, env=environment)
-            if engine.returncode == 0 and engine.stdout.strip() == config["engine"]:
+            # O boot sem login pode iniciar a ponte antes de o dockerd aceitar
+            # conexões; nesse intervalo `docker info` estoura o timeout em vez de
+            # devolver status. Isso é um Engine ainda a subir, não configuração.
+            try:
+                engine = subprocess.run([config["docker"], "--context", config["dockerContext"], "info", "--format", "{{.ID}}"],
+                                        capture_output=True, text=True, timeout=5, env=environment)
+                ready = engine.returncode == 0 and engine.stdout.strip() == config["engine"]
+            except subprocess.TimeoutExpired:
+                ready = False
+            if ready:
                 break
             if time.monotonic() >= deadline:
                 raise ValueError("pinned Docker Engine not ready")

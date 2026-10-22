@@ -1,5 +1,10 @@
 [Unit]
 Description=Positronic native broker (temporary ADR 0046 bridge)
+# O preflight fixa a identidade do Engine local antes do listen. Sem esta
+# ordem, um boot sem login corre a ponte antes do dockerd responder e o
+# arranque falha como se fosse erro de configuração.
+Wants=docker.service
+After=docker.service
 StartLimitIntervalSec=120
 StartLimitBurst=5
 
