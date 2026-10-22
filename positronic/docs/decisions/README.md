@@ -53,6 +53,8 @@
 
 | [0047](./0047-abandon-rule.md) | Quando um teste exige trabalho adicional, abandone | Accepted | 2026-10-21 | F3.x |
 
+| [0048](./0048-proof-lifecycle.md) | Ciclo de vida e inputs da prova persistente | Accepted | 2026-10-22 | F4/F5 |
+
 ## Convenções
 
 Cada ADR segue:
@@ -66,4 +68,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0046`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0049`. Confirmar novamente os arquivos antes de alocar.

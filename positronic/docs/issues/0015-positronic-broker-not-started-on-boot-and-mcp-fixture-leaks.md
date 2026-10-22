@@ -336,3 +336,13 @@ Critérios efetivos desta correção:
 O primeiro critério original descrevia **ausência** após boot; isso é
 baseline do defeito. O aceite corrigido exige **presença** após boot. Health
 do core OCI e habilitação de unit/linger não substituem essa evidência.
+
+## Adendo — relação com a issue 0023 (2026-10-22)
+
+A [correção 0023](./0023-f402-cancelled-by-input-drift-and-reboot.md) preserva
+o aceite histórico OCI F4.0 e formaliza encerramento/devolução ao nativo.
+O preflight OCI não precisa passar enquanto o nativo opera fora da prova.
+A observação atual de health, enabled e linger não fecha os dois critérios
+operacionais acima. Boot coordenado sem login com calls MCP e evidência
+humana W.b continuam pendentes de janela/atuação do operador; não exigem
+reabrir F4.0.2 nem antecipar o executor OCI F6.0.

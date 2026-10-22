@@ -11,6 +11,8 @@
 | [POSITRONIC_F6_0_EXECUTION_PLAN.md](./POSITRONIC_F6_0_EXECUTION_PLAN.md) | novo em 19/10/2026 como F5; renumerado para F6.0 em 21/10/2026; absorve MCP App Store aberta (F3.D); referência arquivada em [closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | F6.0 — MCP App Store aberta |
 | [POSITRONIC_F5_MCP_CATALOG_REFACTOR.md](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) | histórico; substituído pela capability MCP com broker Positronic e pelo F6.0 atual | arquivado |
 
+| [POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md](./POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md) | issue 0023 resolvida em 22/10; boot MCP/W.b seguem na 0015 | Manutenção F4.0 |
+
 ## Plans por capability
 
 Melhorias, refactors e novos comportamentos de uma capability específica

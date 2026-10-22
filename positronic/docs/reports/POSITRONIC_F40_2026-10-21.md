@@ -134,3 +134,23 @@ terminal interativo para autenticar `sudo`. Depois de fechar a evidência,
 `build-upgrade` foi corrigido para reduzir a umask somente durante a criação do
 worktree/build e restaurar a umask privada ao terminar; o runtime e a prova P7
 não foram alterados por essa correção.
+
+## Adendo — 2026-10-22: aceite histórico e topologia atual
+
+A [auditoria da issue 0023](./POSITRONIC_ISSUE_0023_2026-10-22.md) confirmou
+a cadeia de boot/checkpoints e recalculou os quatro archives, todos iguais
+aos hashes dos recibos de captura/restore. Não houve nova extração. A
+confirmação humana de poweroff registrada acima continua sendo o atestado de
+P5; um boot ID novo não substitui essa confirmação. P7 ocorreu em
+2026-10-22 00:32:21 UTC (21/10 local), antes da alteração pós-prova do helper.
+
+P1–P7/G-4.0-B permanecem aceitos historicamente. Após devolução ao nativo e
+escritas posteriores, o corte antigo não é retomável. O novo fluxo registra
+encerramento terminal e mantém os artefatos, com reconciliação observacional
+do host já devolvido. Não é necessário repetir a prova para sanar o ponteiro.
+
+Os comandos e pins descritos no corpo deste relatório documentam a execução
+de 21/10; não são instrução para editar recibos atuais. O [runbook revisado](../guides/f40-core-host-proof.md)
+e a [ADR 0048](../decisions/0048-proof-lifecycle.md) exigem bundle por commit,
+preparação imutável e handoff explícito nas próximas tentativas. Isso não
+concede boot MCP/W.b da issue 0015 nem gates do installer F5.0.

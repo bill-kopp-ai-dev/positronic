@@ -16,9 +16,9 @@ Environment=DOCKER_CONFIG=/home/bill/.local/share/positronic/f40/docker-cli
 UnsetEnvironment=DOCKER_CONTEXT DOCKER_TLS_VERIFY DOCKER_CERT_PATH COMPOSE_FILE COMPOSE_PROJECT_NAME
 ExecStartPre=/usr/bin/systemctl is-active --quiet docker.service
 ExecStartPre=/usr/bin/python3 @REPOSITORY@/positronic/scripts/positronic-core-proof.py preflight
-ExecStart=/usr/bin/docker --host unix:///var/run/docker.sock compose --project-name positronic-core --env-file /home/bill/.local/share/positronic/f40/compose.env -f @REPOSITORY@/positronic/compose/core.compose.yml -f @REPOSITORY@/positronic/compose/core.host-test.override.yml up -d --no-build --pull never agent
+ExecStart=/usr/bin/docker --host unix:///var/run/docker.sock compose --project-name positronic-core --env-file @ENVIRONMENT@ -f @REPOSITORY@/positronic/compose/core.compose.yml -f @REPOSITORY@/positronic/compose/core.host-test.override.yml up -d --no-build --pull never agent
 ExecStartPost=/usr/bin/python3 @REPOSITORY@/positronic/scripts/positronic-core-proof.py ready
-ExecStop=/usr/bin/docker --host unix:///var/run/docker.sock compose --project-name positronic-core --env-file /home/bill/.local/share/positronic/f40/compose.env -f @REPOSITORY@/positronic/compose/core.compose.yml -f @REPOSITORY@/positronic/compose/core.host-test.override.yml stop agent
+ExecStop=/usr/bin/docker --host unix:///var/run/docker.sock compose --project-name positronic-core --env-file @ENVIRONMENT@ -f @REPOSITORY@/positronic/compose/core.compose.yml -f @REPOSITORY@/positronic/compose/core.host-test.override.yml stop agent
 TimeoutStartSec=240
 TimeoutStopSec=90
 

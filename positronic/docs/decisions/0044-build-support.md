@@ -62,3 +62,10 @@ acima de 64 KiB e segredo descartável. O driver da issue 0017 usa HOME isolada,
 Engine real, imagem Notes fixada e handlers HTTP de produção; espera cleanup
 assíncrono por contexto antes de contar sobras. Builds nativos são preparados
 em checkout isolado, preservando mudanças concorrentes do workspace.
+
+## Adendo — prova persistente (2026-10-22)
+
+A [ADR 0048](./0048-proof-lifecycle.md) define bundle Git e configuração por
+tentativa para o harness F4.0. A unit deixa de depender do checkout mutável;
+revisão do helper e revisão da imagem são registradas separadamente. Não há
+alteração de fontes incorporadas, dependências, catálogo ou lock nesta correção.

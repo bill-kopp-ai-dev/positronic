@@ -485,3 +485,19 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 | 2026-10-21 | P7: primeira candidata foi rejeitada antes de tocar o estado porque o worktree herdou `umask 077` e empacotou `entrypoint.ts` como `0600`. Reconstruída em worktree temporário com modos Git; candidata limpa `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`, commit `f699f311d224dd2ad7cccf8a6c1191cf196d2888`, `entrypoint.ts` `0644`. Tentativa de upgrade parou ao solicitar `sudo` interativo, antes de criar backup ou parar o core; core antigo continua healthy, Compose segue no ID antigo e writers nativos permanecem pausados. P7 e G-4.0-B abertos; executar no terminal do operador conforme relatório F4.0.2. |
 | 2026-10-21 | P7 passou no terminal do operador: backup pré-upgrade de state/HOME criado e restore validado; fixture candidata healthy; Compose trocado para `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`. Core final healthy/autenticado, UID/GID aprovados, mounts corretos e `docker.sock` ausente. Comparação: zero adições/remoções/diferenças inesperadas, cinco alterações operacionais e HOME sem delta; imagem anterior `sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0` retida. Recuperação documentada no runbook. G-4.0-B aprovado; F4.0.2 concluída. Corrigido pós-prova o `umask` de `build-upgrade`, que havia tornado o entrypoint da primeira candidata ilegível. |
 | 2026-10-21 | Criação inicial como F3.6, renumerada para **F4.0** na mesma data após verificação de que a série F3.1–F3.8 já estava integralmente em uso no plano F3 arquivado. Cascata: **F4.0** (esta fase) → **F5.0** (antigo F4) → **F6.0** (antigo F5); documentos em `plans/closed/` e `reports/` preservam a numeração histórica. Conteúdo: F4.0.1 (reconciliação: inventário + desvios D1–D7, corrigindo D1–D4) e F4.0.2 (prova em container persistente, unit **system-level**, reboot real, P1–P7). Persistência reaproveita `/home/bill/.positronic` (padrão do sibling `~/.nanobot`). Escopo da IaC limitado ao mínimo; `positronic-iac` completo, publicação, installer e executor MCP permanecem F5.0/F6.0. Sem execução de build/runtime nesta revisão. |
+
+## Adendo — auditoria e ciclo de vida (2026-10-22)
+
+A [issue 0023](../issues/0023-f402-cancelled-by-input-drift-and-reboot.md)
+distingue G-4.0-B histórico do preflight operacional. A auditoria confirmou
+P1–P7, cadeia de boot/InvocationID, atestado humano e hashes atuais dos quatro
+archives contra os recibos. Não houve nova extração. O aceite permanece
+histórico; a topologia local foi devolvida ao nativo e não permite continuar
+o corte antigo. Não repetir F4.0.2 apenas para regularizar seu ponteiro.
+
+A [ADR 0048](../decisions/0048-proof-lifecycle.md) e o [runbook revisado](../guides/f40-core-host-proof.md)
+fixam bundle por commit, baseline da tentativa, transição de upgrade sem
+alterar a preparação original e encerramento com handoff verificável. Nova
+homologação exige outro bundle/corte e janela operacional. Estado atual,
+testes e classificação final estão no [relatório 0023](../reports/POSITRONIC_ISSUE_0023_2026-10-22.md).
+Boot nativo com MCP e W.b continuam pertencendo à issue 0015.

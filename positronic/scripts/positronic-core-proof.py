@@ -2,9 +2,9 @@
 """Local F4.0.2 proof; poweroff is performed separately by the operator."""
 import argparse
 import base64
+import fcntl
 from datetime import datetime, timezone
 import hashlib
-import importlib.util
 import json
 import os
 from pathlib import Path
@@ -25,6 +25,8 @@ ROOT = Path('/home/bill/.local/share/positronic/f40')
 STATE = Path('/home/bill/.positronic')
 HOME = ROOT / 'process-home'
 ENV = ROOT / 'compose.env'
+if (REPO.parent / 'bundle-manifest.json').is_file() and REPO.name == 'bundle':
+    ENV = REPO.parent / 'compose.env'
 HOLD = ROOT / 'native-writers-paused'
 UNIT = 'positronic-core.service'
 DOCKER = ['/usr/bin/docker', '--host', 'unix:///var/run/docker.sock']
@@ -32,7 +34,17 @@ BASE = REPO / 'positronic/compose/core.compose.yml'
 OVERLAY = REPO / 'positronic/compose/core.host-test.override.yml'
 SNAPSHOT = REPO / 'positronic/docs/reports/f401-2026-10-21/snapshot.ts'
 OBSERVER = REPO / 'positronic/scripts/positronic-core-state.ts'
-PAUSE = REPO / 'positronic/docs/reports/f401-2026-10-21/host-pause.py'
+PAUSE = REPO / 'positronic/scripts/positronic-core-pause.py'
+NATIVE_UNIT = 'positronic-broker-native.service'
+NATIVE_CONFIG = Path('/home/bill/.config/positronic/native.json')
+NATIVE_DROPIN = Path('/home/bill/.config/systemd/user') / (NATIVE_UNIT + '.d/90-f40-proof.conf')
+NATIVE_LINK = Path('/home/bill/.config/systemd/user/default.target.wants') / NATIVE_UNIT
+PROC = Path('/proc')
+BUNDLE_INPUTS = ['positronic/scripts/positronic-core-proof.py',
+    'positronic/scripts/positronic-core-pause.py', 'positronic/scripts/positronic-core-state.ts',
+    'positronic/docs/reports/f401-2026-10-21/snapshot.ts',
+    'positronic/compose/core.compose.yml', 'positronic/compose/core.host-test.override.yml',
+    'positronic/systemd/positronic-core.service']
 PERCIVAL = ['nanobot-nanobot-gateway-1', 'nanobot-percival-mcp-broker-1',
             'percival-mcp-deep-research', 'percival-mcp-weather',
             'percival-mcp-osm', 'percival-mcp-agentmail']
@@ -73,11 +85,19 @@ def environment():
 def save(path, value):
     path.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
     temporary = path.with_name(path.name + '.tmp')
-    temporary.write_text(json.dumps(value, indent=2) + '\n')
+    with temporary.open('w') as stream:
+        stream.write(json.dumps(value, indent=2) + '\n')
+        stream.flush()
+        os.fsync(stream.fileno())
     temporary.chmod(0o600)
     if os.getuid() == 0:
         os.chown(temporary, 1000, 1000)
     temporary.replace(path)
+    descriptor = os.open(path.parent, os.O_RDONLY | os.O_DIRECTORY)
+    try:
+        os.fsync(descriptor)
+    finally:
+        os.close(descriptor)
 
 
 def load(path):
@@ -180,7 +200,274 @@ def compose(*args):
 
 
 def active():
-    return Path(load(ROOT / 'f402-active.json')['path'])
+    pointer = ROOT / 'f402-active.json'
+    path = load(pointer).get('path') if pointer.exists() else None
+    if not path:
+        raise Failure('no active proof; use seal --commit <revision> for a new attempt')
+    proof = Path(path)
+    require_open(proof)
+    return proof
+
+
+def require_open(proof):
+    if (proof / 'closed.json').exists():
+        raise Failure('proof is closed; inspect status, then seal a new attempt (never edit old pins)')
+
+
+def pointer_update(path, reason):
+    pointer = ROOT / 'f402-active.json'
+    before = load(pointer) if pointer.exists() else None
+    record = {'at': now(), 'previous': before, 'path': str(path) if path else None, 'reason': reason}
+    history = ROOT / 'pointer-history'
+    receipt = history / (datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ') + '.json')
+    save(receipt, record)
+    save(pointer, {'at': record['at'], 'path': record['path'], 'reason': reason, 'history': str(receipt),
+        'lastAttempt': str(path) if path else (before or {}).get('path') or (before or {}).get('lastAttempt')})
+
+
+def seal(commit):
+    pointer = ROOT / 'f402-active.json'
+    previous = load(pointer).get('path') if pointer.exists() else None
+    if previous and not (Path(previous) / 'closed.json').exists():
+        raise Failure('close the previous attempt before sealing another')
+    if HOLD.exists() or NATIVE_DROPIN.exists():
+        raise Failure('recover the previous native hold before sealing another attempt')
+    if not commit:
+        raise Failure('seal requires an explicit --commit')
+    if run(['git', '-C', REPO, 'status', '--porcelain']):
+        raise Failure('seal requires a clean committed checkout')
+    revision = run(['git', '-C', REPO, 'rev-parse', '--verify', commit + '^{commit}'])
+    if revision != run(['git', '-C', REPO, 'rev-parse', 'HEAD']):
+        raise Failure('checkout must match the explicit helper revision')
+    core_absent()
+    configuration()
+    proof = ROOT / ('proof-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
+    proof.mkdir(mode=0o700)
+    bundle = proof / 'bundle'
+    entries = {}
+    for name in BUNDLE_INPUTS:
+        blob = subprocess.run(['git', '-C', str(REPO), 'show', revision + ':' + name],
+            capture_output=True, check=True).stdout
+        source = REPO / name
+        if source.is_symlink() or source.read_bytes() != blob:
+            raise Failure('executed source differs from the chosen Git blob')
+        target = bundle / name
+        target.parent.mkdir(parents=True, exist_ok=True, mode=0o700)
+        target.write_bytes(blob)
+        target.chmod(0o400)
+        entries[name] = hashlib.sha256(blob).hexdigest()
+    shutil.copyfile(ENV, proof / 'compose.env')
+    (proof / 'compose.env').chmod(0o600)
+    save(proof / 'bundle-manifest.json', {'helperCommit': revision, 'inputs': entries})
+    save(proof / 'sealed.json', {'at': now(), 'helperCommit': revision,
+        'manifestSha256': digest(proof / 'bundle-manifest.json'),
+        'environmentSha256': digest(proof / 'compose.env')})
+    verify_bundle(proof, bundle)
+    pointer_update(proof, 'sealed new attempt; no writers paused')
+    print(json.dumps({'sealed': True, 'attempt': str(proof), 'helperCommit': revision,
+        'helper': str(bundle / BUNDLE_INPUTS[0]), 'next': 'run the bundled helper prepare'}, indent=2))
+
+
+def verify_bundle(proof, bundle=None):
+    bundle = bundle or REPO
+    sealed = load(proof / 'sealed.json')
+    manifest = proof / 'bundle-manifest.json'
+    if digest(manifest) != sealed['manifestSha256']:
+        raise Failure('bundle manifest changed')
+    record = load(manifest)
+    if record['helperCommit'] != sealed['helperCommit'] or set(record['inputs']) != set(BUNDLE_INPUTS):
+        raise Failure('bundle provenance or input set changed')
+    for name, checksum in record['inputs'].items():
+        path = bundle / name
+        if path.is_symlink() or not path.resolve().is_relative_to(bundle.resolve()) or not path.is_file() or digest(path) != checksum:
+            raise Failure('sealed bundle input changed: ' + name)
+
+
+def require_bundle(proof=None, *, recovery=False):
+    proof = proof or active()
+    if not recovery:
+        require_open(proof)
+    pointer = ROOT / 'f402-active.json'
+    current = load(pointer).get('path') if pointer.exists() else None
+    if current and current != str(proof):
+        raise Failure('a different attempt owns the active pointer')
+    if REPO != proof / 'bundle':
+        raise Failure('run this attempt from its sealed bundle; legacy attempts can only be audited/closed')
+    verify_bundle(proof)
+    if not recovery:
+        expected = effective_prepared(proof)['inputs'][str(ENV)] if (proof / 'prepared.json').exists() else load(proof / 'sealed.json')['environmentSha256']
+        if digest(ENV) != expected:
+            raise Failure('attempt environment changed without an accepted transition')
+    return proof
+
+
+def effective_prepared(proof):
+    original = load(proof / 'prepared.json')
+    transition = proof / 'upgrade-transition.json'
+    if not transition.exists():
+        return original
+    record = load(transition)
+    if record['preparedSha256'] != digest(proof / 'prepared.json') or record['before'] != original:
+        raise Failure('upgrade transition does not match the original preparation')
+    updated = record['after']
+    for key, value in original.items():
+        if key not in ('imageId', 'version', 'commit', 'backup', 'inputs') and updated.get(key) != value:
+            raise Failure('upgrade changed an immutable preparation field')
+    if set(updated['inputs']) != set(original['inputs']) or any(
+            value != updated['inputs'][path] for path, value in original['inputs'].items() if path != str(ENV)):
+        raise Failure('upgrade changed sealed executable inputs')
+    return updated
+
+
+def status(proof=None):
+    pointer = ROOT / 'f402-active.json'
+    current = load(pointer).get('path') if pointer.exists() else None
+    if proof is None and not current:
+        return {'state': 'idle', 'active': None, 'lastAttempt': load(pointer).get('lastAttempt') if pointer.exists() else None}
+    proof = proof or Path(current)
+    closed = proof / 'closed.json'
+    state = load(closed)['result'] if closed.exists() else 'running' if (proof / 'p1-p2.json').exists() else 'prepared' if (proof / 'prepared.json').exists() else 'preparing' if (proof / 'host-baseline.json').exists() else 'sealed'
+    return {'attempt': str(proof), 'state': state, 'active': current == str(proof),
+        'legacy': not (proof / 'sealed.json').exists(),
+        'lastCheckpoint': next((name for name in ['p7.json', 'post-boot.json', 'before-boot.json', 'prepared.json', 'host-baseline.json', 'sealed.json'] if (proof / name).exists()), None),
+        'closure': load(closed) if closed.exists() else None}
+
+
+def core_absent():
+    unit = properties()
+    if unit.get('ActiveState') not in ('inactive', 'failed') or unit.get('UnitFileState') not in ('', 'disabled', 'masked', 'not-found'):
+        raise Failure('core must be stopped and disabled before closing or returning authority')
+    # Inspect by labels independently of Compose/env and unit presence. Even a
+    # stopped container may return after daemon restart under its old policy.
+    if run([*DOCKER, 'ps', '--all', '-q', '--filter', 'label=com.docker.compose.project=positronic-core']):
+        raise Failure('remove the reviewed stopped core container via Compose rm before handoff; volumes must remain')
+    return unit
+
+
+def baseline_containers(proof, *, restored=False, partial=False):
+    observed = []
+    for item in load(proof / 'host-baseline.json')['percival']:
+        detail = load_inspect(item['id'])
+        if detail['Id'] != item['id'] or detail['Name'].removeprefix('/') != item['name'] or detail['HostConfig']['RestartPolicy'] != item['restartPolicy']:
+            raise Failure('baseline container identity or restart policy changed')
+        if not (partial and item['running']) and detail['State']['Running'] != (item['running'] if restored else False):
+            raise Failure('baseline container state differs from the handoff stage')
+        observed.append({'name': item['name'], 'id': item['id'], 'running': detail['State']['Running'],
+            'restartPolicy': detail['HostConfig']['RestartPolicy']})
+    return observed
+
+
+def native_held():
+    if not HOLD.is_file():
+        raise Failure('native-writer hold missing')
+    expected = '[Unit]\n# F4.0 exclusive OCI proof; remove only via the recovery procedure.\nConditionPathExists=!' + str(HOLD) + '\n'
+    if not NATIVE_DROPIN.is_file() or NATIVE_DROPIN.read_text() != expected:
+        raise Failure('native bridge boot hold differs from the verified drop-in')
+    if NATIVE_LINK.is_symlink() or NATIVE_LINK.exists():
+        raise Failure('native bridge is still enabled')
+
+
+def native_observation():
+    unit = dict(line.split('=', 1) for line in run(['systemctl', '--user', 'show', NATIVE_UNIT,
+        '-p', 'ActiveState', '-p', 'UnitFileState', '-p', 'InvocationID', '-p', 'MainPID']).splitlines() if '=' in line)
+    if HOLD.exists() or NATIVE_DROPIN.exists() or unit.get('ActiveState') != 'active' or unit.get('UnitFileState') != 'enabled':
+        raise Failure('native is not active/enabled with the proof hold removed')
+    if run(['loginctl', 'show-user', 'bill', '-p', 'Linger', '--value']) != 'yes':
+        raise Failure('native boot without login requires linger')
+    config = load(NATIVE_CONFIG)
+    if config['home'] != str(STATE) or digest(Path(config['binary'])) != config['sha256']:
+        raise Failure('native HOME or binary identity differs from its pinned config')
+    pid = int(unit.get('MainPID', '0'))
+    if pid <= 0 or (PROC / str(pid)).stat().st_uid != 1000 or digest(PROC / str(pid) / 'exe') != config['sha256']:
+        raise Failure('native service process does not match the pinned binary/UID')
+    if run([*DOCKER, 'info', '--format', '{{.ID}}']) != config['engine']:
+        raise Failure('native Docker Engine identity differs')
+    secret = Path(config['passwordFile']).read_bytes().removesuffix(b'\n').removesuffix(b'\r')
+    request = urllib.request.Request(f'http://127.0.0.1:{config["port"]}/global/health',
+        headers={'Authorization': 'Basic ' + base64.b64encode(b'opencode:' + secret).decode()})
+    opener = urllib.request.build_opener(urllib.request.ProxyHandler({}))
+    with opener.open(request, timeout=5) as response:
+        health = json.loads(response.read(16385))
+    if health.get('healthy') is not True or not health.get('version'):
+        raise Failure('authenticated native health failed')
+    return {'at': now(), 'unit': unit, 'linger': True, 'healthy': True,
+        'version': health['version'], 'binarySha256': config['sha256'],
+        'configSha256': digest(NATIVE_CONFIG), 'bootId': (PROC / 'sys/kernel/random/boot_id').read_text().strip()}
+
+
+def audit(proof):
+    before = load(proof / 'before-boot.json')
+    p5 = load(proof / 'p5-observed.json')
+    post = load(proof / 'post-boot.json')
+    p7 = load(proof / 'p7.json')
+    validate_boot(before, p5['unit'], p5['readiness'], post['newBootId'], p5['multiUserTargetMonotonic'])
+    if post['previousBootId'] != before['bootId'] or not post['p5ObservedBeforeManualStart'] or not p5['observerDidNotStartCore']:
+        raise Failure('boot observation chain incomplete')
+    if any(p5['core'][key] != p5['readiness'][key] for key in ['containerId', 'containerStartedAt']):
+        raise Failure('boot container differs from readiness receipt')
+    for name in ['p3-summary.json', 'p4-summary.json', 'p6-summary.json', 'p7-summary.json']:
+        summary = load(proof / name)
+        if not summary.get('passed') or not summary.get('processHome', {}).get('passed'):
+            raise Failure('offline preservation failed: ' + name)
+    for health in [load(proof / 'p1-p2.json'), p5['core'], post['healthyAfterObservation'], p7['finalHealth']]:
+        if (any(health.get(key) is not True for key in ['healthy', 'authenticated', 'unauthenticatedRejected', 'approvedMounts', 'dockerSocketAbsent'])
+                or health.get('uid') != 1000 or health.get('gid') != 1000):
+            raise Failure('historical health receipt failed')
+    if not p7['state']['passed'] or not p7['backupRestoreVerified']:
+        raise Failure('P7 evidence incomplete')
+    archives = []
+    backups = sorted(proof.glob('backup-*')) + [proof / 'upgrade']
+    if len(backups) < 2:
+        raise Failure('initial and upgrade backups required')
+    for backup in backups:
+        for domain in ['state', 'process-home']:
+            accepted = load(backup / domain / 'accepted.json')
+            checksum = digest(backup / domain / 'state.tar.gz')
+            captured = load(backup / domain / 'snapshot-summary.json')
+            if not accepted.get('restoreVerified') or not accepted.get('stableBeforeAfter') or not accepted.get('sqlite', {}).get('passed') or checksum != accepted['archiveSha256'] or checksum != captured['archiveSha256']:
+                raise Failure('archive or restore receipt failed')
+            archives.append({'backup': backup.name, 'domain': domain, 'sha256': checksum, 'restoreVerified': True})
+        fixture = load(backup / 'candidate-fixture/accepted.json')
+        if not fixture.get('healthy') or not fixture.get('passed'):
+            raise Failure('isolated candidate receipt failed')
+    return {'at': now(), 'passed': True, 'bootChainVerified': True, 'archives': archives,
+        'poweroffRequiresHumanAttestation': True, 'freshRestorePerformed': False}
+
+
+def close_proof(proof, result, reason, authority, attestation=None):
+    if not reason:
+        raise Failure('closure requires --reason')
+    closed = proof / 'closed.json'
+    pointer = ROOT / 'f402-active.json'
+    current = load(pointer).get('path') if pointer.exists() else None
+    if closed.exists():
+        if load(closed)['result'] != result:
+            raise Failure('terminal result cannot be changed')
+        if current == str(proof):
+            pointer_update(None, 'reconciled terminal receipt: ' + str(proof))
+        return load(closed)
+    if current != str(proof):
+        raise Failure('only the active attempt can be closed')
+    unit = core_absent()
+    if authority == 'native':
+        native = native_observation()
+        containers = baseline_containers(proof, restored=True) if (proof / 'host-baseline.json').exists() else []
+        save(proof / 'native-reconciled.json', {'observedOnly': True, **native, 'containers': containers})
+    else:
+        native_held()
+        exclusive()
+        native = None
+    evidence = None
+    if result == 'completed':
+        if not attestation or not attestation.is_file():
+            raise Failure('completion requires --attestation with the operator poweroff record')
+        evidence = {'audit': audit(proof), 'attestation': str(attestation.resolve()), 'sha256': digest(attestation)}
+    record = {'at': now(), 'attempt': str(proof), 'result': result, 'reason': reason,
+        'authority': authority, 'lastCheckpoint': status(proof)['lastCheckpoint'],
+        'coreUnit': unit, 'native': native, 'evidence': evidence}
+    save(closed, record)
+    pointer_update(None, 'closed ' + str(proof))
+    return record
 
 
 def properties():
@@ -217,7 +504,7 @@ def exclusive(allow_core=False):
             raise Failure('a running container has an overlapping writable state mount')
         # Docker top reports host PIDs, including the init and server processes.
         allowed_pids.update(int(line.strip()) for line in run([*DOCKER, 'top', cid, '-eo', 'pid']).splitlines()[1:])
-    for proc in Path('/proc').iterdir():
+    for proc in PROC.iterdir():
         if not proc.name.isdigit() or int(proc.name) in allowed_pids:
             continue
         suspected = False
@@ -407,25 +694,17 @@ def wait_ready():
 
 
 def gate():
+    require_bundle()
     values = configuration()
     proof = active()
-    ready = load(proof / 'prepared.json')
+    ready = effective_prepared(proof)
     if run([*DOCKER, 'info', '--format', '{{.ID}}']) != ready['engineId']:
         raise Failure('Docker Engine identity changed')
     for path in [STATE, HOME]:
         stat = path.lstat()
         if path.is_symlink() or not path.is_dir() or (stat.st_uid, stat.st_gid, stat.st_mode & 0o777) != (1000, 1000, 0o700):
             raise Failure('state/process HOME ownership, type or permissions changed')
-    if not HOLD.is_file():
-        raise Failure('native-writer hold missing')
-    spec = importlib.util.spec_from_file_location('f401_pause', PAUSE)
-    pause = importlib.util.module_from_spec(spec)
-    spec.loader.exec_module(pause)
-    if not pause.DROPIN.is_file() or pause.DROPIN.read_text() != pause.TEXT:
-        raise Failure('native bridge boot hold differs from the verified drop-in')
-    native_link = Path('/home/bill/.config/systemd/user/default.target.wants/positronic-broker-native.service')
-    if native_link.is_symlink() or native_link.exists():
-        raise Failure('native bridge is still enabled')
+    native_held()
     for path, checksum in ready['inputs'].items():
         if digest(Path(path)) != checksum:
             raise Failure('proof inputs changed since backup/preparation')
@@ -441,10 +720,12 @@ def gate():
 
 
 def prepare():
+    directory = require_bundle()
     values = configuration()
-    previous = active() if (ROOT / 'f402-active.json').exists() else None
-    if previous and (previous / 'prepared.json').exists():
+    if (directory / 'prepared.json').exists():
         raise Failure('F4.0.2 is already prepared; continue with setup instead of repeating the cut')
+    if (directory / 'host-baseline.json').exists():
+        raise Failure('interrupted preparation; use resume-prepare or cancel after handoff')
     engine = run([*DOCKER, 'info', '--format', '{{.ID}}'])
     if run(['systemctl', 'is-enabled', 'docker.service']) != 'enabled':
         raise Failure('operator must enable docker.service explicitly')
@@ -454,31 +735,25 @@ def prepare():
     if shutil.disk_usage(ROOT).free < 24 * 1024**3:
         raise Failure('less than 24 GiB free for state backup and isolated restore')
     metadata = image_metadata(values['POSITRONIC_IMAGE'])
-    directory = previous or ROOT / ('proof-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
-    if previous:
-        original = load(directory / 'host-baseline.json')
-        if original['imageId'] != metadata['imageId']:
-            raise Failure('candidate changed during an interrupted preparation')
-        baseline = original['percival']
-    else:
-        directory.mkdir(mode=0o700)
-        baseline = []
-        for name in PERCIVAL:
-            detail = load_inspect(name)
-            baseline.append({'name': name, 'id': detail['Id'], 'running': detail['State']['Running'],
-                             'restartPolicy': detail['HostConfig']['RestartPolicy']})
-            if detail['HostConfig']['RestartPolicy']['Name'] not in ('no', 'unless-stopped'):
-                raise Failure('Percival has an automatic return policy that needs review before the boot proof')
-        save(directory / 'host-baseline.json', {'at': now(), 'imageId': metadata['imageId'], 'percival': baseline,
-            'engineId': engine,
-            'native': run(['systemctl', '--user', 'show', 'positronic-broker-native.service', '-p', 'ActiveState', '-p', 'UnitFileState'])})
-        save(ROOT / 'f402-active.json', {'path': str(directory)})
+    if HOLD.exists():
+        raise Failure('previous native hold must be reconciled before capturing a new baseline')
+    native = native_observation()
+    baseline = []
+    for name in PERCIVAL:
+        detail = load_inspect(name)
+        baseline.append({'name': name, 'id': detail['Id'], 'running': detail['State']['Running'],
+                         'restartPolicy': detail['HostConfig']['RestartPolicy']})
+        if detail['HostConfig']['RestartPolicy']['Name'] not in ('no', 'unless-stopped'):
+            raise Failure('Percival has an automatic return policy that needs review before the boot proof')
+    save(directory / 'host-baseline.json', {'at': now(), 'imageId': metadata['imageId'], 'percival': baseline,
+        'engineId': engine,
+        'native': native})
     # Stop dispatchers before their children; stopped unless-stopped policies survive boot.
     for item in baseline:
         current = load_inspect(item['id'])
         if current['State']['Running']:
             run([*DOCKER, 'stop', '--time', '60', item['id']])
-    run(['python3', PAUSE, 'pause'])
+    run(['python3', PAUSE, 'pause'], env={**environment(), 'POSITRONIC_PROOF_ATTEMPT': str(directory)})
     exclusive()
     backup = directory / ('backup-' + datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ'))
     print('Writers pausados; capturando e verificando backup + restauração isolada.', flush=True)
@@ -490,24 +765,25 @@ def prepare():
     unchanged = observe(STATE, backup / 'state', directory / 'source-after-backup', values['POSITRONIC_IMAGE'])
     if any(unchanged[key] for key in ['added', 'removed', 'changed']):
         raise Failure('source changed after snapshot')
-    inputs = [ENV, BASE, OVERLAY, Path(__file__).resolve(), OBSERVER, SNAPSHOT,
+    inputs = [ENV, BASE, OVERLAY, Path(__file__).resolve(), OBSERVER, SNAPSHOT, PAUSE,
               REPO / 'positronic/systemd/positronic-core.service']
     save(directory / 'prepared.json', {'at': now(), **metadata, 'engineId': engine, 'backup': str(backup),
-        'inputs': {str(path): digest(path) for path in inputs}, 'writers': 0})
+        'inputs': {str(path): digest(path) for path in inputs}, 'writers': 0,
+        'helperCommit': load(directory / 'sealed.json')['helperCommit']})
     print(json.dumps({'prepared': True, **metadata, 'backupRestoreVerified': True,
                       'evidence': str(directory), 'next': 'setup'}, indent=2))
 
 
 def resume_prepare():
-    values = configuration()
-    metadata = image_metadata(values['POSITRONIC_IMAGE'])
-    directory = active()
+    directory = require_bundle()
     if (directory / 'prepared.json').exists():
         raise Failure('preparation is already complete; continue with setup')
+    values = configuration()
+    metadata = image_metadata(values['POSITRONIC_IMAGE'])
     baseline = load(directory / 'host-baseline.json')
     if baseline['imageId'] != metadata['imageId']:
         raise Failure('candidate changed since the interrupted preparation')
-    engine_id = baseline.get('engineId') or load(REPO / 'positronic/docs/reports/f401-2026-10-21/docker-info.json')['engineId']
+    engine_id = baseline['engineId']
     if run([*DOCKER, 'info', '--format', '{{.ID}}']) != engine_id:
         raise Failure('Docker Engine changed since the interrupted preparation')
     if run(compose('ps', '--all', '-q', 'agent')):
@@ -518,7 +794,7 @@ def resume_prepare():
     if len(backups) != 1:
         raise Failure('expected one unambiguous interrupted, fully captured backup/fixture')
     backup = backups[0]
-    run(['python3', PAUSE, 'pause'])
+    run(['python3', PAUSE, 'pause'], env={**environment(), 'POSITRONIC_PROOF_ATTEMPT': str(directory)})
     exclusive()
     resumed = datetime.now(timezone.utc).strftime('%Y%m%dT%H%M%S%fZ')
     accepted_archives = {domain: load(backup / domain / 'accepted.json')['archiveSha256']
@@ -579,11 +855,11 @@ def resume_prepare():
     source_home = observe(HOME, backup / 'process-home', directory / ('home-after-resume-' + resumed), values['POSITRONIC_IMAGE'])
     if any(source[key] for key in ['added', 'removed', 'changed']) or any(source_home[key] for key in ['added', 'removed', 'changed']):
         raise Failure('real state or prepared HOME changed since the interrupted backup')
-    inputs = [ENV, BASE, OVERLAY, Path(__file__).resolve(), OBSERVER, SNAPSHOT,
+    inputs = [ENV, BASE, OVERLAY, Path(__file__).resolve(), OBSERVER, SNAPSHOT, PAUSE,
               REPO / 'positronic/systemd/positronic-core.service']
     save(directory / 'prepared.json', {'at': now(), **metadata, 'engineId': engine_id,
         'backup': str(backup), 'inputs': {str(path): digest(path) for path in inputs}, 'writers': 0,
-        'resumedInterruptedCapture': True})
+        'resumedInterruptedCapture': True, 'helperCommit': load(directory / 'sealed.json')['helperCommit']})
     print(json.dumps({'prepared': True, 'resumedInterruptedCapture': True, **metadata,
         'backupRestoreVerified': True, 'fixturePreserved': True, 'evidence': str(directory), 'next': 'setup'}, indent=2))
 
@@ -592,7 +868,7 @@ def setup():
     gate()
     if run(['systemctl', 'is-enabled', 'docker.service']) != 'enabled':
         raise Failure('docker.service must be explicitly enabled by the operator')
-    source = (REPO / 'positronic/systemd/positronic-core.service').read_text().replace('@REPOSITORY@', str(REPO))
+    source = render_unit(REPO, ENV)
     target = active() / UNIT
     target.write_text(source)
     target.chmod(0o600)
@@ -610,7 +886,7 @@ def stop_and_observe(label, baseline=None):
     subprocess.run(['sudo', 'systemctl', 'stop', UNIT], check=True)
     exclusive()
     proof = active()
-    ready = load(proof / 'prepared.json')
+    ready = effective_prepared(proof)
     image = configuration()['POSITRONIC_IMAGE']
     summary = observe(STATE, baseline or Path(ready['backup']) / 'state', proof / label, image)
     summary['processHome'] = observe(HOME, Path(ready['backup']) / 'process-home', proof / (label + '-home'), image)
@@ -677,7 +953,11 @@ def post_boot():
     print(json.dumps({'p5p6': 'observed; operator must attest poweroff and no manual start', 'evidence': str(proof)}, indent=2))
 
 
-def build_upgrade():
+def build_upgrade(source, commit):
+    require_bundle()
+    if not source or not commit:
+        raise Failure('build-upgrade requires --source-repository and --commit')
+    revision = run(['git', '-C', source, 'rev-parse', '--verify', commit + '^{commit}'])
     directory = active() / 'upgrade-build'
     if directory.exists():
         raise Failure('upgrade build directory already exists; inspect existing provenance')
@@ -685,27 +965,43 @@ def build_upgrade():
     worktree = Path(tempfile.mkdtemp(prefix='positronic-f402-build-')) / 'worktree'
     previous_umask = os.umask(0o022)
     try:
-        run(['git', '-C', REPO, 'worktree', 'add', '--detach', worktree, 'HEAD'])
+        run(['git', '-C', source, 'worktree', 'add', '--detach', worktree, revision])
         try:
             subprocess.run(['python3', str(worktree / 'positronic/scripts/positronic-docker-build.py'),
                             '--output', str(directory)], env=environment(), cwd=worktree, check=True)
         finally:
-            run(['git', '-C', REPO, 'worktree', 'remove', worktree])
+            run(['git', '-C', source, 'worktree', 'remove', worktree])
     finally:
         # The proof process uses a private umask; the Docker context must retain Git-readable source modes.
         os.umask(previous_umask)
     print('Candidata construída; a prova P7 usa upgrade-build/build-record.json.')
 
 
-def resume_native():
-    status = properties()
-    if status.get('ActiveState') not in ('inactive', 'failed') or status.get('UnitFileState') == 'enabled':
-        raise Failure('first execute: sudo systemctl disable --now positronic-core.service')
-    exclusive()
-    proof = active()
+def resume_native(compatibility, proof=None):
+    proof = require_bundle(proof, recovery=True)
+    status = core_absent()
+    if not compatibility:
+        raise Failure('resume-native requires --compatibility <reviewed receipt>')
+    review = load(compatibility)
+    baseline = load(proof / 'native-baseline.json')
+    if (review.get('compatible') is not True or not review.get('reason')
+            or review.get('attempt') != str(proof)
+            or review.get('binarySha256') != baseline['binarySha256']
+            or review.get('nativeConfigSha256') != baseline['nativeConfigSha256']):
+        raise Failure('native compatibility review does not identify this attempt and binary/config')
+    if (digest(NATIVE_CONFIG) != baseline['nativeConfigSha256'] or digest(Path(baseline['binary'])) != baseline['binarySha256']
+            or any(digest(Path(path)) != checksum for path, checksum in baseline['files'].items())):
+        raise Failure('native binary/config changed after the compatibility review')
+    held = HOLD.exists()
+    baseline_containers(proof, partial=not held)
+    if held:
+        exclusive()
+    else:
+        native_observation()  # Resume a partial handoff without restarting a live native writer.
     original = load(proof / 'host-baseline.json')
-    # Original F4.0.1 helper refuses recovery while an OCI writer owns the state.
-    native = run(['python3', PAUSE, 'resume'])
+    save(proof / 'handoff-started.json', {'at': now(), 'reviewSha256': digest(compatibility), 'coreUnit': status})
+    native = run(['python3', PAUSE, 'resume'], env={**environment(), 'POSITRONIC_PROOF_ATTEMPT': str(proof)}) if held else 'already returned; observed without restart'
+    observation = native_observation()
     restored = []
     for item in original['percival']:
         if not item['running']:
@@ -714,8 +1010,10 @@ def resume_native():
         if not detail['State']['Running']:
             run([*DOCKER, 'start', item['id']])
         restored.append(item['name'])
+        save(proof / 'handoff-progress.json', {'at': now(), 'native': observation, 'percivalRestored': restored})
     save(proof / 'native-restored.json', {'at': now(), 'native': native, 'percivalRestored': restored,
-        'coreUnit': status, 'coreRestarted': False})
+        'coreUnit': status, 'coreRestarted': False, 'observation': native_observation(),
+        'containers': baseline_containers(proof, restored=True)})
     print(json.dumps({'nativeRestored': True, 'percivalRestored': restored, 'evidence': str(proof)}, indent=2))
 
 
@@ -742,18 +1040,15 @@ def upgrade(record):
     candidate_fixture(image, backup)
     exclusive()
     unchanged = observe(STATE, backup / 'state', backup / 'source-after-fixture', values['POSITRONIC_IMAGE'])
-    if any(unchanged[key] for key in ['added', 'removed', 'changed']):
+    unchanged_home = observe(HOME, backup / 'process-home', backup / 'home-after-fixture', values['POSITRONIC_IMAGE'])
+    if any(item[key] for item in [unchanged, unchanged_home] for key in ['added', 'removed', 'changed']):
         raise Failure('real state changed while validating the upgrade copy')
     # Keep both image IDs and the exact previous config. No data is restored automatically.
     shutil.copy2(ENV, backup / 'previous-compose.env')
     old = ENV.read_text()
     ENV.write_text(old.replace(values['POSITRONIC_IMAGE'], image))
     ENV.chmod(0o600)
-    prepared = load(proof / 'prepared.json')
-    prepared.update(metadata)
-    prepared['backup'] = str(backup)
-    prepared['inputs'][str(ENV)] = digest(ENV)
-    save(proof / 'prepared.json', prepared)
+    record_upgrade(proof, metadata, backup)
     save(backup / 'candidate.json', {**metadata, 'previousImageId': values['POSITRONIC_IMAGE'],
         'previousImageRetained': True, 'record': str(record), 'at': now()})
     subprocess.run(['sudo', 'systemctl', 'start', UNIT], check=True)
@@ -766,16 +1061,66 @@ def upgrade(record):
     print(json.dumps({'p7': 'passed', **metadata, 'evidence': str(proof)}, indent=2))
 
 
+def record_upgrade(proof, metadata, backup):
+    if (proof / 'upgrade-transition.json').exists():
+        raise Failure('upgrade transition already exists; preserve it and review partial execution')
+    original = load(proof / 'prepared.json')
+    updated = {**original, **metadata, 'backup': str(backup),
+        'inputs': {**original['inputs'], str(ENV): digest(ENV)}}
+    save(proof / 'upgrade-transition.json', {'at': now(), 'preparedSha256': digest(proof / 'prepared.json'),
+        'before': original, 'after': updated})
+
+
+def render_unit(repository, environment_file):
+    return (repository / 'positronic/systemd/positronic-core.service').read_text().replace(
+        '@REPOSITORY@', str(repository)).replace('@ENVIRONMENT@', str(environment_file))
+
+
 def main():
     os.umask(0o077)
     parser = argparse.ArgumentParser(description=__doc__)
-    parser.add_argument('action', choices=['prepare', 'resume-prepare', 'setup', 'preflight', 'ready', 'before-boot', 'post-boot', 'build-upgrade', 'upgrade', 'resume-native'])
+    parser.add_argument('action', choices=['seal', 'status', 'audit', 'complete', 'cancel', 'prepare', 'resume-prepare', 'setup', 'preflight', 'ready', 'before-boot', 'post-boot', 'build-upgrade', 'upgrade', 'resume-native'])
     parser.add_argument('--record', type=Path)
+    parser.add_argument('--commit')
+    parser.add_argument('--source-repository', type=Path)
+    parser.add_argument('--attempt', type=Path)
+    parser.add_argument('--reason')
+    parser.add_argument('--authority', choices=['native', 'none'], default='native')
+    parser.add_argument('--attestation', type=Path)
+    parser.add_argument('--compatibility', type=Path)
     args = parser.parse_args()
     if os.getuid() not in (0, 1000) or (os.getuid() == 0 and args.action not in ('preflight', 'ready')):
         raise Failure('run as bill; only the system unit runs preflight/ready as root')
     ROOT.mkdir(mode=0o700, parents=True, exist_ok=True)
     (ROOT / 'docker-cli').mkdir(mode=0o700, exist_ok=True)
+    if args.action not in ('preflight', 'ready', 'status', 'audit'):
+        lock = (ROOT / 'lifecycle.lock').open('a')
+        try:
+            fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        except BlockingIOError:
+            raise Failure('another proof operation is in progress')
+    if args.action == 'status':
+        print(json.dumps(status(args.attempt), indent=2))
+        return
+    if args.action == 'audit':
+        print(json.dumps(audit(args.attempt or active()), indent=2))
+        return
+    if args.action in ('complete', 'cancel'):
+        selected = args.attempt or Path(load(ROOT / 'f402-active.json').get('path') or '')
+        if selected == Path('.'):
+            raise Failure('no active proof; specify --attempt to reconcile an existing closure')
+        print(json.dumps(close_proof(selected.resolve(), 'completed' if args.action == 'complete' else 'cancelled',
+            args.reason, args.authority, args.attestation), indent=2))
+        return
+    if args.action == 'seal':
+        seal(args.commit)
+        return
+    if args.action == 'resume-native':
+        resume_native(args.compatibility, args.attempt.resolve() if args.attempt else None)
+        return
+    if args.attempt:
+        raise Failure('--attempt is only valid for status, audit, closure and native recovery')
+    require_bundle()
     if args.action == 'preflight':
         gate()
     elif args.action == 'ready':
@@ -784,9 +1129,11 @@ def main():
         save(active() / 'service-ready.json', result)
     elif args.action == 'upgrade':
         upgrade(args.record or active() / 'upgrade-build/build-record.json')
+    elif args.action == 'build-upgrade':
+        build_upgrade(args.source_repository, args.commit)
     else:
         {'prepare': prepare, 'resume-prepare': resume_prepare, 'setup': setup, 'before-boot': before_boot, 'post-boot': post_boot,
-         'build-upgrade': build_upgrade, 'resume-native': resume_native}[args.action]()
+         }[args.action]()
 
 
 if __name__ == '__main__':
@@ -794,5 +1141,5 @@ if __name__ == '__main__':
         main()
     except (Failure, OSError, ValueError, KeyError, subprocess.SubprocessError) as error:
         print('F4.0.2 interrompida: ' + str(error), file=sys.stderr)
-        print('Writers pausados permanecem pausados; não faça poweroff nem retome o nativo antes de revisar o estado.', file=sys.stderr)
+        print('Estado preservado. Consulte status e os recibos antes de avançar ou trocar a autoridade.', file=sys.stderr)
         sys.exit(getattr(error, 'code', 1))

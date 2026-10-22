@@ -1575,3 +1575,13 @@ Memory/Docker respeita os aceites específicos descritos acima.
   — gates G-R15 e G-R7, respectivamente, com aceite instalado em F5.F4.
 - Upstream local `install` e ferramentas de build — fontes
   de reuso, sem presumir publicação/compatibilidade Positronic.
+
+## Adendo — uso do aceite histórico F4.0 (2026-10-22)
+
+A [auditoria 0023](../reports/POSITRONIC_ISSUE_0023_2026-10-22.md) preserva
+G-4.0-B como evidência histórica, sem conceder aceite novo ao installer ou
+G-R7/G-R15. A prova local não é uma autoridade OCI permanente. F5.F3/F5.F4
+devem manter configuração de instalação própria; não reutilizar ponteiro,
+env, unit ou corte de uma tentativa F4.0 encerrada. Aplicar a distinção entre
+proveniência do helper e da imagem da [ADR 0048](../decisions/0048-proof-lifecycle.md),
+revalidando mudanças na candidata conforme os gates originais de F5.0.
