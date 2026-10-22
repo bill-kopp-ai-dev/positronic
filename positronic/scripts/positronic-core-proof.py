@@ -683,12 +683,17 @@ def build_upgrade():
         raise Failure('upgrade build directory already exists; inspect existing provenance')
     directory.mkdir(mode=0o700)
     worktree = Path(tempfile.mkdtemp(prefix='positronic-f402-build-')) / 'worktree'
-    run(['git', '-C', REPO, 'worktree', 'add', '--detach', worktree, 'HEAD'])
+    previous_umask = os.umask(0o022)
     try:
-        subprocess.run(['python3', str(worktree / 'positronic/scripts/positronic-docker-build.py'),
-                        '--output', str(directory)], env=environment(), cwd=worktree, check=True)
+        run(['git', '-C', REPO, 'worktree', 'add', '--detach', worktree, 'HEAD'])
+        try:
+            subprocess.run(['python3', str(worktree / 'positronic/scripts/positronic-docker-build.py'),
+                            '--output', str(directory)], env=environment(), cwd=worktree, check=True)
+        finally:
+            run(['git', '-C', REPO, 'worktree', 'remove', worktree])
     finally:
-        run(['git', '-C', REPO, 'worktree', 'remove', worktree])
+        # The proof process uses a private umask; the Docker context must retain Git-readable source modes.
+        os.umask(previous_umask)
     print('Candidata construída; a prova P7 usa upgrade-build/build-record.json.')
 
 

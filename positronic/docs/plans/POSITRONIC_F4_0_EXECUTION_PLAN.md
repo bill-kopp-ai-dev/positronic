@@ -1,8 +1,8 @@
 # Plano F4.0 — Reconciliação com a IaC reformulada e prova do agente em container persistente
 
-- **Status:** F4.0.1 concluída; G-4.0-A fechado. F4.0.2 em execução: preparação e P1–P4 passaram; aguardando comando explícito do operador para P5 poweroff/boot. P6–P7 e G-4.0-B abertos.
+- **Status:** F4.0.1 e F4.0.2 concluídas; G-4.0-A e G-4.0-B fechados.
 - **Date:** 2026-10-21
-- **Revisão:** 2026-10-21 — F4.0.2: preparação e P1–P4 aprovados no host; P5 aguarda comando explícito para poweroff; P6–P7 e G-4.0-B abertos.
+- **Revisão:** 2026-10-21 — P1–P7 passaram no host; relatório final arquivado; G-4.0-B aprovado.
 - **Phase:** F4.0
 - **Depends:** imagem dockerizada e contratos de paths/HOME entregues por F3.A; fork patched no monorepo de F3.8; ponte MCP nativa opt-in de ADR 0046 já validada no host; ADRs vigentes
 - **Blocks:** F5.F2 (IaC + Docker Hub) e F5.F3 (modo serviço/boot) **não** dependem desta fase para prosseguirem documentalmente, mas **F5.F4 (instalação) e G-R7/G-R15 não podem ser aceitos antes do gate G-4.0-B**, porque a persistência do HOME e a prova pós-reboot são pré-requisitos de um installer auditável; `deployment.lock` é entregue somente em F5.F4
@@ -352,24 +352,24 @@ observação pós-reboot arquivado.
 - [x] P3: estado durável é o do operador (`/home/bill/.positronic`), sem
       re-semeadura por cima; spot-check antes/depois anexado.
 - [x] P4: ciclo stop/start preserva estado.
-- [ ] **P5: poweroff e religamento reais; core volta `healthy` sem intervenção
+- [x] **P5: poweroff e religamento reais; core volta `healthy` sem intervenção
       manual.**
-- [ ] P6: persistência pós-reboot confirmada (claims/journals/operations/
+- [x] P6: persistência pós-reboot confirmada (claims/journals/operations/
       checkpoints).
-- [ ] P7: upgrade por ID local preserva o estado durável; recuperação documentada.
+- [x] P7: upgrade por ID local preserva o estado durável; recuperação documentada.
 - [x] Nas provas executadas: `docker.sock` ausente do core; init único; sem
       `down -v`/prune.
-- [ ] Relatório de execução arquivado com IDs de imagem, timestamps e resultado de P1–P7.
+- [x] Relatório de execução arquivado com IDs de imagem, timestamps e resultado de P1–P7.
 
 ## Definição de pronto (F4.0 inteira)
 
-- [ ] F4.0.1 e F4.0.2 fechadas com os DoD acima.
-- [ ] Evidências (inventário, Compose renderizado sanitizado, IDs de imagem, relatório de boot frio)
+- [x] F4.0.1 e F4.0.2 fechadas com os DoD acima.
+- [x] Evidências (inventário, Compose renderizado sanitizado, IDs de imagem, relatório de boot frio)
       arquivadas em `reports/POSITRONIC_F40_<data>.md`.
-- [ ] ADRs atualizados apenas se a execução exigir (ex.: uma decisão nova sobre a
+- [x] ADRs atualizados apenas se a execução exigir (ex.: uma decisão nova sobre a
       coexistência porta/instalação nativa gera ADR; caso contrário, nenhuma
       criação de ADR é necessária).
-- [ ] Nenhuma entrega de F5.F2/F5.F4/F6.3 foi antecipada sem registrar isso
+- [x] Nenhuma entrega de F5.F2/F5.F4/F6.3 foi antecipada sem registrar isso
       explicitamente.
 
 ## Gates
@@ -388,6 +388,7 @@ relatório está arquivado. Este gate é a evidência de que core OCI + HOME dur
 do plano F5.0** dependem dele, porque não faz sentido aceitar um installer sobre
 uma topologia de boot que não foi provada. Sem este gate, F5.F2 e F5.F3 podem
 avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
+**Status: aprovado em 2026-10-21**, com P1–P7 e relatório [F4.0.2](../reports/POSITRONIC_F40_2026-10-21.md).
 
 ## Riscos e controles
 
@@ -480,4 +481,7 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 | 2026-10-21 | F4.0.1 concluída: após bloquear a ponte nativa e parar seis containers Percival com mounts RW sobre o HOME, a quiescência passou; backup durável e restore por hash/bytes/ownership/modos/symlinks verificados; 14 SQLite passaram `quick_check`; core candidate ficou healthy sobre cópia com projeto aprovado somente leitura e preservou journals, estado, policy e payloads de identidade. Compatibilidade atual e status do G2 diferido conferidos. G-4.0-A fechado; G-4.0-B aberto. Poweroff permanece sujeito a comando explícito. |
 | 2026-10-21 | Pós-prova: operador retomou a ponte nativa (`enabled/running`); gateway/broker Percival voltaram `healthy` e os quatro MCPs originais foram restaurados. Como houve retomada de writers depois do snapshot, F4.0.2 exige novo corte e backup. |
 | 2026-10-21 | Revisão conjunta dos três planos: boot de sistema incorporado em F5.F3; `deployment.lock` mantido em F5.F4; ID local distinto de digest OCI; HOME/paths/UID/GID e seed conferidos no código; writers exclusivos, compatibilidade/G2, backup e recuperação anteriores à prova. Memory/Docker não homologada por comparação offline. Links e numeração corrigidos; nenhum runtime executado ou gate fechado. |
+| 2026-10-21 | Pós-boot: operador confirmou poweroff completo e religamento físico. O observador registrou novo boot, ativação da unit antes de `multi-user.target`, container healthy/autenticado antes da observação e nenhum start pelo observador. P5 passou. P6 passou: zero adições/remoções/diferenças inesperadas; sete mudanças somente em heartbeats, logs, WAL/SHM, dispatcher e schedules; identity, journals, journal-state, memory, MCP, skills, policy, state, agents e goals preservados. Evidência privada em `~/.local/share/positronic/f40/proof-20261021T213615359124Z/{p5-observed.json,p6-summary.json,post-boot.json}`. |
+| 2026-10-21 | P7: primeira candidata foi rejeitada antes de tocar o estado porque o worktree herdou `umask 077` e empacotou `entrypoint.ts` como `0600`. Reconstruída em worktree temporário com modos Git; candidata limpa `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`, commit `f699f311d224dd2ad7cccf8a6c1191cf196d2888`, `entrypoint.ts` `0644`. Tentativa de upgrade parou ao solicitar `sudo` interativo, antes de criar backup ou parar o core; core antigo continua healthy, Compose segue no ID antigo e writers nativos permanecem pausados. P7 e G-4.0-B abertos; executar no terminal do operador conforme relatório F4.0.2. |
+| 2026-10-21 | P7 passou no terminal do operador: backup pré-upgrade de state/HOME criado e restore validado; fixture candidata healthy; Compose trocado para `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`. Core final healthy/autenticado, UID/GID aprovados, mounts corretos e `docker.sock` ausente. Comparação: zero adições/remoções/diferenças inesperadas, cinco alterações operacionais e HOME sem delta; imagem anterior `sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0` retida. Recuperação documentada no runbook. G-4.0-B aprovado; F4.0.2 concluída. Corrigido pós-prova o `umask` de `build-upgrade`, que havia tornado o entrypoint da primeira candidata ilegível. |
 | 2026-10-21 | Criação inicial como F3.6, renumerada para **F4.0** na mesma data após verificação de que a série F3.1–F3.8 já estava integralmente em uso no plano F3 arquivado. Cascata: **F4.0** (esta fase) → **F5.0** (antigo F4) → **F6.0** (antigo F5); documentos em `plans/closed/` e `reports/` preservam a numeração histórica. Conteúdo: F4.0.1 (reconciliação: inventário + desvios D1–D7, corrigindo D1–D4) e F4.0.2 (prova em container persistente, unit **system-level**, reboot real, P1–P7). Persistência reaproveita `/home/bill/.positronic` (padrão do sibling `~/.nanobot`). Escopo da IaC limitado ao mínimo; `positronic-iac` completo, publicação, installer e executor MCP permanecem F5.0/F6.0. Sem execução de build/runtime nesta revisão. |

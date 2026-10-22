@@ -1,7 +1,7 @@
 # F4.0.2 — Prova do core persistente com boot
 
 - **Data de início:** 2026-10-21.
-- **Estado:** preparação do host concluída; P1–P7 pendentes. G-4.0-B aberto.
+- **Estado:** F4.0.2 concluída; P1–P7 passaram. G-4.0-B aprovado em 2026-10-21.
 - **Plano:** [F4.0.2](../plans/POSITRONIC_F4_0_EXECUTION_PLAN.md#f402--prova-do-agente-em-container-persistente-com-boot).
 - **Roteiro:** [comandos, evidências e recuperação](../guides/f40-core-host-proof.md).
 
@@ -85,8 +85,15 @@ do socket Docker. P3 passou com payloads duráveis preservados, zero deltas
 inesperados e alterações limitadas a runtime/logs/heartbeats/schedules e locks
 transitórios; o HOME não mudou. P4 stop/start também passou, sem deltas
 inesperados e com HOME inalterado. Unit está `active (exited)` e container
-healthy. P5–P7 e G-4.0-B continuam abertos. Poweroff não foi executado; o plano
-exige comando explícito do operador para iniciar essa janela.
+healthy. Depois, o operador confirmou poweroff completo seguido de religamento
+físico. O observador registrou novo boot, ativação da unit antes de
+`multi-user.target`, container healthy/autenticado e nenhuma inicialização pelo
+próprio observador. P5 passou. P6 passou com zero adições, zero remoções,
+zero diferenças inesperadas e preservação de identity, journals,
+journal-state, memory, MCP, global-skills, policy, state, agents e goals. As
+sete mudanças aceitas foram em heartbeats, logs, WAL/SHM, dispatcher e
+schedules. Evidências privadas: `p5-observed.json`, `p6-summary.json` e
+`post-boot.json` dentro de `~/.local/share/positronic/f40/proof-20261021T213615359124Z`.
 
 | Prova | Resultado | Evidência real |
 |---|---|---|
@@ -96,12 +103,34 @@ exige comando explícito do operador para iniciar essa janela.
 | P2 — autenticação/versão/UID/GID | Passou | `p1-p2.json` privado |
 | P3 — estado real preservado | Passou; sem perda inesperada, mudanças em runtime/logs/heartbeats/schedules/locks | `p3-summary.json` e diff privado |
 | P4 — stop/start | Passou; sem deltas inesperados e HOME inalterado | `p4-summary.json` e diff privado |
-| P5 — poweroff + boot automático | Pendente | confirmação humana + `p5-observed.json` |
-| P6 — persistência após boot | Pendente | `post-boot.json` |
-| P7 — upgrade | Pendente | proveniência da segunda candidata + `p7.json` |
+| P5 — poweroff + boot automático | Passou; poweroff físico confirmado pelo operador; unit iniciou o core healthy antes da observação | `p5-observed.json` + `post-boot.json` privados |
+| P6 — persistência após boot | Passou; zero deltas inesperados; payloads duráveis preservados | `p6-summary.json`, `p6/diff.json` e `post-boot.json` privados |
+| P7 — upgrade | Passou; backup/restore verificados, estado durável preservado, core healthy na nova imagem, imagem anterior retida | `upgrade/candidate.json`, `upgrade/{state,process-home}/accepted.json`, `p7-summary.json`, `p7.json` privados |
 
-A candidata inicial continua sendo o ID local
-`sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0`,
-versão `0.1.0-dev.27ca3d0fa0e6`. O ID da segunda candidata ainda não existe.
-O backup de F4.0.1 não substitui o novo corte: writers foram retomados depois
-dele. O desligamento fica para a janela explícita do operador após P1–P4.
+A imagem ativa após P7 é `sha256:2a85d512b0d8fd848fa2edb3a009b45b2ed0c04a9c08ca2ac116c0f21495b55b`,
+versão `0.1.0-dev.f699f311d224`, commit limpo
+`f699f311d224dd2ad7cccf8a6c1191cf196d2888`. O core final ficou healthy e
+autenticado, rejeitou health sem autenticação, manteve UID/GID 1000:1000,
+mounts aprovados e `docker.sock` ausente. P7 comparou o estado depois do
+upgrade com o backup: zero adições, zero remoções, zero diferenças
+inesperadas e cinco mudanças operacionais em log, SQLite/WAL/SHM e schedules;
+identity, journals, journal-state, memory, MCP, global-skills, policy, state,
+agents e goals foram preservados. O HOME do processo não teve delta. A imagem
+anterior `sha256:86a81e1f1ac5ff632ea0cf23ad70793d3cfdcd789211c16afd235c5edd21a8f0`
+foi mantida no Engine. Backup e recovery estão em
+`~/.local/share/positronic/f40/proof-20261021T213615359124Z/upgrade/`;
+`previous-compose.env` e `candidate.json` preservam os IDs/configuração. O
+procedimento de recuperação está documentado em
+[`f40-core-host-proof.md`](../guides/f40-core-host-proof.md#recuperação).
+Evidência da proveniência da candidata: `upgrade-build-modefix/build-record.json`
+no diretório privado da prova.
+
+O helper `build-upgrade` original gerou `entrypoint.ts` como `0600`, pois a
+prova usa `umask 077` e o build propagou os modos do worktree. Essa imagem foi
+rejeitada antes de iniciar o uso. A candidata aprovada foi reconstruída em
+worktree temporário com modos alinhados ao índice Git; o entrypoint foi
+confirmado `0644`. A aprovação final do P7 foi executada pelo operador em
+terminal interativo para autenticar `sudo`. Depois de fechar a evidência,
+`build-upgrade` foi corrigido para reduzir a umask somente durante a criação do
+worktree/build e restaurar a umask privada ao terminar; o runtime e a prova P7
+não foram alterados por essa correção.
