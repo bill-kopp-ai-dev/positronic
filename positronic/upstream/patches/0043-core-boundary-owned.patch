@@ -1,9 +1,9 @@
 diff --git c/packages/core/src/file-lock.ts i/packages/core/src/file-lock.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ee3399d6b136da15c3d6e8cccdc9ab02e1e44952
+index 0000000000000000000000000000000000000000..d3e978727d659636765a15b416c2d34dc85a6a38
 --- /dev/null
 +++ i/packages/core/src/file-lock.ts
-@@ -0,0 +1,109 @@
+@@ -0,0 +1,141 @@
 +import { mkdir, readFile, rename, rm, writeFile } from "node:fs/promises"
 +import { hostname } from "node:os"
 +import { join } from "node:path"
@@ -13,8 +13,8 @@ index 0000000000000000000000000000000000000000..ee3399d6b136da15c3d6e8cccdc9ab02
 +  message: Schema.String,
 +}) {}
 +
-+// The owner record is evidence, not a timeout: only a dead PID on this host
-+// permits recovery. Unknown owners (including legacy locks) remain blocked.
++// Identity is evidence, never a timeout. Unknown owners remain blocked;
++// legacy records can only be recovered when their local PID is dead.
 +export function withLock<A, E, R>(
 +  root: string,
 +  name: string,
@@ -37,7 +37,17 @@ index 0000000000000000000000000000000000000000..ee3399d6b136da15c3d6e8cccdc9ab02
 +        if (acquired) {
 +          await writeFile(
 +            join(path, "owner.json"),
-+            JSON.stringify({ token, pid: process.pid, host: hostname(), startedAt: new Date().toISOString() }),
++            JSON.stringify({
++              token,
++              pid: process.pid,
++              host: hostname(),
++              startedAt: new Date().toISOString(),
++              boot: await readFile("/proc/sys/kernel/random/boot_id", "utf8").then(
++                (text) => text.trim(),
++                () => "",
++              ),
++              start: await processStart(process.pid),
++            }),
 +            { mode: 0o600 },
 +          ).catch(async (error: unknown) => {
 +            await rm(path, { recursive: true })
@@ -50,7 +60,8 @@ index 0000000000000000000000000000000000000000..ee3399d6b136da15c3d6e8cccdc9ab02
 +          raw &&
 +          Effect.runSync(
 +            Effect.try({
-+              try: () => JSON.parse(raw) as { pid: number; host: string; token: string },
++              try: () =>
++                JSON.parse(raw) as { pid: number; host: string; token: string; boot?: unknown; start?: unknown },
 +              catch: () => undefined,
 +            }).pipe(Effect.catch(() => Effect.succeed(undefined))),
 +          )
@@ -64,7 +75,18 @@ index 0000000000000000000000000000000000000000..ee3399d6b136da15c3d6e8cccdc9ab02
 +              catch: (cause) => !!cause && typeof cause === "object" && "code" in cause && cause.code === "ESRCH",
 +            }).pipe(Effect.catch((dead) => Effect.succeed(dead))),
 +          )
-+          if (dead) {
++          const boot = await readFile("/proc/sys/kernel/random/boot_id", "utf8").then(
++            (text) => text.trim(),
++            () => "",
++          )
++          const start = await processStart(owner.pid)
++          const identified =
++            typeof owner.boot === "string" &&
++            !!owner.boot &&
++            typeof owner.start === "string" &&
++            /^\d+$/.test(owner.start)
++          const replaced = identified && !!boot && (owner.boot !== boot || (!!start && owner.start !== start))
++          if (dead || replaced) {
 +            const recovery = `${path}.recovery`
 +            const exclusive = await mkdir(recovery, { mode: 0o700 }).then(
 +              () => true,
@@ -109,6 +131,16 @@ index 0000000000000000000000000000000000000000..ee3399d6b136da15c3d6e8cccdc9ab02
 +    acquire,
 +    () => effect,
 +    () => release.pipe(Effect.orDie),
++  )
++}
++
++async function processStart(pid: number) {
++  return readFile(`/proc/${pid}/stat`, "utf8").then(
++    (text) => {
++      const start = text.slice(text.lastIndexOf(")") + 2).split(" ")[19]
++      return start && /^\d+$/.test(start) ? start : ""
++    },
++    () => "",
 +  )
 +}
 +
@@ -643,12 +675,12 @@ index 0000000000000000000000000000000000000000..62d1758d068cbaf6e7ac80d3dec4e2bd
 +export { FileLock, Error, withLock } from "@opencode-ai/core/file-lock"
 diff --git c/packages/platform/test/file-lock.test.ts i/packages/platform/test/file-lock.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..c60cceaa63b10683731259ea22ee0951597af7a3
+index 0000000000000000000000000000000000000000..1cacd42963ec04308d5cdf06f901e4c57a187275
 --- /dev/null
 +++ i/packages/platform/test/file-lock.test.ts
-@@ -0,0 +1,37 @@
+@@ -0,0 +1,93 @@
 +import { expect, test } from "bun:test"
-+import { mkdtemp, rm } from "node:fs/promises"
++import { mkdir, mkdtemp, rm } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
 +import { Effect } from "effect"
@@ -684,6 +716,62 @@ index 0000000000000000000000000000000000000000..c60cceaa63b10683731259ea22ee0951
 +    await rm(root, { recursive: true, force: true })
 +  }
 +})
++
++for (const scenario of [
++  "previous boot",
++  "recycled pid",
++  "live",
++  "legacy",
++  "foreign host",
++  "invalid",
++  "partial",
++  "malformed identity",
++]) {
++  test(`owner identity: ${scenario}`, async () => {
++    const root = await mkdtemp(join(tmpdir(), "positronic-lock-identity-"))
++    try {
++      // Read the actual writer's record so the test also checks publication.
++      const owner = await Effect.runPromise(
++        FileLock.withLock(
++          root,
++          "storage.lock",
++          Effect.promise(async () => {
++            return Bun.file(join(root, "storage.lock/owner.json")).json()
++          }),
++        ),
++      )
++      expect(owner.boot).toBe((await Bun.file("/proc/sys/kernel/random/boot_id").text()).trim())
++      expect(owner.start).toMatch(/^\d+$/)
++      if (scenario === "previous boot") owner.boot = crypto.randomUUID()
++      if (scenario === "recycled pid") owner.start = String(BigInt(owner.start) + 1n)
++      if (scenario === "legacy") {
++        delete owner.boot
++        delete owner.start
++      }
++      if (scenario === "foreign host") {
++        owner.host += "-other"
++        owner.boot = crypto.randomUUID()
++      }
++      if (scenario === "partial") {
++        owner.boot = crypto.randomUUID()
++        delete owner.start
++      }
++      if (scenario === "malformed identity") {
++        owner.boot = crypto.randomUUID()
++        owner.start = "unknown"
++      }
++      await mkdir(join(root, "storage.lock"))
++      await Bun.write(join(root, "storage.lock/owner.json"), scenario === "invalid" ? "{" : JSON.stringify(owner))
++      const result = await Effect.runPromise(
++        FileLock.withLock(root, "storage.lock", Effect.succeed("acquired"), 3).pipe(Effect.result),
++      )
++      expect(result._tag).toBe(["previous boot", "recycled pid"].includes(scenario) ? "Success" : "Failure")
++      if (result._tag === "Failure") expect(result.failure.reason).toBe("busy")
++    } finally {
++      await rm(root, { recursive: true, force: true })
++    }
++  })
++}
 diff --git c/packages/platform/test/lock-child.ts i/packages/platform/test/lock-child.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..fe9f67bd067983102900ae8bbb7a0e88621acfee

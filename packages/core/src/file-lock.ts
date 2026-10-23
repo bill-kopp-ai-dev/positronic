@@ -7,8 +7,8 @@ export class Error extends Schema.TaggedErrorClass<Error>()("FileLockError", {
   message: Schema.String,
 }) {}
 
-// The owner record is evidence, not a timeout: only a dead PID on this host
-// permits recovery. Unknown owners (including legacy locks) remain blocked.
+// Identity is evidence, never a timeout. Unknown owners remain blocked;
+// legacy records can only be recovered when their local PID is dead.
 export function withLock<A, E, R>(
   root: string,
   name: string,
@@ -31,7 +31,17 @@ export function withLock<A, E, R>(
         if (acquired) {
           await writeFile(
             join(path, "owner.json"),
-            JSON.stringify({ token, pid: process.pid, host: hostname(), startedAt: new Date().toISOString() }),
+            JSON.stringify({
+              token,
+              pid: process.pid,
+              host: hostname(),
+              startedAt: new Date().toISOString(),
+              boot: await readFile("/proc/sys/kernel/random/boot_id", "utf8").then(
+                (text) => text.trim(),
+                () => "",
+              ),
+              start: await processStart(process.pid),
+            }),
             { mode: 0o600 },
           ).catch(async (error: unknown) => {
             await rm(path, { recursive: true })
@@ -44,7 +54,8 @@ export function withLock<A, E, R>(
           raw &&
           Effect.runSync(
             Effect.try({
-              try: () => JSON.parse(raw) as { pid: number; host: string; token: string },
+              try: () =>
+                JSON.parse(raw) as { pid: number; host: string; token: string; boot?: unknown; start?: unknown },
               catch: () => undefined,
             }).pipe(Effect.catch(() => Effect.succeed(undefined))),
           )
@@ -58,7 +69,18 @@ export function withLock<A, E, R>(
               catch: (cause) => !!cause && typeof cause === "object" && "code" in cause && cause.code === "ESRCH",
             }).pipe(Effect.catch((dead) => Effect.succeed(dead))),
           )
-          if (dead) {
+          const boot = await readFile("/proc/sys/kernel/random/boot_id", "utf8").then(
+            (text) => text.trim(),
+            () => "",
+          )
+          const start = await processStart(owner.pid)
+          const identified =
+            typeof owner.boot === "string" &&
+            !!owner.boot &&
+            typeof owner.start === "string" &&
+            /^\d+$/.test(owner.start)
+          const replaced = identified && !!boot && (owner.boot !== boot || (!!start && owner.start !== start))
+          if (dead || replaced) {
             const recovery = `${path}.recovery`
             const exclusive = await mkdir(recovery, { mode: 0o700 }).then(
               () => true,
@@ -103,6 +125,16 @@ export function withLock<A, E, R>(
     acquire,
     () => effect,
     () => release.pipe(Effect.orDie),
+  )
+}
+
+async function processStart(pid: number) {
+  return readFile(`/proc/${pid}/stat`, "utf8").then(
+    (text) => {
+      const start = text.slice(text.lastIndexOf(")") + 2).split(" ")[19]
+      return start && /^\d+$/.test(start) ? start : ""
+    },
+    () => "",
   )
 }
 

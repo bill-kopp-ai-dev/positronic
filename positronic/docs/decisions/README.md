@@ -58,6 +58,7 @@
 | [0049](./0049-tui-project-indicator.md) | Projeto selecionado e identidade nos footers da TUI | Accepted | 2026-10-22 | F3.x |
 
 | [0050](./0050-slash-command-surface.md) | Superfície de comandos slash | Accepted | 2026-10-22 | F3.x |
+| [0051](./0051-file-lock-process-identity.md) | Identidade de processo no FileLock | Accepted | 2026-10-23 | core-boundary |
 
 ## Convenções
 
@@ -72,4 +73,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0050`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0052`. Confirmar novamente os arquivos antes de alocar.

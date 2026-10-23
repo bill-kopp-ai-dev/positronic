@@ -10937,12 +10937,12 @@
       "adr": "positronic/docs/decisions/0043-core-boundary.md",
       "kind": "owned",
       "path": "patches/0043-core-boundary-owned.patch",
-      "sha256": "da6c8f0a0c3c6f942d49c9db4de9b179e190afd8789333c8bfd8f85f6615c9b2",
+      "sha256": "ad484bb5a43f808aa36c1a5d4363802454192a38b66f964b62ef8d52265829f3",
       "files": [
         {
           "path": "packages/core/src/file-lock.ts",
           "status": "A",
-          "sha256": "d9f4208d07cbb5e7475eaf6ed8d37aa20c5af1e7d6e2c5b336ffb602fe29baa2",
+          "sha256": "dbb0a61925cadee49941b18ca20c2d3ca2a49c41880475ac0a74a00994e3df40",
           "mode": "100644"
         },
         {
@@ -11218,7 +11218,7 @@
         {
           "path": "packages/platform/test/file-lock.test.ts",
           "status": "A",
-          "sha256": "20426236e7afd968414a8e6c3e341ce3dfd738c91d483829f2c2b7304d134121",
+          "sha256": "a50ba378110ee3e9782528c1978718310b029b7d93b2e2e183b27fad2c1704f3",
           "mode": "100644"
         },
         {

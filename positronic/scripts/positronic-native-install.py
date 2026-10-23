@@ -5,6 +5,7 @@ import datetime
 import hashlib
 import json
 import os
+import socket
 from pathlib import Path
 import pwd
 import secrets
@@ -46,6 +47,35 @@ def snapshot(source, target):
     shutil.copy2(source, target)
 
 
+def owner_is_dead(path):
+    """ADR 0051: identical conservative evidence rules to runtime FileLock."""
+    try:
+        owner = json.loads(path.read_text())
+        if not isinstance(owner, dict) or owner.get("host") != socket.gethostname():
+            return False
+        pid = owner.get("pid")
+        if type(pid) is not int or pid <= 0:
+            return False
+        try:
+            os.kill(pid, 0)
+        except ProcessLookupError:
+            return True
+        except PermissionError:
+            pass
+        boot = Path("/proc/sys/kernel/random/boot_id").read_text().strip()
+        if not boot or not isinstance(owner.get("boot"), str) or not owner["boot"]:
+            return False
+        if not isinstance(owner.get("start"), str) or not owner["start"].isascii() or not owner["start"].isdigit():
+            return False
+        if owner["boot"] != boot:
+            return True
+        stat = Path(f"/proc/{pid}/stat").read_text()
+        start = stat[stat.rfind(")") + 2:].split()[19]
+        return start.isascii() and start.isdigit() and owner["start"] != start
+    except (OSError, ValueError, IndexError, OverflowError):
+        return False
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--release", type=Path, required=True)
@@ -61,15 +91,9 @@ def main():
     home = args.home.resolve(strict=True)
     if home.stat().st_uid != os.getuid() or home.stat().st_mode & 0o077:
         raise ValueError("Existing HOME must be private and owned by the current UID")
-    owner = home / "runtime/serve.lock/owner.json"
-    if owner.exists():
-        value = json.loads(owner.read_text())
-        try:
-            os.kill(value["pid"], 0)
-        except ProcessLookupError:
-            pass
-        else:
-            raise ValueError("Stop the existing HOME authority before install")
+    lock = home / "runtime/serve.lock"
+    if lock.exists() and not owner_is_dead(lock / "owner.json"):
+        raise ValueError("Stop the existing HOME authority before install; owner is live or unverifiable")
     release = args.release.resolve(strict=True)
     record = json.loads((release / "build.json").read_text())
     if hashlib.sha256((release / "opencode").read_bytes()).hexdigest() != record["sha256"]:
