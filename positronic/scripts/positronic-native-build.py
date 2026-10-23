@@ -10,6 +10,7 @@ import shutil
 import subprocess
 
 ROOT = Path(__file__).resolve().parents[2]
+BUN_VERSION = "1.4.2"
 
 
 def main():
@@ -18,8 +19,8 @@ def main():
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
     bun = args.bun.resolve(strict=True)
-    if subprocess.check_output([bun, "--version"], text=True).strip() != "1.3.14":
-        raise SystemExit("Bun 1.3.14 required")
+    if subprocess.check_output([bun, "--version"], text=True).strip() != BUN_VERSION:
+        raise SystemExit(f"Bun {BUN_VERSION} required")
     output = args.output.resolve()
     if output.is_relative_to(ROOT) or output.exists():
         raise SystemExit("Use a new output directory outside the checkout")
@@ -51,7 +52,7 @@ def main():
     shutil.copy2(ROOT / "positronic/opencode.example.jsonc", release / "opencode.jsonc")
     shutil.copy2(ROOT / "positronic/scripts/positronic-serve-native.py", release / "positronic-serve-native.py")
     shutil.copy2(ROOT / "positronic/systemd/positronic-broker-native.service", release / "positronic-broker-native.service")
-    record = {"commit": commit, "sourceTree": source, "dirty": dirty, "version": version, "bun": "1.3.14", "inputs": inputs,
+    record = {"commit": commit, "sourceTree": source, "dirty": dirty, "version": version, "bun": BUN_VERSION, "inputs": inputs,
               "sha256": hashlib.sha256((release / "opencode").read_bytes()).hexdigest()}
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")
     (release / "build.json").write_text(json.dumps({key: value for key, value in record.items() if key != "inputs"}, indent=2) + "\n")

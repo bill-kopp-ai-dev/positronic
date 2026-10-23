@@ -13,7 +13,7 @@ def main():
     parser.add_argument("--bun", type=Path, required=True)
     parser.add_argument("--output", type=Path, required=True)
     args = parser.parse_args()
-    assert subprocess.check_output([str(args.bun), "--version"], text=True).strip() == "1.3.14"
+    assert subprocess.check_output([str(args.bun), "--version"], text=True).strip() == "1.4.2"
     args.output.mkdir(parents=True, exist_ok=True)
     fixture = Path(tempfile.mkdtemp(prefix="positronic-f3a-native-"))
     product = fixture / "product"
@@ -42,7 +42,7 @@ def main():
         assert status["backend"] == backend and status["recallEnabled"] is False and status["dreamEnabled"] is False
         assert "diagnostic" not in status
         checks.append({"backend": backend, "status": status, "result": "pass"})
-    (args.output / "native-config.json").write_text(json.dumps({"image": args.image, "fixture": str(fixture), "runtime": "bun/1.3.14", "checks": checks}, indent=2) + "\n")
+    (args.output / "native-config.json").write_text(json.dumps({"image": args.image, "fixture": str(fixture), "runtime": "bun/1.4.2", "checks": checks}, indent=2) + "\n")
     print("PASS real native global config: Graphify and SQLite; recall/Dream disabled; no migration")
 
 

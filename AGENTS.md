@@ -19,7 +19,7 @@ implicitly. Run package tests from package directories.
 
 Changes to the Positronic TUI are not visible in an already installed `positronic` command until a new native release is built, installed, and its server and TUI processes are restarted. Never assume the checkout is the version currently running.
 
-1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.3.14). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
+1. Build with the Bun version pinned by `positronic/scripts/positronic-native-build.py` (currently Bun 1.4.2). Check the executable with `"$BUN" --version`, then choose a unique output directory outside the checkout:
 
    ```sh
    BUN=/path/to/pinned/bun
