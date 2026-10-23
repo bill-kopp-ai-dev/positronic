@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 
 test("MCP is reachable through a single /mcp-navigator palette command", async () => {
@@ -7,7 +8,7 @@ test("MCP is reachable through a single /mcp-navigator palette command", async (
   const navigations: { name: string; params?: Record<string, unknown> }[] = []
   const current = { name: "session", params: { sessionID: "ses_123" } }
   let cleared = 0
-  const api = {
+  await using fixture = stubPluginApi({
     route: {
       current,
       register: () => {},
@@ -15,9 +16,6 @@ test("MCP is reachable through a single /mcp-navigator palette command", async (
     },
     keymap: { registerLayer: (layer: { commands: typeof commands }) => commands.push(...layer.commands) },
     tuiConfig: { keybinds: { gather: () => [] } },
-    lifecycle: { signal: new AbortController().signal, onDispose: () => {} },
-    slots: { register: () => {} },
-    request: () => Promise.resolve({ data: { projects: [] } }),
     ui: {
       dialog: {
         clear: () => {
@@ -25,8 +23,8 @@ test("MCP is reachable through a single /mcp-navigator palette command", async (
         },
       },
     },
-  } as unknown as TuiPluginApi
-  await plugin.tui(api, undefined, {} as TuiPluginMeta)
+  })
+  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 
   const mcpCommands = commands.filter((item) => item.name.startsWith("positronic.mcp"))
   expect(mcpCommands).toHaveLength(1)

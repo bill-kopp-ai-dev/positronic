@@ -20399,12 +20399,12 @@ index 0000000000000000000000000000000000000000..1a0c695244b4c7f3e7715803c3e1e127
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts i/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..a41e4ab62e5f538497442f40862f9cf2ce97db2f
+index 0000000000000000000000000000000000000000..2d068952359d8de0308cd407d2faf394d41717ef
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts
-@@ -0,0 +1,70 @@
+@@ -0,0 +1,67 @@
 +import { expect, test } from "bun:test"
-+import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import { createNavigationGuards } from "../../../src/context/route"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +
@@ -20433,20 +20433,17 @@ index 0000000000000000000000000000000000000000..a41e4ab62e5f538497442f40862f9cf2
 +      route.current = { name, params }
 +    },
 +  }
-+  await plugin.tui!(
-+    {
-+      route,
-+      keymap: {
-+        registerLayer(layer: { commands: typeof commands }) {
-+          commands.push(...layer.commands)
-+        },
++  await using fixture = stubPluginApi({
++    route,
++    keymap: {
++      registerLayer(layer: { commands: typeof commands }) {
++        commands.push(...layer.commands)
 +      },
-+      tuiConfig: { keybinds: { gather: () => [] } },
-+      ui: { dialog: { clear() {} } },
-+    } as unknown as TuiPluginApi,
-+    undefined,
-+    {} as Parameters<typeof plugin.tui>[2],
-+  )
++    },
++    tuiConfig: { keybinds: { gather: () => [] } },
++    ui: { dialog: { clear() {} } },
++  })
++  await plugin.tui!(fixture.api, undefined, {} as Parameters<typeof plugin.tui>[2])
 +  const command = commands.find((c) => c.name === "positronic.agent.open")!
 +  expect(command).toMatchObject({ title: "Open Agent Harness", slashName: "agent-harness" })
 +  command.run()
@@ -21285,12 +21282,13 @@ index 0000000000000000000000000000000000000000..edb5172a46d89f463f32db822f155459
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/goals-route.test.ts i/packages/tui/test/feature-plugins/positronic/goals-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..301a3f452d3df471feb1505ebef22743394d3e79
+index 0000000000000000000000000000000000000000..143e1095435c8c91b007e0e2c32afa2768cb131f
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/goals-route.test.ts
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,117 @@
 +import { describe, expect, test } from "bun:test"
-+import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +
 +type RouteCommand = {
@@ -21323,7 +21321,7 @@ index 0000000000000000000000000000000000000000..301a3f452d3df471feb1505ebef22743
 +  const commands: unknown[] = []
 +  const navigations: { name: string; params?: Record<string, unknown> }[] = []
 +  let cleared = false
-+  const api = {
++  const fixture = stubPluginApi({
 +    route: {
 +      current: initial,
 +      register(value: RegisteredRoute[]) {
@@ -21346,14 +21344,14 @@ index 0000000000000000000000000000000000000000..301a3f452d3df471feb1505ebef22743
 +      },
 +    },
 +    ui: { dialog: { clear: () => (cleared = true) } },
-+  } as unknown as TuiPluginApi
++  })
 +
-+  return { api, routes, commands, navigations, markCleared: () => cleared }
++  return { ...fixture, routes, commands, navigations, markCleared: () => cleared }
 +}
 +
 +describe("positronic routes — goal workshop", () => {
 +  test("registers the goal-workshop route and no legacy goal slash command", async () => {
-+    const env = makeApi({ name: "home" })
++    await using env = makeApi({ name: "home" })
 +    await plugin.tui(env.api, undefined, {} as TuiPluginMeta)
 +
 +    const names = env.routes.map((r) => r.name)
@@ -21369,7 +21367,7 @@ index 0000000000000000000000000000000000000000..301a3f452d3df471feb1505ebef22743
 +  })
 +
 +  test("the goal-workshop command exposes name, title and slash", async () => {
-+    const env = makeApi({ name: "home" })
++    await using env = makeApi({ name: "home" })
 +    await plugin.tui(env.api, undefined, {} as TuiPluginMeta)
 +
 +    const command = env.commands.find(
@@ -21383,7 +21381,7 @@ index 0000000000000000000000000000000000000000..301a3f452d3df471feb1505ebef22743
 +  })
 +
 +  test("run() preserves returnRoute and sessionID when opening the workshop", async () => {
-+    const env = makeApi({
++    await using env = makeApi({
 +      name: "session",
 +      params: { sessionID: "ses_abc" },
 +    })
@@ -21901,12 +21899,13 @@ index 0000000000000000000000000000000000000000..c43324727e7db3c347e3dd7a2fc95cf3
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts i/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..383956298fde6c8135a6f4e33bd74703ae584274
+index 0000000000000000000000000000000000000000..26e4a58ba71f8bb95692962dbe64784811861265
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,40 @@
 +import { expect, test } from "bun:test"
-+import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +import { defaultValue } from "../../../src/config/keybind"
 +
@@ -21914,7 +21913,7 @@ index 0000000000000000000000000000000000000000..383956298fde6c8135a6f4e33bd74703
 +  const routes: { name: string; render: () => unknown }[] = []
 +  const commands: unknown[] = []
 +  const navigations: { name: string; params?: Record<string, unknown> }[] = []
-+  const api = {
++  await using fixture = stubPluginApi({
 +    route: {
 +      current: { name: "session", params: { sessionID: "ses_abc" } },
 +      register(value: typeof routes) { routes.push(...value) },
@@ -21923,9 +21922,9 @@ index 0000000000000000000000000000000000000000..383956298fde6c8135a6f4e33bd74703
 +    keymap: { registerLayer(value: { commands: unknown[] }) { commands.push(...value.commands) } },
 +    tuiConfig: { keybinds: { gather: (_name: string, value: readonly string[]) => value } },
 +    ui: { dialog: { clear() {} } },
-+  } as unknown as TuiPluginApi
++  })
 +
-+  await plugin.tui(api, undefined, {} as TuiPluginMeta)
++  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 +  expect(routes.map((route) => route.name)).toContain("heartbeat-monitor")
 +  const command = commands.find((item) => typeof item === "object" && item !== null &&
 +    "name" in item && item.name === "positronic.heartbeat-monitor.open")
@@ -23163,10 +23162,10 @@ index 0000000000000000000000000000000000000000..abcd07ed2f03a69cd76d76c489fc4753
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx i/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403fbb7d2a0
+index 0000000000000000000000000000000000000000..4c13729a42507d8adea9305f642076d20b8289e2
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/journal-route.test.tsx
-@@ -0,0 +1,154 @@
+@@ -0,0 +1,159 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import { createDefaultOpenTuiKeymap } from "@opentui/keymap/opentui"
@@ -23175,11 +23174,13 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +import { createSignal, onCleanup, Show, type JSX } from "solid-js"
 +import { Fixtures } from "./__fixtures__"
 +import { JournalFixtures } from "./journal-fixtures"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import { OpencodeKeymapProvider, useCommandSlashes } from "../../../src/keymap"
 +import { createCommandShim } from "../../../src/plugin/command-shim"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +
 +test("journal belongs once to the palette and legacy shim, leaving conversational slashes to the server", async () => {
++  await using fixture = stubPluginApi()
 +  const navigations: { name: string; params?: Record<string, unknown> }[] = []
 +  const routes: string[] = []
 +  let current: TuiRouteCurrent = { name: "session", params: { sessionID: "ses_journal" } }
@@ -23193,7 +23194,7 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +  function Harness() {
 +    const keymap = createDefaultOpenTuiKeymap(useRenderer())
 +    const layers: (() => void)[] = []
-+    api = {
++    api = Object.assign(fixture.api, {
 +      route: {
 +        get current() {
 +          return current
@@ -23221,7 +23222,7 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +          },
 +        },
 +      },
-+    } as unknown as TuiPluginApi
++    })
 +    onCleanup(() => layers.toReversed().forEach((off) => off()))
 +    return (
 +      <OpencodeKeymapProvider keymap={keymap}>
@@ -23261,6 +23262,7 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +})
 +
 +test("journal route renders note endpoints and surfaces an API failure without the legacy adapter", async () => {
++  await using fixture = stubPluginApi()
 +  const routes: { name: string; render: () => JSX.Element }[] = []
 +  const [view, setView] = createSignal<() => JSX.Element>()
 +  const requests: string[] = []
@@ -23268,7 +23270,7 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +  let denied = false
 +  function Harness() {
 +    const keymap = createDefaultOpenTuiKeymap(useRenderer())
-+    api = {
++    api = Object.assign(fixture.api, {
 +      ...Fixtures.api,
 +      ui: { dialog: { open: false } },
 +      route: {
@@ -23280,10 +23282,11 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +      tuiConfig: { keybinds: { gather: () => [] } },
 +      async request(path: string) {
 +        requests.push(path)
++        if (path === "/experimental/positronic/projects/opened") return Response.json({ projects: [] })
 +        if (denied) return new Response(null, { status: 404, statusText: "Not Found" })
 +        return Response.json(path.includes("?") ? JournalFixtures.page() : JournalFixtures.detail())
 +      },
-+    } as unknown as TuiPluginApi
++    })
 +    return (
 +      <OpencodeKeymapProvider keymap={keymap}>
 +        <Show when={view()}>{(render) => render()()}</Show>
@@ -23308,6 +23311,7 @@ index 0000000000000000000000000000000000000000..2c9ad755d8bd5ee133ce7769d586f403
 +    setView(() => journal.render)
 +    expect(await loadedFrame()).toContain("Journal body")
 +    expect(requests).toEqual([
++      "/experimental/positronic/projects/opened",
 +      "/experimental/positronic/journal/demo/notes?limit=50&lifecycle=active&archive=false",
 +      "/experimental/positronic/journal/demo/notes/note-0",
 +    ])
@@ -23827,12 +23831,13 @@ index 0000000000000000000000000000000000000000..f4befbd9f2e3ef1aa1e60924103ed039
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2e450327f4ab80a97fe4e9df7a6da10eef4d2c27
+index 0000000000000000000000000000000000000000..a570d869dfd51f13f00709a47126beee9f80e982
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
-@@ -0,0 +1,49 @@
+@@ -0,0 +1,47 @@
 +import { expect, test } from "bun:test"
-+import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +
 +test("MCP is reachable through a single /mcp-navigator palette command", async () => {
@@ -23840,7 +23845,7 @@ index 0000000000000000000000000000000000000000..2e450327f4ab80a97fe4e9df7a6da10e
 +  const navigations: { name: string; params?: Record<string, unknown> }[] = []
 +  const current = { name: "session", params: { sessionID: "ses_123" } }
 +  let cleared = 0
-+  const api = {
++  await using fixture = stubPluginApi({
 +    route: {
 +      current,
 +      register: () => {},
@@ -23848,9 +23853,6 @@ index 0000000000000000000000000000000000000000..2e450327f4ab80a97fe4e9df7a6da10e
 +    },
 +    keymap: { registerLayer: (layer: { commands: typeof commands }) => commands.push(...layer.commands) },
 +    tuiConfig: { keybinds: { gather: () => [] } },
-+    lifecycle: { signal: new AbortController().signal, onDispose: () => {} },
-+    slots: { register: () => {} },
-+    request: () => Promise.resolve({ data: { projects: [] } }),
 +    ui: {
 +      dialog: {
 +        clear: () => {
@@ -23858,8 +23860,8 @@ index 0000000000000000000000000000000000000000..2e450327f4ab80a97fe4e9df7a6da10e
 +        },
 +      },
 +    },
-+  } as unknown as TuiPluginApi
-+  await plugin.tui(api, undefined, {} as TuiPluginMeta)
++  })
++  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 +
 +  const mcpCommands = commands.filter((item) => item.name.startsWith("positronic.mcp"))
 +  expect(mcpCommands).toHaveLength(1)
@@ -23880,7 +23882,6 @@ index 0000000000000000000000000000000000000000..2e450327f4ab80a97fe4e9df7a6da10e
 +    expect(commands.some((item) => item.slashName === retired)).toBe(false)
 +  }
 +})
-\ No newline at end of file
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx i/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d7e8c9135daa007d168c5c108c967ab4d06c162f
@@ -25374,6 +25375,112 @@ index 0000000000000000000000000000000000000000..38b7637455ca7603955576a278ff3093
 +    expect(empty.calls.some((call) => call.path.endsWith("/operate"))).toBeFalse()
 +    empty.app.renderer.destroy()
 +  })
++}
+diff --git c/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1224c2fe10d49b32221972159c9669b6f6d169ea
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts
+@@ -0,0 +1,60 @@
++import { expect, test } from "bun:test"
++import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import plugin from "../../../src/feature-plugins/positronic/routes"
++import { stubPluginApi } from "./plugin-api-fixtures"
++
++test("routes register indicator disposal that aborts an in-flight project request", async () => {
++  const requests: AbortSignal[] = []
++  await using fixture = stubPluginApi({
++    request: (_path: string, init?: RequestInit) => {
++      if (!init?.signal) throw new Error("Project request is missing its abort signal")
++      requests.push(init.signal)
++      return new Promise<Response>(() => {})
++    },
++  })
++  expect(fixture.disposers).toHaveLength(0)
++  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
++  expect(fixture.disposers).toHaveLength(1)
++  expect(requests).toHaveLength(1)
++  expect(requests[0].aborted).toBe(false)
++
++  // Invoke onDispose directly so lifecycle abort cannot mask a missing callback.
++  await fixture.disposers[0]()
++  expect(requests[0].aborted).toBe(true)
++  expect(fixture.api.lifecycle.signal.aborted).toBe(false)
++})
++
++test("plugin lifecycle and disposal callbacks belong to each fixture instance", async () => {
++  await using first = stubPluginApi()
++  await using second = stubPluginApi()
++  await plugin.tui(first.api, undefined, {} as TuiPluginMeta)
++  await plugin.tui(second.api, undefined, {} as TuiPluginMeta)
++  expect(first.api.lifecycle.signal).not.toBe(second.api.lifecycle.signal)
++  expect(first.disposers).toHaveLength(1)
++  expect(second.disposers).toHaveLength(1)
++
++  await first.dispose()
++  expect(first.api.lifecycle.signal.aborted).toBe(true)
++  expect(first.disposers).toHaveLength(0)
++  expect(second.api.lifecycle.signal.aborted).toBe(false)
++  expect(second.disposers).toHaveLength(1)
++})
++
++test("onDispose supports unregistering and awaits async cleanup once", async () => {
++  await using fixture = stubPluginApi()
++  const calls: string[] = []
++  const remove = fixture.api.lifecycle.onDispose(() => {
++    calls.push("removed")
++  })
++  fixture.api.lifecycle.onDispose(async () => {
++    await Promise.resolve()
++    calls.push("disposed")
++  })
++  remove()
++  remove()
++  expect(fixture.disposers).toHaveLength(1)
++
++  await fixture.dispose()
++  await fixture.dispose()
++  expect(calls).toEqual(["disposed"])
++})
+diff --git c/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..9033e7bc7334722f665e78d11cf5638e15c38a39
+--- /dev/null
++++ i/packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts
+@@ -0,0 +1,34 @@
++import type { TuiDispose, TuiPluginApi } from "@opencode-ai/plugin/tui"
++
++/** Defaults for route registration; rendering tests supply their own UI and keymap. */
++export function stubPluginApi(overrides: Partial<Record<Exclude<keyof TuiPluginApi, "lifecycle">, unknown>> = {}) {
++  const controller = new AbortController()
++  const disposers: TuiDispose[] = []
++  const lifecycle: TuiPluginApi["lifecycle"] = {
++    signal: controller.signal,
++    onDispose(fn) {
++      disposers.push(fn)
++      return () => {
++        const index = disposers.indexOf(fn)
++        if (index !== -1) disposers.splice(index, 1)
++      }
++    },
++  }
++  const api = {
++    route: { current: { name: "home" }, register: () => () => {}, navigate() {} },
++    keymap: { registerLayer: () => () => {} },
++    tuiConfig: { keybinds: { gather: () => [] } },
++    ui: { dialog: { clear() {} } },
++    slots: { register: () => "fixture" },
++    request: async () => Response.json({ projects: [] }),
++    ...overrides,
++    lifecycle,
++  } as unknown as TuiPluginApi
++
++  async function dispose() {
++    controller.abort()
++    for (const fn of disposers.splice(0).reverse()) await fn()
++  }
++
++  return { api, disposers, dispose, [Symbol.asyncDispose]: dispose }
 +}
 diff --git c/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts i/packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts
 new file mode 100644
@@ -27733,12 +27840,13 @@ index 0000000000000000000000000000000000000000..ab20f3c3440a57b2be9dab922e9025d2
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/projects-route.test.ts i/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e1c8b6c4f7169fec272dbb06bb4705377aa67fd1
+index 0000000000000000000000000000000000000000..e924696081c5df6902675bf0c0c8137330683fe7
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/projects-route.test.ts
-@@ -0,0 +1,71 @@
+@@ -0,0 +1,72 @@
 +import { expect, test } from "bun:test"
-+import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +
 +type RouteCommand = {
@@ -27771,7 +27879,7 @@ index 0000000000000000000000000000000000000000..e1c8b6c4f7169fec272dbb06bb470537
 +  const commands: unknown[] = []
 +  const navigations: { name: string; params?: Record<string, unknown> }[] = []
 +  let cleared = false
-+  const api = {
++  await using fixture = stubPluginApi({
 +    route: {
 +      current: { name: "home" },
 +      register(value: RegisteredRoute[]) {
@@ -27788,9 +27896,9 @@ index 0000000000000000000000000000000000000000..e1c8b6c4f7169fec272dbb06bb470537
 +    },
 +    tuiConfig: { keybinds: { gather: () => [] } },
 +    ui: { dialog: { clear: () => (cleared = true) } },
-+  } as unknown as TuiPluginApi
++  })
 +
-+  await plugin.tui(api, undefined, {} as TuiPluginMeta)
++  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 +
 +  expect(routes).toContainEqual({ name: "projects", render: expect.any(Function) })
 +  const command = commands.find(
@@ -28997,10 +29105,10 @@ index 0000000000000000000000000000000000000000..19d2afad704af02e4b2c1cc3310094fe
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..e2bead9bf1050fb07848ab0f0e4c57089f0c5832
+index 0000000000000000000000000000000000000000..f5828cd8056d06f4ff96efbcaff06d401ae63f1b
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx
-@@ -0,0 +1,563 @@
+@@ -0,0 +1,564 @@
 +/** @jsxImportSource @opentui/solid */
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
@@ -29015,13 +29123,14 @@ index 0000000000000000000000000000000000000000..e2bead9bf1050fb07848ab0f0e4c5708
 +import { ScheduleDetail } from "../../../src/feature-plugins/positronic/schedules/detail"
 +import { reconcileSelection } from "../../../src/feature-plugins/positronic/schedules/reconcile"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
++import { stubPluginApi } from "./plugin-api-fixtures"
 +import { defaultValue } from "../../../src/config/keybind"
 +import { api as themeApi } from "./__fixtures__"
 +
 +test("schedule route and default binding use the same command name", async () => {
 +  const routes: { name: string }[] = []
 +  let gathered: readonly string[] = []
-+  const api = {
++  await using fixture = stubPluginApi({
 +    route: {
 +      current: { name: "home" },
 +      register(value: typeof routes) {
@@ -29037,8 +29146,8 @@ index 0000000000000000000000000000000000000000..e2bead9bf1050fb07848ab0f0e4c5708
 +        },
 +      },
 +    },
-+  } as unknown as TuiPluginApi
-+  await plugin.tui(api, undefined, {} as TuiPluginMeta)
++  })
++  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 +  expect(routes.map((route) => route.name)).toContain("schedule-workshop")
 +  expect(gathered).toContain("positronic.schedule-workshop.open")
 +  expect(defaultValue("positronic_schedule")).toBe("ctrl+shift+s")

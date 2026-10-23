@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test"
-import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 
 type RouteCommand = {
@@ -32,7 +33,7 @@ function makeApi(initial: { name: string; params?: Record<string, unknown> }) {
   const commands: unknown[] = []
   const navigations: { name: string; params?: Record<string, unknown> }[] = []
   let cleared = false
-  const api = {
+  const fixture = stubPluginApi({
     route: {
       current: initial,
       register(value: RegisteredRoute[]) {
@@ -55,14 +56,14 @@ function makeApi(initial: { name: string; params?: Record<string, unknown> }) {
       },
     },
     ui: { dialog: { clear: () => (cleared = true) } },
-  } as unknown as TuiPluginApi
+  })
 
-  return { api, routes, commands, navigations, markCleared: () => cleared }
+  return { ...fixture, routes, commands, navigations, markCleared: () => cleared }
 }
 
 describe("positronic routes — goal workshop", () => {
   test("registers the goal-workshop route and no legacy goal slash command", async () => {
-    const env = makeApi({ name: "home" })
+    await using env = makeApi({ name: "home" })
     await plugin.tui(env.api, undefined, {} as TuiPluginMeta)
 
     const names = env.routes.map((r) => r.name)
@@ -78,7 +79,7 @@ describe("positronic routes — goal workshop", () => {
   })
 
   test("the goal-workshop command exposes name, title and slash", async () => {
-    const env = makeApi({ name: "home" })
+    await using env = makeApi({ name: "home" })
     await plugin.tui(env.api, undefined, {} as TuiPluginMeta)
 
     const command = env.commands.find(
@@ -92,7 +93,7 @@ describe("positronic routes — goal workshop", () => {
   })
 
   test("run() preserves returnRoute and sessionID when opening the workshop", async () => {
-    const env = makeApi({
+    await using env = makeApi({
       name: "session",
       params: { sessionID: "ses_abc" },
     })

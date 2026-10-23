@@ -12,13 +12,14 @@ import { ScheduleGrantsView } from "../../../src/feature-plugins/positronic/sche
 import { ScheduleDetail } from "../../../src/feature-plugins/positronic/schedules/detail"
 import { reconcileSelection } from "../../../src/feature-plugins/positronic/schedules/reconcile"
 import plugin from "../../../src/feature-plugins/positronic/routes"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import { defaultValue } from "../../../src/config/keybind"
 import { api as themeApi } from "./__fixtures__"
 
 test("schedule route and default binding use the same command name", async () => {
   const routes: { name: string }[] = []
   let gathered: readonly string[] = []
-  const api = {
+  await using fixture = stubPluginApi({
     route: {
       current: { name: "home" },
       register(value: typeof routes) {
@@ -34,8 +35,8 @@ test("schedule route and default binding use the same command name", async () =>
         },
       },
     },
-  } as unknown as TuiPluginApi
-  await plugin.tui(api, undefined, {} as TuiPluginMeta)
+  })
+  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
   expect(routes.map((route) => route.name)).toContain("schedule-workshop")
   expect(gathered).toContain("positronic.schedule-workshop.open")
   expect(defaultValue("positronic_schedule")).toBe("ctrl+shift+s")

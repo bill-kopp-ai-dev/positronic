@@ -57,3 +57,20 @@ A [ADR 0049](./0049-tui-project-indicator.md) compõe os slots existentes com
 ordem 50 e estado privado por ativação de PositronicRoutes. Preserva os
 footers nativos como fallback. A cobertura adicional da família
 `tui-capabilities` exercita concorrência, lifecycle e apresentação de Home/Chat.
+
+## Complemento — fixtures de rotas e lifecycle (2026-10-22)
+
+A [issue 0024](../issues/0024-tui-route-tests-missing-plugin-lifecycle.md)
+centraliza os defaults de registro em
+`packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts`.
+Os sete arquivos de testes de rota usam uma instância própria, com
+`lifecycle` tipado pelo contrato público, `AbortController`, callbacks de
+descarte e resposta HTTP válida para a consulta inicial do indicador.
+`await using` encerra cada instância mesmo quando uma asserção falha.
+
+`plugin-api-fixtures.test.ts` verifica que o registro de PositronicRoutes
+adiciona o callback de descarte do indicador e que invocá-lo cancela uma
+requisição em andamento, independentemente do abort do lifecycle. Também
+cobre isolamento entre instâncias, remoção de callbacks e cleanup assíncrono.
+A mudança é de fixture; não altera o contrato obrigatório de `TuiPluginApi`
+nem código de produção. Permanece na família `tui-capabilities`, sem novo patch.

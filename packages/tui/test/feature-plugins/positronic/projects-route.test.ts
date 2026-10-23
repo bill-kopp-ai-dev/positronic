@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 
 type RouteCommand = {
@@ -32,7 +33,7 @@ test("Projects Navigator keeps projects as its internal route", async () => {
   const commands: unknown[] = []
   const navigations: { name: string; params?: Record<string, unknown> }[] = []
   let cleared = false
-  const api = {
+  await using fixture = stubPluginApi({
     route: {
       current: { name: "home" },
       register(value: RegisteredRoute[]) {
@@ -49,9 +50,9 @@ test("Projects Navigator keeps projects as its internal route", async () => {
     },
     tuiConfig: { keybinds: { gather: () => [] } },
     ui: { dialog: { clear: () => (cleared = true) } },
-  } as unknown as TuiPluginApi
+  })
 
-  await plugin.tui(api, undefined, {} as TuiPluginMeta)
+  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
 
   expect(routes).toContainEqual({ name: "projects", render: expect.any(Function) })
   const command = commands.find(

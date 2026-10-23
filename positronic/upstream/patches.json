@@ -4609,6 +4609,8 @@
     "packages/tui/test/feature-plugins/positronic/memory-context.test.tsx",
     "packages/tui/test/feature-plugins/positronic/memory-flows.test.tsx",
     "packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx",
+    "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts",
+    "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts",
     "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
     "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
     "packages/tui/test/feature-plugins/positronic/projects-bindings.test.ts",
@@ -9375,7 +9377,7 @@
       "adr": "positronic/docs/decisions/0040-tui-capabilities.md",
       "kind": "owned",
       "path": "patches/0040-tui-capabilities-owned.patch",
-      "sha256": "6ca6f7e84fb1a3682eae5833ce4f087d1175e6bcb9d16c0172f6da188e4d7e0e",
+      "sha256": "207ce6679d4a63186d9e57bc5c39252ce19701a98408b240d1ba1ce000c6e64a",
       "files": [
         {
           "path": "packages/tui/src/feature-plugins/positronic/agent-harness/api.ts",
@@ -10064,7 +10066,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts",
           "status": "A",
-          "sha256": "50af746bbc633143cf3a1ec8a0bead6d9a0bddc80ae4d1173c28222b8ccb6bd6",
+          "sha256": "48b5220c12596a3d5d640d68ea8bf18233c2c3ee1849a776aa4404b7942730f9",
           "mode": "100644"
         },
         {
@@ -10100,7 +10102,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/goals-route.test.ts",
           "status": "A",
-          "sha256": "988bd270222214a46c8c3afe56eba5950b9029ccc39b8d7217d67aa935d6cfba",
+          "sha256": "59347da63702523939cda3dce356cf957695525f9804a98208681461d95f220f",
           "mode": "100644"
         },
         {
@@ -10124,7 +10126,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts",
           "status": "A",
-          "sha256": "0d7d1bf4d5bc1c364bf527465b62900bf51e439300c13e92364a4ff0558bc06c",
+          "sha256": "e7b2ddf8e4ea5635b5ea40c126e779157dcb6fb68558baa2a7963f9f0f34cccd",
           "mode": "100644"
         },
         {
@@ -10172,7 +10174,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/journal-route.test.tsx",
           "status": "A",
-          "sha256": "04eba7dedb5c37cf27d2656cd4ff7cecfeee3e52d721b62fe7a83fd7c9f1db1a",
+          "sha256": "9484bc32731a5addd71eb1bcee64efa615d84cc688141ca15b596f088f13efac",
           "mode": "100644"
         },
         {
@@ -10196,7 +10198,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/mcp-route.test.ts",
           "status": "A",
-          "sha256": "50b0c4db709d6846bcfa639c1d65d05aa09a1b3027cb5f2d5afeb546b6950bc0",
+          "sha256": "ce8f627a4b4c461c3b96fee93a8c50e02628e861f781505c2f2eacbb84880a62",
           "mode": "100644"
         },
         {
@@ -10227,6 +10229,18 @@
           "path": "packages/tui/test/feature-plugins/positronic/memory-workspace.test.tsx",
           "status": "A",
           "sha256": "d6809a247f2e2ff49a2ad89a3046151674b009888aee3f47fe7406fdb37e6c3d",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts",
+          "status": "A",
+          "sha256": "98fc73eb586ec216a7102501140707dfa5674e55206ce32e538335a8a3704282",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts",
+          "status": "A",
+          "sha256": "8f5180ab8abe544fe610e5852d8170c73f2ae4ed8894f41e179e0fd7aab8e470",
           "mode": "100644"
         },
         {
@@ -10310,7 +10324,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/projects-route.test.ts",
           "status": "A",
-          "sha256": "fdcc9b5b8b5b36b13f1b6a18c5de80ea02e5465b0702fe3780b2ffb609f59f01",
+          "sha256": "7a52b5a458e0c6cdb3519ca69c6fd2760c78a679004e5b75bb470bd1ade37aab",
           "mode": "100644"
         },
         {
@@ -10346,7 +10360,7 @@
         {
           "path": "packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx",
           "status": "A",
-          "sha256": "170bacb1050116cb3cf96163f408df9490c53a8943afcea1bd52fc81c2212d33",
+          "sha256": "97bf8978beecaf07bf29a9e6b57942e3ff9a4def17d651ea148566c61edf78cf",
           "mode": "100644"
         },
         {

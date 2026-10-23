@@ -2,7 +2,7 @@
 
 | Campo | Valor |
 | --- | --- |
-| Status | **Aberta** — 9 falhas pré-existentes em `packages/tui`, causa única identificada |
+| Status | **Resolvida em 2026-10-22** — fixture compartilhada; `718 pass`, `1 skip`, `0 fail` em `packages/tui` |
 | Severidade | Média — não há regressão de produto; a suíte não pode ser usada como sinal de verde e novos testes de rota nascem quebrados |
 | Componentes | `packages/tui/src/feature-plugins/positronic/routes.tsx`; 7 arquivos de teste em `packages/tui/test/feature-plugins/positronic/`; `packages/plugin/src/tui.ts` (`TuiLifecycle`) |
 | Origem | Commit `260cc0e7b4 feat(tui): add active project indicator`, que passou a construir `TuiPluginApi` dentro do plugin de rotas |
@@ -14,9 +14,10 @@
 O commit `260cc0e7b4` passou a construir o indicador de projeto dentro do
 plugin de rotas. Isso faz o plugin depender de `api.lifecycle.signal`, campo
 que passou a ser lido **durante o registro** — antes de qualquer comando ser
-executado. Sete arquivos de teste constroem `TuiPluginApi` por coerção de
-tipo (`as unknown as TuiPluginApi`) com stubs parciais; como o typecheck não
-acessa `api.lifecycle`, os stubs compilam limpos e explodem em runtime.
+executado. Seis arquivos de teste construíam `TuiPluginApi` por coerção de
+tipo (`as unknown as TuiPluginApi`) com stubs parciais sem lifecycle;
+a coerção ocultava a ausência do campo obrigatório e os testes falhavam em
+runtime. Os seis arquivos e a referência MCP agora usam o mesmo helper.
 
 ## Diagnóstico
 
@@ -34,7 +35,7 @@ api.lifecycle.onDispose(indicator.dispose)
 ```
 
 Antes do commit, `routes.tsx` não tocava em `lifecycle`, e os stubs
-existentes bastavam. Nenhum dos sete testes foi atualizado junto.
+existentes bastavam. Os seis arquivos abaixo somavam nove testes com falha.
 
 ### Arquivos afetados
 
@@ -50,8 +51,8 @@ Todos importam `../../src/feature-plugins/positronic/routes` e chamam
 | [projects-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/projects-route.test.ts) | 1 |
 | [schedule-workshop.test.tsx](../../../packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx) | 1 |
 
-O oitavo arquivo, [mcp-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/mcp-route.test.ts),
-já declara `lifecycle` e **passa** — é a referência do formato correto.
+O sétimo arquivo, [mcp-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/mcp-route.test.ts),
+já declarava `lifecycle` e passava. Também foi migrado para o helper.
 
 ### Contrato real
 
@@ -68,7 +69,7 @@ export type TuiLifecycle = {
 1. **A suíte não é sinal de verde.** `bun test` em `packages/tui` sai não-zero
    mesmo com o código correto, o que treina o operador a ignorar a falha.
 2. **Testes novos já nascem quebrados.** Qualquer teste de rota escrito hoje
-   copia um stub que não compila, mas explode — a armadilha se repete.
+   copia um stub que compila, mas explode — a armadilha se repete.
 3. **Sem cobertura de regressão real.** As 9 falhas mascaram qualquer falha
    nova de registro de rota ou keybind.
 
@@ -123,13 +124,42 @@ em [bindings.ts:61-62](../../../packages/tui/src/feature-plugins/positronic/proj
 
 ## Critérios de aceitação
 
-- [ ] `bun test` em `packages/tui` sai zero, com `9 fail` → `0 fail`.
-- [ ] Os 7 arquivos importam o helper; nenhum declara `lifecycle` inline.
-- [ ] `mcp-route.test.ts` passa a usar o mesmo helper.
-- [ ] Ao menos um teste afirma que `indicator.dispose` foi registrado via
-      `onDispose` — hoje essa linha nunca é exercitada.
-- [ ] Nenhum arquivo de `src/` é alterado; a correção é só de fixture.
-- [ ] `positronic-fork.py verify` continua com 26 patches.
+- [x] `bun test` em `packages/tui` sai zero, com `9 fail` → `0 fail`.
+- [x] Os 7 arquivos importam o helper; nenhum declara `lifecycle` inline.
+- [x] `mcp-route.test.ts` passa a usar o mesmo helper.
+- [x] Ao menos um teste afirma que `indicator.dispose` foi registrado via
+      `onDispose` e que sua execução cancela a requisição do indicador.
+- [x] Nenhum arquivo de `src/` é alterado; a correção é só de fixture.
+- [x] `positronic-fork.py verify` continua com 26 patches.
+
+## Resolução e validação — 2026-10-22
+
+O helper [plugin-api-fixtures.ts](../../../packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts)
+fornece `lifecycle` tipado pelo contrato público, `slots`, `request` com
+`Response.json({ projects: [] })` e defaults de registro. Os overrides não
+substituem o lifecycle. Cada instância possui seu próprio controller e lista
+de callbacks; `await using` aborta o lifecycle e aguarda os descartes no fim
+do teste. Os Harnesses de Journal completam a mesma instância com a UI e o
+keymap reais, e seu teste HTTP inclui o GET inicial do indicador.
+
+Os três testes em [plugin-api-fixtures.test.ts](../../../packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts)
+cobrem o callback registrado pelo plugin real, seu cancelamento de uma
+requisição em andamento sem abortar o lifecycle, isolamento entre instâncias,
+remoção de callbacks e descarte assíncrono executado uma única vez.
+
+| Verificação | Resultado |
+| --- | --- |
+| Reprodução antes da correção, sete arquivos de rota | `15 pass`, `9 fail` — ausência de `api.lifecycle.signal` |
+| Sete arquivos de rota + regressão da fixture | `27 pass`, `0 fail` |
+| `bun test` em `packages/tui`, Bun 1.4.2 | `718 pass`, `1 skip`, `0 fail`; 719 testes, 106 arquivos, 93 snapshots |
+| `bun typecheck` em `packages/tui` | Exit code 0 |
+| `python3 positronic/scripts/positronic-fork.py catalog` | 26 patches; alteração na família `tui-capabilities` |
+| `python3 positronic/scripts/positronic-fork.py verify` | Exit code 0; 26 patches, ADR/testes, fontes e fronteiras verificados |
+
+O teste ignorado é `DiffViewerFileTree > renders sorted hierarchical file rows`.
+A [ADR 0040](../decisions/0040-tui-capabilities.md) registra o contrato da
+fixture e a cobertura da família. A correção não exige build ou instalação
+nativa, pois modifica somente testes e metadados/documentação de auditoria.
 
 ## Riscos
 

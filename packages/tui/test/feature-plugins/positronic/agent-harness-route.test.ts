@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test"
-import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import { createNavigationGuards } from "../../../src/context/route"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 
@@ -28,20 +28,17 @@ test("slash/palette retains agent route identity and original return route on re
       route.current = { name, params }
     },
   }
-  await plugin.tui!(
-    {
-      route,
-      keymap: {
-        registerLayer(layer: { commands: typeof commands }) {
-          commands.push(...layer.commands)
-        },
+  await using fixture = stubPluginApi({
+    route,
+    keymap: {
+      registerLayer(layer: { commands: typeof commands }) {
+        commands.push(...layer.commands)
       },
-      tuiConfig: { keybinds: { gather: () => [] } },
-      ui: { dialog: { clear() {} } },
-    } as unknown as TuiPluginApi,
-    undefined,
-    {} as Parameters<typeof plugin.tui>[2],
-  )
+    },
+    tuiConfig: { keybinds: { gather: () => [] } },
+    ui: { dialog: { clear() {} } },
+  })
+  await plugin.tui!(fixture.api, undefined, {} as Parameters<typeof plugin.tui>[2])
   const command = commands.find((c) => c.name === "positronic.agent.open")!
   expect(command).toMatchObject({ title: "Open Agent Harness", slashName: "agent-harness" })
   command.run()

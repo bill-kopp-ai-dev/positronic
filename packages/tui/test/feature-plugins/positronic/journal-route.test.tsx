@@ -6,11 +6,13 @@ import type { TuiPluginApi, TuiPluginMeta, TuiRouteCurrent } from "@opencode-ai/
 import { createSignal, onCleanup, Show, type JSX } from "solid-js"
 import { Fixtures } from "./__fixtures__"
 import { JournalFixtures } from "./journal-fixtures"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import { OpencodeKeymapProvider, useCommandSlashes } from "../../../src/keymap"
 import { createCommandShim } from "../../../src/plugin/command-shim"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 
 test("journal belongs once to the palette and legacy shim, leaving conversational slashes to the server", async () => {
+  await using fixture = stubPluginApi()
   const navigations: { name: string; params?: Record<string, unknown> }[] = []
   const routes: string[] = []
   let current: TuiRouteCurrent = { name: "session", params: { sessionID: "ses_journal" } }
@@ -24,7 +26,7 @@ test("journal belongs once to the palette and legacy shim, leaving conversationa
   function Harness() {
     const keymap = createDefaultOpenTuiKeymap(useRenderer())
     const layers: (() => void)[] = []
-    api = {
+    api = Object.assign(fixture.api, {
       route: {
         get current() {
           return current
@@ -52,7 +54,7 @@ test("journal belongs once to the palette and legacy shim, leaving conversationa
           },
         },
       },
-    } as unknown as TuiPluginApi
+    })
     onCleanup(() => layers.toReversed().forEach((off) => off()))
     return (
       <OpencodeKeymapProvider keymap={keymap}>
@@ -92,6 +94,7 @@ test("journal belongs once to the palette and legacy shim, leaving conversationa
 })
 
 test("journal route renders note endpoints and surfaces an API failure without the legacy adapter", async () => {
+  await using fixture = stubPluginApi()
   const routes: { name: string; render: () => JSX.Element }[] = []
   const [view, setView] = createSignal<() => JSX.Element>()
   const requests: string[] = []
@@ -99,7 +102,7 @@ test("journal route renders note endpoints and surfaces an API failure without t
   let denied = false
   function Harness() {
     const keymap = createDefaultOpenTuiKeymap(useRenderer())
-    api = {
+    api = Object.assign(fixture.api, {
       ...Fixtures.api,
       ui: { dialog: { open: false } },
       route: {
@@ -111,10 +114,11 @@ test("journal route renders note endpoints and surfaces an API failure without t
       tuiConfig: { keybinds: { gather: () => [] } },
       async request(path: string) {
         requests.push(path)
+        if (path === "/experimental/positronic/projects/opened") return Response.json({ projects: [] })
         if (denied) return new Response(null, { status: 404, statusText: "Not Found" })
         return Response.json(path.includes("?") ? JournalFixtures.page() : JournalFixtures.detail())
       },
-    } as unknown as TuiPluginApi
+    })
     return (
       <OpencodeKeymapProvider keymap={keymap}>
         <Show when={view()}>{(render) => render()()}</Show>
@@ -139,6 +143,7 @@ test("journal route renders note endpoints and surfaces an API failure without t
     setView(() => journal.render)
     expect(await loadedFrame()).toContain("Journal body")
     expect(requests).toEqual([
+      "/experimental/positronic/projects/opened",
       "/experimental/positronic/journal/demo/notes?limit=50&lifecycle=active&archive=false",
       "/experimental/positronic/journal/demo/notes/note-0",
     ])

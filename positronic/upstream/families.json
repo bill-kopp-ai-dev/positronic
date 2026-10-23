@@ -122,7 +122,8 @@
       "packages/tui/test/config.test.tsx",
       "packages/tui/test/editor.test.ts",
       "packages/tui/test/feature-plugins/positronic/project-indicator-store.test.ts",
-      "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx"
+      "packages/tui/test/feature-plugins/positronic/project-indicator-wireframes.test.tsx",
+      "packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"

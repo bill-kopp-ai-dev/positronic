@@ -1,5 +1,6 @@
 import { expect, test } from "bun:test"
-import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import type { TuiPluginMeta } from "@opencode-ai/plugin/tui"
+import { stubPluginApi } from "./plugin-api-fixtures"
 import plugin from "../../../src/feature-plugins/positronic/routes"
 import { defaultValue } from "../../../src/config/keybind"
 
@@ -7,7 +8,7 @@ test("registers the heartbeat monitor route without claiming the conversational 
   const routes: { name: string; render: () => unknown }[] = []
   const commands: unknown[] = []
   const navigations: { name: string; params?: Record<string, unknown> }[] = []
-  const api = {
+  await using fixture = stubPluginApi({
     route: {
       current: { name: "session", params: { sessionID: "ses_abc" } },
       register(value: typeof routes) { routes.push(...value) },
@@ -16,9 +17,9 @@ test("registers the heartbeat monitor route without claiming the conversational 
     keymap: { registerLayer(value: { commands: unknown[] }) { commands.push(...value.commands) } },
     tuiConfig: { keybinds: { gather: (_name: string, value: readonly string[]) => value } },
     ui: { dialog: { clear() {} } },
-  } as unknown as TuiPluginApi
+  })
 
-  await plugin.tui(api, undefined, {} as TuiPluginMeta)
+  await plugin.tui(fixture.api, undefined, {} as TuiPluginMeta)
   expect(routes.map((route) => route.name)).toContain("heartbeat-monitor")
   const command = commands.find((item) => typeof item === "object" && item !== null &&
     "name" in item && item.name === "positronic.heartbeat-monitor.open")
