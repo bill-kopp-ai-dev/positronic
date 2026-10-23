@@ -7,7 +7,6 @@ import { Config } from "@/config/config"
 import { MCP } from "../mcp"
 import PROMPT_INITIALIZE from "./template/initialize.txt"
 import PROMPT_REVIEW from "./template/review.txt"
-import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
 import PROMPT_POSITRONIC_PROJECTS_NAVIGATOR from "./template/positronic/projects-navigator.txt"
 import PROMPT_POSITRONIC_PROJECTS_LIST from "./template/positronic/projects-list.txt"
 import PROMPT_POSITRONIC_PROJECT_OPEN from "./template/positronic/project-open.txt"
@@ -73,7 +72,6 @@ export const Default = {
 } as const
 
 export const Positronic = {
-  PROJECTS: "projects",
   PROJECTS_NAVIGATOR: "projects-navigator",
   PROJECTS_LIST: "projects-list",
   PROJECT_OPEN: "project-open",
@@ -186,13 +184,6 @@ const layer = Layer.effect(
         }
       }
 
-      commands[Positronic.PROJECTS] = {
-        name: Positronic.PROJECTS,
-        description: "switch the active project (alias for /project-open)",
-        source: "command",
-        template: PROMPT_POSITRONIC_PROJECTS,
-        hints: hints(PROMPT_POSITRONIC_PROJECTS),
-      }
       commands[Positronic.PROJECTS_NAVIGATOR] = {
         name: Positronic.PROJECTS_NAVIGATOR,
         description: "list projects (alias for /projects-list)",

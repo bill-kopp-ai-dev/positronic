@@ -357,14 +357,11 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
   let serverList: ScrollBoxRenderable | undefined
   let detailScroll: ScrollBoxRenderable | undefined
   const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
-  const initial = sections.find((item) => item === params?.section) ?? "overview"
-  const [section, setSection] = createSignal<Section>(initial)
+  const [section, setSection] = createSignal<Section>("overview")
   const [inventory, setInventory] = createSignal<Awaited<ReturnType<typeof ManagedMcpApi.installed>>>({ servers: [], statuses: {}, runtime: {}, projectStatuses: {}, retainedProjects: {}, currentDirectory: "" })
   const [selectedIndex, setSelectedIndex] = createSignal(0)
   const [detail, setDetail] = createSignal<{ server: InstalledServer; config?: ServerConfig }>()
-  const [notice, setNotice] = createSignal(params?.section === "catalogs" || params?.section === "profiles"
-    ? "Docker MCP catalogs and profiles are archived; use Installed to manage local images."
-    : "")
+  const [notice, setNotice] = createSignal("")
   const [pending, setPending] = createSignal(false)
   const [operatorToken, setOperatorToken] = createSignal<string>()
   const [localTokenRejected, setLocalTokenRejected] = createSignal(false)

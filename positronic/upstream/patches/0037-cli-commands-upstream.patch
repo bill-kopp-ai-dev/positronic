@@ -487,10 +487,10 @@ index 62b230a6336471aa735f82cfb24a4ae2b0c8c31a..a0e4a63f490d42b4b1e457821711b62d
    if (config.autoupdate === false || Flag.OPENCODE_DISABLE_AUTOUPDATE) return
    const method = await Installation.method()
 diff --git c/packages/opencode/src/command/index.ts i/packages/opencode/src/command/index.ts
-index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d34d32f2a 100644
+index 057754cd9ef879d18efb5934232eec079732d817..e0f9bb46e537bb883ec088f872564a0861242251 100644
 --- c/packages/opencode/src/command/index.ts
 +++ i/packages/opencode/src/command/index.ts
-@@ -1,14 +1,38 @@
+@@ -1,14 +1,37 @@
  import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 -import path from "path"
  import { InstanceState } from "@/effect/instance-state"
@@ -502,7 +502,6 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
 -import { Skill } from "../skill"
  import PROMPT_INITIALIZE from "./template/initialize.txt"
  import PROMPT_REVIEW from "./template/review.txt"
-+import PROMPT_POSITRONIC_PROJECTS from "./template/positronic/projects.txt"
 +import PROMPT_POSITRONIC_PROJECTS_NAVIGATOR from "./template/positronic/projects-navigator.txt"
 +import PROMPT_POSITRONIC_PROJECTS_LIST from "./template/positronic/projects-list.txt"
 +import PROMPT_POSITRONIC_PROJECT_OPEN from "./template/positronic/project-open.txt"
@@ -531,12 +530,11 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
  import { LegacyEvent } from "@opencode-ai/schema/legacy-event"
  
  type State = {
-@@ -48,6 +72,35 @@ export const Default = {
+@@ -48,6 +71,34 @@ export const Default = {
    REVIEW: "review",
  } as const
  
 +export const Positronic = {
-+  PROJECTS: "projects",
 +  PROJECTS_NAVIGATOR: "projects-navigator",
 +  PROJECTS_LIST: "projects-list",
 +  PROJECT_OPEN: "project-open",
@@ -567,7 +565,7 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
  export interface Interface {
    readonly get: (name: string) => Effect.Effect<Info | undefined>
    readonly list: () => Effect.Effect<Info[]>
-@@ -60,7 +113,6 @@ const layer = Layer.effect(
+@@ -60,7 +111,6 @@ const layer = Layer.effect(
    Effect.gen(function* () {
      const config = yield* Config.Service
      const mcp = yield* MCP.Service
@@ -575,7 +573,7 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
  
      const init = Effect.fn("Command.state")(function* (ctx: InstanceContext) {
        const cfg = yield* config.get()
-@@ -88,6 +140,8 @@ const layer = Layer.effect(
+@@ -88,6 +138,8 @@ const layer = Layer.effect(
        }
  
        for (const [name, command] of Object.entries(cfg.command ?? {})) {
@@ -584,7 +582,7 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
          commands[name] = {
            name,
            agent: command.agent,
-@@ -103,6 +157,7 @@ const layer = Layer.effect(
+@@ -103,6 +155,7 @@ const layer = Layer.effect(
        }
  
        for (const [name, prompt] of Object.entries(yield* mcp.prompts())) {
@@ -592,7 +590,7 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
          commands[name] = {
            name,
            source: "mcp",
-@@ -131,24 +186,180 @@ const layer = Layer.effect(
+@@ -131,24 +184,173 @@ const layer = Layer.effect(
          }
        }
  
@@ -614,13 +612,6 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
 -          },
 -          hints: [],
 -        }
-+      commands[Positronic.PROJECTS] = {
-+        name: Positronic.PROJECTS,
-+        description: "switch the active project (alias for /project-open)",
-+        source: "command",
-+        template: PROMPT_POSITRONIC_PROJECTS,
-+        hints: hints(PROMPT_POSITRONIC_PROJECTS),
-+      }
 +      commands[Positronic.PROJECTS_NAVIGATOR] = {
 +        name: Positronic.PROJECTS_NAVIGATOR,
 +        description: "list projects (alias for /projects-list)",
@@ -791,7 +782,7 @@ index 057754cd9ef879d18efb5934232eec079732d817..d0e004c8054350263f3f541544bbff9d
        }
  
        return {
-@@ -172,6 +383,6 @@ const layer = Layer.effect(
+@@ -172,6 +374,6 @@ const layer = Layer.effect(
    }),
  )
  

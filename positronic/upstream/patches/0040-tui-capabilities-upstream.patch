@@ -122,7 +122,7 @@ index 48f5f93309fb09568f3859e4a6ec154be0c28e8d..2a60ffc7f7e3a73a82f9ed6e89c564ff
          </Show>
        </box>
 diff --git c/packages/tui/src/component/prompt/autocomplete.tsx i/packages/tui/src/component/prompt/autocomplete.tsx
-index 099fa9d83eb71edda0af9907a783233216affdab..d67343778c853ea641dbbea98f85c25b5ace5ea0 100644
+index 099fa9d83eb71edda0af9907a783233216affdab..431dfa1d35e1f76527496dad51837b4b6f60d79a 100644
 --- c/packages/tui/src/component/prompt/autocomplete.tsx
 +++ i/packages/tui/src/component/prompt/autocomplete.tsx
 @@ -20,7 +20,7 @@ import { useTerminalDimensions } from "@opentui/solid"
@@ -134,14 +134,22 @@ index 099fa9d83eb71edda0af9907a783233216affdab..d67343778c853ea641dbbea98f85c25b
  import { displayCharAt, mentionTriggerIndex } from "../../prompt/display"
  import type { FileSystemEntry } from "@opencode-ai/sdk/v2"
  
-@@ -450,6 +450,7 @@ export function Autocomplete(props: {
+@@ -447,11 +447,12 @@ export function Autocomplete(props: {
+   const commands = createMemo((): AutocompleteOption[] => {
+     const results: AutocompleteOption[] = [...slashes()]
+ 
++    // MCP prompt commands are addressed by @-mentions, not slashes, so they stay out of the palette.
      for (const serverCommand of sync.data.command) {
-       if (serverCommand.source === "skill") continue
-       const label = serverCommand.source === "mcp" ? ":mcp" : ""
-+      if (matchCommandSlash(slashes(), "/" + serverCommand.name + label)) continue
+-      if (serverCommand.source === "skill") continue
+-      const label = serverCommand.source === "mcp" ? ":mcp" : ""
++      if (serverCommand.source === "skill" || serverCommand.source === "mcp") continue
++      if (matchCommandSlash(slashes(), "/" + serverCommand.name)) continue
        results.push({
-         display: "/" + serverCommand.name + label,
+-        display: "/" + serverCommand.name + label,
++        display: "/" + serverCommand.name,
          description: serverCommand.description,
+         onSelect: () => {
+           const newText = "/" + serverCommand.name + " "
 diff --git c/packages/tui/src/component/prompt/index.tsx i/packages/tui/src/component/prompt/index.tsx
 index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3a25cba1e 100644
 --- c/packages/tui/src/component/prompt/index.tsx
@@ -202,7 +210,7 @@ index c48c751739ce86c84da3f878d13f4cdfc2bb0c35..8ee07d68aabfb4ee85989bd5df57ccd3
      if (!agent) return false
      const trimmed = store.prompt.input.trim()
 diff --git c/packages/tui/src/config/keybind.ts i/packages/tui/src/config/keybind.ts
-index 5dd7e4b5aafe91a13d033839025b3be836f5e448..af757bd0115283e337b5a150220e1e0ee7ffdf11 100644
+index 5dd7e4b5aafe91a13d033839025b3be836f5e448..6c382fa2a824fa170d5ea759c4fde5ee429df200 100644
 --- c/packages/tui/src/config/keybind.ts
 +++ i/packages/tui/src/config/keybind.ts
 @@ -226,6 +226,16 @@ export const Definitions = {
@@ -214,7 +222,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..af757bd0115283e337b5a150220e1e0e
 +  positronic_goal: keybind("ctrl+shift+g", "Open Positronic Goal Workshop"),
 +  positronic_schedule: keybind("ctrl+shift+s", "Open Positronic schedule"),
 +  positronic_heartbeat: keybind("ctrl+shift+h", "Open Positronic heartbeat monitor"),
-+  positronic_mcp: keybind("ctrl+shift+m", "Open Positronic MCP Docker"),
++  positronic_mcp: keybind("ctrl+shift+m", "Open MCP Navigator"),
 +  positronic_workshop: keybind("ctrl+shift+k", "Open Positronic skill workshop"),
 +  positronic_memory_navigator: keybind("ctrl+shift+e", "Open Positronic Memory Navigator"),
 +  positronic_agent: keybind("ctrl+shift+a", "Open Agent Harness"),
@@ -231,7 +239,7 @@ index 5dd7e4b5aafe91a13d033839025b3be836f5e448..af757bd0115283e337b5a150220e1e0e
 +  positronic_goal: "positronic.goal-workshop.open",
 +  positronic_schedule: "positronic.schedule-workshop.open",
 +  positronic_heartbeat: "positronic.heartbeat-monitor.open",
-+  positronic_mcp: "positronic.mcp.open",
++  positronic_mcp: "positronic.mcp-navigator.open",
 +  positronic_workshop: "positronic.skill-workshop.open",
 +  positronic_memory_navigator: "positronic.memory-navigator.open",
 +  positronic_agent: "positronic.agent.open",

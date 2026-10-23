@@ -57,6 +57,8 @@
 
 | [0049](./0049-tui-project-indicator.md) | Projeto selecionado e identidade nos footers da TUI | Accepted | 2026-10-22 | F3.x |
 
+| [0050](./0050-slash-command-surface.md) | Superfície de comandos slash | Accepted | 2026-10-22 | F3.x |
+
 ## Convenções
 
 Cada ADR segue:

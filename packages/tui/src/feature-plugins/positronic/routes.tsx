@@ -6,7 +6,7 @@ import { AgentHarnessLayout } from "./agent-harness/layout"
 import { ProjectsLayout } from "./projects/layout"
 import { SkillsLayout } from "./skills/layout"
 import { GoalWorkshopLayout } from "./goals/layout"
-import { McpLayout, type McpSection } from "./mcp/layout"
+import { McpLayout } from "./mcp/layout"
 import { HeartbeatLayout } from "./heartbeat/layout"
 import { ScheduleWorkshopLayout } from "./schedules/layout"
 import { JournalWorkspace } from "./journal/workspace"
@@ -18,7 +18,7 @@ const ROUTES = [
   "goal-workshop",
   "schedule-workshop",
   "heartbeat-monitor",
-  "mcp",
+  "mcp-navigator",
   "skill-workshop",
   "agent",
 ] as const
@@ -32,7 +32,7 @@ function titleCase(name: string): string {
 }
 
 const TITLE_OVERRIDES: Record<string, string> = {
-  mcp: "MCP",
+  "mcp-navigator": "MCP Navigator",
   agent: "Agent Harness",
 }
 
@@ -64,7 +64,7 @@ function RouteView(props: { api: TuiPluginApi; route: (typeof ROUTES)[number]; r
       <Match when={props.route === "heartbeat-monitor"}>
         <HeartbeatLayout api={props.api} />
       </Match>
-      <Match when={props.route === "mcp"}>
+      <Match when={props.route === "mcp-navigator"}>
         <McpLayout api={props.api} />
       </Match>
       <Match when={props.route === "skill-workshop"}>
@@ -102,7 +102,6 @@ const tui: TuiPlugin = async (api) => {
         category: "Positronic",
         namespace: "palette" as const,
         run() {
-          if (route === "mcp") return openMcp(api, "overview")
           const current = api.route.current
           if (route === "agent" && current.name === "agent") {
             api.ui.dialog.clear()
@@ -133,16 +132,6 @@ const tui: TuiPlugin = async (api) => {
           api.ui.dialog.clear()
         },
       })),
-      ...(["catalogs", "profiles"] as const).map((section) => ({
-        name: `positronic.mcp-${section}.open`,
-        title: `Open MCP ${titleCase(section)}`,
-        slashName: `mcp-${section}`,
-        category: "Positronic",
-        namespace: "palette" as const,
-        run() {
-          openMcp(api, section)
-        },
-      })),
     ],
     bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
       "positronic.projects-navigator.open",
@@ -150,19 +139,11 @@ const tui: TuiPlugin = async (api) => {
       "positronic.goal-workshop.open",
       "positronic.schedule-workshop.open",
       "positronic.heartbeat-monitor.open",
-      "positronic.mcp.open",
-      "positronic.mcp-catalogs.open",
-      "positronic.mcp-profiles.open",
+      "positronic.mcp-navigator.open",
       "positronic.skill-workshop.open",
       "positronic.agent.open",
     ]),
   })
-}
-
-export function openMcp(api: TuiPluginApi, section: McpSection) {
-  const current = api.route.current
-  api.route.navigate("mcp", { section, sessionID: sessionID(api), returnRoute: current })
-  api.ui.dialog.clear()
 }
 
 const plugin: BuiltinTuiPlugin = { id: "internal:positronic-routes", tui }

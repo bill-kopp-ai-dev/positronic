@@ -13835,11 +13835,6 @@
     "sha256": "3c724b3e614a27b340baf9ad941b90341c449cffcd306204bc8e3d4a83ece6ca"
   },
   {
-    "source": "packages/opencode/src/command/template/positronic/projects.txt",
-    "target": "packages/opencode/src/command/template/positronic/projects.txt",
-    "sha256": "f341280616fc78c1af7680daabb82fa37f1ce0c4c02cf17f7ace3fab19b02d2f"
-  },
-  {
     "source": "packages/opencode/src/command/template/positronic/schedule-add.txt",
     "target": "packages/opencode/src/command/template/positronic/schedule-add.txt",
     "sha256": "0445575c9c302145e9cd5556ae5a8525965587988d613e6edf8beb2f38156368"

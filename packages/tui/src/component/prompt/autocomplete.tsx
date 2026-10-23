@@ -447,12 +447,12 @@ export function Autocomplete(props: {
   const commands = createMemo((): AutocompleteOption[] => {
     const results: AutocompleteOption[] = [...slashes()]
 
+    // MCP prompt commands are addressed by @-mentions, not slashes, so they stay out of the palette.
     for (const serverCommand of sync.data.command) {
-      if (serverCommand.source === "skill") continue
-      const label = serverCommand.source === "mcp" ? ":mcp" : ""
-      if (matchCommandSlash(slashes(), "/" + serverCommand.name + label)) continue
+      if (serverCommand.source === "skill" || serverCommand.source === "mcp") continue
+      if (matchCommandSlash(slashes(), "/" + serverCommand.name)) continue
       results.push({
-        display: "/" + serverCommand.name + label,
+        display: "/" + serverCommand.name,
         description: serverCommand.description,
         onSelect: () => {
           const newText = "/" + serverCommand.name + " "

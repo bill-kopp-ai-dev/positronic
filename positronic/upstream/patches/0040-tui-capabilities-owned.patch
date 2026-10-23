@@ -5846,25 +5846,23 @@ index 0000000000000000000000000000000000000000..85545e5880cfcc0e9b75e97010d65f8d
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx i/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..3101ff56f8eead91c7d74fcaf7fd0d147dd093e3
+index 0000000000000000000000000000000000000000..f63dec8ad6af947b948903ac94aae1feb076a04c
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/layout.tsx
-@@ -0,0 +1,9 @@
+@@ -0,0 +1,7 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { McpManagedLayout } from "./manage"
-+
-+export type McpSection = "overview" | "catalogs" | "profiles"
 +
 +export function McpLayout(props: { api: TuiPluginApi }) {
 +  return <McpManagedLayout api={props.api} />
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..fdee7ce8549d648d538a2403483d0cdef0e79147
+index 0000000000000000000000000000000000000000..d10b6a1f425ff37185eb57bd3e974bee43bdca96
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
-@@ -0,0 +1,1033 @@
+@@ -0,0 +1,1030 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -6224,14 +6222,11 @@ index 0000000000000000000000000000000000000000..fdee7ce8549d648d538a2403483d0cde
 +  let serverList: ScrollBoxRenderable | undefined
 +  let detailScroll: ScrollBoxRenderable | undefined
 +  const params: Record<string, unknown> | undefined = "params" in props.api.route.current ? props.api.route.current.params : undefined
-+  const initial = sections.find((item) => item === params?.section) ?? "overview"
-+  const [section, setSection] = createSignal<Section>(initial)
++  const [section, setSection] = createSignal<Section>("overview")
 +  const [inventory, setInventory] = createSignal<Awaited<ReturnType<typeof ManagedMcpApi.installed>>>({ servers: [], statuses: {}, runtime: {}, projectStatuses: {}, retainedProjects: {}, currentDirectory: "" })
 +  const [selectedIndex, setSelectedIndex] = createSignal(0)
 +  const [detail, setDetail] = createSignal<{ server: InstalledServer; config?: ServerConfig }>()
-+  const [notice, setNotice] = createSignal(params?.section === "catalogs" || params?.section === "profiles"
-+    ? "Docker MCP catalogs and profiles are archived; use Installed to manage local images."
-+    : "")
++  const [notice, setNotice] = createSignal("")
 +  const [pending, setPending] = createSignal(false)
 +  const [operatorToken, setOperatorToken] = createSignal<string>()
 +  const [localTokenRejected, setLocalTokenRejected] = createSignal(false)
@@ -12678,10 +12673,10 @@ index 0000000000000000000000000000000000000000..d1a878b5e29ef5fb21778000d4494b3e
 +  | "error"
 diff --git c/packages/tui/src/feature-plugins/positronic/routes.tsx i/packages/tui/src/feature-plugins/positronic/routes.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64bad05bbf46
+index 0000000000000000000000000000000000000000..984dee83e35d097aa63b25b11510ada0873cc203
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/routes.tsx
-@@ -0,0 +1,170 @@
+@@ -0,0 +1,151 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPlugin, TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Match, Switch } from "solid-js"
@@ -12690,7 +12685,7 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +import { ProjectsLayout } from "./projects/layout"
 +import { SkillsLayout } from "./skills/layout"
 +import { GoalWorkshopLayout } from "./goals/layout"
-+import { McpLayout, type McpSection } from "./mcp/layout"
++import { McpLayout } from "./mcp/layout"
 +import { HeartbeatLayout } from "./heartbeat/layout"
 +import { ScheduleWorkshopLayout } from "./schedules/layout"
 +import { JournalWorkspace } from "./journal/workspace"
@@ -12702,7 +12697,7 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +  "goal-workshop",
 +  "schedule-workshop",
 +  "heartbeat-monitor",
-+  "mcp",
++  "mcp-navigator",
 +  "skill-workshop",
 +  "agent",
 +] as const
@@ -12716,7 +12711,7 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +}
 +
 +const TITLE_OVERRIDES: Record<string, string> = {
-+  mcp: "MCP",
++  "mcp-navigator": "MCP Navigator",
 +  agent: "Agent Harness",
 +}
 +
@@ -12748,7 +12743,7 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +      <Match when={props.route === "heartbeat-monitor"}>
 +        <HeartbeatLayout api={props.api} />
 +      </Match>
-+      <Match when={props.route === "mcp"}>
++      <Match when={props.route === "mcp-navigator"}>
 +        <McpLayout api={props.api} />
 +      </Match>
 +      <Match when={props.route === "skill-workshop"}>
@@ -12786,7 +12781,6 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +        category: "Positronic",
 +        namespace: "palette" as const,
 +        run() {
-+          if (route === "mcp") return openMcp(api, "overview")
 +          const current = api.route.current
 +          if (route === "agent" && current.name === "agent") {
 +            api.ui.dialog.clear()
@@ -12817,16 +12811,6 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +          api.ui.dialog.clear()
 +        },
 +      })),
-+      ...(["catalogs", "profiles"] as const).map((section) => ({
-+        name: `positronic.mcp-${section}.open`,
-+        title: `Open MCP ${titleCase(section)}`,
-+        slashName: `mcp-${section}`,
-+        category: "Positronic",
-+        namespace: "palette" as const,
-+        run() {
-+          openMcp(api, section)
-+        },
-+      })),
 +    ],
 +    bindings: api.tuiConfig.keybinds.gather("positronic.routes", [
 +      "positronic.projects-navigator.open",
@@ -12834,19 +12818,11 @@ index 0000000000000000000000000000000000000000..8803c328f26ff7906ddf703ebf7d64ba
 +      "positronic.goal-workshop.open",
 +      "positronic.schedule-workshop.open",
 +      "positronic.heartbeat-monitor.open",
-+      "positronic.mcp.open",
-+      "positronic.mcp-catalogs.open",
-+      "positronic.mcp-profiles.open",
++      "positronic.mcp-navigator.open",
 +      "positronic.skill-workshop.open",
 +      "positronic.agent.open",
 +    ]),
 +  })
-+}
-+
-+export function openMcp(api: TuiPluginApi, section: McpSection) {
-+  const current = api.route.current
-+  api.route.navigate("mcp", { section, sessionID: sessionID(api), returnRoute: current })
-+  api.ui.dialog.clear()
 +}
 +
 +const plugin: BuiltinTuiPlugin = { id: "internal:positronic-routes", tui }
@@ -23851,16 +23827,16 @@ index 0000000000000000000000000000000000000000..f4befbd9f2e3ef1aa1e60924103ed039
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..48480cbea0c7a973a0854f2329b1dbf9df01bfb2
+index 0000000000000000000000000000000000000000..2e450327f4ab80a97fe4e9df7a6da10eef4d2c27
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/mcp-route.test.ts
-@@ -0,0 +1,39 @@
+@@ -0,0 +1,49 @@
 +import { expect, test } from "bun:test"
 +import type { TuiPluginApi, TuiPluginMeta } from "@opencode-ai/plugin/tui"
 +import plugin from "../../../src/feature-plugins/positronic/routes"
 +
-+test("MCP palette aliases navigate to the correct section and preserve return route", async () => {
-+  const commands: { slashName?: string; run: () => void; namespace?: string }[] = []
++test("MCP is reachable through a single /mcp-navigator palette command", async () => {
++  const commands: { name: string; slashName?: string; title: string; run: () => void; namespace?: string }[] = []
 +  const navigations: { name: string; params?: Record<string, unknown> }[] = []
 +  const current = { name: "session", params: { sessionID: "ses_123" } }
 +  let cleared = 0
@@ -23872,6 +23848,9 @@ index 0000000000000000000000000000000000000000..48480cbea0c7a973a0854f2329b1dbf9
 +    },
 +    keymap: { registerLayer: (layer: { commands: typeof commands }) => commands.push(...layer.commands) },
 +    tuiConfig: { keybinds: { gather: () => [] } },
++    lifecycle: { signal: new AbortController().signal, onDispose: () => {} },
++    slots: { register: () => {} },
++    request: () => Promise.resolve({ data: { projects: [] } }),
 +    ui: {
 +      dialog: {
 +        clear: () => {
@@ -23881,19 +23860,27 @@ index 0000000000000000000000000000000000000000..48480cbea0c7a973a0854f2329b1dbf9
 +    },
 +  } as unknown as TuiPluginApi
 +  await plugin.tui(api, undefined, {} as TuiPluginMeta)
-+  for (const [slashName, section] of [
-+    ["mcp", "overview"],
-+    ["mcp-catalogs", "catalogs"],
-+    ["mcp-profiles", "profiles"],
-+  ]) {
-+    const command = commands.find((item) => item.slashName === slashName)
-+    expect(command?.namespace).toBe("palette")
-+    command?.run()
-+    expect(navigations.at(-1)).toEqual({ name: "mcp", params: { section, sessionID: "ses_123", returnRoute: current } })
++
++  const mcpCommands = commands.filter((item) => item.name.startsWith("positronic.mcp"))
++  expect(mcpCommands).toHaveLength(1)
++  expect(mcpCommands[0].name).toBe("positronic.mcp-navigator.open")
++  expect(mcpCommands[0].slashName).toBe("mcp-navigator")
++  expect(mcpCommands[0].title).toBe("Open MCP Navigator")
++  expect(mcpCommands[0].namespace).toBe("palette")
++
++  mcpCommands[0].run()
++  expect(navigations.at(-1)).toEqual({
++    name: "mcp-navigator",
++    params: { sessionID: "ses_123", returnRoute: current },
++  })
++  expect(cleared).toBe(1)
++
++  // The retired per-section aliases must not resurface in the palette.
++  for (const retired of ["mcp", "mcp-catalogs", "mcp-profiles", "mcp-legacy"]) {
++    expect(commands.some((item) => item.slashName === retired)).toBe(false)
 +  }
-+  expect(cleared).toBe(3)
-+  expect(commands.some((item) => item.slashName === "mcp-legacy")).toBe(false)
 +})
+\ No newline at end of file
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx i/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
 new file mode 100644
 index 0000000000000000000000000000000000000000..d7e8c9135daa007d168c5c108c967ab4d06c162f
