@@ -199,3 +199,5 @@ checkpoints adicionais de recuperação. A independência não exige mover HOME.
 | F6.0 | MCP App Store aberta, catálogo/imagens curadas, Native MCP Manager e executor host restrito/stdio, com ADR antes da implementação |
 
 Não antecipe features de fase posterior sem alinhamento explícito.
+
+For Docker MCP operations, this repository uses the Positronic `/mcp` TUI and `positronic mcp server` interface documented by the [`mcp-docker-workflow` skill](share/templates/global-skills/mcp-docker-workflow/SKILL.md). Never apply Percival manager/API commands or edit its registry/config directly. Identify server and image by ID, reread revisions before mutation, and preserve backups/data. Stdio has no HTTP health endpoint; verify MCP handshake and a safe tool call.

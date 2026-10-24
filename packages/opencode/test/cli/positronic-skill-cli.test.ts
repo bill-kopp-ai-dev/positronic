@@ -95,6 +95,37 @@ describe("skill CLI", () => {
     }),
   )
 
+  cliIt.live("skill create — local scope stages a project proposal", (fixture) =>
+    Effect.gen(function* () {
+      yield* ensureGlobalSkillRoots(fixture.home)
+      const tmp = yield* Effect.promise(() => mkdtemp(join(tmpdir(), "positronic-skill-cli-local-")))
+      yield* Effect.addFinalizer(() => Effect.promise(() => rm(tmp, { recursive: true, force: true })))
+      const projectPath = join(tmp, "project")
+      yield* Effect.promise(() => mkdir(projectPath, { recursive: true }))
+      const filePath = yield* skillFileInTmp(tmp, "mcp-docker-operations", "Percival Docker MCP operations")
+
+      const result = yield* fixture.opencode.spawn([
+        "skill",
+        "create",
+        "mcp-docker-operations",
+        "--scope",
+        "local",
+        "--project-path",
+        projectPath,
+        "--file",
+        filePath,
+        "--description",
+        "Percival Docker MCP operations",
+      ])
+      fixture.opencode.expectExit(result, 0, "skill create (local, project-path)")
+      expect(result.stdout).toContain('"scope": "project"')
+
+      const list = yield* fixture.opencode.spawn(["skill-workshop", "list"])
+      expect(list.stdout).toContain("staged")
+      expect(list.stdout).toContain("mcp-docker-operations")
+    }),
+  )
+
   cliIt.live(
     "skill create — global scope without --i-understand-this-is-global exits 4",
     (fixture) =>

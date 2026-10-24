@@ -115,7 +115,7 @@ export const PositronicSkillCreateCommand = effectCmd({
         name: args.name,
         content,
         ...(args.description ? { description: args.description as string } : {}),
-        scope: args.scope,
+        scope: args.scope === "local" ? "project" : "global",
         ...(projectPath ? { projectPath } : {}),
         operation: "create",
         acknowledgeGlobal: args.iUnderstandThisIsGlobal === true,
