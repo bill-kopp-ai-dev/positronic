@@ -1,13 +1,18 @@
 # Issue 0024 — Testes de rota da TUI Positronic quebrados por stub incompleto de `TuiPluginApi`
 
+> **Arquivada em 2026-10-25:** correção de fixture concluída em 22/10;
+> propostas e resultados abaixo são históricos. Sua cobertura é base reutilizável
+> do [plano consolidado](../../plans/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md),
+> sem nova atividade de implementação desta issue.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Resolvida em 2026-10-22** — fixture compartilhada; `718 pass`, `1 skip`, `0 fail` em `packages/tui` |
 | Severidade | Média — não há regressão de produto; a suíte não pode ser usada como sinal de verde e novos testes de rota nascem quebrados |
 | Componentes | `packages/tui/src/feature-plugins/positronic/routes.tsx`; 7 arquivos de teste em `packages/tui/test/feature-plugins/positronic/`; `packages/plugin/src/tui.ts` (`TuiLifecycle`) |
 | Origem | Commit `260cc0e7b4 feat(tui): add active project indicator`, que passou a construir `TuiPluginApi` dentro do plugin de rotas |
-| Evidência | `bun test` em `packages/tui` → `706 pass`, `9 fail`; erro único `TypeError: undefined is not an object (evaluating 'api.lifecycle.signal')` em [routes.tsx:128](../../../packages/tui/src/feature-plugins/positronic/routes.tsx#L128) |
-| Relação | [0023](./0023-f402-cancelled-by-input-drift-and-reboot.md) (independente), [ADR 0049](../decisions/0049-tui-project-indicator.md) (origem), [ADR 0050](../decisions/0050-slash-command-surface.md) (documentou a pendência) |
+| Evidência | `bun test` em `packages/tui` → `706 pass`, `9 fail`; erro único `TypeError: undefined is not an object (evaluating 'api.lifecycle.signal')` em [routes.tsx:128](../../../../packages/tui/src/feature-plugins/positronic/routes.tsx#L128) |
+| Relação | [0023](0023-f402-cancelled-by-input-drift-and-reboot.md) (independente), [ADR 0049](../../decisions/0049-tui-project-indicator.md) (origem), [ADR 0050](../../decisions/0050-slash-command-surface.md) (documentou a pendência) |
 
 ## TL;DR
 
@@ -21,7 +26,7 @@ runtime. Os seis arquivos e a referência MCP agora usam o mesmo helper.
 
 ## Diagnóstico
 
-`registerProjectIndicator` é chamado em [routes.tsx:128](../../../packages/tui/src/feature-plugins/positronic/routes.tsx#L128),
+`registerProjectIndicator` é chamado em [routes.tsx:128](../../../../packages/tui/src/feature-plugins/positronic/routes.tsx#L128),
 dentro de `tui(api)`. Ele recebe `signal: api.lifecycle.signal` e registra
 `api.lifecycle.onDispose(indicator.dispose)`. A leitura é eager:
 
@@ -44,14 +49,14 @@ Todos importam `../../src/feature-plugins/positronic/routes` e chamam
 
 | Arquivo | Testes que falham |
 | --- | --- |
-| [agent-harness-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts) | 1 |
-| [goals-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/goals-route.test.ts) | 3 |
-| [heartbeat-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts) | 1 |
-| [journal-route.test.tsx](../../../packages/tui/test/feature-plugins/positronic/journal-route.test.tsx) | 2 |
-| [projects-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/projects-route.test.ts) | 1 |
-| [schedule-workshop.test.tsx](../../../packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx) | 1 |
+| [agent-harness-route.test.ts](../../../../packages/tui/test/feature-plugins/positronic/agent-harness-route.test.ts) | 1 |
+| [goals-route.test.ts](../../../../packages/tui/test/feature-plugins/positronic/goals-route.test.ts) | 3 |
+| [heartbeat-route.test.ts](../../../../packages/tui/test/feature-plugins/positronic/heartbeat-route.test.ts) | 1 |
+| [journal-route.test.tsx](../../../../packages/tui/test/feature-plugins/positronic/journal-route.test.tsx) | 2 |
+| [projects-route.test.ts](../../../../packages/tui/test/feature-plugins/positronic/projects-route.test.ts) | 1 |
+| [schedule-workshop.test.tsx](../../../../packages/tui/test/feature-plugins/positronic/schedule-workshop.test.tsx) | 1 |
 
-O sétimo arquivo, [mcp-route.test.ts](../../../packages/tui/test/feature-plugins/positronic/mcp-route.test.ts),
+O sétimo arquivo, [mcp-route.test.ts](../../../../packages/tui/test/feature-plugins/positronic/mcp-route.test.ts),
 já declarava `lifecycle` e passava. Também foi migrado para o helper.
 
 ### Contrato real
@@ -74,14 +79,14 @@ export type TuiLifecycle = {
    nova de registro de rota ou keybind.
 
 Não há impacto em runtime: `TuiPluginApi` real sempre fornece `lifecycle`
-([tui.ts:632](../../../packages/plugin/src/tui.ts#L632)), e o serviço está no ar
+([tui.ts:632](../../../../packages/plugin/src/tui.ts#L632)), e o serviço está no ar
 com 6/6 MCPs conectados. O defeito é exclusivamente de fixture.
 
 ## Solução proposta
 
 Extrair um único construtor de stub em `test/feature-plugins/positronic/` e
 convertê-lo em helper compartilhado, seguindo o padrão de
-[journal-fixtures.ts](../../../packages/tui/test/feature-plugins/positronic/journal-fixtures.ts):
+[journal-fixtures.ts](../../../../packages/tui/test/feature-plugins/positronic/journal-fixtures.ts):
 
 ```ts
 export function stubPluginApi(overrides?: Partial<Record<keyof TuiPluginApi, unknown>>) {
@@ -119,7 +124,7 @@ Adicionalmente, e independente do helper:
 ### Escopo
 
 Não inclui corrigir o keymap duplicado `positronic.projects.view.refresh`
-em [bindings.ts:61-62](../../../packages/tui/src/feature-plugins/positronic/projects/bindings.ts#L61-L62)
+em [bindings.ts:61-62](../../../../packages/tui/src/feature-plugins/positronic/projects/bindings.ts#L61-L62)
 — defeito distinto, pré-existente e sem relação com `lifecycle`.
 
 ## Critérios de aceitação
@@ -134,7 +139,7 @@ em [bindings.ts:61-62](../../../packages/tui/src/feature-plugins/positronic/proj
 
 ## Resolução e validação — 2026-10-22
 
-O helper [plugin-api-fixtures.ts](../../../packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts)
+O helper [plugin-api-fixtures.ts](../../../../packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts)
 fornece `lifecycle` tipado pelo contrato público, `slots`, `request` com
 `Response.json({ projects: [] })` e defaults de registro. Os overrides não
 substituem o lifecycle. Cada instância possui seu próprio controller e lista
@@ -142,7 +147,7 @@ de callbacks; `await using` aborta o lifecycle e aguarda os descartes no fim
 do teste. Os Harnesses de Journal completam a mesma instância com a UI e o
 keymap reais, e seu teste HTTP inclui o GET inicial do indicador.
 
-Os três testes em [plugin-api-fixtures.test.ts](../../../packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts)
+Os três testes em [plugin-api-fixtures.test.ts](../../../../packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.test.ts)
 cobrem o callback registrado pelo plugin real, seu cancelamento de uma
 requisição em andamento sem abortar o lifecycle, isolamento entre instâncias,
 remoção de callbacks e descarte assíncrono executado uma única vez.
@@ -157,7 +162,7 @@ remoção de callbacks e descarte assíncrono executado uma única vez.
 | `python3 positronic/scripts/positronic-fork.py verify` | Exit code 0; 26 patches, ADR/testes, fontes e fronteiras verificados |
 
 O teste ignorado é `DiffViewerFileTree > renders sorted hierarchical file rows`.
-A [ADR 0040](../decisions/0040-tui-capabilities.md) registra o contrato da
+A [ADR 0040](../../decisions/0040-tui-capabilities.md) registra o contrato da
 fixture e a cobertura da família. A correção não exige build ou instalação
 nativa, pois modifica somente testes e metadados/documentação de auditoria.
 

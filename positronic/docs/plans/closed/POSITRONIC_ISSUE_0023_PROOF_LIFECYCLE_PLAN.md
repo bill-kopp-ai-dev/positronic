@@ -1,8 +1,14 @@
 # Issue 0023 — Análise e plano para o ciclo de vida da prova F4.0.2
 
+> **Arquivado em 2026-10-25:** etapas 1–5 concluídas em 22/10 e issue resolvida.
+> A etapa 6 passa ao [plano consolidado de aceite nativo/MCP](../POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md),
+> incluindo reconciliação da evidência W.b antes de qualquer repetição.
+> O conteúdo abaixo preserva o plano e a execução históricos; não há nova
+> prova F4.0 autorizada ou necessária por esta consolidação.
+
 - Data: 2026-10-22.
 - Estado: aprovado e executado em 2026-10-22; issue 0023 resolvida. Etapa 6 mantém os aceites separados da issue 0015, pendentes de janela/atuação humana.
-- Origem: [issue 0023](../issues/0023-f402-cancelled-by-input-drift-and-reboot.md).
+- Origem: [issue 0023](../../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md).
 - Fases: manutenção da prova F4.0; disponibilidade MCP permanece na issue 0015.
 
 ## Diagnóstico
@@ -170,8 +176,8 @@ Saída: correção revisável com evidência isolada antes de operar o estado re
 
 ## Execução — 2026-10-22
 
-Etapas 1–5 implementadas; ver [relatório](../reports/POSITRONIC_ISSUE_0023_2026-10-22.md)
-e [ADR 0048](../decisions/0048-proof-lifecycle.md). A auditoria não encontrou
+Etapas 1–5 implementadas; ver [relatório](../../reports/POSITRONIC_ISSUE_0023_2026-10-22.md)
+e [ADR 0048](../../decisions/0048-proof-lifecycle.md). A auditoria não encontrou
 lacuna material que exija repetir P1–P7. A tentativa histórica foi concluída
 em 2026-10-22 15:19:36 UTC, com autoridade nativa reconciliada por observação,
 ponteiro idle e 15 recibos originais idênticos por hash. O bundle novo somente será criado para
@@ -198,11 +204,11 @@ installer F5.0 ou do executor MCP F6.0.
 
 ## Referências
 
-- [Helper da prova](../../scripts/positronic-core-proof.py): `gate`, `prepare`, `resume_prepare`, `post_boot`, `resume_native`, `upgrade`.
-- [Unit de sistema](../../systemd/positronic-core.service).
-- [Plano F4.0 (arquivado em 22/10/2026)](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md).
-- [Plano F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md).
-- [Relatório histórico](../reports/POSITRONIC_F40_2026-10-21.md).
-- [Runbook e recuperação](../guides/f40-core-host-proof.md).
-- [ADR 0046](../decisions/0046-mcp-execution-ownership.md).
-- [Issue 0015](../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).
+- [Helper da prova](../../../scripts/positronic-core-proof.py): `gate`, `prepare`, `resume_prepare`, `post_boot`, `resume_native`, `upgrade`.
+- [Unit de sistema](../../../systemd/positronic-core.service).
+- [Plano F4.0 (arquivado em 22/10/2026)](POSITRONIC_F4_0_EXECUTION_PLAN.md).
+- [Plano F5.0](../POSITRONIC_F5_0_EXECUTION_PLAN.md).
+- [Relatório histórico](../../reports/POSITRONIC_F40_2026-10-21.md).
+- [Runbook e recuperação](../../guides/f40-core-host-proof.md).
+- [ADR 0046](../../decisions/0046-mcp-execution-ownership.md).
+- [Issue 0015](../../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).

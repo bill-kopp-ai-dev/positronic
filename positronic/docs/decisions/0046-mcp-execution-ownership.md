@@ -64,7 +64,8 @@ esta causa sem eventos/IDs suficientes.
 
 ## Referências
 
-- [Plano](../plans/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md)
+- [Plano histórico](../plans/closed/POSITRONIC_ISSUE_0015_BROKER_BOOT_AND_MCP_LIFECYCLE_PLAN.md)
+- [Aceites operacionais consolidados](../plans/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md)
 - [Broker vigente](0004-ter-mcp-local-broker.md)
 - [Família MCP](0042-mcp-skills.md), [HTTP](0038-http-sdk.md), [CLI](0037-cli-commands.md)
 

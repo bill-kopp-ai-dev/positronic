@@ -1,5 +1,12 @@
 # Plano de correção da issue 0015 — Boot do broker e lifecycle dos containers MCP
 
+> **Acompanhamento substituído em 2026-10-25:** este plano já arquivado preserva
+> implementação, desenho e evidências de 20/10, inclusive a numeração de fases
+> usada à época. Boot nativo com MCP e reconciliação/complemento humano W.b
+> passam ao [plano consolidado](../POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md).
+> A [issue 0015](../../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md)
+> continua aberta; os checklists históricos abaixo não constituem outra fila.
+
 - **Status:** implementado e implantado como ponte nativa; stop/start, crash/recovery e attach aprovados no host. Reboot real e gate humano W.b pendentes. Ver [relatório de execução](../reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
 - **Data:** 2026-10-20.
 - **Issue:** [0015 — broker ausente no boot e containers Percival avulsos](../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md).

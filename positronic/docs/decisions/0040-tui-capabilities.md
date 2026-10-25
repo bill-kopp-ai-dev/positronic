@@ -60,7 +60,7 @@ footers nativos como fallback. A cobertura adicional da família
 
 ## Complemento — fixtures de rotas e lifecycle (2026-10-22)
 
-A [issue 0024](../issues/0024-tui-route-tests-missing-plugin-lifecycle.md)
+A [issue 0024](../issues/closed/0024-tui-route-tests-missing-plugin-lifecycle.md)
 centraliza os defaults de registro em
 `packages/tui/test/feature-plugins/positronic/plugin-api-fixtures.ts`.
 Os sete arquivos de testes de rota usam uma instância própria, com

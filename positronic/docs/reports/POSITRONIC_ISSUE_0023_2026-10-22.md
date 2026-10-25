@@ -1,7 +1,7 @@
 # Issue 0023 — Ciclo de vida da prova F4.0
 
 - Data: 2026-10-22; horários abaixo em UTC.
-- Plano aprovado: [execução](../plans/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md).
+- Plano aprovado: [execução](../plans/closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md).
 - Decisão: [ADR 0048](../decisions/0048-proof-lifecycle.md).
 - Escopo: correção do harness e classificação da tentativa histórica, sem novo
   corte, pausa, stop/start de workloads ou poweroff.

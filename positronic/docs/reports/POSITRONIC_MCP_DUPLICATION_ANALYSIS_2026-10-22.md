@@ -121,7 +121,7 @@ Se a decisão for reavaliada, o caminho de menor custo continua a ser parar um d
 - **14 containers em execução:** 6 Positronic MCPs + 6 Percival MCPs + gateway e broker Nanobot.
 - **Working tree:** duas correções não commitadas (`positronic/scripts/positronic-serve-native.py`,
   `positronic/systemd/positronic-broker-native.service`) e a
-  [Issue 0023](../issues/0023-f402-cancelled-by-input-drift-and-reboot.md) não rastreada. As correções não
+  [Issue 0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md) não rastreada. As correções não
   commitadas são a ordem de arranque da ponte nativa (`Wants`/`After=docker.service` e tratamento de
   `TimeoutExpired` no preflight), aplicadas em 2026-10-22 e validadas por fixture sintético antes da release
   `f7b755da46bd7bfd`.

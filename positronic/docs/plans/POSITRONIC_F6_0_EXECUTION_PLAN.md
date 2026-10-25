@@ -4,6 +4,7 @@
 - **Date:** 2026-10-19
 - **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: dependências do Manager/executor, responsáveis por IaC/backup, metadados de export e critérios de catálogo reconciliados; nenhum aceite fechado
 - **Phase:** F6.0
+- **Ambiente de execução (revisão 2026-10-25):** CI, fixtures e host local do executor. Provisionamento, deploy e testes do agente em VPS estão excluídos das atividades e dos aceites desta fase.
 - **Depends:** integração/release de F6.0 requerem F3/F5.0 concluídos e deployment F5.F4. Preparação de catálogo/schema/ADR pode ocorrer antes; o executor é entrega de F6.3, usando os scripts de F5.0 como base
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — Parte II (MCP App Store) e a arquitetura do **Native MCP Manager + Trusted Docker executor** como únicos donos do lifecycle dos MCPs; complementado por [`PBLabs_MCP_Distribution_Services_Strategy_v2.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_MCP_Distribution_Services_Strategy_v2.0.md), [`iac-docker-first-strategy_v2.0_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/iac-docker-first-strategy_v2.0_dockerhub.md) e [`stack_v0.3_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/stack_v0.3_dockerhub.md). F6.0 é a tradução dessa parte do guia para o escopo Positronic dentro do **Serviço Público (P0)**.
 
@@ -675,9 +676,8 @@ append-only exercitado sem payloads.
       ou acesso integral — e define o que cada escopo enxerga, o que é
       legível vs gravável e o mapeamento core↔host. O escopo não altera os
       invariantes de hardening (`read_only`, `cap_drop: ALL`,
-      `no-new-privileges`, sem `docker.sock`); caso VPS de uso principal
-      motivate acesso integral, essa opção é declarada na ADR com os seus
-      limites, e não assumida por omissão. Ver
+      `no-new-privileges`, sem `docker.sock`). Cada opção tem seus limites
+      declarados na ADR, sem ampliar acesso por omissão. Ver
       [Escopo de acesso do core ao host](#riscos--pendências).
 - [ ] ADR declara a relação com a [ADR 0046](../decisions/0046-mcp-execution-ownership.md)
       de forma explícita: o que muda quando o MCP deixa de rodar no host
@@ -857,9 +857,8 @@ substituir os contratos vigentes por conveniência do release.
   `read_only`. O `probe()` da prova F4.0 valida os mounts **exatos** e
   falha se divergirem, e a ADR 0046/ADR 0003 mantêm o Compose como único dono
   do core. Montar a pasta home inteira é, portanto, **outro pedido, com outra
-  decisão** — não uma linha de compose. Como o agente é Pensado para
-  implantação em **VPS**, onde o acesso ao host como um todo é o caso de uso
-  principal, a escolha do **escopo de acesso** na instalação deve ser uma
+  decisão** — não uma linha de compose. Na instalação local, a escolha do
+  **escopo de acesso** deve ser uma
   decisão explícita e versionada, não implícita: mínima (mounts aprovados),
   por projeto, ou **acesso integral ao host**. Os invariantes de
   `read_only`, `cap_drop: ALL`, `no-new-privileges` e a não exposição de
@@ -872,7 +871,7 @@ substituir os contratos vigentes por conveniência do release.
   pendência de âmbito para o planeamento de F6.3, sem criar identidade,
   caminho canónico ou escopo novo por conta própria.
 - **Pull limits do Docker Hub:** os limites vigentes de pulls anônimos
-  afetam bootstrap e updates em VPS; conferir a política do registry na
+  afetam bootstrap e updates nas instalações locais; conferir a política do registry na
   execução, sem fixar no installer os números do guia de referência. Mitigação:
   preservar imagens locais, evitar pulls em loop, retry com backoff para
   HTTP 429 e permitir uso de digest já presente. Não trocar
@@ -924,6 +923,7 @@ documentado em [F5.0](./POSITRONIC_F5_0_EXECUTION_PLAN.md#maturity-levels).
 
 | Data | Escopo | Resultado |
 |---|---|---|
+| 2026-10-25 | Retirada de deploy e testes em VPS | Executor, paths/mounts e bootstrap validados em CI/fixtures/host local; removidas premissas de VPS do DoD e dos riscos correntes. Mantidos contratos de autorização e hardening. Deploy/testes do agente em VPS não participam das atividades, dependências ou aceites desta fase. Revisão documental, sem execução operacional. |
 | 2026-10-21 | Revisão conjunta F4.0/F5.0/F6.0 | IaC referenciada em F5.F2/F5.F4 e backup em F5.F5; `install` integrado depende da ADR/prova vertical do executor; `server.json` condicional e autoria upstream preservados; export identifica instalação/revisões; `stop` autorizado distinguido de remoção arbitrária; ativação explícita distinta de instalação; limites de registry tratados como política a conferir. Nenhum runtime executado ou gate fechado. |
 | 2026-10-21 | Alinhamento com a estratégia de IaC reformulada (`/home/bill/Downloads/positronic-bean-IaC`) | Docker Hub como registry principal declarado; GitHub/GitHub Actions como fonte e canal de release; GitHub Pages explicitamente **opcional** para `catalog.json`/`app.json`, com aceite de degradação controlada quando o endpoint falta. F6.0 limitado ao **Serviço Público (P0)**; Premium (P1) e Custom (P2) movidas para Out of Scope. Contrato MCP App consolidado (`server.json` + `positronic.app.yaml` + `catalog.yaml`/`catalog.json`/`app.json`). F6.3: superfície canônica do executor (`install/instantiate/start/stop/update/remove/inspect/list/open_stdio/close_stdio`), declarada como extensão do ciclo de ownership da §32; ADR passa a ser pré-requisito explícito de implementação; prova `stdio` exige `initialize` + `tools/list` + chamada de baixo risco (container `running` não conta); novo bloco "Distinção obrigatória entre ADR 0046 e F6.3" impede tratar host-bound e OCI como equivalentes e mantém `enabled: false` em `mcp/registry.json`. F6.2: tabela de ownership referenciada à §32 e ordem de entrega alinhada a P0-F. Sequência remapeada para P0-A/P0-F/P0-H com homologação de `<NAMESPACE>` antes de qualquer publicação. Riscos novos: pull limits do Docker Hub, endpoint público do catálogo, ADR 0046→OCI e multi-produto/Percival. Nenhuma execução de build/runtime. |
 | 2026-10-19 | Extração de F6.0 a partir de F3.D (revisão de 19/10/2026) | Plano novo com 3 subfases (F6.1 catálogo, F6.2 Native MCP Manager, F6.3 executor host restrito + `stdio`); F3.D → F6.0; ADR 0004-ter preservada como autoridade local; broker v2 integra o Manager. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |

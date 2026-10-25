@@ -4,6 +4,7 @@
 - **Date:** 2026-10-19
 - **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: G-4.0-B explícito, boot de sistema incorporado de F4.0, build/release/Compose compatíveis com o runtime e numeração reconciliada; nenhum aceite fechado
 - **Phase:** F5.0
+- **Ambiente de execução (revisão 2026-10-25):** CI, fixtures e hosts locais. Provisionamento, deploy e testes do agente em VPS estão excluídos das atividades e dos aceites desta fase. As provas cross-host de F5.F6 usam hosts na rede local; nenhuma entrega depende de VPS.
 - **Depends:** runtime/build de F3.A e F3.8 para preparação/publicação candidata; aceites F3.0 para promoção estável. G-4.0-B de [F4.0](./closed/POSITRONIC_F4_0_EXECUTION_PLAN.md) (arquivada em 22/10/2026) foi satisfeito com o bridge nativo `positronic-broker-native.service`, antes do aceite de F5.F4/G-R7/G-R15. Preparação de F5.F2/F5.F3 pode avançar; ADRs vigentes. F6.0 não é pré-requisito de F5.0
 - **Insumo principal:** [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](../reports/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) — guia aprovado em 19/10/2026 e mantido em [`/home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md), complementado por [`PBLabs_MCP_Distribution_Services_Strategy_v2.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_MCP_Distribution_Services_Strategy_v2.0.md), [`iac-docker-first-strategy_v2.0_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/iac-docker-first-strategy_v2.0_dockerhub.md) e [`stack_v0.3_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/stack_v0.3_dockerhub.md) — fixam Docker Hub como registry público principal, GitHub como fonte de curadoria/IaC, três modalidades de entrega (Público / Premium / Custom), Native MCP Manager + Trusted Docker executor como única superfície para MCPs, e o contrato MCP App (`server.json` + `positronic.app.yaml` + `catalog.yaml`/`catalog.json`/`app.json`). F5.0 é a tradução operacional dessa estratégia para o escopo **Positronic**, depois que F3 entrega a imagem dockerizada e os contratos de paths/HOME.
 
@@ -85,9 +86,8 @@ permanecem válidos como tal e não devem ser tratados como URL real.
 
 - **Docker-first:** Positronic é distribuído como **imagem OCI oficial**
   publicada no **Docker Hub**, com tag SemVer e digest `sha256` verificável.
-  O código-fonte no GitHub é fonte de build, não artefato de produção. A
-  VPS do operador **não** faz `git clone && bun install` como estratégia
-  padrão; ela faz `docker pull` por digest.
+  O código-fonte no GitHub é fonte de build, não artefato de produção.
+  A instalação no host local consome a imagem publicada por digest.
 - **Dois ciclos, dois locks:** o **core** (Positronic + serviços de
   infraestrutura) vive em Docker Compose e seu estado é `deployment.lock`;
   os **MCPs** vivem sob o **Native MCP Manager** e seu estado é
@@ -147,7 +147,7 @@ sem inferir autorização desta divisão documental.
 | Templates/projetos | `positronic/share/templates/{identity,project,global-skills}` e `@positronic/projects` | Empacotar scaffold/Git init/bootstrap existentes e validar pós-install |
 | Launcher | [`positronic-dev.sh`](../../scripts/positronic-dev.sh) | Reusar resolução/isolar estado; launcher dev não substitui installer |
 | Auth/harness/attach | `@positronic/global-agent`, servidor e `attach <url>` | Preservar autoridade; integrar bearer no cliente existente e comprovar cross-host |
-| IaC aberta / `positronic-iac` | [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) §5–§7 + [`iac-docker-first-strategy_v2.0_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/iac-docker-first-strategy_v2.0_dockerhub.md) | `positronic-iac` é **fork/derivação** do `pblabs-iac` proposta pelo guia público; F5.F2 mantém o nome enquanto a nomenclatura pública não é homologada. Estrutura idêntica ao `pblabs-iac`: Compose, bootstrap, scripts, OpenTofu de referência, schemas, CI |
+| IaC aberta / `positronic-iac` | [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) §5–§7 + [`iac-docker-first-strategy_v2.0_dockerhub.md`](file:///home/bill/Downloads/positronic-bean-IaC/iac-docker-first-strategy_v2.0_dockerhub.md) | `positronic-iac` é **fork/derivação** do `pblabs-iac` proposta pelo guia público; F5.F2 mantém o nome enquanto a nomenclatura pública não é homologada. Estrutura adaptada ao escopo local: Compose, bootstrap, scripts, schemas, CI |
 | MCP | [plano MCP](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) + contrato MCP App do [`PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_Open_IaC_DockerHub_Implementation_Guide_v1.0.md) §9–§14 | Distribuir broker v2; [F5 Catalog/Gateway](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) é histórico; **F6.0 (MCP App Store aberta + Native MCP Manager + Trusted Docker executor)** é a fase ativa |
 | Web/desktop/ACP/Slack | Superfícies upstream | Presença não comprova UX das capabilities Positronic |
 | Marketplace/site/serviço | [`PBLabs_MCP_Distribution_Services_Strategy_v2.0.md`](file:///home/bill/Downloads/positronic-bean-IaC/PBLabs_MCP_Distribution_Services_Strategy_v2.0.md) (Público / Premium / Custom) | F5.0 cobre apenas o **Serviço Público (P0)**; Premium/Custom são P1/P2 fora de escopo |
@@ -562,8 +562,8 @@ verificação para a tag estável na promoção.
 - Pull rate limit do Docker Hub tratado com retry/backoff e cache local;
   trocar de artefato silenciosamente é **proibido**.
 
-**Out of scope em F5.F2:** provisionamento de VPS/Cloudflare (referência
-de OpenTofu fica como nota, não como entrega); assinatura/cosign real
+**Out of scope em F5.F2:** provisionamento, deploy e testes em VPS/Cloudflare;
+assinatura/cosign real
 (proposta, sem bloquear F5.F2); `linux/arm64` antes de smoke real;
 escolha concreta do Trusted Docker executor (escopo F6.3).
 
@@ -840,12 +840,6 @@ operação e integra os três helpers de F5.F2, sem duplicá-los.
 | `scripts/update-core.sh` | F5.F4 | Verifica manifesto, preserva lock anterior, coordena backup, recria core e valida resultado |
 | `scripts/recover-core.sh` | F5.F4 | Recupera digest/configuração anteriores sob o mesmo lock; restaura dados quando exigido pelo runbook e valida persistência |
 
-**OpenTofu de referência (nota, não entrega):** o guia PBLabs separa
-OpenTofu (provedor: VPS/DNS/rede) de cloud-init/scripts (contas/SSH/
-firewall/Docker/Compose) e de MCP Manager (F6.0). F5.F4 **não** provisiona
-VPS; deixa referência de OpenTofu no `positronic-iac/opentofu/` apenas
-como material futuro.
-
 **Códigos de saída (ADR 0029):** launcher/installer/CLI preservam exit
 code específico não-zero; fallback 1 somente quando ausente/zero. Sem
 tabela global de reasons. Scripts shell devem retornar códigos
@@ -869,7 +863,7 @@ upgrade; tudo isso documentado e exercitado.
 - [ ] `install.sh` auditável, idempotente, com preflight, manual e
       automático (opt-in).
 - [ ] `update-core.sh` e `recover-core.sh` exercitam upgrade e rollback
-      em CI ou em VPS de referência, com relatório.
+      em CI ou em fixture local descartável, com relatório.
 - [ ] `deployment.lock` é gravado atomicamente somente após readiness e
       persistência validadas no alvo. O anterior permanece disponível;
       rollback republica o estado anterior somente após sua validação.
@@ -923,6 +917,12 @@ reenfileiramento em reads (C18).
   Graphify CRUD usa arquivo local; testar endpoint externo só se houver
   integração externa configurada. Informar Docker ausente como dependência
   da capability, sem tornar o core inutilizável.
+- **Diagnóstico de locks (encaminhamento da issue 0025):** o doctor read-only
+  deve distinguir dono vivo, substituído e não verificável usando o contrato
+  da [ADR 0051](../decisions/0051-file-lock-process-identity.md), sem remover
+  locks, migrar registros ou iniciar recovery. A correção estrutural da
+  [issue 0025](../issues/closed/0025-file-lock-pid-recycle-false-live-owner.md)
+  já foi entregue; esta superfície continua sendo trabalho de F5.F5.
 - **Backup/restore:** cópia consistente/privada com hashes e manifests,
   preservando sessões upstream, identidade/versões/policy, goals, definições
   e histórico schedules/Heartbeat/tarefas, skills/staging, inventário/perfis/
@@ -1030,7 +1030,7 @@ bearer não prova que `attach` já o envia (C01).
   localhost ou credencial MCP não permitem editar AGENTS/SOUL/USER pelo
   Harness. Leitura remota conserva autenticação atual e `editable=false`;
   quando não há senha nem tokens ativos, a ADR 0017 admite leitura anônima.
-  Deployment remoto deve configurar e comprovar autenticação antes da exposição.
+  Conexões entre hosts na rede local devem configurar e comprovar autenticação.
 - MCP administrativo usa `x-positronic-operator`, validado contra
   `$POSITRONIC_HOME/mcp/operator.token`. A TUI tenta o arquivo no HOME local
   do cliente e pode solicitar token guardado na sessão; isso não o transforma
@@ -1039,12 +1039,12 @@ bearer não prova que `attach` já o envia (C01).
 - Documentar conexões por cliente: Journal CLI usa `--server` ou
   `POSITRONIC_SERVER_URL`, com `POSITRONIC_TOKEN`/Basic; não presumir que
   `POSITRONIC_URL`, porta fixa ou o HOME do cliente selecionem o servidor.
-- Demonstrar TUI cross-host e reconnect; SSH tunnel pode transportar o
+- Demonstrar TUI cross-host e reconnect entre hosts na rede local; SSH tunnel pode transportar o
   endpoint existente. Web/PWA Positronic exige implementação/aceite das
   capabilities; suporte upstream não comprova paridade.
   Harness e Memory já têm ensaios cliente/servidor autenticados em processos
   e HOMEs distintos no mesmo host. Reusar essa cobertura e demonstrar a
-  conexão entre hosts; não rotular loopback ou query remota simulada do
+  conexão entre hosts locais; não rotular loopback ou query remota simulada do
   Heartbeat como cross-host.
 - Preservar `api.request` com directory codificado, contexto explícito,
   autenticação e cancelamento, entregue na correção de contexto MN. Heartbeat
@@ -1070,7 +1070,7 @@ limit e audit demonstrados; sem bridge nova.
 - [ ] `x-positronic-operator` para admin MCP; sem credencial própria, recusa
       é a resposta. TUI procura `$POSITRONIC_HOME/mcp/operator.token` ou
       solicita token guardado na sessão.
-- [ ] TUI cross-host e reconnect demonstrados entre hosts reais (não loopback);
+- [ ] TUI cross-host e reconnect demonstrados entre hosts na rede local (não loopback);
       SSH tunnel opcional exercitado.
 - [ ] Rate limit documentado (status real: hoje 401 também para
       `rate_limited`; alterar contrato antes de prometer 429).
@@ -1252,6 +1252,9 @@ resumo abaixo é o **aceite global de release** que combina as sete.
 
 - [ ] **F3.0.1 / R9 — MCP:** fixture sem credenciais, TUI dos quatro servidores,
       allowlists revisadas e `TEST-GUIDE.md` com evidências sanitizadas.
+      Reconciliar a evidência W.b pelo [plano consolidado nativo/MCP](./POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md),
+      N1/N4, antes de repetir o percurso. O aceite de boot nativo da 0015
+      fica em N3; não substitui gates de CI, distribuição ou installer.
 - [ ] **F3.0.2 / R10 — Schedules:** corrida integrada, relatório e três planos
       de origem atualizados com os critérios comprovados.
 - [ ] **F3.0.3 / R11.4 — Journal:** cinco entradas e replay 3→1→5→2→4 com
@@ -1356,7 +1359,7 @@ critérios. Preservação é conferida no bind mount real da instalação.
    `<positronic_global_agent>...</positronic_global_agent>` em cada turno.
 7. System Context V2 também recebe a injeção; observar payload/provider na
    fixture, sem pressupor endpoint de debug inexistente.
-8. Com autenticação remota configurada para o smoke, uma API protegida sem
+8. Com autenticação HTTP configurada para o smoke local, uma API protegida sem
    autenticação retorna 401; HTTP autenticado sem `LocalOperator` retorna 403
    nas escritas de SOUL/harness. Leitura remota informa `editable=false`. Registrar também
    o comportamento sem senha/tokens da ADR 0017, que admite leitura anônima,
@@ -1404,9 +1407,8 @@ A F5.0 é executada em **sete ondas alinhadas às sete subfases**:
    `.github/workflows/publish-image.yml` pertence ao repositório do agente.
    Publicar candidata no Docker Hub por tag SemVer + digest, validar pull
    anônimo e publicar `release-manifest.json` em CI. Corrigir C02/C22
-   (canais/upgrade) **antes** desta release. Esta onda **não**
-   provisiona VPS/Cloudflare; a referência OpenTofu fica em
-   `positronic-iac/opentofu/` como material futuro.
+   (canais/upgrade) **antes** desta release. Validar a candidata em CI
+   e fixture local descartável.
 3. **F5.F4 — Instalação e atualização.** Publicar `bootstrap/{install,uninstall}.sh`
    e `scripts/{preflight,deploy-core,update-core,recover-core}.sh`;
    integrar os helpers build/smoke/verificação entregues em F5.F2.
@@ -1490,7 +1492,7 @@ Todos os níveis preservam os mesmos gates de autoridade e estado.
 | Nível | O que inclui | Quem usa |
 |---|---|---|
 | **Self-hosted personal** | F3 + F4.0 + F5.F1–F5.F5 e gates aplicáveis | Operador solo, host/NAS local |
-| **Power-user self-hosted** | + F5.F6/F5.F7, incluindo remoto autenticado | Operador técnico, VPS |
+| **Power-user self-hosted** | + F5.F6/F5.F7, incluindo acesso autenticado na rede local | Operador técnico, hosts locais |
 | **Compartilhamento de catálogo** | + F6.0 (catálogo, Manager e executor aceitos) | Um operador por instalação, distribuição pública de MCPs |
 
 Os níveis descrevem conjuntos de funcionalidades; a promoção estável de
@@ -1529,6 +1531,7 @@ Memory/Docker respeita os aceites específicos descritos acima.
 
 | Data | Escopo | Resultado |
 |---|---|---|
+| 2026-10-25 | Retirada de deploy e testes em VPS | Upgrade/rollback passam a ser exercitados em CI ou fixture local; removidas referências de entrega futura OpenTofu e premissas de instalação em VPS. F5.F6 valida acesso entre hosts na rede local. Deploy/testes em VPS não participam das atividades, dependências ou aceites desta fase. Revisão documental, sem execução operacional. |
 | 2026-10-21 | Revisão conjunta F4.0/F5.0/F6.0 | G-4.0-B explicitado no installer/G-R7/G-R15; unit de sistema de F4.0 incorporada em F5.F3; preparação de RC distinta da promoção; build de release distinto de `-dev` e política de labels/promoção explícita; Compose com senha obrigatória, provider por arquivo, porta loopback e obtenção por digest; numeração, fases responsáveis e referências históricas corrigidas. Nenhum runtime executado ou gate fechado. |
 | 2026-10-21 | Alinhamento à reformulação PBLabs (`positronic-bean-IaC`) | Docker Hub reafirmado como registry público; separação de ciclos `core`/`MCPs` com dois locks; `positronic-iac` mantido como derivação do `pblabs-iac` com nota de homologação; referência ao Trusted Docker executor (gap P0 decidido em F6.3) e ao contrato MCP App; três modalidades (Público / Premium / Custom) registradas, com Premium e Custom fora do escopo F5.0; placeholders `<NAMESPACE>` preservados até homologação; coexistência Percival × Positronic preservada como fora do escopo. Sem mudança de aceite, sem execução de runtime. |
 | 2026-10-19 | Extração de F5.0 a partir de F3 (revisão de 19/10/2026) | Plano novo com 7 subfases (F5.F1–F5.F7); F3.B (IaC) → F5.F2; F3.C (install/update) → F5.F4; F3.2/F3.3 (boot/release) → F5.F3/F5.F1; F3.5/F3.6/F3.7 (remoto/doc/operações) → F5.F6/F5.F7/F5.F5; gate F3B/R15 → G-R15. Conteúdo migrado sem reescrita substancial. Sem execução de build/runtime. |

@@ -513,7 +513,7 @@ avançar documentalmente, mas nenhum installer deve ser aceito como auditável.
 
 ## Adendo — auditoria e ciclo de vida (2026-10-22)
 
-A [issue 0023](../../issues/0023-f402-cancelled-by-input-drift-and-reboot.md)
+A [issue 0023](../../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md)
 distingue G-4.0-B histórico do preflight operacional. A auditoria confirmou
 P1–P7, cadeia de boot/InvocationID, atestado humano e hashes atuais dos quatro
 archives contra os recibos. Não houve nova extração. O aceite permanece

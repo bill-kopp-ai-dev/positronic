@@ -1,7 +1,7 @@
 # F4.0.2 — Prova persistente e encerramento da tentativa
 
 Revisão 2026-10-22: [ADR 0048](../decisions/0048-proof-lifecycle.md),
-[issue 0023](../issues/0023-f402-cancelled-by-input-drift-and-reboot.md).
+[issue 0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md).
 Este é o harness local F4.0, não o installer F5.0. Não migra HOME e não
 executa poweroff. Os comandos Python rodam como Bill; somente controle e
 instalação da unit de sistema usam sudo.

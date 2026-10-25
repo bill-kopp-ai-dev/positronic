@@ -1,5 +1,13 @@
 # Issue 0015 — Broker Positronic não inicializa junto com a máquina; inicialização manual vaza containers das imagens Percival
 
+> **Acompanhamento consolidado — 2026-10-25:** permanece em validação.
+> O [plano de aceite nativo/MCP](../plans/POSITRONIC_NATIVE_MCP_ACCEPTANCE_PLAN.md)
+> substitui o acompanhamento residual dos planos 0015 e 0023. N1 reconcilia
+> a divergência entre W.b declarado aprovado no runbook/smoke e a ressalva
+> de probe direta no relatório 0017; N2–N5 ordenam baseline, boot com MCP,
+> eventual complemento humano e fechamento. Os relatos e checklists abaixo
+> preservam sua data; nenhuma pendência foi aceita por esta reorganização.
+
 | Campo | Valor |
 | --- | --- |
 | Status | **Em validação** — correções implementadas, ponte nativa implantada e regressões exercitadas em 2026-10-20. Reboot real e percurso humano W.b pendentes; ver adendo de execução ao final |
@@ -339,7 +347,7 @@ do core OCI e habilitação de unit/linger não substituem essa evidência.
 
 ## Adendo — relação com a issue 0023 (2026-10-22)
 
-A [correção 0023](./0023-f402-cancelled-by-input-drift-and-reboot.md) preserva
+A [correção 0023](closed/0023-f402-cancelled-by-input-drift-and-reboot.md) preserva
 o aceite histórico OCI F4.0 e formaliza encerramento/devolução ao nativo.
 O preflight OCI não precisa passar enquanto o nativo opera fora da prova.
 A observação atual de health, enabled e linger não fecha os dois critérios

@@ -53,5 +53,5 @@ do harness, em vez de relaxar o gate OCI ou atualizar pins antigos manualmente.
 
 ## Referências
 
-- [Plano aprovado](../plans/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md)
-- [Issue 0023](../issues/0023-f402-cancelled-by-input-drift-and-reboot.md)
+- [Plano aprovado](../plans/closed/POSITRONIC_ISSUE_0023_PROOF_LIFECYCLE_PLAN.md)
+- [Issue 0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md)
