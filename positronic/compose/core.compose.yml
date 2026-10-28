@@ -9,6 +9,7 @@ services:
     init: true
     read_only: true
     cap_drop: [ALL]
+    security_opt: [no-new-privileges:true]
     command: [server]
     ports:
       - "127.0.0.1:${POSITRONIC_HOST_PORT:-4096}:4096"

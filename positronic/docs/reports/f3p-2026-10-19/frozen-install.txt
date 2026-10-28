@@ -1,5 +1,0 @@
-bun install v1.3.14 (0d9b296a)
-Resolving dependencies
-Resolved, downloaded and extracted [70]
-
-42 packages installed [1.69s]

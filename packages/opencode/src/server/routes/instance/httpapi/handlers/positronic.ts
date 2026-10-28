@@ -1046,7 +1046,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             server.scope === "local" && !ctx.payload.projectRoot
               ? undefined
               : await mcpDocker.managedServers.config(server.id, ctx.payload.projectRoot)
-          return { server, ...(config ? { config } : {}) }
+          return { server, ...(config ? { config: McpDocker.Managed.redactConfig(config) } : {}) }
         },
         catch: asMcpReadError,
       })
@@ -1070,7 +1070,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
             case "metadata":
               return await mcpDocker.managedServers.metadata(input.id, input, input.revision)
             case "save-config":
-              return await mcpDocker.managedServers.saveConfig(
+              return McpDocker.Managed.redactConfig(await mcpDocker.managedServers.saveConfig(
                 input.id,
                 input.projectRoot,
                 {
@@ -1080,7 +1080,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
                   allowedTools: input.allowedTools,
                 },
                 input.revision,
-              )
+              ))
             case "forget-config": {
               await mcpDocker.managedServers.forgetRetainedConfig(input.id, input.projectRoot, input.revision)
               return { forgotten: true as const }
@@ -1152,12 +1152,11 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         const { projectKeys, ...proposal } = input
         const selected = yield* resolveTransitionProjects(projectKeys)
         return yield* Effect.tryPromise({
-          try: () =>
-            mcpDocker.managedServers.previewTransition({
+          try: async () => McpDocker.Managed.redactTransitionPreview(await mcpDocker.managedServers.previewTransition({
               ...proposal,
               projects: [...selected],
               mountDecisions: proposal.mountDecisions ? { ...proposal.mountDecisions } : undefined,
-            }),
+            })),
           catch: asMcpManagedError,
         })
       })

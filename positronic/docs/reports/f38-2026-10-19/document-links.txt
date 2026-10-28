@@ -1,1 +1,0 @@
-PASS 18 audit/report/ADR files; all local links resolve.

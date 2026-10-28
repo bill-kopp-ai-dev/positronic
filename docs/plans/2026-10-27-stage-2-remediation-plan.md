@@ -1,7 +1,7 @@
 # Stage-2 — Remediação do agente Positronic
 
 **Data / revisão:** 2026-10-27 / 1.0.  
-**ID / estado:** S2-AP / planejado; execução não iniciada.  
+**ID / estado:** S2-AP / execução parcial em 2026-10-28.
 **Checkout executor:** `/home/bill/Projects/alternative-positronic`.  
 **Responsável:** executor técnico Positronic a designar por bill; revisão do fork/operação com bill.
 
@@ -20,8 +20,8 @@ as referências F5.0/F6.0 são históricas, a reconciliar antes da execução.
 [consolidação](../../../positronic-bean-IaC/docs/reports/2026-10-26-stage-1-consolidated-readiness-report.md)
 e [D-01..D-06](../../../positronic-bean-IaC/docs/decisions/2026-10-27-iac-stage-1-scope-and-pilot-decisions.md).
 
-Emissão atual exclusivamente documental. Implementação e testes são futuros e
-locais. Preservar `opencode serve` como autoridade, catálogo auditado por SHA,
+Emissão inicial documental; execução local parcial registrada na seção 6.
+Preservar `opencode serve` como autoridade, catálogo auditado por SHA,
 CAS privado e fronteiras de packages. Não ampliar multi-tenancy: **D-02** aceita
 operadores cooperantes, sem isolamento entre tokens da instalação. **D-03** mantém
 F-001 P0 aberto até revisão do owner e build canônico; imagem diagnóstica não serve
@@ -41,28 +41,28 @@ como candidata. Nenhum aceite nativo/F5/F6 é reaberto ou fechado automaticament
 
 ## 3. Backlog integral e aceite por ação
 
-Todas as linhas **não iniciadas**. Caminhos/causas citados vêm do relatório e devem
+O estado de cada ação está registrado na tabela. Caminhos/causas citados vêm do relatório e devem
 ser confirmados no SHA executor. Prioridades de origem preservadas.
 
-| Ação | Achado / P | Trabalho e áreas previstas | Dependência / dono | Aceite verificável |
-|---|---|---|---|---|
-| A-001 | F-001 / P0 | Revisar delta da família 0037; regenerar catálogo com `positronic/scripts/positronic-fork.py` após correções auditadas | Owner do fork; D-03; ADR 0044/F3.8/F5.F1 | `verify`, packaging e wrapper canônico passam; fonte/catálogo/build identificados; sem bypass diagnóstico |
-| A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto |
-| A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas |
-| A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce |
-| A-005 | F-005 / P2 | Triagem High por artefato, SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2 | Novo scan identificado por DB/data/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico |
-| A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário |
-| A-007 | F-007 / P2 | Reconciliar nomes/schemas de índice/extensão PBLabs e decidir executor/transporte por ADR antes de implementar F6.3 | S2-C01/C02/C03; F6.2/F6.3; etapas 4/5 IaC | Cliente real→executor restrito→MCP com positivos/negativos e recurso alheio preservado; bridge homologada; sem CLI/socket Docker irrestritos no core |
-| A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner/janela de runtime; etapas 2/3 IaC | Fonte/build identificados, backup compatível e regressão no candidato; instalada não é presumida igual ao checkout; rollout só com autorização |
-| A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual |
-| A-010 | F-010 / P2 | Preparar pipeline protegido e qualificação por release no produto | Namespace e publicação aprovada, gates locais; etapa 2 IaC/F5.F1/F2 | Manifesto/SHA/versão/plataforma/digest OCI reais, CI protegido, pull anônimo e smoke do mesmo artefato; build local não fecha gate externo |
-| A-011 | F-011 / P2 | Incorporar NNP e limites compatíveis ao Compose de referência | Sizing/workload com owner; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final |
+| Ação | Achado / P | Trabalho e áreas previstas | Dependência / dono | Aceite verificável | Estado desta execução |
+|---|---|---|---|---|---|
+| A-001 | F-001 / P0 | Revisar delta da família 0037; regenerar catálogo com `positronic/scripts/positronic-fork.py` após correções auditadas | Owner do fork; D-03; ADR 0044/F3.8/F5.F1 | `verify`, packaging e wrapper canônico passam; fonte/catálogo/build identificados; sem bypass diagnóstico | Bloqueada: `verify` exige ADR 0031 removida localmente; catálogo não alterado, aguardando decisão do owner |
+| A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | Implementada localmente; 115 testes de config/CLI, 6 testes HTTP de erro e typecheck de `packages/opencode` passam; canário cobre parser, CLI e serialização HTTP |
+| A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | Implementada localmente em inspect/configure/previews HTTP e CLI; 29 testes e typecheck do package passam; matriz HTTP Basic/bearer/admin pendente |
+| A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | Verificada localmente: a chamada de teste não fornecia `ServerAuth.LocalOperator`; a suíte também trocava HOME após o `AppRuntime` global inicializar. Fixture usa o HOME sintético comum e autoridade local explícita; conjunto 30/0 |
+| A-005 | F-005 / P2 | Triagem High por artefato, SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2 | Novo scan identificado por DB/data/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | Aberta; depende de candidato canônico A-001 |
+| A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | Verificada localmente em `docs/operator-model.md` e README; revisão cruzada do contrato S2-C01 pendente |
+| A-007 | F-007 / P2 | Reconciliar nomes/schemas de índice/extensão PBLabs e decidir executor/transporte por ADR antes de implementar F6.3 | S2-C01/C02/C03; F6.2/F6.3; etapas 4/5 IaC | Cliente real→executor restrito→MCP com positivos/negativos e recurso alheio preservado; bridge homologada; sem CLI/socket Docker irrestritos no core | Diferida; ADR e contratos externos pendentes; nenhuma implementação F6.3 |
+| A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner/janela de runtime; etapas 2/3 IaC | Fonte/build identificados, backup compatível e regressão no candidato; instalada não é presumida igual ao checkout; rollout só com autorização | Aberta; requer candidato canônico e janela/owner operacional |
+| A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | Parcial: README e guia de testes atualizados; auditoria completa de links e instruções legadas pendente |
+| A-010 | F-010 / P2 | Preparar pipeline protegido e qualificação por release no produto | Namespace e publicação aprovada, gates locais; etapa 2 IaC/F5.F1/F2 | Manifesto/SHA/versão/plataforma/digest OCI reais, CI protegido, pull anônimo e smoke do mesmo artefato; build local não fecha gate externo | Aberta; gates de A-001, namespace e aprovação de publicação pendentes |
+| A-011 | F-011 / P2 | Incorporar NNP e limites compatíveis ao Compose de referência | Sizing/workload com owner; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | Parcial: NNP adicionado e `docker compose config --quiet` passa; limites aguardam sizing/workload do owner |
 
 ### 3.1. Retornos exigidos pelos servidores MCP
 
-| ID complementar | Trabalho sob o gestor Positronic | Origem / aceite |
-|---|---|---|
-| S2-AP-X01 | Padronizar hardening e inventário no spawn do gestor, com perfil por componente; reconciliação operacional separada pelo owner | Notes A-003, Research A-004/A-009, OSM A-013 e Weather LIFE-01: image ID/revision do candidato, init único, RO/cap-drop/NNP e mounts efetivos; revisão/CAS e dados preservados; responder a cada plano |
+| ID complementar | Trabalho sob o gestor Positronic | Origem / aceite | Estado desta execução |
+|---|---|---|---|
+| S2-AP-X01 | Padronizar hardening e inventário no spawn do gestor, com perfil por componente; reconciliação operacional separada pelo owner | Notes A-003, Research A-004/A-009, OSM A-013 e Weather LIFE-01: image ID/revision do candidato, init único, RO/cap-drop/NNP e mounts efetivos; revisão/CAS e dados preservados; responder a cada plano | Pendente; exige candidato e observação autorizada do runtime |
 
 Essa subtarefa complementa A-007/A-008/A-011, sem aumentar as 11 ações de origem.
 Não usar comandos ou registry Percival para operar recursos Positronic. O owner
@@ -111,7 +111,7 @@ projeto com transferência pendente deve ser relatado como parcial.
 
 | Data / owner | Ações / achados | SHA inicial → final | Mudança / evidências locais | Resultado / V-* / pendências |
 |---|---|---|---|---|
-| Pendente | A-001–A-011; S2-AP-X01 | A registrar | Nenhuma execução nesta emissão | Não iniciada |
+| 2026-10-28 / executor Positronic; revisão Bill pendente | A-004/A-006 verificadas localmente; A-002/A-003 parciais; A-009 parcial; demais abertas | HEAD inicial `d63d22c515ca4527c25115841981fd2a87d3db8c` → commit que registra esta execução | `packages/opencode`: 115 testes de config/CLI + 6 HTTP de erro, typecheck; Schedule/Journal/Memory: 30/0, 226 assertions; `positronic-mcp-docker`: 29 testes e typecheck; Compose config válido; `positronic-fork.py verify` e `bun run check:arch` falham por ADR 0031 ausente no worktree | 2/11 aceites integrais locais; A-002/A-003 têm verificação HTTP/auth final pendente; `V-BUILD` aberto; sem imagem, publicação, runtime ou gates externos |
 
 ## 7. Última etapa — devolver resultado ao plano coordenador
 

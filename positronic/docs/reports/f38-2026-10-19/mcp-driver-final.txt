@@ -1,1 +1,0 @@
-{"imageId":"sha256:133b87c78ad5abc777884ed7e99c2df237759452598c64c496fe2ca8436a7514","initialized":true,"tools":["ping"],"result":"pong","deniedAfterDeactivation":true}

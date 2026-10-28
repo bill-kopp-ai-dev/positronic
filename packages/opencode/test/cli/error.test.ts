@@ -39,16 +39,29 @@ describe("cli.error", () => {
     }
   })
 
-  test("preserves multiline JSONC diagnostics for tagged config errors", () => {
+  test("formats JSONC diagnostics without echoing configuration contents", () => {
     const data = {
       path: "/tmp/opencode.jsonc",
-      message:
-        '\n--- JSONC Input ---\n{\n  "model": \n}\n--- Errors ---\nValueExpected at line 3, column 1\n   Line 3: }\n          ^\n--- End ---',
+      message: "ValueExpected at line 3, column 1",
     }
     const expected = `Config file at ${data.path} is not valid JSON(C): ${data.message}`
 
     expect(FormatError({ name: "ConfigJsonError", data })).toBe(expected)
     expect(FormatError({ _tag: "ConfigJsonError", ...data })).toBe(expected)
+  })
+
+  test("does not expose JSONC source text in parser errors", async () => {
+    const { ConfigParse } = await import("../../src/config/parse")
+    const canary = "synthetic-secret-canary"
+    try {
+      ConfigParse.jsonc(`{\n  "token": "${canary}",\n  "broken": }`, "/tmp/config.jsonc")
+    } catch (error) {
+      expect(JSON.stringify(error)).not.toContain(canary)
+      expect(JSON.stringify(error)).toContain("line")
+      expect(FormatError(error)).not.toContain(canary)
+      return
+    }
+    throw new Error("Expected invalid JSONC to fail")
   })
 
   test("formats account transport errors clearly", () => {

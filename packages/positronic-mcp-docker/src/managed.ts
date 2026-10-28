@@ -59,6 +59,18 @@ export type LifecycleEvent = {
   stderrBytes?: number
 }
 
+export function redactConfig(config: ServerConfig): ServerConfig {
+  return { ...config, env: Object.fromEntries(Object.keys(config.env ?? {}).map((name) => [name, `\${${name}}`])) }
+}
+
+export function redactTransitionPreview(preview: TransitionPreview): TransitionPreview {
+  return {
+    ...preview,
+    sourceProfiles: preview.sourceProfiles.map((item) => ({ ...item, config: item.config ? redactConfig(item.config) : undefined })),
+    destinationProfiles: preview.destinationProfiles.map((item) => ({ ...item, config: item.config ? redactConfig(item.config) : undefined })),
+  }
+}
+
 export async function projectRootForDirectory(directory: string): Promise<string | undefined> {
   let current = await realpath(directory).catch(() => undefined)
   while (current) {

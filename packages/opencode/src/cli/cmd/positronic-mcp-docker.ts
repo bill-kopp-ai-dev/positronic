@@ -110,7 +110,10 @@ export const PositronicMcpServerInspectCommand = effectCmd({
     const docker = yield* McpDocker.Service
     if (args.server) return console.log(yield* withCliError(docker.serverInspect(args.reference, args.server)))
     const managed = yield* managedCall(() => docker.managedServers.inspect(args.reference))
-    const config = yield* managedCall(() => docker.managedServers.config(args.reference, args.project))
+    const config = yield* managedCall(async () => {
+      const value = await docker.managedServers.config(args.reference, args.project)
+      return value ? McpDocker.Managed.redactConfig(value) : undefined
+    })
     console.log(JSON.stringify({ server: managed, config }, null, 2))
   }),
 })
@@ -133,7 +136,10 @@ export const PositronicMcpServerShowCommand = effectCmd({
   handler: Effect.fn("Cli.positronic.mcp.server.show")(function* (args) {
     const docker = yield* McpDocker.Service
     const server = yield* managedCall(() => docker.managedServers.inspect(args.id))
-    const config = yield* managedCall(() => docker.managedServers.config(args.id, args.project))
+    const config = yield* managedCall(async () => {
+      const value = await docker.managedServers.config(args.id, args.project)
+      return value ? McpDocker.Managed.redactConfig(value) : undefined
+    })
     console.log(JSON.stringify({ server, config }, null, 2))
   }),
 })
@@ -196,10 +202,10 @@ export const PositronicMcpServerConfigureCommand = effectCmd({
       if (index < 1) throw new CliError({ message: "env format: NAME=value" })
       return [entry.slice(0, index), entry.slice(index + 1)]
     }))
-    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.saveConfig(args.id, args.project, {
+    console.log(JSON.stringify(yield* managedCall(async () => McpDocker.Managed.redactConfig(await docker.managedServers.saveConfig(args.id, args.project, {
       network: args.network, mounts, env: Object.keys(env).length ? env : undefined,
       allowedTools: args.tools.split(",").map((tool: string) => tool.trim()).filter(Boolean),
-    }, args.revision)), null, 2))
+    }, args.revision))), null, 2))
   }),
 })
 
@@ -222,7 +228,7 @@ export const PositronicMcpServerScopeCommand = effectCmd({
     const proposal = { id: args.id, targetScope: args.scope, expectedServerRevision: args.revision,
       projects: selected.map((item) => ({ projectKey: item.projectKey, projectRoot: item.projectRoot })),
       sourceProjectKey: args.sourceProject, mountDecisions, activateWhenReady: args.activate ?? current.activated, saveDisabledDraft: args.draft }
-    const preview = yield* managedCall(() => docker.managedServers.previewTransition(proposal))
+    const preview = yield* managedCall(async () => McpDocker.Managed.redactTransitionPreview(await docker.managedServers.previewTransition(proposal)))
     if (!args.previewToken) { console.log(JSON.stringify(preview, null, 2)); return }
     if (!args.idempotencyKey) return yield* new CliError({ message: "--idempotency-key is required to apply a preview" })
     console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.applyTransition(preview.proposal, args.previewToken!, args.idempotencyKey!, args.confirm)), null, 2))
@@ -248,7 +254,7 @@ export const PositronicMcpServerProjectsCommand = effectCmd({
     const proposal = { id: args.id, targetScope: "local" as const, expectedServerRevision: args.revision,
       projects: selected.map((item) => ({ projectKey: item.projectKey, projectRoot: item.projectRoot })),
       sourceProjectKey: args.sourceProject, mountDecisions, activateWhenReady: args.activate ?? current.activated, saveDisabledDraft: args.draft }
-    const preview = yield* managedCall(() => docker.managedServers.previewTransition(proposal))
+    const preview = yield* managedCall(async () => McpDocker.Managed.redactTransitionPreview(await docker.managedServers.previewTransition(proposal)))
     if (!args.previewToken) { console.log(JSON.stringify(preview, null, 2)); return }
     if (!args.idempotencyKey) return yield* new CliError({ message: "--idempotency-key is required to apply a preview" })
     console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.applyTransition(preview.proposal, args.previewToken!, args.idempotencyKey!)), null, 2))

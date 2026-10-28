@@ -4,7 +4,7 @@ import { tmpdir } from "node:os"
 import { join } from "node:path"
 import { createHash } from "node:crypto"
 import { Paths } from "@positronic/projects"
-import { ManagedServers, type TransitionInput } from "../src/managed"
+import { ManagedServers, redactConfig, redactTransitionPreview, type TransitionInput } from "../src/managed"
 import { mcpAuditPath } from "../src/paths"
 
 const imageId = `sha256:${"a".repeat(64)}`
@@ -31,6 +31,28 @@ async function transition(managed: ManagedServers, input: TransitionInput) {
 }
 
 describe("managed MCP servers", () => {
+  test("public config and transition projections expose env names without values", async () => {
+    const { managed } = await setup()
+    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const secret = "synthetic-mcp-secret-canary"
+    const config = await managed.saveConfig(server.id, undefined, {
+      network: "none", mounts: [], allowedTools: ["read"], env: { API_TOKEN: secret, PUBLIC_VALUE: "visible-value" },
+    }, 0)
+    const exposed = redactConfig(config)
+    expect(exposed.env).toEqual({ API_TOKEN: "${API_TOKEN}", PUBLIC_VALUE: "${PUBLIC_VALUE}" })
+    expect(JSON.stringify(exposed)).not.toContain(secret)
+    expect(JSON.stringify(exposed)).not.toContain("visible-value")
+    expect((await managed.config(server.id))?.env).toEqual({ API_TOKEN: secret, PUBLIC_VALUE: "visible-value" })
+
+    const preview = redactTransitionPreview(await managed.previewTransition({
+      id: server.id, targetScope: "global", expectedServerRevision: config.revision, projects: [], activateWhenReady: false,
+    }))
+    expect(preview.sourceProfiles[0]?.config?.env).toEqual({ API_TOKEN: "${API_TOKEN}", PUBLIC_VALUE: "${PUBLIC_VALUE}" })
+    expect(preview.destinationProfiles[0]?.config?.env).toEqual({ API_TOKEN: "${API_TOKEN}", PUBLIC_VALUE: "${PUBLIC_VALUE}" })
+    expect(JSON.stringify(preview)).not.toContain(secret)
+    expect(JSON.stringify(preview)).not.toContain("visible-value")
+  })
+
   test("discovers from an unsaved draft without changing the saved profile", async () => {
     const { managed, home, first, second } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })

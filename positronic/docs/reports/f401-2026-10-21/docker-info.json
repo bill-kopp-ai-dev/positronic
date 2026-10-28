@@ -1,7 +1,0 @@
-{
-  "engineVersion": "29.9.1",
-  "storageDriver": "overlayfs",
-  "architecture": "x86_64",
-  "engineId": "3ff6ad9a-7b61-4001-847a-8bffd1742cc7",
-  "context": "default"
-}

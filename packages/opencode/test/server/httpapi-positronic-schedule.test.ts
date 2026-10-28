@@ -1,15 +1,13 @@
-import { afterAll, afterEach, expect, test } from "bun:test"
-import { mkdir, mkdtemp, readFile, rm, writeFile } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { afterEach, expect, test } from "bun:test"
+import { mkdir, readFile, writeFile } from "node:fs/promises"
 import { join } from "node:path"
 import { Context, Effect } from "effect"
 import { ProjectV2 } from "@positronic/opencode-core/project"
 import { TestLLMServer } from "../lib/llm-server"
 import { testProviderConfig } from "../lib/test-provider"
+import { ServerAuth } from "../../src/server/auth"
 
-const previousHome = process.env.POSITRONIC_HOME
-const home = await mkdtemp(join(tmpdir(), "positronic-schedule-http-"))
-process.env.POSITRONIC_HOME = home
+const home = process.env.POSITRONIC_HOME!
 const { Schedule } = await import("@positronic/schedule")
 const { disposeAllInstances, tmpdir: projectDir } = await import("../fixture/fixture")
 const { resetDatabase } = await import("../fixture/db")
@@ -19,7 +17,11 @@ const context = Context.empty() as Context.Context<unknown>
 function request(route: string, directory: string, init: RequestInit = {}) {
   const headers = new Headers(init.headers)
   headers.set("x-opencode-directory", directory)
-  return HttpApiApp.webHandler().handler(new Request(`http://localhost${route}`, { ...init, headers }), context)
+  // These tests exercise Schedule as an in-process operator; auth has dedicated HTTP tests.
+  return HttpApiApp.webHandler().handler(
+    new Request(`http://localhost${route}`, { ...init, headers }),
+    Context.add(context, ServerAuth.LocalOperator, true),
+  )
 }
 
 function json(method: string, payload: object): RequestInit {
@@ -29,12 +31,6 @@ function json(method: string, payload: object): RequestInit {
 afterEach(async () => {
   await disposeAllInstances()
   await resetDatabase()
-})
-
-afterAll(async () => {
-  if (previousHome === undefined) delete process.env.POSITRONIC_HOME
-  else process.env.POSITRONIC_HOME = previousHome
-  await rm(home, { recursive: true, force: true })
 })
 
 test("schedule HTTP lifecycle preserves identity and detects a changed definition", async () => {

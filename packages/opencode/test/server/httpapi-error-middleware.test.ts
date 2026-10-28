@@ -2,6 +2,7 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node"
 import { NamedError } from "@opencode-ai/core/util/error"
 import { describe, expect } from "bun:test"
 import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
+import { ConfigParse } from "../../src/config/parse"
 import { Effect, Layer } from "effect"
 import { HttpClient, HttpClientRequest, HttpRouter } from "effect/unstable/http"
 import { errorLayer } from "../../src/server/routes/instance/httpapi/middleware/error"
@@ -80,6 +81,30 @@ describe("HttpApi error middleware", () => {
       })
       expect(serialized).toContain("/tmp/opencode.json")
       expect(serialized).toContain("anthropic")
+    }),
+  )
+
+  it.live("returns sanitized JSONC parser diagnostics without source contents", () =>
+    Effect.gen(function* () {
+      const canary = "synthetic-file-secret-canary"
+      const configError = yield* Effect.try({
+        try: () => ConfigParse.jsonc(`{\n  "token": "${canary}",\n  "broken": }`, "/tmp/opencode.jsonc"),
+        catch: (cause) => cause,
+      }).pipe(Effect.flip)
+
+      yield* HttpRouter.add("GET", "/jsonc-error", Effect.die(configError)).pipe(
+        Layer.provide(errorLayer),
+        HttpRouter.serve,
+        Layer.build,
+      )
+
+      const response = yield* HttpClientRequest.get("/jsonc-error").pipe(HttpClient.execute)
+      const body = yield* response.json
+      const serialized = JSON.stringify(body)
+
+      expect(response.status).toBe(400)
+      expect(serialized).toContain("ValueExpected at line 3, column 1")
+      expect(serialized).not.toContain(canary)
     }),
   )
 

@@ -6,15 +6,16 @@
 
 O projeto estende a base upstream com a identidade `<positronic>`, projetos, journal, goals,
 schedules, MCPs Docker-first, Skills Workshop, memória declarativa, Dream
-System e rotas TUI Positronic. A implementação de F1 e F2 está concluída; o
-projeto está executando F3 (Docker, skills locais e independência do fork).
-Distribuição e operação pública ficam em F4.
+System e rotas TUI Positronic. F3.8 consolidou o fork no monorepo; o gate F4.0
+foi aprovado. Distribuição e operação seguem no escopo F5.0, enquanto catálogo
+aberto e executor host restrito pertencem a F6.0.
 
 O runtime vive em um monorepo: aplicação e workspaces upstream incorporados
 em `packages/`, capabilities em `packages/positronic-*`, fachada em
 `packages/opencode-core` e adapters em `packages/runtime`/`packages/platform`.
 `positronic/` contém documentação, assets, empacotamento e o catálogo de patches.
-O layout e o ensaio de atualização são descritos no [plano F3.8](./positronic/docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md).
+O layout e o fluxo auditado por SHA estão em [positronic/AGENTS.md](./positronic/AGENTS.md).
+O trabalho stage-2 está em [seu plano](./docs/plans/2026-10-27-stage-2-remediation-plan.md).
 
 ## Quickstart
 
@@ -40,7 +41,7 @@ bun packages/opencode/src/index.ts projects list
 bun packages/opencode/src/index.ts journal append <project> -b "ship it"
 bun packages/opencode/src/index.ts goal status --session <session-id>
 bun packages/opencode/src/index.ts schedule list
-bun packages/opencode/src/index.ts mcp-docker registry
+bun packages/opencode/src/index.ts mcp server list
 bun packages/opencode/src/index.ts skill-workshop list
 bun packages/opencode/src/index.ts dream status
 bun packages/opencode/src/index.ts token list
@@ -67,6 +68,10 @@ para usar `~/Projects`. Pastas existentes nao sao sobrescritas por `create`.
 | Global Agent    | Identidade SOUL/USER por turno, snapshots de SOUL, bearer tokens com hash, rate limit e auditoria metadata-only.          |
 | Daemon e TUI    | `opencode serve` continua a autoridade única; rotas HTTP experimentais e painéis TUI compartilham os serviços Positronic. |
 
+O modelo de acesso é de operadores cooperantes por instalação. Tokens não
+isolam pessoas entre si; projetos têm separação lógica por escopo, sem ACL por
+usuário. Consulte [modelo de acesso](./docs/operator-model.md).
+
 ## Limitações Conhecidas
 
 - Alterar a ativação MCP ou aprovar uma skill enquanto uma instância já está
@@ -76,8 +81,8 @@ para usar `~/Projects`. Pastas existentes nao sao sobrescritas por `create`.
 - A proposta genérica de skills é um contrato de serviço; a superfície CLI
   atual cobre revisão, aprovação e rejeição. O Dream System é o proponente de
   produção integrado.
-- Referências de segredo e perfis em manifests MCP são rejeitados até existir
-  um resolvedor de segredos explícito.
+- Segredos MCP ficam no armazenamento privado; inspect e previews expõem nomes
+  e referências, nunca valores. A instalação não oferece isolamento por operador.
 
 ## Estrutura
 
@@ -102,8 +107,8 @@ alternative-positronic/
 1. [`positronic/AGENTS.md`](./positronic/AGENTS.md)
 2. [`TEST-GUIDE.md`](./TEST-GUIDE.md)
 3. [`positronic/docs/ARCHITECTURE.md`](./positronic/docs/ARCHITECTURE.md)
-4. [`positronic/docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./positronic/docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md)
-5. [`positronic/docs/decisions/README.md`](./positronic/docs/decisions/README.md)
+4. [Stage-2 remediation plan](./docs/plans/2026-10-27-stage-2-remediation-plan.md)
+5. [Operator access model](./docs/operator-model.md)
 
 ## Licença
 

@@ -6,15 +6,12 @@
 
 ## Status
 
-- **Fase:** validação interativa pré-F3. F1.1--F2.8 estão implementadas,
-  incluindo o rebranding visual `<positronic>`, mas o aceite operacional de
-  F2 está em andamento.
-- **Objetivo imediato:** testar e ajustar Projects, Journal, Goal, Schedule,
-  MCP Docker, Skill Workshop, Memory Navigator e Global Agent em ciclos curtos
-  com evidência reproduzível.
-- **Próxima etapa:** F3 permanece planejada para installer, systemd user,
-  release pipeline, marketplace e clientes remotos. Ela só começa após a
-  conclusão ou aceite explícito dos achados pré-F3.
+- **Base:** F3.8 consolidou fontes e patches no monorepo. F4.0 e o gate G-4.0-B
+  foram aprovados; consulte `positronic/AGENTS.md` para o estado atual das fases.
+- **Distribuição:** F5.0 trata release, instalação e operação. F6.0 trata
+  catálogo MCP aberto e executor host restrito; esses escopos permanecem
+  separados.
+- **Remediação atual:** veja o [plano stage-2](../docs/plans/2026-10-27-stage-2-remediation-plan.md).
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com fontes e patches incorporados ao monorepo (F3.8).
 - **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
@@ -205,8 +202,13 @@ sem ADR nova ou atualizada.
 
 MIT — ver [`LICENSE`](./LICENSE).
 
-## Imagem Docker candidata local
+## Imagem OCI de referência
 
-O build, os entrypoints `run`/`server`/`version`, os mounts e os secrets da
-etapa F3.A estão documentados em [docker-runtime.md](./docs/docker-runtime.md).
-A imagem local usa o gitlink fixado; F3.8 adapta sua origem ao monorepo.
+O contexto de build é o monorepo. O wrapper
+`scripts/positronic-docker-build.py` exige catálogo auditado e worktree limpo
+para candidato; não trate build diagnóstico com `--allow-dirty` como release.
+O build OCI fixa Bun 1.3.14 e as bases Debian por digest em `Dockerfile` e no
+registro do wrapper. O build nativo fixa Bun 1.4.2 em
+`scripts/positronic-native-build.py`; são pins de artefatos distintos.
+`compose/core.compose.yml` é a referência OCI atual. O conteúdo F3.A anterior
+ao monorepo é histórico, não uma instrução de build corrente.

@@ -5,9 +5,8 @@ para executar o checkout de desenvolvimento do `<positronic>` como agente
 principal. O codigo continua editavel: toda alteracao entra em vigor ao
 reiniciar a TUI, sem build ou reinstalacao.
 
-> Este guia cobre o checkout editável. Para a ponte nativa fixada por hash,
-> com serviço systemd e attach ao broker, consulte
-> [operação nativa](positronic/docs/native-broker.md). Em uma instalação nativa,
+> Este guia cobre o checkout editável. Para builds nativos, serviço systemd e
+> attach ao broker, consulte [positronic/AGENTS.md](positronic/AGENTS.md). Em uma instalação nativa,
 > preserve o launcher instalado ao seguir apenas as instruções de testes.
 
 Smokes de attach/MCP devem usar HOME e contexto exclusivos, registrar seu
@@ -45,8 +44,9 @@ de executar `positronic`.
 
 ## Pre-requisitos
 
-Instale Git e Bun 1.3 ou superior. Docker e opcional e so e necessario para
-testar MCPs Docker.
+Instale Git e Bun. O build OCI usa Bun 1.3.14 e o build nativo usa Bun 1.4.2;
+consulte os wrappers correspondentes antes de gerar cada artefato. Docker é
+opcional para desenvolvimento e necessário para os smokes MCP/OCI.
 
 Confirme o Bun antes de continuar:
 
@@ -57,7 +57,7 @@ bun --version
 ## Instalar o checkout editavel
 
 ```bash
-git clone --recurse-submodules git@github.com:bill-kopp-ai-dev/alternative-positronic.git \
+git clone git@github.com:bill-kopp-ai-dev/alternative-positronic.git \
   "$HOME/Projects/alternative-positronic"
 
 cd "$HOME/Projects/alternative-positronic"
@@ -1164,28 +1164,26 @@ positronic schedule history <schedule-id>
 
 ### MCP Docker
 
-**Objetivo:** gerenciar manifests MCP globais com imagem fixada por digest,
-ativacao por projeto e ciclo de vida de containers por um unico broker Docker.
+**Objetivo:** gerenciar instalações MCP Positronic por ID e revisão, com escopo
+Global/Local e ciclo de vida por `opencode serve`. O catálogo Docker MCP é uma
+superfície separada e não define o runtime gerenciado atual.
 
-**Estado atual:** registry, ativacao por projeto, pull, subida, parada, logs e
-listagem de containers estao implementados. `/mcp` e `Ctrl+Shift+M` mostram
-apenas manifests e containers; nao ha controles de escrita na TUI.
+**Estado atual:** `/mcp` e `positronic mcp server` gerenciam instalações,
+configurações, revisões e transições. Instalações novas começam desativadas.
+`opencode serve` mantém a autoridade do runtime.
 
-**Como usar:** use para ativar um MCP aprovado em uma capsula de projeto.
-Depois de ativar ou desativar, reinicie o Positronic para renovar o cache de
-MCPs da instancia.
+**Como usar:** use a TUI `/mcp` ou `positronic mcp server` e confira o ID e a
+revisão antes de cada alteração. Configurações de projeto são lógicas; tokens
+da instalação não isolam operadores humanos. Valores de ambiente não aparecem
+em inspect ou previews. Veja [modelo de acesso](docs/operator-model.md).
 
 **Subcomandos:**
 
 ```text
-positronic mcp-docker registry [consulta]
-positronic mcp-docker activate <projeto> <manifest>
-positronic mcp-docker deactivate <projeto> <manifest>
-positronic mcp-docker pull <manifest>
-positronic mcp-docker up <manifest>
-positronic mcp-docker down <container>
-positronic mcp-docker logs <container> [--tail <n>]
-positronic mcp-docker containers
+positronic mcp server list
+positronic mcp server inspect <id>
+positronic mcp server show <id> --project <path>
+positronic mcp server configure <id> <revision> ...
 ```
 
 **Comportamento esperado:**
