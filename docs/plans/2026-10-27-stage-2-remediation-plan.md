@@ -34,10 +34,23 @@ como candidata. Nenhum aceite nativo/F5/F6 é reaberto ou fechado automaticament
   ou apagá-los por suposição. Registrar um owner de implementação por ação.
 - [ ] Registrar SHA/worktree e pins distintos de build OCI/nativo; confirmar
   causa no candidato com HOME/config sintéticos, sem inferência paga.
-- [ ] Revisar o delta da família auditada com o owner antes de regenerar catálogo;
-  não desativar `verify` nem alterar hashes só para obter verde.
-- [ ] Confirmar decisão/ADR antes do adapter OCI F6.3. D-05/D-06 continuam
-  pendentes para documento operacional do piloto; este agente não é o par D-01.
+- [ ] `R-04` define a ordem da auditoria do fork: restaurar primeiro as ADRs
+  versionadas removidas e a política de imagem do histórico; só depois revisar
+  o delta da família 0037 e das outras 14 famílias com o owner. Não desativar
+  `verify` nem alterar hashes só para obter verde.
+- [x] Decisões do operador de 2026-10-28 aplicáveis a este plano:
+  `R-02` fixa `mounts=[]` como default e exige confirmação/auditoria separadas
+  para acesso total (`null`); `R-03` remove dimensionamento de esforço, custo
+  e prazo; `R-04` fixa restauração antes da revisão do delta; `R-05` fixa o
+  tracker F3 canônico em `pblabs-mcp-index`, uma seção por imagem publicada e
+  checkouts por link; `R-06` adota o schema externo de `server.json`,
+  `pblabs.app.yaml` como extensão operacional versionada e exclui dependência
+  do Docker MCP Catalog; `R-07` exige VEX por CVE ligado ao image ID e assinado
+  pelo owner, com CVEs da imagem base tratados por herança; `R-08` requer pin
+  aprovado e operação em janela única datada; `R-09` define a matriz de
+  cancelamento/deadline por transporte, método e deadline, permitindo declarar
+  limitações sem obrigar implementação geral de cancelamento. S2-C04 continua
+  recomendação pendente de aceite.
 
 ## 3. Backlog integral e aceite por ação
 
@@ -46,14 +59,14 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 
 | Ação | Achado / P | Trabalho e áreas previstas | Dependência / dono | Aceite verificável | Estado desta execução |
 |---|---|---|---|---|---|
-| A-001 | F-001 / P0 | Revisar delta da família 0037; regenerar catálogo com `positronic/scripts/positronic-fork.py` após correções auditadas | Owner do fork; D-03; ADR 0044/F3.8/F5.F1 | `verify`, packaging e wrapper canônico passam; fonte/catálogo/build identificados; sem bypass diagnóstico | Bloqueada: `verify` exige ADR 0031 removida localmente; catálogo não alterado, aguardando decisão do owner |
+| A-001 | F-001 / P0 | Restaurar ADRs e política de imagem do histórico; só então revisar o delta da família 0037 e regenerar catálogo com `positronic/scripts/positronic-fork.py` após correções auditadas | Owner do fork; D-03; `R-04`; ADR 0044/F3.8/F5.F1 | `verify`, packaging e wrapper canônico passam; fontes restauradas, delta revisado, catálogo/build identificados; sem bypass diagnóstico | Caminho decidido por `R-04`; bloqueada até restaurar ADR 0031 e demais ADRs/política removidas e concluir a revisão do owner |
 | A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | Implementada localmente; 115 testes de config/CLI, 6 testes HTTP de erro e typecheck de `packages/opencode` passam; canário cobre parser, CLI e serialização HTTP |
 | A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | Implementada localmente em inspect/configure/previews HTTP e CLI; 29 testes e typecheck do package passam; matriz HTTP Basic/bearer/admin pendente |
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | Verificada localmente: a chamada de teste não fornecia `ServerAuth.LocalOperator`; a suíte também trocava HOME após o `AppRuntime` global inicializar. Fixture usa o HOME sintético comum e autoridade local explícita; conjunto 30/0 |
 | A-005 | F-005 / P2 | Triagem High por artefato, SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2 | Novo scan identificado por DB/data/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | Aberta; depende de candidato canônico A-001 |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | Verificada localmente em `docs/operator-model.md` e README; revisão cruzada do contrato S2-C01 pendente |
-| A-007 | F-007 / P2 | Reconciliar nomes/schemas de índice/extensão PBLabs e decidir executor/transporte por ADR antes de implementar F6.3 | S2-C01/C02/C03; F6.2/F6.3; etapas 4/5 IaC | Cliente real→executor restrito→MCP com positivos/negativos e recurso alheio preservado; bridge homologada; sem CLI/socket Docker irrestritos no core | Diferida; ADR e contratos externos pendentes; nenhuma implementação F6.3 |
-| A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner/janela de runtime; etapas 2/3 IaC | Fonte/build identificados, backup compatível e regressão no candidato; instalada não é presumida igual ao checkout; rollout só com autorização | Aberta; requer candidato canônico e janela/owner operacional |
+| A-007 | F-007 / P2 | Usar os formatos de metadata decididos e definir por ADR o executor/transporte antes de implementar F6.3 | S2-C01/C02/C03; F6.2/F6.3; etapas 4/5 IaC; `R-02`, `R-06` e `R-09` | `server.json` conforme schema externo versionado, extensão `pblabs.app.yaml` e destino `pblabs-mcp-index`; cliente real→executor restrito→MCP com positivos/negativos e recurso alheio preservado; bridge homologada; registrar suporte/limitações por transporte/método/deadline; sem CLI/socket Docker irrestritos no core | Decisões de formato, mounts e matriz tomadas; ADR de executor/transporte e implementação continuam pendentes |
+| A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | Política de pin/janela decidida; candidato e agendamento/autorização operacional ainda necessários |
 | A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | Parcial: README e guia de testes atualizados; auditoria completa de links e instruções legadas pendente |
 | A-010 | F-010 / P2 | Preparar pipeline protegido e qualificação por release no produto | Namespace e publicação aprovada, gates locais; etapa 2 IaC/F5.F1/F2 | Manifesto/SHA/versão/plataforma/digest OCI reais, CI protegido, pull anônimo e smoke do mesmo artefato; build local não fecha gate externo | Aberta; gates de A-001, namespace e aprovação de publicação pendentes |
 | A-011 | F-011 / P2 | Incorporar NNP e limites compatíveis ao Compose de referência | Sizing/workload com owner; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | Parcial: NNP adicionado e `docker compose config --quiet` passa; limites aguardam sizing/workload do owner |
@@ -79,8 +92,9 @@ são inventário permanente nem autorização de restart.
 3. **AP-3 — Qualificação e integração:** A-005/A-010; A-007 após ADR/contratos;
    A-008 e S2-AP-X01 preparam e recebem operação do dono em janela própria.
 
-Esforço/prazo por lote a dimensionar com bill (D-06). Contratos mínimos podem ser
-revisados em paralelo; não bloquear proteção de segredos por ausência do índice.
+`R-03` remove a exigência de estimar esforço, custo ou prazo por lote. Contratos
+mínimos podem ser revisados em paralelo; não bloquear proteção de segredos por
+ausência do índice.
 Publicação/instalação nativa/migração de HOME e runtime real são decisões próprias.
 
 ## 5. Qualificação técnica no projeto
