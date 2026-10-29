@@ -1,5 +1,14 @@
 # Positronic monorepo
 
+Positronic and the related PBLabs projects belong to Positronic Bean Labs
+(PBLabs), owned by Bill Kopp (`bill.kopp.dev@gmail.com`). Bill is the sole
+final decision-maker for decisions requiring owner or company approval.
+Technical reviews, implementation, and routine operations may be delegated;
+delegation does not transfer final approval authority. The company site,
+`labs.positronicbean.com`, is under development and is not an operational
+service or endpoint. This does not change runtime operator permissions or
+authorize publication, deployment, or production changes.
+
 Read `positronic/AGENTS.md` and the active plan before changes. Product main
 is `main`. Application, upstream support and Positronic capabilities live in
 `packages/`. No submodule or second workspace root is required.

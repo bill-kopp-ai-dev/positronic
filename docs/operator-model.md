@@ -1,5 +1,16 @@
 # Modelo de acesso dos operadores
 
+## Autoridade da empresa
+
+O Positronic pertence à Positronic Bean Labs (PBLabs), de Bill Kopp
+(`bill.kopp.dev@gmail.com`). Bill é o único decisor final para decisões que
+exijam aprovação do owner/empresa. Essa autoridade empresarial é distinta do
+acesso técnico: revisões, implementação e operações de runtime podem ser
+delegadas, mas a delegação não transfere a aprovação final. O site
+`labs.positronicbean.com` está em desenvolvimento e não é um endpoint
+operacional. Esta declaração não concede acesso à instalação nem autoriza
+publicação, implantação ou mudanças em produção.
+
 O servidor `opencode serve` é a autoridade da instalação. Basic auth e bearer
 tokens autenticam operadores da instalação; eles não representam identidades
 humanas isoladas nem criam uma fronteira de autorização entre pessoas.

@@ -1,5 +1,10 @@
 # alternative-positronic
 
+Positronic é um projeto da Positronic Bean Labs (PBLabs), de Bill Kopp. A
+aprovação final de decisões que exijam autoridade da empresa cabe a Bill; isso
+não substitui o modelo de acesso técnico descrito no
+[modelo de operadores](./docs/operator-model.md).
+
 > Linux é o sistema operacional técnico. alternative-positronic é o ambiente
 > operacional cognitivo: um fork `<positronic>` baseado em `anomalyco/opencode` para um agente persistente,
 > permissivo e multi-projeto.
