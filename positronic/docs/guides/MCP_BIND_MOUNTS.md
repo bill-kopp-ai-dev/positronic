@@ -39,3 +39,25 @@ publicados quando a mensagem não é reconhecida.
 
 Containers com `percival.mcp-docker.*` geram `legacy-label-schema`. Eles não
 são adotados nem removidos e não provam disponibilidade do broker Positronic.
+
+## Arquivos de segredo
+
+Para um MCP que declara suporte a `*_FILE`, configure uma referência a um arquivo
+existente sem copiar seu conteúdo para o ambiente ou configuração:
+
+```sh
+positronic mcp server configure agentmail <revision> \
+  --network bridge \
+  --secret-file AGENTMAIL_API_KEY=/home/user/.config/agentmail/api_key \
+  --secret-file AGENTMAIL_INBOX_ID=/home/user/.config/agentmail/inbox_id \
+  --tools mail_get_status
+```
+
+O manager valida arquivos regulares não-symlink, monta-os read-only em
+`/app/.secrets/<lowercase-name>` e deriva `AGENTMAIL_API_KEY_FILE` e
+`AGENTMAIL_INBOX_ID_FILE`. Adicionar uma referência de arquivo remove um valor
+literal previamente salvo para o mesmo secret e preserva outras variáveis de
+ambiente. A configuração salva apenas paths de host e variáveis `*_FILE`; não use
+`--env` para fornecer valores de secret. O arquivo precisa ser legível pelo UID/GID
+efetivo da imagem; o manager não altera owner, ACL ou modo.
+Esse comando é uma instrução de configuração, não foi executado nesta revisão.

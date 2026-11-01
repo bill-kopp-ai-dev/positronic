@@ -19,6 +19,7 @@ A tese central:
 | [ADR 0002](./docs/decisions/0002-graphify-from-start.md) | Graphify desde F0 | `@positronic/memory-graphify` referencia `Graphify-Labs/graphify`; SQLite + FTS5 só como fallback |
 | [ADR 0003](./docs/decisions/0003-server-mode.md) | `opencode serve` extendido, sem daemon próprio | Adicionar rotas em `packages/server/`; não criar `positronicd` |
 | [ADR 0004-ter](./docs/decisions/0004-ter-mcp-local-broker.md) | Broker MCP Positronic, imagens locais, classes Global/Local | Instalação desativada por padrão; Docker Engine/CLI sem `docker mcp`; gestão pela TUI. Substitui 0004-bis. |
+| [ADR 0004-quater](./docs/decisions/0004-quater-mcp-secret-file-references.md) | MCP secret files por referência de path | Arquivo existente do host, mount read-only, validação regular/non-symlink, variável `*_FILE`; sem valores literais ou alteração de instalação existente. |
 | [ADR 0005](./docs/decisions/0005-project-organization.md) | Projetos em `$POSITRONIC_PROJECTS/Projects/<name>/` | Storage reusa SQLite upstream; journal em `$POSITRONIC_HOME/journals/<key>/` |
 | [ADR 0006](./docs/decisions/0006-permissive-default.md) | Permissive default, `trust: "full"` por projeto | `policy.json` 4 níveis; audit log append-only |
 | [ADR 0013](./docs/decisions/0013-skill-workshop.md) | Skill Workshop: staging area para skills autorais por agentes | `@positronic/skill-workshop`; `proposal.json` imutável; atomic approve/reject |

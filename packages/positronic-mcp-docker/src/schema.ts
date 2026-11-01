@@ -4,6 +4,8 @@ export const Mount = Schema.Struct({
   source: Schema.String,
   target: Schema.String,
   readonly: Schema.optional(Schema.Boolean),
+  kind: Schema.optional(Schema.Literal("secret")),
+  name: Schema.optional(Schema.String),
 })
 export type Mount = Schema.Schema.Type<typeof Mount>
 

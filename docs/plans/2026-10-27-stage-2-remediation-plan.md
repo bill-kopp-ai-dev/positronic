@@ -51,8 +51,9 @@ como candidata. Nenhum aceite nativo/F5/F6 é reaberto ou fechado automaticament
   pelo owner, com CVEs da imagem base tratados por herança; `R-08` requer pin
   aprovado e operação em janela única datada; `R-09` define a matriz de
   cancelamento/deadline por transporte, método e deadline, permitindo declarar
-  limitações sem obrigar implementação geral de cancelamento. S2-C04 continua
-  recomendação pendente de aceite.
+  limitações sem obrigar implementação geral de cancelamento. S2-C04 foi aceito
+  e o harness comum foi demonstrado em Notes e Weather; isso não qualifica a
+  implementação ou o transporte MCP próprios do Positronic.
 - [x] `R-11` (2026-10-29): Trivy é o scanner padrão e está disponível no sistema;
   o agente pode executá-lo autonomamente quando necessário em candidatos locais,
   cobrindo todas as severidades e registrando versão, DB, SHA e image ID. Não
@@ -122,6 +123,31 @@ Publicação/instalação nativa/migração de HOME e runtime real são decisõe
 Limitação aceita D-02 é documentação concluída, não isolamento implementado.
 Gates dependentes de publicação/execução externa continuam abertos até evidência;
 projeto com transferência pendente deve ser relatado como parcial.
+
+### 5.1. Harmonização com IaC — 2026-10-31
+
+- A convenção de ownership `R-12` do coordenador IaC consolida Bill como owner
+  e decisor final dos projetos PBLabs abrangidos, sem criar aprovações duplicadas.
+  Isso não substitui os critérios técnicos nem autoriza publicação, instalação
+  ou mudança de runtime não solicitada.
+- `R-10` define o default amplo de mounts somente para o broker Percival;
+  `mounts=[]` continua significando nenhum bind. Não transferir esse default para
+  o broker Positronic. A arquitetura e a ADR C02 do Percival também não comprovam
+  o executor, o transporte ou a fronteira Docker próprios deste produto; A-007
+  continua exigindo evidência Positronic. O smoke DinD Percival+Notes não é prova
+  nem autorização para piloto Positronic.
+- O harness comum `pblabs-mcp-stdio/v1` está implementado em
+  `../../../positronic-bean-IaC/scripts/mcp_stdio_conformance.py` e foi exercitado
+  em Notes e Weather. Seu escopo é identidade/versão, `initialize`, `tools/list`,
+  stdout de protocolo, UID opcional e encerramento; não substitui CI, testes
+  funcionais, transporte HTTP ou a qualificação Positronic. A-007 e os gates do
+  produto permanecem conforme seus critérios.
+- A ação A-011 do plano IaC, sobre aquisição/provenance do bundle, é específica
+  ao bootstrap Percival e ainda depende de release/atestação reais; não
+  representa implementação do bootstrap ou release Positronic. VEX continua
+  vinculado ao CVE e ao candidato/image ID revisados, com assinatura do owner
+  por CVE para promoção no índice; nenhum resultado local se transfere a outro
+  artefato.
 
 ## 6. Penúltima etapa — registrar execução neste plano
 

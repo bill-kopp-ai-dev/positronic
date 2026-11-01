@@ -1,5 +1,6 @@
 import { Effect } from "effect"
 import { McpDocker } from "@positronic/mcp-docker"
+import type { Mount } from "@positronic/mcp-docker/schema"
 import { Projects } from "@positronic/projects"
 import { discoverManagedTools } from "@/server/routes/instance/httpapi/mcp-discovery"
 import { cmd } from "./cmd"
@@ -184,19 +185,30 @@ export const PositronicMcpServerDeactivateCommand = effectCmd({
 
 export const PositronicMcpServerConfigureCommand = effectCmd({
   command: "configure <id> <revision>",
-  describe: "save network, bind mounts and tool allowlist",
+  describe: "save network, bind mounts, secret-file references and tool allowlist",
   instance: false,
   builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
     .option("project", { type: "string" }).option("network", { choices: ["none", "bridge", "host"] as const, default: "bridge" as const })
     .option("env", { type: "array", string: true, default: [] })
+    .option("secret-file", { type: "array", string: true, default: [], describe: "mount an existing host secret file read-only: ENV_NAME=/absolute/path" })
     .option("mount", { type: "array", string: true, default: [] }).option("tools", { type: "string", default: "" }),
   handler: Effect.fn("Cli.positronic.mcp.server.configure")(function* (args) {
     const docker = yield* McpDocker.Service
-    const mounts = (args.mount as string[]).map((entry: string) => {
+    const mounts: Mount[] = (args.mount as string[]).map((entry: string) => {
       const [source, target, mode] = entry.split("|")
       if (!source?.startsWith("/") || !target?.startsWith("/") || !["ro", "rw"].includes(mode ?? "")) throw new CliError({ message: "mount format: /source|/target|ro or rw" })
       return { source, target, readonly: mode === "ro" }
     })
+    for (const entry of args.secretFile as string[]) {
+      const index = entry.indexOf("=")
+      if (index < 1) throw new CliError({ message: "secret-file format: ENV_NAME=/absolute/path" })
+      const name = entry.slice(0, index)
+      const source = entry.slice(index + 1)
+      if (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || !source.startsWith("/")) {
+        throw new CliError({ message: "secret-file format: ENV_NAME=/absolute/path" })
+      }
+      mounts.push({ source, target: `/app/.secrets/${name.toLowerCase()}`, readonly: true, kind: "secret", name })
+    }
     const env = Object.fromEntries((args.env as string[]).map((entry: string) => {
       const index = entry.indexOf("=")
       if (index < 1) throw new CliError({ message: "env format: NAME=value" })

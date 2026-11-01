@@ -53,6 +53,57 @@ describe("managed MCP servers", () => {
     expect(JSON.stringify(preview)).not.toContain("visible-value")
   })
 
+  test("projects read-only secret-file references without reading or exposing file contents", async () => {
+    const { managed, home } = await setup()
+    const source = join(home, "agentmail_api_key")
+    const syntheticContent = "synthetic-only-agentmail-key"
+    const server = await managed.install({ id: "agentmail", displayName: "AgentMail", description: "", version: "0.4.0", scope: "global", source: { type: "local-image", imageId } })
+    await writeFile(source, syntheticContent, { mode: 0o600 })
+    const prior = await managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [], allowedTools: ["mail_get_status"],
+      env: { AGENTMAIL_API_KEY: "synthetic-legacy-literal", AGENTMAIL_TIMEOUT: "5" },
+    }, 0)
+    const config = await managed.saveConfig(server.id, undefined, {
+      network: "bridge",
+      mounts: [{ source, target: "/app/.secrets/agentmail_api_key", readonly: true, kind: "secret", name: "AGENTMAIL_API_KEY" }],
+      allowedTools: ["mail_get_status"],
+    }, prior.revision)
+
+    const publicConfig = redactConfig(config)
+    expect(publicConfig.mounts[0]?.source).toBe(source)
+    expect(JSON.stringify(publicConfig)).not.toContain(syntheticContent)
+    expect(JSON.stringify(publicConfig)).not.toContain("synthetic-legacy-literal")
+    expect(config.env).toEqual({ AGENTMAIL_TIMEOUT: "5" })
+    const command = await managed.discoveryCommand(server.id)
+    expect(command).toContain(`type=bind,src=${source},dst=/app/.secrets/agentmail_api_key,readonly`)
+    expect(command).toContain("AGENTMAIL_API_KEY_FILE=/app/.secrets/agentmail_api_key")
+    expect(command).not.toContain(syntheticContent)
+    expect(command).not.toContain("AGENTMAIL_API_KEY=")
+  })
+
+  test("rejects symlinked, writable, and literal-environment secret-file mappings", async () => {
+    const { managed, home } = await setup()
+    const source = join(home, "agentmail_api_key")
+    const link = join(home, "agentmail_api_key_link")
+    const server = await managed.install({ id: "agentmail", displayName: "AgentMail", description: "", version: "0.4.0", scope: "global", source: { type: "local-image", imageId } })
+    await writeFile(source, "synthetic-only", { mode: 0o600 })
+    await symlink(source, link)
+    const secretMount = { target: "/app/.secrets/agentmail_api_key", readonly: true, kind: "secret" as const, name: "AGENTMAIL_API_KEY" }
+
+    await expect(managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [{ ...secretMount, source: link }], allowedTools: ["mail_get_status"],
+    }, 0)).rejects.toThrow("regular non-symlink file")
+    await expect(managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [{ ...secretMount, source, readonly: false }], allowedTools: ["mail_get_status"],
+    }, 0)).rejects.toThrow("invalid MCP server configuration")
+    await expect(managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [{ ...secretMount, source }], allowedTools: ["mail_get_status"], env: { AGENTMAIL_API_KEY: "literal-secret" },
+    }, 0)).rejects.toThrow("invalid MCP server configuration")
+    await expect(managed.saveConfig(server.id, undefined, {
+      network: "bridge", mounts: [{ ...secretMount, source: `${source},readonly=false` }], allowedTools: ["mail_get_status"],
+    }, 0)).rejects.toThrow("invalid MCP server configuration")
+  })
+
   test("discovers from an unsaved draft without changing the saved profile", async () => {
     const { managed, home, first, second } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })

@@ -1,4 +1,4 @@
-import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
+import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 import { constants } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
@@ -500,7 +500,15 @@ export class ManagedServers {
       const file = this.configPath(server, projectRoot)
       const previous = await this.config(id, projectRoot)
       if ((previous?.revision ?? 0) !== revision) throw error("invalid-profile", "MCP configuration revision conflict", file)
-      const next: ServerConfig = { ...input, env: input.env ?? previous?.env ?? {}, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
+      const env = { ...(input.env ?? previous?.env ?? {}) }
+      if (input.env === undefined) {
+        for (const mount of input.mounts) {
+          if (mount.kind !== "secret" || !mount.name) continue
+          delete env[mount.name]
+          delete env[`${mount.name}_FILE`]
+        }
+      }
+      const next: ServerConfig = { ...input, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
       validateConfig(next)
       await this.audit("config", id, "started", projectRoot)
       await checkMounts(next)
@@ -648,6 +656,8 @@ export class ManagedServers {
       if (value === `\${${name}}`) return ["--env", name]
       return ["--env", `${name}=${value}`]
     })
+    const secretFileEnvironment = config.mounts.flatMap((mount) => mount.kind === "secret" && mount.name
+      ? ["--env", `${mount.name}_FILE=${mount.target}`] : [])
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
       "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
@@ -655,6 +665,7 @@ export class ManagedServers {
       "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
       "--network", config.network,
       ...config.mounts.flatMap((mount) => ["--mount", `type=bind,src=${mount.source},dst=${mount.target}${mount.readonly ? ",readonly" : ""}`]),
+      ...secretFileEnvironment,
       ...environment,
       server.source.type === "local-image" ? server.source.imageId : server.source.reference,
     ]
@@ -815,10 +826,17 @@ function validateRegistry(registry: RegistryV2): void {
 }
 
 function validateConfig(config: ServerConfig): void {
+  const secretMounts = config.mounts.filter((mount) => mount.kind === "secret")
   if (!Number.isSafeInteger(config.revision) || config.revision < 1 ||
     (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
     new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
     config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||
+    config.mounts.some((mount) => (mount.kind === "secret") !== (mount.name !== undefined) ||
+      mount.kind === "secret" && (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(mount.name!) || !mount.readonly ||
+        mount.target !== `/app/.secrets/${mount.name!.toLowerCase()}` ||
+        /[,\0\r\n]/.test(mount.source) ||
+        Object.hasOwn(config.env ?? {}, mount.name!) || Object.hasOwn(config.env ?? {}, `${mount.name}_FILE`))) ||
+    new Set(secretMounts.map((mount) => mount.name)).size !== secretMounts.length ||
     Object.entries(config.env ?? {}).some(([name, value]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || value.includes("\0") ||
       value.startsWith("${") && value !== `\${${name}}`)) {
     throw error("invalid-profile", "invalid MCP server configuration")
@@ -827,6 +845,12 @@ function validateConfig(config: ServerConfig): void {
 
 async function checkMounts(config: Pick<ServerConfig, "mounts">): Promise<void> {
   for (const mount of config.mounts) {
+    if (mount.kind === "secret") {
+      const info = await lstat(mount.source).catch(() => undefined)
+      if (!mount.readonly || !info?.isFile() || info.isSymbolicLink()) {
+        throw error("invalid-profile", "secret-file mount must reference a read-only regular non-symlink file")
+      }
+    }
     await stat(mount.source).catch(() => { throw error("invalid-profile", `mount source does not exist: ${mount.source}`) })
     await access(mount.source, mount.readonly ? constants.R_OK : constants.R_OK | constants.W_OK).catch(() => {
       throw error("invalid-profile", `mount source is not accessible: ${mount.source}`)
