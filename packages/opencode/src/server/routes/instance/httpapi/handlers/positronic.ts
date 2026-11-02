@@ -1190,48 +1190,21 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
         return { ...result, runtime }
       })
 
-    const mcpCatalogs = Effect.fn("PositronicHttpApi.mcpCatalogs")(function* () {
-      return { catalogs: yield* mcpDocker.catalogs().pipe(Effect.mapError(asMcpReadError)) }
+    const mcpIndexList = Effect.fn("PositronicHttpApi.mcpIndexList")(function* () {
+      return { apps: yield* mcpDocker.indexApps().pipe(Effect.mapError(asMcpReadError)) }
     })
-    const mcpCatalogShow = Effect.fn("PositronicHttpApi.mcpCatalogShow")(function* (ctx: {
-      payload: { reference: string }
+    const mcpIndexShow = Effect.fn("PositronicHttpApi.mcpIndexShow")(function* (ctx: {
+      payload: { id: string }
     }) {
-      return yield* mcpDocker.catalog(ctx.payload.reference).pipe(Effect.mapError(asMcpReadError))
+      return yield* mcpDocker.indexApp(ctx.payload.id).pipe(Effect.mapError(asMcpReadError))
     })
-    const mcpCatalogServers = Effect.fn("PositronicHttpApi.mcpCatalogServers")(function* (ctx: {
-      payload: { reference: string }
+    const mcpIndexVerify = Effect.fn("PositronicHttpApi.mcpIndexVerify")(function* (ctx: {
+      payload: { id: string; digest: string }
     }) {
-      return { servers: yield* mcpDocker.servers(ctx.payload.reference).pipe(Effect.mapError(asMcpReadError)) }
+      return yield* mcpDocker.indexVerify(ctx.payload.id, ctx.payload.digest).pipe(Effect.mapError(asMcpReadError))
     })
-    const mcpCatalogVerify = Effect.fn("PositronicHttpApi.mcpCatalogVerify")(function* (ctx: {
-      payload: { reference: string; digest: string }
-    }) {
-      return yield* mcpDocker
-        .catalogVerify(ctx.payload.reference, ctx.payload.digest)
-        .pipe(Effect.mapError(asMcpReadError))
-    })
-    const mcpServerInspect = Effect.fn("PositronicHttpApi.mcpServerInspect")(function* (ctx: {
-      payload: { reference: string; server: string }
-    }) {
-      return yield* mcpDocker.server(ctx.payload.reference, ctx.payload.server).pipe(Effect.mapError(asMcpReadError))
-    })
-    const mcpProfiles = Effect.fn("PositronicHttpApi.mcpProfiles")(function* () {
-      return { profiles: yield* mcpDocker.profiles().pipe(Effect.mapError(asMcpReadError)) }
-    })
-    const mcpProfileShow = Effect.fn("PositronicHttpApi.mcpProfileShow")(function* (ctx: {
-      payload: { profile: string }
-    }) {
-      return yield* mcpDocker.profile(ctx.payload.profile).pipe(Effect.mapError(asMcpReadError))
-    })
-    const mcpProfilePreview = Effect.fn("PositronicHttpApi.mcpProfilePreview")(function* (ctx: {
-      payload: { projectPath: string }
-    }) {
-      return yield* mcpDocker.profilePreview(ctx.payload.projectPath).pipe(Effect.mapError(asMcpReadError))
-    })
-    const mcpProfileValidate = Effect.fn("PositronicHttpApi.mcpProfileValidate")(function* (ctx: {
-      payload: { projectPath: string }
-    }) {
-      return yield* mcpDocker.profileValidate(ctx.payload.projectPath).pipe(Effect.mapError(asMcpReadError))
+    const mcpIndexSnapshot = Effect.fn("PositronicHttpApi.mcpIndexSnapshot")(function* () {
+      return yield* mcpDocker.indexSnapshot().pipe(Effect.mapError(asMcpReadError))
     })
 
     const workshopList = Effect.fn("PositronicHttpApi.workshopList")(function* () {
@@ -1640,15 +1613,10 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
       .handle("mcpApplyScopeTransition", (ctx) => applyMcpTransition("scope", ctx))
       .handle("mcpPreviewProjectSelection", (ctx) => previewMcpTransition("projects", ctx))
       .handle("mcpApplyProjectSelection", (ctx) => applyMcpTransition("projects", ctx))
-      .handle("mcpCatalogs", mcpCatalogs)
-      .handle("mcpCatalogShow", mcpCatalogShow)
-      .handle("mcpCatalogServers", mcpCatalogServers)
-      .handle("mcpCatalogVerify", mcpCatalogVerify)
-      .handle("mcpServerInspect", mcpServerInspect)
-      .handle("mcpProfiles", mcpProfiles)
-      .handle("mcpProfileShow", mcpProfileShow)
-      .handle("mcpProfilePreview", mcpProfilePreview)
-      .handle("mcpProfileValidate", mcpProfileValidate)
+      .handle("mcpIndexList", mcpIndexList)
+      .handle("mcpIndexShow", mcpIndexShow)
+      .handle("mcpIndexVerify", mcpIndexVerify)
+      .handle("mcpIndexSnapshot", mcpIndexSnapshot)
       .handle("workshopList", workshopList)
       .handle("workshopInspect", workshopInspect)
       .handle("workshopApprove", workshopApprove)

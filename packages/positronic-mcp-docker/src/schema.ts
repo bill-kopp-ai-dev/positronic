@@ -55,161 +55,73 @@ export const ManagedServerStatus = Schema.Struct({
 })
 export type ManagedServerStatus = Schema.Schema.Type<typeof ManagedServerStatus>
 
-// F5 specifications are Positronic state, not Docker profile files.
-export const CatalogServer = Schema.Struct({
-  id: Schema.String,
-  catalog: Schema.String,
-  catalogDigest: Schema.String,
-  image: Schema.String,
-  tools: Schema.Array(Schema.String),
-})
-export type CatalogServer = Schema.Schema.Type<typeof CatalogServer>
-
-// Docker MCP v0.43.3 returns a bare hexadecimal catalog digest in JSON.
-export const DockerCatalogIdentity = Schema.Struct({
-  ref: Schema.String,
-  digest: Schema.String,
-  title: Schema.optional(Schema.String),
-}).annotate({ identifier: "DockerMcpCatalogIdentity" })
-export type DockerCatalogIdentity = Schema.Schema.Type<typeof DockerCatalogIdentity>
-
-export const DockerCatalogServerSummary = Schema.Struct({
+export const IndexEnvironmentVariable = Schema.Struct({
   name: Schema.String,
-  image: Schema.optional(Schema.String),
-  type: Schema.optional(Schema.String),
-}).annotate({ identifier: "DockerMcpCatalogServerSummary" })
-export type DockerCatalogServerSummary = Schema.Schema.Type<typeof DockerCatalogServerSummary>
+  required: Schema.Boolean,
+  secret: Schema.Boolean,
+  format: Schema.optional(Schema.String),
+})
+export type IndexEnvironmentVariable = Schema.Schema.Type<typeof IndexEnvironmentVariable>
 
-export const DockerCatalogServerListEntry = Schema.Union([
-  DockerCatalogServerSummary,
-  Schema.String,
-  Schema.Struct({
-    type: Schema.optional(Schema.String),
-    image: Schema.optional(Schema.String),
-    snapshot: Schema.Struct({ server: Schema.Struct({ name: Schema.String }) }),
-  }),
-])
+export const IndexMount = Schema.Struct({
+  target: Schema.String,
+  kind: Schema.Literals(["data", "cache", "secret"]),
+  access: Schema.Literals(["read-only", "read-write"]),
+  required: Schema.Boolean,
+})
+export type IndexMount = Schema.Schema.Type<typeof IndexMount>
 
-export const DockerProfileSummary = Schema.Struct({
+/**
+ * One MCP app published in the curated PBLabs index.
+ *
+ * `repositoryDigest` is the exact OCI reference that identifies the
+ * installable artifact. Reading this metadata never pulls an image and
+ * never authorizes an installation.
+ */
+export const IndexApp = Schema.Struct({
   id: Schema.String,
-  name: Schema.optional(Schema.String),
-}).annotate({ identifier: "DockerMcpProfileSummary" })
-export type DockerProfileSummary = Schema.Schema.Type<typeof DockerProfileSummary>
+  mcpName: Schema.String,
+  version: Schema.String,
+  publisher: Schema.String,
+  sourceClass: Schema.Literals(["official", "community"]),
+  repositoryDigest: Schema.String,
+  platform: Schema.String,
+  needsNetwork: Schema.Boolean,
+  writableData: Schema.Boolean,
+  requiredSecrets: Schema.Array(Schema.String),
+  environmentVariables: Schema.Array(IndexEnvironmentVariable),
+  mounts: Schema.Array(IndexMount),
+  manifestSha256: Schema.String,
+  serverJsonSha256: Schema.String,
+  snapshotSha256: Schema.String,
+})
+export type IndexApp = Schema.Schema.Type<typeof IndexApp>
 
-export const DockerProfileDetail = Schema.Struct({
+export const IndexCatalogEntry = Schema.Struct({
   id: Schema.String,
-  name: Schema.String,
-  servers: Schema.Array(Schema.Struct({
-    type: Schema.String,
-    image: Schema.optional(Schema.String),
-    source: Schema.optional(Schema.String),
-    catalogRef: Schema.optional(Schema.String),
-    tools: Schema.optional(Schema.Union([Schema.Null, Schema.Array(Schema.String)])),
-    snapshot: Schema.optional(Schema.Struct({ server: Schema.Struct({ name: Schema.String, image: Schema.optional(Schema.String) }) })),
-  })),
-}).annotate({ identifier: "DockerMcpProfileDetail" })
-export type DockerProfileDetail = Schema.Schema.Type<typeof DockerProfileDetail>
-
-export const DockerCatalogServer = Schema.Struct({
-  type: Schema.Literal("image"),
-  image: Schema.String,
-  snapshot: Schema.Struct({
-    server: Schema.Struct({
-      name: Schema.String,
-      image: Schema.String,
-      tools: Schema.Array(Schema.Struct({ name: Schema.String })),
-    }),
-  }),
-}).annotate({ identifier: "DockerMcpCatalogServer" })
-export type DockerCatalogServer = Schema.Schema.Type<typeof DockerCatalogServer>
-
-// Inspection is read-only and must also support catalog entries that cannot be reconciled.
-export const DockerCatalogServerDetail = Schema.Struct({
-  type: Schema.String,
-  image: Schema.optional(Schema.String),
-  source: Schema.optional(Schema.String),
-  snapshot: Schema.Struct({
-    server: Schema.Struct({
-      name: Schema.String,
-      image: Schema.optional(Schema.String),
-      tools: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String }))),
-    }),
-  }),
-}).annotate({ identifier: "DockerMcpCatalogServerDetail" })
-export type DockerCatalogServerDetail = Schema.Schema.Type<typeof DockerCatalogServerDetail>
-
-export const DockerProfileState = Schema.Struct({
-  id: Schema.String,
-  name: Schema.String,
-  servers: Schema.Array(Schema.Struct({
-    type: Schema.Literal("image"),
-    image: Schema.String,
-    catalogRef: Schema.String,
-    tools: Schema.Union([Schema.Null, Schema.Array(Schema.String)]),
-    snapshot: Schema.Struct({ server: Schema.Struct({ name: Schema.String, image: Schema.String }) }),
-  })),
+  sourceClass: Schema.Literals(["official", "community"]),
+  version: Schema.String,
+  manifest: Schema.String,
+  manifestSha256: Schema.String,
+  serverJson: Schema.String,
+  serverJsonSha256: Schema.String,
+  documentation: Schema.String,
+  documentationSha256: Schema.String,
 })
-export type DockerProfileState = Schema.Schema.Type<typeof DockerProfileState>
+export type IndexCatalogEntry = Schema.Schema.Type<typeof IndexCatalogEntry>
 
-export const ManagedProfile = Schema.Struct({
-  schemaVersion: Schema.Literal(1),
-  projectPath: Schema.String,
-  profile: Schema.String,
-  contentHash: Schema.String,
+export const IndexCatalog = Schema.Struct({
+  schemaVersion: Schema.String,
+  appSchema: Schema.Struct({ version: Schema.String, sha256: Schema.String }),
+  serverSchema: Schema.Struct({ path: Schema.String, sha256: Schema.String }),
+  entries: Schema.Array(IndexCatalogEntry),
 })
-export type ManagedProfile = Schema.Schema.Type<typeof ManagedProfile>
-
-export const ProfileSpec = Schema.Struct({
-  schemaVersion: Schema.Literal(2),
-  name: Schema.String,
-  servers: Schema.Array(CatalogServer),
-})
-export type ProfileSpec = Schema.Schema.Type<typeof ProfileSpec>
-
-export const ActivationV2 = Schema.Struct({
-  schemaVersion: Schema.Literal(2),
-  active: Schema.Array(Schema.Struct({ scope: Schema.Literals(["global", "local"]), name: Schema.String })),
-})
-export type ActivationV2 = Schema.Schema.Type<typeof ActivationV2>
+export type IndexCatalog = Schema.Schema.Type<typeof IndexCatalog>
 
 export class McpDockerError extends Schema.TaggedErrorClass<McpDockerError>()("McpDockerError", {
-  reason: Schema.Literals(["invalid-manifest", "invalid-activation", "invalid-profile", "not-found", "io", "docker"]),
+  reason: Schema.Literals(["invalid-manifest", "invalid-profile", "not-found", "io", "docker"]),
   message: Schema.String,
   path: Schema.optional(Schema.String),
 }) {}
-
-export function validateCatalogReference(reference: string, digest: string): McpDockerError | undefined {
-  if (!/^sha256:[a-f0-9]{64}$/.test(digest)) {
-    return new McpDockerError({ reason: "invalid-profile", message: "catalog content digest must be sha256" })
-  }
-  if (reference.includes("*") || /:latest(?:$|@)/i.test(reference)) {
-    return new McpDockerError({ reason: "invalid-profile", message: "catalog reference must not use a glob or latest tag" })
-  }
-  if (!/^[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:\/[a-z0-9][a-z0-9._-]*)+(?::[a-zA-Z0-9][a-zA-Z0-9._-]*|@sha256:[a-f0-9]{64})$/.test(reference)) {
-    return new McpDockerError({ reason: "invalid-profile", message: "catalog reference must be a versioned OCI reference" })
-  }
-}
-
-export function validateProfile(spec: ProfileSpec): McpDockerError | undefined {
-  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(spec.name)) {
-    return new McpDockerError({ reason: "invalid-profile", message: "profile name must be lowercase and path-safe" })
-  }
-  if (new Set(spec.servers.map((server) => server.id)).size !== spec.servers.length) {
-    return new McpDockerError({ reason: "invalid-profile", message: "server IDs must be unique" })
-  }
-  for (const server of spec.servers) {
-    if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(server.id)) {
-      return new McpDockerError({ reason: "invalid-profile", message: "server ID must be lowercase and path-safe" })
-    }
-    const catalogError = validateCatalogReference(server.catalog, server.catalogDigest)
-    if (catalogError) return catalogError
-    if (!/@sha256:[a-f0-9]{64}$/.test(server.image)) {
-      return new McpDockerError({ reason: "invalid-profile", message: "local server image must be digest-pinned" })
-    }
-    if (new Set(server.tools).size !== server.tools.length || server.tools.some((tool) => !/^[a-zA-Z0-9_.-]+$/.test(tool))) {
-      return new McpDockerError({ reason: "invalid-profile", message: "tool names must be unique identifiers" })
-    }
-  }
-}
 
 export * as McpSchema from "./schema"

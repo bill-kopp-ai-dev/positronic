@@ -1038,7 +1038,7 @@ formatacao final fica a cargo dele, nao do `formatTable`.
 O contrato atual usa notas OKF em
 `$POSITRONIC_HOME/journals/global/` ou `journals/<projectKey>/`; o legado
 `JOURNAL.md` exige conversão manual. A ativação OKF e os gates de HOME real
-seguem o [plano Journal](positronic/docs/plans/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
+seguem o [plano Journal](positronic/docs/plans/closed/POSITRONIC_CAPABILITY_JOURNAL_PLAN.md).
 Use HOME temporário e dados de fixture para validar a implementação.
 
 Abra `/journal-navigator` (alias `/journal`). `t`
@@ -1786,7 +1786,7 @@ nao misture refactors amplos com a correcao em validacao.
 
 **Executado em:** 2026-10-17
 
-**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r9-smoke-e2e-mcp-dos-4-servidores-do-percival-bench-em-sessão-positronic-ativa)
+**Plano:** [R9 — Percival Bench em sessão Positronic ativa](positronic/docs/plans/closed/POSITRONIC_CAPABILITIES_RESIDUAL_PLAN.md#r9-smoke-e2e-mcp-dos-4-servidores-do-percival-bench-em-sessão-positronic-ativa)
 
 **Revisões-base:** superprojeto `3676818e9`; submódulo `source/opencode` `5dd9fea3cb19e4b98112f29173cd1adf549c6fda` (o driver estava no worktree durante a execução).
 
@@ -1837,7 +1837,7 @@ e de escopo por API.
 <a name="f3-0-1-mcp-fixture"></a>
 ## Fixture MCP local sem credenciais (F3.0.1)
 
-**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
+**Origem:** [F3.0.1 do plano de execução F3](./positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md#f301--smoke-e2e-mcp-de-quatro-servidores-antigo-r9) — antiga R9, fechada como entrega agent-driven para o aceite residual. Mantém-se distinta do smoke Percival MCP v2 descrito acima, com **fronteira de credenciais** explícita.
 
 **Fronteira:** a fixture roda em HOME temporário isolado do operador, com rede `none`, sem registry OCI privado, sem credenciais reais e sem mutação em HOME real. As ferramentas expostas (`mail_get_status`, `khan_get_status`, `notes_get_status`, `ping`) são **stubs determinísticos** da fixture, não provam os clients HTTP nem os providers reais das imagens Percival.
 

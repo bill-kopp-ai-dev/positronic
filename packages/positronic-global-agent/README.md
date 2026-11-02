@@ -27,10 +27,10 @@ retain the prior SOUL revision in `$POSITRONIC_HOME/identity/versions/`.
 `opencode token create|list|revoke` manages hashed bearer tokens for remote
 `opencode serve` access. Bearer access is rate limited and recorded as
 metadata-only events in the Positronic audit log. See
-[ADR 0017](../../../../positronic/docs/decisions/0017-global-agent-runtime.md).
+[ADR 0017](../../positronic/docs/decisions/0017-global-agent-runtime.md).
 
 The F3 installer seeds `$POSITRONIC_HOME` with the templates shipped at
 [`positronic/share/templates/identity/`](../../../positronic/share/templates/identity).
 The installer never overwrites existing identity — see
-[`POSITRONIC_F3_EXECUTION_PLAN.md`](../../../positronic/docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md)
+[`POSITRONIC_F3_EXECUTION_PLAN.md`](../../positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md)
 for the scaffold contract.

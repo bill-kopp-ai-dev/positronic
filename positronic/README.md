@@ -13,7 +13,7 @@
   separados.
 - **Remediação atual:** veja o [plano stage-2](../docs/plans/2026-10-27-stage-2-remediation-plan.md).
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com fontes e patches incorporados ao monorepo (F3.8).
-- **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
+- **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5
 - **Guia de validação:** [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação
   em máquina de testes, roteiro por feature e ciclo após alterações.
 - **Repositório:** [`bill-kopp-ai-dev/alternative-positronic`](https://github.com/bill-kopp-ai-dev/alternative-positronic) — branch `main` contém todos os workspaces e a base upstream preservada no histórico Git. Ver [AGENTS.md](./AGENTS.md) §"Sync com upstream" para fluxo.
@@ -133,7 +133,7 @@ SDK, tipos e imagem antes de promover uma nova base. Ver `AGENTS.md`.
 1. [`AGENTS.md`](./AGENTS.md) — convenções de engenharia
 2. [`../TEST-GUIDE.md`](../TEST-GUIDE.md) — instalação e ciclo de validação pré-F3
 3. [`docs/ARCHITECTURE.md`](./docs/ARCHITECTURE.md) — topologia e ownership (v0.3)
-4. [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional (delegate para [MCP plan](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [F3 plan](./docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5)
+4. [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — implementação F2 e aceite operacional (delegate para [MCP plan](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [F3 plan](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5)
 5. [`docs/decisions/0001-fork-strategy.md`](./docs/decisions/0001-fork-strategy.md) — como sincronizamos com upstream (monorepo e patches auditados)
 6. [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) — forks maduros para reuso
 

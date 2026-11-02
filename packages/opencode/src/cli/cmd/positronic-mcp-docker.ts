@@ -16,70 +16,68 @@ const managedCall = <A>(run: () => Promise<A>) => Effect.tryPromise({
 
 export const PositronicMcpDockerCommand = cmd({
   command: "mcp-docker",
-  describe: "manage Docker MCP servers and inspect catalogs",
+  describe: "manage Docker MCP servers and inspect the PBLabs MCP index",
   builder: (yargs) =>
     yargs
-      .command(PositronicMcpCatalogCommand)
+      .command(PositronicMcpIndexCommand)
       .command(PositronicMcpServerCommand)
-      .command(PositronicMcpProfileCommand)
       .demandCommand(),
   async handler() {},
 })
 
-export const PositronicMcpCatalogCommand = cmd({
-  command: "catalog",
-  describe: "inspect Docker MCP catalogs (read-only)",
-  builder: (yargs) => yargs.command(PositronicMcpCatalogListCommand).command(PositronicMcpCatalogShowCommand).command(PositronicMcpCatalogServersCommand).command(PositronicMcpCatalogVerifyCommand).demandCommand(),
+export const PositronicMcpIndexCommand = cmd({
+  command: "index",
+  describe: "inspect the curated PBLabs MCP index (read-only)",
+  builder: (yargs) => yargs.command(PositronicMcpIndexListCommand).command(PositronicMcpIndexShowCommand).command(PositronicMcpIndexSnapshotCommand).command(PositronicMcpIndexVerifyCommand).demandCommand(),
   async handler() {},
 })
 
-export const PositronicMcpCatalogListCommand = effectCmd({
+export const PositronicMcpIndexListCommand = effectCmd({
   command: "list",
   aliases: ["ls"],
-  describe: "list installed Docker MCP catalogs",
+  describe: "list the MCP apps published in the PBLabs index",
   instance: false,
-  handler: Effect.fn("Cli.positronic.mcp.catalog.list")(function* () {
+  handler: Effect.fn("Cli.positronic.mcp.index.list")(function* () {
     const docker = yield* McpDocker.Service
-    console.log(yield* withCliError(docker.catalogList()))
+    console.log(JSON.stringify(yield* withCliError(docker.indexApps()), null, 2))
   }),
 })
 
-export const PositronicMcpCatalogShowCommand = effectCmd({
-  command: "show <reference>",
-  describe: "show one installed Docker MCP catalog",
+export const PositronicMcpIndexShowCommand = effectCmd({
+  command: "show <id>",
+  describe: "show one MCP app published in the PBLabs index",
   instance: false,
-  builder: (yargs) => yargs.positional("reference", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.catalog.show")(function* (args) {
+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.mcp.index.show")(function* (args) {
     const docker = yield* McpDocker.Service
-    console.log(yield* withCliError(docker.catalogShow(args.reference)))
+    console.log(JSON.stringify(yield* withCliError(docker.indexApp(args.id)), null, 2))
   }),
 })
 
-export const PositronicMcpCatalogServersCommand = effectCmd({
-  command: "servers <reference>",
-  describe: "list servers in an installed Docker MCP catalog",
+export const PositronicMcpIndexSnapshotCommand = effectCmd({
+  command: "snapshot",
+  describe: "print the pinned snapshot of the PBLabs index",
   instance: false,
-  builder: (yargs) => yargs.positional("reference", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.catalog.servers")(function* (args) {
+  handler: Effect.fn("Cli.positronic.mcp.index.snapshot")(function* () {
     const docker = yield* McpDocker.Service
-    console.log(yield* withCliError(docker.catalogServers(args.reference)))
+    console.log(JSON.stringify(yield* withCliError(docker.indexSnapshot()), null, 2))
   }),
 })
 
-export const PositronicMcpCatalogVerifyCommand = effectCmd({
-  command: "verify <reference> <digest>",
-  describe: "check an installed catalog against a recorded sha256 content digest",
+export const PositronicMcpIndexVerifyCommand = effectCmd({
+  command: "verify <id> <digest>",
+  describe: "check an indexed app against a recorded sha256 metadata digest",
   instance: false,
-  builder: (yargs) => yargs.positional("reference", { type: "string", demandOption: true }).positional("digest", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.catalog.verify")(function* (args) {
+  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("digest", { type: "string", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.mcp.index.verify")(function* (args) {
     const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.catalogVerify(args.reference, args.digest)), null, 2))
+    console.log(JSON.stringify(yield* withCliError(docker.indexVerify(args.id, args.digest)), null, 2))
   }),
 })
 
 export const PositronicMcpServerCommand = cmd({
   command: "server",
-  describe: "manage Positronic MCP servers and inspect Docker catalogs",
+  describe: "manage Positronic MCP servers",
   builder: (yargs) => yargs
     .command(PositronicMcpServerInspectCommand)
     .command(PositronicMcpServerListCommand)
@@ -103,13 +101,12 @@ export const PositronicMcpServerCommand = cmd({
 })
 
 export const PositronicMcpServerInspectCommand = effectCmd({
-  command: "inspect <reference> [server]",
-  describe: "inspect a managed server, or a Docker catalog server when two arguments are given",
+  command: "inspect <reference>",
+  describe: "inspect a managed MCP server and its redacted configuration",
   instance: false,
-  builder: (yargs) => yargs.positional("reference", { type: "string", demandOption: true }).positional("server", { type: "string" }).option("project", { type: "string" }),
+  builder: (yargs) => yargs.positional("reference", { type: "string", demandOption: true }).option("project", { type: "string" }),
   handler: Effect.fn("Cli.positronic.mcp.server.inspect")(function* (args) {
     const docker = yield* McpDocker.Service
-    if (args.server) return console.log(yield* withCliError(docker.serverInspect(args.reference, args.server)))
     const managed = yield* managedCall(() => docker.managedServers.inspect(args.reference))
     const config = yield* managedCall(async () => {
       const value = await docker.managedServers.config(args.reference, args.project)
@@ -372,67 +369,5 @@ export const PositronicMcpServerRestoreCommand = effectCmd({
   handler: Effect.fn("Cli.positronic.mcp.server.restore")(function* (args) {
     const docker = yield* McpDocker.Service
     console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.restore(args.backup)), null, 2))
-  }),
-})
-
-export const PositronicMcpProfileCommand = cmd({
-  command: "profile",
-  describe: "inspect and reconcile Docker MCP profiles",
-  builder: (yargs) => yargs.command(PositronicMcpProfileListCommand).command(PositronicMcpProfileShowCommand).command(PositronicMcpProfilePreviewCommand).command(PositronicMcpProfileValidateCommand).command(PositronicMcpProfileReconcileCommand).demandCommand(),
-  async handler() {},
-})
-
-export const PositronicMcpProfileListCommand = effectCmd({
-  command: "list",
-  aliases: ["ls"],
-  describe: "list Docker MCP profiles",
-  instance: false,
-  handler: Effect.fn("Cli.positronic.mcp.profile.list")(function* () {
-    const docker = yield* McpDocker.Service
-    console.log(yield* withCliError(docker.profileList()))
-  }),
-})
-
-export const PositronicMcpProfileShowCommand = effectCmd({
-  command: "show <profile>",
-  describe: "show one Docker MCP profile",
-  instance: false,
-  builder: (yargs) => yargs.positional("profile", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.profile.show")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(yield* withCliError(docker.profileShow(args.profile)))
-  }),
-})
-
-export const PositronicMcpProfilePreviewCommand = effectCmd({
-  command: "preview <project>",
-  describe: "preview composed Positronic MCP definitions without changing Docker",
-  instance: false,
-  builder: (yargs) => yargs.positional("project", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.profile.preview")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.profilePreview(args.project)), null, 2))
-  }),
-})
-
-export const PositronicMcpProfileValidateCommand = effectCmd({
-  command: "validate <project>",
-  describe: "compare a project's v2 MCP specification with installed catalog digests, images and tools",
-  instance: false,
-  builder: (yargs) => yargs.positional("project", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.profile.validate")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.profileValidate(args.project)), null, 2))
-  }),
-})
-
-export const PositronicMcpProfileReconcileCommand = effectCmd({
-  command: "reconcile <project>",
-  describe: "create and verify an immutable Docker MCP profile for a validated project",
-  instance: false,
-  builder: (yargs) => yargs.positional("project", { type: "string", demandOption: true }),
-  handler: Effect.fn("Cli.positronic.mcp.profile.reconcile")(function* (args) {
-    const docker = yield* McpDocker.Service
-    console.log(JSON.stringify(yield* withCliError(docker.profileReconcile(args.project)), null, 2))
   }),
 })

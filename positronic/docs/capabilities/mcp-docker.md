@@ -3,7 +3,7 @@
 
 Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
-ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
+ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
@@ -20,132 +20,54 @@ Owns installed MCP servers, Global/Local configuration, project assignments, too
 const servers = yield* Effect.promise(() => mcpDocker.managedServers.list())
 ```
 
-## `experimental.positronic.mcp.catalog.list`
+## `experimental.positronic.mcp.index.list`
 
-Lists catalogs installed in the Docker MCP plugin.
+Lists the MCP apps published in the curated PBLabs index. The index is the only source of MCP app metadata. The Docker MCP Catalog is not a dependency of this agent.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
-- **Schema de output:** `string`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
+- **Schema de output:** `IndexApp[]`
+- **ADR:** [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md)
 
 ```ts
-yield* mcpDocker.catalogList()
+yield* mcpDocker.indexApps()
 ```
 
-## `experimental.positronic.mcp.catalog.show`
+## `experimental.positronic.mcp.index.show`
 
-Shows one installed catalog without changing activation.
+Shows one MCP app published in the PBLabs index, with the exact OCI reference and digest that identify the installable artifact.
 
 - **Quem invoca:** `operator`
-- **Schema de input:** `{ reference: string }`
-- **Schema de output:** `string`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
+- **Schema de input:** `{ id: string }`
+- **Schema de output:** `IndexApp`
+- **ADR:** [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md)
 
 ```ts
-yield* mcpDocker.catalogShow("ghcr.io/example/catalog:v1")
+yield* mcpDocker.indexApp("pblabs.percival-notes")
 ```
 
-## `experimental.positronic.mcp.catalog.verify`
+## `experimental.positronic.mcp.index.verify`
 
-Checks that an installed catalog has the exact expected content digest.
+Checks that an app matches a recorded metadata digest. This approves metadata only; it never authorizes an image pull.
 
 - **Quem invoca:** `operator`, `runtime`
-- **Schema de input:** `{ reference: string, digest: string }`
-- **Schema de output:** `DockerCatalogIdentity`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
+- **Schema de input:** `{ id: string, digest: string }`
+- **Schema de output:** `IndexApp`
+- **ADR:** [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md)
 
 ```ts
-yield* mcpDocker.catalogVerify("ghcr.io/example/catalog:v1", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
+yield* mcpDocker.indexVerify("pblabs.percival-notes", "…")
 ```
 
-## `experimental.positronic.mcp.catalog.servers`
+## `experimental.positronic.mcp.index.snapshot`
 
-Lists servers in an installed catalog.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ reference: string }`
-- **Schema de output:** `string`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-
-```ts
-yield* mcpDocker.catalogServers("ghcr.io/example/catalog:v1")
-```
-
-## `experimental.positronic.mcp.server.inspect`
-
-Inspects one server in an installed catalog.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ reference: string, server: string }`
-- **Schema de output:** `string`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-
-```ts
-yield* mcpDocker.serverInspect("ghcr.io/example/catalog:v1", "search")
-```
-
-## `experimental.positronic.mcp.profile.list`
-
-Lists Docker profiles; Positronic does not take ownership of these entries.
+Returns the pinned snapshot of the index, for operator inspection.
 
 - **Quem invoca:** `operator`
 - **Schema de input:** `none`
-- **Schema de output:** `string`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
+- **Schema de output:** `IndexCatalog`
+- **ADR:** [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md)
 
 ```ts
-yield* mcpDocker.profileList()
-```
-
-## `experimental.positronic.mcp.profile.show`
-
-Shows one Docker profile without modifying it.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ profile: string }`
-- **Schema de output:** `string`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-
-```ts
-yield* mcpDocker.profileShow("positronic-demo")
-```
-
-## `experimental.positronic.mcp.profile.preview`
-
-Previews the composed Positronic profile without changing Docker state.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ projectPath: string }`
-- **Schema de output:** `Projection`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-
-```ts
-yield* mcpDocker.profilePreview("/projects/demo")
-```
-
-## `experimental.positronic.mcp.profile.validate`
-
-Verifies the composed profile against installed catalog digests, local images and tool names.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ projectPath: string }`
-- **Schema de output:** `Projection`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-
-```ts
-yield* mcpDocker.profileValidate("/projects/demo")
-```
-
-## `experimental.positronic.mcp.profile.reconcile`
-
-Creates and verifies an immutable Docker profile for a validated project specification.
-
-- **Quem invoca:** `operator`
-- **Schema de input:** `{ projectPath: string }`
-- **Schema de output:** `ManagedProfile`
-- **ADR:** [0004-bis](../decisions/0004-bis-mcp-docker-catalog.md)
-
-```ts
-yield* mcpDocker.profileReconcile("/projects/demo")
+yield* mcpDocker.indexSnapshot()
 ```

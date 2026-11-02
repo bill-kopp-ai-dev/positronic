@@ -18420,11 +18420,6 @@
     "sha256": "1502d8d341b42b3b66cb64bc9da5a072efae27ea47fdd9e6fece9b98c6b96c79"
   },
   {
-    "source": "packages/positronic-mcp-docker/src/adapter.ts",
-    "target": "packages/positronic-mcp-docker/src/adapter.ts",
-    "sha256": "5c1cea322964acd2f977ba25707bf1db88aec4947822fdecca9705eb1c3f0ff8"
-  },
-  {
     "source": "packages/positronic-mcp-docker/src/index.ts",
     "target": "packages/positronic-mcp-docker/src/index.ts",
     "sha256": "d3ce3a38cdcb20eff37019075f9967c06658e048aedc6a41c51793b0cf5504b4"
@@ -18440,11 +18435,6 @@
     "sha256": "116aa181e789e2da421b78baf94e7561a6a96537a230c61e3f54b5824d083878"
   },
   {
-    "source": "packages/positronic-mcp-docker/src/projection.ts",
-    "target": "packages/positronic-mcp-docker/src/projection.ts",
-    "sha256": "c13d8a577fe06e7e40abd5f7d12348b936135483c222e019a1cccf0b4e917e44"
-  },
-  {
     "source": "packages/positronic-mcp-docker/src/schema.ts",
     "target": "packages/positronic-mcp-docker/src/schema.ts",
     "sha256": "2435e996cd4a969aba92abbd53bbcc0bc0c7335fd21dbdc09cd7eb38a65f37b0"
@@ -18455,24 +18445,9 @@
     "sha256": "2e6f7b6ac82401fa5319e4bc0ea4e53f122fad4c4427aaa7c8652206d6b0a615"
   },
   {
-    "source": "packages/positronic-mcp-docker/src/store.ts",
-    "target": "packages/positronic-mcp-docker/src/store.ts",
-    "sha256": "231a8599066f8493db3c8d48105d1b57fda8ef0cc63def36907ad377c7c9b525"
-  },
-  {
-    "source": "packages/positronic-mcp-docker/test/adapter.test.ts",
-    "target": "packages/positronic-mcp-docker/test/adapter.test.ts",
-    "sha256": "30485bdecf97014979ea93321689ba653ed313fdb4e416f00fe7554fa3d94145"
-  },
-  {
     "source": "packages/positronic-mcp-docker/test/managed.test.ts",
     "target": "packages/positronic-mcp-docker/test/managed.test.ts",
     "sha256": "6df758986fe033a26397d0e23cb77ed44312195df4d23472eb198890b7c26b45"
-  },
-  {
-    "source": "packages/positronic-mcp-docker/test/service.test.ts",
-    "target": "packages/positronic-mcp-docker/test/service.test.ts",
-    "sha256": "729d7c30d2fc3ea8c751ceafd165f9c2055030747fb7df9ab50e337f049cfece"
   },
   {
     "source": "packages/positronic-mcp-docker/tsconfig.json",

@@ -1,9 +1,18 @@
 diff --git c/AGENTS.md i/AGENTS.md
-index cd2327e888119bb084895b615f5abc8f81afcc3f..6f7b694890d6d5cb6d38deb696ab0014f2b01f19 100644
+index cd2327e888119bb084895b615f5abc8f81afcc3f..2ed155e2c1e4136d60f68adc48b173b609d4c0b8 100644
 --- c/AGENTS.md
 +++ i/AGENTS.md
-@@ -1,8 +1,51 @@
+@@ -1,8 +1,60 @@
 +# Positronic monorepo
++
++Positronic and the related PBLabs projects belong to Positronic Bean Labs
++(PBLabs), owned by Bill Kopp (`bill.kopp.dev@gmail.com`). Bill is the sole
++final decision-maker for decisions requiring owner or company approval.
++Technical reviews, implementation, and routine operations may be delegated;
++delegation does not transfer final approval authority. The company site,
++`labs.positronicbean.com`, is under development and is not an operational
++service or endpoint. This does not change runtime operator permissions or
++authorize publication, deployment, or production changes.
 +
 +Read `positronic/AGENTS.md` and the active plan before changes. Product main
 +is `main`. Application, upstream support and Positronic capabilities live in

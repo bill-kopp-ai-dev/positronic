@@ -4,13 +4,13 @@ Global/project journals use OKF v0.2 notes in
 `$POSITRONIC_HOME/journals/<key>/notes/`, with reversible archives under
 `_archive/YYYYMM/` and a private derived root `index.md`. The canonical
 UTF-8 documents carry deterministic safe YAML; the logical identity is
-`(bundleId, noteId)`. See [ADR 0023](../../../../positronic/docs/decisions/0023-journal-okf-foundation.md).
+`(bundleId, noteId)`. See [ADR 0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md).
 
 ## Private OKF foundation — G0/E1 and J-1
 
 `POSITRONIC_JOURNAL_OKF=1` enables the new API for isolated fixtures/new bundles.
 Production cutover and conversion of existing HOME data remain gated by G2.
-The foundation follows [ADR 0023](../../../../positronic/docs/decisions/0023-journal-okf-foundation.md).
+The foundation follows [ADR 0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md).
 API/operational schema version 1 is independent of OKF v0.2.
 
 ### Maintenance metadata (J-14)
@@ -134,7 +134,7 @@ source ownership and the internal Heartbeat session are revalidated immediately
 before publication. The deterministic `DreamSnapshot.toDreamSnapshotNote`
 accepts an authorized one-source projection, never a raw global operation.
 See the [Heartbeat task contract](../positronic-heartbeat/README.md#dream-journaling-task--j-10)
-and [ADR 0025](../../../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
+and [ADR 0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
 
 Verification runs with temporary HOME/projects:
 

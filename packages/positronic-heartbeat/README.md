@@ -4,7 +4,7 @@ Durable, opt-in global heartbeat. Its single definition lives at
 `$POSITRONIC_HOME/heartbeats/heartbeat.md`; `heartbeats.sqlite` tracks due times,
 the internal execution session and run history. The server runner uses the
 normal session and policy runtime. See
-[`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md).
+[`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md).
 
 ## Dream journaling task — J-10
 
@@ -50,4 +50,4 @@ Retry confirms the canonical commit with the original signed request before
 composing/appending. Completion/destination uniqueness survives task/worker
 upgrades, Heartbeat session replacement, crashes and restart. The dispatcher
 alone completes Heartbeat runs; the skill exposes no Heartbeat control tool.
-See [ADR 0025](../../../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
+See [ADR 0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md).

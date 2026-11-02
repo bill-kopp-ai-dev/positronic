@@ -303,10 +303,10 @@ index 0000000000000000000000000000000000000000..760d660e6666f8508001f6dc522d77ea
 +root = "./test"
 diff --git c/packages/positronic-mcp-docker/package.json i/packages/positronic-mcp-docker/package.json
 new file mode 100644
-index 0000000000000000000000000000000000000000..bb06c341da700225c6d99081a74100aad4fcb72d
+index 0000000000000000000000000000000000000000..95139f2a473ac63a654e79d577ea2e4dd99b57c0
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/package.json
-@@ -0,0 +1,27 @@
+@@ -0,0 +1,30 @@
 +{
 +  "$schema": "https://json.schemastore.org/package.json",
 +  "name": "@positronic/mcp-docker",
@@ -326,7 +326,10 @@ index 0000000000000000000000000000000000000000..bb06c341da700225c6d99081a74100aa
 +  "dependencies": {
 +    "@positronic/projects": "workspace:*",
 +    "effect": "catalog:",
-+    "@positronic/runtime": "workspace:*"
++    "@positronic/runtime": "workspace:*",
++    "ajv": "8.20.0",
++    "ajv-formats": "3.0.1",
++    "yaml": "2.9.0"
 +  },
 +  "devDependencies": {
 +    "@tsconfig/bun": "catalog:",
@@ -334,88 +337,7 @@ index 0000000000000000000000000000000000000000..bb06c341da700225c6d99081a74100aa
 +    "@typescript/native-preview": "catalog:"
 +  }
 +}
-diff --git c/packages/positronic-mcp-docker/src/adapter.ts i/packages/positronic-mcp-docker/src/adapter.ts
-new file mode 100644
-index 0000000000000000000000000000000000000000..e50abad62ac0a49277eec61058c0071f8ed17437
---- /dev/null
-+++ i/packages/positronic-mcp-docker/src/adapter.ts
-@@ -0,0 +1,76 @@
-+import { execFile } from "node:child_process"
-+import { promisify } from "node:util"
-+import { Effect, Schema } from "effect"
-+
-+const execute = promisify(execFile)
-+
-+export class DockerMcpCliError extends Schema.TaggedErrorClass<DockerMcpCliError>()("DockerMcpCliError", {
-+  reason: Schema.Literals(["unavailable", "timeout", "output-limit", "command-failed"]),
-+  command: Schema.Array(Schema.String),
-+  message: Schema.String,
-+}) {}
-+
-+export interface Runner {
-+  readonly run: (args: readonly string[]) => Promise<string>
-+}
-+
-+export class DockerMcpAdapter {
-+  constructor(private readonly runner: Runner = { run: runDocker }) {}
-+
-+  run(args: readonly string[]): Effect.Effect<string, DockerMcpCliError> {
-+    const command = ["docker", "mcp", ...args]
-+    return Effect.tryPromise({
-+      try: () => this.runner.run(["mcp", ...args]),
-+      catch: (cause) => error(command, cause),
-+    })
-+  }
-+
-+  available(): Effect.Effect<boolean, DockerMcpCliError> {
-+    return this.run(["--help"]).pipe(Effect.map((output) => /(?:Usage:\s+docker mcp\b|Docker MCP Gateway)/i.test(output)))
-+  }
-+  catalogList() { return this.run(["catalog", "list"]) }
-+  catalogListJson() { return this.run(["catalog", "list", "--format", "json"]) }
-+  catalogShow(reference: string) { return this.run(["catalog", "show", reference]) }
-+  catalogDigest(reference: string) { return this.run(["catalog", "show", reference, "--format", "json", "--yq", ".digest"]) }
-+  catalogServers(reference: string) { return this.run(["catalog", "server", "ls", reference]) }
-+  catalogServersJson(reference: string) { return this.run(["catalog", "server", "ls", reference, "--format", "json"]) }
-+  catalogInspect(reference: string, server: string) { return this.run(["catalog", "server", "inspect", reference, server, "--format", "json"]) }
-+  catalogPull(reference: string) { return this.run(["catalog", "pull", reference]) }
-+  profileList() { return this.run(["profile", "list"]) }
-+  profileListJson() { return this.run(["profile", "list", "--format", "json"]) }
-+  profileCreate(profile: string) { return this.run(["profile", "create", "--name", profile, "--id", profile]) }
-+  profileShow(profile: string) { return this.run(["profile", "show", profile]) }
-+  profileShowJson(profile: string) { return this.run(["profile", "show", profile, "--format", "json"]) }
-+  profileDelete(profile: string) { return this.run(["profile", "remove", profile]) }
-+  profileAdd(profile: string, uri: string) { return this.run(["profile", "server", "add", profile, "--server", uri]) }
-+  profileRemove(profile: string, server: string) { return this.run(["profile", "server", "remove", profile, "--name", server]) }
-+  profileDisableAll(profile: string, server: string) { return this.run(["profile", "tools", profile, "--disable-all", server]) }
-+  profileEnableTool(profile: string, server: string, tool: string) { return this.run(["profile", "tools", profile, "--enable", `${server}.${tool}`]) }
-+  profileDisableTool(profile: string, server: string, tool: string) { return this.run(["profile", "tools", profile, "--disable", `${server}.${tool}`]) }
-+}
-+
-+async function runDocker(args: readonly string[]): Promise<string> {
-+  const result = await execute("docker", [...args], {
-+    timeout: 15_000,
-+    maxBuffer: 1024 * 1024,
-+    encoding: "utf8",
-+    killSignal: "SIGTERM",
-+  })
-+  return result.stdout
-+}
-+
-+function error(command: string[], cause: unknown): DockerMcpCliError {
-+  const info = cause as { code?: string | number; killed?: boolean; message?: string; stderr?: string }
-+  const missing = `${info.message ?? ""}\n${info.stderr ?? ""}`
-+  const reason = info.code === "ENOENT" || /(?:not a docker command|unknown command: docker mcp)/i.test(missing)
-+    ? "unavailable"
-+    : info.code === "ERR_CHILD_PROCESS_STDIO_MAXBUFFER"
-+      ? "output-limit"
-+      : info.killed
-+        ? "timeout"
-+        : "command-failed"
-+  // Docker stderr may contain credentials or command arguments. Never return it.
-+  return new DockerMcpCliError({ reason, command, message: `Docker MCP ${reason}` })
-+}
-+
-+export * as Adapter from "./adapter"
+\ No newline at end of file
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d36a671a0
@@ -698,25 +620,23 @@ index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d
 +}
 diff --git c/packages/positronic-mcp-docker/src/index.ts i/packages/positronic-mcp-docker/src/index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..e25ae7dbe17898af82536ecb3295f41c62428288
+index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7a53b3e78
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/index.ts
-@@ -0,0 +1,8 @@
-+export * as Adapter from "./adapter"
-+export * as Projection from "./projection"
+@@ -0,0 +1,6 @@
 +export * as Paths from "./paths"
 +export * as McpSchema from "./schema"
-+export * as Store from "./store"
 +export * as Managed from "./managed"
++export * as Index from "./pblabs-index"
 +export * from "./service"
 +export * as McpDocker from "."
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80842a321d
+index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa584ab228c
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,844 @@
-+import { mkdir, open, readFile, rename, stat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
+@@ -0,0 +1,880 @@
++import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
 +import { createHash } from "node:crypto"
@@ -775,6 +695,18 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +  code?: string
 +  stderr?: string
 +  stderrBytes?: number
++}
++
++export function redactConfig(config: ServerConfig): ServerConfig {
++  return { ...config, env: Object.fromEntries(Object.keys(config.env ?? {}).map((name) => [name, `\${${name}}`])) }
++}
++
++export function redactTransitionPreview(preview: TransitionPreview): TransitionPreview {
++  return {
++    ...preview,
++    sourceProfiles: preview.sourceProfiles.map((item) => ({ ...item, config: item.config ? redactConfig(item.config) : undefined })),
++    destinationProfiles: preview.destinationProfiles.map((item) => ({ ...item, config: item.config ? redactConfig(item.config) : undefined })),
++  }
 +}
 +
 +export async function projectRootForDirectory(directory: string): Promise<string | undefined> {
@@ -1206,7 +1138,15 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +      const file = this.configPath(server, projectRoot)
 +      const previous = await this.config(id, projectRoot)
 +      if ((previous?.revision ?? 0) !== revision) throw error("invalid-profile", "MCP configuration revision conflict", file)
-+      const next: ServerConfig = { ...input, env: input.env ?? previous?.env ?? {}, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
++      const env = { ...(input.env ?? previous?.env ?? {}) }
++      if (input.env === undefined) {
++        for (const mount of input.mounts) {
++          if (mount.kind !== "secret" || !mount.name) continue
++          delete env[mount.name]
++          delete env[`${mount.name}_FILE`]
++        }
++      }
++      const next: ServerConfig = { ...input, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
 +      validateConfig(next)
 +      await this.audit("config", id, "started", projectRoot)
 +      await checkMounts(next)
@@ -1354,6 +1294,8 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +      if (value === `\${${name}}`) return ["--env", name]
 +      return ["--env", `${name}=${value}`]
 +    })
++    const secretFileEnvironment = config.mounts.flatMap((mount) => mount.kind === "secret" && mount.name
++      ? ["--env", `${mount.name}_FILE=${mount.target}`] : [])
 +    return [
 +      "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
 +      "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
@@ -1361,6 +1303,7 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +      "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
 +      "--network", config.network,
 +      ...config.mounts.flatMap((mount) => ["--mount", `type=bind,src=${mount.source},dst=${mount.target}${mount.readonly ? ",readonly" : ""}`]),
++      ...secretFileEnvironment,
 +      ...environment,
 +      server.source.type === "local-image" ? server.source.imageId : server.source.reference,
 +    ]
@@ -1521,10 +1464,17 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +}
 +
 +function validateConfig(config: ServerConfig): void {
++  const secretMounts = config.mounts.filter((mount) => mount.kind === "secret")
 +  if (!Number.isSafeInteger(config.revision) || config.revision < 1 ||
 +    (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
 +    new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
 +    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||
++    config.mounts.some((mount) => (mount.kind === "secret") !== (mount.name !== undefined) ||
++      mount.kind === "secret" && (!/^[A-Za-z_][A-Za-z0-9_]*$/.test(mount.name!) || !mount.readonly ||
++        mount.target !== `/app/.secrets/${mount.name!.toLowerCase()}` ||
++        /[,\0\r\n]/.test(mount.source) ||
++        Object.hasOwn(config.env ?? {}, mount.name!) || Object.hasOwn(config.env ?? {}, `${mount.name}_FILE`))) ||
++    new Set(secretMounts.map((mount) => mount.name)).size !== secretMounts.length ||
 +    Object.entries(config.env ?? {}).some(([name, value]) => !/^[A-Za-z_][A-Za-z0-9_]*$/.test(name) || value.includes("\0") ||
 +      value.startsWith("${") && value !== `\${${name}}`)) {
 +    throw error("invalid-profile", "invalid MCP server configuration")
@@ -1533,6 +1483,12 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +
 +async function checkMounts(config: Pick<ServerConfig, "mounts">): Promise<void> {
 +  for (const mount of config.mounts) {
++    if (mount.kind === "secret") {
++      const info = await lstat(mount.source).catch(() => undefined)
++      if (!mount.readonly || !info?.isFile() || info.isSymbolicLink()) {
++        throw error("invalid-profile", "secret-file mount must reference a read-only regular non-symlink file")
++      }
++    }
 +    await stat(mount.source).catch(() => { throw error("invalid-profile", `mount source does not exist: ${mount.source}`) })
 +    await access(mount.source, mount.readonly ? constants.R_OK : constants.R_OK | constants.W_OK).catch(() => {
 +      throw error("invalid-profile", `mount source is not accessible: ${mount.source}`)
@@ -1562,10 +1518,10 @@ index 0000000000000000000000000000000000000000..6e3d4c2280146c162c829d88a4426c80
 +}
 diff --git c/packages/positronic-mcp-docker/src/paths.ts i/packages/positronic-mcp-docker/src/paths.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..7be69f27daeebec48ef30be42b43272748edd8f4
+index 0000000000000000000000000000000000000000..0d38e70d0fd7af01ac549d6e214812f3f41bcb44
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/paths.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,12 @@
 +import { resolve } from "node:path"
 +import type { Paths } from "@positronic/projects"
 +
@@ -1573,97 +1529,407 @@ index 0000000000000000000000000000000000000000..7be69f27daeebec48ef30be42b432727
 +  return resolve(paths.home, "mcp", "registry.json")
 +}
 +
-+export function activationPath(projectPath: string): string {
-+  return resolve(projectPath, ".positronic", "mcp.json")
-+}
-+
-+export function globalActivationPath(paths: Paths.PositronicPaths): string {
-+  return resolve(paths.home, "mcp", "activation.json")
-+}
-+
-+export function managedProfilePath(projectPath: string): string {
-+  return resolve(projectPath, ".positronic", "mcp", "gateway.json")
-+}
-+
-+export function reconcileLockPath(projectPath: string): string {
-+  return resolve(projectPath, ".positronic", "mcp", "reconcile.lock")
-+}
-+
 +export function mcpAuditPath(paths: Paths.PositronicPaths): string {
 +  return resolve(paths.home, "logs", "audit.jsonl")
 +}
 +
-+export function profilePath(paths: Paths.PositronicPaths, scope: "global" | "local", name: string, projectPath?: string): string {
-+  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(name)) throw new Error("invalid MCP profile name")
-+  if (scope === "global") return resolve(paths.home, "mcp", "profiles", `${name}.json`)
-+  if (!projectPath) throw new Error("local MCP profile requires a project path")
-+  return resolve(projectPath, ".positronic", "mcp", "profiles", `${name}.json`)
-+}
-+
 +export * as Paths from "./paths"
-diff --git c/packages/positronic-mcp-docker/src/projection.ts i/packages/positronic-mcp-docker/src/projection.ts
+diff --git c/packages/positronic-mcp-docker/src/pblabs-index.ts i/packages/positronic-mcp-docker/src/pblabs-index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2c899a26bda62cc6b26b4b9e925c89c527977884
+index 0000000000000000000000000000000000000000..2f57363114d2ff9c0e27e6cafbcf108c825c078d
 --- /dev/null
-+++ i/packages/positronic-mcp-docker/src/projection.ts
-@@ -0,0 +1,45 @@
++++ i/packages/positronic-mcp-docker/src/pblabs-index.ts
+@@ -0,0 +1,376 @@
 +import { createHash } from "node:crypto"
-+import { resolve } from "node:path"
-+import { Schema } from "effect"
-+import { McpDockerError, CatalogServer, type ActivationV2, type ProfileSpec } from "./schema"
++import { lstat, readFile, realpath } from "node:fs/promises"
++import { isAbsolute, join, relative } from "node:path"
++import { Effect } from "effect"
++import Ajv from "ajv"
++import Ajv2020 from "ajv/dist/2020"
++import addFormats from "ajv-formats"
++import { parse as parseYaml } from "yaml"
++import type { ValidateFunction } from "ajv"
++import { McpDockerError } from "./schema"
++import type { IndexApp, IndexCatalog, IndexEnvironmentVariable, IndexMount } from "./schema"
 +
-+export interface Definition {
-+  readonly scope: "global" | "local"
-+  readonly profile: ProfileSpec
++/**
++ * Read-only client for the curated PBLabs MCP index.
++ *
++ * The index is a local, immutable checkout pinned by the SHA-256 of its
++ * generated `public/catalog.json`. This client never fetches URLs, never
++ * mutates Docker and never grants privileges: it only approves metadata.
++ * The exact OCI digest carried by `server.json` stays the canonical identity
++ * of the installable artifact; acquiring that artifact is a separate policy.
++ */
++
++export const INDEX_ROOT_ENV = "POSITRONIC_MCP_INDEX_ROOT"
++export const INDEX_SHA256_ENV = "POSITRONIC_MCP_INDEX_SHA256"
++
++const SNAPSHOT_PATH = "public/catalog.json"
++const APP_SCHEMA_PATH = "schemas/pblabs-mcp-app.schema.0.2.json"
++const APP_SCHEMA_VERSION = "0.2"
++const SERVER_SCHEMA_PATH = "schemas/server.schema.2025-12-11.json"
++const SERVER_SCHEMA_ID = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
++const CATALOG_SCHEMA_PATH = "schemas/catalog.schema.1.0.json"
++const CATALOG_SCHEMA_SHA256 = "9ca17a0e30f9cec3ea05b5c75bf74f209a0c23457072c60b82ba5e1f3a214774"
++
++const PRODUCT = "positronic"
++const PLATFORM = "linux/amd64"
++
++const SHA256_PATTERN = /^[a-f0-9]{64}$/
++const REPO_DIGEST_PATTERN = /^[a-z0-9][a-z0-9._:/-]{0,199}@sha256:[a-f0-9]{64}$/
++const ENV_NAME_PATTERN = /^[A-Za-z_][A-Za-z0-9_]*$/
++const MCP_NAME_PATTERN = /^[a-zA-Z0-9.-]+\/[a-zA-Z0-9._-]+$/
++const ENV_FORMATS = new Set(["string", "number", "boolean", "filepath"])
++
++export interface IndexOptions {
++  readonly root: string
++  readonly snapshotSha256: string
 +}
 +
-+export const ProjectionSchema = Schema.Struct({
-+  dockerProfile: Schema.String,
-+  servers: Schema.Array(Schema.Struct({
-+    ...CatalogServer.fields,
-+    scope: Schema.Literals(["global", "local"]),
-+    profile: Schema.String,
-+  })),
-+}).annotate({ identifier: "PositronicMcpProjection" })
-+export type Projection = Schema.Schema.Type<typeof ProjectionSchema>
-+
-+export function dockerProfileName(projectPath: string): string {
-+  return `positronic-${createHash("sha256").update(resolve(projectPath)).digest("hex").slice(0, 20)}`
++interface LoadedIndex {
++  readonly catalog: IndexCatalog
++  readonly apps: readonly IndexApp[]
 +}
 +
-+export function projectProfile(projectPath: string, global: ActivationV2, local: ActivationV2, definitions: readonly Definition[]): Projection | McpDockerError {
-+  if (global.active.some((entry) => entry.scope !== "global")) {
-+    return new McpDockerError({ reason: "invalid-activation", message: "global activation can only select global profiles" })
++export function optionsFromEnv(env: NodeJS.ProcessEnv = process.env): IndexOptions {
++  return {
++    root: env[INDEX_ROOT_ENV] ?? "",
++    snapshotSha256: env[INDEX_SHA256_ENV] ?? "",
 +  }
-+  const selected = [...global.active, ...local.active].map((entry) =>
-+    definitions.find((candidate) => candidate.scope === entry.scope && candidate.profile.name === entry.name),
-+  )
-+  if (selected.some((entry) => !entry)) {
-+    return new McpDockerError({ reason: "not-found", message: "activated MCP profile definition is missing" })
-+  }
-+  const servers = new Map<string, Projection["servers"][number]>()
-+  for (const definition of selected.filter((item): item is Definition => item?.scope === "global")) {
-+    for (const server of definition.profile.servers) servers.set(server.id, { ...server, scope: definition.scope, profile: definition.profile.name })
-+  }
-+  for (const definition of selected.filter((item): item is Definition => item?.scope === "local")) {
-+    for (const server of definition.profile.servers) servers.set(server.id, { ...server, scope: definition.scope, profile: definition.profile.name })
-+  }
-+  return { dockerProfile: dockerProfileName(projectPath), servers: [...servers.values()].toSorted((a, b) => a.id.localeCompare(b.id)) }
 +}
 +
-+export * as Projection from "./projection"
++export class PblabsIndex {
++  private validators?: { catalog: ValidateFunction; app: ValidateFunction; server: ValidateFunction }
++
++  constructor(private readonly options: IndexOptions) {}
++
++  snapshot(): Effect.Effect<IndexCatalog, McpDockerError> {
++    return this.load().pipe(Effect.map((loaded) => loaded.catalog))
++  }
++
++  apps(): Effect.Effect<readonly IndexApp[], McpDockerError> {
++    return this.load().pipe(Effect.map((loaded) => loaded.apps))
++  }
++
++  app(id: string): Effect.Effect<IndexApp, McpDockerError> {
++    return this.load().pipe(
++      Effect.flatMap((loaded) => {
++        const app = loaded.apps.find((item) => item.id === id)
++        if (!app) return Effect.fail(error("not-found", `MCP app is not available for ${PRODUCT}: ${id}`))
++        return Effect.succeed(app)
++      }),
++    )
++  }
++
++  /**
++   * Approves metadata only. The digest is the recorded metadata digest of the
++   * app manifest; approving it never authorizes pulling the OCI artifact.
++   */
++  verify(id: string, digest: string): Effect.Effect<IndexApp, McpDockerError> {
++    return this.load().pipe(
++      Effect.flatMap((loaded) => {
++        const app = loaded.apps.find((item) => item.id === id)
++        if (!app) return Effect.fail(error("not-found", `MCP app is not available for ${PRODUCT}: ${id}`))
++        if (!SHA256_PATTERN.test(digest))
++          return Effect.fail(error("invalid-manifest", "MCP app metadata digest must be a lowercase sha256"))
++        if (app.manifestSha256 !== digest)
++          return Effect.fail(error("invalid-manifest", `MCP app metadata digest differs from the pinned index: ${id}`))
++        return Effect.succeed(app)
++      }),
++    )
++  }
++
++  private load(): Effect.Effect<LoadedIndex, McpDockerError> {
++    return Effect.tryPromise({
++      try: () => this.read(),
++      catch: (cause) =>
++        cause instanceof McpDockerError
++          ? cause
++          : new McpDockerError({ reason: "io", message: cause instanceof Error ? cause.message : String(cause) }),
++    })
++  }
++
++  private async read(): Promise<LoadedIndex> {
++    const root = await resolveRoot(this.options.root)
++    const snapshotBytes = await readPinned(root, SNAPSHOT_PATH, this.options.snapshotSha256, "catalog snapshot")
++    const snapshot = decodeJson(snapshotBytes, "catalog snapshot")
++    const validators = this.validators ?? (this.validators = await this.compile(root, snapshot))
++    validate(validators.catalog, snapshot, "catalog snapshot")
++
++    const entries = requireArray(snapshot.entries, "catalog snapshot entries")
++    const apps: IndexApp[] = []
++    const seenIds = new Set<string>()
++    const seenNames = new Set<string>()
++    for (const raw of entries) {
++      apps.push(await this.readApp(root, requireObject(raw, "catalog entry"), validators, seenIds, seenNames))
++    }
++    return { catalog: describe(snapshot, entries), apps }
++  }
++
++  private async compile(root: string, snapshot: Record<string, unknown>) {
++    const appPin = requireObject(snapshot.app_schema, "app schema pin")
++    if (appPin.version !== APP_SCHEMA_VERSION)
++      throw error("invalid-manifest", `unsupported PBLabs app schema pin: ${String(appPin.version)}`)
++    const appSchema = decodeJson(await readPinned(root, APP_SCHEMA_PATH, String(appPin.sha256), "app schema"), "app schema")
++
++    const serverPin = requireObject(snapshot.server_schema, "server schema pin")
++    if (serverPin.path !== SERVER_SCHEMA_PATH)
++      throw error("invalid-manifest", `unsupported MCP server schema pin: ${String(serverPin.path)}`)
++    const serverSchema = decodeJson(
++      await readPinned(root, SERVER_SCHEMA_PATH, String(serverPin.sha256), "server schema"),
++      "server schema",
++    )
++
++    const catalogSchema = decodeJson(
++      await readPinned(root, CATALOG_SCHEMA_PATH, CATALOG_SCHEMA_SHA256, "catalog schema"),
++      "catalog schema",
++    )
++
++    const draft2020 = new Ajv2020({ strict: false, allErrors: false })
++    addFormats(draft2020)
++    const draft7 = new Ajv({ strict: false, allErrors: false })
++    addFormats(draft7)
++    return {
++      catalog: draft2020.compile(catalogSchema),
++      app: draft2020.compile(appSchema),
++      server: draft7.compile(serverSchema),
++    }
++  }
++
++  private async readApp(
++    root: string,
++    entry: Record<string, unknown>,
++    validators: { catalog: ValidateFunction; app: ValidateFunction; server: ValidateFunction },
++    seenIds: Set<string>,
++    seenNames: Set<string>,
++  ): Promise<IndexApp> {
++    const manifestBytes = await readPinned(root, String(entry.manifest), String(entry.manifest_sha256), "app manifest")
++    const serverBytes = await readPinned(root, String(entry.server_json), String(entry.server_json_sha256), "server.json")
++    await readPinned(root, String(entry.documentation), String(entry.documentation_sha256), "documentation")
++    const manifest = decodeYaml(manifestBytes, "app manifest")
++    const server = decodeJson(serverBytes, "server.json")
++    validate(validators.app, manifest, "PBLabs app manifest")
++    validate(validators.server, server, "MCP server.json")
++
++    const app = requireObject(manifest, "app manifest")
++    const review = requireObject(app.review, "app review")
++    if (review.status !== "approved" || review.approved_release !== app.version)
++      throw error("invalid-manifest", `catalog entry is not an approved app release: ${String(entry.id)}`)
++    if (entry.id !== app.id || entry.source_class !== app.source_class || entry.version !== app.version)
++      throw error("invalid-manifest", `catalog entry identity does not match its app manifest: ${String(entry.id)}`)
++
++    const mcpName = String(app.mcp_name)
++    if (!MCP_NAME_PATTERN.test(mcpName)) throw error("invalid-manifest", `invalid MCP name: ${mcpName}`)
++    if (seenIds.has(String(app.id))) throw error("invalid-manifest", `duplicate MCP app id: ${String(app.id)}`)
++    if (seenNames.has(mcpName)) throw error("invalid-manifest", `duplicate MCP identity: ${mcpName}`)
++    seenIds.add(String(app.id))
++    seenNames.add(mcpName)
++
++    if (server.name !== mcpName || server.version !== app.version || server.$schema !== SERVER_SCHEMA_ID)
++      throw error("invalid-manifest", `server.json identity differs from the app manifest: ${String(entry.id)}`)
++
++    const packages = requireArray(server.packages, "server.json packages")
++    if (packages.length !== 1)
++      throw error("invalid-manifest", `server.json must declare exactly one package: ${String(entry.id)}`)
++    const pkg = requireObject(packages[0], "server.json package")
++    if (pkg.registryType !== "oci")
++      throw error("invalid-manifest", `server.json package is not an OCI artifact: ${String(entry.id)}`)
++    const identifier = String(pkg.identifier)
++    if (!REPO_DIGEST_PATTERN.test(identifier))
++      throw error("invalid-manifest", `server.json OCI package must use an exact repository digest: ${String(entry.id)}`)
++    const transport = requireObject(pkg.transport, "server.json transport")
++    if (transport.type !== "stdio")
++      throw error("invalid-manifest", `server.json transport is not supported by this manager: ${String(entry.id)}`)
++
++    const environment = readEnvironment(pkg.environmentVariables)
++    const runtime = requireObject(app.runtime, "runtime")
++    if (runtime.container !== true || runtime.transport !== "stdio")
++      throw error("invalid-manifest", `app runtime is not supported by this manager: ${String(entry.id)}`)
++
++    const compatibility = requireObject(app.compatibility, "compatibility")
++    const products = requireArray(compatibility.products, "compatibility products").map(String)
++    const platforms = requireArray(compatibility.platforms, "compatibility platforms").map(String)
++    if (!products.includes(PRODUCT))
++      throw error("invalid-manifest", `app does not support ${PRODUCT}: ${String(entry.id)}`)
++    if (!platforms.includes(PLATFORM))
++      throw error("invalid-manifest", `app has no supported ${PLATFORM} build: ${String(entry.id)}`)
++
++    const configuration = requireObject(app.configuration, "configuration")
++    const requiredSecrets = requireArray(configuration.required_secrets, "required secrets").map(String)
++    const declaredSecrets = environment.filter((item) => item.required && item.secret).map((item) => item.name)
++    if (!sameSet(requiredSecrets, declaredSecrets))
++      throw error("invalid-manifest", `server.json secret inputs do not match PBLabs metadata: ${String(entry.id)}`)
++
++    const security = requireObject(app.security, "security")
++    const mounts = requireArray(app.mounts, "app mounts").map((raw) => {
++      const mount = requireObject(raw, "app mount")
++      return {
++        target: String(mount.target),
++        kind: mount.kind as IndexMount["kind"],
++        access: mount.access as IndexMount["access"],
++        required: mount.required === true,
++      }
++    })
++
++    return {
++      id: String(app.id),
++      mcpName,
++      version: String(app.version),
++      publisher: String(app.publisher),
++      sourceClass: app.source_class as "official" | "community",
++      repositoryDigest: identifier,
++      platform: PLATFORM,
++      needsNetwork: security.needs_network === true,
++      writableData: configuration.writable_data === true,
++      requiredSecrets,
++      environmentVariables: environment,
++      mounts,
++      manifestSha256: String(entry.manifest_sha256),
++      serverJsonSha256: String(entry.server_json_sha256),
++      snapshotSha256: this.options.snapshotSha256,
++    }
++  }
++}
++
++function readEnvironment(raw: unknown): IndexEnvironmentVariable[] {
++  const variables = raw === undefined ? [] : requireArray(raw, "server.json environmentVariables")
++  const seen = new Set<string>()
++  const result: IndexEnvironmentVariable[] = []
++  for (const item of variables) {
++    const variable = requireObject(item, "server environment variable")
++    const name = String(variable.name)
++    if (!ENV_NAME_PATTERN.test(name)) throw error("invalid-manifest", `invalid environment variable name: ${name}`)
++    if (seen.has(name)) throw error("invalid-manifest", `duplicate environment variable name: ${name}`)
++    seen.add(name)
++    // The external `server.json` schema defaults both flags to false, so an
++    // absent flag means false. A secret that omits `isRequired` never enters
++    // the required-secret set, which fails the exact set equality below.
++    const required = variable.isRequired === undefined ? false : variable.isRequired
++    const secret = variable.isSecret === undefined ? false : variable.isSecret
++    if (typeof required !== "boolean" || typeof secret !== "boolean")
++      throw error("invalid-manifest", `environment variable flags must be booleans: ${name}`)
++    if ("value" in variable)
++      throw error("invalid-manifest", `environment variable declaration must not embed a value: ${name}`)
++    const format = variable.format === undefined ? undefined : String(variable.format)
++    if (format !== undefined && !ENV_FORMATS.has(format))
++      throw error("invalid-manifest", `invalid environment variable format: ${name}`)
++    result.push({ name, required, secret, ...(format !== undefined ? { format } : {}) })
++  }
++  return result
++}
++
++function describe(snapshot: Record<string, unknown>, entries: readonly unknown[]): IndexCatalog {
++  const appSchema = requireObject(snapshot.app_schema, "app schema pin")
++  const serverSchema = requireObject(snapshot.server_schema, "server schema pin")
++  return {
++    schemaVersion: String(snapshot.schema_version),
++    appSchema: { version: String(appSchema.version), sha256: String(appSchema.sha256) },
++    serverSchema: { path: String(serverSchema.path), sha256: String(serverSchema.sha256) },
++    entries: entries.map((raw) => {
++      const entry = requireObject(raw, "catalog entry")
++      return {
++        id: String(entry.id),
++        sourceClass: entry.source_class as "official" | "community",
++        version: String(entry.version),
++        manifest: String(entry.manifest),
++        manifestSha256: String(entry.manifest_sha256),
++        serverJson: String(entry.server_json),
++        serverJsonSha256: String(entry.server_json_sha256),
++        documentation: String(entry.documentation),
++        documentationSha256: String(entry.documentation_sha256),
++      }
++    }),
++  }
++}
++
++async function resolveRoot(root: string): Promise<string> {
++  if (!root) throw error("io", `local MCP index is not provisioned: set ${INDEX_ROOT_ENV}`)
++  if (!isAbsolute(root)) throw error("invalid-manifest", "local MCP index path must be absolute")
++  const info = await lstat(root).catch(() => undefined)
++  if (!info) throw error("io", `local MCP index is unavailable: ${root}`)
++  if (info.isSymbolicLink()) throw error("invalid-manifest", "local MCP index path must not be a symlink")
++  const resolved = await realpath(root)
++  const resolvedInfo = await lstat(resolved).catch(() => undefined)
++  if (!resolvedInfo?.isDirectory()) throw error("invalid-manifest", "local MCP index path must be a directory")
++  return resolved
++}
++
++async function readPinned(root: string, relativePath: string, expectedSha256: string, label: string): Promise<Buffer> {
++  if (!relativePath || isAbsolute(relativePath)) throw error("invalid-manifest", `invalid ${label} path`)
++  if (!SHA256_PATTERN.test(expectedSha256)) throw error("invalid-manifest", `missing ${label} hash`)
++  const candidate = join(root, relativePath)
++  const info = await lstat(candidate).catch(() => undefined)
++  if (!info) throw error("io", `${label} is missing from the pinned index: ${relativePath}`)
++  if (info.isSymbolicLink()) throw error("invalid-manifest", `symlink is not allowed for ${label}`)
++  if (!info.isFile()) throw error("invalid-manifest", `${label} path is not a regular file`)
++  const resolved = await realpath(candidate)
++  const inside = relative(root, resolved)
++  if (!inside || inside.startsWith("..") || isAbsolute(inside))
++    throw error("invalid-manifest", `${label} path escapes the pinned index`)
++  const content = await readFile(resolved)
++  if (createHash("sha256").update(content).digest("hex") !== expectedSha256)
++    throw error("invalid-manifest", `${label} does not match its catalog hash`)
++  return content
++}
++
++function validate(validator: ValidateFunction, value: unknown, label: string): void {
++  if (validator(value)) return
++  const first = validator.errors?.[0]
++  const location = first?.instancePath ? ` at ${first.instancePath}` : ""
++  throw error("invalid-manifest", `invalid ${label}${location}: ${first?.message ?? "schema violation"}`)
++}
++
++function decodeJson(content: Buffer, label: string): Record<string, unknown> {
++  try {
++    return requireObject(JSON.parse(content.toString("utf8")), label)
++  } catch (cause) {
++    if (cause instanceof McpDockerError) throw cause
++    throw error("invalid-manifest", `${label} is not valid JSON`)
++  }
++}
++
++function decodeYaml(content: Buffer, label: string): Record<string, unknown> {
++  try {
++    return requireObject(parseYaml(content.toString("utf8")), label)
++  } catch (cause) {
++    if (cause instanceof McpDockerError) throw cause
++    throw error("invalid-manifest", `${label} is not valid YAML`)
++  }
++}
++
++function requireObject(value: unknown, label: string): Record<string, unknown> {
++  if (!value || typeof value !== "object" || Array.isArray(value))
++    throw error("invalid-manifest", `${label} must be an object`)
++  return value as Record<string, unknown>
++}
++
++function requireArray(value: unknown, label: string): unknown[] {
++  if (!Array.isArray(value)) throw error("invalid-manifest", `${label} must be an array`)
++  return value
++}
++
++function sameSet(left: readonly string[], right: readonly string[]): boolean {
++  return left.length === right.length && left.every((item) => right.includes(item))
++}
++
++function error(reason: McpDockerError["reason"], message: string): McpDockerError {
++  return new McpDockerError({ reason, message })
++}
 diff --git c/packages/positronic-mcp-docker/src/schema.ts i/packages/positronic-mcp-docker/src/schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3078a78743f478883f9da6c3f5ecfbe13ba63c5c
+index 0000000000000000000000000000000000000000..3d163f0ced94655edb2a5726b9281fb726bc3ad9
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/schema.ts
-@@ -0,0 +1,213 @@
+@@ -0,0 +1,127 @@
 +import { Schema } from "effect"
 +
 +export const Mount = Schema.Struct({
 +  source: Schema.String,
 +  target: Schema.String,
 +  readonly: Schema.optional(Schema.Boolean),
++  kind: Schema.optional(Schema.Literal("secret")),
++  name: Schema.optional(Schema.String),
 +})
 +export type Mount = Schema.Schema.Type<typeof Mount>
 +
@@ -1713,180 +1979,88 @@ index 0000000000000000000000000000000000000000..3078a78743f478883f9da6c3f5ecfbe1
 +})
 +export type ManagedServerStatus = Schema.Schema.Type<typeof ManagedServerStatus>
 +
-+// F5 specifications are Positronic state, not Docker profile files.
-+export const CatalogServer = Schema.Struct({
-+  id: Schema.String,
-+  catalog: Schema.String,
-+  catalogDigest: Schema.String,
-+  image: Schema.String,
-+  tools: Schema.Array(Schema.String),
-+})
-+export type CatalogServer = Schema.Schema.Type<typeof CatalogServer>
-+
-+// Docker MCP v0.43.3 returns a bare hexadecimal catalog digest in JSON.
-+export const DockerCatalogIdentity = Schema.Struct({
-+  ref: Schema.String,
-+  digest: Schema.String,
-+  title: Schema.optional(Schema.String),
-+}).annotate({ identifier: "DockerMcpCatalogIdentity" })
-+export type DockerCatalogIdentity = Schema.Schema.Type<typeof DockerCatalogIdentity>
-+
-+export const DockerCatalogServerSummary = Schema.Struct({
++export const IndexEnvironmentVariable = Schema.Struct({
 +  name: Schema.String,
-+  image: Schema.optional(Schema.String),
-+  type: Schema.optional(Schema.String),
-+}).annotate({ identifier: "DockerMcpCatalogServerSummary" })
-+export type DockerCatalogServerSummary = Schema.Schema.Type<typeof DockerCatalogServerSummary>
++  required: Schema.Boolean,
++  secret: Schema.Boolean,
++  format: Schema.optional(Schema.String),
++})
++export type IndexEnvironmentVariable = Schema.Schema.Type<typeof IndexEnvironmentVariable>
 +
-+export const DockerCatalogServerListEntry = Schema.Union([
-+  DockerCatalogServerSummary,
-+  Schema.String,
-+  Schema.Struct({
-+    type: Schema.optional(Schema.String),
-+    image: Schema.optional(Schema.String),
-+    snapshot: Schema.Struct({ server: Schema.Struct({ name: Schema.String }) }),
-+  }),
-+])
++export const IndexMount = Schema.Struct({
++  target: Schema.String,
++  kind: Schema.Literals(["data", "cache", "secret"]),
++  access: Schema.Literals(["read-only", "read-write"]),
++  required: Schema.Boolean,
++})
++export type IndexMount = Schema.Schema.Type<typeof IndexMount>
 +
-+export const DockerProfileSummary = Schema.Struct({
++/**
++ * One MCP app published in the curated PBLabs index.
++ *
++ * `repositoryDigest` is the exact OCI reference that identifies the
++ * installable artifact. Reading this metadata never pulls an image and
++ * never authorizes an installation.
++ */
++export const IndexApp = Schema.Struct({
 +  id: Schema.String,
-+  name: Schema.optional(Schema.String),
-+}).annotate({ identifier: "DockerMcpProfileSummary" })
-+export type DockerProfileSummary = Schema.Schema.Type<typeof DockerProfileSummary>
++  mcpName: Schema.String,
++  version: Schema.String,
++  publisher: Schema.String,
++  sourceClass: Schema.Literals(["official", "community"]),
++  repositoryDigest: Schema.String,
++  platform: Schema.String,
++  needsNetwork: Schema.Boolean,
++  writableData: Schema.Boolean,
++  requiredSecrets: Schema.Array(Schema.String),
++  environmentVariables: Schema.Array(IndexEnvironmentVariable),
++  mounts: Schema.Array(IndexMount),
++  manifestSha256: Schema.String,
++  serverJsonSha256: Schema.String,
++  snapshotSha256: Schema.String,
++})
++export type IndexApp = Schema.Schema.Type<typeof IndexApp>
 +
-+export const DockerProfileDetail = Schema.Struct({
++export const IndexCatalogEntry = Schema.Struct({
 +  id: Schema.String,
-+  name: Schema.String,
-+  servers: Schema.Array(Schema.Struct({
-+    type: Schema.String,
-+    image: Schema.optional(Schema.String),
-+    source: Schema.optional(Schema.String),
-+    catalogRef: Schema.optional(Schema.String),
-+    tools: Schema.optional(Schema.Union([Schema.Null, Schema.Array(Schema.String)])),
-+    snapshot: Schema.optional(Schema.Struct({ server: Schema.Struct({ name: Schema.String, image: Schema.optional(Schema.String) }) })),
-+  })),
-+}).annotate({ identifier: "DockerMcpProfileDetail" })
-+export type DockerProfileDetail = Schema.Schema.Type<typeof DockerProfileDetail>
-+
-+export const DockerCatalogServer = Schema.Struct({
-+  type: Schema.Literal("image"),
-+  image: Schema.String,
-+  snapshot: Schema.Struct({
-+    server: Schema.Struct({
-+      name: Schema.String,
-+      image: Schema.String,
-+      tools: Schema.Array(Schema.Struct({ name: Schema.String })),
-+    }),
-+  }),
-+}).annotate({ identifier: "DockerMcpCatalogServer" })
-+export type DockerCatalogServer = Schema.Schema.Type<typeof DockerCatalogServer>
-+
-+// Inspection is read-only and must also support catalog entries that cannot be reconciled.
-+export const DockerCatalogServerDetail = Schema.Struct({
-+  type: Schema.String,
-+  image: Schema.optional(Schema.String),
-+  source: Schema.optional(Schema.String),
-+  snapshot: Schema.Struct({
-+    server: Schema.Struct({
-+      name: Schema.String,
-+      image: Schema.optional(Schema.String),
-+      tools: Schema.optional(Schema.Array(Schema.Struct({ name: Schema.String }))),
-+    }),
-+  }),
-+}).annotate({ identifier: "DockerMcpCatalogServerDetail" })
-+export type DockerCatalogServerDetail = Schema.Schema.Type<typeof DockerCatalogServerDetail>
-+
-+export const DockerProfileState = Schema.Struct({
-+  id: Schema.String,
-+  name: Schema.String,
-+  servers: Schema.Array(Schema.Struct({
-+    type: Schema.Literal("image"),
-+    image: Schema.String,
-+    catalogRef: Schema.String,
-+    tools: Schema.Union([Schema.Null, Schema.Array(Schema.String)]),
-+    snapshot: Schema.Struct({ server: Schema.Struct({ name: Schema.String, image: Schema.String }) }),
-+  })),
++  sourceClass: Schema.Literals(["official", "community"]),
++  version: Schema.String,
++  manifest: Schema.String,
++  manifestSha256: Schema.String,
++  serverJson: Schema.String,
++  serverJsonSha256: Schema.String,
++  documentation: Schema.String,
++  documentationSha256: Schema.String,
 +})
-+export type DockerProfileState = Schema.Schema.Type<typeof DockerProfileState>
++export type IndexCatalogEntry = Schema.Schema.Type<typeof IndexCatalogEntry>
 +
-+export const ManagedProfile = Schema.Struct({
-+  schemaVersion: Schema.Literal(1),
-+  projectPath: Schema.String,
-+  profile: Schema.String,
-+  contentHash: Schema.String,
++export const IndexCatalog = Schema.Struct({
++  schemaVersion: Schema.String,
++  appSchema: Schema.Struct({ version: Schema.String, sha256: Schema.String }),
++  serverSchema: Schema.Struct({ path: Schema.String, sha256: Schema.String }),
++  entries: Schema.Array(IndexCatalogEntry),
 +})
-+export type ManagedProfile = Schema.Schema.Type<typeof ManagedProfile>
-+
-+export const ProfileSpec = Schema.Struct({
-+  schemaVersion: Schema.Literal(2),
-+  name: Schema.String,
-+  servers: Schema.Array(CatalogServer),
-+})
-+export type ProfileSpec = Schema.Schema.Type<typeof ProfileSpec>
-+
-+export const ActivationV2 = Schema.Struct({
-+  schemaVersion: Schema.Literal(2),
-+  active: Schema.Array(Schema.Struct({ scope: Schema.Literals(["global", "local"]), name: Schema.String })),
-+})
-+export type ActivationV2 = Schema.Schema.Type<typeof ActivationV2>
++export type IndexCatalog = Schema.Schema.Type<typeof IndexCatalog>
 +
 +export class McpDockerError extends Schema.TaggedErrorClass<McpDockerError>()("McpDockerError", {
-+  reason: Schema.Literals(["invalid-manifest", "invalid-activation", "invalid-profile", "not-found", "io", "docker"]),
++  reason: Schema.Literals(["invalid-manifest", "invalid-profile", "not-found", "io", "docker"]),
 +  message: Schema.String,
 +  path: Schema.optional(Schema.String),
 +}) {}
 +
-+export function validateCatalogReference(reference: string, digest: string): McpDockerError | undefined {
-+  if (!/^sha256:[a-f0-9]{64}$/.test(digest)) {
-+    return new McpDockerError({ reason: "invalid-profile", message: "catalog content digest must be sha256" })
-+  }
-+  if (reference.includes("*") || /:latest(?:$|@)/i.test(reference)) {
-+    return new McpDockerError({ reason: "invalid-profile", message: "catalog reference must not use a glob or latest tag" })
-+  }
-+  if (!/^[a-z0-9][a-z0-9.-]*(?::[0-9]{1,5})?(?:\/[a-z0-9][a-z0-9._-]*)+(?::[a-zA-Z0-9][a-zA-Z0-9._-]*|@sha256:[a-f0-9]{64})$/.test(reference)) {
-+    return new McpDockerError({ reason: "invalid-profile", message: "catalog reference must be a versioned OCI reference" })
-+  }
-+}
-+
-+export function validateProfile(spec: ProfileSpec): McpDockerError | undefined {
-+  if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(spec.name)) {
-+    return new McpDockerError({ reason: "invalid-profile", message: "profile name must be lowercase and path-safe" })
-+  }
-+  if (new Set(spec.servers.map((server) => server.id)).size !== spec.servers.length) {
-+    return new McpDockerError({ reason: "invalid-profile", message: "server IDs must be unique" })
-+  }
-+  for (const server of spec.servers) {
-+    if (!/^[a-z0-9][a-z0-9_-]{0,62}$/.test(server.id)) {
-+      return new McpDockerError({ reason: "invalid-profile", message: "server ID must be lowercase and path-safe" })
-+    }
-+    const catalogError = validateCatalogReference(server.catalog, server.catalogDigest)
-+    if (catalogError) return catalogError
-+    if (!/@sha256:[a-f0-9]{64}$/.test(server.image)) {
-+      return new McpDockerError({ reason: "invalid-profile", message: "local server image must be digest-pinned" })
-+    }
-+    if (new Set(server.tools).size !== server.tools.length || server.tools.some((tool) => !/^[a-zA-Z0-9_.-]+$/.test(tool))) {
-+      return new McpDockerError({ reason: "invalid-profile", message: "tool names must be unique identifiers" })
-+    }
-+  }
-+}
-+
 +export * as McpSchema from "./schema"
 diff --git c/packages/positronic-mcp-docker/src/service.ts i/packages/positronic-mcp-docker/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..07e12ca62a2711fe1bd81b11109f5fc96f1d6ebf
+index 0000000000000000000000000000000000000000..d39db4fb14d4a3034611d8e8898798148f3064f4
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/service.ts
-@@ -0,0 +1,418 @@
-+import { Context, Effect, Layer, Option, Schema } from "effect"
-+import { createHash } from "node:crypto"
+@@ -0,0 +1,119 @@
++import { Context, Effect, Layer } from "effect"
 +import { resolve } from "node:path"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Paths } from "@positronic/projects"
-+import { DockerMcpAdapter } from "./adapter"
-+import { activationPath, globalActivationPath, managedProfilePath, mcpAuditPath, profilePath, reconcileLockPath } from "./paths"
-+import { projectProfile, type Projection } from "./projection"
-+import { DockerCatalogIdentity, DockerCatalogServer, DockerCatalogServerDetail, DockerCatalogServerListEntry, DockerCatalogServerSummary, DockerProfileDetail, DockerProfileState, DockerProfileSummary, McpDockerError, validateCatalogReference, type ManagedProfile } from "./schema"
-+import { McpStore } from "./store"
++import { PblabsIndex, optionsFromEnv, type IndexOptions } from "./pblabs-index"
++import { McpDockerError, type IndexApp, type IndexCatalog } from "./schema"
 +import { ManagedServers, projectRootForDirectory } from "./managed"
 +
 +export type LocalMcpConfig = {
@@ -1908,364 +2082,70 @@ index 0000000000000000000000000000000000000000..07e12ca62a2711fe1bd81b11109f5fc9
 +   * @adr 0004-ter
 +   */
 +  readonly managedServers: ManagedServers
-+  readonly managed: (projectPath: string) => Effect.Effect<ManagedProfile | undefined, McpDockerError>
-+  readonly catalogs: () => Effect.Effect<readonly DockerCatalogIdentity[], McpDockerError>
-+  readonly catalog: (reference: string) => Effect.Effect<DockerCatalogIdentity, McpDockerError>
-+  readonly servers: (reference: string) => Effect.Effect<readonly DockerCatalogServerSummary[], McpDockerError>
-+  readonly server: (reference: string, server: string) => Effect.Effect<DockerCatalogServerDetail, McpDockerError>
-+  readonly profiles: () => Effect.Effect<readonly DockerProfileSummary[], McpDockerError>
-+  readonly profile: (profile: string) => Effect.Effect<DockerProfileDetail, McpDockerError>
 +  /**
-+   * Lists catalogs installed in the Docker MCP plugin.
-+   * @capability experimental.positronic.mcp.catalog.list
++   * Lists the MCP apps published in the curated PBLabs index.
++   *
++   * The index is the only source of MCP app metadata. The Docker MCP Catalog
++   * is not a dependency of this agent.
++   * @capability experimental.positronic.mcp.index.list
 +   * @invoker operator
 +   * @input none
-+   * @output string
-+   * @example yield* mcpDocker.catalogList()
-+   * @adr 0004-bis
++   * @output IndexApp[]
++   * @example yield* mcpDocker.indexApps()
++   * @adr 0052
 +   */
-+  readonly catalogList: () => Effect.Effect<string, McpDockerError>
++  readonly indexApps: () => Effect.Effect<readonly IndexApp[], McpDockerError>
 +  /**
-+   * Shows one installed catalog without changing activation.
-+   * @capability experimental.positronic.mcp.catalog.show
++   * Shows one MCP app published in the PBLabs index, with the exact OCI
++   * reference and digest that identify the installable artifact.
++   * @capability experimental.positronic.mcp.index.show
 +   * @invoker operator
-+   * @input { reference: string }
-+   * @output string
-+   * @example yield* mcpDocker.catalogShow("ghcr.io/example/catalog:v1")
-+   * @adr 0004-bis
++   * @input { id: string }
++   * @output IndexApp
++   * @example yield* mcpDocker.indexApp("pblabs.percival-notes")
++   * @adr 0052
 +   */
-+  readonly catalogShow: (reference: string) => Effect.Effect<string, McpDockerError>
++  readonly indexApp: (id: string) => Effect.Effect<IndexApp, McpDockerError>
 +  /**
-+   * Checks that an installed catalog has the exact expected content digest.
-+   * @capability experimental.positronic.mcp.catalog.verify
++   * Checks that an app matches a recorded metadata digest. This approves
++   * metadata only; it never authorizes an image pull.
++   * @capability experimental.positronic.mcp.index.verify
 +   * @invoker operator, runtime
-+   * @input { reference: string, digest: string }
-+   * @output DockerCatalogIdentity
-+   * @example yield* mcpDocker.catalogVerify("ghcr.io/example/catalog:v1", "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa")
-+   * @adr 0004-bis
++   * @input { id: string, digest: string }
++   * @output IndexApp
++   * @example yield* mcpDocker.indexVerify("pblabs.percival-notes", "…")
++   * @adr 0052
 +   */
-+  readonly catalogVerify: (reference: string, digest: string) => Effect.Effect<DockerCatalogIdentity, McpDockerError>
++  readonly indexVerify: (id: string, digest: string) => Effect.Effect<IndexApp, McpDockerError>
 +  /**
-+   * Lists servers in an installed catalog.
-+   * @capability experimental.positronic.mcp.catalog.servers
-+   * @invoker operator
-+   * @input { reference: string }
-+   * @output string
-+   * @example yield* mcpDocker.catalogServers("ghcr.io/example/catalog:v1")
-+   * @adr 0004-bis
-+   */
-+  readonly catalogServers: (reference: string) => Effect.Effect<string, McpDockerError>
-+  /**
-+   * Inspects one server in an installed catalog.
-+   * @capability experimental.positronic.mcp.server.inspect
-+   * @invoker operator
-+   * @input { reference: string, server: string }
-+   * @output string
-+   * @example yield* mcpDocker.serverInspect("ghcr.io/example/catalog:v1", "search")
-+   * @adr 0004-bis
-+   */
-+  readonly serverInspect: (reference: string, server: string) => Effect.Effect<string, McpDockerError>
-+  /**
-+   * Lists Docker profiles; Positronic does not take ownership of these entries.
-+   * @capability experimental.positronic.mcp.profile.list
++   * Returns the pinned snapshot of the index, for operator inspection.
++   * @capability experimental.positronic.mcp.index.snapshot
 +   * @invoker operator
 +   * @input none
-+   * @output string
-+   * @example yield* mcpDocker.profileList()
-+   * @adr 0004-bis
++   * @output IndexCatalog
++   * @example yield* mcpDocker.indexSnapshot()
++   * @adr 0052
 +   */
-+  readonly profileList: () => Effect.Effect<string, McpDockerError>
-+  /**
-+   * Shows one Docker profile without modifying it.
-+   * @capability experimental.positronic.mcp.profile.show
-+   * @invoker operator
-+   * @input { profile: string }
-+   * @output string
-+   * @example yield* mcpDocker.profileShow("positronic-demo")
-+   * @adr 0004-bis
-+   */
-+  readonly profileShow: (profile: string) => Effect.Effect<string, McpDockerError>
-+  /**
-+   * Previews the composed Positronic profile without changing Docker state.
-+   * @capability experimental.positronic.mcp.profile.preview
-+   * @invoker operator
-+   * @input { projectPath: string }
-+   * @output Projection
-+   * @example yield* mcpDocker.profilePreview("/projects/demo")
-+   * @adr 0004-bis
-+   */
-+  readonly profilePreview: (projectPath: string) => Effect.Effect<Projection, McpDockerError>
-+  /**
-+   * Verifies the composed profile against installed catalog digests, local images and tool names.
-+   * @capability experimental.positronic.mcp.profile.validate
-+   * @invoker operator
-+   * @input { projectPath: string }
-+   * @output Projection
-+   * @example yield* mcpDocker.profileValidate("/projects/demo")
-+   * @adr 0004-bis
-+   */
-+  readonly profileValidate: (projectPath: string) => Effect.Effect<Projection, McpDockerError>
-+  /**
-+   * Creates and verifies an immutable Docker profile for a validated project specification.
-+   * @capability experimental.positronic.mcp.profile.reconcile
-+   * @invoker operator
-+   * @input { projectPath: string }
-+   * @output ManagedProfile
-+   * @example yield* mcpDocker.profileReconcile("/projects/demo")
-+   * @adr 0004-bis
-+   */
-+  readonly profileReconcile: (projectPath: string) => Effect.Effect<ManagedProfile, McpDockerError>
++  readonly indexSnapshot: () => Effect.Effect<IndexCatalog, McpDockerError>
 +  readonly activeConfigs: (projectPath: string) => Effect.Effect<Record<string, LocalMcpConfig>, McpDockerError>
 +}
 +
 +export class Service extends Context.Service<Service, Interface>()("@positronic/McpDocker") {}
 +
-+export const make = (paths: Paths.PositronicPaths, adapter = new DockerMcpAdapter()): Interface => {
-+  const store = new McpStore()
++export const make = (paths: Paths.PositronicPaths, options: IndexOptions = optionsFromEnv()): Interface => {
 +  const managedServers = new ManagedServers(paths)
-+  const decodeDocker = <A>(output: string, decode: (value: unknown) => Option.Option<A>, label: string): Effect.Effect<A, McpDockerError> =>
-+    Effect.gen(function* () {
-+      const value = yield* Effect.try({
-+        try: () => JSON.parse(output) as unknown,
-+        catch: () => new McpDockerError({ reason: "docker", message: `Docker MCP returned invalid ${label} JSON` }),
-+      })
-+      const decoded = decode(value)
-+      if (decoded._tag === "None") return yield* new McpDockerError({ reason: "docker", message: `Docker MCP returned an invalid ${label}` })
-+      return decoded.value
-+    })
-+  const dockerError = (cause: { message: string }) => new McpDockerError({ reason: "docker", message: cause.message })
-+  const catalogs = () => adapter.catalogListJson().pipe(
-+    Effect.mapError(dockerError),
-+    Effect.flatMap((output) => decodeDocker(output, Schema.decodeUnknownOption(Schema.Array(DockerCatalogIdentity)), "catalog list")),
-+  )
-+  const profiles = () => adapter.profileListJson().pipe(
-+    Effect.mapError(dockerError),
-+    Effect.flatMap((output) => decodeDocker(output, Schema.decodeUnknownOption(Schema.Array(DockerProfileSummary)), "profile list")),
-+  )
-+  const servers = Effect.fn("McpDocker.servers")(function* (reference: string) {
-+    const found = (yield* catalogs()).some((item) => item.ref === reference)
-+    if (!found) return yield* new McpDockerError({ reason: "not-found", message: "MCP catalog not found" })
-+    const output = yield* adapter.catalogServersJson(reference).pipe(Effect.mapError(dockerError))
-+    const entries = yield* decodeDocker(output, Schema.decodeUnknownOption(Schema.Array(DockerCatalogServerListEntry)), "catalog server list")
-+    return entries.map((entry) => typeof entry === "string"
-+      ? { name: entry }
-+      : "name" in entry
-+        ? entry
-+        : { name: entry.snapshot.server.name, image: entry.image, type: entry.type })
-+  })
-+  const projectRoot = (directory: string) =>
-+    Effect.tryPromise({
-+      try: async () => (await projectRootForDirectory(directory)) ?? resolve(directory),
-+      catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
-+    })
-+
-+  const verifyCatalog = Effect.fn("McpDocker.catalogVerify")(function* (reference: string, digest: string) {
-+    const invalid = validateCatalogReference(reference, digest)
-+    if (invalid) return yield* invalid
-+    const output = yield* adapter.catalogDigest(reference).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+    const actualDigest = output.trim()
-+    if (!/^[a-f0-9]{64}$/.test(actualDigest)) {
-+      return yield* new McpDockerError({ reason: "docker", message: "Docker MCP returned an invalid catalog identity" })
-+    }
-+    if (`sha256:${actualDigest}` !== digest) {
-+      return yield* new McpDockerError({ reason: "invalid-profile", message: "installed catalog digest differs from the expected content digest" })
-+    }
-+    return { ref: reference, digest: actualDigest } satisfies DockerCatalogIdentity
-+  })
-+
-+  const preview = Effect.fn("McpDocker.profilePreview")(function* (projectPath: string) {
-+    const root = yield* projectRoot(projectPath)
-+    const [global, local] = yield* Effect.all([
-+      store.readActivationV2(globalActivationPath(paths)),
-+      store.readActivationV2(activationPath(root)),
-+    ])
-+    const active = [...global.active, ...local.active]
-+    const definitions = yield* Effect.forEach(active, (entry) =>
-+      store.readProfile(profilePath(paths, entry.scope, entry.name, root)).pipe(
-+        Effect.flatMap((profile) => profile.name === entry.name
-+          ? Effect.succeed({ scope: entry.scope, profile })
-+          : Effect.fail(new McpDockerError({ reason: "invalid-profile", message: "MCP profile name differs from filename" }))),
-+      ),
-+    )
-+    const projected = projectProfile(root, global, local, definitions)
-+    if (projected instanceof McpDockerError) return yield* projected
-+    return projected
-+  })
-+
-+  const validate = Effect.fn("McpDocker.profileValidate")(function* (projectPath: string) {
-+    const projected = yield* preview(projectPath)
-+    const catalogs = new Set<string>()
-+    const owners = new Set<string>()
-+    for (const server of projected.servers) {
-+      for (const tool of server.tools) {
-+        if (owners.has(tool) || tool === "code-mode" || tool.startsWith("mcp-")) {
-+          return yield* new McpDockerError({ reason: "invalid-profile", message: `tool ${tool} cannot be attributed to one server` })
-+        }
-+        owners.add(tool)
-+      }
-+      const key = `${server.catalog}@${server.catalogDigest}`
-+      if (!catalogs.has(key)) {
-+        yield* verifyCatalog(server.catalog, server.catalogDigest)
-+        catalogs.add(key)
-+      }
-+      const output = yield* adapter.catalogInspect(server.catalog, server.id).pipe(
-+        Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })),
-+      )
-+      const value = yield* Effect.try({
-+        try: () => JSON.parse(output),
-+        catch: () => new McpDockerError({ reason: "docker", message: "Docker MCP returned invalid server JSON" }),
-+      })
-+      const decoded = Schema.decodeUnknownOption(DockerCatalogServer)(value)
-+      if (decoded._tag === "None") {
-+        return yield* new McpDockerError({ reason: "invalid-profile", message: `server ${server.id} is not a pinned local image` })
-+      }
-+      const actual = decoded.value
-+      if (actual.snapshot.server.name !== server.id || actual.image !== server.image || actual.snapshot.server.image !== server.image) {
-+        return yield* new McpDockerError({ reason: "invalid-profile", message: `server ${server.id} identity or image differs from the profile specification` })
-+      }
-+      const available = new Set(actual.snapshot.server.tools.map((tool) => tool.name))
-+      if (server.tools.some((tool) => !available.has(tool))) {
-+        return yield* new McpDockerError({ reason: "invalid-profile", message: `server ${server.id} has an unknown tool in the profile specification` })
-+      }
-+    }
-+    return projected
-+  })
-+
-+  const verifyDockerProfile = Effect.fn("McpDocker.verifyDockerProfile")(function* (profile: string, projected: Projection) {
-+    const output = yield* adapter.profileShowJson(profile).pipe(
-+      Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })),
-+    )
-+    const value = yield* Effect.try({
-+      try: () => JSON.parse(output),
-+      catch: () => new McpDockerError({ reason: "docker", message: "Docker MCP returned invalid profile JSON" }),
-+    })
-+    const decoded = Schema.decodeUnknownOption(DockerProfileState)(value)
-+    if (decoded._tag === "None" || decoded.value.id !== profile || decoded.value.name !== profile || decoded.value.servers.length !== projected.servers.length) {
-+      return yield* new McpDockerError({ reason: "invalid-profile", message: "Docker MCP profile differs from the Positronic specification" })
-+    }
-+    for (const expected of projected.servers) {
-+      const actual = decoded.value.servers.find((server) => server.snapshot.server.name === expected.id)
-+      if (!actual || actual.image !== expected.image || actual.snapshot.server.image !== expected.image || actual.catalogRef !== expected.catalog ||
-+        actual.tools === null || actual.tools.toSorted().join("\0") !== [...expected.tools].toSorted().join("\0")) {
-+        return yield* new McpDockerError({ reason: "invalid-profile", message: `Docker MCP profile server ${expected.id} differs from the Positronic specification` })
-+      }
-+    }
-+  })
-+
-+  const reconcile = Effect.fn("McpDocker.profileReconcile")(function* (projectPath: string) {
-+    const root = yield* projectRoot(projectPath)
-+    if (!(yield* Effect.promise(() => Bun.file(`${root}/.positronic/project.json`).exists()))) {
-+      return yield* new McpDockerError({ reason: "not-found", message: "MCP reconciliation requires a Positronic project" })
-+    }
-+    return yield* store.withLock(reconcileLockPath(root), () => Effect.gen(function* () {
-+      const projected = yield* validate(root)
-+      if (projected.servers.length === 0) return yield* new McpDockerError({ reason: "invalid-profile", message: "cannot reconcile an empty MCP profile" })
-+      const contentHash = createHash("sha256").update(JSON.stringify(projected.servers)).digest("hex")
-+      const profile = `${projected.dockerProfile}-${contentHash.slice(0, 12)}`
-+      const markerPath = managedProfilePath(root)
-+      const previous = yield* store.readManagedProfile(markerPath)
-+      if (previous && (previous.projectPath !== root || !previous.profile.startsWith(`${projected.dockerProfile}-`))) {
-+        return yield* new McpDockerError({ reason: "invalid-profile", message: "Docker MCP profile marker belongs to another project" })
-+      }
-+      const audit = (result: string) => store.appendAudit(mcpAuditPath(paths), {
-+        ts: new Date().toISOString(), capability: "experimental.positronic.mcp.profile.reconcile", invoker: "operator",
-+        project: root, profile, decision: result === "denied" ? "deny" : "allow", result,
-+      })
-+      const listed = yield* adapter.profileListJson().pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+      const value = yield* Effect.try({
-+        try: () => JSON.parse(listed),
-+        catch: () => new McpDockerError({ reason: "docker", message: "Docker MCP returned invalid profile list JSON" }),
-+      })
-+      const entries = Schema.decodeUnknownOption(Schema.Array(Schema.Struct({ id: Schema.String })))(value)
-+      if (entries._tag === "None") return yield* new McpDockerError({ reason: "docker", message: "Docker MCP returned an invalid profile list" })
-+      const exists = entries.value.some((entry) => entry.id === profile)
-+      if (exists && (previous?.profile !== profile || previous.contentHash !== contentHash)) {
-+        yield* audit("denied")
-+        return yield* new McpDockerError({ reason: "invalid-profile", message: "Docker MCP profile name is already in use without a matching ownership marker" })
-+      }
-+      const marker = { schemaVersion: 1 as const, projectPath: root, profile, contentHash }
-+      if (exists) {
-+        yield* verifyDockerProfile(profile, projected)
-+        yield* audit("verified")
-+        return marker
-+      }
-+      yield* audit("started")
-+      let created = false
-+      const applied = Effect.gen(function* () {
-+        yield* adapter.profileCreate(profile).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+        created = true
-+        for (const server of projected.servers) {
-+          yield* adapter.profileAdd(profile, `catalog://${server.catalog}/${server.id}`).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+          yield* adapter.profileDisableAll(profile, server.id).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+          for (const tool of server.tools) {
-+            yield* adapter.profileEnableTool(profile, server.id, tool).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+          }
-+        }
-+        yield* verifyDockerProfile(profile, projected)
-+        const current = yield* validate(root)
-+        if (JSON.stringify(current) !== JSON.stringify(projected)) {
-+          return yield* new McpDockerError({ reason: "invalid-profile", message: "MCP profile specification changed during reconciliation" })
-+        }
-+        yield* store.writeManagedProfile(markerPath, marker)
-+      }).pipe(Effect.catch((error) => Effect.gen(function* () {
-+        const cleaned = created ? yield* adapter.profileDelete(profile).pipe(Effect.match({ onFailure: () => false, onSuccess: () => true })) : true
-+        yield* audit("failed").pipe(Effect.ignore)
-+        if (!cleaned) return yield* new McpDockerError({ reason: "docker", message: "Docker MCP reconciliation failed and the new profile could not be removed" })
-+        return yield* error
-+      }))).pipe(Effect.uninterruptible)
-+      yield* applied
-+      yield* audit("committed")
-+      return marker
-+    }))
-+  })
-+
++  const index = new PblabsIndex(options)
 +  return {
 +    managedServers,
-+    managed: (projectPath) => store.readManagedProfile(managedProfilePath(resolve(projectPath))),
-+    catalogs,
-+    catalog: Effect.fn("McpDocker.catalog")(function* (reference: string) {
-+      const found = (yield* catalogs()).find((item) => item.ref === reference)
-+      if (!found) return yield* new McpDockerError({ reason: "not-found", message: "MCP catalog not found" })
-+      return found
-+    }),
-+    servers,
-+    server: Effect.fn("McpDocker.server")(function* (reference: string, server: string) {
-+      const entries = yield* servers(reference)
-+      if (!entries.some((item) => item.name === server)) return yield* new McpDockerError({ reason: "not-found", message: "MCP server not found" })
-+      const detail = yield* adapter.catalogInspect(reference, server).pipe(Effect.mapError(dockerError))
-+      return yield* decodeDocker(detail, Schema.decodeUnknownOption(DockerCatalogServerDetail), "server")
-+    }),
-+    profiles,
-+    profile: Effect.fn("McpDocker.profile")(function* (profile: string) {
-+      if (!(yield* profiles()).some((item) => item.id === profile)) {
-+        return yield* new McpDockerError({ reason: "not-found", message: "MCP profile not found" })
-+      }
-+      const output = yield* adapter.profileShowJson(profile).pipe(Effect.mapError(dockerError))
-+      return yield* decodeDocker(output, Schema.decodeUnknownOption(DockerProfileDetail), "profile")
-+    }),
-+    catalogList: () => adapter.catalogList().pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message }))),
-+    catalogShow: Effect.fn("McpDocker.catalogShow")(function* (reference: string) {
-+      const output = yield* adapter.catalogListJson().pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message })))
-+      const value = yield* Effect.try({
-+        try: () => JSON.parse(output),
-+        catch: () => new McpDockerError({ reason: "docker", message: "Docker MCP returned invalid catalog list JSON" }),
-+      })
-+      const decoded = Schema.decodeUnknownOption(Schema.Array(DockerCatalogIdentity))(value)
-+      if (decoded._tag === "None") return yield* new McpDockerError({ reason: "docker", message: "Docker MCP returned an invalid catalog list" })
-+      const catalog = decoded.value.find((item) => item.ref === reference)
-+      if (!catalog) return yield* new McpDockerError({ reason: "not-found", message: `MCP catalog not found: ${reference}` })
-+      return JSON.stringify(catalog, null, 2)
-+    }),
-+    catalogVerify: verifyCatalog,
-+    catalogServers: (reference) => adapter.catalogServers(reference).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message }))),
-+    serverInspect: (reference, server) => adapter.catalogInspect(reference, server).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message }))),
-+    profileList: () => adapter.profileList().pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message }))),
-+    profileShow: (profile) => adapter.profileShow(profile).pipe(Effect.mapError((cause) => new McpDockerError({ reason: "docker", message: cause.message }))),
-+    profilePreview: preview,
-+    profileValidate: validate,
-+    profileReconcile: reconcile,
++    indexApps: () => index.apps(),
++    indexApp: (id) => index.app(id),
++    indexVerify: (id, digest) => index.verify(id, digest),
++    indexSnapshot: () => index.snapshot(),
 +    activeConfigs: Effect.fn("McpDocker.activeConfigs")(function* (projectPath: string) {
-+      const root = yield* projectRoot(projectPath)
++      const root = yield* Effect.tryPromise({
++        try: async () => (await projectRootForDirectory(projectPath)) ?? resolve(projectPath),
++        catch: (cause) => new McpDockerError({ reason: "io", message: message(cause) }),
++      })
 +      const effective = yield* Effect.tryPromise({
 +        try: () => managedServers.effective(root),
 +        catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
@@ -2294,271 +2174,6 @@ index 0000000000000000000000000000000000000000..07e12ca62a2711fe1bd81b11109f5fc9
 +
 +export * from "./paths"
 +export * from "./schema"
-+export * from "./store"
-diff --git c/packages/positronic-mcp-docker/src/store.ts i/packages/positronic-mcp-docker/src/store.ts
-new file mode 100644
-index 0000000000000000000000000000000000000000..5b34d1f4ee3077bba803668d175dfd747e0a0d33
---- /dev/null
-+++ i/packages/positronic-mcp-docker/src/store.ts
-@@ -0,0 +1,156 @@
-+import { dirname, join } from "node:path"
-+import { mkdir, open, readFile, rename, rm, stat, writeFile } from "node:fs/promises"
-+import { Effect, Schema } from "effect"
-+import { ActivationV2, ManagedProfile, McpDockerError, ProfileSpec, validateProfile } from "./schema"
-+
-+const EMPTY_ACTIVATION_V2 = { schemaVersion: 2 as const, active: [] }
-+
-+export class McpStore {
-+  withLock<A>(path: string, effect: () => Effect.Effect<A, McpDockerError>): Effect.Effect<A, McpDockerError> {
-+    return withLock(path, effect)
-+  }
-+
-+  readManagedProfile(path: string): Effect.Effect<ManagedProfile | undefined, McpDockerError> {
-+    return readValue(path, undefined).pipe(Effect.flatMap((value) => {
-+      if (value === undefined) return Effect.succeed(undefined)
-+      const decoded = Schema.decodeUnknownOption(ManagedProfile)(value)
-+      return decoded._tag === "Some"
-+        ? Effect.succeed(decoded.value)
-+        : Effect.fail(new McpDockerError({ reason: "invalid-profile", path, message: "invalid managed Docker MCP profile marker" }))
-+    }))
-+  }
-+
-+  writeManagedProfile(path: string, value: ManagedProfile): Effect.Effect<ManagedProfile, McpDockerError> {
-+    return writeJson(path, value)
-+  }
-+
-+  appendAudit(path: string, event: Record<string, string>): Effect.Effect<void, McpDockerError> {
-+    return Effect.tryPromise({
-+      try: async () => {
-+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-+        const file = await open(path, "a", 0o600)
-+        try {
-+          await file.writeFile(JSON.stringify(event) + "\n")
-+          await file.sync()
-+        } finally {
-+          await file.close()
-+        }
-+      },
-+      catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
-+    })
-+  }
-+
-+  readActivationV2(path: string): Effect.Effect<ActivationV2, McpDockerError> {
-+    return readValue(path, EMPTY_ACTIVATION_V2).pipe(
-+      Effect.flatMap((value) => {
-+        const decoded = Schema.decodeUnknownOption(ActivationV2)(value)
-+        if (decoded._tag === "None") return Effect.fail(new McpDockerError({ reason: "invalid-activation", path, message: "invalid MCP activation v2" }))
-+        if (
-+          decoded.value.active.some((entry) => !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(entry.name)) ||
-+          new Set(decoded.value.active.map((entry) => `${entry.scope}:${entry.name}`)).size !== decoded.value.active.length
-+        ) return Effect.fail(new McpDockerError({ reason: "invalid-activation", path, message: "invalid or duplicate MCP profile activation" }))
-+        return Effect.succeed(decoded.value)
-+      }),
-+    )
-+  }
-+
-+  readProfile(path: string): Effect.Effect<ProfileSpec, McpDockerError> {
-+    return readValue(path, undefined).pipe(
-+      Effect.flatMap((value) => {
-+        const decoded = Schema.decodeUnknownOption(ProfileSpec)(value)
-+        if (decoded._tag === "None") return Effect.fail(new McpDockerError({ reason: "invalid-profile", path, message: "invalid MCP profile specification" }))
-+        const invalid = validateProfile(decoded.value)
-+        return invalid ? Effect.fail(invalid) : Effect.succeed(decoded.value)
-+      }),
-+    )
-+  }
-+
-+  writeProfile(path: string, profile: ProfileSpec): Effect.Effect<ProfileSpec, McpDockerError> {
-+    const invalid = validateProfile(profile)
-+    return invalid ? Effect.fail(invalid) : withLock(`${path}.lock`, () => writeJson(path, profile))
-+  }
-+
-+  writeActivationV2(path: string, activation: ActivationV2): Effect.Effect<ActivationV2, McpDockerError> {
-+    if (
-+      Schema.decodeUnknownOption(ActivationV2)(activation)._tag === "None" ||
-+      activation.active.some((entry) => !/^[a-z0-9][a-z0-9_-]{0,62}$/.test(entry.name)) ||
-+      new Set(activation.active.map((entry) => `${entry.scope}:${entry.name}`)).size !== activation.active.length
-+    ) {
-+      return Effect.fail(new McpDockerError({ reason: "invalid-activation", path, message: "invalid or duplicate MCP profile activation" }))
-+    }
-+    return withLock(`${path}.lock`, () => writeJson(path, activation))
-+  }
-+
-+}
-+
-+function readValue(path: string, fallback: unknown): Effect.Effect<unknown, McpDockerError> {
-+  return Effect.tryPromise({
-+    try: async () => (await Bun.file(path).exists()) ? Bun.file(path).json() : fallback,
-+    catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
-+  })
-+}
-+
-+function writeJson<A>(path: string, value: A): Effect.Effect<A, McpDockerError> {
-+  return Effect.tryPromise({
-+    try: async () => {
-+      await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-+      const temporary = join(dirname(path), `.${crypto.randomUUID()}.tmp`)
-+      await writeFile(temporary, JSON.stringify(value, null, 2) + "\n", { mode: 0o600 })
-+      await rename(temporary, path)
-+      return value
-+    },
-+    catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
-+  })
-+}
-+
-+function withLock<A>(path: string, effect: () => Effect.Effect<A, McpDockerError>): Effect.Effect<A, McpDockerError> {
-+  return Effect.acquireUseRelease(
-+    Effect.tryPromise({
-+      try: async () => {
-+        await mkdir(dirname(path), { recursive: true, mode: 0o700 })
-+        for (let attempt = 0; attempt < 100; attempt++) {
-+          try {
-+            await mkdir(path, { mode: 0o700 })
-+            return
-+          } catch (cause) {
-+            if (!isAlreadyExists(cause)) throw cause
-+            const orphaned = await isOrphanedLock(path)
-+            if (orphaned) {
-+              await rm(path, { recursive: true, force: true })
-+              continue
-+            }
-+            await Bun.sleep(10)
-+          }
-+        }
-+        throw new Error("MCP lock is busy")
-+      },
-+      catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
-+    }),
-+    effect,
-+    () => Effect.tryPromise({
-+      try: () => rm(path, { recursive: true, force: true }),
-+      catch: (cause) => new McpDockerError({ reason: "io", path, message: message(cause) }),
-+    }).pipe(Effect.catch(() => Effect.void)),
-+  )
-+}
-+
-+async function isOrphanedLock(path: string): Promise<boolean> {
-+  const age = await stat(path).then((value) => Date.now() - value.mtimeMs).catch(() => 0)
-+  if (age <= 1_000) return false
-+  const owner = await readJsonLock(path).catch(() => undefined) as { pid?: number } | undefined
-+  return !owner?.pid
-+}
-+
-+async function readJsonLock(path: string): Promise<unknown> {
-+  return JSON.parse(await readFile(path, "utf8")) as unknown
-+}
-+
-+function message(cause: unknown): string {
-+  return cause instanceof Error ? cause.message : String(cause)
-+}
-+
-+function isAlreadyExists(cause: unknown): boolean {
-+  return typeof cause === "object" && cause !== null && "code" in cause && cause.code === "EEXIST"
-+}
-+
-+export * as Store from "./store"
-diff --git c/packages/positronic-mcp-docker/test/adapter.test.ts i/packages/positronic-mcp-docker/test/adapter.test.ts
-new file mode 100644
-index 0000000000000000000000000000000000000000..44e711223ec2af77a548f6d9e797e82f13cb7966
---- /dev/null
-+++ i/packages/positronic-mcp-docker/test/adapter.test.ts
-@@ -0,0 +1,96 @@
-+import { describe, expect, test } from "bun:test"
-+import { mkdtemp, readFile, writeFile } from "node:fs/promises"
-+import { tmpdir } from "node:os"
-+import { join } from "node:path"
-+import { Effect } from "effect"
-+import { DockerMcpAdapter } from "../src/adapter"
-+import { validateProfile, type ProfileSpec } from "../src/schema"
-+import { McpStore } from "../src/store"
-+import { dockerProfileName, projectProfile } from "../src/projection"
-+
-+const digest = `sha256:${"a".repeat(64)}`
-+
-+describe("Docker MCP adapter", () => {
-+  test("passes argv without a shell and keeps the Gateway outside short commands", async () => {
-+    const calls: string[][] = []
-+    const adapter = new DockerMcpAdapter({ run: async (args) => { calls.push([...args]); return "ok" } })
-+    expect(await Effect.runPromise(adapter.catalogList())).toBe("ok")
-+    expect(await Effect.runPromise(adapter.profileAdd("positronic-demo", "catalog://example/catalog:v1/server"))).toBe("ok")
-+    expect(await Effect.runPromise(adapter.profileEnableTool("positronic-demo", "search", "query"))).toBe("ok")
-+    expect(calls).toEqual([
-+      ["mcp", "catalog", "list"],
-+      ["mcp", "profile", "server", "add", "positronic-demo", "--server", "catalog://example/catalog:v1/server"],
-+      ["mcp", "profile", "tools", "positronic-demo", "--enable", "search.query"],
-+    ])
-+  })
-+
-+  test("does not expose Docker stderr from failures", async () => {
-+    const adapter = new DockerMcpAdapter({ run: async () => { throw new Error("token=supersecret") } })
-+    const error = await Effect.runPromise(adapter.catalogList().pipe(Effect.flip))
-+    expect(error.reason).toBe("command-failed")
-+    expect(error.message).not.toContain("supersecret")
-+  })
-+
-+  test("classifies a missing Docker MCP plugin", async () => {
-+    const adapter = new DockerMcpAdapter({ run: async () => { throw new Error("docker: unknown command: docker mcp") } })
-+    const error = await Effect.runPromise(adapter.catalogList().pipe(Effect.flip))
-+    expect(error.reason).toBe("unavailable")
-+  })
-+
-+  test("classifies output above the bounded buffer without leaking it", async () => {
-+    const adapter = new DockerMcpAdapter({ run: async () => { throw Object.assign(new Error("secret output"), { code: "ERR_CHILD_PROCESS_STDIO_MAXBUFFER" }) } })
-+    const error = await Effect.runPromise(adapter.catalogServersJson("example/catalog:v1").pipe(Effect.flip))
-+    expect(error.reason).toBe("output-limit")
-+    expect(error.message).not.toContain("secret output")
-+  })
-+
-+  test("does not mistake Docker's generic help for an installed MCP plugin", async () => {
-+    const adapter = new DockerMcpAdapter({ run: async () => "Usage: docker [OPTIONS] COMMAND" })
-+    expect(await Effect.runPromise(adapter.available())).toBe(false)
-+  })
-+})
-+
-+describe("F5 profile validation", () => {
-+  const valid: ProfileSpec = {
-+    schemaVersion: 2,
-+    name: "research",
-+    servers: [{ id: "search", catalog: "ghcr.io/example/catalog:v1", catalogDigest: digest, image: `ghcr.io/example/search@${digest}`, tools: ["query"] }],
-+  }
-+
-+  test("requires a fixed catalog identity and local image digest", () => {
-+    expect(validateProfile(valid)).toBeUndefined()
-+    expect(validateProfile({ ...valid, servers: [{ ...valid.servers[0]!, catalog: "registry.example.com:5000/team/catalog:v1" }] })).toBeUndefined()
-+    expect(validateProfile({ ...valid, servers: [{ ...valid.servers[0]!, catalog: "ghcr.io/example/catalog:latest" }] })?.reason).toBe("invalid-profile")
-+    expect(validateProfile({ ...valid, servers: [{ ...valid.servers[0]!, image: "ghcr.io/example/search:v1" }] })?.reason).toBe("invalid-profile")
-+  })
-+
-+  test("rejects ambiguous server and tool names", () => {
-+    expect(validateProfile({ ...valid, servers: [valid.servers[0]!, valid.servers[0]!] })?.reason).toBe("invalid-profile")
-+    expect(validateProfile({ ...valid, servers: [{ ...valid.servers[0]!, tools: ["query", "query"] }] })?.reason).toBe("invalid-profile")
-+  })
-+
-+  test("rejects v1 activation while storing v2 profiles separately", async () => {
-+    const root = await mkdtemp(join(tmpdir(), "positronic-mcp-v2-"))
-+    const legacy = join(root, "mcp.json")
-+    const profile = join(root, "profiles", "research.json")
-+    await writeFile(legacy, JSON.stringify({ schemaVersion: 1, active: ["github"] }))
-+    const store = new McpStore()
-+    await Effect.runPromise(store.writeProfile(profile, valid))
-+    expect(await Effect.runPromise(store.readProfile(profile))).toEqual(valid)
-+    await expect(Effect.runPromise(store.readActivationV2(legacy))).rejects.toMatchObject({ reason: "invalid-activation" })
-+    expect(JSON.parse(await readFile(legacy, "utf8"))).toEqual({ schemaVersion: 1, active: ["github"] })
-+  })
-+})
-+
-+test("project composition gives local servers precedence without sharing Docker profile names", () => {
-+  const global = { schemaVersion: 2 as const, active: [{ scope: "global" as const, name: "research" }] }
-+  const local = { schemaVersion: 2 as const, active: [{ scope: "local" as const, name: "research" }] }
-+  const base: ProfileSpec = { schemaVersion: 2, name: "research", servers: [{ id: "search", catalog: "ghcr.io/example/base:v1", catalogDigest: digest, image: `example/base@${digest}`, tools: ["query"] }] }
-+  const override: ProfileSpec = { ...base, servers: [{ ...base.servers[0]!, catalog: "ghcr.io/example/local:v1" }] }
-+  const result = projectProfile("/tmp/project-a", global, local, [{ scope: "global", profile: base }, { scope: "local", profile: override }])
-+  expect(result).not.toBeInstanceOf(Error)
-+  if (result instanceof Error) return
-+  expect(result.servers).toMatchObject([{ id: "search", scope: "local", catalog: "ghcr.io/example/local:v1" }])
-+  expect(result.dockerProfile).not.toBe(dockerProfileName("/tmp/project-b"))
-+  expect(projectProfile("/tmp/project-a", global, local, [{ scope: "global", profile: base }])).toMatchObject({ reason: "not-found" })
-+})
 diff --git c/packages/positronic-mcp-docker/test/execution.test.ts i/packages/positronic-mcp-docker/test/execution.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2687e203c
@@ -2647,19 +2262,1241 @@ index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2
 +    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("cleanup-pending")
 +  } finally { await rm(home, { recursive: true, force: true }) }
 +})
+diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..fd049da3efc4ac7532673bb41dc6debcc1aa48a3
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
+@@ -0,0 +1,51 @@
++{
++  "$schema": "https://json-schema.org/draft/2020-12/schema",
++  "$id": "urn:pblabs:schema:mcp-catalog:1.0",
++  "title": "PBLabs generated MCP catalog snapshot",
++  "type": "object",
++  "additionalProperties": false,
++  "properties": {
++    "schema_version": { "const": "1.0" },
++    "app_schema": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "version": { "const": "0.2" },
++        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
++      },
++      "required": ["version", "sha256"]
++    },
++    "server_schema": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "path": { "const": "schemas/server.schema.2025-12-11.json" },
++        "sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
++      },
++      "required": ["path", "sha256"]
++    },
++    "entries": {
++      "type": "array",
++      "items": {
++        "type": "object",
++        "additionalProperties": false,
++        "properties": {
++          "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,99}$" },
++          "source_class": { "enum": ["official", "community"] },
++          "version": { "type": "string", "minLength": 1 },
++          "server_json": { "type": "string", "minLength": 1 },
++          "server_json_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
++          "manifest": { "type": "string", "minLength": 1 },
++          "manifest_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" },
++          "documentation": { "type": "string", "minLength": 1 },
++          "documentation_sha256": { "type": "string", "pattern": "^[a-f0-9]{64}$" }
++        },
++        "required": [
++          "id", "source_class", "version", "server_json", "server_json_sha256",
++          "manifest", "manifest_sha256", "documentation", "documentation_sha256"
++        ]
++      }
++    }
++  },
++  "required": ["schema_version", "app_schema", "server_schema", "entries"]
++}
+diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..0e2272901a309e0a28d6b3a9ca4945fd1d15263a
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/pblabs-mcp-app.schema.0.2.json
+@@ -0,0 +1,133 @@
++{
++  "$schema": "https://json-schema.org/draft/2020-12/schema",
++  "$id": "urn:pblabs:schema:pblabs-mcp-app:0.2",
++  "title": "PBLabs MCP app operational metadata",
++  "description": "Proposed 0.2 extension. Requirements and observations only; never grants runtime privileges.",
++  "type": "object",
++  "additionalProperties": false,
++  "properties": {
++    "schema_version": { "const": "0.2" },
++    "id": { "type": "string", "pattern": "^[a-z0-9][a-z0-9._-]{1,99}$" },
++    "mcp_name": {
++      "description": "Proposed external MCP Registry identity. Required for approved releases; the namespace claim must be verified before publication.",
++      "type": "string",
++      "minLength": 3,
++      "maxLength": 200,
++      "pattern": "^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$"
++    },
++    "version": { "type": "string", "minLength": 1 },
++    "publisher": { "type": "string", "minLength": 1 },
++    "source_class": { "enum": ["official", "community"] },
++    "runtime": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "container": { "const": true },
++        "transport": { "enum": ["stdio", "sse", "streamable-http"] },
++        "startup": { "enum": ["on-demand", "manual"] }
++      },
++      "required": ["container", "transport", "startup"]
++    },
++    "compatibility": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "products": { "type": "array", "items": { "enum": ["percival", "positronic"] }, "uniqueItems": true },
++        "platforms": { "type": "array", "items": { "pattern": "^linux/(amd64|arm64)$" }, "uniqueItems": true }
++      },
++      "required": ["products", "platforms"]
++    },
++    "resources": {
++      "description": "Optional sizing requirements. Omit unknown values rather than inventing estimates.",
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "memory_mb": { "type": "integer", "minimum": 1 },
++        "cpus": { "type": "number", "exclusiveMinimum": 0 }
++      },
++      "minProperties": 1
++    },
++    "configuration": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "required_secrets": { "type": "array", "items": { "type": "string", "minLength": 1 }, "uniqueItems": true },
++        "writable_data": { "type": "boolean" }
++      },
++      "required": ["required_secrets", "writable_data"]
++    },
++    "security": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": { "needs_network": { "type": "boolean" } },
++      "required": ["needs_network"]
++    },
++    "mounts": {
++      "description": "Container-side requirements only. Host source paths are installation configuration and are never represented here.",
++      "type": "array",
++      "items": {
++        "type": "object",
++        "additionalProperties": false,
++        "properties": {
++          "target": { "type": "string", "pattern": "^/[^\\u0000]*$" },
++          "kind": { "enum": ["data", "cache", "secret"] },
++          "access": { "enum": ["read-only", "read-write"] },
++          "required": { "type": "boolean" },
++          "source": { "const": "installation-configured" }
++        },
++        "required": ["target", "kind", "access", "required", "source"]
++      }
++    },
++    "lifecycle": {
++      "description": "Declares the single lifecycle owner and records observed behavior separately from runtime policy.",
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "owner": { "const": "native-mcp-manager" },
++        "init": {
++          "type": "object",
++          "additionalProperties": false,
++          "properties": {
++            "required": { "const": true },
++            "provider": { "const": "container-runtime" }
++          },
++          "required": ["required", "provider"]
++        },
++        "restart_policy": { "const": "manager-policy" },
++        "grace_period_seconds": { "type": ["integer", "null"], "minimum": 1 },
++        "observed": {
++          "type": "object",
++          "additionalProperties": false,
++          "properties": {
++            "readiness": { "enum": ["mcp-initialize", "unverified"] },
++            "stdin_eof_exit_code": { "type": ["integer", "null"] },
++            "sigterm_exit_code": { "type": ["integer", "null"] },
++            "sigterm_shutdown_hook": { "enum": ["ran", "not-run", "not-verified"] },
++            "sigint": { "enum": ["exits", "does-not-terminate", "not-observed"] }
++          },
++          "required": ["readiness", "stdin_eof_exit_code", "sigterm_exit_code", "sigterm_shutdown_hook", "sigint"]
++        }
++      },
++      "required": ["owner", "init", "restart_policy", "grace_period_seconds", "observed"]
++    },
++    "review": {
++      "type": "object",
++      "additionalProperties": false,
++      "properties": {
++        "status": {
++          "description": "manifest-approved records owner approval of manifest content only; approved records an approved release and is required for catalog eligibility.",
++          "enum": ["draft", "manifest-approved", "approved", "deprecated"]
++        },
++        "approved_release": { "type": "string", "minLength": 1 }
++      },
++      "required": ["status"]
++    }
++  },
++  "required": ["schema_version", "id", "version", "publisher", "source_class", "runtime", "compatibility", "configuration", "security", "mounts", "lifecycle", "review"],
++  "allOf": [
++    {
++      "if": { "properties": { "review": { "properties": { "status": { "const": "approved" } }, "required": ["status"] } }, "required": ["review"] },
++      "then": { "required": ["mcp_name"], "properties": { "review": { "required": ["approved_release"] } } }
++    }
++  ]
++}
+diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json
+new file mode 100644
+index 0000000000000000000000000000000000000000..9f6469b7962e6d02844ec6f0d7aed14f27b4c19f
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/server.schema.2025-12-11.json
+@@ -0,0 +1,574 @@
++{
++  "$comment": "This file is auto-generated from docs/reference/api/openapi.yaml. Do not edit manually. Run 'make generate-schema' to update.",
++  "$id": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
++  "$ref": "#/definitions/ServerDetail",
++  "$schema": "http://json-schema.org/draft-07/schema#",
++  "definitions": {
++    "Argument": {
++      "anyOf": [
++        {
++          "$ref": "#/definitions/PositionalArgument"
++        },
++        {
++          "$ref": "#/definitions/NamedArgument"
++        }
++      ],
++      "description": "Warning: Arguments construct command-line parameters that may contain user-provided input. This creates potential command injection risks if clients execute commands in a shell environment. For example, a malicious argument value like ';rm -rf ~/Development' could execute dangerous commands. Clients should prefer non-shell execution methods (e.g., posix_spawn) when possible to eliminate injection risks entirely. Where not possible, clients should obtain consent from users or agents to run the resolved command before execution."
++    },
++    "Icon": {
++      "description": "An optionally-sized icon that can be displayed in a user interface.",
++      "properties": {
++        "mimeType": {
++          "description": "Optional MIME type override if the source MIME type is missing or generic. Must be one of: image/png, image/jpeg, image/jpg, image/svg+xml, image/webp.",
++          "enum": [
++            "image/png",
++            "image/jpeg",
++            "image/jpg",
++            "image/svg+xml",
++            "image/webp"
++          ],
++          "example": "image/png",
++          "type": "string"
++        },
++        "sizes": {
++          "description": "Optional array of strings that specify sizes at which the icon can be used. Each string should be in WxH format (e.g., '48x48', '96x96') or 'any' for scalable formats like SVG. If not provided, the client should assume that the icon can be used at any size.",
++          "examples": [
++            [
++              "48x48",
++              "96x96"
++            ],
++            [
++              "any"
++            ]
++          ],
++          "items": {
++            "pattern": "^(\\d+x\\d+|any)$",
++            "type": "string"
++          },
++          "type": "array"
++        },
++        "src": {
++          "description": "A standard URI pointing to an icon resource. Must be an HTTPS URL. Consumers SHOULD take steps to ensure URLs serving icons are from the same domain as the server or a trusted domain. Consumers SHOULD take appropriate precautions when consuming SVGs as they can contain executable JavaScript.",
++          "example": "https://example.com/icon.png",
++          "format": "uri",
++          "maxLength": 255,
++          "type": "string"
++        },
++        "theme": {
++          "description": "Optional specifier for the theme this icon is designed for. 'light' indicates the icon is designed to be used with a light background, and 'dark' indicates the icon is designed to be used with a dark background. If not provided, the client should assume the icon can be used with any theme.",
++          "enum": [
++            "light",
++            "dark"
++          ],
++          "type": "string"
++        }
++      },
++      "required": [
++        "src"
++      ],
++      "type": "object"
++    },
++    "Input": {
++      "properties": {
++        "choices": {
++          "description": "A list of possible values for the input. If provided, the user must select one of these values.",
++          "example": [],
++          "items": {
++            "type": "string"
++          },
++          "type": "array"
++        },
++        "default": {
++          "description": "The default value for the input.  This should be a valid value for the input.  If you want to provide input examples or guidance, use the `placeholder` field instead.",
++          "type": "string"
++        },
++        "description": {
++          "description": "A description of the input, which clients can use to provide context to the user.",
++          "type": "string"
++        },
++        "format": {
++          "default": "string",
++          "description": "Specifies the input format. Supported values include `filepath`, which should be interpreted as a file on the user's filesystem.\n\nWhen the input is converted to a string, booleans should be represented by the strings \"true\" and \"false\", and numbers should be represented as decimal values.",
++          "enum": [
++            "string",
++            "number",
++            "boolean",
++            "filepath"
++          ],
++          "type": "string"
++        },
++        "isRequired": {
++          "default": false,
++          "type": "boolean"
++        },
++        "isSecret": {
++          "default": false,
++          "description": "Indicates whether the input is a secret value (e.g., password, token). If true, clients should handle the value securely.",
++          "type": "boolean"
++        },
++        "placeholder": {
++          "description": "A placeholder for the input to be displaying during configuration. This is used to provide examples or guidance about the expected form or content of the input.",
++          "type": "string"
++        },
++        "value": {
++          "description": "The value for the input. If this is not set, the user may be prompted to provide a value. If a value is set, it should not be configurable by end users.\n\nIdentifiers wrapped in `{curly_braces}` will be replaced with the corresponding properties from the input `variables` map. If an identifier in braces is not found in `variables`, or if `variables` is not provided, the `{curly_braces}` substring should remain unchanged.\n",
++          "type": "string"
++        }
++      },
++      "type": "object"
++    },
++    "InputWithVariables": {
++      "allOf": [
++        {
++          "$ref": "#/definitions/Input"
++        },
++        {
++          "properties": {
++            "variables": {
++              "additionalProperties": {
++                "$ref": "#/definitions/Input"
++              },
++              "description": "A map of variable names to their values. Keys in the input `value` that are wrapped in `{curly_braces}` will be replaced with the corresponding variable values.",
++              "type": "object"
++            }
++          },
++          "type": "object"
++        }
++      ]
++    },
++    "KeyValueInput": {
++      "allOf": [
++        {
++          "$ref": "#/definitions/InputWithVariables"
++        },
++        {
++          "properties": {
++            "name": {
++              "description": "Name of the header or environment variable.",
++              "example": "SOME_VARIABLE",
++              "type": "string"
++            }
++          },
++          "required": [
++            "name"
++          ],
++          "type": "object"
++        }
++      ]
++    },
++    "LocalTransport": {
++      "anyOf": [
++        {
++          "$ref": "#/definitions/StdioTransport"
++        },
++        {
++          "$ref": "#/definitions/StreamableHttpTransport"
++        },
++        {
++          "$ref": "#/definitions/SseTransport"
++        }
++      ],
++      "description": "Transport protocol configuration for local/package context"
++    },
++    "NamedArgument": {
++      "allOf": [
++        {
++          "$ref": "#/definitions/InputWithVariables"
++        },
++        {
++          "properties": {
++            "isRepeated": {
++              "default": false,
++              "description": "Whether the argument can be repeated multiple times.",
++              "type": "boolean"
++            },
++            "name": {
++              "description": "The flag name, including any leading dashes.",
++              "example": "--port",
++              "type": "string"
++            },
++            "type": {
++              "enum": [
++                "named"
++              ],
++              "example": "named",
++              "type": "string"
++            }
++          },
++          "required": [
++            "type",
++            "name"
++          ],
++          "type": "object"
++        }
++      ],
++      "description": "A command-line `--flag={value}`."
++    },
++    "Package": {
++      "properties": {
++        "environmentVariables": {
++          "description": "A mapping of environment variables to be set when running the package.",
++          "items": {
++            "$ref": "#/definitions/KeyValueInput"
++          },
++          "type": "array"
++        },
++        "fileSha256": {
++          "description": "SHA-256 hash of the package file for integrity verification. Required for MCPB packages and optional for other package types. Authors are responsible for generating correct SHA-256 hashes when creating server.json. If present, MCP clients must validate the downloaded file matches the hash before running packages to ensure file integrity.",
++          "example": "fe333e598595000ae021bd27117db32ec69af6987f507ba7a63c90638ff633ce",
++          "pattern": "^[a-f0-9]{64}$",
++          "type": "string"
++        },
++        "identifier": {
++          "description": "Package identifier - either a package name (for registries) or URL (for direct downloads)",
++          "examples": [
++            "@modelcontextprotocol/server-brave-search",
++            "https://github.com/example/releases/download/v1.0.0/package.mcpb"
++          ],
++          "type": "string"
++        },
++        "packageArguments": {
++          "description": "A list of arguments to be passed to the package's binary.",
++          "items": {
++            "$ref": "#/definitions/Argument"
++          },
++          "type": "array"
++        },
++        "registryBaseUrl": {
++          "description": "Base URL of the package registry",
++          "examples": [
++            "https://registry.npmjs.org",
++            "https://pypi.org",
++            "https://docker.io",
++            "https://api.nuget.org/v3/index.json",
++            "https://github.com",
++            "https://gitlab.com"
++          ],
++          "format": "uri",
++          "type": "string"
++        },
++        "registryType": {
++          "description": "Registry type indicating how to download packages (e.g., 'npm', 'pypi', 'oci', 'nuget', 'mcpb')",
++          "examples": [
++            "npm",
++            "pypi",
++            "oci",
++            "nuget",
++            "mcpb"
++          ],
++          "type": "string"
++        },
++        "runtimeArguments": {
++          "description": "A list of arguments to be passed to the package's runtime command (such as docker or npx). The `runtimeHint` field should be provided when `runtimeArguments` are present.",
++          "items": {
++            "$ref": "#/definitions/Argument"
++          },
++          "type": "array"
++        },
++        "runtimeHint": {
++          "description": "A hint to help clients determine the appropriate runtime for the package. This field should be provided when `runtimeArguments` are present.",
++          "examples": [
++            "npx",
++            "uvx",
++            "docker",
++            "dnx"
++          ],
++          "type": "string"
++        },
++        "transport": {
++          "$ref": "#/definitions/LocalTransport",
++          "description": "Transport protocol configuration for the package"
++        },
++        "version": {
++          "description": "Package version. Must be a specific version. Version ranges are rejected (e.g., '^1.2.3', '~1.2.3', '\u003e=1.2.3', '1.x', '1.*').",
++          "example": "1.0.2",
++          "minLength": 1,
++          "not": {
++            "const": "latest"
++          },
++          "type": "string"
++        }
++      },
++      "required": [
++        "registryType",
++        "identifier",
++        "transport"
++      ],
++      "type": "object"
++    },
++    "PositionalArgument": {
++      "allOf": [
++        {
++          "$ref": "#/definitions/InputWithVariables"
++        },
++        {
++          "anyOf": [
++            {
++              "required": [
++                "valueHint"
++              ]
++            },
++            {
++              "required": [
++                "value"
++              ]
++            }
++          ],
++          "properties": {
++            "isRepeated": {
++              "default": false,
++              "description": "Whether the argument can be repeated multiple times in the command line.",
++              "type": "boolean"
++            },
++            "type": {
++              "enum": [
++                "positional"
++              ],
++              "example": "positional",
++              "type": "string"
++            },
++            "valueHint": {
++              "description": "An identifier for the positional argument. It is not part of the command line. It may be used by client configuration as a label identifying the argument. It is also used to identify the value in transport URL variable substitution.",
++              "example": "file_path",
++              "type": "string"
++            }
++          },
++          "required": [
++            "type"
++          ],
++          "type": "object"
++        }
++      ],
++      "description": "A positional input is a value inserted verbatim into the command line."
++    },
++    "RemoteTransport": {
++      "allOf": [
++        {
++          "anyOf": [
++            {
++              "$ref": "#/definitions/StreamableHttpTransport"
++            },
++            {
++              "$ref": "#/definitions/SseTransport"
++            }
++          ]
++        },
++        {
++          "properties": {
++            "variables": {
++              "additionalProperties": {
++                "$ref": "#/definitions/Input"
++              },
++              "description": "Configuration variables that can be referenced in URL template {curly_braces}. The key is the variable name, and the value defines the variable properties.",
++              "type": "object"
++            }
++          },
++          "type": "object"
++        }
++      ],
++      "description": "Transport protocol configuration for remote context - extends StreamableHttpTransport or SseTransport with variables"
++    },
++    "Repository": {
++      "description": "Repository metadata for the MCP server source code. Enables users and security experts to inspect the code, improving transparency.",
++      "properties": {
++        "id": {
++          "description": "Repository identifier from the hosting service (e.g., GitHub repo ID). Owned and determined by the source forge. Should remain stable across repository renames and may be used to detect repository resurrection attacks - if a repository is deleted and recreated, the ID should change. For GitHub, use: gh api repos/\u003cowner\u003e/\u003crepo\u003e --jq '.id'",
++          "example": "b94b5f7e-c7c6-d760-2c78-a5e9b8a5b8c9",
++          "type": "string"
++        },
++        "source": {
++          "description": "Repository hosting service identifier. Used by registries to determine validation and API access methods.",
++          "example": "github",
++          "type": "string"
++        },
++        "subfolder": {
++          "description": "Optional relative path from repository root to the server location within a monorepo or nested package structure. Must be a clean relative path.",
++          "example": "src/everything",
++          "type": "string"
++        },
++        "url": {
++          "description": "Repository URL for browsing source code. Should support both web browsing and git clone operations.",
++          "example": "https://github.com/modelcontextprotocol/servers",
++          "format": "uri",
++          "type": "string"
++        }
++      },
++      "required": [
++        "url",
++        "source"
++      ],
++      "type": "object"
++    },
++    "ServerDetail": {
++      "description": "Schema for a static representation of an MCP server. Used in various contexts related to discovery, installation, and configuration.",
++      "properties": {
++        "$schema": {
++          "description": "JSON Schema URI for this server.json format",
++          "example": "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json",
++          "format": "uri",
++          "type": "string"
++        },
++        "_meta": {
++          "description": "Extension metadata using reverse DNS namespacing for vendor-specific data",
++          "properties": {
++            "io.modelcontextprotocol.registry/publisher-provided": {
++              "additionalProperties": true,
++              "description": "Publisher-provided metadata for downstream registries",
++              "example": {
++                "buildInfo": {
++                  "commit": "abc123def456",
++                  "pipelineId": "build-789",
++                  "timestamp": "2023-12-01T10:30:00Z"
++                },
++                "tool": "publisher-cli",
++                "version": "1.2.3"
++              },
++              "type": "object"
++            }
++          },
++          "type": "object"
++        },
++        "description": {
++          "description": "Clear human-readable explanation of server functionality. Should focus on capabilities, not implementation details.",
++          "example": "MCP server providing weather data and forecasts via OpenWeatherMap API",
++          "maxLength": 100,
++          "minLength": 1,
++          "type": "string"
++        },
++        "icons": {
++          "description": "Optional set of sized icons that the client can display in a user interface. Clients that support rendering icons MUST support at least the following MIME types: image/png and image/jpeg (safe, universal compatibility). Clients SHOULD also support: image/svg+xml (scalable but requires security precautions) and image/webp (modern, efficient format).",
++          "items": {
++            "$ref": "#/definitions/Icon"
++          },
++          "type": "array"
++        },
++        "name": {
++          "description": "Server name in reverse-DNS format. Must contain exactly one forward slash separating namespace from server name.",
++          "example": "io.github.user/weather",
++          "maxLength": 200,
++          "minLength": 3,
++          "pattern": "^[a-zA-Z0-9.-]+/[a-zA-Z0-9._-]+$",
++          "type": "string"
++        },
++        "packages": {
++          "items": {
++            "$ref": "#/definitions/Package"
++          },
++          "type": "array"
++        },
++        "remotes": {
++          "items": {
++            "$ref": "#/definitions/RemoteTransport"
++          },
++          "type": "array"
++        },
++        "repository": {
++          "$ref": "#/definitions/Repository",
++          "description": "Optional repository metadata for the MCP server source code. Recommended for transparency and security inspection."
++        },
++        "title": {
++          "description": "Optional human-readable title or display name for the MCP server. MCP subregistries or clients MAY choose to use this for display purposes.",
++          "example": "Weather API",
++          "maxLength": 100,
++          "minLength": 1,
++          "type": "string"
++        },
++        "version": {
++          "description": "Version string for this server. SHOULD follow semantic versioning (e.g., '1.0.2', '2.1.0-alpha'). Equivalent of Implementation.version in MCP specification. Non-semantic versions are allowed but may not sort predictably. Version ranges are rejected (e.g., '^1.2.3', '~1.2.3', '\u003e=1.2.3', '1.x', '1.*').",
++          "example": "1.0.2",
++          "maxLength": 255,
++          "type": "string"
++        },
++        "websiteUrl": {
++          "description": "Optional URL to the server's homepage, documentation, or project website. This provides a central link for users to learn more about the server. Particularly useful when the server has custom installation instructions or setup requirements.",
++          "example": "https://modelcontextprotocol.io/examples",
++          "format": "uri",
++          "type": "string"
++        }
++      },
++      "required": [
++        "name",
++        "description",
++        "version"
++      ],
++      "type": "object"
++    },
++    "SseTransport": {
++      "properties": {
++        "headers": {
++          "description": "HTTP headers to include",
++          "items": {
++            "$ref": "#/definitions/KeyValueInput"
++          },
++          "type": "array"
++        },
++        "type": {
++          "description": "Transport type",
++          "enum": [
++            "sse"
++          ],
++          "example": "sse",
++          "type": "string"
++        },
++        "url": {
++          "description": "Server-Sent Events endpoint URL template. Variables in {curly_braces} are resolved based on context: In Package context, they reference argument valueHints, argument names, or environment variable names from the parent Package. In Remote context, they reference variables from the transport's 'variables' object. After variable substitution, this should produce a valid URI.",
++          "example": "https://mcp-fs.example.com/sse",
++          "pattern": "^https?://[^\\s]+$",
++          "type": "string"
++        }
++      },
++      "required": [
++        "type",
++        "url"
++      ],
++      "type": "object"
++    },
++    "StdioTransport": {
++      "properties": {
++        "type": {
++          "description": "Transport type",
++          "enum": [
++            "stdio"
++          ],
++          "example": "stdio",
++          "type": "string"
++        }
++      },
++      "required": [
++        "type"
++      ],
++      "type": "object"
++    },
++    "StreamableHttpTransport": {
++      "properties": {
++        "headers": {
++          "description": "HTTP headers to include",
++          "items": {
++            "$ref": "#/definitions/KeyValueInput"
++          },
++          "type": "array"
++        },
++        "type": {
++          "description": "Transport type",
++          "enum": [
++            "streamable-http"
++          ],
++          "example": "streamable-http",
++          "type": "string"
++        },
++        "url": {
++          "description": "URL template for the streamable-http transport. Variables in {curly_braces} are resolved based on context: In Package context, they reference argument valueHints, argument names, or environment variable names from the parent Package. In Remote context, they reference variables from the transport's 'variables' object. After variable substitution, this should produce a valid URI.",
++          "example": "https://api.example.com/mcp",
++          "pattern": "^https?://[^\\s]+$",
++          "type": "string"
++        }
++      },
++      "required": [
++        "type",
++        "url"
++      ],
++      "type": "object"
++    }
++  },
++  "title": "server.json defining a Model Context Protocol (MCP) server"
++}
+diff --git c/packages/positronic-mcp-docker/test/index.test.ts i/packages/positronic-mcp-docker/test/index.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d8a0315cc10e58443afb092739c41cad6a98c074
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/index.test.ts
+@@ -0,0 +1,440 @@
++import { describe, expect, test } from "bun:test"
++import { createHash } from "node:crypto"
++import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join, resolve } from "node:path"
++import { Effect } from "effect"
++import { stringify as stringifyYaml } from "yaml"
++import { Paths } from "@positronic/projects"
++import { PblabsIndex, INDEX_ROOT_ENV, INDEX_SHA256_ENV, optionsFromEnv } from "../src/pblabs-index"
++import { make } from "../src/service"
++
++const SCHEMA_FIXTURES = resolve(import.meta.dir, "fixtures/pblabs-index/schemas")
++
++const APP_ID = "pblabs.example"
++const MCP_NAME = "io.github.p-bean-labs/example-mcp"
++const VERSION = "1.2.3"
++const REPO_DIGEST = `docker.io/pblabs/example-mcp@sha256:${"a".repeat(64)}`
++const SERVER_SCHEMA_ID = "https://static.modelcontextprotocol.io/schemas/2025-12-11/server.schema.json"
++
++interface AppFixture {
++  review: { status: string; approved_release?: string }
++  compatibility: { products: string[]; platforms: string[] }
++  configuration: { required_secrets: string[]; writable_data: boolean }
++  [key: string]: unknown
++}
++
++interface EnvFixture {
++  name: string
++  // Fixtures deliberately produce invalid documents, so the flag types stay loose.
++  isRequired?: boolean | string
++  isSecret?: boolean | string
++  format?: string
++  value?: string
++}
++
++interface PackageFixture {
++  registryType: string
++  identifier: string
++  transport: { type: string; url?: string }
++  environmentVariables?: EnvFixture[]
++}
++
++interface ServerFixture {
++  packages: PackageFixture[]
++  [key: string]: unknown
++}
++
++const baseApp = (): AppFixture => ({
++  schema_version: "0.2",
++  id: APP_ID,
++  mcp_name: MCP_NAME,
++  version: VERSION,
++  publisher: "Positronic Bean Labs",
++  source_class: "official",
++  runtime: { container: true, transport: "stdio", startup: "on-demand" },
++  compatibility: { products: ["positronic"], platforms: ["linux/amd64"] },
++  configuration: { required_secrets: ["API_KEY"], writable_data: true },
++  security: { needs_network: true },
++  mounts: [
++    { target: "/data", kind: "data", access: "read-write", required: true, source: "installation-configured" },
++  ],
++  lifecycle: {
++    owner: "native-mcp-manager",
++    init: { required: true, provider: "container-runtime" },
++    restart_policy: "manager-policy",
++    grace_period_seconds: null,
++    observed: {
++      readiness: "mcp-initialize",
++      stdin_eof_exit_code: 0,
++      sigterm_exit_code: 143,
++      sigterm_shutdown_hook: "not-verified",
++      sigint: "not-observed",
++    },
++  },
++  review: { status: "approved", approved_release: VERSION },
++})
++
++const baseServer = (): ServerFixture => ({
++  $schema: SERVER_SCHEMA_ID,
++  name: MCP_NAME,
++  version: VERSION,
++  description: "Fixture MCP server.",
++  packages: [
++    {
++      registryType: "oci",
++      identifier: REPO_DIGEST,
++      transport: { type: "stdio" },
++      environmentVariables: [{ name: "API_KEY", isRequired: true, isSecret: true }],
++    },
++  ],
++})
++
++const sha256 = (content: Buffer | string) => createHash("sha256").update(content).digest("hex")
++
++interface IndexFixture {
++  root: string
++  snapshotSha256: string
++  manifestSha256: string
++  serverJsonSha256: string
++  documentationSha256: string
++}
++
++interface FixtureOptions {
++  app?: AppFixture
++  server?: ServerFixture
++  entries?: unknown[]
++  mutate?: (root: string, fixture: IndexFixture) => void
++}
++
++/**
++ * Writes a deterministic, byte-pinned local index. The schemas are copies of
++ * the upstream contract so the suite exercises the real validation rules.
++ */
++async function createIndex(options: FixtureOptions = {}): Promise<IndexFixture> {
++  const root = await mkdtemp(join(tmpdir(), "positronic-mcp-index-"))
++  await mkdir(join(root, "public"), { recursive: true })
++  await mkdir(join(root, "schemas"), { recursive: true })
++  await mkdir(join(root, "servers", "example"), { recursive: true })
++  for (const name of await readdir(SCHEMA_FIXTURES))
++    await writeFile(join(root, "schemas", name), await readFile(join(SCHEMA_FIXTURES, name)))
++
++  const appBytes = Buffer.from(stringifyYaml(options.app ?? baseApp(), { lineWidth: 0, sortMapEntries: true }))
++  const serverBytes = Buffer.from(`${JSON.stringify(options.server ?? baseServer(), null, 2)}\n`)
++  const documentationBytes = Buffer.from("# Example MCP\n")
++  await writeFile(join(root, "servers", "example", "pblabs.app.yaml"), appBytes)
++  await writeFile(join(root, "servers", "example", "server.json"), serverBytes)
++  await writeFile(join(root, "servers", "example", "README.md"), documentationBytes)
++
++  const appSchemaSha256 = sha256(await readFile(join(root, "schemas", "pblabs-mcp-app.schema.0.2.json")))
++  const serverSchemaSha256 = sha256(await readFile(join(root, "schemas", "server.schema.2025-12-11.json")))
++  const entry = {
++    id: APP_ID,
++    source_class: "official",
++    version: VERSION,
++    server_json: "servers/example/server.json",
++    server_json_sha256: sha256(serverBytes),
++    manifest: "servers/example/pblabs.app.yaml",
++    manifest_sha256: sha256(appBytes),
++    documentation: "servers/example/README.md",
++    documentation_sha256: sha256(documentationBytes),
++  }
++  const catalog = {
++    schema_version: "1.0",
++    app_schema: { version: "0.2", sha256: appSchemaSha256 },
++    server_schema: { path: "schemas/server.schema.2025-12-11.json", sha256: serverSchemaSha256 },
++    entries: options.entries ?? [entry],
++  }
++  const catalogBytes = Buffer.from(`${JSON.stringify(catalog, null, 2)}\n`)
++  await writeFile(join(root, "public", "catalog.json"), catalogBytes)
++
++  const fixture: IndexFixture = {
++    root,
++    snapshotSha256: sha256(catalogBytes),
++    manifestSha256: entry.manifest_sha256,
++    serverJsonSha256: entry.server_json_sha256,
++    documentationSha256: entry.documentation_sha256,
++  }
++  options.mutate?.(root, fixture)
++  return fixture
++}
++
++const client = (fixture: IndexFixture) => new PblabsIndex({ root: fixture.root, snapshotSha256: fixture.snapshotSha256 })
++
++const failure = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect))
++
++describe("PBLabs MCP index client", () => {
++  test("approves an approved app and exposes the exact OCI digest", async () => {
++    const fixture = await createIndex()
++    const index = client(fixture)
++
++    const apps = await Effect.runPromise(index.apps())
++    expect(apps).toHaveLength(1)
++    expect(apps[0]).toMatchObject({
++      id: APP_ID,
++      mcpName: MCP_NAME,
++      version: VERSION,
++      publisher: "Positronic Bean Labs",
++      sourceClass: "official",
++      repositoryDigest: REPO_DIGEST,
++      platform: "linux/amd64",
++      needsNetwork: true,
++      writableData: true,
++      requiredSecrets: ["API_KEY"],
++      environmentVariables: [{ name: "API_KEY", required: true, secret: true }],
++      mounts: [{ target: "/data", kind: "data", access: "read-write", required: true }],
++      snapshotSha256: fixture.snapshotSha256,
++    })
++    expect(await Effect.runPromise(index.app(APP_ID))).toMatchObject({ id: APP_ID })
++    expect(await failure(index.app("pblabs.absent"))).toMatchObject({ reason: "not-found" })
++  })
++
++  test("exposes the pinned snapshot for operator inspection", async () => {
++    const fixture = await createIndex()
++    const snapshot = await Effect.runPromise(client(fixture).snapshot())
++    expect(snapshot).toMatchObject({ schemaVersion: "1.0", appSchema: { version: "0.2" } })
++    expect(snapshot.entries).toHaveLength(1)
++    expect(snapshot.entries[0]).toMatchObject({ id: APP_ID, manifest: "servers/example/pblabs.app.yaml" })
++  })
++
++  test("returns an empty app list for an index whose catalog has no entries", async () => {
++    const fixture = await createIndex({ entries: [] })
++    expect(await Effect.runPromise(client(fixture).apps())).toEqual([])
++  })
++
++  test("rejects a root that is absent, relative or not a directory", async () => {
++    const missing = new PblabsIndex({ root: join(tmpdir(), "positronic-absent-index"), snapshotSha256: "a".repeat(64) })
++    expect(await failure(missing.apps())).toMatchObject({ reason: "io" })
++
++    const relative = new PblabsIndex({ root: "relative/index", snapshotSha256: "a".repeat(64) })
++    expect(await failure(relative.apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const fixture = await createIndex()
++    const notADirectory = new PblabsIndex({ root: join(fixture.root, "public", "catalog.json"), snapshotSha256: "a".repeat(64) })
++    expect(await failure(notADirectory.apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a root that is a symlink", async () => {
++    const fixture = await createIndex()
++    const link = join(await mkdtemp(join(tmpdir(), "positronic-mcp-index-link-")), "index")
++    await symlink(fixture.root, link)
++    const index = new PblabsIndex({ root: link, snapshotSha256: fixture.snapshotSha256 })
++    expect(await failure(index.apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a missing or malformed snapshot pin", async () => {
++    const fixture = await createIndex()
++    const missing = new PblabsIndex({ root: fixture.root, snapshotSha256: "" })
++    expect(await failure(missing.apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const malformed = new PblabsIndex({ root: fixture.root, snapshotSha256: "NOT-A-SHA256" })
++    expect(await failure(malformed.apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a snapshot whose bytes differ from the pinned digest", async () => {
++    const fixture = await createIndex()
++    const index = new PblabsIndex({ root: fixture.root, snapshotSha256: "b".repeat(64) })
++    expect(await failure(index.apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a manifest, server.json or documentation whose bytes differ from the catalog hash", async () => {
++    const manifest = await createIndex({
++      mutate: async (root) => writeFile(join(root, "servers", "example", "pblabs.app.yaml"), "tampered\n"),
++    })
++    expect(await failure(client(manifest).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const server = await createIndex({
++      mutate: async (root) => writeFile(join(root, "servers", "example", "server.json"), "{}\n"),
++    })
++    expect(await failure(client(server).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const documentation = await createIndex({
++      mutate: async (root) => writeFile(join(root, "servers", "example", "README.md"), "tampered\n"),
++    })
++    expect(await failure(client(documentation).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a symlinked document inside the pinned index", async () => {
++    const fixture = await createIndex({
++      mutate: async (root) => {
++        const target = join(root, "servers", "example", "server.json")
++        const copy = join(root, "servers", "example", "server.real.json")
++        await writeFile(copy, await readFile(target))
++        await rm(target)
++        await symlink(copy, target)
++      },
++    })
++    expect(await failure(client(fixture).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a document path that escapes the pinned root", async () => {
++    const outside = await mkdtemp(join(tmpdir(), "positronic-mcp-index-outside-"))
++    await writeFile(join(outside, "manifest.yaml"), "escaped\n")
++    const fixture = await createIndex({
++      entries: [
++        {
++          id: APP_ID,
++          source_class: "official",
++          version: VERSION,
++          server_json: "servers/example/server.json",
++          server_json_sha256: "0".repeat(64),
++          manifest: "../" + outside.split("/").at(-1) + "/manifest.yaml",
++          manifest_sha256: "0".repeat(64),
++          documentation: "servers/example/README.md",
++          documentation_sha256: "0".repeat(64),
++        },
++      ],
++    })
++    expect(await failure(client(fixture).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects an app that is not an approved release", async () => {
++    const app = baseApp()
++    app.review = { status: "manifest-approved" }
++    const fixture = await createIndex({ app })
++    expect(await failure(client(fixture).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects an approved release that does not match the app version", async () => {
++    const app = baseApp()
++    app.review = { status: "approved", approved_release: "9.9.9" }
++    const fixture = await createIndex({ app })
++    expect(await failure(client(fixture).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects an app that does not support positronic or linux/amd64", async () => {
++    const unsupported = baseApp()
++    unsupported.compatibility = { products: ["percival"], platforms: ["linux/amd64"] }
++    expect(await failure(client(await createIndex({ app: unsupported })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const noAmd64 = baseApp()
++    noAmd64.compatibility = { products: ["positronic"], platforms: ["linux/arm64"] }
++    expect(await failure(client(await createIndex({ app: noAmd64 })).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a server.json that does not declare exactly one OCI package", async () => {
++    const twoPackages = baseServer()
++    twoPackages.packages = [
++      { registryType: "oci", identifier: REPO_DIGEST, transport: { type: "stdio" } },
++      { registryType: "oci", identifier: REPO_DIGEST, transport: { type: "stdio" } },
++    ]
++    expect(await failure(client(await createIndex({ server: twoPackages })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const npmPackage = baseServer()
++    npmPackage.packages = [{ registryType: "npm", identifier: "@example/server", transport: { type: "stdio" } }]
++    expect(await failure(client(await createIndex({ server: npmPackage })).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a package identifier that is not an exact repository digest", async () => {
++    const tagged = baseServer()
++    tagged.packages = [{ registryType: "oci", identifier: "docker.io/pblabs/example-mcp:1.2.3", transport: { type: "stdio" } }]
++    expect(await failure(client(await createIndex({ server: tagged })).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects a package transport other than stdio", async () => {
++    const http = baseServer()
++    http.packages = [
++      {
++        registryType: "oci",
++        identifier: REPO_DIGEST,
++        transport: { type: "streamable-http", url: "https://example.invalid/mcp" },
++      },
++    ]
++    expect(await failure(client(await createIndex({ server: http })).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("rejects invalid environment variable declarations", async () => {
++    const badName = baseServer()
++    badName.packages[0].environmentVariables = [{ name: "1API_KEY", isRequired: true, isSecret: true }]
++    expect(await failure(client(await createIndex({ server: badName })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const duplicate = baseServer()
++    duplicate.packages[0].environmentVariables = [
++      { name: "API_KEY", isRequired: true, isSecret: true },
++      { name: "API_KEY", isRequired: false, isSecret: false },
++    ]
++    expect(await failure(client(await createIndex({ server: duplicate })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const badFlag = baseServer()
++    badFlag.packages[0].environmentVariables = [{ name: "API_KEY", isRequired: "yes", isSecret: true }]
++    expect(await failure(client(await createIndex({ server: badFlag })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const badFormat = baseServer()
++    badFormat.packages[0].environmentVariables = [{ name: "API_KEY", isRequired: true, isSecret: true, format: "secret" }]
++    expect(await failure(client(await createIndex({ server: badFormat })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const embedded = baseServer()
++    embedded.packages[0].environmentVariables = [{ name: "API_KEY", isRequired: true, isSecret: true, value: "leaked" }]
++    expect(await failure(client(await createIndex({ server: embedded })).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("treats absent environment flags as false", async () => {
++    const app = baseApp()
++    app.configuration = { required_secrets: [], writable_data: true }
++    const server = baseServer()
++    server.packages[0].environmentVariables = [{ name: "API_KEY" }]
++    const fixture = await createIndex({ app, server })
++    const apps = await Effect.runPromise(client(fixture).apps())
++    expect(apps[0].environmentVariables).toEqual([{ name: "API_KEY", required: false, secret: false }])
++  })
++
++  test("requires exact equality between required secrets and declared secret inputs", async () => {
++    const missing = baseApp()
++    missing.configuration = { required_secrets: ["OTHER_KEY"], writable_data: true }
++    expect(await failure(client(await createIndex({ app: missing })).apps())).toMatchObject({ reason: "invalid-manifest" })
++
++    const notRequired = baseServer()
++    notRequired.packages[0].environmentVariables = [{ name: "API_KEY", isRequired: false, isSecret: true }]
++    expect(await failure(client(await createIndex({ server: notRequired })).apps())).toMatchObject({ reason: "invalid-manifest" })
++  })
++
++  test("approves metadata on indexVerify without acquiring any artifact", async () => {
++    const fixture = await createIndex()
++    const index = client(fixture)
++
++    expect(await Effect.runPromise(index.verify(APP_ID, fixture.manifestSha256))).toMatchObject({ id: APP_ID })
++    expect(await failure(index.verify(APP_ID, "b".repeat(64)))).toMatchObject({ reason: "invalid-manifest" })
++    expect(await failure(index.verify(APP_ID, "not-a-sha256"))).toMatchObject({ reason: "invalid-manifest" })
++    expect(await failure(index.verify("pblabs.absent", fixture.manifestSha256))).toMatchObject({ reason: "not-found" })
++  })
++
++  test("reads the root and the pin from the documented environment contract", () => {
++    const options = optionsFromEnv({
++      [INDEX_ROOT_ENV]: "/srv/pblabs/mcp-index",
++      [INDEX_SHA256_ENV]: "c".repeat(64),
++    } as NodeJS.ProcessEnv)
++    expect(options).toEqual({ root: "/srv/pblabs/mcp-index", snapshotSha256: "c".repeat(64) })
++    expect(optionsFromEnv({} as NodeJS.ProcessEnv)).toEqual({ root: "", snapshotSha256: "" })
++  })
++})
++
++describe("MCP docker service", () => {
++  test("exposes the pinned index through the service contract", async () => {
++    const fixture = await createIndex()
++    const root = await mkdtemp(join(tmpdir(), "positronic-mcp-service-"))
++    const paths = Paths.resolvePositronicPaths({
++      HOME: root,
++      POSITRONIC_HOME: join(root, "home"),
++      POSITRONIC_PROJECTS: join(root, "projects"),
++    })
++    const service = make(paths, { root: fixture.root, snapshotSha256: fixture.snapshotSha256 })
++
++    expect(await Effect.runPromise(service.indexApps())).toHaveLength(1)
++    expect(await Effect.runPromise(service.indexApp(APP_ID))).toMatchObject({ id: APP_ID })
++    expect(await Effect.runPromise(service.indexVerify(APP_ID, fixture.manifestSha256))).toMatchObject({ id: APP_ID })
++    expect(await Effect.runPromise(service.indexSnapshot())).toMatchObject({ schemaVersion: "1.0" })
++  })
++})
++
++describe("R-06 architectural invariant", () => {
++  test("the package never invokes the Docker MCP Catalog", async () => {
++    const source = join(import.meta.dir, "..", "src")
++    const files = await readdir(source)
++    for (const name of files) {
++      const content = await readFile(join(source, name), "utf8")
++      expect(content).not.toContain('"mcp", "catalog"')
++      expect(content).not.toContain('"mcp", "server"')
++      expect(content).not.toContain('"mcp", "profile"')
++    }
++  })
++})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f66061d8ec09cb5b8363c7110e46187f655f5a38
+index 0000000000000000000000000000000000000000..447057df47b0cb95ed1c4a7454466f4d5c8bebb7
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,499 @@
+@@ -0,0 +1,572 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
 +import { createHash } from "node:crypto"
 +import { Paths } from "@positronic/projects"
-+import { ManagedServers, type TransitionInput } from "../src/managed"
++import { ManagedServers, redactConfig, redactTransitionPreview, type TransitionInput } from "../src/managed"
 +import { mcpAuditPath } from "../src/paths"
 +
 +const imageId = `sha256:${"a".repeat(64)}`
@@ -2686,6 +3523,79 @@ index 0000000000000000000000000000000000000000..f66061d8ec09cb5b8363c7110e46187f
 +}
 +
 +describe("managed MCP servers", () => {
++  test("public config and transition projections expose env names without values", async () => {
++    const { managed } = await setup()
++    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
++    const secret = "synthetic-mcp-secret-canary"
++    const config = await managed.saveConfig(server.id, undefined, {
++      network: "none", mounts: [], allowedTools: ["read"], env: { API_TOKEN: secret, PUBLIC_VALUE: "visible-value" },
++    }, 0)
++    const exposed = redactConfig(config)
++    expect(exposed.env).toEqual({ API_TOKEN: "${API_TOKEN}", PUBLIC_VALUE: "${PUBLIC_VALUE}" })
++    expect(JSON.stringify(exposed)).not.toContain(secret)
++    expect(JSON.stringify(exposed)).not.toContain("visible-value")
++    expect((await managed.config(server.id))?.env).toEqual({ API_TOKEN: secret, PUBLIC_VALUE: "visible-value" })
++
++    const preview = redactTransitionPreview(await managed.previewTransition({
++      id: server.id, targetScope: "global", expectedServerRevision: config.revision, projects: [], activateWhenReady: false,
++    }))
++    expect(preview.sourceProfiles[0]?.config?.env).toEqual({ API_TOKEN: "${API_TOKEN}", PUBLIC_VALUE: "${PUBLIC_VALUE}" })
++    expect(preview.destinationProfiles[0]?.config?.env).toEqual({ API_TOKEN: "${API_TOKEN}", PUBLIC_VALUE: "${PUBLIC_VALUE}" })
++    expect(JSON.stringify(preview)).not.toContain(secret)
++    expect(JSON.stringify(preview)).not.toContain("visible-value")
++  })
++
++  test("projects read-only secret-file references without reading or exposing file contents", async () => {
++    const { managed, home } = await setup()
++    const source = join(home, "agentmail_api_key")
++    const syntheticContent = "synthetic-only-agentmail-key"
++    const server = await managed.install({ id: "agentmail", displayName: "AgentMail", description: "", version: "0.4.0", scope: "global", source: { type: "local-image", imageId } })
++    await writeFile(source, syntheticContent, { mode: 0o600 })
++    const prior = await managed.saveConfig(server.id, undefined, {
++      network: "bridge", mounts: [], allowedTools: ["mail_get_status"],
++      env: { AGENTMAIL_API_KEY: "synthetic-legacy-literal", AGENTMAIL_TIMEOUT: "5" },
++    }, 0)
++    const config = await managed.saveConfig(server.id, undefined, {
++      network: "bridge",
++      mounts: [{ source, target: "/app/.secrets/agentmail_api_key", readonly: true, kind: "secret", name: "AGENTMAIL_API_KEY" }],
++      allowedTools: ["mail_get_status"],
++    }, prior.revision)
++
++    const publicConfig = redactConfig(config)
++    expect(publicConfig.mounts[0]?.source).toBe(source)
++    expect(JSON.stringify(publicConfig)).not.toContain(syntheticContent)
++    expect(JSON.stringify(publicConfig)).not.toContain("synthetic-legacy-literal")
++    expect(config.env).toEqual({ AGENTMAIL_TIMEOUT: "5" })
++    const command = await managed.discoveryCommand(server.id)
++    expect(command).toContain(`type=bind,src=${source},dst=/app/.secrets/agentmail_api_key,readonly`)
++    expect(command).toContain("AGENTMAIL_API_KEY_FILE=/app/.secrets/agentmail_api_key")
++    expect(command).not.toContain(syntheticContent)
++    expect(command).not.toContain("AGENTMAIL_API_KEY=")
++  })
++
++  test("rejects symlinked, writable, and literal-environment secret-file mappings", async () => {
++    const { managed, home } = await setup()
++    const source = join(home, "agentmail_api_key")
++    const link = join(home, "agentmail_api_key_link")
++    const server = await managed.install({ id: "agentmail", displayName: "AgentMail", description: "", version: "0.4.0", scope: "global", source: { type: "local-image", imageId } })
++    await writeFile(source, "synthetic-only", { mode: 0o600 })
++    await symlink(source, link)
++    const secretMount = { target: "/app/.secrets/agentmail_api_key", readonly: true, kind: "secret" as const, name: "AGENTMAIL_API_KEY" }
++
++    await expect(managed.saveConfig(server.id, undefined, {
++      network: "bridge", mounts: [{ ...secretMount, source: link }], allowedTools: ["mail_get_status"],
++    }, 0)).rejects.toThrow("regular non-symlink file")
++    await expect(managed.saveConfig(server.id, undefined, {
++      network: "bridge", mounts: [{ ...secretMount, source, readonly: false }], allowedTools: ["mail_get_status"],
++    }, 0)).rejects.toThrow("invalid MCP server configuration")
++    await expect(managed.saveConfig(server.id, undefined, {
++      network: "bridge", mounts: [{ ...secretMount, source }], allowedTools: ["mail_get_status"], env: { AGENTMAIL_API_KEY: "literal-secret" },
++    }, 0)).rejects.toThrow("invalid MCP server configuration")
++    await expect(managed.saveConfig(server.id, undefined, {
++      network: "bridge", mounts: [{ ...secretMount, source: `${source},readonly=false` }], allowedTools: ["mail_get_status"],
++    }, 0)).rejects.toThrow("invalid MCP server configuration")
++  })
++
 +  test("discovers from an unsaved draft without changing the saved profile", async () => {
 +    const { managed, home, first, second } = await setup()
 +    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
@@ -3150,233 +4060,6 @@ index 0000000000000000000000000000000000000000..f66061d8ec09cb5b8363c7110e46187f
 +    const journal = JSON.parse(await readFile(join(home, "mcp", "transitions", "notes.json"), "utf8")) as { backup: string }
 +    await rm(join(journal.backup, "manifest.json"))
 +    expect(managed.recoverTransition("notes", journal.backup, result.server.revision, "notes")).rejects.toThrow("transition snapshot is missing or corrupted")
-+  })
-+})
-diff --git c/packages/positronic-mcp-docker/test/service.test.ts i/packages/positronic-mcp-docker/test/service.test.ts
-new file mode 100644
-index 0000000000000000000000000000000000000000..6c5e808bc628012fd548603cacced2091f53de54
---- /dev/null
-+++ i/packages/positronic-mcp-docker/test/service.test.ts
-@@ -0,0 +1,221 @@
-+import { describe, expect, test } from "bun:test"
-+import { mkdir, mkdtemp, readFile, rename, writeFile } from "node:fs/promises"
-+import { tmpdir } from "node:os"
-+import { join } from "node:path"
-+import { Effect } from "effect"
-+import { Paths } from "@positronic/projects"
-+import { DockerMcpAdapter } from "../src/adapter"
-+import { make } from "../src/service"
-+
-+const digest = "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
-+
-+async function setup() {
-+  const root = await mkdtemp(join(tmpdir(), "positronic-mcp-docker-"))
-+  const home = join(root, "home")
-+  const projects = join(root, "projects")
-+  await mkdir(join(projects, "Projects", "demo", ".positronic"), { recursive: true })
-+  await writeFile(join(projects, "Projects", "demo", ".positronic", "project.json"), JSON.stringify({ schemaVersion: 1, displayName: "Demo", createdAt: 1 }))
-+  await writeFile(join(projects, "Projects", "demo", ".positronic", "policy.json"), JSON.stringify({ schemaVersion: 1, default: "allow" }))
-+  await mkdir(join(home, "mcp"), { recursive: true })
-+  return { home, projects, paths: Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: projects }) }
-+}
-+
-+describe("mcp docker", () => {
-+  test("decodes read-only Docker JSON into structured catalog, server and profile data", async () => {
-+    const { paths } = await setup()
-+    const reference = "registry.example.com:5000/team/catalog@sha256:" + "a".repeat(64)
-+    const calls: string[][] = []
-+    const adapter = new DockerMcpAdapter({ run: async (args) => {
-+      calls.push([...args])
-+      if (args.includes("inspect")) return JSON.stringify({ type: "image", image: `example/search@${digest}`, snapshot: { server: { name: "search", image: `example/search@${digest}`, tools: [{ name: "query" }] } } })
-+      if (args.includes("server") && args.includes("ls")) return JSON.stringify([{ name: "search", image: `example/search@${digest}` }])
-+      if (args.includes("profile") && args.includes("show")) return JSON.stringify({ id: "research", name: "Research", servers: [] })
-+      if (args.includes("profile")) return JSON.stringify([{ id: "research", name: "Research" }])
-+      return JSON.stringify([{ ref: reference, digest: "a".repeat(64), title: "Catalog" }])
-+    } })
-+    const service = make(paths, adapter)
-+    expect(await Effect.runPromise(service.catalog(reference))).toMatchObject({ ref: reference, title: "Catalog" })
-+    expect(await Effect.runPromise(service.servers(reference))).toMatchObject([{ name: "search" }])
-+    expect(await Effect.runPromise(service.server(reference, "search"))).toMatchObject({ snapshot: { server: { name: "search" } } })
-+    expect(await Effect.runPromise(service.profiles())).toMatchObject([{ id: "research" }])
-+    expect(await Effect.runPromise(service.profile("research"))).toMatchObject({ name: "Research", servers: [] })
-+    expect(calls.some((args) => args.join(" ").includes("catalog server ls") && args.includes("json"))).toBe(true)
-+    await expect(Effect.runPromise(service.catalog("missing"))).rejects.toMatchObject({ reason: "not-found" })
-+    await expect(Effect.runPromise(service.profile("missing"))).rejects.toMatchObject({ reason: "not-found" })
-+  })
-+
-+  test("rejects malformed Docker JSON and keeps missing-plugin failures recoverable", async () => {
-+    const { paths } = await setup()
-+    const broken = make(paths, new DockerMcpAdapter({ run: async () => "not json" }))
-+    await expect(Effect.runPromise(broken.catalogs())).rejects.toMatchObject({ reason: "docker" })
-+    const absent = make(paths, new DockerMcpAdapter({ run: async () => { throw new Error("unknown command: docker mcp") } }))
-+    const error = await Effect.runPromise(absent.profiles().pipe(Effect.flip))
-+    expect(error.reason).toBe("docker")
-+    expect(error.message).not.toContain("unknown command")
-+  })
-+  test("read-only inspection supports non-image catalog servers without relaxing validation", async () => {
-+    const { paths } = await setup()
-+    const reference = "ghcr.io/example/catalog:v1"
-+    const adapter = new DockerMcpAdapter({ run: async (args) => {
-+      if (args.includes("inspect")) return JSON.stringify({
-+        type: "registry",
-+        source: "https://registry.example.com/server",
-+        snapshot: { server: { name: "remote" } },
-+      })
-+      if (args.includes("server")) return JSON.stringify([{ name: "remote", type: "registry" }])
-+      return JSON.stringify([{ ref: reference, digest: "a".repeat(64) }])
-+    } })
-+    const service = make(paths, adapter)
-+    expect(await Effect.runPromise(service.server(reference, "remote"))).toMatchObject({
-+      type: "registry",
-+      source: "https://registry.example.com/server",
-+      snapshot: { server: { name: "remote" } },
-+    })
-+  })
-+  test("verifies the exact digest returned by Docker MCP before trusting a catalog", async () => {
-+    const { paths } = await setup()
-+    const calls: string[][] = []
-+    const adapter = new DockerMcpAdapter({ run: async (args) => {
-+      calls.push([...args])
-+      return `${"a".repeat(64)}\n`
-+    } })
-+    const service = make(paths, adapter)
-+    expect(await Effect.runPromise(service.catalogVerify("ghcr.io/example/catalog:v1", digest))).toMatchObject({ ref: "ghcr.io/example/catalog:v1" })
-+    expect(calls).toEqual([["mcp", "catalog", "show", "ghcr.io/example/catalog:v1", "--format", "json", "--yq", ".digest"]])
-+    await expect(Effect.runPromise(service.catalogVerify("ghcr.io/example/catalog:v1", `sha256:${"b".repeat(64)}`))).rejects.toMatchObject({ reason: "invalid-profile" })
-+    await expect(Effect.runPromise(service.catalogVerify("ghcr.io/example/catalog:latest", digest))).rejects.toMatchObject({ reason: "invalid-profile" })
-+    expect(calls).toHaveLength(2)
-+  })
-+
-+  test("shows compact installed catalog metadata without reading a large server list", async () => {
-+    const { paths } = await setup()
-+    const calls: string[][] = []
-+    const adapter = new DockerMcpAdapter({ run: async (args) => {
-+      calls.push([...args])
-+      return JSON.stringify([{ ref: "ghcr.io/example/catalog:v1", digest: "a".repeat(64), title: "Example" }])
-+    } })
-+    const service = make(paths, adapter)
-+    expect(JSON.parse(await Effect.runPromise(service.catalogShow("ghcr.io/example/catalog:v1")))).toMatchObject({ title: "Example" })
-+    expect(calls).toEqual([["mcp", "catalog", "list", "--format", "json"]])
-+  })
-+
-+  test("reconciles a project profile with an explicit tool allowlist and durable audit", async () => {
-+    const { home, paths } = await setup()
-+    const root = join(paths.projects, "Projects", "demo")
-+    const catalog = "ghcr.io/example/catalog:v1"
-+    const image = `ghcr.io/example/search@${digest}`
-+    await mkdir(join(root, ".positronic", "mcp", "profiles"), { recursive: true })
-+    await writeFile(join(root, ".positronic", "mcp.json"), JSON.stringify({ schemaVersion: 2, active: [{ scope: "local", name: "research" }] }))
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({
-+      schemaVersion: 2, name: "research", servers: [{ id: "search", catalog, catalogDigest: digest, image, tools: ["query"] }],
-+    }))
-+    const calls: string[][] = []
-+    let failEnable = false
-+    let driftOnCreate = false
-+    let installedCatalogDigest = "a".repeat(64)
-+    const profiles = new Map<string, { id: string; name: string; servers: Array<{ type: "image"; image: string; catalogRef: string; tools: string[] | null; snapshot: { server: { name: string; image: string } } }> }>()
-+    const adapter = new DockerMcpAdapter({ run: async (args) => {
-+      calls.push([...args])
-+      if (args[1] === "catalog" && args[2] === "show") return installedCatalogDigest
-+      if (args[1] === "catalog" && args[2] === "server") return JSON.stringify({ type: "image", image, snapshot: { server: { name: "search", image, tools: [{ name: "query" }, { name: "lookup" }] } } })
-+      if (args[1] === "profile" && args[2] === "list") return JSON.stringify([...profiles.values()])
-+      if (args[1] === "profile" && args[2] === "create") {
-+        if (driftOnCreate) installedCatalogDigest = "b".repeat(64)
-+        const id = args.at(-1)!
-+        profiles.set(id, { id, name: id, servers: [] })
-+        return "created"
-+      }
-+      if (args[1] === "profile" && args[2] === "server") {
-+        profiles.get(args[4]!)!.servers.push({ type: "image", image, catalogRef: catalog, tools: null, snapshot: { server: { name: "search", image } } })
-+        return "added"
-+      }
-+      if (args[1] === "profile" && args[2] === "tools") {
-+        const server = profiles.get(args[3]!)!.servers[0]!
-+        if (args[4] === "--disable-all") server.tools = []
-+        if (args[4] === "--enable") {
-+          if (failEnable) throw new Error("private Docker failure")
-+          server.tools!.push(args[5]!.split(".")[1]!)
-+        }
-+        return "updated"
-+      }
-+      if (args[1] === "profile" && args[2] === "show") return JSON.stringify(profiles.get(args[3]!))
-+      if (args[1] === "profile" && args[2] === "remove") { profiles.delete(args[3]!); return "removed" }
-+      throw new Error("unexpected Docker MCP command")
-+    } })
-+    const service = make(paths, adapter)
-+    const marker = await Effect.runPromise(service.profileReconcile(root))
-+    expect(marker.profile.startsWith("positronic-")).toBe(true)
-+    expect(profiles.get(marker.profile)?.servers[0]?.tools).toEqual(["query"])
-+    expect(JSON.parse(await readFile(join(root, ".positronic", "mcp", "gateway.json"), "utf8"))).toEqual(marker)
-+    const audit = (await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line))
-+    expect(audit.map((entry) => entry.result)).toEqual(["started", "committed"])
-+    const before = calls.length
-+    expect(await Effect.runPromise(service.profileReconcile(root))).toEqual(marker)
-+    expect(calls.slice(before).some((args) => ["create", "add", "tools"].includes(args[2]!))).toBe(false)
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({
-+      schemaVersion: 2, name: "research", servers: [{ id: "search", catalog, catalogDigest: digest, image, tools: ["lookup"] }],
-+    }))
-+    failEnable = true
-+    await expect(Effect.runPromise(service.profileReconcile(root))).rejects.toMatchObject({ reason: "docker" })
-+    expect(profiles.size).toBe(1)
-+    expect(JSON.parse(await readFile(join(root, ".positronic", "mcp", "gateway.json"), "utf8"))).toEqual(marker)
-+    expect((await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line).result)).toEqual(["started", "committed", "verified", "started", "failed"])
-+    failEnable = false
-+    driftOnCreate = true
-+    await expect(Effect.runPromise(service.profileReconcile(root))).rejects.toMatchObject({ reason: "invalid-profile" })
-+    expect(profiles.size).toBe(1)
-+    expect(JSON.parse(await readFile(join(root, ".positronic", "mcp", "gateway.json"), "utf8"))).toEqual(marker)
-+    expect((await readFile(join(home, "logs", "audit.jsonl"), "utf8")).trim().split("\n").map((line) => JSON.parse(line).result)).toEqual(["started", "committed", "verified", "started", "failed", "started", "failed"])
-+    driftOnCreate = false
-+    installedCatalogDigest = "a".repeat(64)
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({
-+      schemaVersion: 2, name: "research", servers: [{ id: "search", catalog, catalogDigest: digest, image, tools: ["query", "lookup"] }],
-+    }))
-+    await rename(join(home, "logs", "audit.jsonl"), join(home, "logs", "audit.previous.jsonl"))
-+    await mkdir(join(home, "logs", "audit.jsonl"))
-+    const beforeAuditFailure = calls.length
-+    await expect(Effect.runPromise(service.profileReconcile(root))).rejects.toMatchObject({ reason: "io" })
-+    expect(calls.slice(beforeAuditFailure).some((args) => args[2] === "create")).toBe(false)
-+  })
-+
-+  test("rejects a profile when the installed server image or tool differs", async () => {
-+    const { paths } = await setup()
-+    const root = join(paths.projects, "Projects", "demo")
-+    const catalog = "ghcr.io/example/catalog:v1"
-+    const image = `ghcr.io/example/search@${digest}`
-+    await mkdir(join(root, ".positronic", "mcp", "profiles"), { recursive: true })
-+    await writeFile(join(root, ".positronic", "mcp.json"), JSON.stringify({ schemaVersion: 2, active: [{ scope: "local", name: "research" }] }))
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({
-+      schemaVersion: 2, name: "research", servers: [{ id: "search", catalog, catalogDigest: digest, image, tools: ["query"] }],
-+    }))
-+    const adapter = new DockerMcpAdapter({ run: async (args) => args[2] === "show"
-+      ? "a".repeat(64)
-+      : JSON.stringify({ type: "image", image, snapshot: { server: { name: "search", image, tools: [{ name: "query" }] } } }),
-+    })
-+    const service = make(paths, adapter)
-+    expect((await Effect.runPromise(service.profileValidate(root))).servers).toHaveLength(1)
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({
-+      schemaVersion: 2, name: "research", servers: [{ id: "search", catalog, catalogDigest: digest, image, tools: ["missing"] }],
-+    }))
-+    await expect(Effect.runPromise(service.profileValidate(root))).rejects.toMatchObject({ reason: "invalid-profile" })
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({
-+      schemaVersion: 2, name: "research", servers: [{ id: "search", catalog, catalogDigest: digest, image, tools: ["mcp-add"] }],
-+    }))
-+    await expect(Effect.runPromise(service.profileValidate(root))).rejects.toMatchObject({ reason: "invalid-profile" })
-+  })
-+
-+  test("previews v2 global and local profiles", async () => {
-+    const { home, paths } = await setup()
-+    const root = join(paths.projects, "Projects", "demo")
-+    const server = { id: "search", catalog: "ghcr.io/example/catalog:v1", catalogDigest: digest, image: `example/search@${digest}`, tools: ["query"] }
-+    await mkdir(join(home, "mcp", "profiles"), { recursive: true })
-+    await mkdir(join(root, ".positronic", "mcp", "profiles"), { recursive: true })
-+    await writeFile(join(home, "mcp", "activation.json"), JSON.stringify({ schemaVersion: 2, active: [{ scope: "global", name: "research" }] }))
-+    await writeFile(join(root, ".positronic", "mcp.json"), JSON.stringify({ schemaVersion: 2, active: [{ scope: "local", name: "research" }] }))
-+    await writeFile(join(home, "mcp", "profiles", "research.json"), JSON.stringify({ schemaVersion: 2, name: "research", servers: [server] }))
-+    await writeFile(join(root, ".positronic", "mcp", "profiles", "research.json"), JSON.stringify({ schemaVersion: 2, name: "research", servers: [{ ...server, catalog: "ghcr.io/example/local:v1" }] }))
-+    const preview = await Effect.runPromise(make(paths).profilePreview(root))
-+    expect(preview.dockerProfile.startsWith("positronic-")).toBe(true)
-+    expect(preview.servers).toMatchObject([{ id: "search", scope: "local", catalog: "ghcr.io/example/local:v1" }])
 +  })
 +})
 diff --git c/packages/positronic-mcp-docker/tsconfig.json i/packages/positronic-mcp-docker/tsconfig.json

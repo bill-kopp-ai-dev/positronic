@@ -170,4 +170,4 @@ bun --cwd packages/opencode test test/dream.test.ts test/server/httpapi-authoriz
 bun --cwd packages/opencode typecheck
 ```
 
-Para o quadro de aceite operacional, veja o [plano F2](./plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — pendências delegadas ao [MCP plan](./plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e ao [F3 plan](./plans/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5.
+Para o quadro de aceite operacional, veja o [plano F2](./plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — pendências delegadas ao [MCP plan](./plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e ao [F3 plan](plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5.

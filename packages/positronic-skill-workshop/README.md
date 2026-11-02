@@ -15,11 +15,11 @@ proposal targets a Global destination.
 
 > **Decision record.** Hierarquia `/skill-*`, flag de proteção e
 > evolução compatível do schema v2 estão formalizadas em
-> [ADR 0018](../../../positronic/docs/decisions/0018-skill-management.md)
+> [ADR 0018](../../positronic/docs/decisions/0018-skill-management.md)
 > e no plano de execução
-> [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md).
+> [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md).
 > A renomeação para `Global Skill` / `Local Skill` e a separação de
-> staging foi formalizada em [ADR 0013](../../../positronic/docs/decisions/0013-skill-workshop.md).
+> staging foi formalizada em [ADR 0013](../../positronic/docs/decisions/0013-skill-workshop.md).
 
 ## Source map
 
@@ -49,12 +49,12 @@ e geradas pelos scripts:
 
 | Capability | Invocador | Service | ADR |
 |------------|-----------|---------|-----|
-| `experimental.positronic.skill.workshop.propose` | agent-only | `SkillWorkshop.Service.propose` | [0013](../../../positronic/docs/decisions/0013-skill-workshop.md) |
+| `experimental.positronic.skill.workshop.propose` | agent-only | `SkillWorkshop.Service.propose` | [0013](../../positronic/docs/decisions/0013-skill-workshop.md) |
 | `experimental.positronic.skill.workshop.list` | operator-only | `SkillWorkshop.Service.list` | 0013 |
 | `experimental.positronic.skill.workshop.inspect` | operator-only | `SkillWorkshop.Service.inspect` | 0013 |
 | `experimental.positronic.skill.workshop.approve` | operator-only | `SkillWorkshop.Service.approve` | 0013 |
 | `experimental.positronic.skill.workshop.reject` | operator-only | `SkillWorkshop.Service.reject` | 0013 |
-| `experimental.positronic.skill.list` | operator-only | `SkillManage.Service.list` | [0018](../../../positronic/docs/decisions/0018-skill-management.md) |
+| `experimental.positronic.skill.list` | operator-only | `SkillManage.Service.list` | [0018](../../positronic/docs/decisions/0018-skill-management.md) |
 | `experimental.positronic.skill.show` | operator-only | `SkillManage.Service.show` | 0018 |
 | `experimental.positronic.skill.edit` | operator-only | `SkillManage.Service.edit` | 0018 |
 | `experimental.positronic.skill.delete` | operator-only | `SkillManage.Service.delete` | 0018 |

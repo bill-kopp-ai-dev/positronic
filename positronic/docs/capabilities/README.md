@@ -73,16 +73,10 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.policy.session.clear-rules` | runtime | [policy.md](./policy.md) |
 | `experimental.positronic.policy.document` | operator, runtime | [policy.md](./policy.md) |
 | `experimental.positronic.mcp.server.manage` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.catalog.list` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.catalog.show` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.catalog.verify` | operator, runtime | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.catalog.servers` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.server.inspect` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.profile.list` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.profile.show` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.profile.preview` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.profile.validate` | operator | [mcp-docker.md](./mcp-docker.md) |
-| `experimental.positronic.mcp.profile.reconcile` | operator | [mcp-docker.md](./mcp-docker.md) |
+| `experimental.positronic.mcp.index.list` | operator | [mcp-docker.md](./mcp-docker.md) |
+| `experimental.positronic.mcp.index.show` | operator | [mcp-docker.md](./mcp-docker.md) |
+| `experimental.positronic.mcp.index.verify` | operator, runtime | [mcp-docker.md](./mcp-docker.md) |
+| `experimental.positronic.mcp.index.snapshot` | operator | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.skill.workshop.propose` | agent-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.list` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |

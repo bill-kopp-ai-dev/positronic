@@ -293,10 +293,10 @@ index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586
 +postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
 diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ef6cdbfb615742a03a8e77a1c8a80dc2f7b721f3
+index 0000000000000000000000000000000000000000..6d33240b8872f021f8dec1198048d7647550b5e5
 --- /dev/null
 +++ i/scripts/generate-capabilities-docs.ts
-@@ -0,0 +1,340 @@
+@@ -0,0 +1,341 @@
 +import { join, relative, resolve } from "node:path"
 +
 +type Capability = {
@@ -631,6 +631,7 @@ index 0000000000000000000000000000000000000000..ef6cdbfb615742a03a8e77a1c8a80dc2
 +      "0025": "dream-journal-dispatch",
 +      "0026": "journal-maintenance-policy",
 +      "0027": "journal-cadence-disk",
++      "0052": "pblabs-mcp-index-as-metadata-source",
 +    }[adr] ??
 +    (() => {
 +      throw new Error(`Unknown ADR ${adr}`)

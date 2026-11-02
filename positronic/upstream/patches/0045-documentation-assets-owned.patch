@@ -1,6 +1,6 @@
 diff --git c/packages/positronic-global-agent/README.md i/packages/positronic-global-agent/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..a94f5b53a7511c4283e9bbe8a2146b9c963f4ec4
+index 0000000000000000000000000000000000000000..4b2d6993873648110566f30225ddec8f132ab6ce
 --- /dev/null
 +++ i/packages/positronic-global-agent/README.md
 @@ -0,0 +1,36 @@
@@ -33,12 +33,12 @@ index 0000000000000000000000000000000000000000..a94f5b53a7511c4283e9bbe8a2146b9c
 +`opencode token create|list|revoke` manages hashed bearer tokens for remote
 +`opencode serve` access. Bearer access is rate limited and recorded as
 +metadata-only events in the Positronic audit log. See
-+[ADR 0017](../../../../positronic/docs/decisions/0017-global-agent-runtime.md).
++[ADR 0017](../../positronic/docs/decisions/0017-global-agent-runtime.md).
 +
 +The F3 installer seeds `$POSITRONIC_HOME` with the templates shipped at
 +[`positronic/share/templates/identity/`](../../../positronic/share/templates/identity).
 +The installer never overwrites existing identity — see
-+[`POSITRONIC_F3_EXECUTION_PLAN.md`](../../../positronic/docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md)
++[`POSITRONIC_F3_EXECUTION_PLAN.md`](../../positronic/docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md)
 +for the scaffold contract.
 diff --git c/packages/positronic-goal/README.md i/packages/positronic-goal/README.md
 new file mode 100644
@@ -64,7 +64,7 @@ index 0000000000000000000000000000000000000000..edceb423dc5a814577463b2a8f16ad73
 +and [`william-ricchiuti/OpenCode-goal-plugin`](https://github.com/william-ricchiuti/OpenCode-goal-plugin).
 diff --git c/packages/positronic-heartbeat/README.md i/packages/positronic-heartbeat/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..f259ebffd1da2361abb24dc779ea8e3e2c02336c
+index 0000000000000000000000000000000000000000..ca0e6c4ed57889bd0015af65de5049711ac570dd
 --- /dev/null
 +++ i/packages/positronic-heartbeat/README.md
 @@ -0,0 +1,53 @@
@@ -74,7 +74,7 @@ index 0000000000000000000000000000000000000000..f259ebffd1da2361abb24dc779ea8e3e
 +`$POSITRONIC_HOME/heartbeats/heartbeat.md`; `heartbeats.sqlite` tracks due times,
 +the internal execution session and run history. The server runner uses the
 +normal session and policy runtime. See
-+[`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md).
++[`POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md`](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_HEARTBEAT_PLAN.md).
 +
 +## Dream journaling task — J-10
 +
@@ -120,10 +120,10 @@ index 0000000000000000000000000000000000000000..f259ebffd1da2361abb24dc779ea8e3e
 +composing/appending. Completion/destination uniqueness survives task/worker
 +upgrades, Heartbeat session replacement, crashes and restart. The dispatcher
 +alone completes Heartbeat runs; the skill exposes no Heartbeat control tool.
-+See [ADR 0025](../../../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
++See [ADR 0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
 diff --git c/packages/positronic-journal/README.md i/packages/positronic-journal/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..46a87c3b6e6084f555653f3bac4d2a6e66b57808
+index 0000000000000000000000000000000000000000..e0b994db164f4b6a1b84881a2ecb3c48aa6dcf97
 --- /dev/null
 +++ i/packages/positronic-journal/README.md
 @@ -0,0 +1,382 @@
@@ -133,13 +133,13 @@ index 0000000000000000000000000000000000000000..46a87c3b6e6084f555653f3bac4d2a6e
 +`$POSITRONIC_HOME/journals/<key>/notes/`, with reversible archives under
 +`_archive/YYYYMM/` and a private derived root `index.md`. The canonical
 +UTF-8 documents carry deterministic safe YAML; the logical identity is
-+`(bundleId, noteId)`. See [ADR 0023](../../../../positronic/docs/decisions/0023-journal-okf-foundation.md).
++`(bundleId, noteId)`. See [ADR 0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md).
 +
 +## Private OKF foundation — G0/E1 and J-1
 +
 +`POSITRONIC_JOURNAL_OKF=1` enables the new API for isolated fixtures/new bundles.
 +Production cutover and conversion of existing HOME data remain gated by G2.
-+The foundation follows [ADR 0023](../../../../positronic/docs/decisions/0023-journal-okf-foundation.md).
++The foundation follows [ADR 0023](../../positronic/docs/decisions/0023-journal-okf-foundation.md).
 +API/operational schema version 1 is independent of OKF v0.2.
 +
 +### Maintenance metadata (J-14)
@@ -263,7 +263,7 @@ index 0000000000000000000000000000000000000000..46a87c3b6e6084f555653f3bac4d2a6e
 +before publication. The deterministic `DreamSnapshot.toDreamSnapshotNote`
 +accepts an authorized one-source projection, never a raw global operation.
 +See the [Heartbeat task contract](../positronic-heartbeat/README.md#dream-journaling-task--j-10)
-+and [ADR 0025](../../../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
++and [ADR 0025](../../positronic/docs/decisions/0025-dream-journal-dispatch.md).
 +
 +Verification runs with temporary HOME/projects:
 +
@@ -511,10 +511,10 @@ index 0000000000000000000000000000000000000000..46a87c3b6e6084f555653f3bac4d2a6e
 +isolated temporary HOME; enabling production remains an operator action.
 diff --git c/packages/positronic-mcp-docker/README.md i/packages/positronic-mcp-docker/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..dbbe1ea7ba7439368424594824660acf18f7cae6
+index 0000000000000000000000000000000000000000..7611d062f31f8db685249f12474e4c606d8adf13
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/README.md
-@@ -0,0 +1,63 @@
+@@ -0,0 +1,51 @@
 +# @positronic/mcp-docker
 +
 +Docker MCP integration for alternative-positronic. Positronic manages local
@@ -526,33 +526,21 @@ index 0000000000000000000000000000000000000000..dbbe1ea7ba7439368424594824660acf
 +- Local images are pinned by full `sha256:` image ID. Pinned repository images
 +  use a `@sha256:` reference. New installations start disabled.
 +- The managed runtime uses `docker run --pull=never` for configured servers.
-+- The Docker MCP adapter invokes short `docker mcp` catalog and profile
-+  commands with bounded output, timeout and argv arrays; these are separate
-+  from the managed server execution path.
-+- F5 profile specifications use schema v2 under global or project
-+  `mcp/profiles/<name>.json`. `profilePreview` composes them with local server
-+  precedence and a stable per-project Docker profile prefix. `profileValidate`
-+  checks exact installed catalog digest, local image digest and tool names.
-+  `profileReconcile` creates an immutable Docker profile for the composed
-+  configuration, starts with all server tools disabled, enables only listed
-+  tools, checks Docker's resulting JSON, then atomically writes a project
-+  ownership marker. A failed reconciliation attempts to remove the new profile
-+  and preserves the prior marker; it reports cleanup failure. These actions
-+  write an audit decision before Docker mutation.
-+- Verified against Docker MCP plugin v0.43.3: catalog listing uses
-+  `docker mcp catalog list`; catalog digests are emitted as bare hex;
-+  `profile tools` is mutating only. The CLI exposes `mcp catalog verify`
-+  and `mcp profile validate` for read-only checks. `mcp catalog show` returns
-+  compact installed metadata; `mcp catalog servers` lists its servers.
-+- Adding a server to a Docker profile enables all tools by default
-+  (`tools: null`). The reconciler calls `--disable-all` and then explicitly
-+  enables each listed tool. The Gateway may also add internal
-+  management tools when Docker's `dynamic-tools` feature is enabled; these
-+  must be filtered before agent discovery and invocation.
++- MCP app metadata comes from the curated PBLabs index, read from a local,
++  byte-pinned checkout. The Docker MCP Catalog, Docker Desktop and the
++  `docker mcp` CLI are not part of this agent. See
++  [ADR 0052](../../positronic/docs/decisions/0052-pblabs-mcp-index-as-metadata-source.md).
++- The index contract is environment-based:
++  `POSITRONIC_MCP_INDEX_ROOT` (absolute path to the checkout) and
++  `POSITRONIC_MCP_INDEX_SHA256` (sha256 of `public/catalog.json`).
++- Reading the index is read-only. It never pulls an image, never mutates the
++  Docker Engine and never authorizes an installation. The exact OCI repository
++  digest in `server.json` stays the canonical identity of the installable
++  artifact.
 +
 +The upstream MCP service receives only activated and configured servers available
-+to the current project. Docker catalog/profile reconciliation does not make a
-+server available to the agent.
++to the current project. Reading the index does not make a server available to
++the agent.
 +
 +## Scope transitions and recovery
 +
@@ -609,7 +597,7 @@ index 0000000000000000000000000000000000000000..c6637b3bd49a853e23abfb91285cf29a
 +fallback. `GRAPHIFY_MAX_CONTEXTS` defaults to 16 and limits non-global graphs.
 diff --git c/packages/positronic-policy-hierarchy/README.md i/packages/positronic-policy-hierarchy/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..5c4444bdf14b3c7871c5cf9c6fc5eac7c5e7dd3a
+index 0000000000000000000000000000000000000000..a869b190f476e0ea04e743982daea7b3d1112555
 --- /dev/null
 +++ i/packages/positronic-policy-hierarchy/README.md
 @@ -0,0 +1,21 @@
@@ -633,10 +621,10 @@ index 0000000000000000000000000000000000000000..5c4444bdf14b3c7871c5cf9c6fc5eac7
 +prompts, so `trust: "full"` projects stay non-interactive without weakening
 +explicit deny rules on that path. `opencode serve` uses `PermissionV2`, whose
 +integration is pending F1.8. See
-+[ADR 0011](../../../../docs/decisions/0011-policy-hierarchy.md).
++[ADR 0011](../../positronic/docs/decisions/0011-policy-hierarchy.md).
 diff --git c/packages/positronic-projects/README.md i/packages/positronic-projects/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..58be2e94008ca882b287b481721ba58c6a8c8210
+index 0000000000000000000000000000000000000000..130a2bb4a6653ea1456918f3b4ba1673361af847
 --- /dev/null
 +++ i/packages/positronic-projects/README.md
 @@ -0,0 +1,64 @@
@@ -645,7 +633,7 @@ index 0000000000000000000000000000000000000000..58be2e94008ca882b287b481721ba58c
 +Registry of project capsules under `$POSITRONIC_PROJECTS/Projects/<name>/`.
 +Each capsule carries its own `policy.json`, durable instructions in
 +`PROJECT.md`, and a stable `projectKey` derived from the canonical project
-+path. See [ADR 0007](../../../../positronic/docs/decisions/0007-projects-registry.md).
++path. See [ADR 0007](../../positronic/docs/decisions/0007-projects-registry.md).
 +
 +## Diretorio padrao
 +
@@ -706,7 +694,7 @@ index 0000000000000000000000000000000000000000..58be2e94008ca882b287b481721ba58c
 +required for the selected target.
 diff --git c/packages/positronic-schedule/README.md i/packages/positronic-schedule/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..c474df4bb19357a03dc7c68a210151b7acfd8cd1
+index 0000000000000000000000000000000000000000..5821951160d3cd4d47db3028d19f77f60e38e7b9
 --- /dev/null
 +++ i/packages/positronic-schedule/README.md
 @@ -0,0 +1,10 @@
@@ -719,10 +707,10 @@ index 0000000000000000000000000000000000000000..c474df4bb19357a03dc7c68a210151b7
 +The package manages definitions, due-run claims, and history. Trigger dispatch
 +is deliberately delegated to the OpenCode server/policy layer and is not yet
 +implemented; F1.8 must wire it through `PermissionV2`. See
-+[ADR 0010](../../../../docs/decisions/0010-schedules.md).
++[ADR 0010](../../positronic/docs/decisions/0010-schedules.md).
 diff --git c/packages/positronic-skill-workshop/README.md i/packages/positronic-skill-workshop/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..a03ffc35ece2d40a751a920af7a11044221dce70
+index 0000000000000000000000000000000000000000..ce38357d4483f5b21e19aa45e9c698bfd1116679
 --- /dev/null
 +++ i/packages/positronic-skill-workshop/README.md
 @@ -0,0 +1,202 @@
@@ -743,11 +731,11 @@ index 0000000000000000000000000000000000000000..a03ffc35ece2d40a751a920af7a11044
 +
 +> **Decision record.** Hierarquia `/skill-*`, flag de proteção e
 +> evolução compatível do schema v2 estão formalizadas em
-+> [ADR 0018](../../../positronic/docs/decisions/0018-skill-management.md)
++> [ADR 0018](../../positronic/docs/decisions/0018-skill-management.md)
 +> e no plano de execução
-+> [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md).
++> [POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md](../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_REFACTOR_EXECUTION_PLAN.md).
 +> A renomeação para `Global Skill` / `Local Skill` e a separação de
-+> staging foi formalizada em [ADR 0013](../../../positronic/docs/decisions/0013-skill-workshop.md).
++> staging foi formalizada em [ADR 0013](../../positronic/docs/decisions/0013-skill-workshop.md).
 +
 +## Source map
 +
@@ -777,12 +765,12 @@ index 0000000000000000000000000000000000000000..a03ffc35ece2d40a751a920af7a11044
 +
 +| Capability | Invocador | Service | ADR |
 +|------------|-----------|---------|-----|
-+| `experimental.positronic.skill.workshop.propose` | agent-only | `SkillWorkshop.Service.propose` | [0013](../../../positronic/docs/decisions/0013-skill-workshop.md) |
++| `experimental.positronic.skill.workshop.propose` | agent-only | `SkillWorkshop.Service.propose` | [0013](../../positronic/docs/decisions/0013-skill-workshop.md) |
 +| `experimental.positronic.skill.workshop.list` | operator-only | `SkillWorkshop.Service.list` | 0013 |
 +| `experimental.positronic.skill.workshop.inspect` | operator-only | `SkillWorkshop.Service.inspect` | 0013 |
 +| `experimental.positronic.skill.workshop.approve` | operator-only | `SkillWorkshop.Service.approve` | 0013 |
 +| `experimental.positronic.skill.workshop.reject` | operator-only | `SkillWorkshop.Service.reject` | 0013 |
-+| `experimental.positronic.skill.list` | operator-only | `SkillManage.Service.list` | [0018](../../../positronic/docs/decisions/0018-skill-management.md) |
++| `experimental.positronic.skill.list` | operator-only | `SkillManage.Service.list` | [0018](../../positronic/docs/decisions/0018-skill-management.md) |
 +| `experimental.positronic.skill.show` | operator-only | `SkillManage.Service.show` | 0018 |
 +| `experimental.positronic.skill.edit` | operator-only | `SkillManage.Service.edit` | 0018 |
 +| `experimental.positronic.skill.delete` | operator-only | `SkillManage.Service.delete` | 0018 |
@@ -2124,7 +2112,7 @@ index 0000000000000000000000000000000000000000..40f520a1328e9cabcb5f964f15bfca5d
 +- [TEST-GUIDE §TUI de projetos](file:///home/bill/Projects/alternative-positronic/TEST-GUIDE.md#tui-de-projetos)
 diff --git c/packages/tui/src/feature-plugins/positronic/skills/README.md i/packages/tui/src/feature-plugins/positronic/skills/README.md
 new file mode 100644
-index 0000000000000000000000000000000000000000..8d018d37539abf31b0816c41a24960b99c9312f1
+index 0000000000000000000000000000000000000000..fcc74302c947154227ced684c748173f75d219aa
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/skills/README.md
 @@ -0,0 +1,188 @@
@@ -2140,9 +2128,9 @@ index 0000000000000000000000000000000000000000..8d018d37539abf31b0816c41a24960b9
 +`/skill-workshop` route.
 +
 +For the formal implementation plan see
-+[`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md) (superado pelo F4 entregue em `/skill-workshop`).
++[`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md) (superado pelo F4 entregue em `/skill-workshop`).
 +The visual system is specified in
-+[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
++[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
 +
 +## Preview
 +
@@ -2313,6 +2301,6 @@ index 0000000000000000000000000000000000000000..8d018d37539abf31b0816c41a24960b9
 +
 +## Related documents
 +
-+- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
++- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
 +- [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/skills-TUI-layout.md)
 +- [ADR 0018 — Skills management](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0018-skill-management.md)

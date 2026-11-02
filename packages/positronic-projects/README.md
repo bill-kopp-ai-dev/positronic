@@ -3,7 +3,7 @@
 Registry of project capsules under `$POSITRONIC_PROJECTS/Projects/<name>/`.
 Each capsule carries its own `policy.json`, durable instructions in
 `PROJECT.md`, and a stable `projectKey` derived from the canonical project
-path. See [ADR 0007](../../../../positronic/docs/decisions/0007-projects-registry.md).
+path. See [ADR 0007](../../positronic/docs/decisions/0007-projects-registry.md).
 
 ## Diretorio padrao
 

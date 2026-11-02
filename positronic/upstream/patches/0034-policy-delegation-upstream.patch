@@ -97,6 +97,36 @@ index 9e10b67fe703609a3ccf243ebe1801bf338961d3..632d45cdcba3b72848aa005e993343c8
        getConsoleState,
        update,
        updateGlobal,
+diff --git c/packages/opencode/src/config/parse.ts i/packages/opencode/src/config/parse.ts
+index 538f51131184eb4aaeccaffa216edcc377064a99..c222073a447d6286c8761ce673eb908994657b59 100644
+--- c/packages/opencode/src/config/parse.ts
++++ i/packages/opencode/src/config/parse.ts
+@@ -9,23 +9,18 @@ export function jsonc(text: string, filepath: string): unknown {
+   const errors: JsoncParseError[] = []
+   const data = parseJsoncImpl(text, errors, { allowTrailingComma: true })
+   if (errors.length) {
+-    const lines = text.split("\n")
+     const issues = errors
+       .map((e) => {
+         const beforeOffset = text.substring(0, e.offset).split("\n")
+         const line = beforeOffset.length
+         const column = beforeOffset[beforeOffset.length - 1].length + 1
+-        const problemLine = lines[line - 1]
+-
+         const error = `${printParseErrorCode(e.error)} at line ${line}, column ${column}`
+-        if (!problemLine) return error
+-
+-        return `${error}\n   Line ${line}: ${problemLine}\n${"".padStart(column + 9)}^`
++        return error
+       })
+       .join("\n")
+     throw new JsonError({
+       path: filepath,
+-      message: `\n--- JSONC Input ---\n${text}\n--- Errors ---\n${issues}\n--- End ---`,
++      message: issues,
+     })
+   }
+ 
 diff --git c/packages/opencode/src/config/v2-compat.ts i/packages/opencode/src/config/v2-compat.ts
 index 9e4e0bf54089af28bf96db7e8825c12c92bec723..41ea3abecd992fd5dc8b5ac3b87a15ac1730106b 100644
 --- c/packages/opencode/src/config/v2-compat.ts

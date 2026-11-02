@@ -8,7 +8,6 @@ describe("MCP read-only HTTP contract", () => {
     const cases = [
       ["not-found", "NotFound"],
       ["invalid-profile", "BadRequest"],
-      ["invalid-activation", "BadRequest"],
       ["invalid-manifest", "BadRequest"],
       ["docker", "InternalServerError"],
       ["io", "InternalServerError"],
@@ -21,11 +20,28 @@ describe("MCP read-only HTTP contract", () => {
     }
   })
 
-  test("keeps OCI references in payload-based paths and removes the v1 overview", () => {
-    expect("mcp" in PositronicPaths).toBe(false)
-    expect(PositronicPaths.mcpCatalogShow).not.toContain(":reference")
-    expect(PositronicPaths.mcpServerInspect).not.toContain(":reference")
-    expect(PositronicPaths.mcpProfilePreview).toBe("/experimental/positronic/mcp/profile/preview")
-    expect("mcpProfileReconcile" in PositronicPaths).toBe(false)
+  test("exposes only the read-only PBLabs index surface", () => {
+    expect(PositronicPaths.mcpIndexList).toBe("/experimental/positronic/mcp/index")
+    expect(PositronicPaths.mcpIndexShow).toBe("/experimental/positronic/mcp/index/show")
+    expect(PositronicPaths.mcpIndexVerify).toBe("/experimental/positronic/mcp/index/verify")
+    expect(PositronicPaths.mcpIndexSnapshot).toBe("/experimental/positronic/mcp/index/snapshot")
+    for (const removed of [
+      "mcpCatalogs",
+      "mcpCatalogShow",
+      "mcpCatalogServers",
+      "mcpCatalogVerify",
+      "mcpServerInspect",
+      "mcpProfiles",
+      "mcpProfileShow",
+      "mcpProfilePreview",
+      "mcpProfileValidate",
+    ]) {
+      expect(removed in PositronicPaths).toBe(false)
+    }
+  })
+
+  test("keeps the app id in the request body instead of the path", () => {
+    expect(PositronicPaths.mcpIndexShow).not.toContain(":id")
+    expect(PositronicPaths.mcpIndexVerify).not.toContain(":id")
   })
 })

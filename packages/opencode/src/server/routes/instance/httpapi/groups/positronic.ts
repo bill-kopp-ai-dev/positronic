@@ -6,7 +6,7 @@ import { journalEndpoints, JournalErrors, LegacyJournal } from "./journal"
 import { Run } from "@/positronic/memory/dream-store"
 import { Schema } from "effect"
 import { HttpApi, HttpApiEndpoint, HttpApiError, HttpApiGroup, OpenApi } from "effect/unstable/httpapi"
-import { McpSchema, Projection } from "@positronic/mcp-docker"
+import { McpSchema } from "@positronic/mcp-docker"
 import { Goal } from "@positronic/goal"
 import { Schedule } from "@positronic/schedule"
 import { Projects } from "@positronic/projects"
@@ -61,15 +61,10 @@ export const PositronicPaths = {
   mcpApplyScopeTransition: "/experimental/positronic/mcp/apply-scope-transition",
   mcpPreviewProjectSelection: "/experimental/positronic/mcp/preview-project-selection",
   mcpApplyProjectSelection: "/experimental/positronic/mcp/apply-project-selection",
-  mcpCatalogs: "/experimental/positronic/mcp/catalogs",
-  mcpCatalogShow: "/experimental/positronic/mcp/catalog/show",
-  mcpCatalogServers: "/experimental/positronic/mcp/catalog/servers",
-  mcpCatalogVerify: "/experimental/positronic/mcp/catalog/verify",
-  mcpServerInspect: "/experimental/positronic/mcp/server/inspect",
-  mcpProfiles: "/experimental/positronic/mcp/profiles",
-  mcpProfileShow: "/experimental/positronic/mcp/profile/show",
-  mcpProfilePreview: "/experimental/positronic/mcp/profile/preview",
-  mcpProfileValidate: "/experimental/positronic/mcp/profile/validate",
+  mcpIndexList: "/experimental/positronic/mcp/index",
+  mcpIndexShow: "/experimental/positronic/mcp/index/show",
+  mcpIndexVerify: "/experimental/positronic/mcp/index/verify",
+  mcpIndexSnapshot: "/experimental/positronic/mcp/index/snapshot",
   workshop: "/experimental/positronic/workshop",
   workshopInspect: "/experimental/positronic/workshop/:agentID/:proposalID",
   workshopApprove: "/experimental/positronic/workshop/:agentID/:proposalID/approve",
@@ -402,29 +397,14 @@ const DreamStatusResponse = Schema.Struct({
   lastError: Schema.optional(Schema.String),
 }).annotate({ identifier: "PositronicDreamStatus" })
 
-const McpReferenceRequest = Schema.Struct({ reference: Schema.String }).annotate({
-  identifier: "PositronicMcpReferenceRequest",
+const McpIndexIdRequest = Schema.Struct({ id: Schema.String }).annotate({
+  identifier: "PositronicMcpIndexIdRequest",
 })
-const McpVerifyRequest = Schema.Struct({ reference: Schema.String, digest: Schema.String }).annotate({
-  identifier: "PositronicMcpVerifyRequest",
+const McpIndexVerifyRequest = Schema.Struct({ id: Schema.String, digest: Schema.String }).annotate({
+  identifier: "PositronicMcpIndexVerifyRequest",
 })
-const McpServerRequest = Schema.Struct({ reference: Schema.String, server: Schema.String }).annotate({
-  identifier: "PositronicMcpServerRequest",
-})
-const McpProfileRequest = Schema.Struct({ profile: Schema.String }).annotate({
-  identifier: "PositronicMcpProfileRequest",
-})
-const McpProjectRequest = Schema.Struct({ projectPath: Schema.String }).annotate({
-  identifier: "PositronicMcpProjectRequest",
-})
-const McpCatalogsResponse = Schema.Struct({ catalogs: Schema.Array(McpSchema.DockerCatalogIdentity) }).annotate({
-  identifier: "PositronicMcpCatalogs",
-})
-const McpServersResponse = Schema.Struct({ servers: Schema.Array(McpSchema.DockerCatalogServerSummary) }).annotate({
-  identifier: "PositronicMcpServers",
-})
-const McpProfilesResponse = Schema.Struct({ profiles: Schema.Array(McpSchema.DockerProfileSummary) }).annotate({
-  identifier: "PositronicMcpProfiles",
+const McpIndexListResponse = Schema.Struct({ apps: Schema.Array(McpSchema.IndexApp) }).annotate({
+  identifier: "PositronicMcpIndexApps",
 })
 const McpReadErrors = [HttpApiError.BadRequest, HttpApiError.NotFound, HttpApiError.InternalServerError] as const
 const McpRuntimeObservation = Schema.Struct({
@@ -1351,101 +1331,46 @@ export const PositronicApi = HttpApi.make("positronic")
             summary: "Apply MCP local project selection as operator",
           }),
         ),
-        HttpApiEndpoint.get("mcpCatalogs", PositronicPaths.mcpCatalogs, {
-          success: described(McpCatalogsResponse, "Installed Docker MCP catalogs"),
+        HttpApiEndpoint.get("mcpIndexList", PositronicPaths.mcpIndexList, {
+          success: described(McpIndexListResponse, "MCP apps published in the PBLabs index"),
           error: McpReadErrors,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.catalogs",
-            summary: "List installed MCP catalogs",
-            description: "Read-only Docker MCP catalog summaries.",
+            identifier: "experimental.positronic.mcp.index.list",
+            summary: "List MCP apps published in the PBLabs index",
+            description: "Read-only metadata from the locally pinned PBLabs index. No image is acquired.",
           }),
         ),
-        HttpApiEndpoint.post("mcpCatalogShow", PositronicPaths.mcpCatalogShow, {
-          payload: McpReferenceRequest,
-          success: described(McpSchema.DockerCatalogIdentity, "Docker MCP catalog"),
+        HttpApiEndpoint.post("mcpIndexShow", PositronicPaths.mcpIndexShow, {
+          payload: McpIndexIdRequest,
+          success: described(McpSchema.IndexApp, "MCP app published in the PBLabs index"),
           error: McpReadErrors,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.catalog.show",
-            summary: "Show MCP catalog",
-            description: "Read-only lookup; the OCI reference is supplied in the request body.",
+            identifier: "experimental.positronic.mcp.index.show",
+            summary: "Show an MCP app published in the PBLabs index",
+            description: "Read-only metadata for one indexed app; the app id is supplied in the request body.",
           }),
         ),
-        HttpApiEndpoint.post("mcpCatalogServers", PositronicPaths.mcpCatalogServers, {
-          payload: McpReferenceRequest,
-          success: described(McpServersResponse, "Docker MCP catalog servers"),
+        HttpApiEndpoint.post("mcpIndexVerify", PositronicPaths.mcpIndexVerify, {
+          payload: McpIndexVerifyRequest,
+          success: described(McpSchema.IndexApp, "Verified MCP app from the PBLabs index"),
           error: McpReadErrors,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.catalog.servers",
-            summary: "List catalog servers",
-            description: "Read-only server summaries for one installed catalog.",
+            identifier: "experimental.positronic.mcp.index.verify",
+            summary: "Verify an indexed MCP app against a recorded metadata digest",
+            description: "Read-only comparison with an expected sha256 digest; it never pulls an image.",
           }),
         ),
-        HttpApiEndpoint.post("mcpCatalogVerify", PositronicPaths.mcpCatalogVerify, {
-          payload: McpVerifyRequest,
-          success: described(McpSchema.DockerCatalogIdentity, "Verified Docker MCP catalog"),
+        HttpApiEndpoint.get("mcpIndexSnapshot", PositronicPaths.mcpIndexSnapshot, {
+          success: described(McpSchema.IndexCatalog, "Pinned PBLabs index snapshot"),
           error: McpReadErrors,
         }).annotateMerge(
           OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.catalog.verify",
-            summary: "Verify catalog digest",
-            description: "Read-only comparison with an expected sha256 digest.",
-          }),
-        ),
-        HttpApiEndpoint.post("mcpServerInspect", PositronicPaths.mcpServerInspect, {
-          payload: McpServerRequest,
-          success: described(McpSchema.DockerCatalogServerDetail, "Docker MCP server detail"),
-          error: McpReadErrors,
-        }).annotateMerge(
-          OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.server.inspect",
-            summary: "Inspect catalog server",
-            description: "Read-only inspection of one server in an installed catalog.",
-          }),
-        ),
-        HttpApiEndpoint.get("mcpProfiles", PositronicPaths.mcpProfiles, {
-          success: described(McpProfilesResponse, "Docker MCP profiles"),
-          error: McpReadErrors,
-        }).annotateMerge(
-          OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.profiles",
-            summary: "List Docker MCP profiles",
-            description: "Read-only Docker profile summaries.",
-          }),
-        ),
-        HttpApiEndpoint.post("mcpProfileShow", PositronicPaths.mcpProfileShow, {
-          payload: McpProfileRequest,
-          success: described(McpSchema.DockerProfileDetail, "Docker MCP profile detail"),
-          error: McpReadErrors,
-        }).annotateMerge(
-          OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.profile.show",
-            summary: "Show Docker MCP profile",
-            description: "Read-only Docker profile detail.",
-          }),
-        ),
-        HttpApiEndpoint.post("mcpProfilePreview", PositronicPaths.mcpProfilePreview, {
-          payload: McpProjectRequest,
-          success: described(Projection.ProjectionSchema, "Projected Positronic MCP profile"),
-          error: McpReadErrors,
-        }).annotateMerge(
-          OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.profile.preview",
-            summary: "Preview project MCP profile",
-            description: "Compose a project profile without changing Docker state.",
-          }),
-        ),
-        HttpApiEndpoint.post("mcpProfileValidate", PositronicPaths.mcpProfileValidate, {
-          payload: McpProjectRequest,
-          success: described(Projection.ProjectionSchema, "Validated Positronic MCP profile"),
-          error: McpReadErrors,
-        }).annotateMerge(
-          OpenApi.annotations({
-            identifier: "experimental.positronic.mcp.profile.validate",
-            summary: "Validate project MCP profile",
-            description: "Verify catalog digests, images and tools without changing Docker state.",
+            identifier: "experimental.positronic.mcp.index.snapshot",
+            summary: "Print the pinned PBLabs index snapshot",
+            description: "Read-only view of the pinned catalog, including the schema pins in force.",
           }),
         ),
         HttpApiEndpoint.get("workshopList", PositronicPaths.workshop, {

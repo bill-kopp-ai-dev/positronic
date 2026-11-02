@@ -663,6 +663,49 @@ index b837bf7556daf7a8fe436535d7605816fa8d2618..ef4c9f855df58276b6c1ae0db77672f7
  )
  const it = testEffect(apiLayer)
  
+diff --git c/packages/opencode/test/server/httpapi-error-middleware.test.ts i/packages/opencode/test/server/httpapi-error-middleware.test.ts
+index 525bf34e205f4651c459e381df93dca2906e33fd..cc2577778fcd2b6575f9c1d1280b5538ea3562fd 100644
+--- c/packages/opencode/test/server/httpapi-error-middleware.test.ts
++++ i/packages/opencode/test/server/httpapi-error-middleware.test.ts
+@@ -2,6 +2,7 @@ import { NodeHttpServer, NodeServices } from "@effect/platform-node"
+ import { NamedError } from "@opencode-ai/core/util/error"
+ import { describe, expect } from "bun:test"
+ import { ConfigErrorV1 } from "@opencode-ai/core/v1/config/error"
++import { ConfigParse } from "../../src/config/parse"
+ import { Effect, Layer } from "effect"
+ import { HttpClient, HttpClientRequest, HttpRouter } from "effect/unstable/http"
+ import { errorLayer } from "../../src/server/routes/instance/httpapi/middleware/error"
+@@ -83,6 +84,30 @@ describe("HttpApi error middleware", () => {
+     }),
+   )
+ 
++  it.live("returns sanitized JSONC parser diagnostics without source contents", () =>
++    Effect.gen(function* () {
++      const canary = "synthetic-file-secret-canary"
++      const configError = yield* Effect.try({
++        try: () => ConfigParse.jsonc(`{\n  "token": "${canary}",\n  "broken": }`, "/tmp/opencode.jsonc"),
++        catch: (cause) => cause,
++      }).pipe(Effect.flip)
++
++      yield* HttpRouter.add("GET", "/jsonc-error", Effect.die(configError)).pipe(
++        Layer.provide(errorLayer),
++        HttpRouter.serve,
++        Layer.build,
++      )
++
++      const response = yield* HttpClientRequest.get("/jsonc-error").pipe(HttpClient.execute)
++      const body = yield* response.json
++      const serialized = JSON.stringify(body)
++
++      expect(response.status).toBe(400)
++      expect(serialized).toContain("ValueExpected at line 3, column 1")
++      expect(serialized).not.toContain(canary)
++    }),
++  )
++
+   it.live("returns remote auth defects as structured client errors", () =>
+     Effect.gen(function* () {
+       const configError = new ConfigErrorV1.RemoteAuthError({
 diff --git c/packages/opencode/test/server/httpapi-exercise/index.ts i/packages/opencode/test/server/httpapi-exercise/index.ts
 index c8e11ea8451b84c674a650ab01e004dd958cf96c..bb4508f31c73ec4828bde2a3fff516db4a3f778b 100644
 --- c/packages/opencode/test/server/httpapi-exercise/index.ts

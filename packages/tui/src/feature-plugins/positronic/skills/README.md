@@ -10,9 +10,9 @@ CLI and slash commands already exercise, and attached to the existing
 `/skill-workshop` route.
 
 For the formal implementation plan see
-[`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md) (superado pelo F4 entregue em `/skill-workshop`).
+[`POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md`](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md) (superado pelo F4 entregue em `/skill-workshop`).
 The visual system is specified in
-[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
+[`POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md`](../../../../../../positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILL_WORKSHOP_VISUAL_REFACTOR_PLAN.md).
 
 ## Preview
 
@@ -183,6 +183,6 @@ Any bypass returns `WorkshopError({ reason: "forbidden-global-action"
 
 ## Related documents
 
-- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
+- [Plan formal](file:///home/bill/Projects/alternative-positronic/positronic/docs/plans/closed/POSITRONIC_CAPABILITY_SKILLS_NAVIGATOR_REFACTOR_PLAN.md)
 - [Wireframes by state](file:///home/bill/Projects/alternative-positronic/positronic/docs/TUIs/skills-TUI-layout.md)
 - [ADR 0018 — Skills management](file:///home/bill/Projects/alternative-positronic/positronic/docs/decisions/0018-skill-management.md)

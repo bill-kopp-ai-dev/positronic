@@ -21,8 +21,7 @@ import { modify, applyEdits } from "jsonc-parser"
 import { Filesystem } from "@/util/filesystem"
 import { Effect } from "effect"
 import {
-  PositronicMcpCatalogCommand,
-  PositronicMcpProfileCommand,
+  PositronicMcpIndexCommand,
   PositronicMcpServerCommand,
 } from "./positronic-mcp-docker"
 
@@ -107,8 +106,7 @@ export const McpCommand = cmd({
       .command(McpAuthCommand)
       .command(McpLogoutCommand)
       .command(McpDebugCommand)
-      .command(PositronicMcpCatalogCommand)
-      .command(PositronicMcpProfileCommand)
+      .command(PositronicMcpIndexCommand)
       .command(PositronicMcpServerCommand)
       .demandCommand(),
   async handler() {},
