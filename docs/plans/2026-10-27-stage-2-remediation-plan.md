@@ -539,7 +539,7 @@ de autorização do owner.
 
 **Estado da sincronização.** O bloco acima foi aplicado ao coordenador: a linha
 S2-AP da seção 3 e uma entrada na tabela da seção 7 do plano geral foram
-atualizadas com este retorno, no repositório da IaC. O plano da IaC mantém a
-distinção entre o aceite funcional do Deep Research (já registrado no
-coordenador), a permanência de `V-PILOT` em aberto e a não conclusão das
-etapas 2–5.
+atualizadas com este retorno, no repositório da IaC (commit `f94867f`, revisão
+2.2 do coordenador). O plano da IaC mantém a distinção entre o aceite funcional
+do Deep Research (já registrado no coordenador), a permanência de `V-PILOT` em
+aberto e a não conclusão das etapas 2–5.
