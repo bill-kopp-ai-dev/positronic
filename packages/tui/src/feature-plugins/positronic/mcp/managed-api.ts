@@ -19,7 +19,7 @@ export type ServerConfig = {
   schemaVersion: 2
   serverId: string
   revision: number
-  network: "none" | "bridge" | "host"
+  network: "none" | "bridge"
   mounts: { source: string; target: string; readonly?: boolean }[]
   env?: Record<string, string>
   allowedTools: string[]

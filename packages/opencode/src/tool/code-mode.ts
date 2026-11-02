@@ -1,5 +1,6 @@
+import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
 import * as Tool from "./tool"
-import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
 import { Cause, Effect, Schema } from "effect"
 import { CodeMode, Tool as SandboxTool, toolError } from "@opencode-ai/codemode"
 import { MCP } from "@/mcp"
@@ -146,21 +147,12 @@ const invokeChildTool = Effect.fn("CodeMode.invokeChildTool")(function* (input: 
   const result: CallToolResult = yield* Effect.gen(function* () {
     yield* input.ctx.ask({ permission: input.entry.key, metadata: {}, patterns: ["*"], always: ["*"] })
     if (input.entry.tool.authorize) yield* Effect.promise(input.entry.tool.authorize)
-    // Deliberately mirrors McpCatalog.convertTool's transport call so the MCP service stays free of tool-loop concerns.
+    // Share request deadlines, cancellation and outcome audit with regular MCP tools.
     return yield* Effect.promise(async () => {
-      const raw = await input.entry.tool.client.callTool(
-        { name: input.entry.tool.def.name, arguments: input.args },
-        CallToolResultSchema,
-        {
-          resetTimeoutOnProgress: true,
-          signal: input.ctx.abort,
-          timeout: input.entry.tool.timeout,
-          // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
-          onprogress: () => {},
-        },
-      ).then(
-        async (value) => { await input.entry.tool.recordResult?.(value.isError ? "failed" : "succeeded"); return value },
-        async (cause) => { await input.entry.tool.recordResult?.("failed"); throw cause },
+      const raw = await McpCatalog.callTool(
+        input.entry.tool.def, input.entry.tool.client, input.args, input.ctx.abort,
+        input.entry.tool.deadline ?? RequestPolicy.deadline("tool", undefined, input.entry.tool.timeout),
+        input.entry.tool.recordResult,
       )
       if (raw.isError)
         throw new Error(

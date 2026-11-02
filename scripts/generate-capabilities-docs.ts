@@ -333,6 +333,7 @@ function adrSlug(adr: string): string {
       "0026": "journal-maintenance-policy",
       "0027": "journal-cadence-disk",
       "0052": "pblabs-mcp-index-as-metadata-source",
+      "0053": "trusted-vps-mcp-policy",
     }[adr] ??
     (() => {
       throw new Error(`Unknown ADR ${adr}`)

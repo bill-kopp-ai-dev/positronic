@@ -1,3 +1,4 @@
+import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
 /**
  * Reproducer for snapshot race condition with instant tool execution.
  *
@@ -90,6 +91,7 @@ const root = LayerNode.group([
 ])
 const it = testEffect(
   LayerNode.compile(root, [
+    [LocationServiceMap.node, locationServiceMapLayer],
     [MCP.node, mcp],
     [LSP.node, lsp],
     [RuntimeFlags.node, RuntimeFlags.layer({ experimentalEventSystem: true })],

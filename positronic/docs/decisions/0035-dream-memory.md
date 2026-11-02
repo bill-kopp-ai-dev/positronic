@@ -46,3 +46,10 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Adendo — Stage-2 (2026-11-02)
+
+A cópia de geração restaura explicitamente modo 0700 nos diretórios e 0600 nos
+arquivos antes de abrir leases. `fs.cp` em Bun 1.3.14 não preserva esses modos
+consistentemente. Os guards privados continuam exigidos; não há chmod na origem
+nem migração do HOME do operador. Evidência no plano Stage-2.

@@ -3,7 +3,7 @@
 
 Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
-ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md)
+ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
 Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
 
@@ -70,4 +70,17 @@ Returns the pinned snapshot of the index, for operator inspection.
 
 ```ts
 yield* mcpDocker.indexSnapshot()
+```
+
+## `experimental.positronic.mcp.index.lock`
+
+Persists secret-free acquisition identities from the pinned approved index, without pulling images.
+
+- **Quem invoca:** `operator`
+- **Schema de input:** `none`
+- **Schema de output:** `CapabilitiesLock`
+- **ADR:** [0053](../decisions/0053-trusted-vps-mcp-policy.md)
+
+```ts
+yield* mcpDocker.indexLock()
 ```

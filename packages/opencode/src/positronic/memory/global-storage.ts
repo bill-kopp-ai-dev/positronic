@@ -1,4 +1,4 @@
-import { appendFile, cp, lstat, mkdir, open, readdir, rm } from "node:fs/promises"
+import { appendFile, chmod, cp, lstat, mkdir, open, readdir, rm } from "node:fs/promises"
 import { dirname, join } from "node:path"
 import { hostname } from "node:os"
 import { Effect, Schema } from "effect"
@@ -430,6 +430,12 @@ export class GlobalStorage {
                 errorOnExist: true,
                 force: false,
               })
+              // Bun versions differ in cp mode preservation. A generation remains private
+              // before any lease can open it, independently of the process umask.
+              await chmod(this.generationPath(to), 0o700)
+              for (const entry of await readdir(this.generationPath(to), { recursive: true, withFileTypes: true })) {
+                await chmod(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o700 : 0o600)
+              }
             },
             catch: failure,
           }),

@@ -4,12 +4,15 @@ import { makeGlobalNode } from "@positronic/runtime/app-node"
 import { Paths } from "@positronic/projects"
 import { PblabsIndex, optionsFromEnv, type IndexOptions } from "./pblabs-index"
 import { McpDockerError, type IndexApp, type IndexCatalog } from "./schema"
+import type { RequestPolicy } from "./request-policy"
+import type { CapabilitiesLock } from "./capabilities-lock"
 import { ManagedServers, projectRootForDirectory } from "./managed"
 
 export type LocalMcpConfig = {
   readonly type: "local"
   readonly command: readonly string[]
   readonly enabled: true
+  readonly requestPolicy?: RequestPolicy.Policy
   readonly refreshKey: string
 }
 
@@ -70,6 +73,16 @@ export interface Interface {
    * @adr 0052
    */
   readonly indexSnapshot: () => Effect.Effect<IndexCatalog, McpDockerError>
+  /**
+   * Persists secret-free acquisition identities from the pinned approved index, without pulling images.
+   * @capability experimental.positronic.mcp.index.lock
+   * @invoker operator
+   * @input none
+   * @output CapabilitiesLock
+   * @example yield* mcpDocker.indexLock()
+   * @adr 0053
+   */
+  readonly indexLock: () => Effect.Effect<CapabilitiesLock.Lock, McpDockerError>
   readonly activeConfigs: (projectPath: string) => Effect.Effect<Record<string, LocalMcpConfig>, McpDockerError>
 }
 
@@ -84,6 +97,10 @@ export const make = (paths: Paths.PositronicPaths, options: IndexOptions = optio
     indexApp: (id) => index.app(id),
     indexVerify: (id, digest) => index.verify(id, digest),
     indexSnapshot: () => index.snapshot(),
+    indexLock: () => index.lock().pipe(Effect.flatMap((lock) => Effect.tryPromise({
+      try: () => managedServers.saveCapabilitiesLock(lock),
+      catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: "Cannot save capabilities.lock" }),
+    }))),
     activeConfigs: Effect.fn("McpDocker.activeConfigs")(function* (projectPath: string) {
       const root = yield* Effect.tryPromise({
         try: async () => (await projectRootForDirectory(projectPath)) ?? resolve(projectPath),
@@ -94,7 +111,7 @@ export const make = (paths: Paths.PositronicPaths, options: IndexOptions = optio
         catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
       })
       return Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, {
-        type: "local" as const, command: item.command, enabled: true as const, refreshKey: item.refreshKey,
+        type: "local" as const, command: item.command, enabled: true as const, requestPolicy: item.requestPolicy, refreshKey: item.refreshKey,
       }]))
     }),
   }

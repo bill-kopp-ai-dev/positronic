@@ -1,5 +1,12 @@
 # Plano F5.0 — Release, IaC, Instalação, Operação, Remoto e Documentação
 
+> Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
+> são mantidas no [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
+> históricos deste documento não qualificam o novo artefato nem autorizam deploy
+> ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.
+
+
 - **Status:** plano ativo de release/IaC/instalação/operação do Positronic; revisão 2026-10-21 alinhada à estratégia PBLabs reformulada (`positronic-bean-IaC`)
 - **Date:** 2026-10-19
 - **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: G-4.0-B explícito, boot de sistema incorporado de F4.0, build/release/Compose compatíveis com o runtime e numeração reconciliada; nenhum aceite fechado

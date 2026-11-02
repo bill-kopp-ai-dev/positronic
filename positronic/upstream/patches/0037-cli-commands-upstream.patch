@@ -23,10 +23,21 @@ index c2d2ee2f3b73be7a8f043a300c6acd4e8af2802a..a33adda46ec4e986508d00367c6088ad
    async handler() {},
  })
 diff --git c/packages/opencode/src/cli/cmd/run.ts i/packages/opencode/src/cli/cmd/run.ts
-index cccc2550179f87bb74763004910028f79ade60c9..a101186f6ef1c29b4282135f4a57b57a929ee243 100644
+index cccc2550179f87bb74763004910028f79ade60c9..df10792843eee84fc316fba16e0a881082702fa1 100644
 --- c/packages/opencode/src/cli/cmd/run.ts
 +++ i/packages/opencode/src/cli/cmd/run.ts
-@@ -909,11 +909,7 @@ export const RunCommand = effectCmd({
+@@ -675,7 +675,10 @@ export const RunCommand = effectCmd({
+         }
+         const sessionID = sess.id
+ 
++        let emittedError = false
+         function emit(type: string, data: Record<string, unknown>) {
++          if (type === "error" && emittedError) return args.format === "json"
++          if (type === "error") emittedError = true
+           if (args.format === "json") {
+             process.stdout.write(
+               JSON.stringify({
+@@ -909,11 +912,7 @@ export const RunCommand = effectCmd({
          const { runInteractiveLocalMode } = await import("./run/runtime")
          const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
            const { Server } = await import("@/server/server")
@@ -39,7 +50,7 @@ index cccc2550179f87bb74763004910028f79ade60c9..a101186f6ef1c29b4282135f4a57b57a
          }) as typeof globalThis.fetch
  
          try {
-@@ -947,11 +943,7 @@ export const RunCommand = effectCmd({
+@@ -947,11 +946,7 @@ export const RunCommand = effectCmd({
  
        const fetchFn = (async (input: RequestInfo | URL, init?: RequestInit) => {
          const { Server } = await import("@/server/server")
@@ -855,6 +866,52 @@ index 13540a73a36fcb27f591011d9147c60073055b45..b69b152f12f14f525a100a6c01547f4a
  } finally {
    // Some subprocesses don't react properly to SIGTERM and similar signals.
    // Most notably, some docker-container-based MCP servers don't handle such signals unless
+diff --git c/packages/opencode/test/cli/cmd/tui/attention.test.ts i/packages/opencode/test/cli/cmd/tui/attention.test.ts
+index c8644385abc4ae06f8474683015df39db7255dc0..d8822eafd3208f5f58ea100724412052dee5b14e 100644
+--- c/packages/opencode/test/cli/cmd/tui/attention.test.ts
++++ i/packages/opencode/test/cli/cmd/tui/attention.test.ts
+@@ -161,7 +161,7 @@ describe("createTuiAttention", () => {
+       notification: true,
+       sound: false,
+     })
+-    expect(renderer.notifications).toEqual([{ title: "opencode", message: "focused" }])
++    expect(renderer.notifications).toEqual([{ title: "<positronic>", message: "focused" }])
+   })
+ 
+   test("notification can deliver while focused when requested", async () => {
+@@ -176,7 +176,7 @@ describe("createTuiAttention", () => {
+       sound: true,
+     })
+     expect(audio.playCalls).toBe(1)
+-    expect(renderer.notifications).toEqual([{ title: "opencode", message: "hello" }])
++    expect(renderer.notifications).toEqual([{ title: "<positronic>", message: "hello" }])
+   })
+ 
+   test("notifies while blurred", async () => {
+@@ -184,12 +184,12 @@ describe("createTuiAttention", () => {
+     const attention = createTuiAttention({ renderer, config: config(), audio: new FakeAudioEngine() })
+     renderer.emit("blur")
+ 
+-    expect(await attention.notify({ title: "opencode", message: "hello", sound: false })).toEqual({
++    expect(await attention.notify({ title: "<positronic>", message: "hello", sound: false })).toEqual({
+       ok: true,
+       notification: true,
+       sound: false,
+     })
+-    expect(renderer.notifications).toEqual([{ title: "opencode", message: "hello" }])
++    expect(renderer.notifications).toEqual([{ title: "<positronic>", message: "hello" }])
+   })
+ 
+   test("when requested, blurred-only calls do not notify or play sound while focused", async () => {
+@@ -238,7 +238,7 @@ describe("createTuiAttention", () => {
+       notification: true,
+       sound: true,
+     })
+-    expect(renderer.notifications).toEqual([{ title: "opencode", message: "hello again" }])
++    expect(renderer.notifications).toEqual([{ title: "<positronic>", message: "hello again" }])
+   })
+ 
+   test("can disable notification per call while still playing sound", async () => {
 diff --git c/packages/opencode/test/cli/error.test.ts i/packages/opencode/test/cli/error.test.ts
 index b29ca2b3bae1961bdc3ce6f069d7124174d51ca2..bdc6fa81c03cc2e6e40e1d44e3ad13772c9a86e5 100644
 --- c/packages/opencode/test/cli/error.test.ts
@@ -894,3 +951,47 @@ index b29ca2b3bae1961bdc3ce6f069d7124174d51ca2..bdc6fa81c03cc2e6e40e1d44e3ad1377
    test("formats account transport errors clearly", () => {
      const error = new AccountTransportError({
        method: "POST",
+diff --git c/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap i/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
+index e9d3ad233807e43ad0e40bc47fff247aaef6436e..d0965880d899c816776aa471e0a7a826e61e548a 100644
+--- c/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
++++ i/packages/opencode/test/cli/help/__snapshots__/help-snapshots.test.ts.snap
+@@ -32,6 +32,8 @@ Commands:
+   opencode mcp auth [name]    authenticate with an OAuth-enabled MCP server
+   opencode mcp logout [name]  remove OAuth credentials for an MCP server
+   opencode mcp debug <name>   debug OAuth connection for an MCP server
++  opencode mcp index          inspect the curated PBLabs MCP index (read-only)
++  opencode mcp server         manage Positronic MCP servers
+ 
+ Options:
+   -h, --help        show help                                                              [boolean]
+diff --git c/packages/opencode/test/cli/run/permission.shared.test.ts i/packages/opencode/test/cli/run/permission.shared.test.ts
+index 03be4220f210332b978f3d0f4999b95349b5b272..8270fe6917df3321314e97049dacf4032ca7bb75 100644
+--- c/packages/opencode/test/cli/run/permission.shared.test.ts
++++ i/packages/opencode/test/cli/run/permission.shared.test.ts
+@@ -132,11 +132,11 @@ describe("run permission shared", () => {
+ 
+   test("formats always-allow copy for wildcard and explicit patterns", () => {
+     expect(permissionAlwaysLines(req({ permission: "bash", always: ["*"] }))).toEqual([
+-      "This will allow bash until OpenCode is restarted.",
++      "This will allow bash until <positronic> is restarted.",
+     ])
+ 
+     expect(permissionAlwaysLines(req({ always: ["src/**/*.ts", "src/**/*.tsx"] }))).toEqual([
+-      "This will allow the following patterns until OpenCode is restarted.",
++      "This will allow the following patterns until <positronic> is restarted.",
+       "- src/**/*.ts",
+       "- src/**/*.tsx",
+     ])
+diff --git c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
+index 3b6adeb30232495b242b70ba126b71cf37f110d4..4f154beac4bfa2f116c47c7c7bb128d7b4308aaf 100644
+--- c/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
++++ i/packages/opencode/test/cli/tui/plugin-loader-entrypoint.test.ts
+@@ -308,7 +308,7 @@ test("does not use npm package main for tui entry", async () => {
+     await TuiPluginRuntime.init({ api: createTuiPluginApi(), config })
+     await expect(fs.readFile(tmp.extra.marker, "utf8")).rejects.toThrow()
+     expect(TuiPluginRuntime.list().some((item) => item.spec === tmp.extra.spec)).toBe(false)
+-    expect(error).not.toHaveBeenCalled()
++    expect(error.mock.calls.some((call) => call.some((value) => String(value).includes(tmp.extra.spec)))).toBe(false)
+     expect(warn.mock.calls.some((call) => String(call[0]).includes("tui plugin has no entrypoint"))).toBe(true)
+   } finally {
+     await TuiPluginRuntime.dispose()

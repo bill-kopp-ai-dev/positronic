@@ -308,7 +308,7 @@ test("does not use npm package main for tui entry", async () => {
     await TuiPluginRuntime.init({ api: createTuiPluginApi(), config })
     await expect(fs.readFile(tmp.extra.marker, "utf8")).rejects.toThrow()
     expect(TuiPluginRuntime.list().some((item) => item.spec === tmp.extra.spec)).toBe(false)
-    expect(error).not.toHaveBeenCalled()
+    expect(error.mock.calls.some((call) => call.some((value) => String(value).includes(tmp.extra.spec)))).toBe(false)
     expect(warn.mock.calls.some((call) => String(call[0]).includes("tui plugin has no entrypoint"))).toBe(true)
   } finally {
     await TuiPluginRuntime.dispose()

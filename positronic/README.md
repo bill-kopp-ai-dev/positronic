@@ -200,7 +200,7 @@ sem ADR nova ou atualizada.
 
 ## Licença
 
-MIT — ver [`LICENSE`](./LICENSE).
+MIT — ver [`LICENSE`](../LICENSE).
 
 ## Imagem OCI de referência
 

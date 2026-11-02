@@ -28,3 +28,10 @@ somente a operadores que compartilham essa confiança.
 Valores `env` de configurações MCP ficam no armazenamento privado da instalação
 e são usados pelo runtime. Superfícies públicas de inspect e transição mostram
 nomes e referências de variáveis, sem os valores configurados.
+
+A VPS dedicada é ambiente de confiança do agente, que preserva capacidade
+administrativa e acesso ao Engine Docker. O gestor integrado a `opencode serve`
+aplica identidade aprovada, hardening, auditoria e recuperação no seu caminho
+de execução. Isso não impede administração direta por shell no host. Supervisor
+separado é evolução opcional, conforme a
+[ADR 0053](../positronic/docs/decisions/0053-trusted-vps-mcp-policy.md).

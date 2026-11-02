@@ -32,6 +32,8 @@ Commands:
   opencode mcp auth [name]    authenticate with an OAuth-enabled MCP server
   opencode mcp logout [name]  remove OAuth credentials for an MCP server
   opencode mcp debug <name>   debug OAuth connection for an MCP server
+  opencode mcp index          inspect the curated PBLabs MCP index (read-only)
+  opencode mcp server         manage Positronic MCP servers
 
 Options:
   -h, --help        show help                                                              [boolean]

@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { lstat, readFile, realpath } from "node:fs/promises"
 import { isAbsolute, join, relative } from "node:path"
 import { Effect } from "effect"
+import { CapabilitiesLock } from "./capabilities-lock"
 import Ajv from "ajv"
 import Ajv2020 from "ajv/dist/2020"
 import addFormats from "ajv-formats"
@@ -61,6 +62,10 @@ export class PblabsIndex {
   private validators?: { catalog: ValidateFunction; app: ValidateFunction; server: ValidateFunction }
 
   constructor(private readonly options: IndexOptions) {}
+
+  lock(): Effect.Effect<CapabilitiesLock.Lock, McpDockerError> {
+    return this.load().pipe(Effect.map((loaded) => CapabilitiesLock.generate(this.options.snapshotSha256, loaded.apps)))
+  }
 
   snapshot(): Effect.Effect<IndexCatalog, McpDockerError> {
     return this.load().pipe(Effect.map((loaded) => loaded.catalog))

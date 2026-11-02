@@ -48,41 +48,177 @@ index c542e2b75320b656549740c293794103908bc16f..f2ea952861c37c614a0237fbe6c61b34
      return Directory.build({
        directory,
 diff --git c/packages/opencode/src/mcp/catalog.ts i/packages/opencode/src/mcp/catalog.ts
-index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..1fdccd113d87a762918d38078214679b6311abfa 100644
+index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..927f72238fe66f1aa106b5b70a51b75951bac939 100644
 --- c/packages/opencode/src/mcp/catalog.ts
 +++ i/packages/opencode/src/mcp/catalog.ts
-@@ -39,7 +39,7 @@ export function defs(client: Client, timeout?: number) {
+@@ -7,6 +7,8 @@ import {
+ } from "@modelcontextprotocol/sdk/types.js"
+ import { dynamicTool, jsonSchema, type JSONSchema7, type Tool } from "ai"
+ import { Effect } from "effect"
++import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
++import { McpRequest } from "./request"
+ 
+ const DEFAULT_TIMEOUT = 30_000
+ const MAX_LIST_PAGES = 1_000
+@@ -35,11 +37,11 @@ export async function paginate<T, R extends { nextCursor?: string }>(
+   throw new Error(`MCP list exceeded ${MAX_LIST_PAGES} pages`)
+ }
+ 
+-export function defs(client: Client, timeout?: number) {
++export function defs(client: Client, timeout?: number | RequestPolicy.Deadline) {
    return listTools(client, timeout ?? DEFAULT_TIMEOUT).pipe(Effect.catch(() => Effect.void))
  }
  
 -export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number): Tool {
-+export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number, authorize?: () => Promise<void>, recordResult?: (result: "succeeded" | "failed") => Promise<void>): Tool {
++export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number, authorize?: () => Promise<void>, recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>, deadline?: RequestPolicy.Deadline): Tool {
    const inputSchema: JSONSchema7 = {
      ...(mcpTool.inputSchema as JSONSchema7),
      type: "object",
-@@ -51,6 +51,7 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
+@@ -51,20 +53,8 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
      description: mcpTool.description ?? "",
      inputSchema: jsonSchema(inputSchema),
      execute: async (args: unknown, options) => {
+-      const result = await client.callTool(
+-        {
+-          name: mcpTool.name,
+-          arguments: (args || {}) as Record<string, unknown>,
+-        },
+-        CallToolResultSchema,
+-        {
+-          resetTimeoutOnProgress: true,
+-          signal: options.abortSignal,
+-          timeout,
+-          // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
+-          onprogress: () => {},
+-        },
+-      )
 +      await authorize?.()
-       const result = await client.callTool(
-         {
-           name: mcpTool.name,
-@@ -64,6 +65,9 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
-           // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
-           onprogress: () => {},
-         },
-+      ).then(
-+        async (value) => { await recordResult?.(value.isError ? "failed" : "succeeded"); return value },
-+        async (cause) => { await recordResult?.("failed"); throw cause },
-       )
++      const result = await callTool(mcpTool, client, args, options.abortSignal, deadline ?? RequestPolicy.deadline("tool", undefined, timeout), recordResult)
        if (result.isError)
          throw new Error(
+           result.content
+@@ -82,15 +72,39 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
+   })
+ }
+ 
++export async function callTool(
++  tool: MCPToolDef,
++  client: Client,
++  args: unknown,
++  signal: AbortSignal | undefined,
++  deadline: RequestPolicy.Deadline,
++  recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>,
++) {
++  return McpRequest.request(deadline, (options) => client.callTool(
++    { name: tool.name, arguments: (args || {}) as Record<string, unknown> },
++    CallToolResultSchema,
++    options,
++  ), signal).then(
++    async (value) => { await recordResult?.(value.isError ? "failed" : "succeeded"); return value },
++    async (cause) => {
++      // A lost response cannot prove that a mutating server operation did not complete.
++      const uncertain = tool.annotations?.readOnlyHint !== true
++      await recordResult?.(uncertain ? "uncertain" : "failed")
++      if (uncertain) throw new Error("MCP tool result is uncertain; reconcile server state or use server idempotency before retrying", { cause })
++      throw cause
++    },
++  )
++}
++
+ export function fetch<T extends { name: string }>(
+   clientName: string,
+   client: Client,
+-  list: (client: Client) => Promise<T[]>,
++  list: (client: Client, signal: AbortSignal) => Promise<T[]>,
+   label: string,
+   key?: (item: T) => string,
+ ) {
+   return Effect.tryPromise({
+-    try: () => list(client),
++    try: (signal) => list(client, signal),
+     catch: (error) => error,
+   }).pipe(
+     Effect.tapError((error) =>
+@@ -118,45 +132,48 @@ export const sanitize = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_")
+ 
+ export const toolName = (clientName: string, name: string) => sanitize(clientName) + "_" + sanitize(name)
+ 
+-export function prompts(client: Client, timeout?: number) {
++export function prompts(client: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) {
+   if (!client.getServerCapabilities()?.prompts) return Promise.resolve([])
+-  return paginate(
+-    (cursor) => client.listPrompts(cursor === undefined ? undefined : { cursor }, { timeout }),
++  return McpRequest.request(listDeadline(timeout), (options) => paginate(
++    (cursor) => client.listPrompts(cursor === undefined ? undefined : { cursor }, options),
+     (result) => result.prompts,
+-  )
++  ), signal)
+ }
+ 
+-export function resources(client: Client, timeout?: number) {
++export function resources(client: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) {
+   if (!client.getServerCapabilities()?.resources) return Promise.resolve([])
+-  return paginate(
+-    (cursor) => client.listResources(cursor === undefined ? undefined : { cursor }, { timeout }),
++  return McpRequest.request(listDeadline(timeout), (options) => paginate(
++    (cursor) => client.listResources(cursor === undefined ? undefined : { cursor }, options),
+     (result) => result.resources,
+-  )
++  ), signal)
+ }
+ 
+-export function resourceTemplates(client: Client, timeout?: number) {
++export function resourceTemplates(client: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) {
+   if (!client.getServerCapabilities()?.resources) return Promise.resolve([])
+-  return paginate(
+-    (cursor) => client.listResourceTemplates(cursor === undefined ? undefined : { cursor }, { timeout }),
++  return McpRequest.request(listDeadline(timeout), (options) => paginate(
++    (cursor) => client.listResourceTemplates(cursor === undefined ? undefined : { cursor }, options),
+     (result) => result.resourceTemplates,
+-  )
++  ), signal)
+ }
+ 
+-function listTools(client: Client, timeout: number) {
++function listDeadline(timeout?: number | RequestPolicy.Deadline) {
++  return typeof timeout === "object" ? timeout : RequestPolicy.deadline("discovery", undefined, timeout)
++}
++
++function listTools(client: Client, timeout: number | RequestPolicy.Deadline) {
+   return Effect.tryPromise({
+-    try: () =>
+-      paginate(
+-        async (cursor) => {
+-          const params = cursor === undefined ? undefined : { cursor }
+-          try {
+-            return await client.listTools(params, { timeout })
+-          } catch (error) {
+-            if (!(error instanceof Error) || !isOutputSchemaValidationError(error)) throw error
+-            return client.request({ method: "tools/list", params }, TolerantListToolsResultSchema, { timeout })
+-          }
+-        },
+-        (result) => result.tools,
+-      ),
++    try: (signal) => McpRequest.request(listDeadline(timeout), (options) => paginate(
++      async (cursor) => {
++        const params = cursor === undefined ? undefined : { cursor }
++        try {
++          return await client.listTools(params, options)
++        } catch (error) {
++          if (!(error instanceof Error) || !isOutputSchemaValidationError(error)) throw error
++          return client.request({ method: "tools/list", params }, TolerantListToolsResultSchema, options)
++        }
++      },
++      (result) => result.tools,
++    ), signal),
+     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
+   })
+ }
 diff --git c/packages/opencode/src/mcp/index.ts i/packages/opencode/src/mcp/index.ts
-index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e22c5f8c6 100644
+index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..b520a59683d77e92747836811dc41f9be948d683 100644
 --- c/packages/opencode/src/mcp/index.ts
 +++ i/packages/opencode/src/mcp/index.ts
-@@ -26,7 +26,7 @@ import { McpOAuthCallback } from "./oauth-callback"
+@@ -26,14 +26,18 @@ import { McpOAuthCallback } from "./oauth-callback"
  import { McpAuth } from "./auth"
  import { EventV2Bridge } from "@/event-v2-bridge"
  import { TuiEvent } from "@/server/tui-event"
@@ -91,8 +227,10 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
  import { EffectBridge } from "@/effect/bridge"
  import { InstanceState } from "@/effect/instance-state"
  import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
-@@ -34,6 +34,8 @@ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
+ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
  import { McpCatalog } from "./catalog"
++import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
++import { McpRequest } from "./request"
  import { McpEvent } from "@opencode-ai/schema/mcp-event"
  import { McpBrowser } from "./browser"
 +import { McpDocker } from "@positronic/mcp-docker"
@@ -100,17 +238,18 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
  
  const DEFAULT_TIMEOUT = 30_000
  const CLIENT_OPTIONS = {
-@@ -140,7 +142,9 @@ interface AuthResult {
+@@ -140,7 +144,9 @@ interface AuthResult {
  // --- Effect Service ---
  
  interface State {
+-  config: Record<string, ConfigMCPV1.Info>
 +  mutations: ReturnType<typeof Semaphore.makeUnsafe>
-   config: Record<string, ConfigMCPV1.Info>
++  config: Record<string, ConfigMCPV1.Info & { requestPolicy?: RequestPolicy.Policy }>
 +  managedCommands: Record<string, string>
    status: Record<string, Status>
    clients: Record<string, MCPClient>
    defs: Record<string, MCPToolDef[]>
-@@ -153,16 +157,28 @@ export interface ServerInstructions {
+@@ -153,16 +159,29 @@ export interface ServerInstructions {
    tools: string[]
  }
  
@@ -128,8 +267,9 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
    readonly def: MCPToolDef
    readonly client: MCPClient
    readonly timeout?: number
++  readonly deadline?: RequestPolicy.Deadline
 +  readonly authorize?: () => Promise<void>
-+  readonly recordResult?: (result: "succeeded" | "failed") => Promise<void>
++  readonly recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>
  }
  
  export interface Interface {
@@ -139,7 +279,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
    readonly clients: () => Effect.Effect<Record<string, MCPClient>>
    readonly instructions: () => Effect.Effect<ServerInstructions[]>
    readonly tools: () => Effect.Effect<Record<string, McpTool>>
-@@ -208,8 +224,9 @@ const layer = Layer.effect(
+@@ -208,8 +227,9 @@ const layer = Layer.effect(
      const auth = yield* McpAuth.Service
      const events = yield* EventV2Bridge.Service
      const browser = yield* McpBrowser.Service
@@ -150,7 +290,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
  
      /**
       * Connect a client via the given transport with resource safety:
-@@ -227,7 +244,12 @@ const layer = Layer.effect(
+@@ -227,7 +247,12 @@ const layer = Layer.effect(
              },
              catch: (e) => (e instanceof Error ? e : new Error(String(e))),
            }),
@@ -164,7 +304,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
        )
      })
  
-@@ -344,25 +366,32 @@ const layer = Layer.effect(
+@@ -344,25 +369,32 @@ const layer = Layer.effect(
        const [cmd, ...args] = mcp.command
        const baseDir = yield* InstanceState.directory
        const cwd = mcp.cwd ? path.resolve(baseDir, mcp.cwd) : baseDir
@@ -211,7 +351,21 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
            const msg = error instanceof Error ? error.message : String(error)
            return Effect.succeed({ client: undefined, status: { status: "failed", error: msg } })
          }),
-@@ -392,6 +421,8 @@ const layer = Layer.effect(
+@@ -370,7 +402,7 @@ const layer = Layer.effect(
+     })
+ 
+     const create = Effect.fn("MCP.create")(
+-      function* (key: string, mcp: ConfigMCPV1.Info) {
++      function* (key: string, mcp: ConfigMCPV1.Info & { requestPolicy?: RequestPolicy.Policy }) {
+         if (mcp.enabled === false) {
+           return DISABLED_RESULT
+         }
+@@ -388,10 +420,12 @@ const layer = Layer.effect(
+         }
+ 
+         return yield* Effect.gen(function* () {
+-          const listed = mcpClient.getServerCapabilities()?.tools ? yield* McpCatalog.defs(mcpClient, mcp.timeout) : []
++          const listed = mcpClient.getServerCapabilities()?.tools ? yield* McpCatalog.defs(mcpClient, RequestPolicy.deadline("discovery", mcp.requestPolicy, mcp.timeout)) : []
            if (!listed) {
              return yield* Effect.fail(new Error("Failed to get tools"))
            }
@@ -220,7 +374,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
            return {
              mcpClient,
              status,
-@@ -399,9 +430,16 @@ const layer = Layer.effect(
+@@ -399,9 +433,16 @@ const layer = Layer.effect(
              instructions: mcpClient.getInstructions()?.trim(),
            } satisfies CreateResult
          }).pipe(
@@ -240,10 +394,12 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
          )
        },
        Effect.map((result): CreateResult => result),
-@@ -440,12 +478,13 @@ const layer = Layer.effect(
+@@ -439,13 +480,14 @@ const layer = Layer.effect(
+       Effect.catch(() => Effect.succeed([] as number[])),
      )
  
-     function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number) {
+-    function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number) {
++    function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number | RequestPolicy.Deadline) {
 +      const transport = client.transport
        client.onclose = () => {
          if (s.clients[name] !== client) return
@@ -255,7 +411,16 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
          bridge.fork(
            Effect.logWarning("MCP connection closed", { server: name }).pipe(
              Effect.andThen(events.publish(ToolsChanged, { server: name })),
-@@ -493,9 +532,20 @@ const layer = Layer.effect(
+@@ -462,7 +504,7 @@ const layer = Layer.effect(
+       client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
+         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
+ 
+-        const listed = await bridge.promise(McpCatalog.defs(client, timeout))
++        const listed = await bridge.promise(McpCatalog.defs(client, typeof timeout === "object" ? timeout : RequestPolicy.deadline("discovery", s.config[name]?.requestPolicy, timeout)))
+         if (!listed) return
+         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
+ 
+@@ -493,9 +535,20 @@ const layer = Layer.effect(
        Effect.fn("MCP.state")(function* () {
          const cfg = yield* cfgSvc.get()
          const bridge = yield* EffectBridge.make()
@@ -277,7 +442,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
            status: {},
            clients: {},
            defs: {},
-@@ -516,6 +566,15 @@ const layer = Layer.effect(
+@@ -516,13 +569,22 @@ const layer = Layer.effect(
                  return
                }
  
@@ -293,7 +458,15 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
                const result = yield* create(key, mcp)
                s.status[key] = result.status
                if (result.mcpClient) {
-@@ -538,7 +597,11 @@ const layer = Layer.effect(
+                 s.clients[key] = result.mcpClient
+                 s.defs[key] = result.defs!
+                 if (result.instructions) s.instructions[key] = result.instructions
+-                watch(s, key, result.mcpClient, bridge, mcp.timeout)
++                watch(s, key, result.mcpClient, bridge, RequestPolicy.deadline("discovery", dockerConfig[key]?.requestPolicy, mcp.timeout))
+               }
+             }),
+           { concurrency: "unbounded" },
+@@ -538,7 +600,11 @@ const layer = Layer.effect(
                clients,
                (client) =>
                  Effect.gen(function* () {
@@ -306,7 +479,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
                    if (typeof pid === "number") {
                      const pids = yield* descendants(pid)
                      for (const dpid of pids) {
-@@ -547,7 +610,9 @@ const layer = Layer.effect(
+@@ -547,7 +613,9 @@ const layer = Layer.effect(
                        } catch {}
                      }
                    }
@@ -317,7 +490,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
                  }),
                { concurrency: "unbounded" },
              )
-@@ -565,7 +630,9 @@ const layer = Layer.effect(
+@@ -565,7 +633,9 @@ const layer = Layer.effect(
        delete s.defs[name]
        delete s.instructions[name]
        if (!client) return Effect.void
@@ -328,7 +501,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
      }
  
      const storeClient = Effect.fnUntraced(function* (
-@@ -589,6 +656,7 @@ const layer = Layer.effect(
+@@ -589,6 +659,7 @@ const layer = Layer.effect(
      })
  
      const status = Effect.fn("MCP.status")(function* () {
@@ -336,7 +509,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
        const s = yield* InstanceState.get(state)
  
        const cfg = yield* cfgSvc.get()
-@@ -607,20 +675,57 @@ const layer = Layer.effect(
+@@ -607,20 +678,57 @@ const layer = Layer.effect(
        return result
      })
  
@@ -395,7 +568,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
          }))
      })
  
-@@ -638,24 +743,82 @@ const layer = Layer.effect(
+@@ -638,24 +746,82 @@ const layer = Layer.effect(
        return yield* storeClient(s, name, result.mcpClient, result.defs!, result.instructions, mcp.timeout)
      })
  
@@ -487,7 +660,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
      })
  
      function requestTimeout(s: State, name: string, configured: McpEntry | undefined, fallback?: number) {
-@@ -664,12 +827,14 @@ const layer = Layer.effect(
+@@ -664,12 +830,14 @@ const layer = Layer.effect(
      }
  
      const tools = Effect.fn("MCP.tools")(function* () {
@@ -502,7 +675,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
  
        for (const [clientName, client] of Object.entries(s.clients)) {
          if (s.status[clientName]?.status !== "connected") continue
-@@ -680,8 +845,32 @@ const layer = Layer.effect(
+@@ -680,8 +848,31 @@ const layer = Layer.effect(
            continue
          }
          const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
@@ -513,21 +686,20 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
 +              catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
 +            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
 +          : undefined
++        const profile = managed ? yield* Effect.tryPromise({
++          try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
++          catch: (cause) => cause,
++        }).pipe(Effect.orElseSucceed(() => undefined)) : undefined
          for (const def of listed) {
 -          result[McpCatalog.toolName(clientName, def.name)] = { def, client, timeout }
 +          if (isManaged && !managed) continue
 +          if (managed && !managed.activated) continue
-+          if (managed) {
-+            const config = yield* Effect.tryPromise({
-+              try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
-+              catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-+            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
-+            if (!config?.allowedTools.includes(def.name)) continue
-+          }
++          if (managed && !profile?.allowedTools.includes(def.name)) continue
 +          result[McpCatalog.toolName(clientName, def.name)] = {
 +            def,
 +            client,
 +            timeout,
++            deadline: RequestPolicy.deadline("tool", profile?.requestPolicy, timeout, def.name),
 +            authorize: managed ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
 +            recordResult: managed
 +              ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result)
@@ -536,7 +708,51 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
          }
        }
        return result
-@@ -714,10 +903,12 @@ const layer = Layer.effect(
+@@ -689,35 +880,47 @@ const layer = Layer.effect(
+ 
+     function collectFromConnected<T extends { name: string }>(
+       s: State,
+-      listFn: (c: Client, timeout?: number) => Promise<T[]>,
++      listFn: (c: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) => Promise<T[]>,
+       label: string,
+       key?: (item: T) => string,
+       targetClientName?: string,
+     ) {
+       return Effect.gen(function* () {
+         const cfg = yield* cfgSvc.get()
++        const directory = yield* InstanceState.directory
+         return yield* Effect.forEach(
+           Object.entries(s.clients).filter(
+             ([name]) => s.status[name]?.status === "connected" && (!targetClientName || name === targetClientName),
+           ),
+-          ([clientName, client]) =>
+-            McpCatalog.fetch(
+-              clientName,
+-              client,
+-              (c) => listFn(c, requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
+-              label,
+-              key,
+-            ).pipe(Effect.map((items) => Object.entries(items ?? {}))),
++          ([clientName, client]) => Effect.gen(function* () {
++            const managed = !!s.managedCommands[clientName]
++            const profile = managed ? yield* Effect.tryPromise({
++              try: async () => {
++                await mcpDocker.managedServers.authorize(directory, clientName, label, "discovery")
++                return mcpDocker.managedServers.config(clientName, directory)
++              },
++              catch: (cause) => cause,
++            }).pipe(Effect.orElseSucceed(() => undefined)) : undefined
++            if (managed && !profile) return []
++            const kind = label === "resource templates" ? "resourceTemplates" : label === "prompts" ? "prompts" : "resources"
++            const items = yield* McpCatalog.fetch(clientName, client, (c, signal) => listFn(c,
++              RequestPolicy.deadline("discovery", profile?.requestPolicy,
++                requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)), signal), label, key)
++            return Object.entries(items ?? {}).filter(([, item]) =>
++              RequestPolicy.allows(profile?.permissions, kind, key ? key(item) : item.name))
++          }),
+           { concurrency: "unbounded" },
+         ).pipe(Effect.map((results) => Object.fromEntries<T & { client: string }>(results.flat())))
+       })
      }
  
      const prompts = Effect.fn("MCP.prompts")(function* () {
@@ -549,7 +765,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resources,
-@@ -728,6 +919,7 @@ const layer = Layer.effect(
+@@ -728,6 +931,7 @@ const layer = Layer.effect(
      })
  
      const resourceTemplates = Effect.fn("MCP.resourceTemplates")(function* (clientName?: string) {
@@ -557,7 +773,12 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resourceTemplates,
-@@ -743,6 +935,7 @@ const layer = Layer.effect(
+@@ -739,10 +943,11 @@ const layer = Layer.effect(
+ 
+     const withClient = Effect.fnUntraced(function* <A>(
+       clientName: string,
+-      fn: (client: MCPClient, timeout?: number) => Promise<A>,
++      fn: (client: MCPClient, options: Parameters<MCPClient["readResource"]>[1]) => Promise<A>,
        label: string,
        meta?: Record<string, unknown>,
      ) {
@@ -565,7 +786,53 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
        const s = yield* InstanceState.get(state)
        const client = s.clients[clientName]
        if (!client) {
-@@ -971,6 +1164,8 @@ const layer = Layer.effect(
+@@ -750,8 +955,26 @@ const layer = Layer.effect(
+         return undefined
+       }
+       const cfg = yield* cfgSvc.get()
++      const directory = yield* InstanceState.directory
+       return yield* Effect.tryPromise({
+-        try: () => fn(client, requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
++        try: async (signal) => {
++          const managed = !!s.managedCommands[clientName]
++          if (managed) await mcpDocker.managedServers.authorize(directory, clientName,
++            String(meta?.resourceUri ?? meta?.promptName ?? ""), label === "readResource" ? "resources" : "prompts")
++          const profile = managed ? await mcpDocker.managedServers.config(clientName, directory) : undefined
++          return McpRequest.request(RequestPolicy.deadline("read", profile?.requestPolicy,
++            requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
++            (options) => fn(client, options), signal).then(
++              async (value) => {
++                if (managed) await mcpDocker.managedServers.recordCallResult(directory, clientName, label, "succeeded")
++                return value
++              },
++              async (cause) => {
++                if (managed) await mcpDocker.managedServers.recordCallResult(directory, clientName, label, "failed")
++                throw cause
++              },
++            )
++        },
+         catch: (error) => error,
+       }).pipe(
+         Effect.tapError((error) =>
+@@ -772,7 +995,7 @@ const layer = Layer.effect(
+     ) {
+       return yield* withClient(
+         clientName,
+-        (client, timeout) => client.getPrompt({ name, arguments: args }, { timeout }),
++        (client, options) => client.getPrompt({ name, arguments: args }, options),
+         "getPrompt",
+         { promptName: name },
+       )
+@@ -781,7 +1004,7 @@ const layer = Layer.effect(
+     const readResource = Effect.fn("MCP.readResource")(function* (clientName: string, resourceUri: string) {
+       return yield* withClient(
+         clientName,
+-        (client, timeout) => client.readResource({ uri: resourceUri }, { timeout }),
++        (client, options) => client.readResource({ uri: resourceUri }, options),
+         "readResource",
+         { resourceUri },
+       )
+@@ -971,6 +1194,8 @@ const layer = Layer.effect(
  
      return Service.of({
        status,
@@ -574,7 +841,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..767f5c8fc108d7229aa2978b5ca3c49e
        clients,
        instructions,
        tools,
-@@ -998,7 +1193,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
+@@ -998,7 +1223,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
  export const node = LayerNode.make({
    service: Service,
    layer: layer,
@@ -610,10 +877,15 @@ index af241781e61b78574a9e1c25389518f690a4daab..422a76b83b0c08849386a9186b41f4ef
                async callback() {
                  try {
 diff --git c/packages/opencode/src/plugin/index.ts i/packages/opencode/src/plugin/index.ts
-index 6f05329a0833c0bb698572fba279e5bffc3bce49..f8c02ca3d9b4f033adca91f8cdcb1403ac326ceb 100644
+index 6f05329a0833c0bb698572fba279e5bffc3bce49..4460f120e1f8918fb6b87d5c5d77daec5f0dd292 100644
 --- c/packages/opencode/src/plugin/index.ts
 +++ i/packages/opencode/src/plugin/index.ts
-@@ -8,7 +8,6 @@ import type {
+@@ -1,3 +1,4 @@
++import { ServerAuth } from "@/server/auth"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import type {
+   Hooks,
+@@ -8,7 +9,6 @@ import type {
  } from "@opencode-ai/plugin"
  import { Config } from "@/config/config"
  import { createOpencodeClient } from "@opencode-ai/sdk"
@@ -621,13 +893,20 @@ index 6f05329a0833c0bb698572fba279e5bffc3bce49..f8c02ca3d9b4f033adca91f8cdcb1403
  import { CodexAuthPlugin } from "./openai/codex"
  import { Session } from "@/session/session"
  import { NamedError } from "@opencode-ai/core/util/error"
-@@ -146,8 +145,7 @@ const layer = Layer.effect(
+@@ -146,8 +146,14 @@ const layer = Layer.effect(
          const client = createOpencodeClient({
            baseUrl: serverUrl?.toString() ?? "http://localhost:4096",
            directory: ctx.directory,
 -          headers: ServerAuth.headers(),
 -          ...(serverUrl ? {} : { fetch: async (...args) => Server.Default().app.fetch(...args) }),
-+          fetch: async (...args) => Server.fetchLocal(...args),
++          fetch: async (request) => {
++            // The listener owns its service graph. A second in-process app would
++            // initialize the same plugin again when it calls back into the server.
++            if (!serverUrl) return Server.fetchLocal(request)
++            const headers = new Headers(request.headers)
++            for (const [name, value] of Object.entries(ServerAuth.headers() ?? {})) headers.set(name, value)
++            return fetch(new Request(request, { headers }))
++          },
          })
          const cfg = yield* config.get()
          const input: PluginInput = {

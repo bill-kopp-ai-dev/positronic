@@ -7,11 +7,11 @@ that the CLI and slash commands already exercise.
 
 This document is the entry point for operators and contributors who
 land in the source tree. For the original design rationale see
-[`projects-TUI.md`](../../../../../../../positronic/docs/TUIs/projects-TUI.md);
+[`projects-TUI.md`](../../../../../../positronic/docs/TUIs/projects-TUI.md);
 for the formal implementation plan see
-[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../../positronic/docs/TUIs/POSIITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
+[`POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md`](../../../../../../positronic/docs/TUIs/POSITRONIC_CAPABILITY_PROJECTS_TUI_PLAN.md)
 and
-[`projects-TUI-layout.md`](../../../../../../../positronic/docs/TUIs/projects-TUI-layout.md).
+[`projects-TUI-layout.md`](../../../../../../positronic/docs/TUIs/projects-TUI-layout.md).
 
 ## Preview
 
@@ -35,7 +35,7 @@ Positronic Projects                                       q close
 ```
 
 The full ASCII preview (state `browse + project selected`) lives in
-[`projects-TUI-preview.txt`](../../../../../../../positronic/docs/TUIs/projects-TUI-preview.txt).
+[`projects-TUI-preview.txt`](../../../../../../positronic/docs/TUIs/projects-TUI-preview.txt).
 
 ## What the TUI does (v1)
 
@@ -169,7 +169,7 @@ name before calling the capability.
 ## Editor helper contract
 
 The TUI never spawns `$EDITOR` directly. It calls
-[`openEditor`](../../editor.ts), which returns a discriminated
+[`openEditor`](../../../editor.ts), which returns a discriminated
 `OpenEditorResult`:
 
 ```ts
@@ -207,12 +207,12 @@ Trust is UX, not authorization. The server still validates
 `bun test` in `packages/tui/test/feature-plugins/positronic/`
 (`projects*.test.tsx`) covers:
 
-- the 8 wireframes at 80x24 in [`projects-wireframes.test.tsx`](../../../../../test/feature-plugins/positronic/projects-wireframes.test.tsx)
-- the trust × sensitive table in [`projects-trust.test.ts`](../../../../../test/feature-plugins/positronic/projects-trust.test.ts)
+- the 8 wireframes at 80x24 in [`projects-wireframes.test.tsx`](../../../../test/feature-plugins/positronic/projects-wireframes.test.tsx)
+- the trust × sensitive table in [`projects-trust.test.ts`](../../../../test/feature-plugins/positronic/projects-trust.test.ts)
 - the `<Loading>` / `<ErrorView>` reuse in
-  [`projects-loading.test.tsx`](../../../../../test/feature-plugins/positronic/projects-loading.test.tsx)
+  [`projects-loading.test.tsx`](../../../../test/feature-plugins/positronic/projects-loading.test.tsx)
   and
-  [`projects-loading-integration.test.tsx`](../../../../../test/feature-plugins/positronic/projects-loading-integration.test.tsx)
+  [`projects-loading-integration.test.tsx`](../../../../test/feature-plugins/positronic/projects-loading-integration.test.tsx)
 - the tree, browse, filter, confirm, edit, journal components
   individually
 

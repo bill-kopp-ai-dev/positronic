@@ -147,6 +147,208 @@ index 0000000000000000000000000000000000000000..5a14474ab448f354995aa088b197df4b
 +    })())
 +  }
 +}
+diff --git c/packages/opencode/src/mcp/request.ts i/packages/opencode/src/mcp/request.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d71e23197
+--- /dev/null
++++ i/packages/opencode/src/mcp/request.ts
+@@ -0,0 +1,24 @@
++import type { RequestOptions } from "@modelcontextprotocol/sdk/shared/protocol.js"
++import type { RequestPolicy } from "@positronic/mcp-docker/request-policy"
++
++/** A separate timer bounds elapsed time even if progress keeps resetting the SDK timer. */
++export async function request<A>(
++  deadline: RequestPolicy.Deadline,
++  run: (options: RequestOptions) => Promise<A>,
++  signal?: AbortSignal,
++) {
++  const controller = new AbortController()
++  const timer = setTimeout(() => controller.abort(new Error("MCP total deadline exceeded")), deadline.totalMs)
++  try {
++    return await run({
++      timeout: deadline.idleMs,
++      signal: signal ? AbortSignal.any([signal, controller.signal]) : controller.signal,
++      resetTimeoutOnProgress: true,
++      onprogress: () => {},
++    })
++  } finally {
++    clearTimeout(timer)
++  }
++}
++
++export * as McpRequest from "./request"
+diff --git c/packages/opencode/test/mcp/cancellation-transports.test.ts i/packages/opencode/test/mcp/cancellation-transports.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..56ce2c433896587f692996f160b9d36c5d31eef3
+--- /dev/null
++++ i/packages/opencode/test/mcp/cancellation-transports.test.ts
+@@ -0,0 +1,80 @@
++import { expect, test } from "bun:test"
++import { createServer } from "node:http"
++import { Client } from "@modelcontextprotocol/sdk/client/index.js"
++import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
++import { StreamableHTTPClientTransport } from "@modelcontextprotocol/sdk/client/streamableHttp.js"
++import { SSEClientTransport } from "@modelcontextprotocol/sdk/client/sse.js"
++import { Server } from "@modelcontextprotocol/sdk/server/index.js"
++import { StreamableHTTPServerTransport } from "@modelcontextprotocol/sdk/server/streamableHttp.js"
++import { SSEServerTransport } from "@modelcontextprotocol/sdk/server/sse.js"
++import { CallToolRequestSchema, LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js"
++import { McpCatalog } from "@/mcp/catalog"
++
++async function cancelAndReuse(client: Client) {
++  const started = Promise.withResolvers<void>()
++  const cancelled = Promise.withResolvers<void>()
++  client.setNotificationHandler(LoggingMessageNotificationSchema, (message) => {
++    if (message.params.data === "started") started.resolve()
++    if (message.params.data === "cancelled") cancelled.resolve()
++  })
++  const controller = new AbortController()
++  const before = await client.callTool({ name: "fast" })
++  const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {},
++    controller.signal, { idleMs: 5_000, totalMs: 10_000 })
++  const rejected = expect(call).rejects.toThrow("uncertain")
++  await started.promise
++  controller.abort()
++  await rejected
++  await cancelled.promise
++  expect(await client.callTool({ name: "fast" })).toEqual(before)
++}
++
++test("stdio delivers cooperative cancellation and preserves the server process", async () => {
++  const client = new Client({ name: "test", version: "1" })
++  await client.connect(new StdioClientTransport({ command: process.execPath,
++    args: [new URL("../fixture/mcp-cancellation.ts", import.meta.url).pathname], stderr: "pipe" }))
++  try {
++    await cancelAndReuse(client)
++  } finally {
++    await client.close()
++  }
++})
++
++for (const mode of ["streamable-http", "sse"] as const) {
++  test(`${mode} delivers cooperative cancellation and preserves the session`, async () => {
++    const protocol = new Server({ name: "http-cancel", version: "1" }, { capabilities: { tools: {}, logging: {} } })
++    protocol.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
++      if (request.params.name === "fast") return { content: [{ type: "text", text: "same-session" }] }
++      await protocol.notification({ method: "notifications/message", params: { level: "info", data: "started" } })
++      await new Promise<void>((resolve) => extra.signal.addEventListener("abort", () => { resolve() }, { once: true }))
++      await protocol.notification({ method: "notifications/message", params: { level: "info", data: "cancelled" } })
++      return { content: [] }
++    })
++    const httpTransport = new StreamableHTTPServerTransport({ sessionIdGenerator: () => crypto.randomUUID(), enableJsonResponse: true })
++    const sse: { transport?: SSEServerTransport } = {}
++    if (mode === "streamable-http") await protocol.connect(httpTransport)
++    const listener = createServer((request, response) => {
++      if (mode === "streamable-http") { void httpTransport.handleRequest(request, response); return }
++      if (request.method === "GET") {
++        sse.transport = new SSEServerTransport("/messages", response)
++        void protocol.connect(sse.transport)
++        return
++      }
++      if (sse.transport) { void sse.transport.handlePostMessage(request, response); return }
++      response.writeHead(400).end()
++    })
++    await new Promise<void>((resolve) => listener.listen(0, "127.0.0.1", resolve))
++    const address = listener.address()
++    if (!address || typeof address === "string") throw new Error("HTTP fixture has no TCP address")
++    const url = new URL(`http://127.0.0.1:${address.port}/mcp`)
++    const client = new Client({ name: "test", version: "1" })
++    try {
++      await client.connect(mode === "streamable-http" ? new StreamableHTTPClientTransport(url) : new SSEClientTransport(url))
++      await cancelAndReuse(client)
++    } finally {
++      await Promise.all([client.close(), protocol.close()])
++      listener.closeAllConnections()
++      await new Promise<void>((resolve) => listener.close(() => resolve()))
++    }
++  }, 15_000)
++}
+diff --git c/packages/opencode/test/mcp/request.test.ts i/packages/opencode/test/mcp/request.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..5faf62d31d50c3a55a9290a0af86fbb29703cfb4
+--- /dev/null
++++ i/packages/opencode/test/mcp/request.test.ts
+@@ -0,0 +1,80 @@
++import { expect, test } from "bun:test"
++import { Client } from "@modelcontextprotocol/sdk/client/index.js"
++import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
++import { Server } from "@modelcontextprotocol/sdk/server/index.js"
++import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js"
++import { McpCatalog } from "@/mcp/catalog"
++import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
++
++test("abort cancels a request cooperatively, records uncertainty and preserves the connection", async () => {
++  const started = Promise.withResolvers<void>()
++  const cancelled = Promise.withResolvers<void>()
++  const server = new Server({ name: "cancel", version: "1" }, { capabilities: { tools: {} } })
++  const counts: string[] = []
++  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
++    counts.push(request.params.name)
++    if (request.params.name === "fast") return { content: [] }
++    started.resolve()
++    await new Promise<void>((resolve) => extra.signal.addEventListener("abort", () => {
++      cancelled.resolve()
++      resolve()
++    }, { once: true }))
++    return { content: [] }
++  })
++  const client = new Client({ name: "test", version: "1" })
++  const pair = InMemoryTransport.createLinkedPair()
++  await Promise.all([client.connect(pair[0]), server.connect(pair[1])])
++  const controller = new AbortController()
++  const results: string[] = []
++  try {
++    const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {},
++      controller.signal, { idleMs: 5_000, totalMs: 10_000 }, async (result) => { results.push(result) })
++    const rejected = expect(call).rejects.toThrow("reconcile server state")
++    await started.promise
++    controller.abort()
++    await rejected
++    await cancelled.promise
++    expect(results).toEqual(["uncertain"])
++    expect(await McpCatalog.callTool({ name: "fast", inputSchema: { type: "object" } }, client, {},
++      undefined, { idleMs: 1_000, totalMs: 2_000 })).toMatchObject({ content: [] })
++    expect(counts).toEqual(["slow", "fast"])
++  } finally {
++    await Promise.all([client.close(), server.close()])
++  }
++})
++
++test("progress resets inactivity but cannot extend the total deadline", async () => {
++  const server = new Server({ name: "progress", version: "1" }, { capabilities: { tools: {} } })
++  const cancelled = Promise.withResolvers<void>()
++  server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
++    const timer = setInterval(() => {
++      void server.notification({ method: "notifications/progress", params: {
++        progressToken: request.params._meta!.progressToken!, progress: 1,
++      } })
++    }, 10)
++    await new Promise<void>((resolve) => extra.signal.addEventListener("abort", () => {
++      clearInterval(timer)
++      cancelled.resolve()
++      resolve()
++    }, { once: true }))
++    return { content: [] }
++  })
++  const client = new Client({ name: "test", version: "1" })
++  const pair = InMemoryTransport.createLinkedPair()
++  await Promise.all([client.connect(pair[0]), server.connect(pair[1])])
++  try {
++    await expect(McpCatalog.callTool({ name: "research", inputSchema: { type: "object" } }, client, {},
++      undefined, { idleMs: 100, totalMs: 250 })).rejects.toThrow("uncertain")
++    await cancelled.promise
++  } finally {
++    await Promise.all([client.close(), server.close()])
++  }
++})
++
++test("server and tool profiles override defaults without shortening long research jobs", () => {
++  expect(RequestPolicy.deadline("tool").totalMs).toBe(3_600_000)
++  expect(RequestPolicy.deadline("tool", { tool: { idleMs: 10, totalMs: 20 }, tools: {
++    research: { idleMs: 30, totalMs: 40 },
++  } }, 5, "research")).toEqual({ idleMs: 30, totalMs: 40 })
++  expect(RequestPolicy.deadline("read", undefined, 600_000)).toEqual({ idleMs: 600_000, totalMs: 600_000 })
++})
 diff --git c/packages/opencode/test/skill/command.test.ts i/packages/opencode/test/skill/command.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..4f0844a8049f294a0b405bd5ceb15468d478467f
@@ -338,6 +540,52 @@ index 0000000000000000000000000000000000000000..95139f2a473ac63a654e79d577ea2e4d
 +  }
 +}
 \ No newline at end of file
+diff --git c/packages/positronic-mcp-docker/src/capabilities-lock.ts i/packages/positronic-mcp-docker/src/capabilities-lock.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6199e5e7833f9133bb2e146d8d2ea74ec02859af
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/capabilities-lock.ts
+@@ -0,0 +1,40 @@
++import { Schema } from "effect"
++import type { IndexApp } from "./schema"
++
++const Hash = Schema.String.check(Schema.isPattern(/^[a-f0-9]{64}$/))
++const Digest = Schema.String.check(Schema.isPattern(/^[a-z0-9][a-z0-9._:/-]{0,199}@sha256:[a-f0-9]{64}$/))
++
++export const App = Schema.Struct({
++  id: Schema.String,
++  mcpName: Schema.String,
++  version: Schema.String,
++  repositoryDigest: Digest,
++  platform: Schema.Literal("linux/amd64"),
++  manifestSha256: Hash,
++  serverJsonSha256: Hash,
++})
++export const Lock = Schema.Struct({
++  schemaVersion: Schema.Literal(1),
++  snapshotSha256: Hash,
++  apps: Schema.Array(App),
++})
++export type Lock = Schema.Schema.Type<typeof Lock>
++
++/** Whitelist the evidence fields: never copy runtime config, env, or secret references. */
++export function generate(snapshotSha256: string, apps: readonly IndexApp[]): Lock {
++  return Schema.decodeUnknownSync(Lock)({
++    schemaVersion: 1,
++    snapshotSha256,
++    apps: [...apps].sort((a, b) => a.id.localeCompare(b.id)).map((app) => ({
++      id: app.id,
++      mcpName: app.mcpName,
++      version: app.version,
++      repositoryDigest: app.repositoryDigest,
++      platform: app.platform,
++      manifestSha256: app.manifestSha256,
++      serverJsonSha256: app.serverJsonSha256,
++    })),
++  })
++}
++
++export * as CapabilitiesLock from "./capabilities-lock"
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d36a671a0
@@ -632,15 +880,17 @@ index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7
 +export * as McpDocker from "."
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa584ab228c
+index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672dfd50671ba
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,880 @@
+@@ -0,0 +1,934 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
 +import { createHash } from "node:crypto"
 +import { Schema } from "effect"
++import { RequestPolicy } from "./request-policy"
++import { CapabilitiesLock } from "./capabilities-lock"
 +import { Paths } from "@positronic/projects"
 +import { mcpAuditPath, registryPath } from "./paths"
 +import { Executions, homeIdentity, isManagedCommand } from "./execution"
@@ -755,6 +1005,43 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +    private readonly inspectImage: (image: string) => Promise<{ Id: string; RepoDigests?: readonly string[] }> = inspectDockerImage,
 +  ) {}
 +
++  async capabilitiesLock(): Promise<CapabilitiesLock.Lock> {
++    const decoded = Schema.decodeUnknownOption(CapabilitiesLock.Lock)(await readJson(join(this.paths.home, "mcp", "capabilities.lock")))
++    if (decoded._tag === "None") throw error("invalid-manifest", "Generate capabilities.lock from the approved index before acquisition or installation")
++    if (new Set(decoded.value.apps.map((app) => app.id)).size !== decoded.value.apps.length) throw error("invalid-manifest", "Duplicate app in capabilities.lock")
++    return decoded.value
++  }
++
++  async saveCapabilitiesLock(lock: CapabilitiesLock.Lock) {
++    const decoded = Schema.decodeUnknownSync(CapabilitiesLock.Lock)(lock)
++    return this.locked(async () => {
++      await writeJson(join(this.paths.home, "mcp", "capabilities.lock"), decoded)
++      await this.audit("lock", "index", "committed")
++      return decoded
++    })
++  }
++
++  async acquire(appId: string) {
++    const lock = await this.capabilitiesLock()
++    const app = lock.apps.find((app) => app.id === appId)
++    if (!app) throw error("invalid-manifest", "MCP app is not authorized in capabilities.lock")
++    await this.audit("acquire", app.id, "started")
++    const proc = Bun.spawn(["docker", "pull", "--platform", app.platform, app.repositoryDigest], { stdout: "ignore", stderr: "ignore", timeout: 600_000 })
++    if (await proc.exited !== 0) {
++      await this.audit("acquire", app.id, "failed")
++      throw error("docker", "MCP image acquisition failed")
++    }
++    await this.checkImage({ type: "pinned-image", reference: app.repositoryDigest })
++    await this.audit("acquire", app.id, "committed")
++    return { source: { type: "pinned-image" as const, reference: app.repositoryDigest }, snapshotSha256: lock.snapshotSha256 }
++  }
++
++  private async checkAuthorization(source: ImageSource) {
++    if (source.type === "local-image") return
++    const lock = await this.capabilitiesLock()
++    if (!lock.apps.some((app) => app.repositoryDigest === source.reference)) throw error("invalid-manifest", "MCP image is not authorized in capabilities.lock")
++  }
++
 +  async registry(): Promise<RegistryV2> {
 +    const file = registryPath(this.paths)
 +    const value = await readJson(file)
@@ -856,7 +1143,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +      if (cause instanceof McpDockerError && cause.reason === "docker") return { status: "image-missing", reason: cause.message }
 +      return { status: "error", reason: cause instanceof Error ? cause.message : String(cause) }
 +    }
-+    if (!config.allowedTools.length) return { status: "pending-tools" }
++    if (!hasCapabilities(config)) return { status: "pending-tools" }
 +    return { status: "ready" }
 +  }
 +
@@ -867,6 +1154,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +      if (registry.servers.some((server) => server.id === input.id)) {
 +        throw error("invalid-manifest", "server ID already exists")
 +      }
++      await this.checkAuthorization(input.source)
 +      const server: InstalledServer = {
 +        ...input, transport: "stdio", activated: false, allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(),
 +      }
@@ -961,7 +1249,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +      }
 +      if (retained) warnings.push(`Saved setup will be restored for ${target.projectKey}`)
 +      if (!existing && basis.mounts.length && decision === "reuse") warnings.push(`Shared mount source for ${target.projectKey}: ${basis.mounts.map((mount) => `${mount.source} → ${mount.target} (${mount.readonly ? "ro" : "rw"})`).join(", ")}`)
-+      let availability: ManagedServerStatus["status"] = config.allowedTools.length ? "ready" : "pending-tools"
++      let availability: ManagedServerStatus["status"] = hasCapabilities(config) ? "ready" : "pending-tools"
 +      try { await checkMounts(config) } catch { availability = "error" }
 +      return { projectKey: target.projectKey, config, availability }
 +    }))
@@ -1146,7 +1434,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +          delete env[`${mount.name}_FILE`]
 +        }
 +      }
-+      const next: ServerConfig = { ...input, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
++      const next: ServerConfig = { ...input, requestPolicy: input.requestPolicy ?? previous?.requestPolicy, permissions: input.permissions ?? previous?.permissions, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
 +      validateConfig(next)
 +      await this.audit("config", id, "started", projectRoot)
 +      await checkMounts(next)
@@ -1234,7 +1522,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +    })
 +  }
 +
-+  async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[]; refreshKey: string }>> {
++  async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[]; requestPolicy?: RequestPolicy.Policy; refreshKey: string }>> {
 +    await (this.recovery ??= this.recoverExecutions().catch((cause) => {
 +      this.recovery = undefined
 +      throw cause
@@ -1247,11 +1535,11 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +    const entries = await Promise.allSettled(candidates.map(async (server) => {
 +      if (await this.transitionPending(server.id)) return undefined
 +      const config = await this.config(server.id, server.scope === "local" ? root : undefined)
-+      if (!config?.allowedTools.length) return undefined
++      if (!config || !hasCapabilities(config)) return undefined
 +      await checkMounts(config)
 +      await this.checkImage(server.source)
 +      return [server.id, {
-+        command: this.command(server, config), tools: config.allowedTools,
++        command: this.command(server, config), tools: config.allowedTools, requestPolicy: config.requestPolicy,
 +        refreshKey: `${server.revision}:${server.configurationId ?? ""}:${config.revision}`,
 +      }] as const
 +    }))
@@ -1262,7 +1550,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +    return Object.fromEntries(entries.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []))
 +  }
 +
-+  async authorize(projectRoot: string, id: string, tool: string): Promise<void> {
++  async authorize(projectRoot: string, id: string, tool: string, kind: "tools" | keyof RequestPolicy.Permissions | "discovery" = "tools"): Promise<void> {
 +    const directory = resolve(projectRoot)
 +    const root = await projectRootForDirectory(directory)
 +    try {
@@ -1275,21 +1563,25 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +        }
 +      }
 +      const config = await this.config(id, server.scope === "local" ? root : undefined)
-+      if (!config?.allowedTools.includes(tool)) throw error("invalid-profile", "MCP tool is not allowed")
++      if (!config || (kind === "tools" ? !config.allowedTools.includes(tool) :
++        kind !== "discovery" && !RequestPolicy.allows(config.permissions, kind, tool))) {
++        throw error("invalid-profile", "MCP capability is not allowed")
++      }
 +      await checkMounts(config)
 +      await this.checkImage(server.source)
-+      await this.audit("call", id, "allowed", directory, tool)
++      await this.audit("call", id, "allowed", directory, kind === "tools" ? tool : `${kind}:${tool}`)
 +    } catch (cause) {
-+      await this.audit("call", id, "denied", directory, tool)
++      await this.audit("call", id, "denied", directory, kind === "tools" ? tool : `${kind}:${tool}`)
 +      throw cause
 +    }
 +  }
 +
-+  async recordCallResult(projectRoot: string, id: string, tool: string, result: "succeeded" | "failed"): Promise<void> {
++  async recordCallResult(projectRoot: string, id: string, tool: string, result: "succeeded" | "failed" | "uncertain"): Promise<void> {
 +    await this.audit("call", id, result, resolve(projectRoot), tool)
 +  }
 +
 +  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env">): readonly string[] {
++    if (!["none", "bridge"].includes(config.network)) throw error("invalid-profile", "MCP network must be none or bridge")
 +    const environment = Object.entries(config.env ?? {}).flatMap(([name, value]) => {
 +      if (value === `\${${name}}`) return ["--env", name]
 +      return ["--env", `${name}=${value}`]
@@ -1298,6 +1590,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +      ? ["--env", `${mount.name}_FILE=${mount.target}`] : [])
 +    return [
 +      "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
++      "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
 +      "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
 +      "--label", `io.positronic.server-name=${server.id}`,
 +      "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
@@ -1344,6 +1637,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +
 +  async checkImage(source: ImageSource): Promise<string> {
 +    validateSource(source)
++    await this.checkAuthorization(source)
 +    const image = source.type === "local-image" ? source.imageId : source.reference
 +    const actual = await this.inspectImage(image)
 +    if ((source.type === "local-image" && actual.Id !== source.imageId) ||
@@ -1366,6 +1660,7 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +      if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
 +      const next = { ...change(previous), revision: revision + 1 }
 +      validateServer(next)
++      if (action === "image") await this.checkAuthorization(next.source)
 +      return {
 +        registry: { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) },
 +        result: next,
@@ -1463,9 +1758,16 @@ index 0000000000000000000000000000000000000000..3a728437c8a2e73525fdf52c83bcffa5
 +  registry.servers.forEach(validateServer)
 +}
 +
++function hasCapabilities(config: ServerConfig) {
++  return config.allowedTools.length > 0 || ["resources", "prompts"].some((kind) =>
++    config.permissions?.[kind as "resources" | "prompts"] === undefined ||
++    config.permissions[kind as "resources" | "prompts"]!.length > 0)
++}
++
 +function validateConfig(config: ServerConfig): void {
++  if (Schema.decodeUnknownOption(ServerConfig)(config)._tag === "None") throw error("invalid-profile", "invalid MCP server configuration")
 +  const secretMounts = config.mounts.filter((mount) => mount.kind === "secret")
-+  if (!Number.isSafeInteger(config.revision) || config.revision < 1 ||
++  if (!["none", "bridge"].includes(config.network) || !Number.isSafeInteger(config.revision) || config.revision < 1 ||
 +    (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
 +    new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
 +    config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||
@@ -1536,14 +1838,15 @@ index 0000000000000000000000000000000000000000..0d38e70d0fd7af01ac549d6e214812f3
 +export * as Paths from "./paths"
 diff --git c/packages/positronic-mcp-docker/src/pblabs-index.ts i/packages/positronic-mcp-docker/src/pblabs-index.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..2f57363114d2ff9c0e27e6cafbcf108c825c078d
+index 0000000000000000000000000000000000000000..e7388b606a1be4b1f83f1abfe425b34353267a36
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/pblabs-index.ts
-@@ -0,0 +1,376 @@
+@@ -0,0 +1,381 @@
 +import { createHash } from "node:crypto"
 +import { lstat, readFile, realpath } from "node:fs/promises"
 +import { isAbsolute, join, relative } from "node:path"
 +import { Effect } from "effect"
++import { CapabilitiesLock } from "./capabilities-lock"
 +import Ajv from "ajv"
 +import Ajv2020 from "ajv/dist/2020"
 +import addFormats from "ajv-formats"
@@ -1603,6 +1906,10 @@ index 0000000000000000000000000000000000000000..2f57363114d2ff9c0e27e6cafbcf108c
 +  private validators?: { catalog: ValidateFunction; app: ValidateFunction; server: ValidateFunction }
 +
 +  constructor(private readonly options: IndexOptions) {}
++
++  lock(): Effect.Effect<CapabilitiesLock.Lock, McpDockerError> {
++    return this.load().pipe(Effect.map((loaded) => CapabilitiesLock.generate(this.options.snapshotSha256, loaded.apps)))
++  }
 +
 +  snapshot(): Effect.Effect<IndexCatalog, McpDockerError> {
 +    return this.load().pipe(Effect.map((loaded) => loaded.catalog))
@@ -1916,13 +2223,62 @@ index 0000000000000000000000000000000000000000..2f57363114d2ff9c0e27e6cafbcf108c
 +function error(reason: McpDockerError["reason"], message: string): McpDockerError {
 +  return new McpDockerError({ reason, message })
 +}
+diff --git c/packages/positronic-mcp-docker/src/request-policy.ts i/packages/positronic-mcp-docker/src/request-policy.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2e92ca2a6
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/request-policy.ts
+@@ -0,0 +1,42 @@
++import { Schema } from "effect"
++
++const Milliseconds = Schema.Int.check(Schema.isBetween({ minimum: 1, maximum: 2_147_483_647 }))
++
++export const Deadline = Schema.Struct({ idleMs: Milliseconds, totalMs: Milliseconds })
++export type Deadline = Schema.Schema.Type<typeof Deadline>
++
++export const Policy = Schema.Struct({
++  discovery: Schema.optional(Deadline),
++  read: Schema.optional(Deadline),
++  tool: Schema.optional(Deadline),
++  tools: Schema.optional(Schema.Record(Schema.String, Deadline)),
++})
++export type Policy = Schema.Schema.Type<typeof Policy>
++
++export const Permissions = Schema.Struct({
++  resources: Schema.optional(Schema.Array(Schema.String)),
++  resourceTemplates: Schema.optional(Schema.Array(Schema.String)),
++  prompts: Schema.optional(Schema.Array(Schema.String)),
++})
++export type Permissions = Schema.Schema.Type<typeof Permissions>
++
++// Discovery/read are bounded requests; tool calls may perform long research jobs.
++export const defaults = {
++  discovery: { idleMs: 30_000, totalMs: 120_000 },
++  read: { idleMs: 60_000, totalMs: 300_000 },
++  tool: { idleMs: 300_000, totalMs: 3_600_000 },
++} satisfies Record<string, Deadline>
++
++export function deadline(kind: keyof typeof defaults, policy?: Policy, timeout?: number, tool?: string): Deadline {
++  return (tool && policy?.tools?.[tool]) || policy?.[kind] || {
++    idleMs: timeout ?? defaults[kind].idleMs,
++    totalMs: Math.max(timeout ?? 0, defaults[kind].totalMs),
++  }
++}
++
++export function allows(permissions: Permissions | undefined, kind: keyof Permissions, name: string) {
++  const names = permissions?.[kind]
++  return names === undefined || names.includes("*") || names.includes(name)
++}
++
++export * as RequestPolicy from "./request-policy"
 diff --git c/packages/positronic-mcp-docker/src/schema.ts i/packages/positronic-mcp-docker/src/schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..3d163f0ced94655edb2a5726b9281fb726bc3ad9
+index 0000000000000000000000000000000000000000..73434adb2f2a382f0bd37e2c5615b09e33943a09
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/schema.ts
-@@ -0,0 +1,127 @@
+@@ -0,0 +1,130 @@
 +import { Schema } from "effect"
++import { RequestPolicy } from "./request-policy"
 +
 +export const Mount = Schema.Struct({
 +  source: Schema.String,
@@ -1966,10 +2322,12 @@ index 0000000000000000000000000000000000000000..3d163f0ced94655edb2a5726b9281fb7
 +  serverId: Schema.String,
 +  revision: Schema.Number,
 +  configurationId: Schema.optional(Schema.String),
-+  network: Schema.Literals(["none", "bridge", "host"]),
++  network: Schema.Literals(["none", "bridge"]),
 +  mounts: Schema.Array(Mount),
 +  env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
 +  allowedTools: Schema.Array(Schema.String),
++  requestPolicy: Schema.optional(RequestPolicy.Policy),
++  permissions: Schema.optional(RequestPolicy.Permissions),
 +})
 +export type ServerConfig = Schema.Schema.Type<typeof ServerConfig>
 +
@@ -2051,22 +2409,25 @@ index 0000000000000000000000000000000000000000..3d163f0ced94655edb2a5726b9281fb7
 +export * as McpSchema from "./schema"
 diff --git c/packages/positronic-mcp-docker/src/service.ts i/packages/positronic-mcp-docker/src/service.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d39db4fb14d4a3034611d8e8898798148f3064f4
+index 0000000000000000000000000000000000000000..6684b654e5366a9047cbb9593141fb965a406d42
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/service.ts
-@@ -0,0 +1,119 @@
+@@ -0,0 +1,136 @@
 +import { Context, Effect, Layer } from "effect"
 +import { resolve } from "node:path"
 +import { makeGlobalNode } from "@positronic/runtime/app-node"
 +import { Paths } from "@positronic/projects"
 +import { PblabsIndex, optionsFromEnv, type IndexOptions } from "./pblabs-index"
 +import { McpDockerError, type IndexApp, type IndexCatalog } from "./schema"
++import type { RequestPolicy } from "./request-policy"
++import type { CapabilitiesLock } from "./capabilities-lock"
 +import { ManagedServers, projectRootForDirectory } from "./managed"
 +
 +export type LocalMcpConfig = {
 +  readonly type: "local"
 +  readonly command: readonly string[]
 +  readonly enabled: true
++  readonly requestPolicy?: RequestPolicy.Policy
 +  readonly refreshKey: string
 +}
 +
@@ -2127,6 +2488,16 @@ index 0000000000000000000000000000000000000000..d39db4fb14d4a3034611d8e889879814
 +   * @adr 0052
 +   */
 +  readonly indexSnapshot: () => Effect.Effect<IndexCatalog, McpDockerError>
++  /**
++   * Persists secret-free acquisition identities from the pinned approved index, without pulling images.
++   * @capability experimental.positronic.mcp.index.lock
++   * @invoker operator
++   * @input none
++   * @output CapabilitiesLock
++   * @example yield* mcpDocker.indexLock()
++   * @adr 0053
++   */
++  readonly indexLock: () => Effect.Effect<CapabilitiesLock.Lock, McpDockerError>
 +  readonly activeConfigs: (projectPath: string) => Effect.Effect<Record<string, LocalMcpConfig>, McpDockerError>
 +}
 +
@@ -2141,6 +2512,10 @@ index 0000000000000000000000000000000000000000..d39db4fb14d4a3034611d8e889879814
 +    indexApp: (id) => index.app(id),
 +    indexVerify: (id, digest) => index.verify(id, digest),
 +    indexSnapshot: () => index.snapshot(),
++    indexLock: () => index.lock().pipe(Effect.flatMap((lock) => Effect.tryPromise({
++      try: () => managedServers.saveCapabilitiesLock(lock),
++      catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: "Cannot save capabilities.lock" }),
++    }))),
 +    activeConfigs: Effect.fn("McpDocker.activeConfigs")(function* (projectPath: string) {
 +      const root = yield* Effect.tryPromise({
 +        try: async () => (await projectRootForDirectory(projectPath)) ?? resolve(projectPath),
@@ -2151,7 +2526,7 @@ index 0000000000000000000000000000000000000000..d39db4fb14d4a3034611d8e889879814
 +        catch: (cause) => cause instanceof McpDockerError ? cause : new McpDockerError({ reason: "io", message: message(cause) }),
 +      })
 +      return Object.fromEntries(Object.entries(effective).map(([id, item]) => [id, {
-+        type: "local" as const, command: item.command, enabled: true as const, refreshKey: item.refreshKey,
++        type: "local" as const, command: item.command, enabled: true as const, requestPolicy: item.requestPolicy, refreshKey: item.refreshKey,
 +      }]))
 +    }),
 +  }
@@ -3040,10 +3415,10 @@ index 0000000000000000000000000000000000000000..9f6469b7962e6d02844ec6f0d7aed14f
 +}
 diff --git c/packages/positronic-mcp-docker/test/index.test.ts i/packages/positronic-mcp-docker/test/index.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..d8a0315cc10e58443afb092739c41cad6a98c074
+index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b0115694ad91
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/index.test.ts
-@@ -0,0 +1,440 @@
+@@ -0,0 +1,466 @@
 +import { describe, expect, test } from "bun:test"
 +import { createHash } from "node:crypto"
 +import { mkdir, mkdtemp, readdir, readFile, rm, symlink, writeFile } from "node:fs/promises"
@@ -3054,6 +3429,7 @@ index 0000000000000000000000000000000000000000..d8a0315cc10e58443afb092739c41cad
 +import { Paths } from "@positronic/projects"
 +import { PblabsIndex, INDEX_ROOT_ENV, INDEX_SHA256_ENV, optionsFromEnv } from "../src/pblabs-index"
 +import { make } from "../src/service"
++import { ManagedServers } from "../src/managed"
 +
 +const SCHEMA_FIXTURES = resolve(import.meta.dir, "fixtures/pblabs-index/schemas")
 +
@@ -3210,6 +3586,31 @@ index 0000000000000000000000000000000000000000..d8a0315cc10e58443afb092739c41cad
 +const failure = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect))
 +
 +describe("PBLabs MCP index client", () => {
++  test("generates a deterministic secret-free lock and requires its digest for installation", async () => {
++    const fixture = await createIndex()
++    const index = client(fixture)
++    const lock = await Effect.runPromise(index.lock())
++    expect(lock).toEqual(await Effect.runPromise(index.lock()))
++    expect(lock.snapshotSha256).toBe(fixture.snapshotSha256)
++    expect(lock.apps[0]).toMatchObject({ repositoryDigest: REPO_DIGEST, manifestSha256: fixture.manifestSha256,
++      serverJsonSha256: fixture.serverJsonSha256 })
++    expect(JSON.stringify(lock)).not.toContain("API_KEY")
++    expect(JSON.stringify(lock)).not.toContain("environmentVariables")
++    const paths = Paths.resolvePositronicPaths({ HOME: fixture.root, POSITRONIC_HOME: join(fixture.root, "home") })
++    const managed = new ManagedServers(paths, async () => ({ Id: `sha256:${"b".repeat(64)}`, RepoDigests: [REPO_DIGEST] }))
++    const input = { id: "example", displayName: "Example", description: "", version: VERSION, scope: "global" as const,
++      source: { type: "pinned-image" as const, reference: REPO_DIGEST } }
++    await expect(managed.install(input)).rejects.toThrow("capabilities.lock")
++    await managed.saveCapabilitiesLock(lock)
++    expect((await managed.install(input)).activated).toBeFalse()
++    await expect(managed.install({ ...input, id: "other", source: {
++      type: "pinned-image", reference: `docker.io/pblabs/other@sha256:${"c".repeat(64)}`,
++    } })).rejects.toThrow("not authorized")
++    await managed.saveCapabilitiesLock({ ...lock, apps: [] })
++    await expect(managed.checkImage(input.source)).rejects.toThrow("not authorized")
++    await rm(fixture.root, { recursive: true, force: true })
++  })
++
 +  test("approves an approved app and exposes the exact OCI digest", async () => {
 +    const fixture = await createIndex()
 +    const index = client(fixture)
@@ -3486,10 +3887,10 @@ index 0000000000000000000000000000000000000000..d8a0315cc10e58443afb092739c41cad
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..447057df47b0cb95ed1c4a7454466f4d5c8bebb7
+index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495ba32feb1a
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,572 @@
+@@ -0,0 +1,601 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -3498,6 +3899,8 @@ index 0000000000000000000000000000000000000000..447057df47b0cb95ed1c4a7454466f4d
 +import { Paths } from "@positronic/projects"
 +import { ManagedServers, redactConfig, redactTransitionPreview, type TransitionInput } from "../src/managed"
 +import { mcpAuditPath } from "../src/paths"
++import { Schema } from "effect"
++import { ServerConfig } from "../src/schema"
 +
 +const imageId = `sha256:${"a".repeat(64)}`
 +
@@ -3523,6 +3926,33 @@ index 0000000000000000000000000000000000000000..447057df47b0cb95ed1c4a7454466f4d
 +}
 +
 +describe("managed MCP servers", () => {
++  test("hardens runtime and discovery commands and rejects host network profiles", async () => {
++    const { managed, home } = await setup()
++    const server = await managed.install({ id: "offline", displayName: "Offline", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
++    const command = await managed.discoveryCommand(server.id, undefined, { network: "none", mounts: [] })
++    expect(command).toContain("--cap-drop=ALL")
++    expect(command).toContain("--security-opt=no-new-privileges:true")
++    expect(command.slice(command.indexOf("--network"), command.indexOf("--network") + 2)).toEqual(["--network", "none"])
++    expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
++      network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")
++    await rm(home, { recursive: true, force: true })
++  })
++
++  test("resources and prompts use the same scope and revocation gates as tools", async () => {
++    const { managed, first, second } = await setup()
++    const server = await managed.install({ id: "resources", displayName: "Resources", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
++    const assigned = (await transition(managed, { id: server.id, targetScope: "local", expectedServerRevision: server.revision, projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
++    await managed.saveConfig(server.id, first, { network: "none", mounts: [], allowedTools: [],
++      permissions: { resources: ["data://allowed"], prompts: ["summarize"], resourceTemplates: [] } }, 0)
++    const active = await managed.activate(server.id, true, assigned.revision)
++    await managed.authorize(first, server.id, "data://allowed", "resources")
++    await managed.authorize(first, server.id, "summarize", "prompts")
++    await expect(managed.authorize(first, server.id, "data://denied", "resources")).rejects.toThrow("not allowed")
++    await expect(managed.authorize(second, server.id, "summarize", "prompts")).rejects.toThrow("not allowed in this project")
++    await managed.activate(server.id, false, active.revision)
++    await expect(managed.authorize(first, server.id, "data://allowed", "resources")).rejects.toThrow("not active")
++  })
++
 +  test("public config and transition projections expose env names without values", async () => {
 +    const { managed } = await setup()
 +    const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })

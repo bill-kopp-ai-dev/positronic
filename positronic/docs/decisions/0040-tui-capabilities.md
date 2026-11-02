@@ -74,3 +74,9 @@ requisição em andamento, independentemente do abort do lifecycle. Também
 cobre isolamento entre instâncias, remoção de callbacks e cleanup assíncrono.
 A mudança é de fixture; não altera o contrato obrigatório de `TuiPluginApi`
 nem código de produção. Permanece na família `tui-capabilities`, sem novo patch.
+
+## Adendo — Stage-2 (2026-11-02)
+
+A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
+para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
+checks e os limites de qualificação ficam no plano Stage-2 ativo.

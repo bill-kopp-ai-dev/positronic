@@ -2,6 +2,7 @@
 
 | Plano | Status | Fase |
 |---|---|---|
+| [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md) | execução corrente; registro técnico principal | remediação de código/CI/MCP e qualificação local; publicação adiada |
 | [POSITRONIC_F0_EXECUTION_PLAN.md](./closed/POSITRONIC_F0_EXECUTION_PLAN.md) | entregue | F0 — Skeleton + Sync Infra |
 | [POSITRONIC_F1_EXECUTION_PLAN.md](./closed/POSITRONIC_F1_EXECUTION_PLAN.md) | concluído (F1.1--F1.8); pendências delegadas para [planos específicos](#plans-por-capability) | F1 — Projects + Journal + Goals + Schedules + Permissive |
 | [POSITRONIC_F2_EXECUTION_PLAN.md](./closed/POSITRONIC_F2_EXECUTION_PLAN.md) | implementação concluída; pendências delegadas para [MCP plan](./closed/POSITRONIC_CAPABILITY_MCP_PLAN.md), [Schedule Preapproval](./closed/POSITRONIC_CAPABILITY_SCHEDULE_PREAPPROVAL_PLAN.md) e F3.5 | F2 — MCP Docker + Skills Workshop + Memory Graphify + TUI |

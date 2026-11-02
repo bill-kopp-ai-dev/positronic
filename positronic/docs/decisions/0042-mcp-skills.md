@@ -77,3 +77,9 @@ somente acesso do broker; não prova acesso do container. Não mudar usuário,
 chmod ou ownership implicitamente. A UI e o guia de operação explicam esse
 contrato. Candidatos com labels Percival são reportados em leitura, sem adoção
 ou cleanup. Saúde efêmera continua fora do registry v2 (ADR 0046).
+
+## Adendo — Stage-2 (2026-11-02)
+
+A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
+para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
+checks e os limites de qualificação ficam no plano Stage-2 ativo.

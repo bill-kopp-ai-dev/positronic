@@ -85,7 +85,7 @@ test("MCP setup editor discovers, selects and saves tools with its mounts", asyn
     await app.renderOnce()
     const frame = app.captureCharFrame()
     expect(frame).toContain("No network")
-    expect(frame).toContain("Host network")
+    expect(frame).not.toContain("Host network")
     for (let index = 0; index < 6; index++) app.mockInput.pressTab()
     await Bun.sleep(50)
     await app.renderOnce()
@@ -147,7 +147,7 @@ test("new MCP setup can discover tools before any profile is saved", async () =>
     app.mockInput.pressTab()
     await app.renderOnce()
     app.mockInput.pressEnter()
-    for (let index = 0; index < 3; index++) { app.mockInput.pressTab(); await app.renderOnce() }
+    for (let index = 0; index < 2; index++) { app.mockInput.pressTab(); await app.renderOnce() }
     app.mockInput.pressEnter()
     await Bun.sleep(60)
     expect(discovered).toEqual([{ network: "bridge", mounts: [] }])

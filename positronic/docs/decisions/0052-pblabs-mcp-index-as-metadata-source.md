@@ -174,3 +174,10 @@ estado.
 - [ADR 0038](./0038-http-sdk.md) — HTTP V2 e SDK
 - [ADR 0046](./0046-mcp-execution-ownership.md) — ownership das execuções MCP
 - `pblabs-mcp-index` — índice público curado de MCPs PBLabs
+
+## Adendo — Stage-2 (2026-11-02)
+
+A [ADR 0053](./0053-trusted-vps-mcp-policy.md) resolve a decisão de executor:
+o acesso administrativo ao Engine é intencional na VPS dedicada. O lock deriva
+do índice aprovado, sem aquisição implícita. Supervisor separado não bloqueia
+a fase; o restante deste documento preserva a decisão original de metadata.

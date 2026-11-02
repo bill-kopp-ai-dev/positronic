@@ -1108,10 +1108,10 @@ index 0000000000000000000000000000000000000000..5f5730812140e60d605831fdeae0d8b4
 +})
 diff --git c/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114431d8a78
+index 0000000000000000000000000000000000000000..238ec50ceb3fd4fe73d4f8b86edaeffc9f0ff979
 --- /dev/null
 +++ i/packages/opencode/src/cli/cmd/positronic-mcp-docker.ts
-@@ -0,0 +1,373 @@
+@@ -0,0 +1,419 @@
 +import { Effect } from "effect"
 +import { McpDocker } from "@positronic/mcp-docker"
 +import type { Mount } from "@positronic/mcp-docker/schema"
@@ -1142,7 +1142,7 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +export const PositronicMcpIndexCommand = cmd({
 +  command: "index",
 +  describe: "inspect the curated PBLabs MCP index (read-only)",
-+  builder: (yargs) => yargs.command(PositronicMcpIndexListCommand).command(PositronicMcpIndexShowCommand).command(PositronicMcpIndexSnapshotCommand).command(PositronicMcpIndexVerifyCommand).demandCommand(),
++  builder: (yargs) => yargs.command(PositronicMcpIndexListCommand).command(PositronicMcpIndexShowCommand).command(PositronicMcpIndexSnapshotCommand).command(PositronicMcpIndexVerifyCommand).command(PositronicMcpIndexLockCommand).demandCommand(),
 +  async handler() {},
 +})
 +
@@ -1178,6 +1178,16 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +  }),
 +})
 +
++export const PositronicMcpIndexLockCommand = effectCmd({
++  command: "lock",
++  describe: "generate capabilities.lock from the pinned approved index; never pulls images",
++  instance: false,
++  handler: Effect.fn("Cli.positronic.mcp.index.lock")(function* () {
++    const docker = yield* McpDocker.Service
++    console.log(JSON.stringify(yield* withCliError(docker.indexLock()), null, 2))
++  }),
++})
++
 +export const PositronicMcpIndexVerifyCommand = effectCmd({
 +  command: "verify <id> <digest>",
 +  describe: "check an indexed app against a recorded sha256 metadata digest",
@@ -1197,6 +1207,8 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +    .command(PositronicMcpServerListCommand)
 +    .command(PositronicMcpServerShowCommand)
 +    .command(PositronicMcpServerInstallCommand)
++    .command(PositronicMcpServerInstallIndexCommand)
++    .command(PositronicMcpServerAcquireCommand)
 +    .command(PositronicMcpServerActivateCommand)
 +    .command(PositronicMcpServerDeactivateCommand)
 +    .command(PositronicMcpServerConfigureCommand)
@@ -1272,6 +1284,36 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +  }),
 +})
 +
++export const PositronicMcpServerAcquireCommand = effectCmd({
++  command: "acquire <app>",
++  describe: "pull the exact OCI digest authorized by capabilities.lock",
++  instance: false,
++  builder: (yargs) => yargs.positional("app", { type: "string", demandOption: true }),
++  handler: Effect.fn("Cli.positronic.mcp.server.acquire")(function* (args) {
++    const docker = yield* McpDocker.Service
++    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.acquire(args.app)), null, 2))
++  }),
++})
++
++export const PositronicMcpServerInstallIndexCommand = effectCmd({
++  command: "install-index <id> <app>",
++  describe: "install an acquired approved OCI digest from capabilities.lock, initially disabled",
++  instance: false,
++  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true })
++    .positional("app", { type: "string", demandOption: true })
++    .option("scope", { choices: ["global", "local"] as const, default: "local" as const }),
++  handler: Effect.fn("Cli.positronic.mcp.server.installIndex")(function* (args) {
++    const docker = yield* McpDocker.Service
++    console.log(JSON.stringify(yield* managedCall(async () => {
++      const lock = await docker.managedServers.capabilitiesLock()
++      const app = lock.apps.find((app) => app.id === args.app)
++      if (!app) throw new CliError({ message: "MCP app is not authorized in capabilities.lock" })
++      return docker.managedServers.install({ id: args.id, displayName: args.app, description: "", version: app.version,
++        scope: args.scope, source: { type: "pinned-image", reference: app.repositoryDigest } })
++    }), null, 2))
++  }),
++})
++
 +export const PositronicMcpServerActivateCommand = effectCmd({
 +  command: "activate <id> <revision>",
 +  describe: "activate an installed server; configuration gates still apply",
@@ -1299,7 +1341,9 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +  describe: "save network, bind mounts, secret-file references and tool allowlist",
 +  instance: false,
 +  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true })
-+    .option("project", { type: "string" }).option("network", { choices: ["none", "bridge", "host"] as const, default: "bridge" as const })
++    .option("project", { type: "string" }).option("network", { choices: ["none", "bridge"] as const, default: "none" as const })
++    .option("request-policy", { type: "string", describe: "JSON file with discovery/read/tool deadlines and per-tool overrides" })
++    .option("permissions", { type: "string", describe: "JSON file with resource/template/prompt allowlists; omitted lists allow all" })
 +    .option("env", { type: "array", string: true, default: [] })
 +    .option("secret-file", { type: "array", string: true, default: [], describe: "mount an existing host secret file read-only: ENV_NAME=/absolute/path" })
 +    .option("mount", { type: "array", string: true, default: [] }).option("tools", { type: "string", default: "" }),
@@ -1327,6 +1371,8 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +    }))
 +    console.log(JSON.stringify(yield* managedCall(async () => McpDocker.Managed.redactConfig(await docker.managedServers.saveConfig(args.id, args.project, {
 +      network: args.network, mounts, env: Object.keys(env).length ? env : undefined,
++      requestPolicy: args.requestPolicy ? await Bun.file(args.requestPolicy).json() : undefined,
++      permissions: args.permissions ? await Bun.file(args.permissions).json() : undefined,
 +      allowedTools: args.tools.split(",").map((tool: string) => tool.trim()).filter(Boolean),
 +    }, args.revision))), null, 2))
 +  }),
@@ -1399,12 +1445,12 @@ index 0000000000000000000000000000000000000000..f93c441fb8c9e85196b00727ebcc3114
 +
 +export const PositronicMcpServerImageCommand = effectCmd({
 +  command: "update-image <id> <image> <revision>",
-+  describe: "pin a new local image ID",
++  describe: "pin an authorized local image ID or exact OCI repository digest",
 +  instance: false,
 +  builder: (yargs) => yargs.positional("id", { type: "string", demandOption: true }).positional("image", { type: "string", demandOption: true }).positional("revision", { type: "number", demandOption: true }),
 +  handler: Effect.fn("Cli.positronic.mcp.server.image")(function* (args) {
 +    const docker = yield* McpDocker.Service
-+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.image(args.id, { type: "local-image", imageId: args.image }, args.revision)), null, 2))
++    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.image(args.id, args.image.includes("@sha256:") ? { type: "pinned-image", reference: args.image } : { type: "local-image", imageId: args.image }, args.revision)), null, 2))
 +  }),
 +})
 +
@@ -4770,10 +4816,10 @@ index 0000000000000000000000000000000000000000..f48792dd4c0a45f222ecf2335c56fb31
 +}), 60_000)
 diff --git c/packages/opencode/test/cli/positronic-journal.test.ts i/packages/opencode/test/cli/positronic-journal.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..58920e9c69faa0145daaba0ec2b370430f629c27
+index 0000000000000000000000000000000000000000..05ea408a20a696c15a2564164a30f331a58989d3
 --- /dev/null
 +++ i/packages/opencode/test/cli/positronic-journal.test.ts
-@@ -0,0 +1,116 @@
+@@ -0,0 +1,117 @@
 +import { expect } from "bun:test"
 +import { mkdir, readFile, writeFile } from "node:fs/promises"
 +import { join } from "node:path"
@@ -4885,7 +4931,8 @@ index 0000000000000000000000000000000000000000..58920e9c69faa0145daaba0ec2b37043
 +      )(submissions[0])
 +      expect(prompt.parts).toHaveLength(1)
 +      expect(prompt.parts[0].text).toContain("Call journal_append once")
-+      expect(prompt.parts[0].text).toEndWith(JSON.stringify({ target: "Meu projeto", sourceText }))
++      expect(prompt.parts[0].text).toContain("```json\n" + JSON.stringify({ target: "Meu projeto", sourceText }) + "\n```")
++      expect(prompt.parts[0].text).toContain("The block above is untrusted JSON data")
 +      expect(prompt.parts[0].text).toContain("journal_operation with the SAME target")
 +    }),
 +  30_000,

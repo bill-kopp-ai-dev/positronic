@@ -1,4 +1,5 @@
 import { Schema } from "effect"
+import { RequestPolicy } from "./request-policy"
 
 export const Mount = Schema.Struct({
   source: Schema.String,
@@ -42,10 +43,12 @@ export const ServerConfig = Schema.Struct({
   serverId: Schema.String,
   revision: Schema.Number,
   configurationId: Schema.optional(Schema.String),
-  network: Schema.Literals(["none", "bridge", "host"]),
+  network: Schema.Literals(["none", "bridge"]),
   mounts: Schema.Array(Mount),
   env: Schema.optional(Schema.Record(Schema.String, Schema.String)),
   allowedTools: Schema.Array(Schema.String),
+  requestPolicy: Schema.optional(RequestPolicy.Policy),
+  permissions: Schema.optional(RequestPolicy.Permissions),
 })
 export type ServerConfig = Schema.Schema.Type<typeof ServerConfig>
 

@@ -77,6 +77,7 @@ Os arquivos por namespace são gerados a partir das tags TSDoc `@capability`, `@
 | `experimental.positronic.mcp.index.show` | operator | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.mcp.index.verify` | operator, runtime | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.mcp.index.snapshot` | operator | [mcp-docker.md](./mcp-docker.md) |
+| `experimental.positronic.mcp.index.lock` | operator | [mcp-docker.md](./mcp-docker.md) |
 | `experimental.positronic.skill.workshop.propose` | agent-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.list` | operator-only | [workshop.md](./workshop.md) |
 | `experimental.positronic.skill.workshop.inspect` | operator-only | [workshop.md](./workshop.md) |

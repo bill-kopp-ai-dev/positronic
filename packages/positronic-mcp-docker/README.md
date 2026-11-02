@@ -49,3 +49,55 @@ not contain mounted data or images. A transition with journal state
 snapshot, then run `mcp server recover-transition <id> <snapshot> <revision>
 --confirm <id>` to restore the previous scope. Snapshots are retained until
 an operator removes them under a future retention policy.
+
+## Approved acquisition and runtime policy
+
+`positronic mcp index lock` writes the private `mcp/capabilities.lock` from the
+approved pinned index. It contains the index snapshot, metadata hashes, version,
+platform and exact OCI digest, without configuration or secrets. Index inspection
+and lock generation never pull images.
+
+Acquire with `positronic mcp server acquire <app-id>`, then register the acquired
+artifact with `positronic mcp server install-index <server-id> <app-id>`. The latter
+starts disabled. `update-image <id> <repository@sha256:…> <revision>` consumes the
+same authorization and CAS checks. Runtime always uses `--pull=never`. Replacing
+the lock revokes removed repository digests for subsequent calls/resolution.
+Local image authorization remains a Stage-2 decision pending in the active plan.
+
+Runtime and discovery commands drop all Linux capabilities and apply
+`no-new-privileges`. Network defaults to `none`; explicitly select `bridge` when
+the workload requires internet access. Host networking is rejected. Existing
+containers acquire the new flags only after an authorized release/reconciliation.
+
+Use `configure ... --request-policy <json-file> --permissions <json-file>` to set
+profiles. Timeouts are milliseconds; each profile has `idleMs` and `totalMs`.
+`requestPolicy` accepts `discovery`, `read`, `tool`, and `tools.<tool-name>`.
+Defaults are discovery 30s/120s, read 60s/300s, tool 300s/3600s. A per-tool
+profile overrides the server tool profile. Legacy MCP `timeout` overrides the
+default idle timeout, with a total deadline at least as long.
+
+`permissions` accepts `resources` (exact URI), `resourceTemplates` (exact
+uriTemplate), and `prompts` (name). An omitted list permits negotiated items;
+`[]` denies all and `["*"]` permits all. Resource read permission is checked
+independently of template listing. A resources/prompts-only server can connect
+without granting any tool. Discovery and calls recheck scope/activation; cached
+tools recheck authorization before invocation.
+
+Cancellation is cooperative. The client bounds idle and total time, attempts an
+SDK cancellation, and preserves the connection. A lost response from a tool that
+is not declared read-only produces an `uncertain` audit result and an instruction
+to reconcile state or use server idempotency before retrying. No automatic retry
+or whole-container restart follows a tool timeout.
+
+| Method family | Timeout profile | Interruption | Qualification boundary |
+|---|---|---|---|
+| `initialize` | Existing connection timeout | Close a failed initial transport; no cancellation notification | Initialization differs from normal requests |
+| `tools/list`, resource/template/prompt lists | discovery, including all pages | SDK AbortSignal, best effort | Negotiated capabilities only |
+| `resources/read`, `prompts/get` | read | Effect interrupt → AbortSignal → SDK cancellation | Server may ignore cancellation |
+| `tools/call` (regular and Code Mode) | tool or named tool override | AbortSignal / idle / total deadline → SDK cancellation | Mutating result can remain uncertain |
+
+The SDK supports stdio, Streamable HTTP and legacy SSE. Synthetic tests prove
+notification delivery and connection reuse on those three transports; each real
+MCP still needs workload-specific qualification. Tasks, sampling, elicitation and
+server-side rollback are outside this implementation. Technical results and
+remaining gates live in the [Stage-2 plan](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).

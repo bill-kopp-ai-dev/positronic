@@ -6,6 +6,8 @@ import { createHash } from "node:crypto"
 import { Paths } from "@positronic/projects"
 import { ManagedServers, redactConfig, redactTransitionPreview, type TransitionInput } from "../src/managed"
 import { mcpAuditPath } from "../src/paths"
+import { Schema } from "effect"
+import { ServerConfig } from "../src/schema"
 
 const imageId = `sha256:${"a".repeat(64)}`
 
@@ -31,6 +33,33 @@ async function transition(managed: ManagedServers, input: TransitionInput) {
 }
 
 describe("managed MCP servers", () => {
+  test("hardens runtime and discovery commands and rejects host network profiles", async () => {
+    const { managed, home } = await setup()
+    const server = await managed.install({ id: "offline", displayName: "Offline", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const command = await managed.discoveryCommand(server.id, undefined, { network: "none", mounts: [] })
+    expect(command).toContain("--cap-drop=ALL")
+    expect(command).toContain("--security-opt=no-new-privileges:true")
+    expect(command.slice(command.indexOf("--network"), command.indexOf("--network") + 2)).toEqual(["--network", "none"])
+    expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
+      network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")
+    await rm(home, { recursive: true, force: true })
+  })
+
+  test("resources and prompts use the same scope and revocation gates as tools", async () => {
+    const { managed, first, second } = await setup()
+    const server = await managed.install({ id: "resources", displayName: "Resources", description: "", version: "1", scope: "local", source: { type: "local-image", imageId } })
+    const assigned = (await transition(managed, { id: server.id, targetScope: "local", expectedServerRevision: server.revision, projects: [{ projectKey: Paths.projectKeyForPath(first), projectRoot: first }], activateWhenReady: false, saveDisabledDraft: true })).server
+    await managed.saveConfig(server.id, first, { network: "none", mounts: [], allowedTools: [],
+      permissions: { resources: ["data://allowed"], prompts: ["summarize"], resourceTemplates: [] } }, 0)
+    const active = await managed.activate(server.id, true, assigned.revision)
+    await managed.authorize(first, server.id, "data://allowed", "resources")
+    await managed.authorize(first, server.id, "summarize", "prompts")
+    await expect(managed.authorize(first, server.id, "data://denied", "resources")).rejects.toThrow("not allowed")
+    await expect(managed.authorize(second, server.id, "summarize", "prompts")).rejects.toThrow("not allowed in this project")
+    await managed.activate(server.id, false, active.revision)
+    await expect(managed.authorize(first, server.id, "data://allowed", "resources")).rejects.toThrow("not active")
+  })
+
   test("public config and transition projections expose env names without values", async () => {
     const { managed } = await setup()
     const server = await managed.install({ id: "notes", displayName: "Notes", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })

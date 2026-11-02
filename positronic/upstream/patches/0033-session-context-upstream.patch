@@ -325,19 +325,6 @@ index 0f85d44f209ba792065aeb951f0bd2e12b59fae8..18fb3fffa020edc6ab8f729167cce000
        loop,
        shell,
        command,
-diff --git c/packages/opencode/src/session/retry.ts i/packages/opencode/src/session/retry.ts
-index 284c0f0ade4143df6aae127e60c511f5466c46a6..8923f1f840aa150318277c91c1c1ccf759ac7ded 100644
---- c/packages/opencode/src/session/retry.ts
-+++ i/packages/opencode/src/session/retry.ts
-@@ -103,7 +103,7 @@ export function retryable(error: Err, provider: string) {
-           reason: "free_tier_limit",
-           provider,
-           title: "Free limit reached",
--          message: "Subscribe to OpenCode Go for reliable access to the best open-source models for $10/month.",
-+          message: "Subscribe to <positronic> Go for reliable access to the best open-source models for $10/month.",
-           label: "subscribe",
-           link: GO_UPSELL_URL,
-         },
 diff --git c/packages/opencode/src/session/run-state.ts i/packages/opencode/src/session/run-state.ts
 index 5cefdd04a3f3bb712c67c1f89687644a633509d0..693d3748ce97f1104e31d04898ca3eacde8bbf10 100644
 --- c/packages/opencode/src/session/run-state.ts
@@ -724,7 +711,7 @@ index 61ab74d9f1580100891f1f2bdf9b2d41705947f1..e598a52a18f41adfa789bef19f768303
  
  export * as SystemPrompt from "./system"
 diff --git c/packages/opencode/src/session/tools.ts i/packages/opencode/src/session/tools.ts
-index 99f7aec4fdfdfc857702b50b0ca3ce7c8651af4c..e731f3f97e5d97ebe0bd39b46dda8b3ecafcec69 100644
+index 99f7aec4fdfdfc857702b50b0ca3ce7c8651af4c..1d75ad91a07361d0712c3315adc8ff480bbc281a 100644
 --- c/packages/opencode/src/session/tools.ts
 +++ i/packages/opencode/src/session/tools.ts
 @@ -388,7 +388,7 @@ export const resolve = Effect.fn("SessionTools.resolve")(function* (input: {
@@ -732,7 +719,7 @@ index 99f7aec4fdfdfc857702b50b0ca3ce7c8651af4c..e731f3f97e5d97ebe0bd39b46dda8b3e
  
    for (const [key, entry] of Object.entries(yield* mcp.tools())) {
 -    const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout)
-+    const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout, entry.authorize, entry.recordResult)
++    const item = McpCatalog.convertTool(entry.def, entry.client, entry.timeout, entry.authorize, entry.recordResult, entry.deadline)
      const execute = item.execute
      if (!execute) continue
  
@@ -1054,10 +1041,15 @@ index da6e0f8d036fea5ea2257cb2a5ffa37924c23306..83e1677a092ae1a9b0813a1d61bc7e41
 +  15000,
 +)
 diff --git c/packages/opencode/test/session/snapshot-tool-race.test.ts i/packages/opencode/test/session/snapshot-tool-race.test.ts
-index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..3c8c729364abcf820aebc9a7ae80fa78590f331c 100644
+index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..7f982c3053b681660c1ec66fd55378659f28fd81 100644
 --- c/packages/opencode/test/session/snapshot-tool-race.test.ts
 +++ i/packages/opencode/test/session/snapshot-tool-race.test.ts
-@@ -36,6 +36,8 @@ const mcp = Layer.succeed(
+@@ -1,3 +1,4 @@
++import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
+ /**
+  * Reproducer for snapshot race condition with instant tool execution.
+  *
+@@ -36,6 +37,8 @@ const mcp = Layer.succeed(
    MCP.Service,
    MCP.Service.of({
      status: () => Effect.succeed({}),
@@ -1066,6 +1058,14 @@ index 1265237840f3cdaed76ad9bd981bfcdb812b5dda..3c8c729364abcf820aebc9a7ae80fa78
      clients: () => Effect.succeed({}),
      instructions: () => Effect.succeed([]),
      tools: () => Effect.succeed({}),
+@@ -88,6 +91,7 @@ const root = LayerNode.group([
+ ])
+ const it = testEffect(
+   LayerNode.compile(root, [
++    [LocationServiceMap.node, locationServiceMapLayer],
+     [MCP.node, mcp],
+     [LSP.node, lsp],
+     [RuntimeFlags.node, RuntimeFlags.layer({ experimentalEventSystem: true })],
 diff --git c/packages/opencode/test/session/system.test.ts i/packages/opencode/test/session/system.test.ts
 index 09bac3f8c5f721e8642c1cfddaee20169744da36..ad077c2b57ed3da9325aae53595db616ea438c35 100644
 --- c/packages/opencode/test/session/system.test.ts

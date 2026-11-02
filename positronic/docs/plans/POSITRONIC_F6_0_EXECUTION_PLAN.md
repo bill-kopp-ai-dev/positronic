@@ -1,5 +1,12 @@
 # Plano F6.0 — MCP App Store aberta (catálogo, executor, Native MCP Manager)
 
+> Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
+> são mantidas no [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
+> históricos deste documento não qualificam o novo artefato nem autorizam deploy
+> ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.
+
+
 - **Status:** plano ativo da MCP App Store extraída de F3.D; o [F5 Catalog/Gateway arquivado](./closed/POSITRONIC_F5_MCP_CATALOG_REFACTOR.md) é histórico já substituído pela ADR 0004-ter, sem reativação de migração/Gateway
 - **Date:** 2026-10-19
 - **Revisão:** 2026-10-21 — revisão conjunta F4.0/F5.0/F6.0: dependências do Manager/executor, responsáveis por IaC/backup, metadados de export e critérios de catálogo reconciliados; nenhum aceite fechado

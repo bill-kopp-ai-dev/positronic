@@ -61,6 +61,8 @@
 | [0051](./0051-file-lock-process-identity.md) | Identidade de processo no FileLock | Accepted | 2026-10-23 | core-boundary |
 | [0052](./0052-pblabs-mcp-index-as-metadata-source.md) | Índice PBLabs de MCPs como fonte canônica de metadados | Accepted | 2026-11-02 | Stage-2 R-06 |
 
+| [0053](./0053-trusted-vps-mcp-policy.md) | VPS dedicada, lock e política de MCPs | Accepted | 2026-11-02 | Stage-2 |
+
 ## Convenções
 
 Cada ADR segue:
@@ -74,4 +76,4 @@ Estrutura: Context → Decision → Consequences → Alternatives Considered →
 
 ## Numeração
 
-Próximo ADR livre: `0053`. Confirmar novamente os arquivos antes de alocar.
+Próximo ADR livre: `0054`. Confirmar novamente os arquivos antes de alocar.

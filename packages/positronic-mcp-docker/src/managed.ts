@@ -3,6 +3,8 @@ import { constants } from "node:fs"
 import { dirname, isAbsolute, join, resolve } from "node:path"
 import { createHash } from "node:crypto"
 import { Schema } from "effect"
+import { RequestPolicy } from "./request-policy"
+import { CapabilitiesLock } from "./capabilities-lock"
 import { Paths } from "@positronic/projects"
 import { mcpAuditPath, registryPath } from "./paths"
 import { Executions, homeIdentity, isManagedCommand } from "./execution"
@@ -117,6 +119,43 @@ export class ManagedServers {
     private readonly inspectImage: (image: string) => Promise<{ Id: string; RepoDigests?: readonly string[] }> = inspectDockerImage,
   ) {}
 
+  async capabilitiesLock(): Promise<CapabilitiesLock.Lock> {
+    const decoded = Schema.decodeUnknownOption(CapabilitiesLock.Lock)(await readJson(join(this.paths.home, "mcp", "capabilities.lock")))
+    if (decoded._tag === "None") throw error("invalid-manifest", "Generate capabilities.lock from the approved index before acquisition or installation")
+    if (new Set(decoded.value.apps.map((app) => app.id)).size !== decoded.value.apps.length) throw error("invalid-manifest", "Duplicate app in capabilities.lock")
+    return decoded.value
+  }
+
+  async saveCapabilitiesLock(lock: CapabilitiesLock.Lock) {
+    const decoded = Schema.decodeUnknownSync(CapabilitiesLock.Lock)(lock)
+    return this.locked(async () => {
+      await writeJson(join(this.paths.home, "mcp", "capabilities.lock"), decoded)
+      await this.audit("lock", "index", "committed")
+      return decoded
+    })
+  }
+
+  async acquire(appId: string) {
+    const lock = await this.capabilitiesLock()
+    const app = lock.apps.find((app) => app.id === appId)
+    if (!app) throw error("invalid-manifest", "MCP app is not authorized in capabilities.lock")
+    await this.audit("acquire", app.id, "started")
+    const proc = Bun.spawn(["docker", "pull", "--platform", app.platform, app.repositoryDigest], { stdout: "ignore", stderr: "ignore", timeout: 600_000 })
+    if (await proc.exited !== 0) {
+      await this.audit("acquire", app.id, "failed")
+      throw error("docker", "MCP image acquisition failed")
+    }
+    await this.checkImage({ type: "pinned-image", reference: app.repositoryDigest })
+    await this.audit("acquire", app.id, "committed")
+    return { source: { type: "pinned-image" as const, reference: app.repositoryDigest }, snapshotSha256: lock.snapshotSha256 }
+  }
+
+  private async checkAuthorization(source: ImageSource) {
+    if (source.type === "local-image") return
+    const lock = await this.capabilitiesLock()
+    if (!lock.apps.some((app) => app.repositoryDigest === source.reference)) throw error("invalid-manifest", "MCP image is not authorized in capabilities.lock")
+  }
+
   async registry(): Promise<RegistryV2> {
     const file = registryPath(this.paths)
     const value = await readJson(file)
@@ -218,7 +257,7 @@ export class ManagedServers {
       if (cause instanceof McpDockerError && cause.reason === "docker") return { status: "image-missing", reason: cause.message }
       return { status: "error", reason: cause instanceof Error ? cause.message : String(cause) }
     }
-    if (!config.allowedTools.length) return { status: "pending-tools" }
+    if (!hasCapabilities(config)) return { status: "pending-tools" }
     return { status: "ready" }
   }
 
@@ -229,6 +268,7 @@ export class ManagedServers {
       if (registry.servers.some((server) => server.id === input.id)) {
         throw error("invalid-manifest", "server ID already exists")
       }
+      await this.checkAuthorization(input.source)
       const server: InstalledServer = {
         ...input, transport: "stdio", activated: false, allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(),
       }
@@ -323,7 +363,7 @@ export class ManagedServers {
       }
       if (retained) warnings.push(`Saved setup will be restored for ${target.projectKey}`)
       if (!existing && basis.mounts.length && decision === "reuse") warnings.push(`Shared mount source for ${target.projectKey}: ${basis.mounts.map((mount) => `${mount.source} → ${mount.target} (${mount.readonly ? "ro" : "rw"})`).join(", ")}`)
-      let availability: ManagedServerStatus["status"] = config.allowedTools.length ? "ready" : "pending-tools"
+      let availability: ManagedServerStatus["status"] = hasCapabilities(config) ? "ready" : "pending-tools"
       try { await checkMounts(config) } catch { availability = "error" }
       return { projectKey: target.projectKey, config, availability }
     }))
@@ -508,7 +548,7 @@ export class ManagedServers {
           delete env[`${mount.name}_FILE`]
         }
       }
-      const next: ServerConfig = { ...input, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
+      const next: ServerConfig = { ...input, requestPolicy: input.requestPolicy ?? previous?.requestPolicy, permissions: input.permissions ?? previous?.permissions, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
       validateConfig(next)
       await this.audit("config", id, "started", projectRoot)
       await checkMounts(next)
@@ -596,7 +636,7 @@ export class ManagedServers {
     })
   }
 
-  async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[]; refreshKey: string }>> {
+  async effective(projectRoot: string): Promise<Record<string, { command: readonly string[]; tools: readonly string[]; requestPolicy?: RequestPolicy.Policy; refreshKey: string }>> {
     await (this.recovery ??= this.recoverExecutions().catch((cause) => {
       this.recovery = undefined
       throw cause
@@ -609,11 +649,11 @@ export class ManagedServers {
     const entries = await Promise.allSettled(candidates.map(async (server) => {
       if (await this.transitionPending(server.id)) return undefined
       const config = await this.config(server.id, server.scope === "local" ? root : undefined)
-      if (!config?.allowedTools.length) return undefined
+      if (!config || !hasCapabilities(config)) return undefined
       await checkMounts(config)
       await this.checkImage(server.source)
       return [server.id, {
-        command: this.command(server, config), tools: config.allowedTools,
+        command: this.command(server, config), tools: config.allowedTools, requestPolicy: config.requestPolicy,
         refreshKey: `${server.revision}:${server.configurationId ?? ""}:${config.revision}`,
       }] as const
     }))
@@ -624,7 +664,7 @@ export class ManagedServers {
     return Object.fromEntries(entries.flatMap((entry) => entry.status === "fulfilled" && entry.value ? [entry.value] : []))
   }
 
-  async authorize(projectRoot: string, id: string, tool: string): Promise<void> {
+  async authorize(projectRoot: string, id: string, tool: string, kind: "tools" | keyof RequestPolicy.Permissions | "discovery" = "tools"): Promise<void> {
     const directory = resolve(projectRoot)
     const root = await projectRootForDirectory(directory)
     try {
@@ -637,21 +677,25 @@ export class ManagedServers {
         }
       }
       const config = await this.config(id, server.scope === "local" ? root : undefined)
-      if (!config?.allowedTools.includes(tool)) throw error("invalid-profile", "MCP tool is not allowed")
+      if (!config || (kind === "tools" ? !config.allowedTools.includes(tool) :
+        kind !== "discovery" && !RequestPolicy.allows(config.permissions, kind, tool))) {
+        throw error("invalid-profile", "MCP capability is not allowed")
+      }
       await checkMounts(config)
       await this.checkImage(server.source)
-      await this.audit("call", id, "allowed", directory, tool)
+      await this.audit("call", id, "allowed", directory, kind === "tools" ? tool : `${kind}:${tool}`)
     } catch (cause) {
-      await this.audit("call", id, "denied", directory, tool)
+      await this.audit("call", id, "denied", directory, kind === "tools" ? tool : `${kind}:${tool}`)
       throw cause
     }
   }
 
-  async recordCallResult(projectRoot: string, id: string, tool: string, result: "succeeded" | "failed"): Promise<void> {
+  async recordCallResult(projectRoot: string, id: string, tool: string, result: "succeeded" | "failed" | "uncertain"): Promise<void> {
     await this.audit("call", id, result, resolve(projectRoot), tool)
   }
 
   command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env">): readonly string[] {
+    if (!["none", "bridge"].includes(config.network)) throw error("invalid-profile", "MCP network must be none or bridge")
     const environment = Object.entries(config.env ?? {}).flatMap(([name, value]) => {
       if (value === `\${${name}}`) return ["--env", name]
       return ["--env", `${name}=${value}`]
@@ -660,6 +704,7 @@ export class ManagedServers {
       ? ["--env", `${mount.name}_FILE=${mount.target}`] : [])
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
+      "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
       "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
       "--label", `io.positronic.server-name=${server.id}`,
       "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
@@ -706,6 +751,7 @@ export class ManagedServers {
 
   async checkImage(source: ImageSource): Promise<string> {
     validateSource(source)
+    await this.checkAuthorization(source)
     const image = source.type === "local-image" ? source.imageId : source.reference
     const actual = await this.inspectImage(image)
     if ((source.type === "local-image" && actual.Id !== source.imageId) ||
@@ -728,6 +774,7 @@ export class ManagedServers {
       if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
       const next = { ...change(previous), revision: revision + 1 }
       validateServer(next)
+      if (action === "image") await this.checkAuthorization(next.source)
       return {
         registry: { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) },
         result: next,
@@ -825,9 +872,16 @@ function validateRegistry(registry: RegistryV2): void {
   registry.servers.forEach(validateServer)
 }
 
+function hasCapabilities(config: ServerConfig) {
+  return config.allowedTools.length > 0 || ["resources", "prompts"].some((kind) =>
+    config.permissions?.[kind as "resources" | "prompts"] === undefined ||
+    config.permissions[kind as "resources" | "prompts"]!.length > 0)
+}
+
 function validateConfig(config: ServerConfig): void {
+  if (Schema.decodeUnknownOption(ServerConfig)(config)._tag === "None") throw error("invalid-profile", "invalid MCP server configuration")
   const secretMounts = config.mounts.filter((mount) => mount.kind === "secret")
-  if (!Number.isSafeInteger(config.revision) || config.revision < 1 ||
+  if (!["none", "bridge"].includes(config.network) || !Number.isSafeInteger(config.revision) || config.revision < 1 ||
     (config.configurationId !== undefined && !/^[a-f0-9-]{36}$/.test(config.configurationId)) ||
     new Set(config.allowedTools).size !== config.allowedTools.length || config.allowedTools.some((tool) => !toolPattern.test(tool)) ||
     config.mounts.some((mount) => !mount.source.startsWith("/") || !mount.target.startsWith("/") || mount.source.split("/").includes("..") || mount.target.split("/").includes("..")) ||

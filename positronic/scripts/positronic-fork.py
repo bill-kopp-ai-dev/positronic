@@ -176,14 +176,18 @@ def verify():
             if not (path.is_file() or path.is_symlink()) or digest(content(path)) != entry["sha256"] or mode(path) != entry["mode"]:
                 raise SystemExit(f"Source differs from audited patch: {name}; regenerate catalog after review")
     # Cover unchanged incorporated sources too: removing them must fail validation.
-    for name, (data, filemode) in baseline().items():
+    base = baseline()
+    for name, (data, filemode) in base.items():
         if name in seen: continue
         path = ROOT / name
         if not (path.is_file() or path.is_symlink()) or content(path) != data or mode(path) != filemode:
             raise SystemExit(f"Uncatalogued change to upstream source: {name}")
     for item in read("source-map.json"):
         path = ROOT / item["target"]
-        if item["target"] not in seen and (not (path.is_file() or path.is_symlink()) or digest(content(path)) != item["sha256"]):
+        # A reviewed reversion to exact pinned upstream has no diff to catalog.
+        # Its bytes AND mode were verified above; fork-only files still require
+        # either their historical identity or an audited patch.
+        if item["target"] not in seen and item["target"] not in base and (not (path.is_file() or path.is_symlink()) or digest(content(path)) != item["sha256"]):
             raise SystemExit(f"Historical fork file was lost or changed without a patch: {item['source']}")
     if managed() != set(record["managedPaths"]): raise SystemExit("Managed sources changed; regenerate catalog")
     tracked = set(git("ls-files", "-z").decode().split("\0"))

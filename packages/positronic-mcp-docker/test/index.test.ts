@@ -8,6 +8,7 @@ import { stringify as stringifyYaml } from "yaml"
 import { Paths } from "@positronic/projects"
 import { PblabsIndex, INDEX_ROOT_ENV, INDEX_SHA256_ENV, optionsFromEnv } from "../src/pblabs-index"
 import { make } from "../src/service"
+import { ManagedServers } from "../src/managed"
 
 const SCHEMA_FIXTURES = resolve(import.meta.dir, "fixtures/pblabs-index/schemas")
 
@@ -164,6 +165,31 @@ const client = (fixture: IndexFixture) => new PblabsIndex({ root: fixture.root, 
 const failure = <A, E>(effect: Effect.Effect<A, E>) => Effect.runPromise(Effect.flip(effect))
 
 describe("PBLabs MCP index client", () => {
+  test("generates a deterministic secret-free lock and requires its digest for installation", async () => {
+    const fixture = await createIndex()
+    const index = client(fixture)
+    const lock = await Effect.runPromise(index.lock())
+    expect(lock).toEqual(await Effect.runPromise(index.lock()))
+    expect(lock.snapshotSha256).toBe(fixture.snapshotSha256)
+    expect(lock.apps[0]).toMatchObject({ repositoryDigest: REPO_DIGEST, manifestSha256: fixture.manifestSha256,
+      serverJsonSha256: fixture.serverJsonSha256 })
+    expect(JSON.stringify(lock)).not.toContain("API_KEY")
+    expect(JSON.stringify(lock)).not.toContain("environmentVariables")
+    const paths = Paths.resolvePositronicPaths({ HOME: fixture.root, POSITRONIC_HOME: join(fixture.root, "home") })
+    const managed = new ManagedServers(paths, async () => ({ Id: `sha256:${"b".repeat(64)}`, RepoDigests: [REPO_DIGEST] }))
+    const input = { id: "example", displayName: "Example", description: "", version: VERSION, scope: "global" as const,
+      source: { type: "pinned-image" as const, reference: REPO_DIGEST } }
+    await expect(managed.install(input)).rejects.toThrow("capabilities.lock")
+    await managed.saveCapabilitiesLock(lock)
+    expect((await managed.install(input)).activated).toBeFalse()
+    await expect(managed.install({ ...input, id: "other", source: {
+      type: "pinned-image", reference: `docker.io/pblabs/other@sha256:${"c".repeat(64)}`,
+    } })).rejects.toThrow("not authorized")
+    await managed.saveCapabilitiesLock({ ...lock, apps: [] })
+    await expect(managed.checkImage(input.source)).rejects.toThrow("not authorized")
+    await rm(fixture.root, { recursive: true, force: true })
+  })
+
   test("approves an approved app and exposes the exact OCI digest", async () => {
     const fixture = await createIndex()
     const index = client(fixture)

@@ -1,3 +1,186 @@
+diff --git c/packages/opencode/script/stage2-mcp-smoke.ts i/packages/opencode/script/stage2-mcp-smoke.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1deee232f887be14abdba0854635465029bc13b7
+--- /dev/null
++++ i/packages/opencode/script/stage2-mcp-smoke.ts
+@@ -0,0 +1,74 @@
++import { mkdtemp, rm } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++import { Client } from "@modelcontextprotocol/sdk/client/index.js"
++import { LoggingMessageNotificationSchema } from "@modelcontextprotocol/sdk/types.js"
++import { Paths } from "@positronic/projects"
++import { homeIdentity } from "@positronic/mcp-docker/execution"
++import { ManagedServers } from "@positronic/mcp-docker/managed"
++import { ManagedStdioTransport } from "@/mcp/managed-stdio"
++import { McpCatalog } from "@/mcp/catalog"
++
++// Build an offline synthetic fixture on a pinned, already-local base. The test uses
++// its own HOME and registry; no production MCPs or credentials are used.
++const root = await mkdtemp(join(tmpdir(), "positronic-stage2-mcp-"))
++const reference = "oven/bun@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0"
++const manager = new ManagedServers(Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: join(root, "home") }))
++const built = await Bun.build({ entrypoints: ["test/fixture/mcp-cancellation.ts"], target: "bun", outdir: root })
++if (!built.success) throw new Error("MCP fixture bundle failed")
++await Bun.write(join(root, "Dockerfile"), `FROM oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0
++COPY mcp-cancellation.js /fixture/server.js
++ENTRYPOINT ["/usr/local/bin/bun", "/fixture/server.js"]
++`)
++const build = Bun.spawn(["docker", "build", "--network=none", "--pull=false", "--quiet", root], { stdout: "pipe", stderr: "pipe" })
++const imageId = (await new Response(build.stdout).text()).trim()
++if (await build.exited !== 0 || !/^sha256:[a-f0-9]{64}$/.test(imageId)) throw new Error(await new Response(build.stderr).text())
++const server = await manager.install({ id: "stage2-fixture", displayName: "Stage-2 fixture", description: "synthetic", version: "1",
++  scope: "global", source: { type: "local-image", imageId } })
++const profile = await manager.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: ["slow", "fast"] }, 0)
++await manager.activate(server.id, true, server.revision)
++const command = manager.command(server, profile)
++const transport = new ManagedStdioTransport({ command: command[0]!, args: command.slice(1), cwd: root }, manager)
++const client = new Client({ name: "stage2", version: "1" })
++const started = Promise.withResolvers<void>()
++const cancelled = Promise.withResolvers<void>()
++client.setNotificationHandler(LoggingMessageNotificationSchema, (message) => {
++  if (message.params.data === "started") started.resolve()
++  if (message.params.data === "cancelled") cancelled.resolve()
++})
++try {
++  await client.connect(transport)
++  transport.initialized()
++  await transport.ready()
++  const before = await client.callTool({ name: "fast" })
++  const controller = new AbortController()
++  const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {}, controller.signal,
++    { idleMs: 10_000, totalMs: 20_000 }, (result) => manager.recordCallResult(root, server.id, "slow", result))
++  await started.promise
++  controller.abort()
++  const result = await call.then(() => "unexpected-success", () => "uncertain")
++  if (result !== "uncertain") throw new Error("Cancellation unexpectedly succeeded")
++  await cancelled.promise
++  if (JSON.stringify(await client.callTool({ name: "fast" })) !== JSON.stringify(before)) throw new Error("MCP process changed after cancellation")
++  const list = Bun.spawn(["docker", "ps", "--filter", `label=io.positronic.home=${homeIdentity(join(root, "home"))}`, "--format", "{{.ID}}"], { stdout: "pipe", stderr: "ignore" })
++  const cid = (await new Response(list.stdout).text()).trim()
++  if (await list.exited !== 0 || !cid) throw new Error("Fixture container identity missing")
++  const inspect = Bun.spawn(["docker", "inspect", "--format", "{{json .HostConfig}}", cid], { stdout: "pipe", stderr: "ignore" })
++  const config = JSON.parse(await new Response(inspect.stdout).text())
++  if (await inspect.exited !== 0 || !config.CapDrop?.includes("ALL") ||
++    !config.SecurityOpt?.includes("no-new-privileges:true") || config.NetworkMode !== "none" || !config.Init) {
++    throw new Error("Effective Docker hardening differs from the managed command")
++  }
++  console.log(JSON.stringify({ fixtureHome: join(root, "home"), fixtureBase: reference, imageId,
++    handshake: true, cooperativeCancellation: true, connectionReused: true,
++    capDrop: config.CapDrop, securityOpt: config.SecurityOpt, network: config.NetworkMode, init: config.Init }))
++} finally {
++  await client.close()
++  await transport.close()
++  const recovery = await manager.recoverExecutions()
++  console.log(JSON.stringify({ recovery }))
++  if (recovery.length) throw new Error("Fixture ownership records remain; preserve HOME for recovery")
++  const remove = Bun.spawn(["docker", "image", "rm", "--no-prune", imageId], { stdout: "ignore", stderr: "ignore" })
++  if (await remove.exited !== 0) throw new Error("Fixture image remains")
++  await rm(root, { recursive: true, force: true })
++}
+diff --git c/packages/opencode/script/stage2-sbom.ts i/packages/opencode/script/stage2-sbom.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..6ad4efccd8fe21b85c6f7d31c12e833af57d4e4a
+--- /dev/null
++++ i/packages/opencode/script/stage2-sbom.ts
+@@ -0,0 +1,56 @@
++import { createHash } from "node:crypto"
++import { join, resolve } from "node:path"
++import { parse } from "jsonc-parser"
++
++const evidence = resolve(process.argv[2] ?? "")
++const source = resolve(process.argv[3] ?? "")
++if (!process.argv[2] || !process.argv[3]) throw new Error("Usage: bun script/stage2-sbom.ts <build-evidence> <candidate-checkout>")
++const record = await Bun.file(join(evidence, "build-record.json")).json() as {
++  commit: string; imageId: string; sourceTree: string; arguments: { POSITRONIC_VERSION: string }
++  inputs: { path: string; sha256: string }[]
++}
++const bytes = await Bun.file(join(source, "bun.lock")).text()
++const lockSha256 = createHash("sha256").update(bytes).digest("hex")
++if (record.inputs.find((item) => item.path === "bun.lock")?.sha256 !== lockSha256) throw new Error("Lock differs from the canonical build inputs")
++const lock = parse(bytes) as { packages: Record<string, [string, ...unknown[]]> }
++const inventory = Object.values(lock.packages).flatMap((item) => {
++  const match = /^(@[^/]+\/[^@]+|[^@/]+)@([^/]+)$/.exec(item[0])
++  return match ? [{ name: match[1]!, version: match[2]!, key: item[0].replaceAll("/", "+") }] : []
++})
++const metafileBytes = await Bun.file(join(evidence, "metafile.json")).text()
++const metafile = JSON.parse(metafileBytes) as { inputs: Record<string, unknown> }
++const bundled = new Map<string, typeof inventory[number]>()
++for (const input of Object.keys(metafile.inputs)) {
++  const match = /node_modules\/\.bun\/([^/]+)\/node_modules\/((?:@[^/]+\/)?[^/]+)/.exec(input)
++  if (!match) {
++    if (input.includes("node_modules/")) throw new Error(`Unresolved dependency input: ${input}`)
++    continue
++  }
++  const item = inventory.find((item) => item.name === match[2] &&
++    (item.key === match[1] || match[1]!.startsWith(item.key + "+")))
++  if (!item) throw new Error(`Bundled package does not resolve to the pinned lock: ${input}`)
++  bundled.set(`${item.name}@${item.version}`, item)
++}
++if (!bundled.size) throw new Error("No bundled dependency evidence found")
++const components = [...bundled.values()].sort((a, b) => a.key.localeCompare(b.key)).map((item) => {
++  const purl = `pkg:npm/${item.name.replace("@", "%40")}@${encodeURIComponent(item.version)}`
++  return { type: "library", name: item.name, version: item.version, scope: "required", purl, "bom-ref": purl }
++})
++await Bun.write(join(evidence, "application-sbom.cdx.json"), JSON.stringify({
++  bomFormat: "CycloneDX", specVersion: "1.6", version: 1,
++  metadata: { component: { type: "application", name: "positronic", version: record.arguments.POSITRONIC_VERSION,
++    "bom-ref": record.imageId, properties: [
++      { name: "positronic:image-id", value: record.imageId },
++      { name: "positronic:commit", value: record.commit },
++      { name: "positronic:source-tree", value: record.sourceTree },
++      { name: "positronic:bun-lock-sha256", value: lockSha256 },
++      { name: "positronic:metafile-sha256", value: createHash("sha256").update(metafileBytes).digest("hex") },
++    ] } },
++  components,
++}, null, 2) + "\n")
++await Bun.write(join(evidence, "build-dependency-inventory.json"), JSON.stringify({
++  commit: record.commit, imageId: record.imageId, lockSha256,
++  scope: "Complete locked npm build inventory; includes packages not bundled in the application",
++  packages: inventory,
++}, null, 2) + "\n")
++console.log(JSON.stringify({ bundledPackages: components.length, lockedBuildPackages: inventory.length, imageId: record.imageId }))
+diff --git c/packages/opencode/script/test-isolated.ts i/packages/opencode/script/test-isolated.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b9a0c425a431210c948b488334f8d04635e519f1
+--- /dev/null
++++ i/packages/opencode/script/test-isolated.ts
+@@ -0,0 +1,35 @@
++import { mkdtemp, open } from "node:fs/promises"
++import { tmpdir } from "node:os"
++import { join } from "node:path"
++
++// Files own process-global services and env fixtures. Isolate them so one file cannot
++// retain another file's services, tokens, timers, or HOME configuration.
++const shard = /^(\d+)\/(\d+)$/.exec(process.env.POSITRONIC_TEST_SHARD ?? "0/1")
++if (!shard || Number(shard[2]) < 1 || Number(shard[1]) >= Number(shard[2])) throw new Error("Invalid test shard; expected zero-based index/count")
++const files = Array.from(new Bun.Glob("test/**/*.test.{ts,tsx}").scanSync({ cwd: process.cwd() })).sort().filter((_, index) => index % Number(shard[2]) === Number(shard[1]))
++if (!files.length) throw new Error("Run the test suite from packages/opencode")
++const logs = await mkdtemp(join(tmpdir(), "positronic-tests-"))
++const failures: string[] = []
++for (const offset of Array.from({ length: Math.ceil(files.length / 4) }, (_, i) => i * 4)) {
++  await Promise.all(files.slice(offset, offset + 4).map(async (file) => {
++    const logPath = join(logs, file.replaceAll("/", "_"))
++    const log = Bun.file(logPath)
++    const output = await open(logPath, "w")
++    const child = Bun.spawn([process.execPath, "test", file, "--timeout", "30000", "--only-failures"], {
++      stdout: output.fd,
++      stderr: output.fd,
++      timeout: 120_000,
++    })
++    const status = await child.exited
++    await output.close()
++    if (status === 0) return
++    failures.push(file)
++    console.error(`${file}:\n${await log.text()}`)
++  }))
++  console.log(`${Math.min(offset + 4, files.length)}/${files.length} files checked; ${failures.length} failed`)
++}
++console.log(`Test logs: ${logs}`)
++if (failures.length) {
++  console.error(`Failed files: ${failures.join(", ")}`)
++  process.exitCode = 1
++}
 diff --git c/packages/opencode/test/f1-v2-integration.test.ts i/packages/opencode/test/f1-v2-integration.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..55d9fa1f5f71e3226983b95a21e9c71de13feaf0
@@ -282,6 +465,25 @@ index 0000000000000000000000000000000000000000..55d9fa1f5f71e3226983b95a21e9c71d
 +    }
 +  })
 +})
+diff --git c/packages/opencode/test/fixture/mcp-cancellation.ts i/packages/opencode/test/fixture/mcp-cancellation.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..14ed6943b7bcb285fa8166106856c363c9ae800d
+--- /dev/null
++++ i/packages/opencode/test/fixture/mcp-cancellation.ts
+@@ -0,0 +1,13 @@
++import { Server } from "@modelcontextprotocol/sdk/server/index.js"
++import { StdioServerTransport } from "@modelcontextprotocol/sdk/server/stdio.js"
++import { CallToolRequestSchema } from "@modelcontextprotocol/sdk/types.js"
++
++const server = new Server({ name: "stdio-cancel", version: "1" }, { capabilities: { tools: {}, logging: {} } })
++server.setRequestHandler(CallToolRequestSchema, async (request, extra) => {
++  if (request.params.name === "fast") return { content: [{ type: "text", text: String(process.pid) }] }
++  await server.notification({ method: "notifications/message", params: { level: "info", data: "started" } })
++  await new Promise<void>((resolve) => extra.signal.addEventListener("abort", () => { resolve() }, { once: true }))
++  await server.notification({ method: "notifications/message", params: { level: "info", data: "cancelled" } })
++  return { content: [] }
++})
++await server.connect(new StdioServerTransport())
 diff --git c/packages/opencode/test/fixture/tui-worker.ts i/packages/opencode/test/fixture/tui-worker.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586159721f7
@@ -293,10 +495,10 @@ index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586
 +postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
 diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6d33240b8872f021f8dec1198048d7647550b5e5
+index 0000000000000000000000000000000000000000..66a8274fe6d2c423acf81c61a2facce4f1430b61
 --- /dev/null
 +++ i/scripts/generate-capabilities-docs.ts
-@@ -0,0 +1,341 @@
+@@ -0,0 +1,342 @@
 +import { join, relative, resolve } from "node:path"
 +
 +type Capability = {
@@ -632,6 +834,7 @@ index 0000000000000000000000000000000000000000..6d33240b8872f021f8dec1198048d764
 +      "0026": "journal-maintenance-policy",
 +      "0027": "journal-cadence-disk",
 +      "0052": "pblabs-mcp-index-as-metadata-source",
++      "0053": "trusted-vps-mcp-policy",
 +    }[adr] ??
 +    (() => {
 +      throw new Error(`Unknown ADR ${adr}`)

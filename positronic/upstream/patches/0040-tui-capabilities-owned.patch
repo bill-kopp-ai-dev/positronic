@@ -5859,10 +5859,10 @@ index 0000000000000000000000000000000000000000..f63dec8ad6af947b948903ac94aae1fe
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..d10b6a1f425ff37185eb57bd3e974bee43bdca96
+index 0000000000000000000000000000000000000000..bfdb7b746e972d9cec150e49f461228a3b6414ce
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
-@@ -0,0 +1,1030 @@
+@@ -0,0 +1,1029 @@
 +/** @jsxImportSource @opentui/solid */
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { dirname, isAbsolute, join, relative, resolve, sep } from "node:path"
@@ -6011,7 +6011,7 @@ index 0000000000000000000000000000000000000000..d10b6a1f425ff37185eb57bd3e974bee
 +  const items = new Map<string, Renderable>()
 +  let setupScroll: ScrollBoxRenderable | undefined
 +  const controls = () => [
-+    ...(["none", "bridge", "host"] as const).map((mode) => ({ key: `network:${mode}`, action: () => setNetwork(mode) })),
++    ...(["none", "bridge"] as const).map((mode) => ({ key: `network:${mode}`, action: () => setNetwork(mode) })),
 +    ...mounts().flatMap((_, index) => [
 +      { key: `source:${index}` }, { key: `target:${index}` },
 +      { key: `readonly:${index}`, action: () => updateMount(index, { readonly: !mounts()[index]!.readonly }) },
@@ -6139,7 +6139,7 @@ index 0000000000000000000000000000000000000000..d10b6a1f425ff37185eb57bd3e974bee
 +  })
 +  onMount(() => { dialog.setSize("large"); setTimeout(() => {
 +    setupScroll?.scrollTo(0)
-+    if (fields.get("source:0")) { setFocus(3); fields.get("source:0")?.focus() }
++    if (fields.get("source:0")) { setFocus(controls().findIndex((control) => control.key === "source:0")); fields.get("source:0")?.focus() }
 +  }, 1) })
 +
 +  const label = (key: string, title: string) => <text ref={(element: Renderable) => items.set(key, element)} fg={active()?.key === key ? props.api.theme.current.primary : props.api.theme.current.text} onMouseUp={() => {
@@ -6153,7 +6153,6 @@ index 0000000000000000000000000000000000000000..d10b6a1f425ff37185eb57bd3e974bee
 +    <text attributes={TextAttributes.BOLD}>Network</text>
 +    {label("network:none", `${network() === "none" ? "◉" : "○"} No network · container stays offline`)}
 +    {label("network:bridge", `${network() === "bridge" ? "◉" : "○"} Internet access · bridge network`)}
-+    {label("network:host", `${network() === "host" ? "◉" : "○"} Host network · shares this computer's network (advanced)`)}
 +    <text attributes={TextAttributes.BOLD}>Mounts · {mounts().length}</text>
 +    <Show when={mounts().length > 0}><text wrapMode="word" fg={props.api.theme.current.textMuted}>{"Prepare host paths and existing files for the image's UID/GID (docker image inspect IMAGE --format '{{.Config.User}}'). Broker access alone does not prove container access. Grant an ACL or matching ownership; use Discover tools to verify."}</text></Show>
 +    <Index each={mounts()}>{(mount, index) => <box flexDirection="column">
@@ -6895,7 +6894,7 @@ index 0000000000000000000000000000000000000000..d10b6a1f425ff37185eb57bd3e974bee
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e962561abddd19decb70dce85122f84e96d8fde
+index 0000000000000000000000000000000000000000..ba7ad0e7769a085a6e6d5052dd35bf7d46da5790
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
 @@ -0,0 +1,104 @@
@@ -6920,7 +6919,7 @@ index 0000000000000000000000000000000000000000..9e962561abddd19decb70dce85122f84
 +  schemaVersion: 2
 +  serverId: string
 +  revision: number
-+  network: "none" | "bridge" | "host"
++  network: "none" | "bridge"
 +  mounts: { source: string; target: string; readonly?: boolean }[]
 +  env?: Record<string, string>
 +  allowedTools: string[]
@@ -23884,7 +23883,7 @@ index 0000000000000000000000000000000000000000..a570d869dfd51f13f00709a47126beee
 +})
 diff --git c/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx i/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..d7e8c9135daa007d168c5c108c967ab4d06c162f
+index 0000000000000000000000000000000000000000..3c0c8ab39c183c8c11d4fafd8681e5402b864c41
 --- /dev/null
 +++ i/packages/tui/test/feature-plugins/positronic/mcp-setup-editor.test.tsx
 @@ -0,0 +1,164 @@
@@ -23975,7 +23974,7 @@ index 0000000000000000000000000000000000000000..d7e8c9135daa007d168c5c108c967ab4
 +    await app.renderOnce()
 +    const frame = app.captureCharFrame()
 +    expect(frame).toContain("No network")
-+    expect(frame).toContain("Host network")
++    expect(frame).not.toContain("Host network")
 +    for (let index = 0; index < 6; index++) app.mockInput.pressTab()
 +    await Bun.sleep(50)
 +    await app.renderOnce()
@@ -24037,7 +24036,7 @@ index 0000000000000000000000000000000000000000..d7e8c9135daa007d168c5c108c967ab4
 +    app.mockInput.pressTab()
 +    await app.renderOnce()
 +    app.mockInput.pressEnter()
-+    for (let index = 0; index < 3; index++) { app.mockInput.pressTab(); await app.renderOnce() }
++    for (let index = 0; index < 2; index++) { app.mockInput.pressTab(); await app.renderOnce() }
 +    app.mockInput.pressEnter()
 +    await Bun.sleep(60)
 +    expect(discovered).toEqual([{ network: "bridge", mounts: [] }])

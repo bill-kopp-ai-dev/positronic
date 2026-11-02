@@ -146,7 +146,7 @@ export function SetupEditor(props: {
   const items = new Map<string, Renderable>()
   let setupScroll: ScrollBoxRenderable | undefined
   const controls = () => [
-    ...(["none", "bridge", "host"] as const).map((mode) => ({ key: `network:${mode}`, action: () => setNetwork(mode) })),
+    ...(["none", "bridge"] as const).map((mode) => ({ key: `network:${mode}`, action: () => setNetwork(mode) })),
     ...mounts().flatMap((_, index) => [
       { key: `source:${index}` }, { key: `target:${index}` },
       { key: `readonly:${index}`, action: () => updateMount(index, { readonly: !mounts()[index]!.readonly }) },
@@ -274,7 +274,7 @@ export function SetupEditor(props: {
   })
   onMount(() => { dialog.setSize("large"); setTimeout(() => {
     setupScroll?.scrollTo(0)
-    if (fields.get("source:0")) { setFocus(3); fields.get("source:0")?.focus() }
+    if (fields.get("source:0")) { setFocus(controls().findIndex((control) => control.key === "source:0")); fields.get("source:0")?.focus() }
   }, 1) })
 
   const label = (key: string, title: string) => <text ref={(element: Renderable) => items.set(key, element)} fg={active()?.key === key ? props.api.theme.current.primary : props.api.theme.current.text} onMouseUp={() => {
@@ -288,7 +288,6 @@ export function SetupEditor(props: {
     <text attributes={TextAttributes.BOLD}>Network</text>
     {label("network:none", `${network() === "none" ? "◉" : "○"} No network · container stays offline`)}
     {label("network:bridge", `${network() === "bridge" ? "◉" : "○"} Internet access · bridge network`)}
-    {label("network:host", `${network() === "host" ? "◉" : "○"} Host network · shares this computer's network (advanced)`)}
     <text attributes={TextAttributes.BOLD}>Mounts · {mounts().length}</text>
     <Show when={mounts().length > 0}><text wrapMode="word" fg={props.api.theme.current.textMuted}>{"Prepare host paths and existing files for the image's UID/GID (docker image inspect IMAGE --format '{{.Config.User}}'). Broker access alone does not prove container access. Grant an ACL or matching ownership; use Discover tools to verify."}</text></Show>
     <Index each={mounts()}>{(mount, index) => <box flexDirection="column">

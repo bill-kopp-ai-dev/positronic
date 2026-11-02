@@ -32,6 +32,8 @@ import { InstanceState } from "@/effect/instance-state"
 import { ChildProcess, ChildProcessSpawner } from "effect/unstable/process"
 import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
 import { McpCatalog } from "./catalog"
+import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
+import { McpRequest } from "./request"
 import { McpEvent } from "@opencode-ai/schema/mcp-event"
 import { McpBrowser } from "./browser"
 import { McpDocker } from "@positronic/mcp-docker"
@@ -143,7 +145,7 @@ interface AuthResult {
 
 interface State {
   mutations: ReturnType<typeof Semaphore.makeUnsafe>
-  config: Record<string, ConfigMCPV1.Info>
+  config: Record<string, ConfigMCPV1.Info & { requestPolicy?: RequestPolicy.Policy }>
   managedCommands: Record<string, string>
   status: Record<string, Status>
   clients: Record<string, MCPClient>
@@ -171,8 +173,9 @@ export interface McpTool {
   readonly def: MCPToolDef
   readonly client: MCPClient
   readonly timeout?: number
+  readonly deadline?: RequestPolicy.Deadline
   readonly authorize?: () => Promise<void>
-  readonly recordResult?: (result: "succeeded" | "failed") => Promise<void>
+  readonly recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>
 }
 
 export interface Interface {
@@ -399,7 +402,7 @@ const layer = Layer.effect(
     })
 
     const create = Effect.fn("MCP.create")(
-      function* (key: string, mcp: ConfigMCPV1.Info) {
+      function* (key: string, mcp: ConfigMCPV1.Info & { requestPolicy?: RequestPolicy.Policy }) {
         if (mcp.enabled === false) {
           return DISABLED_RESULT
         }
@@ -417,7 +420,7 @@ const layer = Layer.effect(
         }
 
         return yield* Effect.gen(function* () {
-          const listed = mcpClient.getServerCapabilities()?.tools ? yield* McpCatalog.defs(mcpClient, mcp.timeout) : []
+          const listed = mcpClient.getServerCapabilities()?.tools ? yield* McpCatalog.defs(mcpClient, RequestPolicy.deadline("discovery", mcp.requestPolicy, mcp.timeout)) : []
           if (!listed) {
             return yield* Effect.fail(new Error("Failed to get tools"))
           }
@@ -477,7 +480,7 @@ const layer = Layer.effect(
       Effect.catch(() => Effect.succeed([] as number[])),
     )
 
-    function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number) {
+    function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number | RequestPolicy.Deadline) {
       const transport = client.transport
       client.onclose = () => {
         if (s.clients[name] !== client) return
@@ -501,7 +504,7 @@ const layer = Layer.effect(
       client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
 
-        const listed = await bridge.promise(McpCatalog.defs(client, timeout))
+        const listed = await bridge.promise(McpCatalog.defs(client, typeof timeout === "object" ? timeout : RequestPolicy.deadline("discovery", s.config[name]?.requestPolicy, timeout)))
         if (!listed) return
         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
 
@@ -581,7 +584,7 @@ const layer = Layer.effect(
                 s.clients[key] = result.mcpClient
                 s.defs[key] = result.defs!
                 if (result.instructions) s.instructions[key] = result.instructions
-                watch(s, key, result.mcpClient, bridge, mcp.timeout)
+                watch(s, key, result.mcpClient, bridge, RequestPolicy.deadline("discovery", dockerConfig[key]?.requestPolicy, mcp.timeout))
               }
             }),
           { concurrency: "unbounded" },
@@ -852,20 +855,19 @@ const layer = Layer.effect(
               catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
             }).pipe(Effect.catch(() => Effect.succeed(undefined)))
           : undefined
+        const profile = managed ? yield* Effect.tryPromise({
+          try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
+          catch: (cause) => cause,
+        }).pipe(Effect.orElseSucceed(() => undefined)) : undefined
         for (const def of listed) {
           if (isManaged && !managed) continue
           if (managed && !managed.activated) continue
-          if (managed) {
-            const config = yield* Effect.tryPromise({
-              try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
-              catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
-            }).pipe(Effect.catch(() => Effect.succeed(undefined)))
-            if (!config?.allowedTools.includes(def.name)) continue
-          }
+          if (managed && !profile?.allowedTools.includes(def.name)) continue
           result[McpCatalog.toolName(clientName, def.name)] = {
             def,
             client,
             timeout,
+            deadline: RequestPolicy.deadline("tool", profile?.requestPolicy, timeout, def.name),
             authorize: managed ? () => mcpDocker.managedServers.authorize(directory, clientName, def.name) : undefined,
             recordResult: managed
               ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result)
@@ -878,25 +880,35 @@ const layer = Layer.effect(
 
     function collectFromConnected<T extends { name: string }>(
       s: State,
-      listFn: (c: Client, timeout?: number) => Promise<T[]>,
+      listFn: (c: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) => Promise<T[]>,
       label: string,
       key?: (item: T) => string,
       targetClientName?: string,
     ) {
       return Effect.gen(function* () {
         const cfg = yield* cfgSvc.get()
+        const directory = yield* InstanceState.directory
         return yield* Effect.forEach(
           Object.entries(s.clients).filter(
             ([name]) => s.status[name]?.status === "connected" && (!targetClientName || name === targetClientName),
           ),
-          ([clientName, client]) =>
-            McpCatalog.fetch(
-              clientName,
-              client,
-              (c) => listFn(c, requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
-              label,
-              key,
-            ).pipe(Effect.map((items) => Object.entries(items ?? {}))),
+          ([clientName, client]) => Effect.gen(function* () {
+            const managed = !!s.managedCommands[clientName]
+            const profile = managed ? yield* Effect.tryPromise({
+              try: async () => {
+                await mcpDocker.managedServers.authorize(directory, clientName, label, "discovery")
+                return mcpDocker.managedServers.config(clientName, directory)
+              },
+              catch: (cause) => cause,
+            }).pipe(Effect.orElseSucceed(() => undefined)) : undefined
+            if (managed && !profile) return []
+            const kind = label === "resource templates" ? "resourceTemplates" : label === "prompts" ? "prompts" : "resources"
+            const items = yield* McpCatalog.fetch(clientName, client, (c, signal) => listFn(c,
+              RequestPolicy.deadline("discovery", profile?.requestPolicy,
+                requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)), signal), label, key)
+            return Object.entries(items ?? {}).filter(([, item]) =>
+              RequestPolicy.allows(profile?.permissions, kind, key ? key(item) : item.name))
+          }),
           { concurrency: "unbounded" },
         ).pipe(Effect.map((results) => Object.fromEntries<T & { client: string }>(results.flat())))
       })
@@ -931,7 +943,7 @@ const layer = Layer.effect(
 
     const withClient = Effect.fnUntraced(function* <A>(
       clientName: string,
-      fn: (client: MCPClient, timeout?: number) => Promise<A>,
+      fn: (client: MCPClient, options: Parameters<MCPClient["readResource"]>[1]) => Promise<A>,
       label: string,
       meta?: Record<string, unknown>,
     ) {
@@ -943,8 +955,26 @@ const layer = Layer.effect(
         return undefined
       }
       const cfg = yield* cfgSvc.get()
+      const directory = yield* InstanceState.directory
       return yield* Effect.tryPromise({
-        try: () => fn(client, requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
+        try: async (signal) => {
+          const managed = !!s.managedCommands[clientName]
+          if (managed) await mcpDocker.managedServers.authorize(directory, clientName,
+            String(meta?.resourceUri ?? meta?.promptName ?? ""), label === "readResource" ? "resources" : "prompts")
+          const profile = managed ? await mcpDocker.managedServers.config(clientName, directory) : undefined
+          return McpRequest.request(RequestPolicy.deadline("read", profile?.requestPolicy,
+            requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
+            (options) => fn(client, options), signal).then(
+              async (value) => {
+                if (managed) await mcpDocker.managedServers.recordCallResult(directory, clientName, label, "succeeded")
+                return value
+              },
+              async (cause) => {
+                if (managed) await mcpDocker.managedServers.recordCallResult(directory, clientName, label, "failed")
+                throw cause
+              },
+            )
+        },
         catch: (error) => error,
       }).pipe(
         Effect.tapError((error) =>
@@ -965,7 +995,7 @@ const layer = Layer.effect(
     ) {
       return yield* withClient(
         clientName,
-        (client, timeout) => client.getPrompt({ name, arguments: args }, { timeout }),
+        (client, options) => client.getPrompt({ name, arguments: args }, options),
         "getPrompt",
         { promptName: name },
       )
@@ -974,7 +1004,7 @@ const layer = Layer.effect(
     const readResource = Effect.fn("MCP.readResource")(function* (clientName: string, resourceUri: string) {
       return yield* withClient(
         clientName,
-        (client, timeout) => client.readResource({ uri: resourceUri }, { timeout }),
+        (client, options) => client.readResource({ uri: resourceUri }, options),
         "readResource",
         { resourceUri },
       )

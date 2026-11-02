@@ -1,3 +1,4 @@
+import { ServerAuth } from "@/server/auth"
 import { LayerNode } from "@opencode-ai/core/effect/layer-node"
 import type {
   Hooks,
@@ -145,7 +146,14 @@ const layer = Layer.effect(
         const client = createOpencodeClient({
           baseUrl: serverUrl?.toString() ?? "http://localhost:4096",
           directory: ctx.directory,
-          fetch: async (...args) => Server.fetchLocal(...args),
+          fetch: async (request) => {
+            // The listener owns its service graph. A second in-process app would
+            // initialize the same plugin again when it calls back into the server.
+            if (!serverUrl) return Server.fetchLocal(request)
+            const headers = new Headers(request.headers)
+            for (const [name, value] of Object.entries(ServerAuth.headers() ?? {})) headers.set(name, value)
+            return fetch(new Request(request, { headers }))
+          },
         })
         const cfg = yield* config.get()
         const input: PluginInput = {

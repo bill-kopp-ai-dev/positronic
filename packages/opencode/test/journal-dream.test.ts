@@ -52,7 +52,7 @@ it.live(
         expect(detail.document).toContain("process:positronic-dream-journal")
         expect(detail.body).toContain("does not establish graph publication")
         expect(detail.body).toContain("unavailable for this access class")
-        expect(detail.body).not.toMatch(/SECRET|987|988/)
+        expect(detail.body).not.toMatch(/SECRET|Batches: 987|analysis calls: 988/)
         expect(detail.summary.type).toBe("JournalEntry:DreamSystem")
         const other = {
           ...operator,

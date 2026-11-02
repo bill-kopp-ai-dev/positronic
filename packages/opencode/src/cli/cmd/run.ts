@@ -675,7 +675,10 @@ export const RunCommand = effectCmd({
         }
         const sessionID = sess.id
 
+        let emittedError = false
         function emit(type: string, data: Record<string, unknown>) {
+          if (type === "error" && emittedError) return args.format === "json"
+          if (type === "error") emittedError = true
           if (args.format === "json") {
             process.stdout.write(
               JSON.stringify({

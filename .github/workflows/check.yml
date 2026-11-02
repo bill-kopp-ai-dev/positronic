@@ -6,6 +6,9 @@ on:
   pull_request:
     branches: [main]
 
+permissions:
+  contents: read
+
 jobs:
   monorepo:
     name: Monorepo sources and runtime boundary
@@ -32,5 +35,29 @@ jobs:
           bun --cwd packages/runtime test
           bun --cwd packages/platform test
           bun --cwd positronic/tests test fork-patched.test.ts
+      - name: Managed MCP regressions
+        run: |
+          bun --cwd packages/positronic-mcp-docker run test
       - name: Pinned fork status
         run: ./positronic/scripts/positronic-check-fork.sh --json
+
+  application:
+    name: Application regressions (${{ matrix.shard }}/4)
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      fail-fast: false
+      matrix:
+        shard: [0, 1, 2, 3]
+    steps:
+      - uses: actions/checkout@v4
+      - uses: oven-sh/setup-bun@v2
+        with:
+          bun-version: "1.3.14"
+      - name: Install locked workspaces
+        run: bun install --frozen-lockfile --ignore-scripts
+      - name: Application regressions
+        working-directory: packages/opencode
+        env:
+          POSITRONIC_TEST_SHARD: ${{ matrix.shard }}/4
+        run: bun run script/test-isolated.ts

@@ -27,24 +27,39 @@ index 3f89a63974b0d1927ac698d5001f7fd04fc79392..94e96490d66dc4c378223e808aa43b69
  
              fileChanges.push({
 diff --git c/packages/opencode/src/tool/code-mode.ts i/packages/opencode/src/tool/code-mode.ts
-index 332d4b43f150dcf9047ac70bb5313ecd4e187121..a47d06b024d0c043ef2b28f27f8156f83fd4d99e 100644
+index 332d4b43f150dcf9047ac70bb5313ecd4e187121..a07b281b186df8d11cafcb8f8d3d35850b4bdb5f 100644
 --- c/packages/opencode/src/tool/code-mode.ts
 +++ i/packages/opencode/src/tool/code-mode.ts
-@@ -145,6 +145,7 @@ const invokeChildTool = Effect.fn("CodeMode.invokeChildTool")(function* (input:
+@@ -1,5 +1,6 @@
++import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
+ import * as Tool from "./tool"
+-import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
++import type { CallToolResult } from "@modelcontextprotocol/sdk/types.js"
+ import { Cause, Effect, Schema } from "effect"
+ import { CodeMode, Tool as SandboxTool, toolError } from "@opencode-ai/codemode"
+ import { MCP } from "@/mcp"
+@@ -145,18 +146,13 @@ const invokeChildTool = Effect.fn("CodeMode.invokeChildTool")(function* (input:
    )
    const result: CallToolResult = yield* Effect.gen(function* () {
      yield* input.ctx.ask({ permission: input.entry.key, metadata: {}, patterns: ["*"], always: ["*"] })
+-    // Deliberately mirrors McpCatalog.convertTool's transport call so the MCP service stays free of tool-loop concerns.
 +    if (input.entry.tool.authorize) yield* Effect.promise(input.entry.tool.authorize)
-     // Deliberately mirrors McpCatalog.convertTool's transport call so the MCP service stays free of tool-loop concerns.
++    // Share request deadlines, cancellation and outcome audit with regular MCP tools.
      return yield* Effect.promise(async () => {
-       const raw = await input.entry.tool.client.callTool(
-@@ -157,6 +158,9 @@ const invokeChildTool = Effect.fn("CodeMode.invokeChildTool")(function* (input:
-           // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
-           onprogress: () => {},
-         },
-+      ).then(
-+        async (value) => { await input.entry.tool.recordResult?.(value.isError ? "failed" : "succeeded"); return value },
-+        async (cause) => { await input.entry.tool.recordResult?.("failed"); throw cause },
+-      const raw = await input.entry.tool.client.callTool(
+-        { name: input.entry.tool.def.name, arguments: input.args },
+-        CallToolResultSchema,
+-        {
+-          resetTimeoutOnProgress: true,
+-          signal: input.ctx.abort,
+-          timeout: input.entry.tool.timeout,
+-          // The MCP SDK only sends a progress token when this hook is present, enabling timeout resets.
+-          onprogress: () => {},
+-        },
++      const raw = await McpCatalog.callTool(
++        input.entry.tool.def, input.entry.tool.client, input.args, input.ctx.abort,
++        input.entry.tool.deadline ?? RequestPolicy.deadline("tool", undefined, input.entry.tool.timeout),
++        input.entry.tool.recordResult,
        )
        if (raw.isError)
          throw new Error(
@@ -304,3 +319,39 @@ index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..5189faf7e9f6e2071619595db351058f
    it.instance("does not expose task_status", () =>
      Effect.gen(function* () {
        const registry = yield* ToolRegistry.Service
+diff --git c/packages/opencode/test/tool/skill.test.ts i/packages/opencode/test/tool/skill.test.ts
+index 1c25b253cd5620d6f679b2e7d380b77b520c7ae5..9d108d38fbeefe4cdaf10724fb57b3b3fdfc4448 100644
+--- c/packages/opencode/test/tool/skill.test.ts
++++ i/packages/opencode/test/tool/skill.test.ts
+@@ -1,3 +1,4 @@
++import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
+ import { PermissionV1 } from "@opencode-ai/core/v1/permission"
+ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+@@ -27,7 +28,7 @@ afterEach(async () => {
+   await disposeAllInstances()
+ })
+ 
+-const it = testEffect(LayerNode.compile(LayerNode.group([ToolRegistry.node, CrossSpawnSpawner.node, Ripgrep.node])))
++const it = testEffect(LayerNode.compile(LayerNode.group([ToolRegistry.node, CrossSpawnSpawner.node, Ripgrep.node]), [[LocationServiceMap.node, locationServiceMapLayer]]))
+ 
+ describe("tool.skill", () => {
+   it.instance("execute returns skill content block with files", () =>
+diff --git c/packages/opencode/test/tool/task.test.ts i/packages/opencode/test/tool/task.test.ts
+index 42f46fd35d7e856d1a300dc7f09a536570404963..1e152e8fadac7eb42898af15a628ed000568342d 100644
+--- c/packages/opencode/test/tool/task.test.ts
++++ i/packages/opencode/test/tool/task.test.ts
+@@ -1,3 +1,4 @@
++import { LocationServiceMap, locationServiceMapLayer } from "@opencode-ai/core/location-services"
+ import { afterEach, describe, expect } from "bun:test"
+ import { SessionV1 } from "@opencode-ai/core/v1/session"
+ import { Database } from "@opencode-ai/core/database/database"
+@@ -52,7 +53,7 @@ const layer = (flags: Partial<RuntimeFlags.Info> = {}) =>
+       RuntimeFlags.node,
+       Ripgrep.node,
+     ]),
+-    [[RuntimeFlags.node, RuntimeFlags.layer(flags)]],
++    [[LocationServiceMap.node, locationServiceMapLayer], [RuntimeFlags.node, RuntimeFlags.layer(flags)]],
+   )
+ 
+ const it = testEffect(layer())

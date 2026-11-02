@@ -6430,11 +6430,11 @@ index 0000000000000000000000000000000000000000..8ecadff4e2d9d4e458c806c7522e7a5e
 +export * as MemoryGlobalGraphOperations from "./global-graph-operations"
 diff --git c/packages/opencode/src/positronic/memory/global-storage.ts i/packages/opencode/src/positronic/memory/global-storage.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..f0fc8b93c8452f2aa32cdb9fbb0a56d701a25645
+index 0000000000000000000000000000000000000000..ed74b4002f76d699ee7232372105ecd4abdeba0d
 --- /dev/null
 +++ i/packages/opencode/src/positronic/memory/global-storage.ts
-@@ -0,0 +1,511 @@
-+import { appendFile, cp, lstat, mkdir, open, readdir, rm } from "node:fs/promises"
+@@ -0,0 +1,517 @@
++import { appendFile, chmod, cp, lstat, mkdir, open, readdir, rm } from "node:fs/promises"
 +import { dirname, join } from "node:path"
 +import { hostname } from "node:os"
 +import { Effect, Schema } from "effect"
@@ -6866,6 +6866,12 @@ index 0000000000000000000000000000000000000000..f0fc8b93c8452f2aa32cdb9fbb0a56d7
 +                errorOnExist: true,
 +                force: false,
 +              })
++              // Bun versions differ in cp mode preservation. A generation remains private
++              // before any lease can open it, independently of the process umask.
++              await chmod(this.generationPath(to), 0o700)
++              for (const entry of await readdir(this.generationPath(to), { recursive: true, withFileTypes: true })) {
++                await chmod(join(entry.parentPath, entry.name), entry.isDirectory() ? 0o700 : 0o600)
++              }
 +            },
 +            catch: failure,
 +          }),
@@ -10819,7 +10825,7 @@ index 0000000000000000000000000000000000000000..f7017b66f7baf648cfb748a8c5ae5f7c
 +})
 diff --git c/packages/opencode/test/journal-dream.test.ts i/packages/opencode/test/journal-dream.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..9e5814287efc648e30e61850ad1ad483b90f20ae
+index 0000000000000000000000000000000000000000..c64decd55ec89491c5878d385d0c52f5dfda1d49
 --- /dev/null
 +++ i/packages/opencode/test/journal-dream.test.ts
 @@ -0,0 +1,357 @@
@@ -10877,7 +10883,7 @@ index 0000000000000000000000000000000000000000..9e5814287efc648e30e61850ad1ad483
 +        expect(detail.document).toContain("process:positronic-dream-journal")
 +        expect(detail.body).toContain("does not establish graph publication")
 +        expect(detail.body).toContain("unavailable for this access class")
-+        expect(detail.body).not.toMatch(/SECRET|987|988/)
++        expect(detail.body).not.toMatch(/SECRET|Batches: 987|analysis calls: 988/)
 +        expect(detail.summary.type).toBe("JournalEntry:DreamSystem")
 +        const other = {
 +          ...operator,

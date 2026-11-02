@@ -46,3 +46,9 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Adendo — Stage-2 (2026-11-02)
+
+A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
+para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
+checks e os limites de qualificação ficam no plano Stage-2 ativo.

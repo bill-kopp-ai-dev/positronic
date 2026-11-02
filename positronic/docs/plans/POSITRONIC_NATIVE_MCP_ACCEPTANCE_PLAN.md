@@ -1,5 +1,12 @@
 # Plano consolidado — Aceite operacional do broker nativo e MCP
 
+> Atualização de 2026-11-02: a remediação corrente e suas decisões/evidências
+> são mantidas no [Stage-2 S2-AP](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> Docker Hub foi adiado; supervisor separado não bloqueia esta fase. Os aceites
+> históricos deste documento não qualificam o novo artefato nem autorizam deploy
+> ou reboot. N2 e demais operações nativas mantêm seu escopo próprio.
+
+
 - **Data:** 2026-10-25.
 - **Status:** planejado; consolidação documental concluída, execução operacional pendente.
 - **Origem:** issues [0015](../issues/0015-positronic-broker-not-started-on-boot-and-mcp-fixture-leaks.md), [0023](../issues/closed/0023-f402-cancelled-by-input-drift-and-reboot.md), [0024](../issues/closed/0024-tui-route-tests-missing-plugin-lifecycle.md) e [0025](../issues/closed/0025-file-lock-pid-recycle-false-live-owner.md).

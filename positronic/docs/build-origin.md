@@ -1,5 +1,13 @@
 # Origem de build — preparação F3.P
 
+> Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
+> Os resultados abaixo conservam suas datas e não qualificam o código atual.
+> Execução corrente: [Stage-2](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
+> build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
+> no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
+
+
 Registro de 2026-10-19; P0.3, P1.2 e P3.3 do [plano F3](plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md).
 Este snapshot prepara F3.A; nenhuma imagem foi construída.
 

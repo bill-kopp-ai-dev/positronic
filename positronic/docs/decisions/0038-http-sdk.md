@@ -67,3 +67,9 @@ O inventário e as respostas de reconciliação MCP incluem `message` opcional
 de lifecycle e `warnings` de labels antigas. São mensagens controladas, sem
 stderr arbitrário ou credenciais. A consulta confirma container em execução
 no Engine; falha de consulta degrada a observação. O SDK é regenerado.
+
+## Adendo — Stage-2 (2026-11-02)
+
+A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
+para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
+checks e os limites de qualificação ficam no plano Stage-2 ativo.

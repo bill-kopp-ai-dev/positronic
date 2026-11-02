@@ -61,3 +61,9 @@ Comandos CLI que gravam inventário/perfil mantêm semântica de commit de
 configuração. A disponibilidade MCP é observada na instância `opencode serve`
 e pode ser reconciliada pelo endpoint administrativo autenticado; CLI não
 declara que o commit, por si só, conectou o servidor.
+
+## Adendo — Stage-2 (2026-11-02)
+
+A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
+para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
+checks e os limites de qualificação ficam no plano Stage-2 ativo.

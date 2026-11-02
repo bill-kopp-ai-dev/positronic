@@ -775,7 +775,7 @@ index c81b3b771b2400ffa7191b67330f1e03a4fea01d..f94abcd3d7b94096731ea809ab5fdda6
          const session = yield* capture(() =>
            sdk.session.create({
 diff --git c/packages/opencode/test/server/httpapi-ui.test.ts i/packages/opencode/test/server/httpapi-ui.test.ts
-index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..2d3ce721f195436911b34416f4c5f0c3f3d14963 100644
+index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..1ceb70bad66db1643af19eb9f18eeb694b107ee9 100644
 --- c/packages/opencode/test/server/httpapi-ui.test.ts
 +++ i/packages/opencode/test/server/httpapi-ui.test.ts
 @@ -16,6 +16,7 @@ import { FSUtil } from "@opencode-ai/core/fs-util"
@@ -794,6 +794,15 @@ index 1a7ccc60dab28f70143d1c6fc9c83f8346218bf6..2d3ce721f195436911b34416f4c5f0c3
        ]),
      ),
      { disableLogger: true },
+@@ -375,7 +377,7 @@ describe("HttpApi UI fallback", () => {
+       }).request("/")
+ 
+       expect(response.status).toBe(401)
+-      expect(response.headers.get("www-authenticate")).toBe('Basic realm="Secure Area"')
++      expect(response.headers.get("www-authenticate")).toBe('Basic realm="Secure Area", Bearer')
+     }),
+   )
+ 
 diff --git c/packages/opencode/test/server/workspace-routing.test.ts i/packages/opencode/test/server/workspace-routing.test.ts
 index 29c22038c3b6aaf7f4c26a38a4b8f95e0a819375..d9d3f70417e4364a8878894cf257ec532ef8b53a 100644
 --- c/packages/opencode/test/server/workspace-routing.test.ts

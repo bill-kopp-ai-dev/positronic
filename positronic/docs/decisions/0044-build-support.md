@@ -69,3 +69,17 @@ A [ADR 0048](./0048-proof-lifecycle.md) define bundle Git e configuração por
 tentativa para o harness F4.0. A unit deixa de depender do checkout mutável;
 revisão do helper e revisão da imagem são registradas separadamente. Não há
 alteração de fontes incorporadas, dependências, catálogo ou lock nesta correção.
+
+## Adendo — Stage-2 (2026-11-02)
+
+O CI executa a suíte do gestor MCP e todos os arquivos de teste da aplicação.
+A aplicação usa subprocessos por arquivo, quatro em paralelo, para isolar
+serviços globais e env de fixtures. Cada processo tem deadline de 120s; falha
+ou timeout faz a suíte falhar. Nenhum teste é omitido por filtro de remediação.
+Os resultados e as correções estão no plano Stage-2, sem aceite por suposição.
+
+O verify também aceita reversão exata para a base upstream fixada: bytes e modo
+são conferidos contra `git archive` da base, mesmo que o source-map histórico
+registre o fork anterior. Arquivos exclusivos do fork continuam exigindo hash
+histórico ou patch auditado. Regressão com repositório Git sintético prova aceite
+da reversão e rejeição de alteração/remoção não catalogada; nenhum hash é relaxado.
