@@ -1,13 +1,41 @@
 # Positronic monorepo
 
 Positronic and the related PBLabs projects belong to Positronic Bean Labs
-(PBLabs), owned by Bill Kopp (`bill.kopp.dev@gmail.com`). Bill is the sole
-final decision-maker for decisions requiring owner or company approval.
-Technical reviews, implementation, and routine operations may be delegated;
-delegation does not transfer final approval authority. The company site,
+(PBLabs). Bill Kopp (`bill.kopp.dev@gmail.com`) is the sole owner of the
+applications and IaC, the sole human contributor, and the only person who
+decides, approves, and signs. Agents provide technical assistance, not
+additional approval authority. The company site,
 `labs.positronicbean.com`, is under development and is not an operational
-service or endpoint. This does not change runtime operator permissions or
-authorize publication, deployment, or production changes.
+service or endpoint.
+
+## Lean Single-Owner Workflow
+
+- Bill's explicit instruction is the approval for its stated scope. Record it
+  once and reuse it across affected repositories; do not require another owner,
+  reviewer, PR, signature, handoff, or repeated acceptance for the same decision.
+  A recorded decision is sufficient for project approval; cryptographic signing
+  applies only when an actual distribution or provenance contract requires it.
+- Implement, test, and document authorized work autonomously. Ask again only
+  for a material change of scope, unaccepted risk, missing essential input, or
+  an operation outside the authorization. For required manual intervention,
+  stop and inform Bill with the exact action needed.
+- Run checks proportional to the changed behavior. Reuse existing results for
+  unchanged artifacts and equivalent environments; rerun affected checks when
+  code, inputs, dependencies, or environment invalidate them. Do not repeat
+  full audits, builds, scans, or cross-repository proofs merely for acceptance.
+- Keep one technical record in the active plan and link it from summaries.
+  Update ADRs and capability documentation when their contracts change, not
+  to create duplicate reports or approval ceremonies for routine changes.
+- Configuration should use supported defaults, one authoritative value per
+  setting, and explicit overrides only when needed. Do not add confirmation
+  layers for ordinary settings; preserve runtime permissions and safeguards
+  for credentials, destructive actions, and privilege expansion.
+- Tests establish technical results, not separate human approval gates.
+  Preserve artifact identity, secrets, backups, ownership checks, and applicable
+  build/runtime contracts. Approval of documentation does not authorize an
+  unrequested publication, deployment, HOME migration, or production mutation.
+- Commit and push to `main` when Bill requests them, without a mandatory PR
+  or second approval. Keep existing hooks and never force-push implicitly.
 
 Read `positronic/AGENTS.md` and the active plan before changes. Product main
 is `main`. Application, upstream support and Positronic capabilities live in

@@ -1,7 +1,7 @@
 # Stage-2 — Remediação do agente Positronic
 
 **Data / revisão:** 2026-10-27 / 1.0; revisado em 2026-11-02 / 2.0; revisado em
-2026-11-02 / 3.0.
+2026-11-02 / 3.0; processo simplificado em 2026-11-02 / 3.1.
 
 **ID / estado:** S2-AP / **execução parcial**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
@@ -14,8 +14,42 @@ continuam **não executadas** ou parciais, e nenhum gate novo foi aprovado.
 **Checkout executor:** `/home/bill/Projects/alternative-positronic`.
 **HEAD de referência desta revisão:** `595b631f90b39a72f158630e0f647014fd1c6703`
 (base); commit de implementação `110628084a` (registrado na seção 6).
-**Responsável:** executor técnico Positronic a designar por bill; revisão do
-fork/operação com bill.
+**Responsável / autoridade:** Bill Kopp (`bill.kopp.dev@gmail.com`), unico owner
+das aplicacoes e da IaC, unico colaborador humano, decisor e signatario da
+Positronic Bean Labs. Website: `labs.positronicbean.com`, em desenvolvimento.
+Agentes prestam apoio tecnico nos lotes autorizados, sem aprovadores adicionais.
+
+### Diretriz vigente — processo enxuto (revisao 3.1)
+
+Aplica-se R-LEAN da revisao 2.4 do
+[coordenador](../../../positronic-bean-IaC/docs/plans/2026-10-27-iac-v1-stage-2-remediation-plan.md)
+e a politica dos `AGENTS.md`. Esta diretriz substitui exigencias processuais
+antigas abaixo, preservando fatos historicos e criterios tecnicos:
+
+- Uma instrucao de Bill autoriza o escopo solicitado entre os checkouts afetados;
+  nao exigir PR, assinatura, handoff ou novo aceite por ADR, teste ou comando.
+  Nova consulta apenas para escopo/risco nao aceitos ou dado essencial ausente.
+- A-001/D-03/R-04: a revisao do delta das 15 familias cabe ao agente tecnico;
+  nao depende de revisao pessoal adicional de Bill. Preservar `verify`, catalogo
+  pelo fluxo suportado e build canonico; nenhum build foi executado nesta revisao.
+- Validar o delta, reusar resultados validos do mesmo artefato/ambiente equivalente
+  e repetir somente checks invalidados. V-* sao dimensoes tecnicas, nao aceites
+  humanos separados; ausencia de RepoDigest/publicacao nao bloqueia V-BUILD local.
+- Reconciliar tracker e atualizar documentos pertinentes autonomamente dentro do
+  lote autorizado. As secoes 6/7 sao um fechamento: registro principal aqui e
+  resumo/referencia no coordenador, sem pacote duplicado ou revalidacao obrigatoria
+  do relatorio historico. Sincronizacao pendente nao reabre resultado tecnico.
+- Defaults suportados, uma fonte por setting e overrides necessarios; nao criar
+  confirmacoes repetidas para configuracao comum. Preservar CAS, secrets, dados,
+  ownership e controles de ampliacao de privilegios.
+- Autorizacao operacional pode cobrir um lote completo e seus alvos, sem janela
+  apenas cerimonial ou novo aceite por comando. Se faltar interface ou intervencao
+  manual, parar e informar Bill com a acao exata. Nao operar recursos Percival
+  pelo gestor Positronic, nem migrar HOME implicitamente.
+
+Esta revisao e apenas documental, com commit/push em `main` solicitados por Bill;
+nao autoriza implementar o backlog, publicar imagens, instalar ou reiniciar runtime.
+Os estados da execucao 3.0 abaixo nao foram promovidos por esta simplificacao.
 
 ## 1. Objetivo e fontes
 
@@ -411,7 +445,11 @@ precisam de reconciliação explícita, não só de escrita inicial. O Positroni
 deve registrar contrato de runtime e de manager próprios, com o mesmo cuidado
 de manutenção.
 
-## 6. Penúltima etapa — registrar execução neste plano
+## 6. Fechamento — registro tecnico principal
+
+Para novos lotes, registrar uma vez o delta, revisao/artefato, checks pertinentes
+e pendencias. Os itens e tabelas abaixo preservam o historico de 3.0, nao exigem
+pacote adicional de evidencia ou autorizacao separada para atualizacao documental.
 
 - [ ] Atualizar cada A-* e S2-AP-X01 com resultado, tracker F*/N* reconciliado,
   SHA inicial/final, ambiente, testes/evidências locais e cenários `V-*` afetados.
@@ -439,7 +477,13 @@ de manutenção.
 | 2026-11-02 / revisão documental por `bill` + agente Positronic; sem mutação de runtime | Revisão do plano contra a execução do Percival e o estado real do código. Nenhuma ação de remediação executada; apenas leitura de código, de docs e observação read-only do runtime local | HEAD do checkout `595b631f90b39a72f158630e0f647014fd1c6703`, worktree com **apenas** este plano modificado e não commitado (base da execução de 2026-10-28: `d63d22c515ca4527c25115841981fd2a87d3db8c`) | Confirmado: `verify` falha na **primeira** família (`Missing ADR or regression test: runtime-composition`) e `positronic/docs/decisions/` contém só `0004-quater` (41 IDs de ADR referenciados no repositório, só `0004` presente, 40 ausentes); `positronic/docs/plans/` é diretório vazio sem arquivo versionado, com 24 links quebrados em 7 documentos; `check.yml` é o único workflow e não roda as suítes de teste de `packages/opencode` (298 arquivos / 1801 declarações `test`/`it`) nem de `packages/positronic-mcp-docker` (4 arquivos / 53 declarações), embora o typecheck de ambos rode via `positronic/scripts/positronic-typecheck.sh`; `managed.ts:662` não emite `--cap-drop`/`--security-opt`; `adapter.ts` consulta `docker mcp catalog`; executor `McpDocker` roda in-process em `opencode serve`; `docker` no `PATH` do processo do agente e `permission.bash = allow`. Runtime read-only: 6 contêineres Positronic `running`, registry `schemaVersion 2` com 6 servidores globais, revision 22 no Deep Research com imagem `52dc1bed…` | Revisão de plano **2.0**; contagem de aceites **inalterada** (2/11 integrais locais, A-002/A-003 parciais, A-004/A-006 verificadas, A-009/A-011 parciais, A-001/A-005/A-007/A-008/A-010 abertas). A-001 e A-007 **reenquadradas**; AP-4 criada. `V-BUILD`/`V-RUN`/`V-CONFIG`/`V-DATA` sem aprovação nova; `V-MCP`/`V-FUNC`/`V-PILOT`/`V-REUSE` não são aceites deste relatório. Sem imagem, publicação, digest, promoção ou deploy |
 | 2026-11-02 / execução técnica por agente Positronic, sob aprovação do owner; sem mutação de runtime | **A-001** — restauração do corpus de ADRs e documentos de suporte a partir do histórico Git; **A-007(b)** — substituição integral do Docker MCP Catalog pelo índice PBLabs local e byte-pinado | HEAD base `595b631f90b39a72f158630e0f647014fd1c6703` → `110628084a` (commit de implementação) | **A-001:** 121 documentos restaurados de `d63d22c515ca4527c25115841981fd2a87d3db8c` sob `positronic/docs/decisions/` e `positronic/docs/plans/` (66 caminhos, 61 em `plans/closed/`) + `positronic/docs/build-origin.md`; verificação byte a byte **120/121 idênticos**, 1 modificado (índice de ADRs), 0 ausentes; nenhuma ADR recriada; `source-map.json` sem as 5 entradas obsoletas dos arquivos removidos (precedente ADR 0050); catálogo de patches **regenerado** pelo fluxo suportado; `bun run check:arch` passa (`Verified 26 patches, ADR/test coverage, sources and dependency boundary`); 24 links quebrados para `positronic/docs/plans/` reparados (`broken->plans=0`, `broken->decisions=0`). **A-007(b):** `adapter.ts` (com `docker mcp catalog list/show/pull`), `projection.ts` e `store.ts` removidos; novo cliente `pblabs-index.ts` com contrato `POSITRONIC_MCP_INDEX_ROOT`/`POSITRONIC_MCP_INDEX_SHA256`, validação de `pblabs.app.yaml` (schema 0.2) e `server.json` (schema 2025-12-11), 23 testes determinísticos; CLI e HTTP migrados para `index list\|show\|verify\|snapshot`; 9 rotas legadas removidas; ADR 0052 criada; docs de capabilities regeneradas. **Verificações:** typecheck 22/22; `packages/positronic-mcp-docker` 59/0; HTTP de índice 3/0; MCP em `packages/opencode` 65/0 (62 em `test/mcp` + 3 em `httpapi-positronic-mcp`); `fork-patched` 17/0 (executado do diretório permitido); `check:arch` verde; `docs:capabilities:check` sem drift; `git diff --check` limpo nos arquivos alterados (os avisos restantes são do corpus restaurado byte a byte e dos patches gerados) | Revisão de plano **3.0**. **A-001** passa de "bloqueada" a corpus restaurado com delta do owner e candidato de build **pendentes**. **A-007** passa a **parcial**: (b) executada; **(a) fronteira de privilégio** e **(c) matriz de deadlines** **abertas**; `capabilities.lock`/política de aquisição (AP-4(d)) **ausentes**. **Nenhum gate novo aprovado**: `V-BUILD`/`V-RUN`/`V-CONFIG`/`V-DATA` seguem não aprovados; `V-MCP`/`V-FUNC`/`V-PILOT`/`V-REUSE` inalterados. **Sem imagem construída, publicada ou promovida; sem container mutado; nenhuma promoção de app permitida** — o índice real continua com `entries: []` |
 
-## 7. Última etapa — devolver resultado ao plano coordenador
+## 7. Fechamento — resumo no coordenador
+
+Para novos lotes, basta atualizar S2-AP na secao 3 do coordenador com resumo e
+referencia ao registro da secao 6. Entrada adicional na secao 7 e opcional para
+decisao ou marco novo; nao duplicar o retorno completo. O fechamento tecnico nao
+depende de nova assinatura nem de sincronizacao entre checkouts. Os checkboxes
+abaixo registram o retorno historico da revisao 3.0, ja realizado.
 
 - [x] Reler o [stage-2 geral](../../../positronic-bean-IaC/docs/plans/2026-10-27-iac-v1-stage-2-remediation-plan.md),
   atualizar **S2-AP na seção 3** e adicionar retorno na **seção 7**: contagem de

@@ -43,14 +43,37 @@ A tese central:
 
 ## Workflow do agente
 
+### Autoridade e processo enxuto
+
+Bill Kopp (`bill.kopp.dev@gmail.com`) e o unico owner das aplicacoes e da
+infraestrutura IaC da Positronic Bean Labs, o unico colaborador humano e o unico
+decisor, aprovador e signatario. Website: `labs.positronicbean.com`, ainda em
+desenvolvimento. Agentes sao apoio tecnico, nao novos owners ou aprovadores.
+A politica "Lean Single-Owner Workflow" do `AGENTS.md` da raiz rege este guia e
+prevalece sobre exigencias processuais historicas dos planos.
+
+- Uma instrucao explicita de Bill autoriza o escopo solicitado; registrar uma
+  vez, sem reabrir a mesma decisao em cada pacote, plano ou checkout.
+- Revisao tecnica do delta e verificacoes aplicaveis cabem ao agente; nao exigir
+  assinatura ou aceite separado de Bill para cada ADR, teste ou lote ja autorizado.
+  Nova decisao so para conflito real, risco nao aceito ou mudanca de escopo.
+- Usar o plano ativo como registro tecnico principal; resumos apontam para ele.
+  Atualizar ADRs/capabilities quando o contrato mudar, sem relatorios duplicados.
+- Reusar evidencias validas e executar somente checks pertinentes ao delta.
+  Mudanca apenas documental nao exige build, smoke de runtime ou auditoria global.
+- Preferir defaults suportados e configuracao unica, sem confirmacoes repetidas
+  para ajustes comuns. Nao remover controles de secrets, dados ou privilegios.
+- Intervencao manual indispensavel: parar e informar Bill com a acao exata.
+  Publicacao, instalacao ou mutacao de runtime precisam estar no escopo autorizado.
+
 ### Antes de implementar features grandes
 
 1. Identifique em qual fase a feature vive (F1–F6), usando os planos ativos; “Skills F4” e “F5 Catalog/Gateway” arquivados são registros históricos distintos
 2. Revise os ADRs vigentes para ver se conflita
-3. Se houver conflito, escreva/atualize um ADR antes de implementar
-4. Busque forks/plugins maduros em [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md)
+3. Se houver conflito real de arquitetura ou política, alinhe a decisão com Bill uma vez e atualize o ADR; mudanças já autorizadas não exigem novo aceite
+4. Consulte [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md) quando a feature justificar pesquisa de reuso; não repetir pesquisa para correções rotineiras
 5. Importe código maduro quando viável (com atribuição)
-6. Planeje verificação (tests + manual smoke)
+6. Execute testes pertinentes; smoke manual apenas quando necessário para verificar o comportamento afetado
 
 ### Estilo de código
 
@@ -77,9 +100,9 @@ A tese central:
 ### Testes
 
 - Não rodar tests da raiz (rule do upstream)
-- Rodar tests por package: `bun test packages/positronic-goals/test/`
+- Rodar tests do diretório do package: em `packages/positronic-goals`, usar `bun test test/`
 - Integration tests em `tests/integration/`
-- Architecture check: `bun run check:arch` antes de commit (quando implementado em F1)
+- Architecture check: `bun run check:arch` quando a mudança afetar fontes incorporadas, catálogo ou fronteiras de dependência; não exigir para edição apenas documental
 
 ### Reuso antes da implementação
 
@@ -88,14 +111,14 @@ Para cada feature, nesta ordem:
 1. Existe no upstream? → reusa via `@opencode-ai/*`
 2. Existe em fork/plugin maduro? → ver [`docs/research/OPENCODE_FORKS_RESEARCH.md`](./docs/research/OPENCODE_FORKS_RESEARCH.md); embed com atribuição
 3. Existe em positronic-dev? → ver [`docs/reference/positronic-dev-notes.md`](./docs/reference/positronic-dev-notes.md); adaptar conceito (não código)
-4. Não existe em nenhum lugar? → implementar, mas com ADR assinado
+4. Não existe em nenhum lugar? → implementar no escopo autorizado; criar/atualizar ADR apenas nos casos arquiteturais abaixo, sem assinatura separada para decisão já registrada
 
 ### Sync com upstream
 
 - **Manual, sob demanda.** Sem cron job.
 - Quando: bugfix crítico no upstream, feature interessante, antes de release
 - Comando: `./positronic/scripts/positronic-sync-upstream.sh`
-- Conflitos: resolvidos em branch checkout descartável, merge via PR
+- Conflitos: resolvidos em checkout descartável; promoção após checks pertinentes e autorização de Bill, sem PR obrigatório
 
 ## Estrutura do repositório
 
@@ -157,10 +180,12 @@ adapters, core, schema, plugin e consumidores SDK. Instale-o com
 `git config core.hooksPath .githooks`. O wrapper também cobre OCI runtime.
 O workflow da raiz verifica catálogo, documentação, tipos e fronteiras.
 
-Há um único checkout e publicação em `origin/main`:
+Há um único checkout e publicação em `origin/main`, quando solicitada por Bill.
+Não exigir PR ou novo aceite para commit/push já autorizados; adicionar somente
+os arquivos da tarefa:
 
 ```bash
-git add -p
+git add <arquivos-da-tarefa>
 git commit -m "type(scope): summary"
 git push origin main
 git ls-remote origin refs/heads/main
