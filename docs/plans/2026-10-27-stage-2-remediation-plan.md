@@ -11,9 +11,10 @@ locais e remediação de findings aprovadas em 2026-11-02 / **6.2** (§9.2,
 D-S2-07/08); execução de D-S2-07/D-S2-06 e requalificação da candidata em
 2026-11-03 / 6.3 (§11); revisão documental contra código e evidências locais
 em 2026-11-03 / 6.4 (§12); remediação npm, ajustes de CI e qualificação
-local em 2026-11-03 / **6.5** (§13), com execução pausada por Bill.
+local em 2026-11-03 / 6.5 (§13), com execução pausada por Bill; retomada em
+2026-11-03 / **6.6** (§14), com triagem de aplicabilidade e qualificação MCP.
 
-**ID / estado:** S2-AP / **execução parcial, pausada por Bill em 2026-11-03**. A revisão 2.0 reconciliou o plano
+**ID / estado:** S2-AP / **execução parcial, retomada por Bill em 2026-11-03**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
 código, sem executar ação de remediação. A revisão 3.0 registra a **execução
 efetiva** de duas ações nesta revisão: **A-001** (restauração do corpus de ADRs e
@@ -29,7 +30,13 @@ workload, autorização de imagens locais e correção de findings. A autorizaç
 por image ID e os limites de recurso estão implementados. **Na revisão 6.5,
 os 13 findings npm foram eliminados; permanecem 286 ocorrências Debian abertas,
 sem versão corrigida indicada, e a qualificação de sizing.** O Notes real foi
-exercitado somente em container descartável com vault sintético. Não houve
+exercitado somente em container descartável com vault sintético naquela revisão.
+**A revisão 6.6 amplia o ensaio aos seis MCPs em fixtures isoladas:** Notes,
+Weather e OSM preservaram a conexão em cinco interrupções cada; Khan Calendar
+e Deep Research falharam no reuso após cancelamento, e AgentMail não inicia sem
+credenciais. A triagem Debian distingue 31 ocorrências por componente ausente,
+2 por arquitetura diferente, 36 com pré-condições privilegiadas bloqueadas no
+perfil verificado e 217 ainda sem conclusão de aplicabilidade/risco. Não houve
 deploy, publicação nem mutação dos MCPs de produção.
 
 **Checkout executor:** `/home/bill/Projects/alternative-positronic`.
@@ -46,6 +53,9 @@ código/lock/catálogo alterados; candidata construída no snapshot isolado limp
 a fonte da imagem, não um commit previamente existente em `main`. Bill
 solicitou registrar as alterações deste lote em um commit e pausar a execução;
 push não foi solicitado.
+**Retomada 6.6:** `HEAD = 007b0ac2625f5640601e0412e9ada1488a47b90b`, worktree
+inicial limpo. A instrução de Bill para seguir o plano revoga a pausa para este
+escopo. A candidata OCI 6.5 permanece inalterada; não houve novo build nem push.
 **Responsável / autoridade:** Bill Kopp (`bill.kopp.dev@gmail.com`), unico owner
 das aplicacoes e da IaC, unico colaborador humano, decisor e signatario da
 Positronic Bean Labs. Website: `labs.positronicbean.com`, em desenvolvimento.
@@ -83,7 +93,7 @@ As revisões documentais 4.0/5.0/5.1/5.2 reconciliam o documento com o código n
 as decisões de escopo/política abaixo. Elas não executam backlog, build,
 publicação, instalação ou alteração de runtime. Os registros da execução 3.0
 abaixo permanecem como histórico daquela execução. O estado técnico vigente
-está consolidado em §3/§13 (revisão 6.5); §§10–12 conservam as execuções e
+está consolidado em §3/§14 (revisão 6.6); §§10–13 conservam as execuções e
 identidades de suas candidatas, sem transferir evidências entre artefatos.
 
 ## 1. Objetivo e fontes
@@ -281,13 +291,13 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 | A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | **Aceite técnico local; cobertura no workflow implementada (§10).** Reutilizados testes de canários/config/CLI/HTTP verdes da suíte ampla; pacote agora consta do workflow. A execução GitHub do workflow novo permanece em A-010; não houve leitura de segredos reais. |
 | A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | **Concluída localmente (§10).** Matriz HTTP real confirma inspect redigido com Basic, bearer e credencial administrativa; preview exige credencial MCP e redige o env. 62 testes do gestor e regressões MCP passaram; revisão/CAS e projeções privadas preservados. Workflow inclui ambas as suítes; execução remota em A-010. |
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | **Aceite local preservado.** Fixtures de Schedule/LocalOperator e isolamento de HOME continuam no CI da aplicação; execução ampla não reabriu o contrato. Não equivale a nova operação em produção. |
-| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial; bloqueio de promoção preservado (§13).** Pins npm corrigidos e patches de compatibilidade portados; scan do executável com 491 componentes e **zero findings npm**, inventário de 2670 identidades npm distintas do lock. Debian: 286 ocorrências / 154 CVEs, 0 Critical, 51 High, 102 Medium, 125 Low e 8 Unknown, sem versão corrigida indicada. Mapeamento correto por pacote-fonte no tracker Trixie: **286 abertas**, em 29 fontes. Q-S2-04 resolvida tecnicamente dentro de D-S2-08; aplicabilidade e decisões restritas de risco Debian continuam pendentes, sem waiver, VEX ou promoção. |
+| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial; bloqueio de promoção preservado (§13).** Pins npm corrigidos e patches de compatibilidade portados; scan do executável com 491 componentes e **zero findings npm**, inventário de 2670 identidades npm distintas do lock. Debian: 286 ocorrências / 154 CVEs, 0 Critical, 51 High, 102 Medium, 125 Low e 8 Unknown, sem versão corrigida indicada. Mapeamento correto por pacote-fonte no tracker Trixie: **286 abertas**, em 29 fontes. Q-S2-04 resolvida tecnicamente dentro de D-S2-08. **Revisão 6.6 (§14.1):** 31 ocorrências por componente ausente, 2 por arquitetura, 36 com pré-condições privilegiadas bloqueadas no perfil e 217 sem conclusão; inventário/triagem de SQLite embutido ainda necessário. Sem waiver, VEX ou promoção. |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | **Aceite local preservado e contrato reconciliado.** `docs/operator-model.md` explicita autoridade de instalação compartilhada e confiança da VPS dedicada; Basic/bearer não viram identidades individuais. A matriz HTTP de A-003 preserva o contrato; sem ampliar multi-tenancy. |
-| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. **Revisão 6.5:** Notes real/stdio passou 12 checks com vault sintético, incluindo resources/read, prompts/get, perfil efetivo e reuso após abort prévio; demais MCPs, carga e cancelamento em voo continuam pendentes (§13.5). |
+| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. **Revisão 6.6 (§14.2):** seis imagens exercitadas em fixtures stdio: Notes/Weather/OSM preservaram conexão em cinco aborts após envio cada; Calendar e Research perderam conexão após cancelamento; AgentMail sem credenciais não iniciou. Perfil efetivo, permissões, auditoria e cleanup verificados nos métodos atingidos. Continuidade das duas imagens, AgentMail autenticado, cancelamento de trabalho prolongado e carga continuam pendentes. |
 | A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§13).** Nova candidata local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. |
 | A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | **Concluída no conjunto operacional auditado (§10).** Documentos operacionais ausentes recuperados do mesmo histórico autorizado, referências de caminhos corrigidas e contratos atuais ligados ao plano/ADR 0053. Zero links ausentes nos seis documentos vivos auditados. Runbooks restaurados datados como históricos; comandos vigentes seguem AGENTS/wrappers do monorepo. Não representa auditoria de todos os links dos relatórios arquivados. |
 | A-010 | F-010 / P2 | Preparar CI protegido e qualificação local por release; publicação externa é fase posterior | Gates locais; etapa 2 IaC/F5.F1/F2 | Suítes afetadas executadas no CI; artefato local identificado por SHA/versão/plataforma/digest e qualificado. Pull anônimo e publicação não fazem parte desta fase | **Parcial (§13).** Consulta GitHub confirmou `main` em `b8f1d34c4e`, último run `41544874786` com falhas e branch sem proteção. API de proteção/rulesets retornou 403 exigindo GitHub Pro para o repositório privado; não houve mudança de plano/visibilidade/proteção. Concorrência do runner e do typecheck ajustada; suíte local de 303 arquivos sem falhas, 22 typechecks verdes e build qualificado. Detalhes e limites de versão dos testes em §13.2. Novo delta ainda sem push ou execução GitHub; proteção ou exceção explícita permanece pendente. |
-| A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§11).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. **Perfis de recurso implementados (§11):** `memoryMiB`, `cpus`, `cpuShares`, `pidsLimit` e `readOnly` aplicados de forma idêntica em runtime e discovery, preservados em edições de setup, transições de escopo e backups; perfil omitido mantém o salvo e `{}` o limpa. Compose registra o perfil inicial de KVM 4 (`mem_limit: 5g`, `mem_reservation: 2g`, `memswap_limit: 5g`, `cpu_shares: 1024`) como ponto de partida, ainda não validado contra workload real. **Q-S2-03 resolvida por D-S2-06 (§9.1):** KVM 4 como referência, duas sessões ativas e uma operação local pesada por vez como meta de qualificação. Medir e ajustar o orçamento, qualificar os perfis sob carga e verificar a configuração efetiva continuam pendentes; as duas amostras do smoke não são sizing do workload real. **Revisão 6.5:** perfil do Notes inspecionado no Engine e exercitado com dados sintéticos (§13.5); isso não qualifica o workload KVM 4. |
+| A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§11).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. **Perfis de recurso implementados (§11):** `memoryMiB`, `cpus`, `cpuShares`, `pidsLimit` e `readOnly` aplicados de forma idêntica em runtime e discovery, preservados em edições de setup, transições de escopo e backups; perfil omitido mantém o salvo e `{}` o limpa. Compose registra o perfil inicial de KVM 4 (`mem_limit: 5g`, `mem_reservation: 2g`, `memswap_limit: 5g`, `cpu_shares: 1024`) como ponto de partida, ainda não validado contra workload real. **Q-S2-03 resolvida por D-S2-06 (§9.1):** KVM 4 como referência, duas sessões ativas e uma operação local pesada por vez como meta de qualificação. Medir e ajustar o orçamento, qualificar os perfis sob carga e verificar a configuração efetiva continuam pendentes; as duas amostras do smoke não são sizing do workload real. **Revisão 6.6 (§14.2):** perfis efetivos inspecionados em cinco MCPs com métodos seguros; amostras ociosas de 49,48–138,40 MiB. AgentMail não iniciou sem credenciais; Calendar/Research falharam após cancelamento. Nenhum desses resultados qualifica o workload KVM 4 ou implanta limites em produção. |
 
 ### 3.1. Retornos exigidos pelos servidores MCP
 
@@ -1467,3 +1477,166 @@ parcial. Os avanços de A-005, A-007, A-010 e A-011 não fecham os gates restant
 A revisão e o commit pedidos para esta pausa não autorizam retomar a execução,
 fazer push ou operar produção. Validação deste fechamento é documental; os
 resultados válidos acima são reutilizados, sem novos builds ou scans.
+
+## 14. Retomada e qualificação — revisão 6.6 (2026-11-03)
+
+Bill solicitou seguir a execução deste plano, encerrando a pausa de §13. A base
+é `007b0ac2625f5640601e0412e9ada1488a47b90b`, inicialmente limpa. Este lote
+acrescenta o harness operacional
+[`mcp-profile-qualification.ts`](../../positronic/tests/mcp-profile-qualification.ts)
+e este registro; não altera código do produto, lock, catálogo, pins ou inputs
+OCI. As evidências de build/scan/smoke 6.5 são reutilizadas para o mesmo artefato;
+não se declara novo build, scan ou suíte ampla. Não houve commit, push, release,
+instalação nativa, deploy, restart de produção ou uso de credenciais reais.
+
+### 14.1. A-005 — aplicabilidade vinculada ao artefato
+
+A candidata continua `41a3974d698d`, Engine ID
+`sha256:57997897995e31148f911c33e8e65597bff44f9bf7bff80d622c149e1e3e2b55`,
+config ID do scanner
+`sha256:36cc990d8765d67ecfa3876dd57d54cc38392a5992c5625b6a9272421ec92280`.
+Os hashes de `trivy.json`, `debian-triage.json`, `image-inspect.json` e
+`artifact-identity.json` foram conferidos contra o manifesto 6.5. A inspeção nova
+executou somente esta imagem, sem rede, como UID 10001, rootfs RO, cap-drop ALL
+e NNP; enumerou arquivos/pacotes, `/proc/self/status`, fstab e dependências ELF.
+Não revalidou todo o tar nem substituiu os 342 hashes do bundle anterior.
+
+`debian-applicability.json` preserva **286/286 ocorrências, 154 IDs, 29 fontes**,
+com pacote/versão, ambas as identidades OCI, avaliação, fundamento, evidência e
+URL por ocorrência. O programa confere a cobertura exata contra o scan e falha
+se um componente declarado ausente aparecer ou as pré-condições diferirem.
+
+| Avaliação técnica | Ocorrências / IDs distintos | Resultado e limite |
+|---|---|---|
+| Componente específico ausente | **31 / 17**; 3 High, 14 Medium, 14 Low | CLIs curl, bzip2recover, attr/acl; homed/oomd/journald; nghttpx; componentes KDC/admin Kerberos; nops/mdb_load; nscd e plugin DIGEST-MD5 não estão na enumeração. A conclusão se restringe aos CVEs/componentes enumerados no JSON, não à família inteira de bibliotecas. |
+| Arquitetura diferente | **2 / 1**, Low | `CVE-2026-97399` trata do caminho Power8; a candidata é amd64. |
+| Pré-condições privilegiadas bloqueadas no perfil | **36 / 4**, High | `CVE-2026-76642`, `CVE-2026-78408`, `CVE-2026-78409`, `CVE-2026-78410`: mount/nsenter exigem condições ausentes no UID 10001, capabilities efetivas e bounding zeradas, NNP=1 e fstab sem entradas. Não é correção do código nem conclusão sobre host/root irrestrito. |
+| Caminho de execução e risco ainda pendentes | **217 / 132**; 12 High, 88 Medium, 109 Low, 8 Unknown | Há orientação por domínio e referência individual ao gatilho do scan; não há prova de ausência de chamada nem dispensa. Inclui bibliotecas efetivamente usadas por ferramentas do agente. |
+
+As avaliações de ausência foram confrontadas com fontes primárias, incluindo
+[curl CLI](https://curl.se/docs/CVE-2026-12064.html),
+[systemd-homed](https://security-tracker.debian.org/tracker/CVE-2026-16742),
+[nghttpx](https://security-tracker.debian.org/tracker/CVE-2026-58055),
+[mdb_load](https://security-tracker.debian.org/tracker/CVE-2026-22185) e
+[Power8](https://security-tracker.debian.org/tracker/CVE-2026-97399).
+As demais referências específicas estão no JSON. Não foram transformadas em
+VEX, waiver ou aceite de risco. O scan permanece com **286 ocorrências**;
+**A-005 continua impedindo promoção**.
+
+**Presença de caminhos relevantes confirmada:** `infocmp` existe; `cp`/`tar`
+carregam libacl; `git-http-push` carrega libexpat e libcurl-GnuTLS;
+`git-remote-http` carrega libcurl-GnuTLS, GSS/Kerberos e LDAP. Portanto ausência
+do executável curl ou do servidor LDAP não elimina os CVEs de suas bibliotecas.
+Archive::Tar também está instalado. Os 12 High restantes requerem análise
+restrita dos 7 IDs de acl, curl, expat (2), Perl, SQLite e ncurses.
+
+**Cobertura de componentes embutidos:** a sonda do `/usr/local/bin/bun` da imagem
+identificou SQLite **3.53.0**, com FTS5 habilitado. Isso é distinto do pacote
+Debian libsqlite3 e não está qualificado por “zero findings npm”. O core importa
+`bun:sqlite`; o schema FTS5 encontrado em `positronic-memory-graphify` usa o
+detalhamento padrão, sem `detail=none`. O
+[CVE-2026-119373](https://security-tracker.debian.org/tracker/CVE-2026-119373)
+exige uma combinação específica de tabela, rowids e consulta; não foi executado
+exploit nem demonstrada essa cadeia nas APIs do produto. A versão observada e
+os consumidores exigem ampliar o inventário/triagem de SQLite embutido, sem
+transferir a versão do binário Bun para todos os add-ons ou declarar
+explorabilidade automática. Uma consulta somente em memória ao Bun 1.4.4 já
+instalado mostrou SQLite 3.53.4/FTS5; subir a versão por número, sem conferir a
+biblioteca e o patch efetivos, não comprovaria correção. Nenhum pin foi alterado.
+
+### 14.2. A-007/A-011/X01 — matriz real em fixtures isoladas
+
+Foi aplicada a skill
+[`mcp-docker-workflow`](../../positronic/share/templates/global-skills/mcp-docker-workflow/SKILL.md).
+O harness usa `ManagedServers`, `ManagedStdioTransport`, `McpCatalog.callTool`
+com auditoria de resultado e o SDK **1.32.1 da aplicação**, Bun **1.3.14**.
+Cada ensaio cria HOME/registro/autorização por image ID próprios e diretório de
+dados sintéticos; não copia o registro nem os secrets de produção. Todos usam
+rede none, rootfs RO, cap-drop ALL, NNP, 0,5 CPU, shares 256, 64 PIDs e limite
+de memória sem swap adicional. Runtime e discovery têm comandos idênticos.
+
+| MCP / image ID (prefixo; integral no bundle) | Métodos seguros exercitados em stdio | Interrupção após envio e conexão | Memória ociosa / teto ensaiado |
+|---|---|---|---|
+| Notes / `c1f36791f649` | Initialize, quatro lists, resource estático, prompt, `notes_get_status` | **5/5** reusos passaram | 49,48 MiB / 256 MiB |
+| Weather / `680872039a8f` | Initialize, quatro lists, resource estático, prompt, `weather_get_status` | **5/5** reusos passaram | 52,99 MiB / 256 MiB |
+| OSM / `805b81ae60cb` | Initialize, quatro lists, resource estático, prompt, `osm_get_status` | **5/5** reusos passaram | 53,38 MiB / 256 MiB |
+| Khan Calendar / `e67abbecf0be` | Initialize, quatro lists, resource estático, prompt, `khan_get_status` | **4/5** reusos; perda da conexão na quinta tentativa | 66,10 MiB / 256 MiB |
+| Deep Research / `52dc1bed7a89` | Initialize, quatro lists, prompt e erro esperado de `research_get_context` para UUID inexistente | **0/1**; perda da conexão após a primeira interrupção | 138,40 MiB / 768 MiB |
+| AgentMail / `636909633313` | Startup recusado sem credenciais; nenhum método MCP qualificado | Não exercitado | Sem amostra |
+
+“Quatro lists” significa tools, resources, resource templates e prompts; listas
+vazias contam somente como resposta válida do método. Não foram lidos os
+templates `research://{topic}`, que iniciariam trabalho de pesquisa. O erro de
+sessão inexistente do Research verifica contrato de erro, não inferência ou
+pesquisa bem-sucedida. O OSM exigiu `USER_AGENT`/`FROM_HEADER` públicos explícitos;
+seu cache permaneceu sintético. Nenhum email, nota real ou evento foi criado.
+
+**Falha de cancelamento registrada:** as imagens Khan Calendar e Deep Research
+perdem a conexão em uma corrida entre resposta e `notifications/cancelled`.
+O trace contém somente direção, tempo, IDs e métodos. No Calendar, o stderr
+mostra `AssertionError: Request already responded to` no SDK Python dentro de
+FastMCP 3.4.11; no Research, a aplicação encerra com erro de TaskGroup, sem
+expor a mesma causa interna. A falha é intermitente: ensaios preliminares
+também mostraram um reuso bem-sucedido; ele não invalida as reproduções negativas.
+No harness final/SDK 1.32.1, Calendar falhou na quinta interrupção e Research
+na primeira. O audit registrou resultados **uncertain** e falha de lifecycle,
+preservando o contrato do produto; não há qualificação de continuidade nessas
+duas imagens. Reparo/rebuild e novo ensaio dos MCPs afetados permanecem necessários
+para garantir continuidade após cancelamento; não foi suprimida a notificação.
+
+Nos três servidores que responderam, os cinco aborts comprovam rejeição no
+cliente e reuso naquela amostra, **não** parada do handler, rollback, cancelamento
+de trabalho prolongado ou total deadline sob progresso contínuo. SSE e HTTP
+mantêm somente a evidência sintética anterior; não foram qualificados nestes
+MCPs. As amostras de memória foram colhidas após métodos seguros e antes dos
+aborts, não medem pico ou o workload D-S2-06. Não se somam esses tetos de fixture
+como orçamento final do deployment.
+
+Todos os ensaios, inclusive os negativos, confirmaram cleanup pelo ownership do
+gestor e ausência de containers da fixture. A observação final preserva os seis
+nomes/imagens de produção vistos no início, todos em execução; nenhum comando
+do lote os reconfigurou, parou ou substituiu. Ensaios preliminares com SDK
+1.32.2 hoisted na raiz foram excluídos da matriz final; a resolução do harness
+foi corrigida para o SDK do package e o typecheck focal passou.
+
+### 14.3. Evidência, validação e próximos passos
+
+Bundle deste lote:
+`/home/bill/positronic-evidence/oci-41a3974d698d-stage2-6.6/`.
+O manifesto `evidence-sha256.json` cobre **34 arquivos**, incluindo seis
+resultados com o mesmo hash de harness, traces sem payload, logs exclusivamente
+sintéticos, audits das fixtures, sonda/inspeção do core, triagem e seus programas.
+SHA-256 do manifesto:
+`d58ec186f8d4c34e354279c635c5311bf94ef44a5c6255b6755f469b669decf2`.
+Não inclui as HOMEs/credenciais geradas nem duplica tar, scan ou tracker do bundle
+6.5. Harness SHA-256:
+`9ba3e95acc183ef539eb3fb45b3a97189c3a910a9adb2f2613e6b2029735d1f6`.
+
+Validação: ensaios reais acima; typecheck focal via `bun typecheck --project`
+executado de `packages/opencode`, com a configuração preservada no bundle;
+conferência de cobertura/hashes da triagem e `git diff --check`. Nenhuma fonte
+incorporada ou fronteira de dependência do produto mudou; não se exige regenerar
+catálogo, ADR ou imagem para acrescentar o harness de qualificação.
+
+O saldo permanece **6 ações com aceite técnico local**, **5 parciais** e X01
+parcial. Pendências concretas:
+
+1. **A-005:** concluir os 217 casos sem conclusão e decisões por CVE/artefato;
+   incorporar a triagem das bibliotecas embutidas, começando por SQLite. Os 36
+   casos condicionados ao hardening não são dispensa para host/root. Não promover
+   por npm zerado ou pela classificação técnica dos outros 33 casos.
+2. **A-007:** corrigir/requalificar a continuidade de Calendar/Research após
+   cancelamento; qualificar AgentMail com referências de credenciais em fixture
+   autorizada. Não enviar mensagens como parte de um smoke implícito.
+3. **A-011/X01:** obter o alvo/acesso KVM 4 e executar duas sessões mais uma
+   carga pesada, período sustentado e cenários de recuperação. Host local e
+   operações seguras não substituem essa máquina ou workload.
+4. **A-010:** push/CI do SHA pertinente e GitHub Pro ou exceção explícita de
+   proteção continuam sem autorização/decisão recebida nesta retomada. As
+   perguntas opcionais de acesso à VPS e caminho de CI foram apresentadas no
+   chat; ausência de resposta não concede autorização.
+5. **A-008:** preparar operação após os gates pertinentes; preservados HOME,
+   dados, backup, identidade e necessidade de autorização operacional específica.
+
+O coordenador IaC recebe somente resumo e link a esta seção; seus registros
+preexistentes e os retornos dos outros projetos devem ser preservados.
