@@ -8,7 +8,8 @@ métodos e deadlines de A-007(c) registrada em 2026-11-02 / 5.2; execução téc
 em 2026-11-02 / 6.0 (resultados e pendências na seção 10); referência de VPS e
 workload aprovada em 2026-11-02 / 6.1 (§9.1, D-S2-06); decisões sobre imagens
 locais e remediação de findings aprovadas em 2026-11-02 / **6.2** (§9.2,
-D-S2-07/08).
+D-S2-07/08); execução de D-S2-07/D-S2-06 e requalificação da candidata em
+2026-11-03 / **6.3** (§11).
 
 **ID / estado:** S2-AP / **execução parcial**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
@@ -17,18 +18,22 @@ efetiva** de duas ações nesta revisão: **A-001** (restauração do corpus de 
 documentos de suporte a partir do histórico) e **A-007(b)** (substituição integral
 do Docker MCP Catalog pelo índice PBLabs local e byte-pinado). As demais ações
 ficaram não executadas ou parciais naquele snapshot. **A revisão 6.0 executa
-remediação de código/CI, qualificação OCI e inventários/scans; o plano continua
-parcial por autorização de imagens locais, atualização de pins vulneráveis e
-qualificação de sizing.** As revisões 6.1/6.2 registram decisões de referência
-da VPS, workload, autorização de imagens locais e correção de findings. A
-implementação das autorizações, atualização de pins e qualificação continuam
-pendentes. Não houve deploy, publicação nem mutação de MCP de produção.
+remediação de código/CI, qualificação OCI e inventários/scans. A revisão 6.3
+(§11) implementa a autorização de imagens locais (D-S2-07) e os perfis de
+recursos por container (D-S2-06), e requalifica a candidata; o plano continua
+parcial por atualização de pins vulneráveis restantes e qualificação de
+sizing.** As revisões 6.1/6.2 registram decisões de referência da VPS,
+workload, autorização de imagens locais e correção de findings. A autorização
+por image ID e os limites de recurso estão implementados; a atualização de pins
+e a qualificação de sizing continuam pendentes. Não houve deploy, publicação
+nem mutação de MCP de produção.
 
 **Checkout executor:** `/home/bill/Projects/alternative-positronic`.
 **HEAD da execução registrada na revisão 3.0:**
 `595b631f90b39a72f158630e0f647014fd1c6703` (base); commit de implementação
 `110628084a` (registrado na seção 6). **HEAD auditado nas revisões 4.0/5.0:**
-`4f47de8eca4a5724ee4def493eaf3b4d1eebcb5a`.
+`4f47de8eca4a5724ee4def493eaf3b4d1eebcb5a`. **HEAD da revisão 6.3:**
+`31576d763dbbfa9acd7cc878833aedf4ba3c8b63`.
 **Responsável / autoridade:** Bill Kopp (`bill.kopp.dev@gmail.com`), unico owner
 das aplicacoes e da IaC, unico colaborador humano, decisor e signatario da
 Positronic Bean Labs. Website: `labs.positronicbean.com`, em desenvolvimento.
@@ -265,13 +270,13 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 | A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | **Aceite técnico local; proteção de CI implementada (§10).** Reutilizados testes de canários/config/CLI/HTTP verdes da suíte ampla; pacote agora consta do workflow. A execução GitHub do workflow novo permanece em A-010; não houve leitura de segredos reais. |
 | A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | **Concluída localmente (§10).** Matriz HTTP real confirma inspect redigido com Basic, bearer e credencial administrativa; preview exige credencial MCP e redige o env. 62 testes do gestor e regressões MCP passaram; revisão/CAS e projeções privadas preservados. Workflow inclui ambas as suítes; execução remota em A-010. |
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | **Aceite local preservado.** Fixtures de Schedule/LocalOperator e isolamento de HOME continuam no CI da aplicação; execução ampla não reabriu o contrato. Não equivale a nova operação em produção. |
-| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial, com bloqueio de segurança (§10).** Candidato canônico escaneado com Trivy 0.76.1/DB 2026-11-02: Debian 1 Critical/95 High e npm incorporado 1 Critical/35 High. SBOM Debian, SBOM de 506 dependências incorporadas e inventário de 3184 entradas npm do lock gerados. **Q-S2-02 resolvida por D-S2-08 (§9.2):** atualizar pins Debian/npm, portar patches afetados e requalificar; sem waiver genérico ou promoção antes da triagem por artefato. |
+| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial, com bloqueio de segurança (§11).** Candidato canônico escaneado com Trivy 0.76.1/DB 2026-11-03: Debian 0 Critical/51 High e npm incorporado 0 Critical/0 High (13 findings, todos Medium/Low). SBOM Debian, SBOM de 508 dependências incorporadas e inventário de 3189 entradas npm do lock gerados. D-S2-08 aplicada ao SDK MCP 1.32.1 e pacote 21.5.1 com patches portados e à snapshot Debian única de 2026-11-02; os Critical anteriores foram eliminados. **Restam 13 findings npm** (7 CVEs em 7 artefatos) e 285 dos 286 findings Debian sem correção upstream no Trixie; triagem por CVE/artefato e a decisão de pins remanescentes (Q-S2-04) continuam pendentes, sem waiver genérico ou promoção. |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | **Aceite local preservado e contrato reconciliado.** `docs/operator-model.md` explicita autoridade de instalação compartilhada e confiança da VPS dedicada; Basic/bearer não viram identidades individuais. A matriz HTTP de A-003 preserva o contrato; sem ampliar multi-tenancy. |
-| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§10).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **Q-S2-01 resolvida por D-S2-07 (§9.2):** falta implementar autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, e provar que instalação/atualização consomem essa autorização. Supervisor separado não é gate. Índice real vazio não foi promovido. |
-| A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§10).** Candidato local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. |
+| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. |
+| A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§11).** Candidato local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. |
 | A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | **Concluída no conjunto operacional auditado (§10).** Documentos operacionais ausentes recuperados do mesmo histórico autorizado, referências de caminhos corrigidas e contratos atuais ligados ao plano/ADR 0053. Zero links ausentes nos seis documentos vivos auditados. Runbooks restaurados datados como históricos; comandos vigentes seguem AGENTS/wrappers do monorepo. Não representa auditoria de todos os links dos relatórios arquivados. |
 | A-010 | F-010 / P2 | Preparar CI protegido e qualificação local por release; publicação externa é fase posterior | Gates locais; etapa 2 IaC/F5.F1/F2 | Suítes afetadas executadas no CI; artefato local identificado por SHA/versão/plataforma/digest e qualificado. Pull anônimo e publicação não fazem parte desta fase | **Parcial (§10).** Workflow inclui testes do gestor e aplicação em quatro shards, sem pipeline Docker Hub. Todos os 300 arquivos existentes foram exercitados; 13 arquivos inicialmente falhos corrigidos e revalidados, mais três arquivos novos. Build OCI local qualificado. Execução GitHub/checks protegidos aguarda envio do código; nenhum push ou alteração remota de proteção foi realizado. |
-| A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§10).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. Compose já conserva RO/cap-drop/NNP/loopback/UID 10001. **Q-S2-03 resolvida por D-S2-06 (§9.1):** KVM 4 como referência, duas sessões ativas e uma operação local pesada por vez como meta de qualificação. Medir e ajustar orçamento, implementar limites e verificar configuração efetiva continuam pendentes; as duas amostras do smoke não são sizing do workload real. |
+| A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§11).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. **Perfis de recurso implementados (§11):** `memoryMiB`, `cpus`, `cpuShares`, `pidsLimit` e `readOnly` aplicados de forma idêntica em runtime e discovery, preservados em edições de setup, transições de escopo e backups; perfil omitido mantém o salvo e `{}` o limpa. Compose registra o perfil inicial de KVM 4 (`mem_limit: 5g`, `mem_reservation: 2g`, `memswap_limit: 5g`, `cpu_shares: 1024`) como ponto de partida, ainda não validado contra workload real. **Q-S2-03 resolvida por D-S2-06 (§9.1):** KVM 4 como referência, duas sessões ativas e uma operação local pesada por vez como meta de qualificação. Medir e ajustar o orçamento, qualificar os perfis sob carga e verificar a configuração efetiva continuam pendentes; as duas amostras do smoke não são sizing do workload real. |
 
 ### 3.1. Retornos exigidos pelos servidores MCP
 
@@ -322,12 +327,13 @@ são inventário permanente nem autorização de restart.
    (d) gerar `capabilities.lock` sem segredos, com snapshot do índice e digest OCI
    exato, e fazer a instalação consumir essa identidade; aprovação de metadata
    permanece separada da aquisição (D-S2-01).
-   - **Estado na revisão 6.0:** (b)/(c) implementadas e verificadas na fatia
-     sintética; lock/aquisição OCI de (d) implementados. D-S2-07 (§9.2) define
-     autorização explícita por image ID para concluir (a)/(d) no caminho local;
-     implementação ainda pendente. D-S2-08 (§9.2) define atualização de pins e
-     requalificação antes de promover a candidata. Ausência de supervisor
-     separado não bloqueia a fase.
+   - **Estado na revisão 6.3:** (b)/(c) implementadas e verificadas na fatia
+     sintética; lock/aquisição OCI de (d) implementados. D-S2-07 (§9.2) foi
+     implementada: a autorização explícita por image ID completo do caminho
+     local está registrada, consumida e revalidada pelo gestor (§11).
+     D-S2-08 (§9.2) parcialmente aplicada ao SDK MCP, ao pacote `pacote` e à
+     snapshot Debian; os pins npm remanescentes dependem de Q-S2-04 (§11.3).
+     Ausência de supervisor separado não bloqueia a fase.
 
 `R-03` remove a exigência de estimar esforço, custo ou prazo por lote. Contratos
 mínimos podem ser revisados em paralelo; não bloquear proteção de segredos por
@@ -822,9 +828,13 @@ Essa autorização deve ser registrada separadamente do `capabilities.lock` do
 outras imagens locais nem altera a separação entre aprovação de metadata e
 aquisição. O gestor deve exigir e verificar a autorização em instalação,
 atualização e demais caminhos gerenciados de lifecycle. A decisão encerra
-Q-S2-01; schema, persistência, validações e testes de aceitação continuam
-pendentes. A identidade deve ser relida antes de mutações e manter CAS,
-ownership, auditoria e recuperação.
+Q-S2-01. **Implementada na revisão 6.3 (§11):** schema do registro, persistência
+em `$POSITRONIC_HOME/mcp/local-image-authorizations.json` separado do
+`capabilities.lock`, validação por image ID canônico `sha256:<64 hex>`, CAS por
+revisão, permissão `0600`, falha fechada diante de registro corrompido e
+revogação possível mesmo sem a imagem presente no Engine. A identidade é
+relida antes das mutações, com CAS, ownership, auditoria e recuperação
+preservados; nenhuma imagem existente herda aprovação.
 
 **D-S2-08 / A-005 — remediação do scan.** Bill aprovou atualizar os pins Debian
 e npm afetados pelos findings e requalificar a candidata. O scan registrado na
@@ -843,6 +853,11 @@ seção 10.5 apontam para D-S2-07/08; implementação e qualificação permanece
 gates técnicos de A-007 e A-005.
 
 ## 10. Execução técnica — revisão 6.0 (2026-11-02)
+
+> Esta seção preserva o registro datado da revisão 6.0. O estado técnico vigente
+> — autorização de imagens locais, perfis de recurso e candidata requalificada —
+> está na **§11**; os números de scan abaixo são os da candidata
+> `32a01b6ca620` e não descrevem a candidata atual.
 
 Bill autorizou executar este plano e apresentar decisões bloqueadoras no chat.
 A execução partiu de `4f47de8eca4a5724ee4def493eaf3b4d1eebcb5a`, preservando a
@@ -863,7 +878,10 @@ As seções 6–8 e os totais anteriores preservam os snapshots históricos.
   Instalação/update/restore/resolução/chamada do caminho OCI exigem identidade
   presente no lock e confirmada pelo Engine. Revogação é rechecável no runtime.
   A política do caminho legado de imagens locais está definida por D-S2-07
-  (§9.2); implementação da autorização continua pendente.
+  (§9.2) e **implementada na revisão 6.3** (§11): o registro de autorização por
+  image ID completo é exigido e revalidado em instalação, atualização, ativação,
+  restore, discovery, resolução e chamada, com CAS por revisão e revogação
+  possível sem a imagem no Engine.
 - Gestor/CLI/HTTP/TUI: `--cap-drop=ALL`,
   `--security-opt=no-new-privileges:true`, rede `none` por padrão e `bridge`
   explícita; `host` rejeitado. Corrigido foco inicial da TUI para localizar
@@ -1019,6 +1037,7 @@ resolveu Q-S2-03 e definiu a carga a medir/qualificar.
 | Q-S2-01 — resolvida na revisão 6.2 | Como autorizar imagens locais que não possuem metadata aprovada no índice? | **D-S2-07 (§9.2) aprovada:** autorização local explícita por image ID completo, registrada separadamente do lock do índice. | Escolha de política encerrada. Implementar registro, validação e consumo da autorização nos caminhos de instalação/atualização do gestor, como parte de A-007; não presumir autorização de imagens existentes. |
 | Q-S2-02 — resolvida na revisão 6.2 | Quais novos pins adotar para corrigir os findings de Debian/npm e como tratar os remanescentes? R-08 exige pin aprovado. | **D-S2-08 (§9.2) aprovada:** atualizar pins Debian/npm, portar patches afetados e requalificar com triagem dos findings restantes por artefato. | Escolha da estratégia encerrada. Candidata vulnerável continua sem promoção até atualização, scan/SBOM identificados e requalificação em A-005. |
 | Q-S2-03 — resolvida na revisão 6.1 | Qual concorrência/workload inicial deve fundamentar CPU e memória do Compose? | **D-S2-06 (§9.1) aprovada:** KVM 4 dedicado (4 vCPUs, 16 GB RAM, 200 GB NVMe, 16 TB de transferência), modelos por API, meta de duas sessões ativas e uma operação local pesada por vez; orçamento inicial e três perfis de qualificação definidos. | Escolha de máquina/workload encerrada. Medições, ajuste e aplicação dos limites continuam pendentes em A-011/S2-AP-X01; valores de partida não são sizing comprovado. |
+| Q-S2-04 — **pendente na revisão 6.3** | Como corrigir `glob` e `minimatch` nos 13 findings npm remanescentes, dado que o Bun 1.3.14 só aplica `overrides` global e não há backport na major corrente? | **Três opções registradas na §11.3:** (A) subir para `glob 14`/`minimatch 11` com patch local de `babel-plugin-module-resolver` e retrabalho dos consumidores build-only; (B) manter as versões e registrar decisão de aplicabilidade por CVE/artefato; (C) corrigir os cinco artefatos sem consumidor quebrado e triar `glob`/`minimatch`. | Decisão de pins em aberto. A-005 continua bloqueando promoção; os 13 findings npm e os 286 Debian permanecem registrados, sem waiver genérico, VEX ou promoção. |
 
 O envio do código e a execução dos checks no GitHub permanecem pendentes em
 A-010. Não houve commit/push no checkout principal nem alteração remota de
@@ -1028,11 +1047,145 @@ container de produção foi alterado. O core OCI conserva seu contrato sem
 CLI/socket Docker; o smoke do gestor foi executado no host com HOME sintética.
 O índice real não recebeu entrada/promoção. Docker Hub segue fora desta fase.
 
-**Fechamento documental desta execução:** o coordenador S2-AP (§3/§7) e a seção 9
+**Fechamento documental da revisão 6.0:** o coordenador S2-AP (§3/§7) e a seção 9
 do diagnóstico da IaC receberam resumo e referência a este registro, preservando
 as linhas dos outros projetos e o baseline histórico. Checks finais: verify e
 capability docs verdes, 18 regressões do fork verdes e YAML/matriz CI válidos;
 `git diff --check` passou nos arquivos fonte/documentação, excluindo patches
 gerados que preservam whitespace do formato diff. Consultas de cleanup não
-encontraram containers das duas fixtures Docker. Nenhum commit/push foi feito
-no checkout principal ou na IaC; o snapshot Git de qualificação permanece isolado.
+encontraram containers das duas fixtures Docker. Naquele momento não houve
+commit/push no checkout principal nem na IaC; o snapshot Git de qualificação
+permanecia isolado. O estado vigente de push e artefato é o da §11.4.
+
+## 11. Execução técnica — revisão 6.3 (2026-11-03)
+
+Esta revisão implementa D-S2-07 (A-007(a),(d)) e D-S2-06 (A-011), aplica
+parcialmente D-S2-08 (A-005) e requalifica a candidata OCI. O responsável
+técnico é o agente executor, sob as decisões de Bill. Não houve publicação,
+promoção, instalação nativa, mutação de HOME ou de container de produção, e
+nenhum serviço remoto foi reiniciado.
+
+### 11.1. Implementação
+
+- **D-S2-07 — autorização de imagens locais.** `packages/positronic-mcp-docker/src/local-image-authorization.ts`
+  define o registro (versão de schema, revisão e lista de image IDs canônicos
+  `sha256:<64 hex>`). `managed.ts` persiste em
+  `$POSITRONIC_HOME/mcp/local-image-authorizations.json`, separado do
+  `capabilities.lock` do índice, com CAS por revisão, permissão `0600` e falha
+  fechada diante de registro corrompido. Instalação, atualização, ativação,
+  restore, discovery, resolução e chamada revalidam a autorização; a revogação
+  funciona mesmo sem a imagem presente no Engine e bloqueia usos posteriores
+  sem derrubar requisições em voo. Nenhuma imagem existente herda aprovação.
+- **D-S2-06 — perfis de recurso por container.** `packages/positronic-mcp-docker/src/container-resources.ts`
+  define `memoryMiB`, `cpus`, `cpuShares`, `pidsLimit` e `readOnly`, convertidos
+  em argumentos Docker idênticos em runtime e em discovery. Perfil omitido
+  preserva o salvo e `{}` o limpa; o perfil atravessa setup, transições de
+  escopo e backups. O Compose registra o ponto de partida de KVM 4
+  (`mem_limit: 5g`, `mem_reservation: 2g`, `memswap_limit: 5g`,
+  `cpu_shares: 1024`), ainda sem validação sob carga real.
+- **D-S2-08 (parcial) — pins auditados.** SDK MCP `1.32.1` e pacote `pacote`
+  `21.5.1`, ambos com patches locais portados e renomeados no catálogo; snapshot
+  Debian única e versionada (`20261102T000000Z`) lida pelo build, com pacotes
+  herdados atualizados nos dois estágios. Bun OCI `1.3.14`, Bun nativo `1.4.2` e
+  Effect permanecem fixados. Catálogo do fork regenerado pelo fluxo suportado.
+
+### 11.2. Candidata requalificada e evidências
+
+| Campo | Identidade / resultado |
+|---|---|
+| Commit de implementação | `31576d763dbbfa9acd7cc878833aedf4ba3c8b63` (`feat(mcp): authorize local images and bound container resources`), sobre `b8f1d34c4ef7fd2356cb934970dd67f28130e7f1`. |
+| Fonte candidata | `31576d763dbbfa9acd7cc878833aedf4ba3c8b63`; worktree limpo (`dirty: false`) no build canônico. |
+| Versão / plataforma / Bun | `0.1.0-dev.31576d763dbb`, `linux/amd64`, Bun `1.3.14`. Pin nativo `1.4.2` preservado; não houve build/instalação nativa. |
+| Source tree | `cd8e65f62a09928764c51be489590403c2ea6e2ad8c07a184b4909d0cbf3c172`. |
+| Catálogo do build | SHA-256 `4989f6bb27c971ee3f16cb8ea4c1189618647756bf332ce9c47c5fffd32197f1`. |
+| Image ID / tag local | `sha256:132758eee31d328e12998c4471808b32c80b80365ac3a0a1efc410b39e1ebf68`; `positronic:dev-31576d763dbb`. Sem publicação/RepoDigest de distribuição. |
+| Snapshot Debian | `20261102T000000Z` (Debian 13.7), aplicada nos estágios build e runtime. |
+| Bundle de evidência | `/home/bill/positronic-evidence/oci-31576d763dbb/`: `build-record.json`, `build.log`, `driver.log`, `image-inspect.json`, `image.tar`, `metafile.json`, `application-sbom.cdx.json`, `application-trivy.json`, `build-dependency-inventory.json`, `trivy.json`, `sbom.cdx.json`, `smoke/smoke.json` e `smoke.log`. **Lacuna:** o bundle não contém `evidence-sha256.json`, presente no da revisão 6.0; deve ser gerado antes de qualquer promoção. |
+| Smoke | 20/20 checks do smoke canônico, incluindo runtime read-only, UID 10001, `cap-drop=ALL`, rede `none`, HOME sintética, autenticação, seed, scaffold, Git, PTY, skills, comandos, SQLite, recuperação e ausência de escrita fora da HOME. |
+
+### 11.3. Segurança — resultado do scan da candidata requalificada
+
+Trivy `0.76.1`, DB v2 baixada em `2026-11-03T00:45:14Z` (próximo update
+`2026-11-03T19:15:11Z`), todas as severidades, scanner sobre tar local **sem
+montar socket Docker**.
+
+| Escopo | Critical | High | Medium | Low | Unknown | Total |
+|---|---:|---:|---:|---:|---:|---:|
+| Debian da imagem (114 pacotes, debian 13.7) | 0 | 51 | 98 | 125 | 12 | 286 |
+| npm efetivamente incorporado (508 componentes) | 0 | 0 | 6 | 7 | 0 | 13 |
+
+Comparação com a candidata da revisão 6.0 (`32a01b6ca620`): o Critical Debian
+`CVE-2026-111497` (`libbrotli1`) e o Critical npm `CVE-2026-59873` (`tar 7.5.15`)
+foram eliminados pela snapshot Debian de 2026-11-02 e pelos pins do SDK MCP
+`1.32.1` e do `pacote 21.5.1` com patches portados; os High npm caíram de 35
+para 0. São ocorrências por pacote/versão, não CVEs únicos.
+
+**Debian — triagem por origem.** Dos 286 findings, **285 permanecem `open` no
+Debian Security Tracker para o Trixie**, ou seja, não existe correção upstream
+publicada; a versão instalada é a mais recente disponível na snapshot. Um único
+finding LOW (`CVE-2011-3389`, `libgnutls30t64`) aparece como resolvido por
+mapeamento de pacote-fonte para `bouncycastle`, sem relação com o runtime. Não
+há pin Debian aplicável a 285 dos 286 findings; a decisão por artefato fica
+registrada aqui e na evidência local.
+
+**npm — findings remanescentes (13 ocorrências, 7 CVEs, 7 artefatos).** Todos
+aparecem entre os inputs do metafile do bundle, ou seja, **incorporados no
+executável**, e não são classificáveis como build-only sem decisão de
+aplicabilidade por CVE/artefato:
+
+| Sev | CVE | Artefato | Versão | Correção indicada |
+|---|---|---|---|---|
+| LOW | CVE-2026-8769 | `@ai-sdk/provider-utils` | 4.0.21 / 4.0.23 / 4.0.27 / 4.0.32 | 4.0.33+ |
+| LOW | CVE-2026-49356 | `@babel/core` | 7.28.0 | 7.29.6 |
+| MEDIUM | CVE-2026-54285 | `@opentelemetry/core` | 2.6.1 | 2.8.0 |
+| LOW | CVE-2026-24001 | `diff` | 8.0.2 | 8.0.3+ |
+| MEDIUM | CVE-2026-118773 | `glob` | 13.0.5 / 9.3.5 | 14.0.2+ |
+| MEDIUM | CVE-2026-118764 | `minimatch` | 10.2.5 / 8.0.7 | 11.0.1+ |
+| MEDIUM + LOW | CVE-2026-104844 / CVE-2026-9358 | `postcss-selector-parser` | 7.1.1 | 7.1.6 |
+
+O `build-dependency-inventory.json` cobre 3189 entradas npm do lock, inclusive
+as não incorporadas; não é prova de que todas estejam no runtime.
+
+**Restrição técnica apurada para a remediação restante.** Verificada com o Bun
+canônico `1.3.14`: (i) `overrides` **global** é aplicado, mas `overrides`
+aninhado por dependente é ignorado (`warn: Bun currently does not support nested
+"overrides"`), e nem `resolutions` nem chaves por versão
+(`"minimatch@10.2.5"`) têm efeito; (ii) a correção de `CVE-2026-118773` só
+existe na linha `glob 14.x` — `13.0.6` não a contém — e a de `CVE-2026-118764`
+só na linha `minimatch 11.x` — `10.2.6` não a contém, sem backport na major
+corrente; (iii) `glob 14` removeu o export default (`default` indefinido,
+`__esModule: true`), o que quebra `babel-plugin-module-resolver` 5.0.2/5.0.3,
+que consome `glob.default.hasMagic`/`glob.default.sync`; (iv) `minimatch 11` não
+é mais chamável, e `dir-compare` e `filelist` obtêm `undefined` via
+`__importDefault(require("minimatch"))`; (v) `glob 13` referencia `makeRe` e
+`.AST` do `minimatch`, removidos na linha 11, logo `glob 13` com `minimatch 11`
+é incompatível — o par coerente é `glob 14` com `minimatch 11`. Consequência
+prática: um override global alcança também consumidores build-only
+(`@electron/asar`, `rimraf@2`, `dir-compare`, `filelist`, `editorconfig`,
+`@npmcli/*`), e não apenas as cópias alcançadas no runtime.
+
+**Q-S2-04 — decisão pendente (A-005).** Como aplicar a correção de `glob` e
+`minimatch` dado que o Bun 1.3.14 só permite override global: (A) subir para
+`glob 14` / `minimatch 11` com patch local de `babel-plugin-module-resolver` e
+retrabalhar os consumidores build-only; (B) manter as versões atuais e registrar
+decisão de aplicabilidade por CVE/artefato; (C) corrigir os cinco artefatos
+sem consumidor quebrado (`@ai-sdk/provider-utils`, `@babel/core`,
+`@opentelemetry/core`, `diff`, `postcss-selector-parser`) e triar
+`glob`/`minimatch`. **A-005 permanece bloqueando promoção** até a decisão e a
+requalificação; não há waiver genérico, VEX, publicação ou promoção aprovada.
+
+### 11.4. Estado das 11 ações e pendências
+
+Seis ações com aceite técnico local (A-001/002/003/004/006/009) e cinco
+parciais (A-005/007/008/010/011). Nesta revisão, A-007 ganhou a autorização
+por image ID, A-011 ganhou os perfis de recurso e A-005 eliminou os Critical e
+os High npm, sem fechar a ação. Continuam pendentes: a decisão de pins de
+Q-S2-04 e a requalificação correspondente (A-005), a qualificação dos perfis de
+recurso com workload real de KVM 4 (A-011), a execução das suítes no GitHub e
+os checks protegidos (A-010), a promoção com operação em janela autorizada
+(A-008) e a reconciliação operacional dos MCPs (S2-AP-X01).
+
+O `main` local contém dois commits à frente de `origin/main`
+(`b8f1d34c4e` e `31576d763d`); **não houve push**, publicação, promoção,
+instalação nativa ou alteração de proteção remota. O índice real não recebeu
+entrada nem promoção; Docker Hub segue fora desta fase.
