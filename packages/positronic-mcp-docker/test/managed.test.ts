@@ -11,7 +11,7 @@ import { ServerConfig } from "../src/schema"
 
 const imageId = `sha256:${"a".repeat(64)}`
 
-async function setup() {
+async function setup(authorized = true) {
   const root = await mkdtemp(join(tmpdir(), "positronic-managed-mcp-"))
   const home = join(root, "home")
   const projects = join(root, "Projects")
@@ -23,6 +23,7 @@ async function setup() {
   }
   const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
   const managed = new ManagedServers(paths, async () => ({ Id: imageId, RepoDigests: [`example/notes@${imageId}`] }))
+  if (authorized) await managed.authorizeLocalImage(imageId, 0)
   return { managed, home, first, second }
 }
 
@@ -33,6 +34,61 @@ async function transition(managed: ManagedServers, input: TransitionInput) {
 }
 
 describe("managed MCP servers", () => {
+  test("local images require explicit persisted authorization by full ID and CAS", async () => {
+    const { managed, home } = await setup(false)
+    const input = { id: "notes", displayName: "Notes", description: "", version: "1", scope: "global" as const,
+      source: { type: "local-image" as const, imageId } }
+    expect(await managed.localImageAuthorizations()).toEqual({ schemaVersion: 1, revision: 0, images: [] })
+    await expect(managed.install(input)).rejects.toThrow("not authorized")
+    for (const id of ["notes:latest", "sha256:aaaa", `sha256:${"A".repeat(64)}`]) {
+      await expect(managed.authorizeLocalImage(id, 0)).rejects.toThrow()
+    }
+    await expect(managed.authorizeLocalImage(`sha256:${"b".repeat(64)}`, 0)).rejects.toThrow("identity differs")
+    const approved = await managed.authorizeLocalImage(imageId, 0)
+    expect(approved.revision).toBe(1)
+    expect(approved.images.map((image) => image.imageId)).toEqual([imageId])
+    await expect(managed.authorizeLocalImage(imageId, 0)).rejects.toThrow("revision conflict")
+    expect((await managed.authorizeLocalImage(imageId, 1)).revision).toBe(1)
+    const reload = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home }))
+    expect(await reload.localImageAuthorizations()).toEqual(approved)
+    expect((await stat(join(home, "mcp", "local-image-authorizations.json"))).mode & 0o777).toBe(0o600)
+    expect(await Bun.file(join(home, "mcp", "capabilities.lock")).exists()).toBe(false)
+    const server = await managed.install(input)
+    await managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
+    const active = await managed.activate(server.id, true, server.revision)
+    const revoked = await managed.revokeLocalImage(imageId, 1)
+    expect(revoked.revision).toBe(2)
+    await expect(managed.checkImage(server.source)).rejects.toThrow("not authorized")
+    await expect(managed.discoveryCommand(server.id)).rejects.toThrow("not authorized")
+    await expect(managed.authorize(home, server.id, "read")).rejects.toThrow("not authorized")
+    expect(await managed.effective(home)).toEqual({})
+    await expect(managed.image(server.id, server.source, active.revision)).rejects.toThrow("not authorized")
+    const inactive = await managed.activate(server.id, false, active.revision)
+    await expect(managed.activate(server.id, true, inactive.revision)).rejects.toThrow("not authorized")
+    const backup = await managed.delete(server.id, inactive.revision, server.id)
+    await expect(managed.restore(backup.backup)).rejects.toThrow("not authorized")
+    await managed.authorizeLocalImage(imageId, 2)
+    expect((await managed.restore(backup.backup)).id).toBe(server.id)
+    const audit = await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home })), "utf8")
+    expect(audit).toContain("authorize-local-image")
+    expect(audit).toContain("revoke-local-image")
+    expect(audit).toContain('"result":"denied"')
+  })
+
+  test("authorization corruption fails closed and revocation does not need an available image", async () => {
+    const { managed, home } = await setup()
+    const offline = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home }), async () => { throw new Error("unavailable") })
+    expect((await offline.revokeLocalImage(imageId, 1)).images).toEqual([])
+    const file = join(home, "mcp", "local-image-authorizations.json")
+    for (const value of [{}, { schemaVersion: 1, revision: 2, images: [
+      { imageId, authorizedAt: "now" }, { imageId, authorizedAt: "now" },
+    ] }]) {
+      await writeFile(file, JSON.stringify(value))
+      await expect(managed.checkImage({ type: "local-image", imageId })).rejects.toThrow("Invalid local image authorization registry")
+      await expect(managed.authorizeLocalImage(imageId, 2)).rejects.toThrow("Invalid local image authorization registry")
+    }
+  })
+
   test("hardens runtime and discovery commands and rejects host network profiles", async () => {
     const { managed, home } = await setup()
     const server = await managed.install({ id: "offline", displayName: "Offline", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
@@ -43,6 +99,25 @@ describe("managed MCP servers", () => {
     expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
       network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")
     await rm(home, { recursive: true, force: true })
+  })
+
+  test("container resource profiles apply to runtime and draft discovery and survive setup edits", async () => {
+    const { managed } = await setup()
+    const server = await managed.install({ id: "bounded", displayName: "Bounded", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
+    const resources = { memoryMiB: 256, cpus: 0.5, cpuShares: 256, pidsLimit: 64, readOnly: true }
+    const config = await managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: ["read"], resources }, 0)
+    const expected = ["--memory", "256m", "--memory-swap", "256m", "--cpus", "0.5", "--cpu-shares", "256", "--pids-limit", "64", "--read-only"]
+    for (const command of [managed.command(server, config), await managed.discoveryCommand(server.id, undefined, { network: "none", mounts: [] })]) {
+      expect(command.slice(command.indexOf("--memory"), command.indexOf("--memory") + expected.length)).toEqual(expected)
+    }
+    const updated = await managed.saveConfig(server.id, undefined, { network: "bridge", mounts: [], allowedTools: ["read"] }, config.revision)
+    expect(updated.resources).toEqual(resources)
+    for (const resources of [{ memoryMiB: -1 }, { cpus: 0 }, { cpuShares: 1 }, { pidsLimit: 1.5 }]) {
+      await expect(managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: [], resources }, updated.revision)).rejects.toThrow("invalid MCP server configuration")
+    }
+    const cleared = await managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: [], resources: {} }, updated.revision)
+    expect(managed.command(server, cleared)).not.toContain("--memory")
+    expect(managed.command(server, cleared)).not.toContain("--read-only")
   })
 
   test("resources and prompts use the same scope and revocation gates as tools", async () => {
@@ -354,8 +429,8 @@ describe("managed MCP servers", () => {
       servers: registry.servers.map((server) => server.id === "notes" ? { ...server, source: { type: "local-image", imageId: `sha256:${"b".repeat(64)}` } } : server),
     }))
     expect(Object.keys(await selective.effective(first))).toEqual(["search"])
-    expect((await selective.status("notes", first)).status).toBe("image-missing")
-    expect(selective.authorize(first, "notes", "read")).rejects.toThrow("differs")
+    expect((await selective.status("notes", first)).status).toBe("error")
+    expect(selective.authorize(first, "notes", "read")).rejects.toThrow("not authorized")
     expect((await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home })), "utf8"))
       .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string })
       .some((entry) => entry.id === "notes" && entry.result === "denied")).toBe(true)
@@ -477,7 +552,7 @@ describe("managed MCP servers", () => {
       projects: [first, second].map((root) => ({ projectKey: Paths.projectKeyForPath(root), projectRoot: root })),
       activateWhenReady: false, saveDisabledDraft: true })
     await managed.saveConfig("notes", first, { network: "none", mounts: [{ source: first, target: "/data", readonly: true }], allowedTools: ["read"] }, 0)
-    await managed.saveConfig("notes", second, { network: "bridge", mounts: [], allowedTools: ["write"] }, 0)
+    await managed.saveConfig("notes", second, { network: "bridge", mounts: [], allowedTools: ["write"], resources: { memoryMiB: 256 } }, 0)
     const base = { id: "notes", targetScope: "global" as const, expectedServerRevision: assigned.server.revision,
       projects: [], activateWhenReady: true }
     expect((await managed.previewTransition(base)).blockers).toContain("Select a source project profile")
@@ -485,7 +560,7 @@ describe("managed MCP servers", () => {
     expect((await managed.previewTransition(withSource)).blockers).toContain("Choose mount handling for global")
     const preview = await managed.previewTransition({ ...withSource, mountDecisions: { global: "reuse" } })
     expect(preview.differences.find((item) => item.projectKey === Paths.projectKeyForPath(second))).toEqual({
-      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true, env: false,
+      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true, env: false, resources: true,
     })
     expect(preview.warnings.join(" ")).toContain(first)
     expect(managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).rejects.toThrow("confirm")

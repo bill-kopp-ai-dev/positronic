@@ -23,6 +23,7 @@ export type ServerConfig = {
   mounts: { source: string; target: string; readonly?: boolean }[]
   env?: Record<string, string>
   allowedTools: string[]
+  resources?: { memoryMiB?: number; cpus?: number; cpuShares?: number; pidsLimit?: number; readOnly?: boolean }
 }
 export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
 export type RuntimeStatus = { status: "not-started" | "starting" | "ready" | "degraded"; generation?: string; cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"; message?: string; warnings?: readonly string[] }
@@ -47,7 +48,7 @@ export type TransitionPreview = {
   after: { scope: "global" | "local"; projects: { projectKey: string; projectRoot: string }[]; activated: boolean }
   sourceProfiles: { projectKey: string; config?: ServerConfig }[]
   destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ServerStatus["status"] }[]
-  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean }[]
+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean; resources: boolean }[]
   warnings: string[]; blockers: string[]; imageId?: string
 }
 export type Command =

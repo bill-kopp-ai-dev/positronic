@@ -93,6 +93,9 @@ export const PositronicMcpServerCommand = cmd({
     .command(PositronicMcpServerListCommand)
     .command(PositronicMcpServerShowCommand)
     .command(PositronicMcpServerInstallCommand)
+    .command(PositronicMcpServerLocalImagesCommand)
+    .command(PositronicMcpServerAuthorizeLocalCommand)
+    .command(PositronicMcpServerRevokeLocalCommand)
     .command(PositronicMcpServerInstallIndexCommand)
     .command(PositronicMcpServerAcquireCommand)
     .command(PositronicMcpServerActivateCommand)
@@ -151,6 +154,40 @@ export const PositronicMcpServerShowCommand = effectCmd({
       return value ? McpDocker.Managed.redactConfig(value) : undefined
     })
     console.log(JSON.stringify({ server, config }, null, 2))
+  }),
+})
+
+export const PositronicMcpServerLocalImagesCommand = effectCmd({
+  command: "local-images",
+  describe: "list explicitly authorized local image IDs and the authorization revision",
+  instance: false,
+  handler: Effect.fn("Cli.positronic.mcp.server.localImages")(function* () {
+    const docker = yield* McpDocker.Service
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.localImageAuthorizations()), null, 2))
+  }),
+})
+
+export const PositronicMcpServerAuthorizeLocalCommand = effectCmd({
+  command: "authorize-local <image> <revision>",
+  describe: "authorize one full local Docker image ID at the current authorization revision",
+  instance: false,
+  builder: (yargs) => yargs.positional("image", { type: "string", demandOption: true })
+    .positional("revision", { type: "number", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.mcp.server.authorizeLocal")(function* (args) {
+    const docker = yield* McpDocker.Service
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.authorizeLocalImage(args.image, args.revision)), null, 2))
+  }),
+})
+
+export const PositronicMcpServerRevokeLocalCommand = effectCmd({
+  command: "revoke-local <image> <revision>",
+  describe: "revoke one local image ID for subsequent activation, discovery and calls",
+  instance: false,
+  builder: (yargs) => yargs.positional("image", { type: "string", demandOption: true })
+    .positional("revision", { type: "number", demandOption: true }),
+  handler: Effect.fn("Cli.positronic.mcp.server.revokeLocal")(function* (args) {
+    const docker = yield* McpDocker.Service
+    console.log(JSON.stringify(yield* managedCall(() => docker.managedServers.revokeLocalImage(args.image, args.revision)), null, 2))
   }),
 })
 
@@ -230,6 +267,7 @@ export const PositronicMcpServerConfigureCommand = effectCmd({
     .option("project", { type: "string" }).option("network", { choices: ["none", "bridge"] as const, default: "none" as const })
     .option("request-policy", { type: "string", describe: "JSON file with discovery/read/tool deadlines and per-tool overrides" })
     .option("permissions", { type: "string", describe: "JSON file with resource/template/prompt allowlists; omitted lists allow all" })
+    .option("resources", { type: "string", describe: "JSON file with per-container memoryMiB, cpus, cpuShares, pidsLimit and readOnly" })
     .option("env", { type: "array", string: true, default: [] })
     .option("secret-file", { type: "array", string: true, default: [], describe: "mount an existing host secret file read-only: ENV_NAME=/absolute/path" })
     .option("mount", { type: "array", string: true, default: [] }).option("tools", { type: "string", default: "" }),
@@ -259,6 +297,7 @@ export const PositronicMcpServerConfigureCommand = effectCmd({
       network: args.network, mounts, env: Object.keys(env).length ? env : undefined,
       requestPolicy: args.requestPolicy ? await Bun.file(args.requestPolicy).json() : undefined,
       permissions: args.permissions ? await Bun.file(args.permissions).json() : undefined,
+      resources: args.resources ? await Bun.file(args.resources).json() : undefined,
       allowedTools: args.tools.split(",").map((tool: string) => tool.trim()).filter(Boolean),
     }, args.revision))), null, 2))
   }),

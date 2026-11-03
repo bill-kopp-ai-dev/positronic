@@ -5,7 +5,10 @@
 o checkout atual em 2026-11-02 / 4.0; decisões registradas em 2026-11-02 / 5.0;
 modelo de confiança de A-007(a) registrado em 2026-11-02 / 5.1; política de
 métodos e deadlines de A-007(c) registrada em 2026-11-02 / 5.2; execução técnica
-em 2026-11-02 / **6.0** (resultados e pendências na seção 10).
+em 2026-11-02 / 6.0 (resultados e pendências na seção 10); referência de VPS e
+workload aprovada em 2026-11-02 / 6.1 (§9.1, D-S2-06); decisões sobre imagens
+locais e remediação de findings aprovadas em 2026-11-02 / **6.2** (§9.2,
+D-S2-07/08).
 
 **ID / estado:** S2-AP / **execução parcial**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
@@ -16,7 +19,10 @@ do Docker MCP Catalog pelo índice PBLabs local e byte-pinado). As demais açõe
 ficaram não executadas ou parciais naquele snapshot. **A revisão 6.0 executa
 remediação de código/CI, qualificação OCI e inventários/scans; o plano continua
 parcial por autorização de imagens locais, atualização de pins vulneráveis e
-workload de sizing.** Não houve deploy, publicação nem mutação de MCP de produção.
+qualificação de sizing.** As revisões 6.1/6.2 registram decisões de referência
+da VPS, workload, autorização de imagens locais e correção de findings. A
+implementação das autorizações, atualização de pins e qualificação continuam
+pendentes. Não houve deploy, publicação nem mutação de MCP de produção.
 
 **Checkout executor:** `/home/bill/Projects/alternative-positronic`.
 **HEAD da execução registrada na revisão 3.0:**
@@ -259,13 +265,13 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 | A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | **Aceite técnico local; proteção de CI implementada (§10).** Reutilizados testes de canários/config/CLI/HTTP verdes da suíte ampla; pacote agora consta do workflow. A execução GitHub do workflow novo permanece em A-010; não houve leitura de segredos reais. |
 | A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | **Concluída localmente (§10).** Matriz HTTP real confirma inspect redigido com Basic, bearer e credencial administrativa; preview exige credencial MCP e redige o env. 62 testes do gestor e regressões MCP passaram; revisão/CAS e projeções privadas preservados. Workflow inclui ambas as suítes; execução remota em A-010. |
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | **Aceite local preservado.** Fixtures de Schedule/LocalOperator e isolamento de HOME continuam no CI da aplicação; execução ampla não reabriu o contrato. Não equivale a nova operação em produção. |
-| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial, com bloqueio de segurança (§10).** Candidato canônico escaneado com Trivy 0.76.1/DB 2026-11-02: Debian 1 Critical/95 High e npm incorporado 1 Critical/35 High. SBOM Debian, SBOM de 506 dependências incorporadas e inventário de 3184 entradas npm do lock gerados. Q-S2-02: atualizar pins aprovados e requalificar; sem VEX/waiver ou promoção. |
+| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial, com bloqueio de segurança (§10).** Candidato canônico escaneado com Trivy 0.76.1/DB 2026-11-02: Debian 1 Critical/95 High e npm incorporado 1 Critical/35 High. SBOM Debian, SBOM de 506 dependências incorporadas e inventário de 3184 entradas npm do lock gerados. **Q-S2-02 resolvida por D-S2-08 (§9.2):** atualizar pins Debian/npm, portar patches afetados e requalificar; sem waiver genérico ou promoção antes da triagem por artefato. |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | **Aceite local preservado e contrato reconciliado.** `docs/operator-model.md` explicita autoridade de instalação compartilhada e confiança da VPS dedicada; Basic/bearer não viram identidades individuais. A matriz HTTP de A-003 preserva o contrato; sem ampliar multi-tenancy. |
-| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§10).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. (a)/(d) ainda dependem de Q-S2-01: o caminho legado `local-image` permanece sem a nova autorização explícita enquanto essa política não for escolhida. Supervisor separado não é gate. Índice real vazio não foi promovido. |
+| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§10).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **Q-S2-01 resolvida por D-S2-07 (§9.2):** falta implementar autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, e provar que instalação/atualização consomem essa autorização. Supervisor separado não é gate. Índice real vazio não foi promovido. |
 | A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§10).** Candidato local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. |
 | A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | **Concluída no conjunto operacional auditado (§10).** Documentos operacionais ausentes recuperados do mesmo histórico autorizado, referências de caminhos corrigidas e contratos atuais ligados ao plano/ADR 0053. Zero links ausentes nos seis documentos vivos auditados. Runbooks restaurados datados como históricos; comandos vigentes seguem AGENTS/wrappers do monorepo. Não representa auditoria de todos os links dos relatórios arquivados. |
 | A-010 | F-010 / P2 | Preparar CI protegido e qualificação local por release; publicação externa é fase posterior | Gates locais; etapa 2 IaC/F5.F1/F2 | Suítes afetadas executadas no CI; artefato local identificado por SHA/versão/plataforma/digest e qualificado. Pull anônimo e publicação não fazem parte desta fase | **Parcial (§10).** Workflow inclui testes do gestor e aplicação em quatro shards, sem pipeline Docker Hub. Todos os 300 arquivos existentes foram exercitados; 13 arquivos inicialmente falhos corrigidos e revalidados, mais três arquivos novos. Build OCI local qualificado. Execução GitHub/checks protegidos aguarda envio do código; nenhum push ou alteração remota de proteção foi realizado. |
-| A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§10).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. Compose já conserva RO/cap-drop/NNP/loopback/UID 10001. Q-S2-03: definir carga de referência antes de fixar CPU/memória; duas amostras úteis do smoke (~343 MiB, pico ~1 CPU) não são sizing do workload real. |
+| A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§10).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. Compose já conserva RO/cap-drop/NNP/loopback/UID 10001. **Q-S2-03 resolvida por D-S2-06 (§9.1):** KVM 4 como referência, duas sessões ativas e uma operação local pesada por vez como meta de qualificação. Medir e ajustar orçamento, implementar limites e verificar configuração efetiva continuam pendentes; as duas amostras do smoke não são sizing do workload real. |
 
 ### 3.1. Retornos exigidos pelos servidores MCP
 
@@ -291,7 +297,8 @@ são inventário permanente nem autorização de restart.
    **A-001 foi qualificada localmente na revisão 6.0.** O candidato canônico
    está identificado e passou verify/replay, build/packaging e smoke OCI. A-005
    agora possui scans/SBOMs reais, com findings que bloqueiam promoção. A-009
-   reconciliou os documentos operacionais; A-011 aguarda workload de sizing.
+   reconciliou os documentos operacionais; A-011 aguarda medição/qualificação do
+   workload aprovado em D-S2-06 (§9.1).
 
 3. **AP-3 — Qualificação e integração:** A-005/A-010; A-007 após contratos;
    A-008 e S2-AP-X01 preparam e recebem operação autorizada em janela própria.
@@ -316,9 +323,11 @@ são inventário permanente nem autorização de restart.
    exato, e fazer a instalação consumir essa identidade; aprovação de metadata
    permanece separada da aquisição (D-S2-01).
    - **Estado na revisão 6.0:** (b)/(c) implementadas e verificadas na fatia
-     sintética; lock/aquisição OCI de (d) implementados. Q-S2-01 mantém (a)/(d)
-     parciais no caminho de imagens locais. Q-S2-02 impede promover a candidata
-     vulnerável. Ausência de supervisor separado não bloqueia a fase.
+     sintética; lock/aquisição OCI de (d) implementados. D-S2-07 (§9.2) define
+     autorização explícita por image ID para concluir (a)/(d) no caminho local;
+     implementação ainda pendente. D-S2-08 (§9.2) define atualização de pins e
+     requalificação antes de promover a candidata. Ausência de supervisor
+     separado não bloqueia a fase.
 
 `R-03` remove a exigência de estimar esforço, custo ou prazo por lote. Contratos
 mínimos podem ser revisados em paralelo; não bloquear proteção de segredos por
@@ -676,12 +685,13 @@ Essas correções substituem as afirmações atuais conflitantes das seções 1.
 3 e 5; detalhes em §§6/7 que descrevem a execução 3.0 ficam preservados como
 histórico datado.
 
-## 9. Decisões de escopo e implementação — revisões 5.0–5.2 (2026-11-02)
+## 9. Decisões de escopo e implementação — revisões 5.0–6.1 (2026-11-02)
 
 Decisões registradas por Bill; valem para este plano e não precisam de nova
 aprovação para serem implementadas. A coluna técnica abaixo descreve o momento
 do registro 5.2; sua implementação efetiva na revisão 6.0 está em §3/§10.
 Aceitar uma política não equivale a executar código, build ou operação.
+A seção 9.1 acrescenta a decisão D-S2-06 aprovada na revisão 6.1.
 
 | ID | Decisão | Efeito no plano | Estado técnico |
 |---|---|---|---|
@@ -736,6 +746,102 @@ das revisões anteriores ficam preservados como histórico dessa leitura incompl
 A revisão 5.2 registra a decisão e a correção documental, sem novo teste ou
 alteração de código/runtime.
 
+### 9.1. D-S2-06 — VPS e workload de referência (revisão 6.1)
+
+**Decisão aprovada por Bill em 2026-11-02; resolve Q-S2-03.** Adotar a VPS
+Hostinger KVM 4 dedicada ao Positronic como máquina de referência: **4 vCPUs,
+16 GB de RAM, 200 GB NVMe e 16 TB de transferência**, conforme a
+[oferta consultada](https://www.hostinger.com/br/servidor-vps/). Usar modelos
+por API como hipótese inicial. A meta é qualificar **duas sessões ativas e uma
+operação local pesada por vez**, preservando capacidade administrativa,
+responsividade e recuperação. Essa meta orienta o ensaio; não comprova capacidade
+nem implementa um bloqueio de sessões ou um controle de concorrência.
+
+**Orçamento inicial de memória, sujeito a medição e ajuste:**
+
+| Componente | Orçamento de partida | Carga incluída |
+|---|---|---|
+| Linux, Docker e serviços operacionais | Cerca de 2 GiB | Administração, logs e monitoramento |
+| Core Positronic | Até 3 GiB | Sessões, contexto, streaming, memória e coordenação |
+| Conjunto de MCPs ativos | Até 5 GiB no total | Perfis e limites individuais por servidor |
+| Trabalho local temporário | Até 2 GiB | Um build, indexação ou processamento adicional |
+| Folga | Restante efetivamente disponível | Picos, cache e recuperação |
+
+Esses valores são hipóteses de planejamento, não consumos medidos, reservas
+garantidas ou limites finais. Ajustar à RAM efetivamente disponível no Linux,
+distinguindo GB anunciados de GiB. Contabilizar cada processo no componente em
+que executa: comandos dentro do container do core compartilham seu limite;
+MCPs em outros containers têm orçamento próprio. Não contar a mesma memória
+como capacidade independente em duas linhas.
+
+**CPU:** priorizar o core durante disputa e controlar trabalhos pesados,
+com pesos relativos e tetos onde necessários, sem reservar rigidamente uma CPU.
+Pesos não garantem capacidade exclusiva; quotas limitam uso. A
+[documentação Docker](https://docs.docker.com/engine/containers/resource_constraints/)
+define essa distinção. Buscar inicialmente média prolongada abaixo de cerca de
+**40–50% da capacidade total da VPS**, admitindo picos maiores. É um alvo
+conservador de qualificação, não um limite fixo já aplicado.
+
+A [política de créditos da Hostinger](https://www.hostinger.com/support/how-cpu-credits-work-on-hostinger-vps/)
+consultada apresenta patamar de 60% (equivalente a 2,4 vCPUs no KVM 4) e cerca de
+três horas a uso máximo com saldo cheio, mas contém divergências entre fórmulas
+e percentuais de redução. Confirmar os parâmetros efetivos da instância antes
+de estabelecer garantias. Medir consumo sustentado e comportamento sob redução
+de capacidade, além dos picos; builds, browsers e indexação prolongados devem
+entrar nesse ensaio.
+
+**Cenários de qualificação:**
+
+| Perfil | Carga | Resultado a observar |
+|---|---|---|
+| Uso cotidiano | Uma sessão ativa, MCPs habituais e manutenção em background | Consumo normal, incluindo cold start e sessão longa |
+| Concorrência | Duas sessões ativas e chamadas MCP simultâneas | Responsividade, latência e crescimento de memória |
+| Trabalho intensivo | Sessão interativa durante um build, browser ou indexação | Controle e recuperação durante carga pesada |
+
+Incluir período prolongado para observar créditos de CPU, throttling, latência,
+picos de memória/OOM e crescimento de disco. Dimensionar MCPs individualmente
+e conferir o total das instâncias efetivas por projetos/conexões, não apenas a
+quantidade de servidores instalados. Eventual controle de concorrência deve
+atuar sobre trabalhos pesados, preservando administração e recuperação.
+
+Os 200 GB de disco atendem conjuntamente imagens Docker, projetos, dependências,
+bancos, journals e backups locais. Medir crescimento e definir retenção de logs,
+caches e imagens, preservando dados e versões necessárias para rollback.
+
+**Efeito no plano:** A-011 e S2-AP-X01 passam da escolha do workload à sua
+medição, ajuste de perfis/limites, implementação e inspeção efetiva. Registrar os
+resultados técnicos neste plano. A aprovação desta referência não fecha os
+aceites técnicos nem registra provisionamento, implantação ou mutação de runtime.
+
+### 9.2. Decisões de autorização local e segurança — revisão 6.2
+
+**D-S2-07 / A-007(a),(d) — imagens locais.** Bill aprovou autorização explícita
+por image ID completo para imagens que não tenham metadata aprovada no índice.
+Essa autorização deve ser registrada separadamente do `capabilities.lock` do
+índice e vinculada à identidade integral da imagem; não autoriza automaticamente
+outras imagens locais nem altera a separação entre aprovação de metadata e
+aquisição. O gestor deve exigir e verificar a autorização em instalação,
+atualização e demais caminhos gerenciados de lifecycle. A decisão encerra
+Q-S2-01; schema, persistência, validações e testes de aceitação continuam
+pendentes. A identidade deve ser relida antes de mutações e manter CAS,
+ownership, auditoria e recuperação.
+
+**D-S2-08 / A-005 — remediação do scan.** Bill aprovou atualizar os pins Debian
+e npm afetados pelos findings e requalificar a candidata. O scan registrado na
+seção 10 reportou 2 Critical e 130 High somados entre Debian e dependências npm
+incorporadas; os próximos pins devem ser escolhidos a partir dos advisories e da
+compatibilidade do candidato, sem presumir que repuxar o mesmo tag corrige o
+artefato. Portar os patches locais afetados, incluindo a integração do SDK MCP,
+e repetir build, inventários/SBOMs e scan identificados por versão do scanner,
+DB, SHA e image ID. Cada finding remanescente exige triagem por aplicabilidade e
+decisão restrita ao CVE/artefato. A decisão encerra Q-S2-02, mas A-005 continua
+bloqueando promoção até que correções e requalificação passem. Não há waiver
+genérico, VEX, publicação ou promoção aprovada por esta decisão.
+
+Q-S2-01 e Q-S2-02 deixam de ser bloqueios de decisão. Suas linhas históricas na
+seção 10.5 apontam para D-S2-07/08; implementação e qualificação permanecem
+gates técnicos de A-007 e A-005.
+
 ## 10. Execução técnica — revisão 6.0 (2026-11-02)
 
 Bill autorizou executar este plano e apresentar decisões bloqueadoras no chat.
@@ -756,7 +862,8 @@ As seções 6–8 e os totais anteriores preservam os snapshots históricos.
   puxa explicitamente por digest/plataforma. `install-index` inicia desativado.
   Instalação/update/restore/resolução/chamada do caminho OCI exigem identidade
   presente no lock e confirmada pelo Engine. Revogação é rechecável no runtime.
-  A política do caminho legado de imagens locais é Q-S2-01, ainda pendente.
+  A política do caminho legado de imagens locais está definida por D-S2-07
+  (§9.2); implementação da autorização continua pendente.
 - Gestor/CLI/HTTP/TUI: `--cap-drop=ALL`,
   `--security-opt=no-new-privileges:true`, rede `none` por padrão e `bridge`
   explícita; `host` rejeitado. Corrigido foco inicial da TUI para localizar
@@ -894,22 +1001,24 @@ o SBOM não substitui análise de aplicabilidade.
   bundle local; não foi aplicado um override genérico nem removido finding.
 
 **A-005 não está encerrada.** Não há VEX, waiver genérico, troca de base/pin,
-assinatura, release ou promoção autorizada por este resultado. Q-S2-02 resolve
-como prosseguir com os novos pins e a triagem restrita dos achados remanescentes.
+assinatura, release ou promoção autorizada por este resultado. D-S2-08 (§9.2)
+define atualizar pins e fazer triagem restrita dos achados remanescentes; a
+execução e requalificação continuam pendentes.
 
 A medição de recurso capturou duas amostras úteis durante parte do smoke:
 343,4/341,1 MiB, CPU 99,04%/10,17%, 16 processos; a amostra de container parado
 não entra no sizing. É um baseline sintético sem inferência e sem workload MCP
 real, não um percentil de produção. O Compose não recebeu CPU/memória inventados
-com base nessas duas amostras; Q-S2-03 define a carga a medir/qualificar.
+com base nessas duas amostras. Posteriormente, D-S2-06 (§9.1, revisão 6.1)
+resolveu Q-S2-03 e definiu a carga a medir/qualificar.
 
 ### 10.5. Decisões pendentes apresentadas no chat
 
 | ID | Dúvida que bloqueia | Sugestão técnica | Efeito enquanto não houver resposta |
 |---|---|---|---|
-| Q-S2-01 | Como autorizar imagens locais que não possuem metadata aprovada no índice? | Preservar desenvolvimento com autorização local explícita por image ID completo, em registro separado do lock do índice; alternativa: aceitar somente releases do índice. Não adotar automaticamente todas as imagens existentes. | O caminho legado local permanece como estava; A-007(a)/(d) continuam parciais. Não implantar a política como se já restringisse todos os installs. |
-| Q-S2-02 | Quais novos pins adotar para corrigir os findings de Debian/npm e como tratar os remanescentes? R-08 exige pin aprovado. | Atualizar snapshot/pacotes Debian corrigidos e versões npm compatíveis; preservar Bun/Effect inicialmente. Portar patch SDK e requalificar. O tag Bun 1.3.14-slim inspecionado ainda aponta ao mesmo manifest amd64, portanto não presumir que repuxá-lo corrige o sistema. Alternativa: analisar aplicabilidade e decidir exceções por CVE/artefato, sem waiver geral. | Candidata vulnerável não pode ser promovida; nenhum pin ou VEX foi alterado. |
-| Q-S2-03 | Qual concorrência/workload inicial deve fundamentar CPU e memória do Compose? | Começar com core para um agente/uma sessão ativa, MCPs dimensionados à parte, e medir folga sob essa carga; alternativa: definir quantidade de sessões/tarefas simultâneas e qualificar o perfil maior. | Sizing continua aberto; nenhum limite do Percival ou de fixture foi copiado como sizing final. |
+| Q-S2-01 — resolvida na revisão 6.2 | Como autorizar imagens locais que não possuem metadata aprovada no índice? | **D-S2-07 (§9.2) aprovada:** autorização local explícita por image ID completo, registrada separadamente do lock do índice. | Escolha de política encerrada. Implementar registro, validação e consumo da autorização nos caminhos de instalação/atualização do gestor, como parte de A-007; não presumir autorização de imagens existentes. |
+| Q-S2-02 — resolvida na revisão 6.2 | Quais novos pins adotar para corrigir os findings de Debian/npm e como tratar os remanescentes? R-08 exige pin aprovado. | **D-S2-08 (§9.2) aprovada:** atualizar pins Debian/npm, portar patches afetados e requalificar com triagem dos findings restantes por artefato. | Escolha da estratégia encerrada. Candidata vulnerável continua sem promoção até atualização, scan/SBOM identificados e requalificação em A-005. |
+| Q-S2-03 — resolvida na revisão 6.1 | Qual concorrência/workload inicial deve fundamentar CPU e memória do Compose? | **D-S2-06 (§9.1) aprovada:** KVM 4 dedicado (4 vCPUs, 16 GB RAM, 200 GB NVMe, 16 TB de transferência), modelos por API, meta de duas sessões ativas e uma operação local pesada por vez; orçamento inicial e três perfis de qualificação definidos. | Escolha de máquina/workload encerrada. Medições, ajuste e aplicação dos limites continuam pendentes em A-011/S2-AP-X01; valores de partida não são sizing comprovado. |
 
 O envio do código e a execução dos checks no GitHub permanecem pendentes em
 A-010. Não houve commit/push no checkout principal nem alteração remota de

@@ -5,6 +5,8 @@ import { createHash } from "node:crypto"
 import { Schema } from "effect"
 import { RequestPolicy } from "./request-policy"
 import { CapabilitiesLock } from "./capabilities-lock"
+import { LocalImageAuthorization } from "./local-image-authorization"
+import { ContainerResources } from "./container-resources"
 import { Paths } from "@positronic/projects"
 import { mcpAuditPath, registryPath } from "./paths"
 import { Executions, homeIdentity, isManagedCommand } from "./execution"
@@ -44,7 +46,7 @@ export type TransitionPreview = {
   after: { scope: "global" | "local"; projects: readonly { projectKey: string; projectRoot: string }[]; activated: boolean }
   sourceProfiles: { projectKey: string; config?: ServerConfig }[]
   destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ManagedServerStatus["status"] }[]
-  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean }[]
+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean; resources: boolean }[]
   warnings: string[]
   blockers: string[]
   imageId?: string
@@ -150,8 +152,54 @@ export class ManagedServers {
     return { source: { type: "pinned-image" as const, reference: app.repositoryDigest }, snapshotSha256: lock.snapshotSha256 }
   }
 
+  async localImageAuthorizations(): Promise<LocalImageAuthorization.Registry> {
+    const value = await readJson(join(this.paths.home, "mcp", "local-image-authorizations.json"))
+    if (value === undefined) return { schemaVersion: 1, revision: 0, images: [] }
+    const decoded = Schema.decodeUnknownOption(LocalImageAuthorization.Registry)(value)
+    if (decoded._tag === "None" || !Number.isSafeInteger(decoded.value.revision) ||
+      new Set(decoded.value.images.map((image) => image.imageId)).size !== decoded.value.images.length) {
+      throw error("invalid-manifest", "Invalid local image authorization registry")
+    }
+    return decoded.value
+  }
+
+  async authorizeLocalImage(imageId: string, revision: number) {
+    return this.changeLocalImageAuthorization(imageId, revision, true)
+  }
+
+  async revokeLocalImage(imageId: string, revision: number) {
+    return this.changeLocalImageAuthorization(imageId, revision, false)
+  }
+
+  private async changeLocalImageAuthorization(imageId: string, revision: number, authorized: boolean) {
+    validateSource({ type: "local-image", imageId })
+    return this.locked(async () => {
+      const previous = await this.localImageAuthorizations()
+      if (previous.revision !== revision) throw error("invalid-manifest", "Local image authorization revision conflict")
+      // Revocation must remain possible after the image has been removed from Docker.
+      if (authorized && (await this.inspectImage(imageId)).Id !== imageId) throw error("docker", "MCP image identity differs from authorization")
+      if (previous.images.some((image) => image.imageId === imageId) === authorized) return previous
+      const next: LocalImageAuthorization.Registry = {
+        schemaVersion: 1, revision: previous.revision + 1,
+        images: (authorized ? [...previous.images, { imageId, authorizedAt: new Date().toISOString() }]
+          : previous.images.filter((image) => image.imageId !== imageId)).sort((a, b) => a.imageId.localeCompare(b.imageId)),
+      }
+      const action = authorized ? "authorize-local-image" : "revoke-local-image"
+      await this.audit(action, imageId, "started")
+      await writeJson(join(this.paths.home, "mcp", "local-image-authorizations.json"), next)
+      await this.audit(action, imageId, "committed")
+      return next
+    })
+  }
+
   private async checkAuthorization(source: ImageSource) {
-    if (source.type === "local-image") return
+    if (source.type === "local-image") {
+      if (!(await this.localImageAuthorizations()).images.some((image) => image.imageId === source.imageId)) {
+        await this.audit("image-authorization", source.imageId, "denied")
+        throw error("invalid-manifest", "MCP local image is not authorized; use mcp server authorize-local with its full image ID and authorization revision")
+      }
+      return
+    }
     const lock = await this.capabilitiesLock()
     if (!lock.apps.some((app) => app.repositoryDigest === source.reference)) throw error("invalid-manifest", "MCP image is not authorized in capabilities.lock")
   }
@@ -268,7 +316,7 @@ export class ManagedServers {
       if (registry.servers.some((server) => server.id === input.id)) {
         throw error("invalid-manifest", "server ID already exists")
       }
-      await this.checkAuthorization(input.source)
+      await this.checkImage(input.source)
       const server: InstalledServer = {
         ...input, transport: "stdio", activated: false, allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(),
       }
@@ -283,6 +331,7 @@ export class ManagedServers {
       const registry = await this.registry()
       const previous = requireServer(registry, id)
       if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
+      if (activated) await this.checkImage(previous.source)
       if (previous.activated === activated) return previous
       const next: InstalledServer = { ...previous, activated, revision: revision + 1 }
       validateServer(next)
@@ -346,6 +395,7 @@ export class ManagedServers {
       tools: JSON.stringify(item.config!.allowedTools) !== JSON.stringify(source!.allowedTools),
       mounts: JSON.stringify(item.config!.mounts) !== JSON.stringify(source!.mounts),
       env: JSON.stringify(item.config!.env ?? {}) !== JSON.stringify(source!.env ?? {}),
+      resources: JSON.stringify(item.config!.resources ?? {}) !== JSON.stringify(source!.resources ?? {}),
     }))
     const targets = input.targetScope === "global" ? [{ projectKey: "global" }] : projects
     const destinationProfiles: TransitionPreview["destinationProfiles"] = await Promise.all(targets.map(async (target) => {
@@ -435,6 +485,7 @@ export class ManagedServers {
         configurationId: previous.scope === input.targetScope ? previous.configurationId : crypto.randomUUID(),
       }
       validateServer(next)
+      if (next.activated) await this.checkImage(next.source)
       const destinationFiles = preview.destinationProfiles.map((item) => ({
         path: item.projectKey === "global" ? join(this.paths.home, "mcp", "servers", `${input.id}.json`)
           : join(preview.proposal.projects.find((project) => project.projectKey === item.projectKey)!.projectRoot, ".positronic", "mcp", "servers", `${input.id}.json`),
@@ -548,7 +599,7 @@ export class ManagedServers {
           delete env[`${mount.name}_FILE`]
         }
       }
-      const next: ServerConfig = { ...input, requestPolicy: input.requestPolicy ?? previous?.requestPolicy, permissions: input.permissions ?? previous?.permissions, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
+      const next: ServerConfig = { ...input, requestPolicy: input.requestPolicy ?? previous?.requestPolicy, permissions: input.permissions ?? previous?.permissions, resources: input.resources ?? previous?.resources, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
       validateConfig(next)
       await this.audit("config", id, "started", projectRoot)
       await checkMounts(next)
@@ -606,6 +657,7 @@ export class ManagedServers {
       if (await this.transitionPending(server.id)) throw error("invalid-profile", "MCP transition needs recovery")
       const registry = await this.registry()
       if (registry.servers.some((item) => item.id === server.id)) throw error("invalid-profile", "MCP server ID already exists")
+      await this.checkImage(server.source)
       const retained = (await readJson(join(location, "retained-projects.json")) ?? []) as unknown
       if (!Array.isArray(retained) || new Set(retained).size !== retained.length ||
         retained.some((root) => typeof root !== "string" || server.allowedProjects.some((project) => project.projectRoot === root))) {
@@ -694,7 +746,7 @@ export class ManagedServers {
     await this.audit("call", id, result, resolve(projectRoot), tool)
   }
 
-  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env">): readonly string[] {
+  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env" | "resources">): readonly string[] {
     if (!["none", "bridge"].includes(config.network)) throw error("invalid-profile", "MCP network must be none or bridge")
     const environment = Object.entries(config.env ?? {}).flatMap(([name, value]) => {
       if (value === `\${${name}}`) return ["--env", name]
@@ -705,6 +757,7 @@ export class ManagedServers {
     return [
       "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
       "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
+      ...ContainerResources.argumentsFor(config.resources),
       "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
       "--label", `io.positronic.server-name=${server.id}`,
       "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
@@ -723,7 +776,7 @@ export class ManagedServers {
       validateConfig({ schemaVersion: 2, serverId: id, revision: 1, ...draft, allowedTools: [] })
     }
     const saved = await this.config(id, projectRoot)
-    const config = draft ? { ...draft, env: saved?.env, allowedTools: [] } : saved
+    const config = draft ? { ...draft, env: saved?.env, resources: saved?.resources, allowedTools: [] } : saved
     if (!config) throw error("invalid-profile", "configure the server before discovering tools")
     await checkMounts(config)
     await this.checkImage(server.source)
@@ -774,7 +827,7 @@ export class ManagedServers {
       if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
       const next = { ...change(previous), revision: revision + 1 }
       validateServer(next)
-      if (action === "image") await this.checkAuthorization(next.source)
+      if (action === "image") await this.checkImage(next.source)
       return {
         registry: { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) },
         result: next,

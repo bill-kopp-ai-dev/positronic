@@ -764,7 +764,7 @@ export function McpManagedLayout(props: { api: TuiPluginApi }) {
     } else {
       const review = await choose("Review MCP reach and configuration", [
         { title: "Apply transition", value: "apply", description: `${before} → ${after} · activation ${preview.after.activated ? "on" : "off"} · ${preview.destinationProfiles.map((item) => `${item.projectKey}: ${item.config?.network ?? "no profile"}, ${item.config?.allowedTools.length ?? 0} tools, ${item.config?.mounts.length ?? 0} mounts, ${item.availability}`).join("; ")} · ${preview.warnings.join("; ")}` },
-        { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts", item.env && "environment"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
+        { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts", item.env && "environment", item.resources && "container resources"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
       ])
       if (review !== "apply") return
     }

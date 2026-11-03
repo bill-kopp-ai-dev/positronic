@@ -10,6 +10,12 @@ services:
     read_only: true
     cap_drop: [ALL]
     security_opt: [no-new-privileges:true]
+    # D-S2-06: up to 3 GiB for core plus 2 GiB for its child workloads.
+    # Initial KVM 4 profile; qualify sustained load before deployment.
+    mem_limit: 5g
+    mem_reservation: 2g
+    memswap_limit: 5g
+    cpu_shares: 1024
     command: [server]
     ports:
       - "127.0.0.1:${POSITRONIC_HOST_PORT:-4096}:4096"

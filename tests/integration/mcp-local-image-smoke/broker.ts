@@ -34,6 +34,7 @@ const image = Bun.spawnSync(["docker", "image", "inspect", "positronic-mcp-i15-f
 })
   .stdout.toString()
   .trim()
+await managed.authorizeLocalImage(image, 0)
 const install = await managed.install({
   id: "broker-fixture",
   displayName: "Fixture",

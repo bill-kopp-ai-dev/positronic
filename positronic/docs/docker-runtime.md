@@ -33,7 +33,8 @@ ancestralidade e registra SHA-256 do delta base→fork, além dos hashes dos
 patches de dependências. Isso não substitui o catálogo/auditoria de F3.8.
 
 As [bases](./docker-bases.md) são fixadas por digest amd64. Pacotes adicionais
-vêm do snapshot Debian assinado `20261018T000000Z`; versões instaladas e hashes
+vêm do snapshot Debian assinado fixado em `positronic/build/debian-snapshot.txt`;
+o build atualiza também os pacotes herdados da base. Versões instaladas e hashes
 dos índices ficam em `/opt/positronic/build/`. O lock é instalado com
 `--frozen-lockfile --ignore-scripts` e conferido antes/depois. Não se executam
 Husky, downloads Electron/node-gyp ou postinstall: os pacotes fixados já

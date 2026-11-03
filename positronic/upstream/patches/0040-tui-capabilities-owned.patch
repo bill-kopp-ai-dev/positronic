@@ -5859,7 +5859,7 @@ index 0000000000000000000000000000000000000000..f63dec8ad6af947b948903ac94aae1fe
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 new file mode 100644
-index 0000000000000000000000000000000000000000..bfdb7b746e972d9cec150e49f461228a3b6414ce
+index 0000000000000000000000000000000000000000..b72472d2951a2bd83f2c8f630c990e7d2f29425b
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/manage.tsx
 @@ -0,0 +1,1029 @@
@@ -6629,7 +6629,7 @@ index 0000000000000000000000000000000000000000..bfdb7b746e972d9cec150e49f461228a
 +    } else {
 +      const review = await choose("Review MCP reach and configuration", [
 +        { title: "Apply transition", value: "apply", description: `${before} → ${after} · activation ${preview.after.activated ? "on" : "off"} · ${preview.destinationProfiles.map((item) => `${item.projectKey}: ${item.config?.network ?? "no profile"}, ${item.config?.allowedTools.length ?? 0} tools, ${item.config?.mounts.length ?? 0} mounts, ${item.availability}`).join("; ")} · ${preview.warnings.join("; ")}` },
-+        { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts", item.env && "environment"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
++        { title: "Cancel", value: "cancel", description: preview.differences.map((item) => `${item.projectKey}: ${[item.network && "network", item.tools && "tools", item.mounts && "mounts", item.env && "environment", item.resources && "container resources"].filter(Boolean).join(", ")}`).join("; ") || "No changes made" },
 +      ])
 +      if (review !== "apply") return
 +    }
@@ -6894,10 +6894,10 @@ index 0000000000000000000000000000000000000000..bfdb7b746e972d9cec150e49f461228a
 +}
 diff --git c/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..ba7ad0e7769a085a6e6d5052dd35bf7d46da5790
+index 0000000000000000000000000000000000000000..e17d32ff5374e30e195fc51da1190ee0ff44bfe0
 --- /dev/null
 +++ i/packages/tui/src/feature-plugins/positronic/mcp/managed-api.ts
-@@ -0,0 +1,104 @@
+@@ -0,0 +1,105 @@
 +import type { TuiPluginApi } from "@opencode-ai/plugin/tui"
 +import { Paths } from "@positronic/projects"
 +import { join } from "node:path"
@@ -6923,6 +6923,7 @@ index 0000000000000000000000000000000000000000..ba7ad0e7769a085a6e6d5052dd35bf7d
 +  mounts: { source: string; target: string; readonly?: boolean }[]
 +  env?: Record<string, string>
 +  allowedTools: string[]
++  resources?: { memoryMiB?: number; cpus?: number; cpuShares?: number; pidsLimit?: number; readOnly?: boolean }
 +}
 +export type ServerStatus = { status: "disabled" | "unassigned" | "pending-configuration" | "pending-tools" | "ready" | "image-missing" | "error"; reason?: string }
 +export type RuntimeStatus = { status: "not-started" | "starting" | "ready" | "degraded"; generation?: string; cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"; message?: string; warnings?: readonly string[] }
@@ -6947,7 +6948,7 @@ index 0000000000000000000000000000000000000000..ba7ad0e7769a085a6e6d5052dd35bf7d
 +  after: { scope: "global" | "local"; projects: { projectKey: string; projectRoot: string }[]; activated: boolean }
 +  sourceProfiles: { projectKey: string; config?: ServerConfig }[]
 +  destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ServerStatus["status"] }[]
-+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean }[]
++  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean; resources: boolean }[]
 +  warnings: string[]; blockers: string[]; imageId?: string
 +}
 +export type Command =

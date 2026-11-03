@@ -1,6 +1,7 @@
 FROM docker.io/oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef AS build
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
+COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
 RUN sh /build-debian.sh gcc libc6-dev libssl-dev binutils git ca-certificates
 WORKDIR /build
 COPY packages/ packages/
@@ -51,9 +52,10 @@ RUN mkdir -p /out/bin /out/runtime /out/build && \
 FROM docker.io/oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0 AS runtime
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
+COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
 RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 && \
     groupadd --gid 10001 positronic && useradd --uid 10001 --gid 10001 --home-dir /home/positronic --shell /bin/bash positronic && \
-    install -d -m 0700 -o 10001 -g 10001 /home/positronic && rm /build-debian.sh
+    install -d -m 0700 -o 10001 -g 10001 /home/positronic && rm /build-debian.sh /debian-snapshot.txt
 COPY --from=build /out/ /opt/positronic/
 RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,readonly \
     cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \

@@ -62,6 +62,7 @@ const engine = await command(["docker", "info", "--format", "{{.ID}}"])
 const docker = process.env.DOCKER_HOST && !process.env.DOCKER_CONTEXT
   ? ["--host", process.env.DOCKER_HOST] : ["--context", await command(["docker", "context", "show"]) ]
 for (const id of ["agentmail", "notes"]) {
+  await managed.authorizeLocalImage(id === "notes" ? notesImage : image, (await managed.localImageAuthorizations()).revision)
   const installed = await managed.install({ id, displayName: id, description: "Issue 0017 fixture", version: "1", scope: "global",
     source: { type: "local-image", imageId: id === "notes" ? notesImage : image } })
   await managed.saveConfig(id, undefined, { network: "none", mounts: id === "notes" ? [{ source: vault, target: "/vault", readonly: false }] : [],

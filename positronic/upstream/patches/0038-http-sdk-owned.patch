@@ -623,10 +623,10 @@ index 0000000000000000000000000000000000000000..586e53c2f0b97bee635ab1aa52e9569c
 +] as const
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..af9e14112f5da6f17ce5262b67fa8b143b576e86
+index 0000000000000000000000000000000000000000..e54aa15dafe6b23aa95fcbe6f1d6bd336ca2fe2b
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/groups/positronic.ts
-@@ -0,0 +1,1514 @@
+@@ -0,0 +1,1516 @@
 +import { harnessEndpoints, HarnessErrors, IdentityUpdateRequest } from "./harness"
 +import { NavigatorStatus, OperationStatus } from "@/positronic/memory/navigator"
 +import { Authorization } from "../middleware/authorization"
@@ -1111,6 +1111,7 @@ index 0000000000000000000000000000000000000000..af9e14112f5da6f17ce5262b67fa8b14
 +      tools: Schema.Boolean,
 +      mounts: Schema.Boolean,
 +      env: Schema.Boolean,
++      resources: Schema.Boolean,
 +    }),
 +  ),
 +  warnings: Schema.Array(Schema.String),
@@ -1171,6 +1172,7 @@ index 0000000000000000000000000000000000000000..af9e14112f5da6f17ce5262b67fa8b14
 +    allowedTools: Schema.Array(Schema.String),
 +    requestPolicy: McpSchema.ServerConfig.fields.requestPolicy,
 +    permissions: McpSchema.ServerConfig.fields.permissions,
++    resources: McpSchema.ServerConfig.fields.resources,
 +    revision: Schema.Number,
 +  }),
 +  Schema.Struct({
@@ -2388,10 +2390,10 @@ index 0000000000000000000000000000000000000000..f1923d92d25a1f64d58e113dd35c7b34
 +}
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..05c87147e0960f2e08657fb87654ca1650406e94
+index 0000000000000000000000000000000000000000..55624cbad6371b225b96ad6ec0cfaef4a26d3143
 --- /dev/null
 +++ i/packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts
-@@ -0,0 +1,1632 @@
+@@ -0,0 +1,1633 @@
 +import { makeHarnessHandlers } from "./harness"
 +import { JournalContext } from "@/positronic/journal/context"
 +import { MemoryAccess } from "@/positronic/memory/access"
@@ -3474,6 +3476,7 @@ index 0000000000000000000000000000000000000000..05c87147e0960f2e08657fb87654ca16
 +                  allowedTools: input.allowedTools,
 +                  requestPolicy: input.requestPolicy,
 +                  permissions: input.permissions,
++                  resources: input.resources,
 +                },
 +                input.revision,
 +              ))

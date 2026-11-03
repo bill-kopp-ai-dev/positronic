@@ -482,6 +482,7 @@ const McpTransitionPreview = Schema.Struct({
       tools: Schema.Boolean,
       mounts: Schema.Boolean,
       env: Schema.Boolean,
+      resources: Schema.Boolean,
     }),
   ),
   warnings: Schema.Array(Schema.String),
@@ -542,6 +543,7 @@ const McpManagedCommand = Schema.Union([
     allowedTools: Schema.Array(Schema.String),
     requestPolicy: McpSchema.ServerConfig.fields.requestPolicy,
     permissions: McpSchema.ServerConfig.fields.permissions,
+    resources: McpSchema.ServerConfig.fields.resources,
     revision: Schema.Number,
   }),
   Schema.Struct({

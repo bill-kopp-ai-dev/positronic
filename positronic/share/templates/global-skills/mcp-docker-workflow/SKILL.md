@@ -18,7 +18,15 @@ exposes only the tools in its allowlist. A missing image, mount, configuration
 or project assignment leaves it unavailable. The Docker command always uses
 the full image ID or pinned RepoDigest with `--pull=never`.
 
-The TUI can select an image in the local Docker Engine or accept a full
+Local images require prior explicit authorization by full ID. Read
+`positronic mcp server local-images`, then use
+`positronic mcp server authorize-local <full-image-id> <authorization-revision>`.
+This authorization is stored separately from the index's `capabilities.lock`;
+existing installations are never authorized implicitly. Revoking with
+`revoke-local <full-image-id> <authorization-revision>` blocks subsequent use
+without stopping in-flight requests. Recheck identity/revision before updates.
+
+The TUI can select an authorized image in the local Docker Engine or accept a full
 `sha256:<64 hex>` image ID. Configure network and mounts, discover tools, then
 select the allowed tools and activate. Mount entries use
 `/host/path|/container/path|ro` or `rw`, separated by semicolons. Credential
@@ -36,12 +44,16 @@ the image must still exist in the local Docker Engine. This restores the saved
 installation and configuration. To install a new local image, use `/mcp` →
 Installed and select the image in the local Engine. The CLI help also lists
 `install-local` and `update-image`, but the current native `install-local`
-command did not create an installation in the isolated D10 smoke; use the TUI
-for a fresh install until that CLI path is corrected and re-exercised.
+command did not create an installation in the historical isolated D10 smoke.
+Stage-2 adds explicit authorization and requalifies the checkout; an installed
+native binary still needs its own authorized rebuild and installation.
 
 ```bash
 positronic mcp server list
 positronic mcp server show <id> [--project <project>]
+positronic mcp server local-images
+positronic mcp server authorize-local <full-image-id> <authorization-revision>
+positronic mcp server revoke-local <full-image-id> <authorization-revision>
 positronic mcp server configure <id> <config-revision> --network none --mount '/host|/container|ro' --tools tool_a,tool_b
 positronic mcp server discover <id> [--project <project>]
 positronic mcp server activate <id> <revision>
@@ -65,6 +77,11 @@ Do not edit `$POSITRONIC_HOME/mcp/registry.json` or server configuration files
 directly. The managed service owns their schema, revisions, backups and audit
 records. If the supported restore path cannot validate a backup or local image,
 stop and preserve the backup for diagnosis instead of repairing JSON by hand.
+
+Use `configure ... --resources <json-file>` for a qualified per-MCP profile:
+`memoryMiB`, `cpus` (quota), `cpuShares` (relative weight), `pidsLimit` and
+`readOnly`. Count every active container instance. Do not infer limits from the
+number of installed servers or impose a read-only rootfs without qualification.
 
 The older `mcp catalog`, `mcp profile` and two-argument
 `mcp server inspect <catalog> <server>` commands are historical F5 inspection

@@ -83,3 +83,9 @@ são conferidos contra `git archive` da base, mesmo que o source-map histórico
 registre o fork anterior. Arquivos exclusivos do fork continuam exigindo hash
 histórico ou patch auditado. Regressão com repositório Git sintético prova aceite
 da reversão e rejeição de alteração/remoção não catalogada; nenhum hash é relaxado.
+
+D-S2-08 autoriza remediação dos pins vulneráveis: snapshot Debian único em
+`positronic/build/debian-snapshot.txt`, upgrade dos pacotes herdados em ambas as
+stages, lock npm atualizado e patches locais portados para MCP SDK 1.32.1 e
+pacote 21.5.1. Bun OCI 1.3.14, Bun nativo 1.4.2 e Effect permanecem fixados.
+Build/SBOM/scan e limitações dos findings remanescentes ficam no plano Stage-2.

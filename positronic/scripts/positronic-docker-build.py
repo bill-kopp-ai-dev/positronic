@@ -57,7 +57,7 @@ def main():
         command += ["--build-arg", f"{key}={value}"]
     command += ["."]
     record = {"commit": commit, "sourceLayout": "monorepo", "archivedFork": actual, "upstream": origin, "patchCatalogSha256": delta, "patches": catalog["patches"], "dirty": dirty, "sourceTree": tree, "tag": tag, "arguments": arguments, "command": command, "inputs": inputs,
-              "bun": "1.3.14", "platform": "linux/amd64", "debianSnapshot": "20261018T000000Z",
+              "bun": "1.3.14", "platform": "linux/amd64", "debianSnapshot": (ROOT / "positronic/build/debian-snapshot.txt").read_text().strip(),
               "buildBase": "oven/bun:1.3.14-debian@sha256:431b37ce1acfed987e4f5b6c86a9f210ff63285a912fc5f21e18aeac0cb067ef",
               "runtimeBase": "oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0"}
     (output / "build-record.json").write_text(json.dumps(record, indent=2) + "\n")

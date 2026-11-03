@@ -27,6 +27,7 @@ const managed = new ManagedServers(
 const docker = ["--context", manifest.dockerContext]
 
 if (process.argv[2] === "setup") {
+  await managed.authorizeLocalImage(manifest.image, 0)
   for (const index of [1, 2, 3, 4, 5, 6]) {
     const installed = await managed.install({
       id: `attach-fixture-${index}`,

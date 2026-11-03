@@ -1080,6 +1080,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
                   allowedTools: input.allowedTools,
                   requestPolicy: input.requestPolicy,
                   permissions: input.permissions,
+                  resources: input.resources,
                 },
                 input.revision,
               ))

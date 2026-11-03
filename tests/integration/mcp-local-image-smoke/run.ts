@@ -6,6 +6,7 @@ import { managedStdio } from "../../../packages/opencode/src/mcp/managed-stdio"
 import { assertFixtureClean } from "./lifecycle"
 import { Paths } from "../../../packages/positronic-projects/src/index"
 import { ManagedServers } from "../../../packages/positronic-mcp-docker/src/managed"
+import { homeIdentity } from "../../../packages/positronic-mcp-docker/src/execution"
 import { make } from "../../../packages/positronic-mcp-docker/src/service"
 import { Effect } from "../../../packages/opencode/node_modules/effect/dist/index.js"
 
@@ -32,6 +33,7 @@ for (const project of projects) {
 }
 const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
 const managed = new ManagedServers(paths)
+await managed.authorizeLocalImage(imageId, 0)
 const installed = await managed.install({
   id: "local_smoke",
   displayName: "Local smoke",
@@ -52,7 +54,8 @@ const preview = await managed.previewTransition({
 })
 if (preview.blockers.length) throw new Error(preview.blockers.join("; "))
 const allowed = (await managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).server
-await managed.saveConfig(installed.id, projects[0], { network: "none", mounts: [], allowedTools: ["ping"] }, 0)
+await managed.saveConfig(installed.id, projects[0], { network: "none", mounts: [], allowedTools: ["ping"],
+  resources: { memoryMiB: 64, cpus: 0.5, cpuShares: 256, pidsLimit: 64, readOnly: true } }, 0)
 await managed.activate(installed.id, true, allowed.revision)
 if (Object.keys(await managed.effective(projects[1]!)).length)
   throw new Error("local server leaked into unassigned project")
@@ -68,6 +71,20 @@ try {
   await managed.authorize(projects[0]!, installed.id, "ping")
   const result = await client.callTool({ name: "ping", arguments: {} })
   if (result.content[0]?.type !== "text" || result.content[0].text !== "pong") throw new Error("tool call failed")
+  const container = await docker(["ps", "-q", "--filter", `label=io.positronic.home=${homeIdentity(home)}`])
+  if (!container || container.includes("\n")) throw new Error("fixture must own exactly one container")
+  const effective = JSON.parse(await docker(["inspect", "--format", "{{json .HostConfig}}", container]))
+  if (effective.Memory !== 64 * 1024 * 1024 || effective.MemorySwap !== effective.Memory ||
+    effective.NanoCpus !== 500_000_000 || effective.CpuShares !== 256 || effective.PidsLimit !== 64 ||
+    !effective.ReadonlyRootfs || !effective.Init || !effective.CapDrop.includes("ALL") ||
+    !effective.SecurityOpt.includes("no-new-privileges:true") || effective.NetworkMode !== "none") {
+    throw new Error("effective container resource/hardening profile differs")
+  }
+  await managed.revokeLocalImage(imageId, 1)
+  const denied = await managed.authorize(projects[0]!, installed.id, "ping").then(() => false, () => true)
+  if (!denied || Object.keys(await managed.effective(projects[0]!)).length) throw new Error("image revocation did not block connected server")
+  await managed.authorizeLocalImage(imageId, 2)
+  await managed.authorize(projects[0]!, installed.id, "ping")
   const current = await managed.inspect(installed.id)
   await managed.activate(installed.id, false, current.revision)
   try {
@@ -77,7 +94,8 @@ try {
     if (cause instanceof Error && cause.message === "deactivation did not revoke a connected client") throw cause
   }
   console.log(
-    JSON.stringify({ imageId, initialized: true, tools: ["ping"], result: "pong", deniedAfterDeactivation: true }),
+    JSON.stringify({ imageId, initialized: true, tools: ["ping"], result: "pong", deniedAfterDeactivation: true,
+      deniedAfterImageRevocation: true, memoryMiB: 64, cpus: 0.5, cpuShares: 256, pidsLimit: 64, readOnly: true }),
   )
 } finally {
   await client.close().finally(() => transport.close())

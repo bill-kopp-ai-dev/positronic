@@ -99,6 +99,7 @@ await mkdir(notesVault, { recursive: true })
 
 const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
 const managed = new ManagedServers(paths)
+await managed.authorizeLocalImage(imageId, 0)
 
 type InstallOutcome = {
   id: ServerFixtureId

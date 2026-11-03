@@ -62,12 +62,32 @@ artifact with `positronic mcp server install-index <server-id> <app-id>`. The la
 starts disabled. `update-image <id> <repository@sha256:…> <revision>` consumes the
 same authorization and CAS checks. Runtime always uses `--pull=never`. Replacing
 the lock revokes removed repository digests for subsequent calls/resolution.
-Local image authorization remains a Stage-2 decision pending in the active plan.
+Local images require a separate explicit authorization, including existing
+installations. Read `positronic mcp server local-images`, then run
+`positronic mcp server authorize-local sha256:<64-lowercase-hex> <authorization-revision>`.
+The Engine must confirm the exact full ID; tags and abbreviated IDs are rejected.
+The private `mcp/local-image-authorizations.json` records IDs, timestamps and a
+CAS revision. It contains no configuration, secrets or approval of other images.
+`install-local` and `update-image` consume this authorization. Remove an entry
+with `revoke-local <full-image-id> <authorization-revision>`; revocation works
+even if the image is missing. Activation, restore, discovery, resolution and
+calls recheck approval. Deactivation and deletion remain available for cleanup;
+revocation does not terminate an already running request or container.
 
 Runtime and discovery commands drop all Linux capabilities and apply
 `no-new-privileges`. Network defaults to `none`; explicitly select `bridge` when
 the workload requires internet access. Host networking is rejected. Existing
 containers acquire the new flags only after an authorized release/reconciliation.
+
+`configure ... --resources <json-file>` optionally sets per-container
+`memoryMiB`, `cpus`, `cpuShares`, `pidsLimit` and `readOnly`. Memory is a hard
+limit with the same memory+swap limit (no additional swap); CPU shares are
+relative priority, while `cpus` is a quota. No workload limit or read-only
+rootfs is inferred for an MCP. Qualify each profile before use and count all
+effective instances across project connections. Runtime and draft discovery use
+the same saved profile. Omitted resources preserve the profile during TUI/CLI
+setup edits; `{}` explicitly clears it. Scope transitions and backups preserve
+profiles. The KVM 4 starting budget and qualification limits live in the plan.
 
 Use `configure ... --request-policy <json-file> --permissions <json-file>` to set
 profiles. Timeouts are milliseconds; each profile has `idleMs` and `totalMs`.

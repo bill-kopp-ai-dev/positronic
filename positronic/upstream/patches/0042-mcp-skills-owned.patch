@@ -586,6 +586,37 @@ index 0000000000000000000000000000000000000000..6199e5e7833f9133bb2e146d8d2ea74e
 +}
 +
 +export * as CapabilitiesLock from "./capabilities-lock"
+diff --git c/packages/positronic-mcp-docker/src/container-resources.ts i/packages/positronic-mcp-docker/src/container-resources.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..d646b3b7fd85f74ceb998589affe5029483427f8
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/container-resources.ts
+@@ -0,0 +1,25 @@
++import { Schema } from "effect"
++
++const PositiveInteger = Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(1), Schema.isLessThanOrEqualTo(Number.MAX_SAFE_INTEGER))
++export const Profile = Schema.Struct({
++  memoryMiB: Schema.optional(PositiveInteger),
++  cpus: Schema.optional(Schema.Number.check(Schema.isGreaterThan(0), Schema.isLessThanOrEqualTo(1024))),
++  cpuShares: Schema.optional(Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(2), Schema.isLessThanOrEqualTo(262144))),
++  pidsLimit: Schema.optional(PositiveInteger),
++  readOnly: Schema.optional(Schema.Boolean),
++})
++export type Profile = Schema.Schema.Type<typeof Profile>
++
++export function argumentsFor(profile?: Profile): string[] {
++  if (!profile) return []
++  Schema.decodeUnknownSync(Profile)(profile)
++  return [
++    ...(profile.memoryMiB ? ["--memory", `${profile.memoryMiB}m`, "--memory-swap", `${profile.memoryMiB}m`] : []),
++    ...(profile.cpus ? ["--cpus", String(profile.cpus)] : []),
++    ...(profile.cpuShares ? ["--cpu-shares", String(profile.cpuShares)] : []),
++    ...(profile.pidsLimit ? ["--pids-limit", String(profile.pidsLimit)] : []),
++    ...(profile.readOnly ? ["--read-only"] : []),
++  ]
++}
++
++export * as ContainerResources from "./container-resources"
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d36a671a0
@@ -878,12 +909,29 @@ index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7
 +export * as Index from "./pblabs-index"
 +export * from "./service"
 +export * as McpDocker from "."
+diff --git c/packages/positronic-mcp-docker/src/local-image-authorization.ts i/packages/positronic-mcp-docker/src/local-image-authorization.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f200ae82e3
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/local-image-authorization.ts
+@@ -0,0 +1,11 @@
++import { Schema } from "effect"
++
++export const ImageID = Schema.String.check(Schema.isPattern(/^sha256:[a-f0-9]{64}$/))
++export const Registry = Schema.Struct({
++  schemaVersion: Schema.Literal(1),
++  revision: Schema.Number.check(Schema.isInt(), Schema.isGreaterThanOrEqualTo(0)),
++  images: Schema.Array(Schema.Struct({ imageId: ImageID, authorizedAt: Schema.String })),
++})
++export type Registry = Schema.Schema.Type<typeof Registry>
++
++export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672dfd50671ba
+index 0000000000000000000000000000000000000000..6db1f1bb8fb5db9f4a78a21a6b904646c388d304
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,934 @@
+@@ -0,0 +1,987 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -891,6 +939,8 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +import { Schema } from "effect"
 +import { RequestPolicy } from "./request-policy"
 +import { CapabilitiesLock } from "./capabilities-lock"
++import { LocalImageAuthorization } from "./local-image-authorization"
++import { ContainerResources } from "./container-resources"
 +import { Paths } from "@positronic/projects"
 +import { mcpAuditPath, registryPath } from "./paths"
 +import { Executions, homeIdentity, isManagedCommand } from "./execution"
@@ -930,7 +980,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +  after: { scope: "global" | "local"; projects: readonly { projectKey: string; projectRoot: string }[]; activated: boolean }
 +  sourceProfiles: { projectKey: string; config?: ServerConfig }[]
 +  destinationProfiles: { projectKey: string; config?: ServerConfig; availability: ManagedServerStatus["status"] }[]
-+  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean }[]
++  differences: { projectKey: string; network: boolean; tools: boolean; mounts: boolean; env: boolean; resources: boolean }[]
 +  warnings: string[]
 +  blockers: string[]
 +  imageId?: string
@@ -1036,8 +1086,54 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +    return { source: { type: "pinned-image" as const, reference: app.repositoryDigest }, snapshotSha256: lock.snapshotSha256 }
 +  }
 +
++  async localImageAuthorizations(): Promise<LocalImageAuthorization.Registry> {
++    const value = await readJson(join(this.paths.home, "mcp", "local-image-authorizations.json"))
++    if (value === undefined) return { schemaVersion: 1, revision: 0, images: [] }
++    const decoded = Schema.decodeUnknownOption(LocalImageAuthorization.Registry)(value)
++    if (decoded._tag === "None" || !Number.isSafeInteger(decoded.value.revision) ||
++      new Set(decoded.value.images.map((image) => image.imageId)).size !== decoded.value.images.length) {
++      throw error("invalid-manifest", "Invalid local image authorization registry")
++    }
++    return decoded.value
++  }
++
++  async authorizeLocalImage(imageId: string, revision: number) {
++    return this.changeLocalImageAuthorization(imageId, revision, true)
++  }
++
++  async revokeLocalImage(imageId: string, revision: number) {
++    return this.changeLocalImageAuthorization(imageId, revision, false)
++  }
++
++  private async changeLocalImageAuthorization(imageId: string, revision: number, authorized: boolean) {
++    validateSource({ type: "local-image", imageId })
++    return this.locked(async () => {
++      const previous = await this.localImageAuthorizations()
++      if (previous.revision !== revision) throw error("invalid-manifest", "Local image authorization revision conflict")
++      // Revocation must remain possible after the image has been removed from Docker.
++      if (authorized && (await this.inspectImage(imageId)).Id !== imageId) throw error("docker", "MCP image identity differs from authorization")
++      if (previous.images.some((image) => image.imageId === imageId) === authorized) return previous
++      const next: LocalImageAuthorization.Registry = {
++        schemaVersion: 1, revision: previous.revision + 1,
++        images: (authorized ? [...previous.images, { imageId, authorizedAt: new Date().toISOString() }]
++          : previous.images.filter((image) => image.imageId !== imageId)).sort((a, b) => a.imageId.localeCompare(b.imageId)),
++      }
++      const action = authorized ? "authorize-local-image" : "revoke-local-image"
++      await this.audit(action, imageId, "started")
++      await writeJson(join(this.paths.home, "mcp", "local-image-authorizations.json"), next)
++      await this.audit(action, imageId, "committed")
++      return next
++    })
++  }
++
 +  private async checkAuthorization(source: ImageSource) {
-+    if (source.type === "local-image") return
++    if (source.type === "local-image") {
++      if (!(await this.localImageAuthorizations()).images.some((image) => image.imageId === source.imageId)) {
++        await this.audit("image-authorization", source.imageId, "denied")
++        throw error("invalid-manifest", "MCP local image is not authorized; use mcp server authorize-local with its full image ID and authorization revision")
++      }
++      return
++    }
 +    const lock = await this.capabilitiesLock()
 +    if (!lock.apps.some((app) => app.repositoryDigest === source.reference)) throw error("invalid-manifest", "MCP image is not authorized in capabilities.lock")
 +  }
@@ -1154,7 +1250,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +      if (registry.servers.some((server) => server.id === input.id)) {
 +        throw error("invalid-manifest", "server ID already exists")
 +      }
-+      await this.checkAuthorization(input.source)
++      await this.checkImage(input.source)
 +      const server: InstalledServer = {
 +        ...input, transport: "stdio", activated: false, allowedProjects: [], revision: 1, configurationId: crypto.randomUUID(),
 +      }
@@ -1169,6 +1265,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +      const registry = await this.registry()
 +      const previous = requireServer(registry, id)
 +      if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
++      if (activated) await this.checkImage(previous.source)
 +      if (previous.activated === activated) return previous
 +      const next: InstalledServer = { ...previous, activated, revision: revision + 1 }
 +      validateServer(next)
@@ -1232,6 +1329,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +      tools: JSON.stringify(item.config!.allowedTools) !== JSON.stringify(source!.allowedTools),
 +      mounts: JSON.stringify(item.config!.mounts) !== JSON.stringify(source!.mounts),
 +      env: JSON.stringify(item.config!.env ?? {}) !== JSON.stringify(source!.env ?? {}),
++      resources: JSON.stringify(item.config!.resources ?? {}) !== JSON.stringify(source!.resources ?? {}),
 +    }))
 +    const targets = input.targetScope === "global" ? [{ projectKey: "global" }] : projects
 +    const destinationProfiles: TransitionPreview["destinationProfiles"] = await Promise.all(targets.map(async (target) => {
@@ -1321,6 +1419,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +        configurationId: previous.scope === input.targetScope ? previous.configurationId : crypto.randomUUID(),
 +      }
 +      validateServer(next)
++      if (next.activated) await this.checkImage(next.source)
 +      const destinationFiles = preview.destinationProfiles.map((item) => ({
 +        path: item.projectKey === "global" ? join(this.paths.home, "mcp", "servers", `${input.id}.json`)
 +          : join(preview.proposal.projects.find((project) => project.projectKey === item.projectKey)!.projectRoot, ".positronic", "mcp", "servers", `${input.id}.json`),
@@ -1434,7 +1533,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +          delete env[`${mount.name}_FILE`]
 +        }
 +      }
-+      const next: ServerConfig = { ...input, requestPolicy: input.requestPolicy ?? previous?.requestPolicy, permissions: input.permissions ?? previous?.permissions, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
++      const next: ServerConfig = { ...input, requestPolicy: input.requestPolicy ?? previous?.requestPolicy, permissions: input.permissions ?? previous?.permissions, resources: input.resources ?? previous?.resources, env, schemaVersion: 2, serverId: id, revision: revision + 1, configurationId: server.configurationId }
 +      validateConfig(next)
 +      await this.audit("config", id, "started", projectRoot)
 +      await checkMounts(next)
@@ -1492,6 +1591,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +      if (await this.transitionPending(server.id)) throw error("invalid-profile", "MCP transition needs recovery")
 +      const registry = await this.registry()
 +      if (registry.servers.some((item) => item.id === server.id)) throw error("invalid-profile", "MCP server ID already exists")
++      await this.checkImage(server.source)
 +      const retained = (await readJson(join(location, "retained-projects.json")) ?? []) as unknown
 +      if (!Array.isArray(retained) || new Set(retained).size !== retained.length ||
 +        retained.some((root) => typeof root !== "string" || server.allowedProjects.some((project) => project.projectRoot === root))) {
@@ -1580,7 +1680,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +    await this.audit("call", id, result, resolve(projectRoot), tool)
 +  }
 +
-+  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env">): readonly string[] {
++  command(server: InstalledServer, config: Pick<ServerConfig, "network" | "mounts" | "env" | "resources">): readonly string[] {
 +    if (!["none", "bridge"].includes(config.network)) throw error("invalid-profile", "MCP network must be none or bridge")
 +    const environment = Object.entries(config.env ?? {}).flatMap(([name, value]) => {
 +      if (value === `\${${name}}`) return ["--env", name]
@@ -1591,6 +1691,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +    return [
 +      "docker", "run", "--pull=never", "--rm", "--init", "--interactive",
 +      "--cap-drop=ALL", "--security-opt=no-new-privileges:true",
++      ...ContainerResources.argumentsFor(config.resources),
 +      "--label", "io.positronic.managed=mcp", "--label", `io.positronic.home=${homeIdentity(this.paths.home)}`,
 +      "--label", `io.positronic.server-name=${server.id}`,
 +      "--label", `io.positronic.server=${createHash("sha256").update(`${this.paths.home}:${server.id}:${server.configurationId ?? ""}`).digest("hex")}`,
@@ -1609,7 +1710,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +      validateConfig({ schemaVersion: 2, serverId: id, revision: 1, ...draft, allowedTools: [] })
 +    }
 +    const saved = await this.config(id, projectRoot)
-+    const config = draft ? { ...draft, env: saved?.env, allowedTools: [] } : saved
++    const config = draft ? { ...draft, env: saved?.env, resources: saved?.resources, allowedTools: [] } : saved
 +    if (!config) throw error("invalid-profile", "configure the server before discovering tools")
 +    await checkMounts(config)
 +    await this.checkImage(server.source)
@@ -1660,7 +1761,7 @@ index 0000000000000000000000000000000000000000..18184aafd8518c07fe83f2bdc92672df
 +      if (previous.revision !== revision) throw error("invalid-profile", "MCP server revision conflict")
 +      const next = { ...change(previous), revision: revision + 1 }
 +      validateServer(next)
-+      if (action === "image") await this.checkAuthorization(next.source)
++      if (action === "image") await this.checkImage(next.source)
 +      return {
 +        registry: { ...registry, servers: registry.servers.map((item) => item.id === id ? next : item) },
 +        result: next,
@@ -2273,12 +2374,13 @@ index 0000000000000000000000000000000000000000..d185a11b2092b48e8ac7917bf7d1cac2
 +export * as RequestPolicy from "./request-policy"
 diff --git c/packages/positronic-mcp-docker/src/schema.ts i/packages/positronic-mcp-docker/src/schema.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..73434adb2f2a382f0bd37e2c5615b09e33943a09
+index 0000000000000000000000000000000000000000..563b06d4539401703c11e55149484eb751a07626
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/schema.ts
-@@ -0,0 +1,130 @@
+@@ -0,0 +1,132 @@
 +import { Schema } from "effect"
 +import { RequestPolicy } from "./request-policy"
++import { ContainerResources } from "./container-resources"
 +
 +export const Mount = Schema.Struct({
 +  source: Schema.String,
@@ -2328,6 +2430,7 @@ index 0000000000000000000000000000000000000000..73434adb2f2a382f0bd37e2c5615b09e
 +  allowedTools: Schema.Array(Schema.String),
 +  requestPolicy: Schema.optional(RequestPolicy.Policy),
 +  permissions: Schema.optional(RequestPolicy.Permissions),
++  resources: Schema.optional(ContainerResources.Profile),
 +})
 +export type ServerConfig = Schema.Schema.Type<typeof ServerConfig>
 +
@@ -3887,10 +3990,10 @@ index 0000000000000000000000000000000000000000..450b411b075c7e7592b1334e6c46b011
 +})
 diff --git c/packages/positronic-mcp-docker/test/managed.test.ts i/packages/positronic-mcp-docker/test/managed.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495ba32feb1a
+index 0000000000000000000000000000000000000000..8369dd4328ea7025a360185c8bc16b9b53b5b311
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/test/managed.test.ts
-@@ -0,0 +1,601 @@
+@@ -0,0 +1,676 @@
 +import { describe, expect, test } from "bun:test"
 +import { mkdir, mkdtemp, readFile, writeFile, rm, stat, symlink } from "node:fs/promises"
 +import { tmpdir } from "node:os"
@@ -3904,7 +4007,7 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +
 +const imageId = `sha256:${"a".repeat(64)}`
 +
-+async function setup() {
++async function setup(authorized = true) {
 +  const root = await mkdtemp(join(tmpdir(), "positronic-managed-mcp-"))
 +  const home = join(root, "home")
 +  const projects = join(root, "Projects")
@@ -3916,6 +4019,7 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +  }
 +  const paths = Paths.resolvePositronicPaths({ HOME: root, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: root })
 +  const managed = new ManagedServers(paths, async () => ({ Id: imageId, RepoDigests: [`example/notes@${imageId}`] }))
++  if (authorized) await managed.authorizeLocalImage(imageId, 0)
 +  return { managed, home, first, second }
 +}
 +
@@ -3926,6 +4030,61 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +}
 +
 +describe("managed MCP servers", () => {
++  test("local images require explicit persisted authorization by full ID and CAS", async () => {
++    const { managed, home } = await setup(false)
++    const input = { id: "notes", displayName: "Notes", description: "", version: "1", scope: "global" as const,
++      source: { type: "local-image" as const, imageId } }
++    expect(await managed.localImageAuthorizations()).toEqual({ schemaVersion: 1, revision: 0, images: [] })
++    await expect(managed.install(input)).rejects.toThrow("not authorized")
++    for (const id of ["notes:latest", "sha256:aaaa", `sha256:${"A".repeat(64)}`]) {
++      await expect(managed.authorizeLocalImage(id, 0)).rejects.toThrow()
++    }
++    await expect(managed.authorizeLocalImage(`sha256:${"b".repeat(64)}`, 0)).rejects.toThrow("identity differs")
++    const approved = await managed.authorizeLocalImage(imageId, 0)
++    expect(approved.revision).toBe(1)
++    expect(approved.images.map((image) => image.imageId)).toEqual([imageId])
++    await expect(managed.authorizeLocalImage(imageId, 0)).rejects.toThrow("revision conflict")
++    expect((await managed.authorizeLocalImage(imageId, 1)).revision).toBe(1)
++    const reload = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home }))
++    expect(await reload.localImageAuthorizations()).toEqual(approved)
++    expect((await stat(join(home, "mcp", "local-image-authorizations.json"))).mode & 0o777).toBe(0o600)
++    expect(await Bun.file(join(home, "mcp", "capabilities.lock")).exists()).toBe(false)
++    const server = await managed.install(input)
++    await managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: ["read"] }, 0)
++    const active = await managed.activate(server.id, true, server.revision)
++    const revoked = await managed.revokeLocalImage(imageId, 1)
++    expect(revoked.revision).toBe(2)
++    await expect(managed.checkImage(server.source)).rejects.toThrow("not authorized")
++    await expect(managed.discoveryCommand(server.id)).rejects.toThrow("not authorized")
++    await expect(managed.authorize(home, server.id, "read")).rejects.toThrow("not authorized")
++    expect(await managed.effective(home)).toEqual({})
++    await expect(managed.image(server.id, server.source, active.revision)).rejects.toThrow("not authorized")
++    const inactive = await managed.activate(server.id, false, active.revision)
++    await expect(managed.activate(server.id, true, inactive.revision)).rejects.toThrow("not authorized")
++    const backup = await managed.delete(server.id, inactive.revision, server.id)
++    await expect(managed.restore(backup.backup)).rejects.toThrow("not authorized")
++    await managed.authorizeLocalImage(imageId, 2)
++    expect((await managed.restore(backup.backup)).id).toBe(server.id)
++    const audit = await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home })), "utf8")
++    expect(audit).toContain("authorize-local-image")
++    expect(audit).toContain("revoke-local-image")
++    expect(audit).toContain('"result":"denied"')
++  })
++
++  test("authorization corruption fails closed and revocation does not need an available image", async () => {
++    const { managed, home } = await setup()
++    const offline = new ManagedServers(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home }), async () => { throw new Error("unavailable") })
++    expect((await offline.revokeLocalImage(imageId, 1)).images).toEqual([])
++    const file = join(home, "mcp", "local-image-authorizations.json")
++    for (const value of [{}, { schemaVersion: 1, revision: 2, images: [
++      { imageId, authorizedAt: "now" }, { imageId, authorizedAt: "now" },
++    ] }]) {
++      await writeFile(file, JSON.stringify(value))
++      await expect(managed.checkImage({ type: "local-image", imageId })).rejects.toThrow("Invalid local image authorization registry")
++      await expect(managed.authorizeLocalImage(imageId, 2)).rejects.toThrow("Invalid local image authorization registry")
++    }
++  })
++
 +  test("hardens runtime and discovery commands and rejects host network profiles", async () => {
 +    const { managed, home } = await setup()
 +    const server = await managed.install({ id: "offline", displayName: "Offline", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
@@ -3936,6 +4095,25 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +    expect(Schema.decodeUnknownOption(ServerConfig)({ schemaVersion: 2, serverId: server.id, revision: 1,
 +      network: "host", mounts: [], allowedTools: [] })._tag).toBe("None")
 +    await rm(home, { recursive: true, force: true })
++  })
++
++  test("container resource profiles apply to runtime and draft discovery and survive setup edits", async () => {
++    const { managed } = await setup()
++    const server = await managed.install({ id: "bounded", displayName: "Bounded", description: "", version: "1", scope: "global", source: { type: "local-image", imageId } })
++    const resources = { memoryMiB: 256, cpus: 0.5, cpuShares: 256, pidsLimit: 64, readOnly: true }
++    const config = await managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: ["read"], resources }, 0)
++    const expected = ["--memory", "256m", "--memory-swap", "256m", "--cpus", "0.5", "--cpu-shares", "256", "--pids-limit", "64", "--read-only"]
++    for (const command of [managed.command(server, config), await managed.discoveryCommand(server.id, undefined, { network: "none", mounts: [] })]) {
++      expect(command.slice(command.indexOf("--memory"), command.indexOf("--memory") + expected.length)).toEqual(expected)
++    }
++    const updated = await managed.saveConfig(server.id, undefined, { network: "bridge", mounts: [], allowedTools: ["read"] }, config.revision)
++    expect(updated.resources).toEqual(resources)
++    for (const resources of [{ memoryMiB: -1 }, { cpus: 0 }, { cpuShares: 1 }, { pidsLimit: 1.5 }]) {
++      await expect(managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: [], resources }, updated.revision)).rejects.toThrow("invalid MCP server configuration")
++    }
++    const cleared = await managed.saveConfig(server.id, undefined, { network: "none", mounts: [], allowedTools: [], resources: {} }, updated.revision)
++    expect(managed.command(server, cleared)).not.toContain("--memory")
++    expect(managed.command(server, cleared)).not.toContain("--read-only")
 +  })
 +
 +  test("resources and prompts use the same scope and revocation gates as tools", async () => {
@@ -4247,8 +4425,8 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +      servers: registry.servers.map((server) => server.id === "notes" ? { ...server, source: { type: "local-image", imageId: `sha256:${"b".repeat(64)}` } } : server),
 +    }))
 +    expect(Object.keys(await selective.effective(first))).toEqual(["search"])
-+    expect((await selective.status("notes", first)).status).toBe("image-missing")
-+    expect(selective.authorize(first, "notes", "read")).rejects.toThrow("differs")
++    expect((await selective.status("notes", first)).status).toBe("error")
++    expect(selective.authorize(first, "notes", "read")).rejects.toThrow("not authorized")
 +    expect((await readFile(mcpAuditPath(Paths.resolvePositronicPaths({ HOME: home, POSITRONIC_HOME: home, POSITRONIC_PROJECTS: home })), "utf8"))
 +      .split("\n").filter(Boolean).map((line) => JSON.parse(line) as { id: string; result: string })
 +      .some((entry) => entry.id === "notes" && entry.result === "denied")).toBe(true)
@@ -4370,7 +4548,7 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +      projects: [first, second].map((root) => ({ projectKey: Paths.projectKeyForPath(root), projectRoot: root })),
 +      activateWhenReady: false, saveDisabledDraft: true })
 +    await managed.saveConfig("notes", first, { network: "none", mounts: [{ source: first, target: "/data", readonly: true }], allowedTools: ["read"] }, 0)
-+    await managed.saveConfig("notes", second, { network: "bridge", mounts: [], allowedTools: ["write"] }, 0)
++    await managed.saveConfig("notes", second, { network: "bridge", mounts: [], allowedTools: ["write"], resources: { memoryMiB: 256 } }, 0)
 +    const base = { id: "notes", targetScope: "global" as const, expectedServerRevision: assigned.server.revision,
 +      projects: [], activateWhenReady: true }
 +    expect((await managed.previewTransition(base)).blockers).toContain("Select a source project profile")
@@ -4378,7 +4556,7 @@ index 0000000000000000000000000000000000000000..754d68cae489f971e7a54c85b754495b
 +    expect((await managed.previewTransition(withSource)).blockers).toContain("Choose mount handling for global")
 +    const preview = await managed.previewTransition({ ...withSource, mountDecisions: { global: "reuse" } })
 +    expect(preview.differences.find((item) => item.projectKey === Paths.projectKeyForPath(second))).toEqual({
-+      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true, env: false,
++      projectKey: Paths.projectKeyForPath(second), network: true, tools: true, mounts: true, env: false, resources: true,
 +    })
 +    expect(preview.warnings.join(" ")).toContain(first)
 +    expect(managed.applyTransition(preview.proposal, preview.previewToken, crypto.randomUUID())).rejects.toThrow("confirm")

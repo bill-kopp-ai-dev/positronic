@@ -20,13 +20,24 @@ Aquisição explícita usa o digest e a plataforma do lock. Instalação, atuali
 restore e resolução do runtime verificam a identidade aprovada e a identidade
 inspecionada no Engine. Revogar uma entrada bloqueia novas resoluções/chamadas.
 Novas instalações continuam desativadas; CAS, escopo, ownership e backups ficam
-preservados. A migração da autorização de imagens locais ainda depende da decisão
-registrada como pendência na execução Stage-2; este adendo não a presume.
+preservados. D-S2-07 registra autorização explícita de imagens locais por ID
+completo em `mcp/local-image-authorizations.json`, separada do lock do índice,
+com revisão CAS e auditoria. Nenhuma imagem existente recebe aprovação implícita.
+O Engine confirma o ID integral ao autorizar; instalação/update, ativação,
+restore/recuperação, discovery, resolução e chamadas revalidam a autorização.
+Revogação não depende de disponibilidade da imagem e bloqueia novos usos;
+deactivate/delete continuam disponíveis e chamadas já iniciadas não são desfeitas.
+Os comandos `server local-images`, `authorize-local` e `revoke-local` operam o
+registro sem alterar metadata nem conceder permissões de ferramentas.
 
 Os comandos geridos de execução e discovery aplicam `--cap-drop=ALL` e
 `--security-opt=no-new-privileges:true`. Rede padrão é `none`; `bridge` exige
 configuração explícita. `host` é rejeitado. Não se introduz rootfs read-only geral
-sem comprovar compatibilidade por MCP. CPU/memória exigem medição do workload.
+sem comprovar compatibilidade por MCP. D-S2-06 fixa a KVM 4 como referência;
+perfis opcionais `resources` definem memória sem swap adicional, quota/peso CPU,
+PIDs e rootfs read-only por servidor. Omissão preserva o perfil salvo, `{}` o
+limpa. Discovery e runtime consomem o mesmo perfil, preservado em transições e
+backups. Limites finais exigem medição do workload, sem copiar perfis entre MCPs.
 
 Tools continuam sujeitas a `allowedTools`. Resources, templates e prompts usam
 as capacidades negociadas e os mesmos gates de ativação, escopo e revisão de
