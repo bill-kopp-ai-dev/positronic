@@ -103,7 +103,7 @@ echo "positronic-typecheck: scoped to ${#filter_args[@]} packages" >&2
 
 # Preferência: turbo com filtro. Se turbo falhar por infra (ex.: SIGSEGV),
 # fallback roda tsgo diretamente em cada package.
-if bun turbo typecheck "${filter_args[@]}" 2>/tmp/positronic-turbo.err; then
+if bun turbo typecheck --concurrency=2 "${filter_args[@]}" 2>/tmp/positronic-turbo.err; then
   exit 0
 else
   turbo_rc=$?

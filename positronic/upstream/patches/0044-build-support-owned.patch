@@ -142,10 +142,10 @@ index 0000000000000000000000000000000000000000..6ad4efccd8fe21b85c6f7d31c12e833a
 +console.log(JSON.stringify({ bundledPackages: components.length, lockedBuildPackages: inventory.length, imageId: record.imageId }))
 diff --git c/packages/opencode/script/test-isolated.ts i/packages/opencode/script/test-isolated.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..b9a0c425a431210c948b488334f8d04635e519f1
+index 0000000000000000000000000000000000000000..5ecd6ce12447f7e12cbc759097a822276b652b92
 --- /dev/null
 +++ i/packages/opencode/script/test-isolated.ts
-@@ -0,0 +1,35 @@
+@@ -0,0 +1,38 @@
 +import { mkdtemp, open } from "node:fs/promises"
 +import { tmpdir } from "node:os"
 +import { join } from "node:path"
@@ -163,16 +163,19 @@ index 0000000000000000000000000000000000000000..b9a0c425a431210c948b488334f8d046
 +    const logPath = join(logs, file.replaceAll("/", "_"))
 +    const log = Bun.file(logPath)
 +    const output = await open(logPath, "w")
-+    const child = Bun.spawn([process.execPath, "test", file, "--timeout", "30000", "--only-failures"], {
++    // Concurrent CLI tests each boot a complete server. Keep the four file
++    // workers as the only concurrency budget, including subprocess fixtures.
++    const child = Bun.spawn([process.execPath, "test", file, "--timeout", "30000", "--max-concurrency", "1", "--only-failures"], {
 +      stdout: output.fd,
 +      stderr: output.fd,
-+      timeout: 120_000,
++      // Journal integration has two sequential tests with 120s each, plus cleanup.
++      timeout: 300_000,
 +    })
 +    const status = await child.exited
 +    await output.close()
 +    if (status === 0) return
 +    failures.push(file)
-+    console.error(`${file}:\n${await log.text()}`)
++    console.error(`${file}: exit ${status}, signal ${child.signalCode ?? "none"}\n${await log.text()}`)
 +  }))
 +  console.log(`${Math.min(offset + 4, files.length)}/${files.length} files checked; ${failures.length} failed`)
 +}
@@ -493,6 +496,58 @@ index 0000000000000000000000000000000000000000..352fdaa08c5f69a9f4f8e3c8468a2586
 +await import("../../src/cli/tui/worker")
 +
 +postMessage(JSON.stringify({ type: "rpc.event", event: "ready", data: null }))
+diff --git c/patches/@electron%2Fasar@3.4.1.patch i/patches/@electron%2Fasar@3.4.1.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..a79970d4d7c71431551a53d0e75319c4f24d9b3d
+--- /dev/null
++++ i/patches/@electron%2Fasar@3.4.1.patch
+@@ -0,0 +1,46 @@
++diff --git a/lib/asar.js b/lib/asar.js
++--- a/lib/asar.js
+++++ b/lib/asar.js
++@@ -38,7 +38,7 @@
++ exports.uncache = uncache;
++ exports.uncacheAll = uncacheAll;
++ const path = __importStar(require("path"));
++-const minimatch_1 = __importDefault(require("minimatch"));
+++const minimatch_1 = require("minimatch");
++ const wrapped_fs_1 = __importDefault(require("./wrapped-fs"));
++ const filesystem_1 = require("./filesystem");
++ const disk = __importStar(require("./disk"));
++@@ -51,7 +51,7 @@
++  * @param unpackDirs - Array of directory paths previously marked as unpacked
++  */
++ function isUnpackedDir(dirPath, pattern, unpackDirs) {
++-    if (dirPath.startsWith(pattern) || (0, minimatch_1.default)(dirPath, pattern)) {
+++    if (dirPath.startsWith(pattern) || (0, minimatch_1.minimatch)(dirPath, pattern)) {
++         if (!unpackDirs.includes(dirPath)) {
++             unpackDirs.push(dirPath);
++         }
++@@ -144,7 +144,7 @@
++         const shouldUnpackPath = function (relativePath, unpack, unpackDir) {
++             let shouldUnpack = false;
++             if (unpack) {
++-                shouldUnpack = (0, minimatch_1.default)(filename, unpack, { matchBase: true });
+++                shouldUnpack = (0, minimatch_1.minimatch)(filename, unpack, { matchBase: true });
++             }
++             if (!shouldUnpack && unpackDir) {
++                 shouldUnpack = isUnpackedDir(relativePath, unpackDir, unpackDirs);
++diff --git a/lib/crawlfs.js b/lib/crawlfs.js
++--- a/lib/crawlfs.js
+++++ b/lib/crawlfs.js
++@@ -28,11 +28,10 @@
++ Object.defineProperty(exports, "__esModule", { value: true });
++ exports.determineFileType = determineFileType;
++ exports.crawl = crawl;
++-const util_1 = require("util");
++ const glob_1 = require("glob");
++ const wrapped_fs_1 = __importDefault(require("./wrapped-fs"));
++ const path = __importStar(require("path"));
++-const glob = (0, util_1.promisify)(glob_1.glob);
+++const glob = glob_1.glob;
++ async function determineFileType(filename) {
++     const stat = await wrapped_fs_1.default.lstat(filename);
++     if (stat.isFile()) {
 diff --git c/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch i/patches/@modelcontextprotocol%2Fsdk@1.32.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..3294b766e732da6e84ea7905756e41a9a938f2f7
@@ -1149,6 +1204,62 @@ index 0000000000000000000000000000000000000000..3294b766e732da6e84ea7905756e41a9
 +                     this._cleanupTimeout(messageId);
 +                     reject(error);
 +                 });
+diff --git c/patches/babel-plugin-module-resolver@5.0.2.patch i/patches/babel-plugin-module-resolver@5.0.2.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..0ad3a93a34b3b1ead41ba236067c79fdf5a00099
+--- /dev/null
++++ i/patches/babel-plugin-module-resolver@5.0.2.patch
+@@ -0,0 +1,23 @@
++diff --git a/lib/normalizeOptions.js b/lib/normalizeOptions.js
++--- a/lib/normalizeOptions.js
+++++ b/lib/normalizeOptions.js
++@@ -6,7 +6,7 @@
++ var _path = _interopRequireDefault(require("path"));
++ var _reselect = require("reselect");
++ var _findBabelConfig = _interopRequireDefault(require("find-babel-config"));
++-var _glob = _interopRequireDefault(require("glob"));
+++var _glob = require("glob");
++ var _pkgUp = _interopRequireDefault(require("pkg-up"));
++ var _utils = require("./utils");
++ function _interopRequireDefault(obj) { return obj && obj.__esModule ? obj : { default: obj }; }
++@@ -42,8 +42,8 @@
++   }
++   const rootArray = Array.isArray(optsRoot) ? optsRoot : [optsRoot];
++   return rootArray.map(dirPath => _path.default.resolve(cwd, dirPath)).reduce((resolvedDirs, absDirPath) => {
++-    if (_glob.default.hasMagic(absDirPath)) {
++-      const roots = _glob.default.sync(absDirPath).filter(resolvedPath => _fs.default.lstatSync(resolvedPath).isDirectory());
+++    if (_glob.hasMagic(absDirPath)) {
+++      const roots = _glob.globSync(absDirPath).filter(resolvedPath => _fs.default.lstatSync(resolvedPath).isDirectory());
++       return [...resolvedDirs, ...roots];
++     }
++     return [...resolvedDirs, absDirPath];
+diff --git c/patches/dir-compare@4.2.0.patch i/patches/dir-compare@4.2.0.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..7e3ed5ffb71ba26be4363e19b65ce574e53700c1
+--- /dev/null
++++ i/patches/dir-compare@4.2.0.patch
+@@ -0,0 +1,21 @@
++diff --git a/build/src/FilterHandler/defaultFilterHandler.js b/build/src/FilterHandler/defaultFilterHandler.js
++--- a/build/src/FilterHandler/defaultFilterHandler.js
+++++ b/build/src/FilterHandler/defaultFilterHandler.js
++@@ -5,7 +5,7 @@
++ Object.defineProperty(exports, "__esModule", { value: true });
++ exports.defaultFilterHandler = void 0;
++ const path_1 = __importDefault(require("path"));
++-const minimatch_1 = __importDefault(require("minimatch"));
+++const minimatch_1 = require("minimatch");
++ /**
++  * Default filter handler that uses minimatch to accept/ignore files based on includeFilter and excludeFilter options.
++  */
++@@ -27,7 +27,7 @@
++     const patternArray = pattern.split(',');
++     for (let i = 0; i < patternArray.length; i++) {
++         const pat = patternArray[i];
++-        if ((0, minimatch_1.default)(path, pat, { dot: true, matchBase: true })) { //nocase
+++        if ((0, minimatch_1.minimatch)(path, pat, { dot: true, matchBase: true })) { //nocase
++             return true;
++         }
++     }
 diff --git c/patches/pacote@21.5.1.patch i/patches/pacote@21.5.1.patch
 new file mode 100644
 index 0000000000000000000000000000000000000000..a681e1c2a938452a5de0baffc9809d641fbf0e55
@@ -1173,6 +1284,24 @@ index 0000000000000000000000000000000000000000..a681e1c2a938452a5de0baffc9809d64
 +             return this.#clone(handler, false)
 +           } else {
 +             throw er
+diff --git c/patches/rimraf@2.6.3.patch i/patches/rimraf@2.6.3.patch
+new file mode 100644
+index 0000000000000000000000000000000000000000..afbf13ecfd63aad3b3d8b0ea11767b1f7c826693
+--- /dev/null
++++ i/patches/rimraf@2.6.3.patch
+@@ -0,0 +1,12 @@
++diff --git a/rimraf.js b/rimraf.js
++--- a/rimraf.js
+++++ b/rimraf.js
++@@ -66,7 +66,7 @@
++     if (!er)
++       return afterGlob(null, [p])
++ 
++-    glob(p, options.glob, afterGlob)
+++    glob.glob(p, options.glob).then(function (matches) { afterGlob(null, matches) }, afterGlob)
++   })
++ 
++   function next (er) {
 diff --git c/scripts/generate-capabilities-docs.ts i/scripts/generate-capabilities-docs.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..66a8274fe6d2c423acf81c61a2facce4f1430b61

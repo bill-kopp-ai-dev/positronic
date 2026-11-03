@@ -7089,16 +7089,20 @@
     "patches/@ai-sdk%2Fopenai@3.0.88.patch",
     "patches/@ai-sdk%2Fxai@3.0.102.patch",
     "patches/@dnd-kit%2Fdom@0.5.0.patch",
+    "patches/@electron%2Fasar@3.4.1.patch",
     "patches/@modelcontextprotocol%2Fsdk@1.32.1.patch",
     "patches/@npmcli%2Fagent@4.0.2.patch",
     "patches/@pierre%2Ftrees@1.0.0-beta.4.patch",
     "patches/@silvia-odwyer%2Fphoton-node@0.3.4.patch",
     "patches/@standard-community%2Fstandard-openapi@0.2.9.patch",
     "patches/@tanstack%2Fvirtual-core@3.17.3.patch",
+    "patches/babel-plugin-module-resolver@5.0.2.patch",
+    "patches/dir-compare@4.2.0.patch",
     "patches/effect@4.0.0-beta.83.patch",
     "patches/gcp-metadata@8.1.2.patch",
     "patches/install-korean-ime-fix.sh",
     "patches/pacote@21.5.1.patch",
+    "patches/rimraf@2.6.3.patch",
     "patches/solid-js@1.9.10.patch",
     "perf/test-suite.md",
     "screenshot-uk.png",
@@ -7343,8 +7347,14 @@
       "adr": "positronic/docs/decisions/0032-context-extension.md",
       "kind": "upstream",
       "path": "patches/0032-context-extension-upstream.patch",
-      "sha256": "18e68949f9997dd178a201dcf3b84db3a15a0572276ac9c2ebcfe73f4c74cf10",
+      "sha256": "81ded3892ae723899e9fef0656f6192c75181725d860847e277b4a6312683118",
       "files": [
+        {
+          "path": "packages/core/package.json",
+          "status": "M",
+          "sha256": "78232c4e52f56dd10f99969cade424c6798860ad591b047de05e449d2f997abf",
+          "mode": "100644"
+        },
         {
           "path": "packages/core/src/location-services.ts",
           "status": "M",
@@ -11588,7 +11598,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "897e3bd2ede378858c3d8f4a96bbc1c7806c5ec3d870a23ddb50000c1ee378c5",
+      "sha256": "7709d0fc8d453c51f9b14842505f4cc517cc01a0d08f1fe34fa7788d5280cae1",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -11605,7 +11615,7 @@
         {
           "path": "packages/opencode/script/test-isolated.ts",
           "status": "A",
-          "sha256": "51047be01f0322abdc40c9e3597d40557c1d92dd6dee42ab5faaeacaaf4981f2",
+          "sha256": "e667c28236b62d964bb57ce6e5f211ca572f431bbac47445432b51e188b54783",
           "mode": "100644"
         },
         {
@@ -11627,15 +11637,39 @@
           "mode": "100644"
         },
         {
+          "path": "patches/@electron%2Fasar@3.4.1.patch",
+          "status": "A",
+          "sha256": "d4f5640da05681b2858eb36a6cf3085e95d762593d971566900a9a23d8ff7d38",
+          "mode": "100644"
+        },
+        {
           "path": "patches/@modelcontextprotocol%2Fsdk@1.32.1.patch",
           "status": "A",
           "sha256": "46aaabc7a2956377130d58dd1690a2171a433d3a20233f4d67ce55a8d9746909",
           "mode": "100644"
         },
         {
+          "path": "patches/babel-plugin-module-resolver@5.0.2.patch",
+          "status": "A",
+          "sha256": "a4bfcc79e0ce67d46adea56d005113ebce25586fd1ff3bbc5dcb6474ad6923fd",
+          "mode": "100644"
+        },
+        {
+          "path": "patches/dir-compare@4.2.0.patch",
+          "status": "A",
+          "sha256": "b273e70a8999f3344e54e3c0f4cd99f1d2b74e8e7f1cdacd803d30f662984c1e",
+          "mode": "100644"
+        },
+        {
           "path": "patches/pacote@21.5.1.patch",
           "status": "A",
           "sha256": "1f854145bfe24bc2cd91e6092e36dbf9b6f398de5ade3e5b7bac315c5669e0f8",
+          "mode": "100644"
+        },
+        {
+          "path": "patches/rimraf@2.6.3.patch",
+          "status": "A",
+          "sha256": "861e46c1f60571ae2ae0133c6d510793899ae476f4c31713df028ecd4544c37f",
           "mode": "100644"
         },
         {
@@ -11687,7 +11721,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "upstream",
       "path": "patches/0044-build-support-upstream.patch",
-      "sha256": "70139f595ad1eea9d9c28d2835266e4035b4f88dfb0e990672ba10c651d58646",
+      "sha256": "9e55030da55d28a184f74ca02ec0507f70ced3996157755547d6d56731fe047c",
       "files": [
         {
           "path": ".gitignore",
@@ -11704,13 +11738,13 @@
         {
           "path": "bun.lock",
           "status": "M",
-          "sha256": "dfd0c742ba85f3eb8f82355d2617b892ec0793f7db34173cc6daf97d09e0913c",
+          "sha256": "2aa7e19fac5928cc1fa88352266211f39e4a25556811cd839e7550e42e49ce75",
           "mode": "100644"
         },
         {
           "path": "package.json",
           "status": "M",
-          "sha256": "c240d12302ee0142c56804740e22d3783fad937990c130ee9120b79393d7ab34",
+          "sha256": "086544afa32ab579e877add0e1847d3ec93dd7f0b58ae74d3a07872bee07bdab",
           "mode": "100644"
         },
         {
@@ -11722,7 +11756,7 @@
         {
           "path": "packages/opencode/package.json",
           "status": "M",
-          "sha256": "912675aca7419b186d9c669929cde103886d83c9abb242fc3579697cae44535b",
+          "sha256": "461c38a764bd412788dcf3ae76e1d827cee95c96a3791889414823ed7296c5dc",
           "mode": "100644"
         },
         {

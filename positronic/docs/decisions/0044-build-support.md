@@ -89,3 +89,21 @@ D-S2-08 autoriza remediação dos pins vulneráveis: snapshot Debian único em
 stages, lock npm atualizado e patches locais portados para MCP SDK 1.32.1 e
 pacote 21.5.1. Bun OCI 1.3.14, Bun nativo 1.4.2 e Effect permanecem fixados.
 Build/SBOM/scan e limitações dos findings remanescentes ficam no plano Stage-2.
+
+## Adendo — pins e compatibilidade Stage-2 (2026-11-03)
+
+D-S2-08 também cobre o delta de Q-S2-04: `glob 14` e `minimatch 11`, com
+overrides globais suportados pelo Bun 1.3.14. As versões diretas usam o catálogo
+da raiz. Patches mínimos em `babel-plugin-module-resolver`, `dir-compare`,
+`@electron/asar` e `rimraf` adaptam exports nomeados e a API Promise de glob;
+não restauram as implementações vulneráveis. A regressão
+`positronic/tests/dependency-compat.test.ts` exercita os consumidores instalados
+com arquivos reais, incluindo seleção e preservação de arquivos no rimraf.
+Pins, builds e scans identificados permanecem registrados no plano Stage-2.
+
+Os logs do CI `41544874786` expuseram concorrência multiplicada: cada arquivo
+podia iniciar até vinte testes concorrentes, cada qual com um servidor CLI.
+O runner mantém quatro arquivos e limita a concorrência interna do Bun a um;
+o deadline de arquivo passa a 300s para acomodar os dois testes Journal de 120s
+mais teardown. Falhas agora incluem exit/signal. O typecheck limita Turbo a duas
+tasks para evitar disputar memória entre os maiores consumidores no runner.

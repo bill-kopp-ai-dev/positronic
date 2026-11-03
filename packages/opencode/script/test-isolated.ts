@@ -15,16 +15,19 @@ for (const offset of Array.from({ length: Math.ceil(files.length / 4) }, (_, i) 
     const logPath = join(logs, file.replaceAll("/", "_"))
     const log = Bun.file(logPath)
     const output = await open(logPath, "w")
-    const child = Bun.spawn([process.execPath, "test", file, "--timeout", "30000", "--only-failures"], {
+    // Concurrent CLI tests each boot a complete server. Keep the four file
+    // workers as the only concurrency budget, including subprocess fixtures.
+    const child = Bun.spawn([process.execPath, "test", file, "--timeout", "30000", "--max-concurrency", "1", "--only-failures"], {
       stdout: output.fd,
       stderr: output.fd,
-      timeout: 120_000,
+      // Journal integration has two sequential tests with 120s each, plus cleanup.
+      timeout: 300_000,
     })
     const status = await child.exited
     await output.close()
     if (status === 0) return
     failures.push(file)
-    console.error(`${file}:\n${await log.text()}`)
+    console.error(`${file}: exit ${status}, signal ${child.signalCode ?? "none"}\n${await log.text()}`)
   }))
   console.log(`${Math.min(offset + 4, files.length)}/${files.length} files checked; ${failures.length} failed`)
 }

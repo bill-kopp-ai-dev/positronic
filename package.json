@@ -68,7 +68,9 @@
       "opentui-spinner": "0.0.7",
       "@solid-primitives/storage": "4.3.3",
       "@tailwindcss/vite": "4.1.11",
-      "diff": "8.0.2",
+      "diff": "8.0.3",
+      "glob": "14.0.3",
+      "minimatch": "11.0.3",
       "dompurify": "3.3.1",
       "drizzle-kit": "1.0.0-rc.2",
       "drizzle-orm": "1.0.0-rc.2",
@@ -109,7 +111,7 @@
     "@tsconfig/bun": "catalog:",
     "@types/mime-types": "3.0.1",
     "@typescript/native-preview": "catalog:",
-    "glob": "13.0.5",
+    "glob": "catalog:",
     "husky": "9.1.7",
     "oxlint": "1.60.0",
     "oxlint-tsgolint": "0.21.0",
@@ -147,12 +149,18 @@
   ],
   "overrides": {
     "@ai-sdk/anthropic": "3.0.111",
+    "@ai-sdk/provider-utils": "4.0.51",
+    "@babel/core": "7.29.6",
+    "@opentelemetry/core": "2.8.0",
     "@opentui/core": "catalog:",
     "@opentui/keymap": "catalog:",
     "@opentui/solid": "catalog:",
     "@types/bun": "catalog:",
     "@types/node": "catalog:",
-    "pacote": "21.5.1"
+    "glob": "catalog:",
+    "minimatch": "catalog:",
+    "pacote": "21.5.1",
+    "postcss-selector-parser": "7.1.6"
   },
   "patchedDependencies": {
     "@dnd-kit/dom@0.5.0": "patches/@dnd-kit%2Fdom@0.5.0.patch",
@@ -173,7 +181,11 @@
     "@ai-sdk/amazon-bedrock@4.0.166": "patches/@ai-sdk%2Famazon-bedrock@4.0.166.patch",
     "@ai-sdk/openai@3.0.88": "patches/@ai-sdk%2Fopenai@3.0.88.patch",
     "@modelcontextprotocol/sdk@1.32.1": "patches/@modelcontextprotocol%2Fsdk@1.32.1.patch",
-    "pacote@21.5.1": "patches/pacote@21.5.1.patch"
+    "pacote@21.5.1": "patches/pacote@21.5.1.patch",
+    "babel-plugin-module-resolver@5.0.2": "patches/babel-plugin-module-resolver@5.0.2.patch",
+    "dir-compare@4.2.0": "patches/dir-compare@4.2.0.patch",
+    "@electron/asar@3.4.1": "patches/@electron%2Fasar@3.4.1.patch",
+    "rimraf@2.6.3": "patches/rimraf@2.6.3.patch"
   },
   "version": "0.1.0"
 }
