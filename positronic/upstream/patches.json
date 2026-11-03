@@ -11598,7 +11598,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "7709d0fc8d453c51f9b14842505f4cc517cc01a0d08f1fe34fa7788d5280cae1",
+      "sha256": "57b9497b6024e0034bfe9ee76d0dcec60ec8dffb8cedb11f068f08572c7af494",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -11615,7 +11615,7 @@
         {
           "path": "packages/opencode/script/test-isolated.ts",
           "status": "A",
-          "sha256": "e667c28236b62d964bb57ce6e5f211ca572f431bbac47445432b51e188b54783",
+          "sha256": "dde2ae3e58eae594b6c9a62e2e9584e7ded7f945927ddf2df27cfe3f8f563aa5",
           "mode": "100644"
         },
         {
@@ -11721,7 +11721,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "upstream",
       "path": "patches/0044-build-support-upstream.patch",
-      "sha256": "9e55030da55d28a184f74ca02ec0507f70ced3996157755547d6d56731fe047c",
+      "sha256": "64363eceddaa1a4bd7b36cbed0dbaaa30acc196a3619be1d0778da16d85c90ca",
       "files": [
         {
           "path": ".gitignore",
@@ -11772,6 +11772,12 @@
           "mode": "100644"
         },
         {
+          "path": "packages/opencode/src/provider/error.ts",
+          "status": "M",
+          "sha256": "52a35c81ce3aab5f926cea4e64414bca2ab33ab84d144433fe58d06f2b81b472",
+          "mode": "100644"
+        },
+        {
           "path": "packages/opencode/test/fixture/config.ts",
           "status": "M",
           "sha256": "ae9a4d7b8aa916a4ee10b6aca64d1c5ba11f94a0b186e70e2b9c909fb92ba57a",
@@ -11793,6 +11799,18 @@
           "path": "packages/opencode/test/preload.ts",
           "status": "M",
           "sha256": "55bba8e3327e7fecc37f738d9c518b4b655ea12a2fabbe07b4401378814d3c04",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/provider/error.test.ts",
+          "status": "M",
+          "sha256": "fa9a62f6cf85b4faff77c98aa0b9bacbb9573a4bd3860dd27495305631804fe5",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/provider/header-timeout.test.ts",
+          "status": "M",
+          "sha256": "ac9fc4aa92f781e55db9e9420f49242f5d52620a043bdf209f321cfbf3e68a10",
           "mode": "100644"
         },
         {

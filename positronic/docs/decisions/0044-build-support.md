@@ -107,3 +107,24 @@ O runner mantém quatro arquivos e limita a concorrência interna do Bun a um;
 o deadline de arquivo passa a 300s para acomodar os dois testes Journal de 120s
 mais teardown. Falhas agora incluem exit/signal. O typecheck limita Turbo a duas
 tasks para evitar disputar memória entre os maiores consumidores no runner.
+
+## Adendo — falhas remotas Stage-2 (2026-11-03, revisão 6.10)
+
+O run `41693001778`, no SHA `a9f2ab1fbbb3983689d8b290a7048eececedebb1`,
+mostrou que `bun --cwd positronic/tests test ...` ainda pode resolver o script
+da raiz, pois esse diretório não é um package. O workflow executa esses arquivos
+a partir de `packages/opencode`, mantendo o guard da raiz. O runner isola
+arquivos CLI em lotes individuais e limita os demais a quatro ou ao número de
+CPUs disponíveis. Os deadlines e todos os testes são preservados.
+
+O provider-utils fixado pode envolver um timeout do corpo SSE em `APICallError`
+quando o primeiro evento ainda não chegou. A normalização reconhece somente
+as causas tipadas `HeaderTimeoutError` e `ResponseStreamError`, preservando
+mensagem, metadado e retry do mesmo timeout que ocorre após o primeiro evento.
+Uma regressão determinística cobre ambos os wrappers; o teste de stream aceita
+os dois caminhos do SDK e exige a classificação retryable do produto. Não há
+retry genérico para erros HTTP 200 ou causas arbitrárias.
+
+O plano Stage-2 §15 registra as verificações e o CI ainda pendente para o delta.
+Uma imagem produzida antes desta alteração continua identificada como evidência
+histórica; não representa automaticamente o runtime corrigido.

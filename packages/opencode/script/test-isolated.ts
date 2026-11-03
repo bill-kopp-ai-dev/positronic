@@ -1,5 +1,5 @@
 import { mkdtemp, open } from "node:fs/promises"
-import { tmpdir } from "node:os"
+import { availableParallelism, tmpdir } from "node:os"
 import { join } from "node:path"
 
 // Files own process-global services and env fixtures. Isolate them so one file cannot
@@ -10,13 +10,25 @@ const files = Array.from(new Bun.Glob("test/**/*.test.{ts,tsx}").scanSync({ cwd:
 if (!files.length) throw new Error("Run the test suite from packages/opencode")
 const logs = await mkdtemp(join(tmpdir(), "positronic-tests-"))
 const failures: string[] = []
-for (const offset of Array.from({ length: Math.ceil(files.length / 4) }, (_, i) => i * 4)) {
-  await Promise.all(files.slice(offset, offset + 4).map(async (file) => {
+const concurrency = Math.min(4, availableParallelism())
+const batches = files.reduce<string[][]>((batches, file) => {
+  const last = batches.at(-1)
+  // CLI files boot full application processes. Keep their startup and shutdown
+  // assertions independent of competing file workers on small hosted runners.
+  if (!last || last.length === concurrency || file.startsWith("test/cli/") || last[0]!.startsWith("test/cli/")) {
+    batches.push([file])
+    return batches
+  }
+  last.push(file)
+  return batches
+}, [])
+let checked = 0
+for (const batch of batches) {
+  await Promise.all(batch.map(async (file) => {
     const logPath = join(logs, file.replaceAll("/", "_"))
     const log = Bun.file(logPath)
     const output = await open(logPath, "w")
-    // Concurrent CLI tests each boot a complete server. Keep the four file
-    // workers as the only concurrency budget, including subprocess fixtures.
+    // Each file also serializes its own tests, including subprocess fixtures.
     const child = Bun.spawn([process.execPath, "test", file, "--timeout", "30000", "--max-concurrency", "1", "--only-failures"], {
       stdout: output.fd,
       stderr: output.fd,
@@ -29,7 +41,8 @@ for (const offset of Array.from({ length: Math.ceil(files.length / 4) }, (_, i) 
     failures.push(file)
     console.error(`${file}: exit ${status}, signal ${child.signalCode ?? "none"}\n${await log.text()}`)
   }))
-  console.log(`${Math.min(offset + 4, files.length)}/${files.length} files checked; ${failures.length} failed`)
+  checked += batch.length
+  console.log(`${checked}/${files.length} files checked; ${failures.length} failed`)
 }
 console.log(`Test logs: ${logs}`)
 if (failures.length) {

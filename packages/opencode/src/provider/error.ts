@@ -170,6 +170,20 @@ export type ParsedAPICallError =
     }
 
 export function parseAPICallError(input: { providerID: ProviderV2.ID; error: APICallError }): ParsedAPICallError {
+  // Provider-utils can wrap a body timeout before doStream receives the first
+  // event. Preserve the same retry contract as a timeout later in the stream.
+  const cause = input.error.cause
+  if (cause instanceof HeaderTimeoutError || cause instanceof ResponseStreamError) {
+    return {
+      type: "api_error",
+      message: cause.message,
+      isRetryable: true,
+      metadata: {
+        code: cause.name,
+        ...(cause instanceof HeaderTimeoutError ? { timeoutMs: String(cause.ms) } : {}),
+      },
+    }
+  }
   const m = message(input.providerID, input.error)
   const body = json(input.error.responseBody)
   if (isContextOverflow(m) || input.error.statusCode === 413 || body?.error?.code === "context_length_exceeded") {

@@ -34,8 +34,9 @@ jobs:
           bun --cwd packages/opencode-core test
           bun --cwd packages/runtime test
           bun --cwd packages/platform test
-          bun --cwd positronic/tests test fork-patched.test.ts
-          bun --cwd positronic/tests test dependency-compat.test.ts
+      - name: Fork and dependency regressions
+        working-directory: packages/opencode
+        run: bun test ../../positronic/tests/fork-patched.test.ts ../../positronic/tests/dependency-compat.test.ts
       - name: Managed MCP regressions
         run: |
           bun --cwd packages/positronic-mcp-docker run test

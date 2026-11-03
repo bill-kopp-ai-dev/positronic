@@ -2062,6 +2062,31 @@ index 4300220255b3ba717eeb229afd26f5e745c330ed..47ad37b086939697e1c8e34ba15d58dc
          let upgradeResult: { code: number; stdout: string; stderr: string } | undefined
          switch (m) {
            case "curl":
+diff --git c/packages/opencode/src/provider/error.ts i/packages/opencode/src/provider/error.ts
+index cebd08145d210d008b8a09a797b176061c1f0be7..a63e6198c482a9a2effccf8b7a2904ef520cac0a 100644
+--- c/packages/opencode/src/provider/error.ts
++++ i/packages/opencode/src/provider/error.ts
+@@ -170,6 +170,20 @@ export type ParsedAPICallError =
+     }
+ 
+ export function parseAPICallError(input: { providerID: ProviderV2.ID; error: APICallError }): ParsedAPICallError {
++  // Provider-utils can wrap a body timeout before doStream receives the first
++  // event. Preserve the same retry contract as a timeout later in the stream.
++  const cause = input.error.cause
++  if (cause instanceof HeaderTimeoutError || cause instanceof ResponseStreamError) {
++    return {
++      type: "api_error",
++      message: cause.message,
++      isRetryable: true,
++      metadata: {
++        code: cause.name,
++        ...(cause instanceof HeaderTimeoutError ? { timeoutMs: String(cause.ms) } : {}),
++      },
++    }
++  }
+   const m = message(input.providerID, input.error)
+   const body = json(input.error.responseBody)
+   if (isContextOverflow(m) || input.error.statusCode === 413 || body?.error?.code === "context_length_exceeded") {
 diff --git c/packages/opencode/test/fixture/config.ts i/packages/opencode/test/fixture/config.ts
 index 71133521380ecb65c33f791f9db7cf184efdecb2..5d97e09e0574c7b5192fadab341bc254923d6286 100644
 --- c/packages/opencode/test/fixture/config.ts
@@ -2159,6 +2184,52 @@ index 16b4789b0725b50cd9056f0ff9b9885bcb9139b3..2b597e9a3f22b53da281c81a5eb0f98a
  
  // Set test managed config directory to isolate tests from system managed settings
  const testManagedConfigDir = path.join(dir, "managed")
+diff --git c/packages/opencode/test/provider/error.test.ts i/packages/opencode/test/provider/error.test.ts
+index 49db2806623dc92c99376111c191f456c28b4a63..bab65fd0a444a2f9428153d0cc5cf1de8da7df37 100644
+--- c/packages/opencode/test/provider/error.test.ts
++++ i/packages/opencode/test/provider/error.test.ts
+@@ -1,7 +1,20 @@
+ import { describe, expect, test } from "bun:test"
+ import { ProviderError } from "@/provider/error"
++import { APICallError } from "@ai-sdk/provider"
++import { ProviderV2 } from "@opencode-ai/core/provider"
++import { MessageV2 } from "@/session/message-v2"
++import { SessionRetry } from "@/session/retry"
+ 
+ describe("provider stream errors", () => {
++  for (const cause of [new ProviderError.ResponseStreamError("SSE read timed out"), new ProviderError.HeaderTimeoutError(50)]) {
++    test(`preserves retryability when provider-utils wraps ${cause.name}`, () => {
++      const error = new APICallError({ message: "Failed to process successful response", url: "http://fixture.invalid", requestBodyValues: {}, statusCode: 200, isRetryable: false, cause })
++      const providerID = ProviderV2.ID.make("test")
++      const parsed = MessageV2.fromError(error, { providerID })
++      expect(parsed).toMatchObject({ name: "APIError", data: { message: cause.message, isRetryable: true, metadata: { code: cause.name } } })
++      expect(SessionRetry.retryable(parsed, providerID)).toEqual({ message: cause.message })
++    })
++  }
+   test("retries provider stream errors without a code", () => {
+     const messages = [
+       "The model is currently at capacity due to high demand. Please try again in a few minutes, or use a higher service tier for priority processing: https://docs.x.ai/developers/advanced-api-usage/priority-processing",
+diff --git c/packages/opencode/test/provider/header-timeout.test.ts i/packages/opencode/test/provider/header-timeout.test.ts
+index 38b884dc7fc18415d5c43b3b947943c2c2955be6..5f60adf730c8f706b12e7fde54ed8adb55f3d995 100644
+--- c/packages/opencode/test/provider/header-timeout.test.ts
++++ i/packages/opencode/test/provider/header-timeout.test.ts
+@@ -1,6 +1,7 @@
+ import { afterEach, expect } from "bun:test"
+ import { createServer, type Server } from "node:http"
+ import { streamText } from "ai"
++import { APICallError } from "@ai-sdk/provider"
+ import { LayerNode } from "@opencode-ai/core/effect/layer-node"
+ import { CrossSpawnSpawner } from "@opencode-ai/core/cross-spawn-spawner"
+ import { Effect } from "effect"
+@@ -116,7 +117,7 @@ it.live("configured chunkTimeout raises a retryable response stream error when S
+               return error
+             }
+           })
+-          expect(error).toBeInstanceOf(ProviderError.ResponseStreamError)
++          expect(APICallError.isInstance(error) ? error.cause : error).toBeInstanceOf(ProviderError.ResponseStreamError)
+           expect(
+             SessionRetry.retryable(MessageV2.fromError(error, { providerID: model.providerID }), model.providerID),
+           ).toEqual({ message: "SSE read timed out" })
 diff --git c/packages/schema/package.json i/packages/schema/package.json
 index 675f09969c6008c339b99a97b1debd2d7f9a461e..ea2737b002edd356886bdccac03ee97ec1d3bbcf 100644
 --- c/packages/schema/package.json
