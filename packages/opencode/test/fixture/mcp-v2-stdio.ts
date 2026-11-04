@@ -17,7 +17,16 @@ server.setRequestHandler(ListToolsRequestSchema, async () => ({
 }))
 server.setRequestHandler(CallToolRequestSchema, async (request) => ({
   isError: request.params.arguments?.text === "error",
-  content: [{ type: "text", text: String(request.params.arguments?.text) }],
+  content:
+    request.params.arguments?.text === "attachments"
+      ? [
+          { type: "image", mimeType: "image/png", data: "AAAA" },
+          {
+            type: "resource",
+            resource: { uri: "fixture:///data", mimeType: "application/octet-stream", blob: "AQID" },
+          },
+        ]
+      : [{ type: "text", text: String(request.params.arguments?.text) }],
   structuredContent: { text: String(request.params.arguments?.text) },
 }))
 await server.connect(new StdioServerTransport())

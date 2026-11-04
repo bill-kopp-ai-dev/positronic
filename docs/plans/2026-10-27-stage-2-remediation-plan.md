@@ -3001,3 +3001,85 @@ eles qualificam o caminho MCP existente, sem substituir a matriz V2 de E3.
 As mudanças preexistentes em §28 e em `mcp-profile-qualification.ts` foram
 preservadas. Bill autorizou posteriormente o commit e o push de E2 para `main`;
 as alterações preexistentes continuam fora desse commit.
+
+## 31. A-007 E3 — regressões automatizadas (2026-11-04)
+
+Bill autorizou executar E3 nesta sessão. Base: `dd2bb13f124f2d7c122ae72f2095d1aaf875654d`
+mais o delta de trabalho desta etapa, sem commit ou push solicitado para E3.
+As fixtures usam HOME, projetos, bancos, portas locais e processos temporários;
+nenhuma instalação, configuração MCP existente ou serviço ativo foi alterado.
+
+### 31.1. Matriz e método
+
+| Área | Evidência automatizada e alcance |
+|---|---|
+| Registro e contexto | `location-tools-regressions.test.ts`: duas Locations executam concorrentemente pelo mesmo gestor e ApplicationTools, com respostas e contadores distintos; disconnect de uma não contamina a outra. Notificações atualizam/removem/restauram inscrições e invalidam materializações antigas. Colisões de sanitização V1 mantêm nomes V2 distintos; duplicatas e reservas de nomes falham sem sobrescrever tools. Reload/dispose invalidam chamadas antigas; finalizar uma Location preserva o cliente compartilhado. Workspace explícito é recusado. |
+| Schema | `location-tools-schema.test.ts` e regressões de integração: obrigatórios, tipos, propriedades extras, referências locais, composição, `unevaluatedProperties`, formatos e tuplas draft-07. Definição anunciada coincide com a entrada; argumentos inválidos não chegam ao servidor. Validação não altera argumentos nem aplica defaults. Dialetos, referências externas, vocabulários obrigatórios e construções não suportadas são recusados. Fallback tolerante incompleto e tools que exigem tasks não são anunciados. O envelope mantém referências e dialeto da saída. |
+| Política e identidade | PermissionV2 real com agente e sessão em banco: deny bloqueia e ask aguarda aceite; origem contém sessão, message/call IDs e servidor/tool. Interromper durante ask limpa a pendência sem envio. Inventário ManagedServers real cobre Global/Local em duas Locations, ferramenta removida da allowlist, servidor desativado e identidade revogada durante ask. Uma barreira após a autorização real permite revogar antes de seu retorno; a chamada também é bloqueada nesse intervalo. Contadores de operação permanecem em zero para os casos negados. |
+| Resultado e persistência | `location-tools.test.ts`: MCP stdio real, admissão durável e SessionRunnerLLM real com provedor simulado. Sucesso, erro e anexos são projetados no banco e reaparecem no pedido do segundo turno: exatamente dois streams para dois turnos. Erros preservam `isError` e structuredContent; imagem e blob inline conservam MIME/base64. Há execução V1 real pelo mesmo cliente. A integração HTTP cobre links, resources de texto/blob, imagem, áudio preservado com diagnóstico textual e erro de projeção sem retry. |
+| Interrupção e deadlines | Registro V2 com stdio real e inventário/auditoria reais: cancelamento após envio, inatividade e prazo total com progresso periódico. O servidor observa cancelamento, há um único resultado incerto auditado e o mesmo cliente executa a chamada seguinte. O cenário com progresso verifica duração compatível com o prazo total, superior ao idle. HTTP real também recebe interrupção pelo V2 e permite reuso. Os testes existentes de transporte exercitam cancelamento cooperativo stdio/HTTP/SSE; SSE aqui é evidência do caminho MCP compartilhado, não de uma sessão V2 completa nesse transporte. |
+
+Fixtures novas: `packages/opencode/test/fixture/mcp-v2.ts` e
+`mcp-v2-controlled-stdio.ts`. A primeira compõe registros por Location com
+escopos/memoização independentes, preservando os serviços globais explicitamente
+compartilhados. A fixture gerenciada usa inventário, configuração, permissões,
+identidade e auditoria reais, mas substitui a inspeção da imagem por uma
+identidade sintética e troca o comando OCI por um servidor stdio filho. Portanto,
+não qualifica Docker, uma imagem real nem os efeitos remotos de um MCP publicado.
+Os scopes encerram processos e listeners próprios e removem os diretórios
+temporários; interrupção não é apresentada como rollback do efeito remoto.
+
+### 31.2. Defeitos encontrados e corrigidos
+
+1. O SDK `Client.callTool` aplicava o schema de sucesso ao structuredContent de
+   erro e descartava o envelope; uma saída inválida também se perdia antes da
+   validação V2. O caminho V2 usa o request tipado do mesmo cliente/transporte,
+   valida o envelope e aplica seu validador de sucesso somente quando não há
+   `isError`. Preserva o envelope disponível e o diagnóstico de resultado
+   incerto quando a validação/projeção falha. V1 conserva `Client.callTool`.
+   Tasks obrigatórias são recusadas antes da inscrição e também no dispatcher.
+2. Uma revogação concluída enquanto a autorização gerenciada aguardava I/O
+   podia passar pela checagem final baseada só em cliente/lista/conexão. A nova
+   observação após a autorização compara novamente a geração/identidade antes
+   do envio. A regressão falhou com sucesso indevido antes da correção e passou
+   com zero operações MCP depois dela. Isso não promete atomicidade com uma
+   revogação concorrente posterior à última observação nem rollback remoto.
+3. O envelope realocava referências, mas perdia o dialeto draft-07 da saída;
+   uma tupla válida nesse dialeto se tornava inválida no schema anunciado.
+   Agora o envelope conserva `$schema`; o teste confirma definição e execução.
+
+Não há nova arquitetura de execução, identidade ou permissão. A ADR 0042,
+o registro da família MCP no catálogo e a capability gerada apontam para esta
+evidência. Não houve mudança de Protocol/HttpApi ou schema público, portanto não
+foi necessária regeneração do cliente.
+
+### 31.3. Validação e limites
+
+Com Bun `1.4.4`, SDK MCP `1.32.1`, Ajv `8.20.0` e Effect `4.0.0-beta.83`:
+
+- **74 testes MCP passaram**, em `packages/opencode`: `bun test --timeout 30000
+  test/mcp/location-tools.test.ts test/mcp/location-tools-regressions.test.ts
+  test/mcp/location-tools-managed.test.ts test/mcp/location-tools-schema.test.ts
+  test/mcp/catalog.test.ts test/mcp/lifecycle.test.ts test/mcp/request.test.ts
+  test/mcp/cancellation-transports.test.ts`. Após fortalecer as asserções de
+  concorrência, auditoria, prazo total e coexistência V1, os 29 testes dos três
+  arquivos de integração afetados passaram novamente; não são somados em dobro.
+- **134 testes Core passaram**, em `packages/core`: `bun test --timeout 30000
+  test/application-tools.test.ts test/session-runner-tool-registry.test.ts
+  test/session-runner-tool-events.test.ts test/session-tool-progress.test.ts
+  test/session-runner.test.ts test/permission.test.ts`. Total: **208 testes
+  distintos**, sem falhas no conjunto final.
+- `bun typecheck` passou em `packages/opencode`, único pacote com fontes
+  alteradas; as fontes Core/Schema/Client permanecem iguais às verificadas em E2.
+- A geração e `bun scripts/generate-capabilities-docs.ts --check` passaram.
+  `python3 positronic/scripts/positronic-fork.py catalog` regenerou os patches;
+  `bun run check:arch` executou `positronic-fork.py verify` e passou com 26 patches,
+  cobertura ADR/testes, fontes e fronteiras. `git diff --check` passou nas fontes
+  e documentos; os `.patch` gerados mantêm as linhas de contexto vazias próprias
+  do unified diff e foram excluídos somente desse check de whitespace.
+
+O provedor de modelo é simulado e a sequência de chamadas é determinística;
+nenhum resultado desta seção comprova inferência real. E4 conserva a prova com
+provedor e imagem reais; E5 conserva a conciliação final de A-007. Não se
+reexecutaram builds/scans de imagens inalteradas. As alterações preexistentes
+em §28 e `mcp-profile-qualification.ts` foram preservadas.

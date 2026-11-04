@@ -937,10 +937,22 @@ const layer = Layer.effect(
         )
         if (!current || current.generation !== tool.generation)
           return yield* Effect.fail(new Error("Stale MCP tool call"))
+        if (current.authorize) {
+          yield* Effect.tryPromise({
+            try: current.authorize,
+            catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+          })
+          // Authorization can wait on inventory/image I/O. Observe revocations
+          // completed during that wait before using the captured connection.
+          const authorized = (yield* snapshot()).find(
+            (item) => item.server === tool.server && item.def.name === tool.def.name,
+          )
+          if (authorized?.generation !== tool.generation)
+            return yield* Effect.fail(new Error("Stale MCP tool call"))
+        }
         const s = yield* InstanceState.get(state)
         return yield* Effect.tryPromise({
-          try: async (signal) => {
-            await current.authorize?.()
+          try: (signal) => {
             // Permission/inventory checks may yield. Never switch to a replacement client.
             if (
               s.clients[tool.server] !== current.client ||

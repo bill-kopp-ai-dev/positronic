@@ -111,3 +111,15 @@ composição com o gestor compartilhado da aplicação, chamada protegida e
 preservação de erros no histórico durável. A evidência focal usa MCP stdio real
 e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
 Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+
+## Adendo — A-007 / E3 (2026-11-04)
+
+As regressões automatizadas ampliam a cobertura para isolamento por Location e
+escopo Global/Local, catálogo mutável, schemas, permissões, revogação,
+interrupção, deadlines e histórico durável. O V2 preserva envelopes MCP de erro
+sem aplicar o schema de sucesso a esses erros, reobserva a identidade após a
+autorização gerenciada e conserva o dialeto do schema de saída. Ferramentas que
+exigem execução por tasks são recusadas explicitamente. Não há retry automático
+de resultado incerto. Métodos, fixtures, correções e limites constam do
+[Stage-2 §31](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
+A prova com provedor LLM real permanece em E4.

@@ -48,7 +48,7 @@ index c542e2b75320b656549740c293794103908bc16f..f2ea952861c37c614a0237fbe6c61b34
      return Directory.build({
        directory,
 diff --git c/packages/opencode/src/mcp/catalog.ts i/packages/opencode/src/mcp/catalog.ts
-index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..c6412c6fac8a2d55f7fd82360ace2de32f527d2d 100644
+index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..2937d9901c645f1e763fd01183a56eb60974623c 100644
 --- c/packages/opencode/src/mcp/catalog.ts
 +++ i/packages/opencode/src/mcp/catalog.ts
 @@ -1,12 +1,27 @@
@@ -116,7 +116,7 @@ index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..c6412c6fac8a2d55f7fd82360ace2de3
        )
        if (result.isError)
          throw new Error(
-@@ -82,15 +87,54 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
+@@ -82,15 +87,60 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
    })
  }
  
@@ -129,11 +129,17 @@ index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..c6412c6fac8a2d55f7fd82360ace2de3
 +  recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>,
 +  validate?: (value: CallToolResult) => void,
 +) {
-+  return McpRequest.request(deadline, (options) => client.callTool(
-+    { name: tool.name, arguments: (args || {}) as Record<string, unknown> },
-+    CallToolResultSchema,
-+    options,
-+  ), signal,
++  if (validate && tool.execution?.taskSupport === "required")
++    throw new Error("MCP task-based execution is unsupported by Session V2")
++  const params = { name: tool.name, arguments: (args || {}) as Record<string, unknown> }
++  // V2 validates successful payloads itself. SDK callTool also applies the success
++  // schema to error structuredContent and discards the received error envelope.
++  return McpRequest.request(
++    deadline,
++    (options) => validate
++      ? client.request({ method: "tools/call", params }, CallToolResultSchema, options)
++      : client.callTool(params, CallToolResultSchema, options),
++    signal,
 +  )
 +    .then((value) => {
 +      const result = CallToolResultSchema.parse(value)
@@ -173,7 +179,7 @@ index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..c6412c6fac8a2d55f7fd82360ace2de3
      catch: (error) => error,
    }).pipe(
      Effect.tapError((error) =>
-@@ -118,44 +162,54 @@ export const sanitize = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_")
+@@ -118,44 +168,54 @@ export const sanitize = (value: string) => value.replace(/[^a-zA-Z0-9_-]/g, "_")
  
  export const toolName = (clientName: string, name: string) => sanitize(clientName) + "_" + sanitize(name)
  
@@ -251,7 +257,7 @@ index 3f985eeb94dc1582eb4aeb50980d92adb04fc79b..c6412c6fac8a2d55f7fd82360ace2de3
      catch: (error) => (error instanceof Error ? error : new Error(String(error))),
    })
 diff --git c/packages/opencode/src/mcp/index.ts i/packages/opencode/src/mcp/index.ts
-index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a058577a6e 100644
+index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..6731131aa8bc410872862255914733cb34f61cba 100644
 --- c/packages/opencode/src/mcp/index.ts
 +++ i/packages/opencode/src/mcp/index.ts
 @@ -10,6 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
@@ -763,7 +769,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
  
        for (const [clientName, client] of Object.entries(s.clients)) {
          if (s.status[clientName]?.status !== "connected") continue
-@@ -680,44 +884,133 @@ const layer = Layer.effect(
+@@ -680,44 +884,145 @@ const layer = Layer.effect(
            continue
          }
          const timeout = requestTimeout(s, clientName, mcpConfig, defaultTimeout)
@@ -821,10 +827,22 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
 +        )
 +        if (!current || current.generation !== tool.generation)
 +          return yield* Effect.fail(new Error("Stale MCP tool call"))
++        if (current.authorize) {
++          yield* Effect.tryPromise({
++            try: current.authorize,
++            catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
++          })
++          // Authorization can wait on inventory/image I/O. Observe revocations
++          // completed during that wait before using the captured connection.
++          const authorized = (yield* snapshot()).find(
++            (item) => item.server === tool.server && item.def.name === tool.def.name,
++          )
++          if (authorized?.generation !== tool.generation)
++            return yield* Effect.fail(new Error("Stale MCP tool call"))
++        }
 +        const s = yield* InstanceState.get(state)
 +        return yield* Effect.tryPromise({
-+          try: async (signal) => {
-+            await current.authorize?.()
++          try: (signal) => {
 +            // Permission/inventory checks may yield. Never switch to a replacement client.
 +            if (
 +              s.clients[tool.server] !== current.client ||
@@ -907,7 +925,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resources,
-@@ -728,6 +1021,7 @@ const layer = Layer.effect(
+@@ -728,6 +1033,7 @@ const layer = Layer.effect(
      })
  
      const resourceTemplates = Effect.fn("MCP.resourceTemplates")(function* (clientName?: string) {
@@ -915,7 +933,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
        return yield* collectFromConnected(
          yield* InstanceState.get(state),
          McpCatalog.resourceTemplates,
-@@ -739,10 +1033,11 @@ const layer = Layer.effect(
+@@ -739,10 +1045,11 @@ const layer = Layer.effect(
  
      const withClient = Effect.fnUntraced(function* <A>(
        clientName: string,
@@ -928,7 +946,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
        const s = yield* InstanceState.get(state)
        const client = s.clients[clientName]
        if (!client) {
-@@ -750,8 +1045,29 @@ const layer = Layer.effect(
+@@ -750,8 +1057,29 @@ const layer = Layer.effect(
          return undefined
        }
        const cfg = yield* cfgSvc.get()
@@ -959,7 +977,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
          catch: (error) => error,
        }).pipe(
          Effect.tapError((error) =>
-@@ -772,7 +1088,7 @@ const layer = Layer.effect(
+@@ -772,7 +1100,7 @@ const layer = Layer.effect(
      ) {
        return yield* withClient(
          clientName,
@@ -968,7 +986,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
          "getPrompt",
          { promptName: name },
        )
-@@ -781,7 +1097,7 @@ const layer = Layer.effect(
+@@ -781,7 +1109,7 @@ const layer = Layer.effect(
      const readResource = Effect.fn("MCP.readResource")(function* (clientName: string, resourceUri: string) {
        return yield* withClient(
          clientName,
@@ -977,7 +995,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
          "readResource",
          { resourceUri },
        )
-@@ -970,7 +1286,11 @@ const layer = Layer.effect(
+@@ -970,7 +1298,11 @@ const layer = Layer.effect(
      })
  
      return Service.of({
@@ -989,7 +1007,7 @@ index 05f12fa2ee4526e8b584fb367479cc55638cc7e6..12528168260af54b00f7be0f798e26a0
        clients,
        instructions,
        tools,
-@@ -998,7 +1318,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
+@@ -998,7 +1330,7 @@ export type AuthStatus = "authenticated" | "expired" | "not_authenticated"
  export const node = LayerNode.make({
    service: Service,
    layer: layer,

@@ -148,6 +148,10 @@
     "tests": [
       "packages/opencode/test/cli/acp/skills.test.ts",
       "packages/opencode/test/mcp/catalog.test.ts",
+      "packages/opencode/test/mcp/location-tools.test.ts",
+      "packages/opencode/test/mcp/location-tools-regressions.test.ts",
+      "packages/opencode/test/mcp/location-tools-managed.test.ts",
+      "packages/opencode/test/mcp/location-tools-schema.test.ts",
       "packages/positronic-skill-workshop/test/protect.test.ts"
     ],
     "review": "manter",

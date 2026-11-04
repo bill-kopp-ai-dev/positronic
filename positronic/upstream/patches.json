@@ -3289,7 +3289,9 @@
     "packages/opencode/test/fixture/mcp-cancellation.ts",
     "packages/opencode/test/fixture/mcp-lifecycle-stdio.ts",
     "packages/opencode/test/fixture/mcp-session-recovery.ts",
+    "packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts",
     "packages/opencode/test/fixture/mcp-v2-stdio.ts",
+    "packages/opencode/test/fixture/mcp-v2.ts",
     "packages/opencode/test/fixture/memory-legacy.ts",
     "packages/opencode/test/fixture/plug-worker.ts",
     "packages/opencode/test/fixture/plugin-meta-worker.ts",
@@ -3337,6 +3339,9 @@
     "packages/opencode/test/mcp/catalog.test.ts",
     "packages/opencode/test/mcp/headers.test.ts",
     "packages/opencode/test/mcp/lifecycle.test.ts",
+    "packages/opencode/test/mcp/location-tools-managed.test.ts",
+    "packages/opencode/test/mcp/location-tools-regressions.test.ts",
+    "packages/opencode/test/mcp/location-tools-schema.test.ts",
     "packages/opencode/test/mcp/location-tools.test.ts",
     "packages/opencode/test/mcp/oauth-auto-connect.test.ts",
     "packages/opencode/test/mcp/oauth-browser.test.ts",
@@ -10765,12 +10770,12 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "3da436019426f3808a7d71041147360ecd4f61e73196d87ae7cdcf3b10a858ad",
+      "sha256": "fb0e968b0ada76448e3e81a00b3e3e21dd1eb6977e72525dc652a851d0e34b4c",
       "files": [
         {
           "path": "packages/opencode/src/mcp/location-tools.ts",
           "status": "A",
-          "sha256": "a5df86953db31eace7facfab1160e222278e5627a2e800e3ba22b7798a37b7d9",
+          "sha256": "d8d4bd2ef7d40f9fe1ae7d870e2dc3147ea38062095ad02670d92f01baf56a66",
           "mode": "100644"
         },
         {
@@ -10792,9 +10797,27 @@
           "mode": "100644"
         },
         {
+          "path": "packages/opencode/test/mcp/location-tools-managed.test.ts",
+          "status": "A",
+          "sha256": "0d7ae93223c712521536b40fd41a17c9620629ecc27939f2253fc23f14d899fd",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/mcp/location-tools-regressions.test.ts",
+          "status": "A",
+          "sha256": "61b0219430850bb8994c1156c4e9e897d4ce81ffa2542775e928a974e4285cd8",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/mcp/location-tools-schema.test.ts",
+          "status": "A",
+          "sha256": "7199800cd8d515f9e965a4c8ebe94371d9138155bf941adb3e94ff7fdc6e3b52",
+          "mode": "100644"
+        },
+        {
           "path": "packages/opencode/test/mcp/location-tools.test.ts",
           "status": "A",
-          "sha256": "51648ef71fe9fd11ddddda810e3942134e1cf7036e2fe0ecb9c614117b854dc6",
+          "sha256": "91b12b314a269f89f12d8e871577cecf6e45e05102ddc58f21cab2c8c1e3c939",
           "mode": "100644"
         },
         {
@@ -11038,7 +11061,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "upstream",
       "path": "patches/0042-mcp-skills-upstream.patch",
-      "sha256": "8d4a3760d2e93c3c47e2fd18d8b8d34d8b49428cf221c086ee1498720febf83f",
+      "sha256": "c0664e3da53a5b2fc6d620976888c0d41dd761b6e96cefcbd34faeba5d3999f4",
       "files": [
         {
           "path": "packages/opencode/src/acp/service.ts",
@@ -11049,13 +11072,13 @@
         {
           "path": "packages/opencode/src/mcp/catalog.ts",
           "status": "M",
-          "sha256": "67bac7848c0ac2b3f7a596d8fe168dd26ca05e4c1296a2dd8e7c36fb2baa259e",
+          "sha256": "da37756ae48cf0568f9b21b119997303ac72b0d76b566091dd1504c870cd7cac",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/src/mcp/index.ts",
           "status": "M",
-          "sha256": "c8aae96bfa17579456d7d424fd0ceda2ff899049229fa16744da5d868c9f7387",
+          "sha256": "e8ee6201ae2295680d98541de79f075b489cce2b4cce6627c419cce9447b7112",
           "mode": "100644"
         },
         {
@@ -11668,7 +11691,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "eab200fbbcc103f8344ecf9051358a792c32062263f84d55bd53773c676d199d",
+      "sha256": "2961ca88f27eaa09fab37dfed8f875ac0bf0e97eb8a21a2f84bd5a52d00eabcc",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -11701,9 +11724,21 @@
           "mode": "100644"
         },
         {
+          "path": "packages/opencode/test/fixture/mcp-v2-controlled-stdio.ts",
+          "status": "A",
+          "sha256": "d2ddd4be6b4180ce0cb229413d5cf40d542ca71bee2acd2966bb5a59a842c928",
+          "mode": "100644"
+        },
+        {
           "path": "packages/opencode/test/fixture/mcp-v2-stdio.ts",
           "status": "A",
-          "sha256": "cedd6595070169b2c9d6fe3e93e8fccc7fed7a575152cedfac2b23ca5319c595",
+          "sha256": "5487f1324d4be0707448af18efa15e6d20c6e3a0a06143ff9231a02f602b8527",
+          "mode": "100644"
+        },
+        {
+          "path": "packages/opencode/test/fixture/mcp-v2.ts",
+          "status": "A",
+          "sha256": "00819ec5f8e6caf92b417588e4155b4280deedde5bf081b06547cd3981a26059",
           "mode": "100644"
         },
         {
@@ -11751,7 +11786,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "649458b2a1ce49ecb695e068edde2e2a5fc623e766291f9a1d7a0b1e6604d5f1",
+          "sha256": "447e0cf8a8dde70b89aafbe29009ab8ecf127a2a3d7b03a10e9adf2da3eb1c0c",
           "mode": "100644"
         },
         {

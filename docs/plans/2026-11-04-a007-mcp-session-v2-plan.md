@@ -1,7 +1,7 @@
 # A-007 — integração MCP no Session V2 e fechamento
 
 **Data:** 2026-11-04
-/**Estado:** E1–E2 concluídas em 2026-11-04; E3–E5 pendentes.
+**Estado:** E1–E3 concluídas em 2026-11-04; E4–E5 pendentes.
 **Plano principal e registro técnico:** [Stage-2, A-007 e §28](2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04).
 
 ## 1. Objetivo e limites
@@ -139,29 +139,36 @@ Executar dos diretórios dos pacotes correspondentes. Preferir servidor MCP e
 gestor reais em fixtures isoladas; usar provedor simulado quando necessário
 para tornar a sequência da sessão determinística, identificando seu limite.
 
-- [ ] **Registro/contexto:** descoberta por Location; isolamento entre duas
+- [x] **Registro/contexto:** descoberta por Location; isolamento entre duas
   Locations; inscrição, atualização, remoção, desconexão, colisão e rejeição
   de chamada obsoleta. Verificar que uma sessão não usa o contexto de outra.
-- [ ] **Schema:** entrada válida e inválida, obrigatórios, tipos, propriedades
+- [x] **Schema:** entrada válida e inválida, obrigatórios, tipos, propriedades
   extras e ao menos referência/composição relevante para as ferramentas
   exercitadas; confirmar definição anunciada e validação de execução.
-- [ ] **Políticas:** permissão negada e, onde aplicável, solicitada/aceita;
+- [x] **Políticas:** permissão negada e, onde aplicável, solicitada/aceita;
   ferramenta não permitida, servidor desativado e identidade revogada após
   materialização. Nenhum caso negado deve alcançar a operação MCP.
-- [ ] **Resultado e ciclo de vida:** sucesso, erro de ferramenta, conteúdo
+- [x] **Resultado e ciclo de vida:** sucesso, erro de ferramenta, conteúdo
   estruturado e anexos suportados; chamada e resultado duráveis, continuação
   com histórico recarregado e uma chamada `llm.stream` por turno.
-- [ ] **Interrupção e deadline:** cancelamento antes e depois do envio, timeout
+- [x] **Interrupção e deadline:** cancelamento antes e depois do envio, timeout
   de inatividade e prazo total onde aplicáveis; verificar propagação,
   finalização, auditoria de resultado incerto e comportamento de reuso quando
   suportado. Uma falha de resposta não prova que o servidor reverteu efeitos.
-- [ ] Rodar os testes focais afetados, `bun typecheck` nos pacotes alterados,
+- [x] Rodar os testes focais afetados, `bun typecheck` nos pacotes alterados,
   `positronic-fork.py catalog`/`verify` e o check de arquitetura quando fontes
   incorporadas ou fronteiras mudarem. Atualizar o catálogo e ADR pertinentes;
   não editar arquivos gerados diretamente quando houver gerador obrigatório.
 
 **Aceite:** regressões passam e falhas anteriores ou limitações são registradas
 com causa e escopo. Testes simulados não são descritos como inferência real.
+
+**Resultado (2026-11-04):** 208 testes distintos passaram (74 MCP e 134 Core),
+com typecheck, geração/check de capabilities e catálogo/arquitetura verificados.
+Matriz, defeitos corrigidos, métodos e limites no
+[Stage-2 §31](2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
+O modelo é simulado; inspeção de imagem e lançamento OCI são substituídos na
+fixture gerenciada. E4 conserva a prova com provedor e imagem reais.
 
 ### E4 — prova com LLM real e MCP real
 

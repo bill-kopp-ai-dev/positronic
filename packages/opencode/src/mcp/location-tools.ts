@@ -68,6 +68,8 @@ export function node(mcp: MCP.Interface, instances: InstanceStore.Interface) {
                     const compiled = yield* Effect.try({
                       try: () => {
                         if (!item.complete) throw new Error("MCP definition lost its output schema during discovery")
+                        if (item.def.execution?.taskSupport === "required")
+                          throw new Error("MCP task-based execution is unsupported by Session V2")
                         const input = validator(item.def.inputSchema)
                         const output = item.def.outputSchema ? validator(item.def.outputSchema) : undefined
                         const validate = (value: CallToolResult) => {
@@ -120,7 +122,7 @@ export function node(mcp: MCP.Interface, instances: InstanceStore.Interface) {
                                         ? cause.cause
                                         : undefined
                                   return response
-                                    ? Effect.succeed({ ...response.result, projectionError: response.message })
+                                    ? Effect.succeed({ ...response.result, projectionError: cause.message })
                                     : Effect.fail(cause)
                                 }),
                               )
@@ -224,6 +226,7 @@ export function validator(schema: Record<string, unknown>) {
 function envelopeSchema(output?: Record<string, unknown>): JsonSchema.JsonSchema {
   const payload = output ? rewriteReferences(output) : { type: "object" }
   return {
+    ...(typeof output?.$schema === "string" ? { $schema: output.$schema } : {}),
     type: "object",
     $defs: { payload },
     properties: { isError: { type: "boolean" }, content: { type: "array" } },

@@ -96,11 +96,17 @@ export async function callTool(
   recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>,
   validate?: (value: CallToolResult) => void,
 ) {
-  return McpRequest.request(deadline, (options) => client.callTool(
-    { name: tool.name, arguments: (args || {}) as Record<string, unknown> },
-    CallToolResultSchema,
-    options,
-  ), signal,
+  if (validate && tool.execution?.taskSupport === "required")
+    throw new Error("MCP task-based execution is unsupported by Session V2")
+  const params = { name: tool.name, arguments: (args || {}) as Record<string, unknown> }
+  // V2 validates successful payloads itself. SDK callTool also applies the success
+  // schema to error structuredContent and discards the received error envelope.
+  return McpRequest.request(
+    deadline,
+    (options) => validate
+      ? client.request({ method: "tools/call", params }, CallToolResultSchema, options)
+      : client.callTool(params, CallToolResultSchema, options),
+    signal,
   )
     .then((value) => {
       const result = CallToolResultSchema.parse(value)
