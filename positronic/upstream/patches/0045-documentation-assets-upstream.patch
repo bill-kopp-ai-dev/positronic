@@ -93,6 +93,28 @@ index cd2327e888119bb084895b615f5abc8f81afcc3f..e632d5bb0c2797c3945c4f32217d461c
  
  ## Branch Names
  
+diff --git c/packages/core/src/tool/AGENTS.md i/packages/core/src/tool/AGENTS.md
+index 5e8066e1df9cf186c3fda5bafa3329483e9cfd42..48c413afb00c3b34c5cb56842ee0daf6fd43f019 100644
+--- c/packages/core/src/tool/AGENTS.md
++++ i/packages/core/src/tool/AGENTS.md
+@@ -31,6 +31,10 @@ Leaves own resolution, permission, and side-effect ordering. Translate only expe
+ 
+ Built-ins register through `Tools.Service.register({ [name]: tool })`. Application tools register through `ApplicationTools.Service.register(...)`, exposed publicly as `opencode.tools.register(...)`.
+ 
++ToolRegistrationExtension installs Location producers and refreshes before materialization.
++An exclusive Location registration reserves its name against other local producers
++and application registrations for its scope. Ordinary registrations retain the rules below.
++
+ Both are scoped:
+ 
+ - The latest active same-placement registration wins.
+@@ -55,5 +59,5 @@ Producer capture limits are separate. For example, Bash keeps `AppProcess.maxOut
+ ## Current Gaps
+ 
+ - Plugin boot has not been redesigned to register canonical tools through `Tools.Service`; do not redesign it as part of leaf migrations.
+-- MCP and future Session-scoped registrations still need an explicit canonical registration design.
++- Session-scoped registrations still need an explicit canonical registration design.
+ - The public Session result shape currently exposes managed `outputPaths`; full storage encapsulation requires a future opaque managed-output reference design.
 diff --git c/packages/web/src/content/docs/acp.mdx i/packages/web/src/content/docs/acp.mdx
 index 09c5569986872c9f02114705e52e99ffd1ad31fc..76b8854e0c26f04b58021341479be58c91a9c4cd 100644
 --- c/packages/web/src/content/docs/acp.mdx

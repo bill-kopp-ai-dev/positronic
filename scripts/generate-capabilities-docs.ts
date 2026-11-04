@@ -65,7 +65,7 @@ const sources = [
     owner: "@positronic/mcp-docker",
     title: "Positronic MCP capabilities",
     runtimeStatus:
-      "Managed MCP discovery and invocation are implemented in the application/V1 path. The Session V2 integration contract is defined in [Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md); implementation, regressions and proof with a real LLM remain pending (E2–E4). These service declarations do not register MCP tools in V2 by themselves.",
+      "Managed MCP discovery and invocation are implemented in the application/V1 path. The Session V2 integration contract is defined in [Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md); The product server now composes discovery and execution through the canonical V2 registry (E2), including durable error content. Focal tests use a real stdio MCP fixture and a simulated provider. Full regressions and proof with a real LLM remain pending (E3–E4); see [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).",
   },
   {
     file: "packages/positronic-skill-workshop/src/service.ts",

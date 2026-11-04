@@ -2917,3 +2917,87 @@ nas ADRs para planos F3.8 fora do caminho atual; não são links introduzidos po
 E1 e não foram usados como evidência desta etapa. Não houve teste de runtime, typecheck, build ou
 scan: o delta é documental, com uma entrada textual no gerador. E2–E5 e A-007
 permanecem pendentes nos limites já registrados.
+
+
+## 30. A-007 E2 — descoberta e execução MCP no V2 (2026-11-04)
+
+Bill autorizou executar E2 nesta sessão. A implementação segue o contrato de
+§29: `createRoutes` captura o gestor MCP e o InstanceStore efetivos e fornece
+`McpLocationTools` à extensão de inscrição da Location. O mapa compartilhado
+continua sendo usado por SessionV2 e SessionExecutionLocal. O Core possui
+extensão vazia por default; consumidores genéricos não ganham dependência da
+aplicação. Nenhuma instalação, serviço ativo ou configuração do operador foi
+alterada.
+
+### 30.1. Implementação
+
+- `mcp/location-tools.ts`: carrega a instância pelo diretório da Location,
+  fornece InstanceRef explicitamente, recusa workspace explícito e reconcilia
+  snapshots antes de materializar. Eventos de catálogo agendam refresh no scope
+  dono; um semáforo serializa reconciliações. Scopes filhos pertencem somente
+  às inscrições e não fecham clientes V1 compartilhados.
+- `MCP.snapshot` preserva nomes originais antes da sanitização V1, copia as
+  definições e fornece geração por cliente, lista e configuração/política.
+  `callProtected` refaz snapshot, compara geração, autoriza a operação gerenciada
+  e verifica cliente/lista/conexão antes do envio. Desconexão, substituição e
+  falha de atualização de catálogo invalidam inscrições. Nomes V2 seguem SHA-256
+  conforme §29; duplicatas e colisões são recusadas com diagnóstico.
+- `ToolRegistrationExtension` entrega o registrar e um refresh ao registro;
+  reservas de nomes são compartilhadas com ApplicationTools e atômicas no
+  processo. MCP usa exclusividade por Location; inscrições ordinárias mantêm
+  precedência e restauração após encerramento do scope.
+- Ajv 8.20.0 e ajv-formats 3.0.1 são dependências diretas da aplicação, no mesmo
+  lock. Validação não coage, remove campos ou aplica defaults; preserva o schema
+  anunciado, referências locais, composição e propriedades extras. Dialetos
+  desconhecidos, referências externas, schemas assíncronos e identidades `$id`
+  aninhadas são recusados explicitamente. Definições degradadas pelo fallback
+  tolerante V1 não são anunciadas ao V2. O schema estruturado de sucesso é
+  validado antes de registrar sucesso; o schema do envelope conserva referências
+  locais sob sua nova raiz.
+- O leaf aplica PermissionV2 com identidade canônica da chamada e delega ao
+  gestor a autorização por servidor/ferramenta. A chamada usa AbortSignal e
+  deadlines existentes. A auditoria distingue succeeded/failed/uncertain;
+  falhas de resposta ou projeção após envio não provocam retry e preservam o
+  envelope disponível com diagnóstico de projeção.
+- `Tool.make` aceita representação externa de schema associada ao codec e
+  projeção opcional de erro. O registro limita também resultados de erro e
+  conserva conteúdo/estrutura. Os eventos Failed e o estado durável de erro
+  receberam campos opcionais compatíveis para conteúdo, estrutura e caminhos
+  de retenção. O publisher e o updater os preservam; o runner já recarrega o
+  histórico e mantém um stream por turno. O cliente foi regenerado pelo gerador.
+- Texto, resource_link e resources de texto têm projeção explícita; imagens e
+  blobs inline validam MIME/base64. Áudio permanece no envelope com diagnóstico
+  textual, sem afirmar reprodução. Não há fetch implícito de URIs.
+
+### 30.2. Evidência focal e limites
+
+`packages/opencode/test/mcp/location-tools.test.ts` inicia um servidor MCP stdio
+real de fixture, com dados sintéticos. Exercita descoberta e chamada pelo
+registro canônico V2, sucesso, erro com structuredContent, argumentos inválidos,
+origem PermissionV2, coexistência com tools V1 e chamada obsoleta após disconnect.
+Também admite um prompt durável e executa o SessionRunnerLLM real com provedor
+simulado: a chamada MCP é projetada no banco, seu erro e conteúdo estruturado
+reaparecem no histórico do segundo turno, com exatamente dois streams para dois
+turnos. A fixture usa um seam de PermissionV2 para observar a origem; não prova
+a matriz de decisões de política. O servidor filho e os recursos temporários
+são encerrados pelo scope da fixture.
+
+Com Bun 1.4.4: 27 testes de MCP passaram (location-tools, catalog e lifecycle),
+e 123 testes de Core passaram (application-tools, session-runner-tool-registry,
+session-runner-tool-events, session-tool-progress e session-runner).
+A instalação com lock congelado confirmou as dependências sem alterar o lock.
+E3 permanece responsável pela matriz completa de isolamento, revogação durante
+permission ask, colisões, cancelamento e deadlines; E4 pela inferência real.
+E2 não qualifica todos os servidores ou transportes e não encerra A-007.
+
+Checks finais: `bun typecheck` passou nos diretórios de core, schema, client e
+opencode; `bun run generate` em client regenerou os tipos públicos. O gerador
+de capabilities e seu `--check` passaram; `positronic-fork.py catalog` e
+`bun run check:arch` passaram com 26 patches e cobertura ADR/testes. O check de
+whitespace das fontes passou; os `.patch` gerados preservam linhas de contexto
+vazias do formato unified diff, excluídas desse check de whitespace. Os três
+testes existentes de cancelamento cooperativo stdio/HTTP/SSE também passaram;
+eles qualificam o caminho MCP existente, sem substituir a matriz V2 de E3.
+As mudanças preexistentes em §28 e em `mcp-profile-qualification.ts` foram
+preservadas. Bill autorizou posteriormente o commit e o push de E2 para `main`;
+as alterações preexistentes continuam fora desse commit.

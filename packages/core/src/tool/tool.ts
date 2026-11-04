@@ -43,6 +43,9 @@ type Config<
   Structured extends SchemaType<any> = Output,
 > = {
   readonly description: string
+  readonly inputSchema?: JsonSchema.JsonSchema
+  readonly outputSchema?: JsonSchema.JsonSchema
+  readonly error?: (output: Output["Encoded"]) => string | undefined
   readonly input: Input
   readonly output: Output
   readonly structured?: Structured
@@ -63,7 +66,10 @@ type Config<
 type Runtime = {
   readonly permission?: string
   readonly definition: (name: string) => ToolDefinition
-  readonly settle: (call: ToolCall, context: Context) => Effect.Effect<ToolOutput, ToolFailure>
+  readonly settle: (
+    call: ToolCall,
+    context: Context,
+  ) => Effect.Effect<ToolOutput & { readonly error?: string }, ToolFailure>
 }
 
 const runtimes = new WeakMap<AnyTool, Runtime>()
@@ -82,8 +88,8 @@ export function make<
       const definition = new ToolDefinition({
         name,
         description: config.description,
-        inputSchema: toJsonSchema(config.input),
-        outputSchema: toJsonSchema(config.structured ?? config.output),
+        inputSchema: config.inputSchema ?? toJsonSchema(config.input),
+        outputSchema: config.outputSchema ?? toJsonSchema(config.structured ?? config.output),
       })
       definitions.set(name, definition)
       return definition
@@ -112,6 +118,7 @@ export function make<
             ),
             Effect.map(({ output, structured }) => ({
               structured,
+              error: config.error?.(output),
               content:
                 config.toModelOutput?.({ input, output }).map((part) =>
                   part.type === "text"

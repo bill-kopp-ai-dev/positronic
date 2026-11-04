@@ -10,6 +10,7 @@ import { StdioClientTransport } from "@modelcontextprotocol/sdk/client/stdio.js"
 import { UnauthorizedError } from "@modelcontextprotocol/sdk/client/auth.js"
 import {
   ListRootsRequestSchema,
+  type CallToolResult,
   type LoggingMessageNotification,
   LoggingMessageNotificationSchema,
   type Tool as MCPToolDef,
@@ -162,7 +163,8 @@ export interface ServerInstructions {
 export type ManagedObservation = {
   status: "not-started" | "starting" | "ready" | "degraded"
   generation?: string
-  cause?: "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"
+  cause?:
+    | "connection-failed" | "transport-closed" | "generation-mismatch" | "observation-unavailable" | "identity-mismatch"
   message?: string
   warnings?: string[]
 }
@@ -178,7 +180,20 @@ export interface McpTool {
   readonly recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>
 }
 
+export interface NativeTool extends McpTool {
+  readonly server: string
+  readonly complete: boolean
+  readonly generation: object
+}
+
 export interface Interface {
+  readonly snapshot: () => Effect.Effect<NativeTool[]>
+  readonly callProtected: (
+    tool: NativeTool,
+    args: unknown,
+    validate: (value: CallToolResult) => void,
+  ) => Effect.Effect<CallToolResult, Error>
+
   readonly status: () => Effect.Effect<Record<string, Status>>
   readonly managedObservation: () => Effect.Effect<Record<string, ManagedObservation>>
   readonly reconcileManaged: (name?: string) => Effect.Effect<Record<string, ManagedObservation>>
@@ -437,12 +452,14 @@ const layer = Layer.effect(
             const transport = mcpClient.transport
             if (transport instanceof ManagedStdioTransport && !Cause.hasInterruptsOnly(cause))
               yield* Effect.tryPromise(() => transport.failed(Cause.squash(cause))).pipe(Effect.onError(() =>
-                Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)))
+                Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)),
+                )
             yield* Effect.tryPromise(() => mcpClient.close()).pipe(Effect.ignore)
             if (transport instanceof ManagedStdioTransport && !Cause.hasInterruptsOnly(cause))
               return yield* Effect.fail(new Error(transport.diagnostic))
             return yield* Effect.failCause(cause)
-          })),
+          }),
+          ),
         )
       },
       Effect.map((result): CreateResult => result),
@@ -480,14 +497,17 @@ const layer = Layer.effect(
       Effect.catch(() => Effect.succeed([] as number[])),
     )
 
-    function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number | RequestPolicy.Deadline) {
+    function watch(s: State, name: string, client: MCPClient, bridge: EffectBridge.Shape, timeout?: number | RequestPolicy.Deadline,
+    ) {
       const transport = client.transport
       client.onclose = () => {
         if (s.clients[name] !== client) return
         delete s.clients[name]
         delete s.defs[name]
         delete s.instructions[name]
-        s.status[name] = { status: "failed", error: transport instanceof ManagedStdioTransport ? transport.diagnostic ?? "transport-closed" : "Connection closed" }
+        s.status[name] = { status: "failed", error: transport instanceof ManagedStdioTransport ? (transport.diagnostic ?? "transport-closed")
+              : "Connection closed",
+        }
         bridge.fork(
           Effect.logWarning("MCP connection closed", { server: name }).pipe(
             Effect.andThen(events.publish(ToolsChanged, { server: name })),
@@ -504,8 +524,14 @@ const layer = Layer.effect(
       client.setNotificationHandler(ToolListChangedNotificationSchema, async () => {
         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
 
-        const listed = await bridge.promise(McpCatalog.defs(client, typeof timeout === "object" ? timeout : RequestPolicy.deadline("discovery", s.config[name]?.requestPolicy, timeout)))
-        if (!listed) return
+        const listed = await bridge.promise(McpCatalog.defs(client, typeof timeout === "object" ? timeout : RequestPolicy.deadline("discovery", s.config[name]?.requestPolicy, timeout),
+          ),
+        )
+        if (!listed) {
+          delete s.defs[name]
+          await bridge.promise(events.publish(ToolsChanged, { server: name }).pipe(Effect.ignore))
+          return
+        }
         if (s.clients[name] !== client || s.status[name]?.status !== "connected") return
 
         s.defs[name] = listed
@@ -584,7 +610,8 @@ const layer = Layer.effect(
                 s.clients[key] = result.mcpClient
                 s.defs[key] = result.defs!
                 if (result.instructions) s.instructions[key] = result.instructions
-                watch(s, key, result.mcpClient, bridge, RequestPolicy.deadline("discovery", dockerConfig[key]?.requestPolicy, mcp.timeout))
+                watch(s, key, result.mcpClient, bridge, RequestPolicy.deadline("discovery", dockerConfig[key]?.requestPolicy, mcp.timeout),
+                )
               }
             }),
           { concurrency: "unbounded" },
@@ -632,10 +659,13 @@ const layer = Layer.effect(
       delete s.clients[name]
       delete s.defs[name]
       delete s.instructions[name]
-      if (!client) return Effect.void
-      return Effect.tryPromise(() => client.close()).pipe(
+      return Effect.gen(function* () {
+        yield* events.publish(ToolsChanged, { server: name })
+        if (!client) return
+        yield* Effect.tryPromise(() => client.close()).pipe(
         Effect.catch(() => Effect.logError("MCP cleanup-pending; inspect private execution records")),
-      )
+        )
+      })
     }
 
     const storeClient = Effect.fnUntraced(function* (
@@ -655,6 +685,7 @@ const layer = Layer.effect(
       else delete s.instructions[name]
       watch(s, name, client, bridge, timeout)
       if (previous) yield* Effect.tryPromise(() => previous.close()).pipe(Effect.ignore)
+      yield* events.publish(ToolsChanged, { server: name })
       return s.status[name]
     })
 
@@ -699,9 +730,13 @@ const layer = Layer.effect(
             : !ownsExecution && client ? { cause: "identity-mismatch" }
             : failed ? { cause: s.status[name]?.status === "failed" && s.status[name].error === "Connection closed"
             ? "transport-closed"
-            : "connection-failed" } : {}),
-        } satisfies ManagedObservation]
-      }), { concurrency: 4 }))
+            : "connection-failed",
+                          } : {}),
+        } satisfies ManagedObservation,
+              ]
+      }), { concurrency: 4 },
+        ),
+      )
     })
 
     const reconcileManaged = Effect.fn("MCP.reconcileManaged")(function* (name?: string) {
@@ -829,9 +864,10 @@ const layer = Layer.effect(
       return s.config[name]?.timeout ?? staticTimeout ?? fallback
     }
 
-    const tools = Effect.fn("MCP.tools")(function* () {
+    const generations = new WeakMap<MCPClient, Map<string, { key: string; listed: MCPToolDef[]; token: object }>>()
+    const snapshot = Effect.fn("MCP.snapshot")(function* () {
       yield* refreshManaged()
-      const result: Record<string, McpTool> = {}
+      const result: NativeTool[] = []
       const s = yield* InstanceState.get(state)
 
       const cfg = yield* cfgSvc.get()
@@ -859,12 +895,21 @@ const layer = Layer.effect(
           try: () => mcpDocker.managedServers.config(clientName, managed.scope === "local" ? directory : undefined),
           catch: (cause) => cause,
         }).pipe(Effect.orElseSucceed(() => undefined)) : undefined
+        const key = JSON.stringify({ config: s.config[clientName], profile, managed, timeout })
+        const cached = generations.get(client) ?? new Map()
+        generations.set(client, cached)
+        const previous = cached.get(clientName)
+        const generation = previous?.key === key && previous.listed === listed ? previous.token : {}
+        cached.set(clientName, { key, listed, token: generation })
         for (const def of listed) {
           if (isManaged && !managed) continue
           if (managed && !managed.activated) continue
           if (managed && !profile?.allowedTools.includes(def.name)) continue
-          result[McpCatalog.toolName(clientName, def.name)] = {
-            def,
+          result.push({
+            server: clientName,
+            generation,
+            def: structuredClone(def),
+            complete: McpCatalog.complete(def),
             client,
             timeout,
             deadline: RequestPolicy.deadline("tool", profile?.requestPolicy, timeout, def.name),
@@ -872,11 +917,52 @@ const layer = Layer.effect(
             recordResult: managed
               ? (result) => mcpDocker.managedServers.recordCallResult(directory, clientName, def.name, result)
               : undefined,
-          }
+          })
         }
       }
       return result
     })
+
+    const tools = () =>
+      snapshot().pipe(
+        Effect.map((items) =>
+          Object.fromEntries(items.map((item) => [McpCatalog.toolName(item.server, item.def.name), item])),
+        ),
+      )
+
+    const callProtected: Interface["callProtected"] = (tool, args, validate) =>
+      Effect.gen(function* () {
+        const current = (yield* snapshot()).find(
+          (item) => item.server === tool.server && item.def.name === tool.def.name,
+        )
+        if (!current || current.generation !== tool.generation)
+          return yield* Effect.fail(new Error("Stale MCP tool call"))
+        const s = yield* InstanceState.get(state)
+        return yield* Effect.tryPromise({
+          try: async (signal) => {
+            await current.authorize?.()
+            // Permission/inventory checks may yield. Never switch to a replacement client.
+            if (
+              s.clients[tool.server] !== current.client ||
+              s.defs[tool.server] !== generations.get(current.client)?.get(tool.server)?.listed ||
+              generations.get(current.client)?.get(tool.server)?.token !== tool.generation ||
+              s.status[tool.server]?.status !== "connected"
+            )
+              throw new Error("Stale MCP tool call")
+            signal.throwIfAborted()
+            return McpCatalog.callTool(
+              current.def,
+              current.client,
+              args,
+              signal,
+              current.deadline ?? RequestPolicy.deadline("tool", undefined, current.timeout),
+              current.recordResult,
+              validate,
+            )
+          },
+          catch: (cause) => (cause instanceof Error ? cause : new Error(String(cause))),
+        })
+      })
 
     function collectFromConnected<T extends { name: string }>(
       s: State,
@@ -905,9 +991,13 @@ const layer = Layer.effect(
             const kind = label === "resource templates" ? "resourceTemplates" : label === "prompts" ? "prompts" : "resources"
             const items = yield* McpCatalog.fetch(clientName, client, (c, signal) => listFn(c,
               RequestPolicy.deadline("discovery", profile?.requestPolicy,
-                requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)), signal), label, key)
+                requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout),
+                    ), signal,
+                  ), label, key,
+              )
             return Object.entries(items ?? {}).filter(([, item]) =>
-              RequestPolicy.allows(profile?.permissions, kind, key ? key(item) : item.name))
+              RequestPolicy.allows(profile?.permissions, kind, key ? key(item) : item.name),
+              )
           }),
           { concurrency: "unbounded" },
         ).pipe(Effect.map((results) => Object.fromEntries<T & { client: string }>(results.flat())))
@@ -960,11 +1050,14 @@ const layer = Layer.effect(
         try: async (signal) => {
           const managed = !!s.managedCommands[clientName]
           if (managed) await mcpDocker.managedServers.authorize(directory, clientName,
-            String(meta?.resourceUri ?? meta?.promptName ?? ""), label === "readResource" ? "resources" : "prompts")
+            String(meta?.resourceUri ?? meta?.promptName ?? ""), label === "readResource" ? "resources" : "prompts",
+            )
           const profile = managed ? await mcpDocker.managedServers.config(clientName, directory) : undefined
           return McpRequest.request(RequestPolicy.deadline("read", profile?.requestPolicy,
-            requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout)),
-            (options) => fn(client, options), signal).then(
+            requestTimeout(s, clientName, cfg.mcp?.[clientName], cfg.experimental?.mcp_timeout),
+            ),
+            (options) => fn(client, options), signal,
+          ).then(
               async (value) => {
                 if (managed) await mcpDocker.managedServers.recordCallResult(directory, clientName, label, "succeeded")
                 return value
@@ -1193,6 +1286,8 @@ const layer = Layer.effect(
     })
 
     return Service.of({
+      snapshot,
+      callProtected,
       status,
       managedObservation,
       reconcileManaged,

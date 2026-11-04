@@ -1,7 +1,7 @@
 # A-007 — integração MCP no Session V2 e fechamento
 
 **Data:** 2026-11-04
-**Estado:** E1 concluída em 2026-11-04; E2–E5 pendentes.
+/**Estado:** E1–E2 concluídas em 2026-11-04; E3–E5 pendentes.
 **Plano principal e registro técnico:** [Stage-2, A-007 e §28](2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04).
 
 ## 1. Objetivo e limites
@@ -107,25 +107,31 @@ necessárias em Core, gestor e caminho durável estão definidas para E2/E3.
 
 ### E2 — implementar descoberta e execução no V2
 
-- [ ] Implementar a ponte e sua composição no caminho que efetivamente atende
+- [x] Implementar a ponte e sua composição no caminho que efetivamente atende
   Session V2 no `opencode serve`; cobrir outros pontos de composição V2 quando
   seu contrato exigir a mesma capacidade, sem acoplar Core a Server.
-- [ ] Materializar as definições das ferramentas disponíveis no contexto
+- [x] Materializar as definições das ferramentas disponíveis no contexto
   correto e refletir mudanças de catálogo. Quando o servidor ou a ferramenta
   deixa de estar autorizado após a materialização, impedir sua execução.
-- [ ] Aplicar a permissão da sessão/agente com origem de chamada V2 e a
+- [x] Aplicar a permissão da sessão/agente com origem de chamada V2 e a
   autorização gerenciada por servidor/ferramenta antes de efeitos externos.
   Preservar isolamento global/local e por Location.
-- [ ] Encaminhar argumentos validados, sinal de cancelamento e perfil de
+- [x] Encaminhar argumentos validados, sinal de cancelamento e perfil de
   deadlines pelo caminho MCP; registrar sucesso, falha ou resultado incerto
   conforme o comportamento existente. Não reexecutar automaticamente uma
   operação que possa ter produzido efeito remoto.
-- [ ] Projetar o retorno para o formato canônico e para o histórico durável;
+- [x] Projetar o retorno para o formato canônico e para o histórico durável;
   preservar os limites de saída do registro e não perder `isError` ou
   conteúdo estruturado. Fazer a continuação explícita com histórico atualizado.
 
 **Aceite:** uma ferramenta MCP real anunciada ao V2 pode ser chamada no fluxo
 da sessão e seus controles se mantêm ativos; a integração V1 permanece funcional.
+
+**Resultado (2026-11-04):** implementação e verificação focal registradas no
+[Stage-2 §30](2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).
+Fixture MCP stdio real e provedor simulado exercitam o runner V2, persistência
+e continuação. E3 mantém a matriz completa de regressões; E4 mantém a prova
+com provedor real.
 
 ### E3 — regressões automatizadas
 

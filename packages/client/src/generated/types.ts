@@ -643,6 +643,7 @@ export type SessionsContextOutput = {
                     >
                     readonly structured: { readonly [x: string]: JsonValue }
                     readonly error: { readonly type: "unknown"; readonly message: string }
+                    readonly outputPaths?: ReadonlyArray<string>
                     readonly result?: JsonValue
                   }
               readonly time: {
@@ -1008,6 +1009,12 @@ export type SessionsHistoryOutput = {
           readonly assistantMessageID: string
           readonly callID: string
           readonly error: { readonly type: "unknown"; readonly message: string }
+          readonly content?: ReadonlyArray<
+            | { readonly type: "text"; readonly text: string }
+            | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
+          >
+          readonly structured?: { readonly [x: string]: JsonValue }
+          readonly outputPaths?: ReadonlyArray<string>
           readonly result?: JsonValue
           readonly provider: {
             readonly executed: boolean
@@ -1466,6 +1473,12 @@ export type SessionsEventsOutput =
         readonly assistantMessageID: string
         readonly callID: string
         readonly error: { readonly type: "unknown"; readonly message: string }
+        readonly content?: ReadonlyArray<
+          | { readonly type: "text"; readonly text: string }
+          | { readonly type: "file"; readonly uri: string; readonly mime: string; readonly name?: string }
+        >
+        readonly structured?: { readonly [x: string]: unknown }
+        readonly outputPaths?: ReadonlyArray<string>
         readonly result?: unknown
         readonly provider: {
           readonly executed: boolean
@@ -1721,6 +1734,7 @@ export type SessionsMessageOutput = {
                     >
                     readonly structured: { readonly [x: string]: JsonValue }
                     readonly error: { readonly type: "unknown"; readonly message: string }
+                    readonly outputPaths?: ReadonlyArray<string>
                     readonly result?: JsonValue
                   }
               readonly time: {
@@ -1893,6 +1907,7 @@ export type MessagesListOutput = {
                     >
                     readonly structured: { readonly [x: string]: JsonValue }
                     readonly error: { readonly type: "unknown"; readonly message: string }
+                    readonly outputPaths?: ReadonlyArray<string>
                     readonly result?: JsonValue
                   }
               readonly time: {

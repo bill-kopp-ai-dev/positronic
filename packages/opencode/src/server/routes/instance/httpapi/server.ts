@@ -20,6 +20,8 @@ import { Format } from "@/format"
 import { Git } from "@/git"
 import { Installation } from "@/installation"
 import { LSP } from "@/lsp/lsp"
+import { McpLocationTools } from "@/mcp/location-tools"
+import { ToolRegistrationExtension } from "@opencode-ai/core/tool/registration-extension"
 import { MCP } from "@/mcp"
 import { McpAuth } from "@/mcp/auth"
 import { Permission } from "@/permission"
@@ -314,19 +316,26 @@ const app = LayerNode.group([
 export function createRoutes(
   corsOptions?: CorsOptions,
 ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
-  const locationServiceMapV2 = buildLocationServiceMap([
-    [SystemContextExtension.node, PositronicSystemContext.node],
-    [
-      SystemContextExtension.installNode,
-      // Replacements must preserve both the source identity and its location tag.
-      LayerNode.make({
-        name: SystemContextExtension.installNode.name,
-        tag: SystemContextExtension.installNode.tag,
-        layer: Layer.empty,
-        deps: [MemoryToolsV2.node, JournalToolsV2.node],
-      }),
-    ],
-  ])
+  const locationServiceMapV2 = Layer.unwrap(
+    Effect.gen(function* () {
+      const mcp = yield* MCP.Service
+      const instances = yield* InstanceStore.Service
+      return buildLocationServiceMap([
+        [ToolRegistrationExtension.node, McpLocationTools.node(mcp, instances)],
+        [SystemContextExtension.node, PositronicSystemContext.node],
+        [
+          SystemContextExtension.installNode,
+          // Replacements must preserve both the source identity and its location tag.
+          LayerNode.make({
+            name: SystemContextExtension.installNode.name,
+            tag: SystemContextExtension.installNode.tag,
+            layer: Layer.empty,
+            deps: [MemoryToolsV2.node, JournalToolsV2.node],
+          }),
+        ],
+      ])
+    }),
+  )
 
   return Layer.mergeAll(
     rootApiRoutes,

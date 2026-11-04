@@ -31,6 +31,10 @@ Leaves own resolution, permission, and side-effect ordering. Translate only expe
 
 Built-ins register through `Tools.Service.register({ [name]: tool })`. Application tools register through `ApplicationTools.Service.register(...)`, exposed publicly as `opencode.tools.register(...)`.
 
+ToolRegistrationExtension installs Location producers and refreshes before materialization.
+An exclusive Location registration reserves its name against other local producers
+and application registrations for its scope. Ordinary registrations retain the rules below.
+
 Both are scoped:
 
 - The latest active same-placement registration wins.
@@ -55,5 +59,5 @@ Producer capture limits are separate. For example, Bash keeps `AppProcess.maxOut
 ## Current Gaps
 
 - Plugin boot has not been redesigned to register canonical tools through `Tools.Service`; do not redesign it as part of leaf migrations.
-- MCP and future Session-scoped registrations still need an explicit canonical registration design.
+- Session-scoped registrations still need an explicit canonical registration design.
 - The public Session result shape currently exposes managed `outputPaths`; full storage encapsulation requires a future opaque managed-output reference design.

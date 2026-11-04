@@ -1,3 +1,337 @@
+diff --git c/packages/opencode/src/mcp/location-tools.ts i/packages/opencode/src/mcp/location-tools.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..b54496cbd091423805cc82b8c50f37eaa4bbdd39
+--- /dev/null
++++ i/packages/opencode/src/mcp/location-tools.ts
+@@ -0,0 +1,328 @@
++export * as McpLocationTools from "./location-tools"
++
++import { createHash } from "node:crypto"
++import { Effect, Exit, Layer, Scope, Schema, Semaphore } from "effect"
++import { JsonSchema } from "effect"
++import Ajv from "ajv"
++import Ajv2020 from "ajv/dist/2020"
++import addFormats from "ajv-formats"
++import { CallToolResultSchema, type CallToolResult } from "@modelcontextprotocol/sdk/types.js"
++import { Location } from "@opencode-ai/core/location"
++import { PermissionV2 } from "@opencode-ai/core/permission"
++import { EventV2 } from "@opencode-ai/core/event"
++import { Tool } from "@opencode-ai/core/tool/tool"
++import { ToolRegistrationExtension } from "@opencode-ai/core/tool/registration-extension"
++import { makeLocationNode } from "@opencode-ai/core/effect/app-node"
++import { McpCatalog } from "./catalog"
++import { MCP } from "./index"
++import { InstanceStore } from "@/project/instance-store"
++import { InstanceRef } from "@/effect/instance-ref"
++
++const failure = (cause: unknown) =>
++  new Tool.Failure({ message: cause instanceof Error ? cause.message : String(cause) })
++
++export function node(mcp: MCP.Interface, instances: InstanceStore.Interface) {
++  return makeLocationNode({
++    service: ToolRegistrationExtension.Service,
++    deps: [Location.node, PermissionV2.node, EventV2.node],
++    layer: Layer.effect(
++      ToolRegistrationExtension.Service,
++      Effect.gen(function* () {
++        const location = yield* Location.Service
++        const permissions = yield* PermissionV2.Service
++        const events = yield* EventV2.Service
++        return ToolRegistrationExtension.Service.of({
++          install: (registrar) =>
++            Effect.gen(function* () {
++              if (location.workspaceID !== undefined) {
++                yield* Effect.logWarning("MCP V2 does not support explicit workspace placement", {
++                  directory: location.directory,
++                })
++                return Effect.void
++              }
++              const owner = yield* Scope.Scope
++              const mutex = yield* Semaphore.make(1)
++              const active = new Map<string, { generation: object; scope: Scope.Closeable }>()
++              const provide = <A, E, R>(effect: Effect.Effect<A, E, R>) =>
++                instances
++                  .load({ directory: location.directory })
++                  .pipe(Effect.flatMap((ctx) => effect.pipe(Effect.provideService(InstanceRef, ctx))))
++              const refresh = mutex.withPermits(1)(
++                Effect.gen(function* () {
++                  const snapshot = yield* provide(mcp.snapshot())
++                  const grouped = Map.groupBy(snapshot, (item) => name(item.server, item.def.name))
++                  for (const [name, items] of grouped)
++                    if (items.length !== 1) yield* Effect.logWarning("MCP V2 duplicate identity", { name })
++                  const desired = new Map(
++                    Array.from(grouped).flatMap(([name, items]) =>
++                      items.length === 1 ? [[name, items[0]!] as const] : [],
++                    ),
++                  )
++                  for (const [name, item] of active) {
++                    if (desired.get(name)?.generation === item.generation) continue
++                    yield* Scope.close(item.scope, Exit.void)
++                    active.delete(name)
++                  }
++                  for (const [name, item] of desired) {
++                    if (active.has(name)) continue
++                    const compiled = yield* Effect.try({
++                      try: () => {
++                        if (!item.complete) throw new Error("MCP definition lost its output schema during discovery")
++                        const input = validator(item.def.inputSchema)
++                        const output = item.def.outputSchema ? validator(item.def.outputSchema) : undefined
++                        const validate = (value: CallToolResult) => {
++                          if (!value.isError && output && !output(value.structuredContent))
++                            throw new Error("Invalid MCP structured result")
++                          project(value)
++                        }
++                        return Tool.make({
++                          description: `${item.server}/${item.def.name}: ${item.def.description ?? ""}`,
++                          input: Schema.Unknown.check(
++                            Schema.makeFilter((value) => input(value) || "Invalid MCP arguments"),
++                          ),
++                          inputSchema: item.def.inputSchema as JsonSchema.JsonSchema,
++                          output: Schema.declare<CallToolResult>(
++                            (value): value is CallToolResult => CallToolResultSchema.safeParse(value).success,
++                          ),
++                          outputSchema: envelopeSchema(item.def.outputSchema),
++                          error: (value) =>
++                            typeof value.projectionError === "string"
++                              ? value.projectionError
++                              : value.isError
++                                ? "MCP tool returned an error"
++                                : undefined,
++                          toModelOutput: ({ output }) =>
++                            typeof output.projectionError === "string"
++                              ? [{ type: "text", text: output.projectionError }]
++                              : project(output),
++                          execute: (args, ctx) =>
++                            Effect.gen(function* () {
++                              const current = (yield* provide(mcp.snapshot())).find(
++                                (tool) => tool.server === item.server && tool.def.name === item.def.name,
++                              )
++                              if (current?.generation !== item.generation)
++                                return yield* Effect.fail(new Error("Stale MCP tool call"))
++                              yield* permissions.assert({
++                                action: name,
++                                metadata: { server: item.server, tool: item.def.name },
++                                resources: ["*"],
++                                save: ["*"],
++                                sessionID: ctx.sessionID,
++                                agent: ctx.agent,
++                                source: { type: "tool", messageID: ctx.assistantMessageID, callID: ctx.toolCallID },
++                              })
++                              return yield* provide(mcp.callProtected(item, args, validate)).pipe(
++                                Effect.catch((cause) => {
++                                  const response =
++                                    cause instanceof McpCatalog.ResponseError
++                                      ? cause
++                                      : cause.cause instanceof McpCatalog.ResponseError
++                                        ? cause.cause
++                                        : undefined
++                                  return response
++                                    ? Effect.succeed({ ...response.result, projectionError: response.message })
++                                    : Effect.fail(cause)
++                                }),
++                              )
++                            }).pipe(Effect.mapError(failure)),
++                        })
++                      },
++                      catch: (cause) => cause,
++                    }).pipe(
++                      Effect.catch((cause) =>
++                        Effect.logWarning("MCP V2 schema rejected", {
++                          server: item.server,
++                          tool: item.def.name,
++                          cause,
++                        }).pipe(Effect.as(undefined)),
++                      ),
++                    )
++                    if (!compiled) continue
++                    const scope = yield* Scope.fork(owner)
++                    const registered = yield* registrar
++                      .register({ [name]: compiled }, { exclusive: true })
++                      .pipe(
++                        Effect.provideService(Scope.Scope, scope),
++                        Effect.match({ onFailure: () => false, onSuccess: () => true }),
++                      )
++                    if (!registered) {
++                      yield* Scope.close(scope, Exit.void)
++                      yield* Effect.logWarning("MCP V2 tool name collision", { name })
++                      continue
++                    }
++                    active.set(name, { generation: item.generation, scope })
++                  }
++                }),
++              )
++              const unsubscribe = yield* events.listen((event) =>
++                event.type === MCP.ToolsChanged.type && event.location?.directory === location.directory
++                  ? refresh.pipe(Effect.forkIn(owner), Effect.asVoid)
++                  : Effect.void,
++              )
++              yield* Effect.addFinalizer(() => unsubscribe)
++              return refresh
++            }),
++        })
++      }),
++    ),
++  })
++}
++
++export function name(server: string, tool: string) {
++  return `mcp_${createHash("sha256")
++    .update(JSON.stringify([server, tool]))
++    .digest("hex")
++    .slice(0, 60)}`
++}
++
++export function validator(schema: Record<string, unknown>) {
++  const dialect = schema.$schema
++  if (
++    dialect !== undefined &&
++    dialect !== "http://json-schema.org/draft-07/schema#" &&
++    dialect !== "https://json-schema.org/draft/2020-12/schema"
++  )
++    throw new Error("Unsupported MCP JSON Schema dialect")
++  const ajv =
++    dialect === "http://json-schema.org/draft-07/schema#"
++      ? new Ajv({ strict: true, strictTypes: false, strictTuples: false })
++      : new Ajv2020({ strict: true, strictTypes: false, strictTuples: false })
++  addFormats(ajv)
++  visitSchema(schema, (value, root) => {
++    if (
++      !root &&
++      value.$schema !== undefined &&
++      value.$schema !== (dialect ?? "https://json-schema.org/draft/2020-12/schema")
++    )
++      throw new Error("Mixed MCP JSON Schema dialects are unsupported")
++    if (value.$async || (!root && value.$id))
++      throw new Error("Unsupported asynchronous schema or nested schema identity")
++    for (const key of ["$ref", "$dynamicRef"])
++      if (typeof value[key] === "string" && !value[key].startsWith("#"))
++        throw new Error("External MCP schema references are unsupported")
++    if (value.$vocabulary && typeof value.$vocabulary === "object")
++      for (const [vocabulary, required] of Object.entries(value.$vocabulary))
++        if (
++          required &&
++          ![
++            "core",
++            "applicator",
++            "unevaluated",
++            "validation",
++            "meta-data",
++            "format-annotation",
++            "format-assertion",
++            "content",
++          ].some((name) => vocabulary === `https://json-schema.org/draft/2020-12/vocab/${name}`)
++        )
++          throw new Error("Unsupported required schema vocabulary")
++    return value
++  })
++  return ajv.compile(schema)
++}
++
++function envelopeSchema(output?: Record<string, unknown>): JsonSchema.JsonSchema {
++  const payload = output ? rewriteReferences(output) : { type: "object" }
++  return {
++    type: "object",
++    $defs: { payload },
++    properties: { isError: { type: "boolean" }, content: { type: "array" } },
++    required: ["content"],
++    anyOf: [
++      { properties: { isError: { const: true } }, required: ["isError"] },
++      {
++        properties: { isError: { const: false }, structuredContent: { $ref: "#/$defs/payload" } },
++        ...(output ? { required: ["structuredContent"] } : {}),
++      },
++    ],
++  }
++}
++
++function rewriteReferences(schema: Record<string, unknown>): JsonSchema.JsonSchema {
++  // The output payload now lives below an envelope, so local reference roots move with it.
++  return visitSchema(schema, (value) =>
++    Object.fromEntries(
++      Object.entries(value)
++        .filter(([key]) => key !== "$id" && key !== "$schema")
++        .map(([key, child]) => [
++          key,
++          (key === "$ref" || key === "$dynamicRef") &&
++          typeof child === "string" &&
++          (child === "#" || child.startsWith("#/"))
++            ? `#/$defs/payload${child.slice(1)}`
++            : child,
++        ]),
++    ),
++  ) as JsonSchema.JsonSchema
++}
++
++function visitSchema(
++  schema: Record<string, unknown>,
++  transform: (value: Record<string, unknown>, root: boolean) => Record<string, unknown>,
++  root = true,
++): Record<string, unknown> {
++  const single = [
++    "additionalProperties",
++    "unevaluatedProperties",
++    "propertyNames",
++    "items",
++    "contains",
++    "not",
++    "if",
++    "then",
++    "else",
++    "additionalItems",
++    "unevaluatedItems",
++  ]
++  const maps = ["properties", "patternProperties", "$defs", "definitions", "dependentSchemas", "dependencies"]
++  return transform(
++    Object.fromEntries(
++      Object.entries(schema).map(([key, value]) => {
++        const visit = (child: unknown): unknown =>
++          typeof child === "object" && child !== null && !Array.isArray(child)
++            ? visitSchema(child as Record<string, unknown>, transform, false)
++            : child
++        if (single.includes(key)) return [key, Array.isArray(value) ? value.map(visit) : visit(value)]
++        if (["allOf", "anyOf", "oneOf", "prefixItems"].includes(key) && Array.isArray(value))
++          return [key, value.map(visit)]
++        if (maps.includes(key) && typeof value === "object" && value !== null)
++          return [key, Object.fromEntries(Object.entries(value).map(([name, child]) => [name, visit(child)]))]
++        return [key, value]
++      }),
++    ),
++    root,
++  )
++}
++
++export function project(value: CallToolResult): Tool.Content[] {
++  const content = value.content.flatMap((part): Tool.Content[] => {
++    if (part.type === "text") return [{ type: "text", text: part.text }]
++    if (part.type === "resource_link") return [{ type: "text", text: JSON.stringify(part) }]
++    if (part.type === "resource" && "text" in part.resource)
++      return [
++        {
++          type: "text",
++          text: `${part.resource.uri} (${part.resource.mimeType ?? "text/plain"})\n${part.resource.text}`,
++        },
++      ]
++    const data =
++      part.type === "image" || part.type === "audio"
++        ? part.data
++        : part.type === "resource" && "blob" in part.resource
++          ? part.resource.blob
++          : undefined
++    const mime =
++      part.type === "image" || part.type === "audio"
++        ? part.mimeType
++        : part.type === "resource"
++          ? part.resource.mimeType
++          : undefined
++    if (!data || !mime || !/^[\w.+-]+\/[\w.+-]+$/.test(mime) || Buffer.from(data, "base64").toString("base64") !== data)
++      throw new Error("Unsupported MCP content or invalid inline attachment")
++    if (part.type === "audio") return [{ type: "text", text: `MCP audio (${mime}) preserved in structured result` }]
++    return [{ type: "file", data, mime }]
++  })
++  return content.length || value.structuredContent === undefined
++    ? content
++    : [{ type: "text", text: JSON.stringify(value.structuredContent) }]
++}
 diff --git c/packages/opencode/src/mcp/managed-stdio.ts i/packages/opencode/src/mcp/managed-stdio.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..5a14474ab448f354995aa088b197df4bc7437047
@@ -264,6 +598,222 @@ index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedb
 +    }
 +  }, 15_000)
 +}
+diff --git c/packages/opencode/test/mcp/location-tools.test.ts i/packages/opencode/test/mcp/location-tools.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..ad7b1b3f5322a95a5b510e2e974bdc8e316aa27c
+--- /dev/null
++++ i/packages/opencode/test/mcp/location-tools.test.ts
+@@ -0,0 +1,210 @@
++import { LLMClient, LLMEvent, Model, type LLMClientShape, type LLMRequest } from "@opencode-ai/llm"
++import { route } from "@opencode-ai/llm/protocols/openai-chat"
++import { Database } from "@opencode-ai/core/database/database"
++import { LayerNodePlatform } from "@opencode-ai/core/effect/app-node-platform"
++import { node } from "@opencode-ai/core/session/runner/llm"
++import { SessionRunner } from "@opencode-ai/core/session/runner"
++import { SessionRunnerModel } from "@opencode-ai/core/session/runner/model"
++import { SessionProjector } from "@opencode-ai/core/session/projector"
++import { SessionExecution } from "@opencode-ai/core/session/execution"
++import { SessionTable } from "@opencode-ai/core/session/sql"
++import { ProjectTable } from "@opencode-ai/core/project/sql"
++import { Prompt } from "@opencode-ai/core/session/prompt"
++import { Snapshot } from "@opencode-ai/core/snapshot"
++import { Config } from "@opencode-ai/core/config"
++import { SkillGuidance } from "@opencode-ai/core/skill/guidance"
++import { ReferenceGuidance } from "@opencode-ai/core/reference/guidance"
++import { SystemContext } from "@opencode-ai/core/system-context"
++import { expect, test } from "bun:test"
++import { Context, Effect, Layer, Stream } from "effect"
++import { LayerNode } from "@opencode-ai/core/effect/layer-node"
++import { AppNodeBuilder } from "@opencode-ai/core/effect/app-node-builder"
++import { ToolRegistry } from "@opencode-ai/core/tool/registry"
++import { ToolRegistrationExtension } from "@opencode-ai/core/tool/registration-extension"
++import { ToolOutputStore } from "@opencode-ai/core/tool-output-store"
++import { PermissionV2 } from "@opencode-ai/core/permission"
++import { Location } from "@opencode-ai/core/location"
++import { AbsolutePath } from "@opencode-ai/core/schema"
++import { Project } from "@opencode-ai/core/project"
++import { EventV2 } from "@opencode-ai/core/event"
++import { SessionV2 } from "@opencode-ai/core/session"
++import { SessionMessage } from "@opencode-ai/core/session/message"
++import { AgentV2 } from "@opencode-ai/core/agent"
++import { MCP } from "../../src/mcp"
++import { McpLocationTools } from "../../src/mcp/location-tools"
++import { InstanceStore } from "../../src/project/instance-store"
++import { TestInstance } from "../fixture/fixture"
++import { testEffect } from "../lib/effect"
++const it = testEffect(LayerNode.compile(LayerNode.group([MCP.node, EventV2.node])))
++it.instance("executes real MCP in the V2 registry, preserves errors and rejects stale calls", () =>
++  Effect.gen(function* () {
++    const mcp = yield* MCP.Service
++    const instances = yield* InstanceStore.Service
++    const directory = (yield* TestInstance).directory
++    const events = yield* EventV2.Service
++    yield* mcp.add("v2", {
++      type: "local",
++      command: [process.execPath, `${import.meta.dir}/../fixture/mcp-v2-stdio.ts`],
++    })
++    const assertions: PermissionV2.AssertInput[] = []
++    const context = yield* Layer.build(
++      AppNodeBuilder.build(McpLocationTools.node(mcp, instances), [
++        [
++          Location.node,
++          Layer.succeed(
++            Location.Service,
++            Location.Service.of({
++              directory: AbsolutePath.make(directory),
++              project: { id: Project.ID.make("global"), directory: AbsolutePath.make(directory) },
++            }),
++          ),
++        ],
++        [
++          PermissionV2.node,
++          Layer.mock(PermissionV2.Service, {
++            assert: (input) =>
++              Effect.sync(() => {
++                assertions.push(input)
++              }),
++          }),
++        ],
++        [EventV2.node, Layer.succeed(EventV2.Service, events)],
++      ]),
++    )
++    yield* Effect.gen(function* () {
++      const registry = yield* ToolRegistry.Service
++      const catalog = yield* registry.materialize()
++      const name = McpLocationTools.name("v2", "echo")
++      expect(catalog.definitions.map((item) => item.name)).toEqual([name])
++      expect(catalog.definitions[0]?.inputSchema).toHaveProperty("additionalProperties", false)
++      const invoke = (text: string, extra = {}) =>
++        catalog.settle({
++          sessionID: SessionV2.ID.make("ses_mcp_v2"),
++          agent: AgentV2.ID.make("build"),
++          assistantMessageID: SessionMessage.ID.make("msg_mcp_v2"),
++          call: { type: "tool-call", name, id: `call-${text}`, input: { text, ...extra } },
++        })
++      expect((yield* invoke("hello")).output?.structured).toMatchObject({ structuredContent: { text: "hello" } })
++      const error = yield* invoke("error")
++      expect(error.result.type).toBe("error")
++      expect(error.output?.structured).toMatchObject({ isError: true, structuredContent: { text: "error" } })
++      expect((yield* invoke("invalid", { unexpected: true })).result.type).toBe("error")
++      expect(assertions).toHaveLength(2)
++      expect(assertions[0]?.source).toMatchObject({ type: "tool", callID: "call-hello" })
++      expect((yield* mcp.tools()).v2_echo).toBeDefined()
++      const requests: LLMRequest[] = []
++      const client = Layer.succeed(
++        LLMClient.Service,
++        LLMClient.Service.of({
++          prepare: () => Effect.die("unused"),
++          generate: () => Effect.die("unused"),
++          stream: ((request: LLMRequest) => {
++            requests.push(request)
++            return Stream.fromIterable(
++              requests.length === 1
++                ? [
++                    LLMEvent.stepStart({ index: 0 }),
++                    LLMEvent.toolCall({ id: "call-session", name, input: { text: "error" } }),
++                    LLMEvent.stepFinish({ index: 0, reason: "tool-calls" }),
++                    LLMEvent.finish({ reason: "tool-calls" }),
++                  ]
++                : [
++                    LLMEvent.stepStart({ index: 0 }),
++                    LLMEvent.stepFinish({ index: 0, reason: "stop" }),
++                    LLMEvent.finish({ reason: "stop" }),
++                  ],
++            )
++          }) as LLMClientShape["stream"],
++        }),
++      )
++      const sessionID = SessionV2.ID.make("ses_mcp_v2_runner")
++      yield* Effect.gen(function* () {
++        const database = yield* Database.Service
++        yield* database.db
++          .insert(ProjectTable)
++          .values({ id: Project.ID.global, worktree: AbsolutePath.make(directory), sandboxes: [] })
++          .onConflictDoNothing()
++          .run()
++          .pipe(Effect.orDie)
++        yield* database.db
++          .insert(SessionTable)
++          .values({
++            id: sessionID,
++            project_id: Project.ID.global,
++            directory,
++            slug: "mcp-v2",
++            title: "MCP fixture",
++            version: "test",
++          })
++          .onConflictDoNothing()
++          .run()
++          .pipe(Effect.orDie)
++        const session = yield* SessionV2.Service
++        const runner = yield* SessionRunner.Service
++        yield* session.prompt({
++          sessionID,
++          prompt: Prompt.make({ text: "Use the synthetic echo tool" }),
++          resume: false,
++        })
++        yield* runner.run({ sessionID, force: true })
++        expect(requests).toHaveLength(2)
++        expect(requests[0]?.tools.map((item) => item.name)).toContain(name)
++        expect(JSON.stringify(requests[1]?.messages)).toContain("isError")
++        expect(JSON.stringify(yield* session.context(sessionID))).toContain("isError")
++      }).pipe(
++        Effect.provide(
++          AppNodeBuilder.build(LayerNode.group([Database.node, node, SessionProjector.node, SessionV2.node]), [
++            [ToolRegistry.node, Layer.succeed(ToolRegistry.Service, registry)],
++            [EventV2.node, Layer.succeed(EventV2.Service, events)],
++            [Location.node, Location.boundNode({ directory: AbsolutePath.make(directory) })],
++            [LayerNodePlatform.llmClient, client],
++            [
++              SessionRunnerModel.node,
++              SessionRunnerModel.layerWith(() =>
++                Effect.succeed(Model.make({ id: "fixture", provider: "fixture", route })),
++              ),
++            ],
++            [Snapshot.node, Snapshot.noopLayer],
++            [Config.node, Layer.mock(Config.Service, { entries: () => Effect.succeed([]) })],
++            [
++              SkillGuidance.node,
++              Layer.mock(SkillGuidance.Service, { load: () => Effect.succeed(SystemContext.empty) }),
++            ],
++            [
++              ReferenceGuidance.node,
++              Layer.mock(ReferenceGuidance.Service, { load: () => Effect.succeed(SystemContext.empty) }),
++            ],
++            [PermissionV2.node, Layer.mock(PermissionV2.Service, { assert: () => Effect.void })],
++            [SessionExecution.node, Layer.mock(SessionExecution.Service, { wake: () => Effect.void })],
++          ]),
++        ),
++      )
++      yield* mcp.disconnect("v2")
++      expect((yield* invoke("stale")).result.type).toBe("error")
++      expect((yield* registry.materialize()).definitions).toHaveLength(0)
++    }).pipe(
++      Effect.provide(
++        AppNodeBuilder.build(ToolRegistry.node, [
++          [
++            ToolRegistrationExtension.node,
++            Layer.succeed(ToolRegistrationExtension.Service, Context.get(context, ToolRegistrationExtension.Service)),
++          ],
++          [ToolOutputStore.node, ToolOutputStore.nodeWithoutConfig],
++        ]),
++      ),
++    )
++  }),
++)
++test("schema validation preserves local references and rejects extra properties", () => {
++  const validate = McpLocationTools.validator({
++    type: "object",
++    $defs: { text: { type: "string" } },
++    properties: { text: { $ref: "#/$defs/text" } },
++    required: ["text"],
++    additionalProperties: false,
++  })
++  expect(validate({ text: "synthetic" })).toBe(true)
++  expect(validate({ text: 1 })).toBe(false)
++  expect(validate({ text: "synthetic", extra: true })).toBe(false)
++  expect(() => McpLocationTools.validator({ $schema: "unsupported" })).toThrow()
++})
 diff --git c/packages/opencode/test/mcp/request.test.ts i/packages/opencode/test/mcp/request.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..edf1520600eaa97c86a163585ebd2a2570bd62b0

@@ -33,6 +33,29 @@ index 0000000000000000000000000000000000000000..09f8ca0293bef38de23408432632d85a
 +  layer: installLayer,
 +  deps: [node, SystemContextRegistry.node],
 +})
+diff --git c/packages/core/src/tool/registration-extension.ts i/packages/core/src/tool/registration-extension.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..639283f3755a5638c03bbe9304e99347d6e8720b
+--- /dev/null
++++ i/packages/core/src/tool/registration-extension.ts
+@@ -0,0 +1,17 @@
++export * as ToolRegistrationExtension from "./registration-extension"
++
++import { Context, Effect, Layer, Scope } from "effect"
++import { makeLocationNode } from "../effect/app-node"
++import { Tools } from "./tools"
++
++export interface Interface {
++  readonly install: (registrar: Tools.Interface) => Effect.Effect<Effect.Effect<void>, never, Scope.Scope>
++}
++
++export class Service extends Context.Service<Service, Interface>()("@opencode/v2/ToolRegistrationExtension") {}
++
++export const node = makeLocationNode({
++  service: Service,
++  layer: Layer.succeed(Service, Service.of({ install: () => Effect.succeed(Effect.void) })),
++  deps: [],
++})
 diff --git c/packages/core/test/location-map-extension.test.ts i/packages/core/test/location-map-extension.test.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..05ec8f86e9ffafc3b590388d2d9b2d9619e9b7b6

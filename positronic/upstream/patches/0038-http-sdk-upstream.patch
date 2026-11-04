@@ -339,7 +339,7 @@ index 873abd834938ac1a03d705600a823b3836e06926..9cbc8608ec1ced56365c906ea358e9a8
      const workspaceID = url.pathname.startsWith("/api/")
        ? selectedV2WorkspaceID(url, session?.workspaceID)
 diff --git c/packages/opencode/src/server/routes/instance/httpapi/server.ts i/packages/opencode/src/server/routes/instance/httpapi/server.ts
-index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026dfd15ac72e 100644
+index fb9d2db65621540a514786f2061714f16b6c766c..f449e8557cd94d4f1234cb9352f3baa3f1ef43bf 100644
 --- c/packages/opencode/src/server/routes/instance/httpapi/server.ts
 +++ i/packages/opencode/src/server/routes/instance/httpapi/server.ts
 @@ -1,3 +1,6 @@
@@ -349,7 +349,16 @@ index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026df
  import { Config as EffectConfig, Context, Effect, Layer } from "effect"
  import { HttpApiBuilder, OpenApi } from "effect/unstable/httpapi"
  import { HttpClient, HttpMiddleware, HttpRouter, HttpServer, HttpServerResponse } from "effect/unstable/http"
-@@ -41,6 +44,22 @@ import { SessionSummary } from "@/session/summary"
+@@ -17,6 +20,8 @@ import { Format } from "@/format"
+ import { Git } from "@/git"
+ import { Installation } from "@/installation"
+ import { LSP } from "@/lsp/lsp"
++import { McpLocationTools } from "@/mcp/location-tools"
++import { ToolRegistrationExtension } from "@opencode-ai/core/tool/registration-extension"
+ import { MCP } from "@/mcp"
+ import { McpAuth } from "@/mcp/auth"
+ import { Permission } from "@/permission"
+@@ -41,6 +46,22 @@ import { SessionSummary } from "@/session/summary"
  import { Todo } from "@/session/todo"
  import { SessionShare } from "@/share/session"
  import { ShareNext } from "@/share/share-next"
@@ -372,7 +381,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026df
  import { Skill } from "@/skill"
  import { Discovery } from "@/skill/discovery"
  import { Snapshot } from "@/snapshot"
-@@ -70,6 +89,10 @@ import { lazy } from "@/util/lazy"
+@@ -70,6 +91,10 @@ import { lazy } from "@/util/lazy"
  import { CorsConfig, isAllowedCorsOrigin, type CorsOptions } from "@opencode-ai/server/cors"
  import { serveUIEffect } from "@/server/shared/ui"
  import { ServerAuth } from "@/server/auth"
@@ -383,7 +392,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026df
  import { InstanceHttpApi, RootHttpApi } from "./api"
  import { Api } from "@opencode-ai/server/api"
  import { PublicApi } from "./public"
-@@ -91,6 +114,7 @@ import { globalHandlers } from "./handlers/global"
+@@ -91,6 +116,7 @@ import { globalHandlers } from "./handlers/global"
  import { instanceHandlers } from "./handlers/instance"
  import { mcpHandlers } from "./handlers/mcp"
  import { permissionHandlers } from "./handlers/permission"
@@ -391,7 +400,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026df
  import { projectHandlers } from "./handlers/project"
  import { projectCopyHandlers } from "./handlers/project-copy"
  import { providerHandlers } from "./handlers/provider"
-@@ -158,6 +182,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
+@@ -158,6 +184,7 @@ const instanceApiRoutes = HttpApiBuilder.layer(InstanceHttpApi).pipe(
      fileHandlers,
      instanceHandlers,
      mcpHandlers,
@@ -399,7 +408,7 @@ index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026df
      projectHandlers,
      projectCopyHandlers,
      ptyHandlers,
-@@ -266,12 +291,42 @@ const app = LayerNode.group([
+@@ -266,12 +293,49 @@ const app = LayerNode.group([
    ProjectV2.node,
    ProjectCopy.node,
    PtyTicket.node,
@@ -427,23 +436,30 @@ index fb9d2db65621540a514786f2061714f16b6c766c..23e9890fb210d8c8e578b748b7a026df
    corsOptions?: CorsOptions,
  ): Layer.Layer<never, EffectConfig.ConfigError, RouteRequirements> {
 -  const locationServiceMapV2 = buildLocationServiceMap()
-+  const locationServiceMapV2 = buildLocationServiceMap([
-+    [SystemContextExtension.node, PositronicSystemContext.node],
-+    [
-+      SystemContextExtension.installNode,
-+      // Replacements must preserve both the source identity and its location tag.
-+      LayerNode.make({
-+        name: SystemContextExtension.installNode.name,
-+        tag: SystemContextExtension.installNode.tag,
-+        layer: Layer.empty,
-+        deps: [MemoryToolsV2.node, JournalToolsV2.node],
-+      }),
-+    ],
-+  ])
++  const locationServiceMapV2 = Layer.unwrap(
++    Effect.gen(function* () {
++      const mcp = yield* MCP.Service
++      const instances = yield* InstanceStore.Service
++      return buildLocationServiceMap([
++        [ToolRegistrationExtension.node, McpLocationTools.node(mcp, instances)],
++        [SystemContextExtension.node, PositronicSystemContext.node],
++        [
++          SystemContextExtension.installNode,
++          // Replacements must preserve both the source identity and its location tag.
++          LayerNode.make({
++            name: SystemContextExtension.installNode.name,
++            tag: SystemContextExtension.installNode.tag,
++            layer: Layer.empty,
++            deps: [MemoryToolsV2.node, JournalToolsV2.node],
++          }),
++        ],
++      ])
++    }),
++  )
  
    return Layer.mergeAll(
      rootApiRoutes,
-@@ -281,6 +336,8 @@ export function createRoutes(
+@@ -281,6 +345,8 @@ export function createRoutes(
      serverRoutes,
      docRoute,
      uiRoute,

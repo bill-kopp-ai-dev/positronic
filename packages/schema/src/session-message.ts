@@ -110,6 +110,7 @@ export const ToolStateError = Schema.Struct({
   content: ToolContent.pipe(Schema.Array),
   structured: Schema.Record(Schema.String, Schema.Unknown),
   error: UnknownError,
+  outputPaths: Schema.Array(Schema.String).pipe(optional),
   result: Schema.Unknown.pipe(optional),
 }).annotate({ identifier: "Session.Message.ToolState.Error" })
 

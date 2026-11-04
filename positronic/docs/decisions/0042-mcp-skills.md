@@ -102,3 +102,12 @@ erro, conteúdo e dados estruturados através da fronteira canônica e durável.
 O contrato completo, pontos de composição, mudanças necessárias e limites estão
 no [registro técnico Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04).
 Este adendo define o desenho; não declara E2–E4 implementadas ou qualificadas.
+
+
+## Adendo — A-007 / E2 (2026-11-04)
+
+Implementação entregue conforme E1: extensão canônica Location-scoped,
+composição com o gestor compartilhado da aplicação, chamada protegida e
+preservação de erros no histórico durável. A evidência focal usa MCP stdio real
+e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).

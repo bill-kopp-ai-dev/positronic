@@ -115,6 +115,8 @@ function makeMcp(instructions: MCP.ServerInstructions[] = []) {
   return Layer.succeed(
     MCP.Service,
     MCP.Service.of({
+      snapshot: () => Effect.succeed([]),
+      callProtected: () => Effect.die("Unexpected MCP call"),
       status: () => Effect.succeed({}),
       managedObservation: () => Effect.succeed({}),
       reconcileManaged: () => Effect.succeed({}),

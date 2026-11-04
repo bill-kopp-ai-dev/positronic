@@ -62,3 +62,12 @@ replay sem perder conteúdo estruturado ou anexos suportados. O schema durável
 já admite conteúdo e estrutura no estado de erro; a publicação e a projeção
 atuais ainda precisam preservá-los. Não há novo loop de execução, retry de
 efeito incerto ou autorização pelo registro. Implementação e provas são E2–E4.
+
+
+## Adendo — A-007 / E2 (2026-11-04)
+
+Implementação entregue conforme E1: extensão canônica Location-scoped,
+composição com o gestor compartilhado da aplicação, chamada protegida e
+preservação de erros no histórico durável. A evidência focal usa MCP stdio real
+e provedor simulado; a matriz E3 e a prova com LLM real E4 permanecem pendentes.
+Contrato aplicado, arquivos e limites no [Stage-2 §30](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#30-a-007-e2--descoberta-e-execução-mcp-no-v2-2026-11-04).

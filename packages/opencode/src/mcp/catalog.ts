@@ -1,6 +1,7 @@
 import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 import {
   CallToolResultSchema,
+  type CallToolResult,
   ListToolsResultSchema,
   ToolSchema,
   type Tool as MCPToolDef,
@@ -9,6 +10,18 @@ import { dynamicTool, jsonSchema, type JSONSchema7, type Tool } from "ai"
 import { Effect } from "effect"
 import { RequestPolicy } from "@positronic/mcp-docker/request-policy"
 import { McpRequest } from "./request"
+
+export class ResponseError extends Error {
+  constructor(
+    readonly result: CallToolResult,
+    cause: unknown,
+  ) {
+    super("MCP response validation or projection failed", { cause })
+  }
+}
+
+const incomplete = new WeakSet<object>()
+export const complete = (tool: MCPToolDef) => !incomplete.has(tool)
 
 const DEFAULT_TIMEOUT = 30_000
 const MAX_LIST_PAGES = 1_000
@@ -41,7 +54,8 @@ export function defs(client: Client, timeout?: number | RequestPolicy.Deadline) 
   return listTools(client, timeout ?? DEFAULT_TIMEOUT).pipe(Effect.catch(() => Effect.void))
 }
 
-export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number, authorize?: () => Promise<void>, recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>, deadline?: RequestPolicy.Deadline): Tool {
+export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: number, authorize?: () => Promise<void>, recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>, deadline?: RequestPolicy.Deadline,
+): Tool {
   const inputSchema: JSONSchema7 = {
     ...(mcpTool.inputSchema as JSONSchema7),
     type: "object",
@@ -54,7 +68,8 @@ export function convertTool(mcpTool: MCPToolDef, client: Client, timeout?: numbe
     inputSchema: jsonSchema(inputSchema),
     execute: async (args: unknown, options) => {
       await authorize?.()
-      const result = await callTool(mcpTool, client, args, options.abortSignal, deadline ?? RequestPolicy.deadline("tool", undefined, timeout), recordResult)
+      const result = await callTool(mcpTool, client, args, options.abortSignal, deadline ?? RequestPolicy.deadline("tool", undefined, timeout), recordResult,
+      )
       if (result.isError)
         throw new Error(
           result.content
@@ -79,18 +94,33 @@ export async function callTool(
   signal: AbortSignal | undefined,
   deadline: RequestPolicy.Deadline,
   recordResult?: (result: "succeeded" | "failed" | "uncertain") => Promise<void>,
+  validate?: (value: CallToolResult) => void,
 ) {
   return McpRequest.request(deadline, (options) => client.callTool(
     { name: tool.name, arguments: (args || {}) as Record<string, unknown> },
     CallToolResultSchema,
     options,
-  ), signal).then(
-    async (value) => { await recordResult?.(value.isError ? "failed" : "succeeded"); return value },
+  ), signal,
+  )
+    .then((value) => {
+      const result = CallToolResultSchema.parse(value)
+      return Promise.resolve()
+        .then(() => {
+          validate?.(result)
+          return result
+        })
+        .catch((cause) => {
+          throw new ResponseError(result, cause)
+        })
+    }).then(
+    async (value) => { await recordResult?.(value.isError ? "failed" : "succeeded")
+        return value },
     async (cause) => {
       // A lost response cannot prove that a mutating server operation did not complete.
       const uncertain = tool.annotations?.readOnlyHint !== true
       await recordResult?.(uncertain ? "uncertain" : "failed")
-      if (uncertain) throw new Error("MCP tool result is uncertain; reconcile server state or use server idempotency before retrying", { cause })
+      if (uncertain) throw new Error("MCP tool result is uncertain; reconcile server state or use server idempotency before retrying", { cause },
+          )
       throw cause
     },
   )
@@ -137,7 +167,8 @@ export function prompts(client: Client, timeout?: number | RequestPolicy.Deadlin
   return McpRequest.request(listDeadline(timeout), (options) => paginate(
     (cursor) => client.listPrompts(cursor === undefined ? undefined : { cursor }, options),
     (result) => result.prompts,
-  ), signal)
+  ), signal,
+  )
 }
 
 export function resources(client: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) {
@@ -145,7 +176,8 @@ export function resources(client: Client, timeout?: number | RequestPolicy.Deadl
   return McpRequest.request(listDeadline(timeout), (options) => paginate(
     (cursor) => client.listResources(cursor === undefined ? undefined : { cursor }, options),
     (result) => result.resources,
-  ), signal)
+  ), signal,
+  )
 }
 
 export function resourceTemplates(client: Client, timeout?: number | RequestPolicy.Deadline, signal?: AbortSignal) {
@@ -153,7 +185,8 @@ export function resourceTemplates(client: Client, timeout?: number | RequestPoli
   return McpRequest.request(listDeadline(timeout), (options) => paginate(
     (cursor) => client.listResourceTemplates(cursor === undefined ? undefined : { cursor }, options),
     (result) => result.resourceTemplates,
-  ), signal)
+  ), signal,
+  )
 }
 
 function listDeadline(timeout?: number | RequestPolicy.Deadline) {
@@ -169,11 +202,15 @@ function listTools(client: Client, timeout: number | RequestPolicy.Deadline) {
           return await client.listTools(params, options)
         } catch (error) {
           if (!(error instanceof Error) || !isOutputSchemaValidationError(error)) throw error
-          return client.request({ method: "tools/list", params }, TolerantListToolsResultSchema, options)
-        }
+                const result = await client.request({ method: "tools/list", params }, TolerantListToolsResultSchema, options,
+                )
+                result.tools.forEach((tool) => incomplete.add(tool))
+                return result
+              }
       },
       (result) => result.tools,
-    ), signal),
+    ), signal,
+      ),
     catch: (error) => (error instanceof Error ? error : new Error(String(error))),
   })
 }

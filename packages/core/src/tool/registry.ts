@@ -10,6 +10,7 @@ import { ToolOutputStore } from "../tool-output-store"
 import { Wildcard } from "../util/wildcard"
 import { ApplicationTools } from "./application-tools"
 import { definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
+import { ToolRegistrationExtension } from "./registration-extension"
 import { Tools } from "./tools"
 import { makeLocationNode } from "../effect/app-node"
 
@@ -23,7 +24,10 @@ export type ExecuteInput = {
 export interface Interface {
   readonly materialize: (permissions?: PermissionV2.Ruleset) => Effect.Effect<Materialization>
   /** Internal registration capability exposed publicly only through Tools.Service. */
-  readonly register: (tools: Readonly<Record<string, AnyTool>>) => Effect.Effect<void, RegistrationError, Scope.Scope>
+  readonly register: (
+    tools: Readonly<Record<string, AnyTool>>,
+    options?: { readonly exclusive?: boolean },
+  ) => Effect.Effect<void, RegistrationError, Scope.Scope>
 }
 
 export interface Materialization {
@@ -73,37 +77,48 @@ const registryLayer = Layer.effect(
       if ("result" in pending) return pending
       const output = pending.output
       const bounded = yield* resources.bound({ sessionID: input.sessionID, toolCallID: input.call.id, output })
-      const result = ToolOutput.toResultValue(bounded.output)
-      if (result.type === "error")
-        return bounded.outputPaths.length > 0 ? { result, outputPaths: bounded.outputPaths } : { result }
+      const result =
+        output.error === undefined
+          ? ToolOutput.toResultValue(bounded.output)
+          : { type: "error" as const, value: output.error }
       return bounded.outputPaths.length > 0
         ? { result, output: bounded.output, outputPaths: bounded.outputPaths }
         : { result, output: bounded.output }
     })
 
+    const placement = {}
+    const register: Interface["register"] = Effect.fn("ToolRegistry.register")(function* (tools, options) {
+      const entries = Object.entries(tools)
+      if (entries.length === 0) return
+      yield* Effect.forEach(entries, ([name]) => validateName(name), { discard: true })
+      yield* Effect.uninterruptible(
+        Effect.gen(function* () {
+          yield* applications.reserve(
+            entries.map(([name]) => name),
+            placement,
+            options?.exclusive,
+          )
+          const token = {}
+          for (const [name, tool] of entries)
+            local.set(name, [...(local.get(name) ?? []), { token, registration: { identity: {}, tool } }])
+          yield* Effect.addFinalizer(() =>
+            Effect.sync(() => {
+              for (const [name] of entries) {
+                const registrations = local.get(name)?.filter((registration) => registration.token !== token) ?? []
+                if (registrations.length > 0) local.set(name, registrations)
+                else local.delete(name)
+              }
+            }),
+          )
+        }),
+      )
+    })
+    const extension = yield* ToolRegistrationExtension.Service
+    const refresh = yield* extension.install({ register })
     return Service.of({
-      register: Effect.fn("ToolRegistry.register")(function* (tools) {
-        const entries = Object.entries(tools)
-        if (entries.length === 0) return
-        yield* Effect.forEach(entries, ([name]) => validateName(name), { discard: true })
-        yield* Effect.uninterruptible(
-          Effect.gen(function* () {
-            const token = {}
-            for (const [name, tool] of entries)
-              local.set(name, [...(local.get(name) ?? []), { token, registration: { identity: {}, tool } }])
-            yield* Effect.addFinalizer(() =>
-              Effect.sync(() => {
-                for (const [name] of entries) {
-                  const registrations = local.get(name)?.filter((registration) => registration.token !== token) ?? []
-                  if (registrations.length > 0) local.set(name, registrations)
-                  else local.delete(name)
-                }
-              }),
-            )
-          }),
-        )
-      }),
+      register,
       materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = []) {
+        yield* refresh
         const registrations = new Map(applications.entries())
         for (const [name, entries] of local) {
           const registration = entries.at(-1)?.registration
@@ -137,11 +152,11 @@ function whollyDisabled(action: string, rules: PermissionV2.Ruleset) {
 export const node = makeLocationNode({
   service: Service,
   layer,
-  deps: [ApplicationTools.node, ToolOutputStore.node],
+  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
 })
 
 export const toolsNode = makeLocationNode({
   service: Tools.Service,
   layer,
-  deps: [ApplicationTools.node, ToolOutputStore.node],
+  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
 })

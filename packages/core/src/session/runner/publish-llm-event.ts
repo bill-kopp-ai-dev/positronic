@@ -41,10 +41,18 @@ const message = (value: unknown) => {
 
 type SettledOutput =
   | { readonly structured: Record<string, unknown>; readonly content: ToolOutput["content"] }
-  | { readonly error: { readonly type: "unknown"; readonly message: string } }
+  | {
+      readonly error: { readonly type: "unknown"; readonly message: string }
+      readonly content?: ToolOutput["content"]
+      readonly structured?: Record<string, unknown>
+    }
 
 const settledOutput = (value: ToolOutput | undefined, result: ToolResultValue): SettledOutput => {
-  if (result.type === "error") return { error: { type: "unknown", message: message(result.value) } }
+  if (result.type === "error")
+    return {
+      error: { type: "unknown", message: message(result.value) },
+      ...(value ? { content: value.content, structured: record(value.structured) } : {}),
+    }
   const settled = value ?? ToolOutput.fromResultValue(result)
   if (!settled) throw new Error(`Unsupported tool result: ${message(result)}`)
   return { structured: record(settled.structured), content: settled.content }
@@ -355,7 +363,8 @@ export const createLLMEventPublisher = (events: EventV2.Interface, input: Input)
             timestamp: yield* timestamp,
             assistantMessageID: tool.assistantMessageID,
             callID: event.id,
-            error: result.error,
+            ...result,
+            outputPaths,
             result: event.result,
             provider,
           })

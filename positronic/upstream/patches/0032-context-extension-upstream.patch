@@ -185,6 +185,286 @@ index c1e7ca5e858683ff5c54bae7caaca61403b54687..ce7e6cfb696cbf2a4786cb07ebf55852
        register: Effect.fn("SystemContextRegistry.register")(function* (entry) {
          yield* Effect.acquireRelease(
            Ref.modify(entries, (current) => {
+diff --git c/packages/core/src/tool/application-tools.ts i/packages/core/src/tool/application-tools.ts
+index 4d541691b29a3ebe31dca516b10c41c991602e3a..d110e0c04eae3d08fe20910eed01a32fa075d5a1 100644
+--- c/packages/core/src/tool/application-tools.ts
++++ i/packages/core/src/tool/application-tools.ts
+@@ -1,18 +1,9 @@
+ export * as ApplicationTools from "./application-tools"
+ 
+ import { Context, Effect, Layer, Scope } from "effect"
+-import { State } from "../state"
+ import { Tool } from "./tool"
+ import { makeGlobalNode } from "../effect/app-node"
+ 
+-type Data = {
+-  readonly entries: Map<string, Entry>
+-}
+-
+-type Draft = {
+-  readonly set: (name: string, entry: Entry) => void
+-}
+-
+ export interface Entry {
+   readonly identity: object
+   readonly tool: Tool.AnyTool
+@@ -23,6 +14,11 @@ export interface Interface {
+     tools: Readonly<Record<string, Tool.AnyTool>>,
+   ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
+   readonly entries: () => ReadonlyMap<string, Entry>
++  readonly reserve: (
++    names: readonly string[],
++    placement: object,
++    exclusive?: boolean,
++  ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
+ }
+ 
+ export class Service extends Context.Service<Service, Interface>()("@opencode/ApplicationTools") {}
+@@ -30,26 +26,57 @@ export class Service extends Context.Service<Service, Interface>()("@opencode/Ap
+ const layer = Layer.effect(
+   Service,
+   Effect.gen(function* () {
+-    const state = State.create<Data, Draft>({
+-      initial: () => ({ entries: new Map() }),
+-      draft: (draft) => ({
+-        set: (name, tool) => {
+-          draft.entries.set(name, tool)
+-        },
+-      }),
+-    })
+-
++    const registrations = new Map<string, Entry[]>()
++    const reservations = new Map<string, { placement: object; exclusive: boolean }[]>()
+     return Service.of({
+-      register: Effect.fn("ApplicationTools.register")(function* (tools) {
+-        const entries = Object.entries(tools)
+-        if (entries.length === 0) return
+-        yield* Effect.forEach(entries, ([name]) => Tool.validateName(name), { discard: true })
+-        const registrations = entries.map(([name, tool]) => [name, { identity: {}, tool }] as const)
+-        yield* state.transform((draft) => {
+-          for (const [name, entry] of registrations) draft.set(name, entry)
+-        })
+-      }),
+-      entries: () => state.get().entries,
++      entries: () => new Map(Array.from(registrations, ([name, entries]) => [name, entries.at(-1)!])),
++      reserve: (names, placement, exclusive = false) =>
++        Effect.uninterruptible(
++          Effect.gen(function* () {
++            for (const name of names) {
++              const entries = reservations.get(name) ?? []
++              if (
++                (exclusive && registrations.has(name)) ||
++                entries.some((entry) => entry.placement === placement && (exclusive || entry.exclusive))
++              )
++                return yield* new Tool.RegistrationError({ name, message: `Tool name is reserved: ${name}` })
++            }
++            const reservation = { placement, exclusive }
++            for (const name of names) reservations.set(name, [...(reservations.get(name) ?? []), reservation])
++            yield* Effect.addFinalizer(() =>
++              Effect.sync(() => {
++                for (const name of names) {
++                  const remaining = reservations.get(name)?.filter((entry) => entry !== reservation) ?? []
++                  if (remaining.length) reservations.set(name, remaining)
++                  else reservations.delete(name)
++                }
++              }),
++            )
++          }),
++        ),
++      register: (tools) =>
++        Effect.uninterruptible(
++          Effect.gen(function* () {
++            const entries = Object.entries(tools)
++            yield* Effect.forEach(entries, ([name]) => Tool.validateName(name), { discard: true })
++            // Check every reservation after validation yields, then commit without yielding.
++            for (const [name] of entries) {
++              if (reservations.get(name)?.some((entry) => entry.exclusive))
++                return yield* new Tool.RegistrationError({ name, message: `Tool name is reserved: ${name}` })
++            }
++            const added = entries.map(([name, tool]) => [name, { identity: {}, tool }] as const)
++            for (const [name, entry] of added) registrations.set(name, [...(registrations.get(name) ?? []), entry])
++            yield* Effect.addFinalizer(() =>
++              Effect.sync(() => {
++                for (const [name, entry] of added) {
++                  const remaining = registrations.get(name)?.filter((item) => item !== entry) ?? []
++                  if (remaining.length) registrations.set(name, remaining)
++                  else registrations.delete(name)
++                }
++              }),
++            )
++          }),
++        ),
+     })
+   }),
+ )
+diff --git c/packages/core/src/tool/registry.ts i/packages/core/src/tool/registry.ts
+index 1c2dfe7ab459a624044422bfd79d6a130beb4c19..0c3379b3a76d1cde4745b449777bb9e5cf834e4c 100644
+--- c/packages/core/src/tool/registry.ts
++++ i/packages/core/src/tool/registry.ts
+@@ -10,6 +10,7 @@ import { ToolOutputStore } from "../tool-output-store"
+ import { Wildcard } from "../util/wildcard"
+ import { ApplicationTools } from "./application-tools"
+ import { definition, permission, settle, validateName, type AnyTool, type RegistrationError } from "./tool"
++import { ToolRegistrationExtension } from "./registration-extension"
+ import { Tools } from "./tools"
+ import { makeLocationNode } from "../effect/app-node"
+ 
+@@ -23,7 +24,10 @@ export type ExecuteInput = {
+ export interface Interface {
+   readonly materialize: (permissions?: PermissionV2.Ruleset) => Effect.Effect<Materialization>
+   /** Internal registration capability exposed publicly only through Tools.Service. */
+-  readonly register: (tools: Readonly<Record<string, AnyTool>>) => Effect.Effect<void, RegistrationError, Scope.Scope>
++  readonly register: (
++    tools: Readonly<Record<string, AnyTool>>,
++    options?: { readonly exclusive?: boolean },
++  ) => Effect.Effect<void, RegistrationError, Scope.Scope>
+ }
+ 
+ export interface Materialization {
+@@ -73,37 +77,48 @@ const registryLayer = Layer.effect(
+       if ("result" in pending) return pending
+       const output = pending.output
+       const bounded = yield* resources.bound({ sessionID: input.sessionID, toolCallID: input.call.id, output })
+-      const result = ToolOutput.toResultValue(bounded.output)
+-      if (result.type === "error")
+-        return bounded.outputPaths.length > 0 ? { result, outputPaths: bounded.outputPaths } : { result }
++      const result =
++        output.error === undefined
++          ? ToolOutput.toResultValue(bounded.output)
++          : { type: "error" as const, value: output.error }
+       return bounded.outputPaths.length > 0
+         ? { result, output: bounded.output, outputPaths: bounded.outputPaths }
+         : { result, output: bounded.output }
+     })
+ 
++    const placement = {}
++    const register: Interface["register"] = Effect.fn("ToolRegistry.register")(function* (tools, options) {
++      const entries = Object.entries(tools)
++      if (entries.length === 0) return
++      yield* Effect.forEach(entries, ([name]) => validateName(name), { discard: true })
++      yield* Effect.uninterruptible(
++        Effect.gen(function* () {
++          yield* applications.reserve(
++            entries.map(([name]) => name),
++            placement,
++            options?.exclusive,
++          )
++          const token = {}
++          for (const [name, tool] of entries)
++            local.set(name, [...(local.get(name) ?? []), { token, registration: { identity: {}, tool } }])
++          yield* Effect.addFinalizer(() =>
++            Effect.sync(() => {
++              for (const [name] of entries) {
++                const registrations = local.get(name)?.filter((registration) => registration.token !== token) ?? []
++                if (registrations.length > 0) local.set(name, registrations)
++                else local.delete(name)
++              }
++            }),
++          )
++        }),
++      )
++    })
++    const extension = yield* ToolRegistrationExtension.Service
++    const refresh = yield* extension.install({ register })
+     return Service.of({
+-      register: Effect.fn("ToolRegistry.register")(function* (tools) {
+-        const entries = Object.entries(tools)
+-        if (entries.length === 0) return
+-        yield* Effect.forEach(entries, ([name]) => validateName(name), { discard: true })
+-        yield* Effect.uninterruptible(
+-          Effect.gen(function* () {
+-            const token = {}
+-            for (const [name, tool] of entries)
+-              local.set(name, [...(local.get(name) ?? []), { token, registration: { identity: {}, tool } }])
+-            yield* Effect.addFinalizer(() =>
+-              Effect.sync(() => {
+-                for (const [name] of entries) {
+-                  const registrations = local.get(name)?.filter((registration) => registration.token !== token) ?? []
+-                  if (registrations.length > 0) local.set(name, registrations)
+-                  else local.delete(name)
+-                }
+-              }),
+-            )
+-          }),
+-        )
+-      }),
++      register,
+       materialize: Effect.fn("ToolRegistry.materialize")(function* (permissions = []) {
++        yield* refresh
+         const registrations = new Map(applications.entries())
+         for (const [name, entries] of local) {
+           const registration = entries.at(-1)?.registration
+@@ -137,11 +152,11 @@ function whollyDisabled(action: string, rules: PermissionV2.Ruleset) {
+ export const node = makeLocationNode({
+   service: Service,
+   layer,
+-  deps: [ApplicationTools.node, ToolOutputStore.node],
++  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
+ })
+ 
+ export const toolsNode = makeLocationNode({
+   service: Tools.Service,
+   layer,
+-  deps: [ApplicationTools.node, ToolOutputStore.node],
++  deps: [ApplicationTools.node, ToolOutputStore.node, ToolRegistrationExtension.node],
+ })
+diff --git c/packages/core/src/tool/tool.ts i/packages/core/src/tool/tool.ts
+index 1d9a82e9522deb2198a6e27af50ee35f682f76ec..5fd04b177e0814e70e3754aa0785e2958c445824 100644
+--- c/packages/core/src/tool/tool.ts
++++ i/packages/core/src/tool/tool.ts
+@@ -43,6 +43,9 @@ type Config<
+   Structured extends SchemaType<any> = Output,
+ > = {
+   readonly description: string
++  readonly inputSchema?: JsonSchema.JsonSchema
++  readonly outputSchema?: JsonSchema.JsonSchema
++  readonly error?: (output: Output["Encoded"]) => string | undefined
+   readonly input: Input
+   readonly output: Output
+   readonly structured?: Structured
+@@ -63,7 +66,10 @@ type Config<
+ type Runtime = {
+   readonly permission?: string
+   readonly definition: (name: string) => ToolDefinition
+-  readonly settle: (call: ToolCall, context: Context) => Effect.Effect<ToolOutput, ToolFailure>
++  readonly settle: (
++    call: ToolCall,
++    context: Context,
++  ) => Effect.Effect<ToolOutput & { readonly error?: string }, ToolFailure>
+ }
+ 
+ const runtimes = new WeakMap<AnyTool, Runtime>()
+@@ -82,8 +88,8 @@ export function make<
+       const definition = new ToolDefinition({
+         name,
+         description: config.description,
+-        inputSchema: toJsonSchema(config.input),
+-        outputSchema: toJsonSchema(config.structured ?? config.output),
++        inputSchema: config.inputSchema ?? toJsonSchema(config.input),
++        outputSchema: config.outputSchema ?? toJsonSchema(config.structured ?? config.output),
+       })
+       definitions.set(name, definition)
+       return definition
+@@ -112,6 +118,7 @@ export function make<
+             ),
+             Effect.map(({ output, structured }) => ({
+               structured,
++              error: config.error?.(output),
+               content:
+                 config.toModelOutput?.({ input, output }).map((part) =>
+                   part.type === "text"
+diff --git c/packages/core/src/tool/tools.ts i/packages/core/src/tool/tools.ts
+index 0939ce957b45909896c24eb09389346922d85bf2..12f28458e3525158ab7256873a21c82e585e273e 100644
+--- c/packages/core/src/tool/tools.ts
++++ i/packages/core/src/tool/tools.ts
+@@ -6,6 +6,7 @@ import { Tool } from "./tool"
+ export interface Interface {
+   readonly register: (
+     tools: Readonly<Record<string, Tool.AnyTool>>,
++    options?: { readonly exclusive?: boolean },
+   ) => Effect.Effect<void, Tool.RegistrationError, Scope.Scope>
+ }
+ 
 diff --git c/packages/core/test/system-context/registry.test.ts i/packages/core/test/system-context/registry.test.ts
 index 3e684930786aef4dea26f998828e018f7e6d215a..7f1b3aaba6755d4219458ec73b83efcad032f3dc 100644
 --- c/packages/core/test/system-context/registry.test.ts

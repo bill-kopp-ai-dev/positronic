@@ -362,6 +362,9 @@ export namespace Tool {
     schema: {
       ...ToolBase,
       error: UnknownError,
+      content: Schema.Array(ToolContent).pipe(optional),
+      structured: Schema.Record(Schema.String, Schema.Unknown).pipe(optional),
+      outputPaths: Schema.Array(Schema.String).pipe(optional),
       result: Schema.Unknown.pipe(optional),
       provider: Schema.Struct({
         executed: Schema.Boolean,
