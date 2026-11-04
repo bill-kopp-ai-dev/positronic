@@ -128,6 +128,8 @@ export interface Interface {
 export class Service extends Context.Service<Service, Interface>()("@opencode/Worktree") {}
 
 type GitResult = { code: number; text: string; stderr: string }
+const safeGitError = (text: string) =>
+  text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`)
 
 const layer: Layer.Layer<
   Service,
@@ -159,7 +161,7 @@ const layer: Layer.Layer<
         return {
           code: result.exitCode,
           text: result.stdout.toString("utf8"),
-          stderr: result.stderr.toString("utf8"),
+          stderr: safeGitError(result.stderr.toString("utf8")),
         } satisfies GitResult
       },
       Effect.catch((e) =>

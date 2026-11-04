@@ -2026,6 +2026,28 @@ index ce45f770f04e8997161e5d746374d3af2374db71..27e5ae962795453979b058fae0dc0779
  
    // Smoke test: only run if binary is for current platform
    if (item.os === process.platform && item.arch === process.arch && !item.abi) {
+diff --git c/packages/opencode/src/git/index.ts i/packages/opencode/src/git/index.ts
+index 968e394a959fbfaabf4823eeef88875ff00563c6..cada636db5e7f55358b73cf4e12045a6c330af9d 100644
+--- c/packages/opencode/src/git/index.ts
++++ i/packages/opencode/src/git/index.ts
+@@ -18,6 +18,8 @@ const cfg = [
+ ] as const
+ 
+ const out = (result: { text(): string }) => result.text().trim()
++const safeGitError = (text: string) =>
++  text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`)
+ const nuls = (text: string) => text.split("\0").filter(Boolean)
+ const fail = (err: unknown) =>
+   ({
+@@ -124,7 +126,7 @@ const layer = Layer.effect(
+           exitCode: result.exitCode,
+           text: () => result.stdout.toString("utf8"),
+           stdout: result.stdout,
+-          stderr: result.stderr,
++          stderr: Buffer.from(safeGitError(result.stderr.toString("utf8"))),
+           truncated: result.stdoutTruncated || result.stderrTruncated,
+         } satisfies Result
+       },
 diff --git c/packages/opencode/src/installation/index.ts i/packages/opencode/src/installation/index.ts
 index 4300220255b3ba717eeb229afd26f5e745c330ed..47ad37b086939697e1c8e34ba15d58dcd7381bd3 100644
 --- c/packages/opencode/src/installation/index.ts
@@ -2087,6 +2109,28 @@ index cebd08145d210d008b8a09a797b176061c1f0be7..a63e6198c482a9a2effccf8b7a2904ef
    const m = message(input.providerID, input.error)
    const body = json(input.error.responseBody)
    if (isContextOverflow(m) || input.error.statusCode === 413 || body?.error?.code === "context_length_exceeded") {
+diff --git c/packages/opencode/src/worktree/index.ts i/packages/opencode/src/worktree/index.ts
+index a0c43ed2c3409b9dcf2ef7b8b08cef49d8e39c75..9cde4de7e8e2a66944657208555fa63aca0e9f33 100644
+--- c/packages/opencode/src/worktree/index.ts
++++ i/packages/opencode/src/worktree/index.ts
+@@ -128,6 +128,8 @@ export interface Interface {
+ export class Service extends Context.Service<Service, Interface>()("@opencode/Worktree") {}
+ 
+ type GitResult = { code: number; text: string; stderr: string }
++const safeGitError = (text: string) =>
++  text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`)
+ 
+ const layer: Layer.Layer<
+   Service,
+@@ -159,7 +161,7 @@ const layer: Layer.Layer<
+         return {
+           code: result.exitCode,
+           text: result.stdout.toString("utf8"),
+-          stderr: result.stderr.toString("utf8"),
++          stderr: safeGitError(result.stderr.toString("utf8")),
+         } satisfies GitResult
+       },
+       Effect.catch((e) =>
 diff --git c/packages/opencode/test/fixture/config.ts i/packages/opencode/test/fixture/config.ts
 index 71133521380ecb65c33f791f9db7cf184efdecb2..5d97e09e0574c7b5192fadab341bc254923d6286 100644
 --- c/packages/opencode/test/fixture/config.ts

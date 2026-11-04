@@ -124,6 +124,12 @@ function commands(node: Node) {
   return node.descendantsOfType("command").filter((child): child is Node => Boolean(child))
 }
 
+function safeShellOutput(text: string) {
+  return text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) =>
+    `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
+  )
+}
+
 function unquote(text: string) {
   if (text.length < 2) return text
   const first = text[0]
@@ -485,8 +491,9 @@ export const ShellTool = Tool.define(
 
           yield* Effect.forkScoped(
             Stream.runForEach(Stream.decodeText(handle.all), (chunk) => {
-              const size = Buffer.byteLength(chunk, "utf-8")
-              list.push({ text: chunk, size })
+              const safe = safeShellOutput(chunk)
+              const size = Buffer.byteLength(safe, "utf-8")
+              list.push({ text: safe, size })
               used += size
               while (used > keep && list.length > 1) {
                 const item = list.shift()
@@ -495,12 +502,12 @@ export const ShellTool = Tool.define(
                 cut = true
               }
 
-              last = preview(last + chunk)
+              last = preview(last + safe)
 
               if (file) {
-                sink?.write(chunk)
+                sink?.write(safe)
               } else {
-                full += chunk
+                full += safe
                 if (Buffer.byteLength(full, "utf-8") > limits.maxBytes) {
                   return trunc.write(full).pipe(
                     Effect.andThen((next) =>

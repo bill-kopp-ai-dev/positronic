@@ -52,3 +52,12 @@ storage, política, defaults opt-in ou migração de HOME.
 A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
 para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
 checks e os limites de qualificação ficam no plano Stage-2 ativo.
+
+## Adendo — Saída do shell (2026-11-03)
+
+O shell converte caracteres de controle C0/C1, incluindo ESC e CR, em texto
+visível antes de atualizar preview, metadata, buffer completo ou arquivo de
+saída truncada. Assim, saída não confiável de processos filhos não é interpretada
+como sequência de controle pelo terminal do operador. O teste dedicado fica em
+`packages/opencode/test/tool/shell.test.ts`; a alteração é registrada na família
+`agent-tools` do catálogo.

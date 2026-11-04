@@ -2766,10 +2766,10 @@ index 0000000000000000000000000000000000000000..0405bbdb2e8f4f029c954c519b34aa01
 +export * as Capsule from "./capsule"
 diff --git c/packages/positronic-projects/src/clone.ts i/packages/positronic-projects/src/clone.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..fadcf18bf6fd3fd71fbd0183e6b53f4de297f8c7
+index 0000000000000000000000000000000000000000..b5f531ff72d4b20972ac4cbf020d7bdccb880b07
 --- /dev/null
 +++ i/packages/positronic-projects/src/clone.ts
-@@ -0,0 +1,412 @@
+@@ -0,0 +1,418 @@
 +import { spawnSync } from "node:child_process"
 +import { Effect, Schema } from "effect"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -2809,6 +2809,12 @@ index 0000000000000000000000000000000000000000..fadcf18bf6fd3fd71fbd0183e6b53f4d
 +  path: Schema.optional(Schema.String),
 +  message: Schema.optional(Schema.String),
 +}) {}
++
++function safeGitMessage(text: string) {
++  return text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) =>
++    `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
++  )
++}
 +
 +export interface CloneAnalysis {
 +  readonly defaultBranch: string
@@ -2984,7 +2990,7 @@ index 0000000000000000000000000000000000000000..fadcf18bf6fd3fd71fbd0183e6b53f4d
 +    return yield* new CloneError({
 +      reason: "clone-failed",
 +      path: input.target,
-+      message: result.stderr || result.error?.message || `git clone exited with code ${result.exitCode}`,
++      message: safeGitMessage(result.stderr || result.error?.message || `git clone exited with code ${result.exitCode}`),
 +    })
 +  }
 +
@@ -3184,10 +3190,10 @@ index 0000000000000000000000000000000000000000..fadcf18bf6fd3fd71fbd0183e6b53f4d
 +export { Clone as default } from "./clone"
 diff --git c/packages/positronic-projects/src/git.ts i/packages/positronic-projects/src/git.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..4fa5c8c2f9849e90aef0be9cdf317be04571661f
+index 0000000000000000000000000000000000000000..b5dab20a616608e1016b74bcb639d7613dcb7e02
 --- /dev/null
 +++ i/packages/positronic-projects/src/git.ts
-@@ -0,0 +1,333 @@
+@@ -0,0 +1,339 @@
 +import { spawnSync } from "node:child_process"
 +import { Effect, Schema } from "effect"
 +import { FSUtil } from "@positronic/opencode-core/fs-util"
@@ -3243,6 +3249,12 @@ index 0000000000000000000000000000000000000000..4fa5c8c2f9849e90aef0be9cdf317be0
 +  readonly error?: Error
 +}
 +
++function safeGitMessage(text: string) {
++  return text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) =>
++    `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
++  )
++}
++
 +function runGit(args: readonly string[], cwd: string): SpawnResult {
 +  try {
 +    const proc = spawnSync("git", args, {
@@ -3253,7 +3265,7 @@ index 0000000000000000000000000000000000000000..4fa5c8c2f9849e90aef0be9cdf317be0
 +    return {
 +      exitCode: proc.status ?? (proc.signal ? 1 : 0),
 +      stdout: proc.stdout ?? "",
-+      stderr: proc.stderr ?? "",
++      stderr: safeGitMessage(proc.stderr ?? ""),
 +      ...(proc.error ? { error: proc.error } : {}),
 +    }
 +  } catch (cause) {

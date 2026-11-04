@@ -108,7 +108,8 @@
     "tests": [
       "packages/opencode/test/tool/registry.test.ts",
       "packages/opencode/test/tool/goal-tools.test.ts",
-      "packages/opencode/test/tool/code-mode-integration.test.ts"
+      "packages/opencode/test/tool/code-mode-integration.test.ts",
+      "packages/opencode/test/tool/shell.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"
@@ -173,7 +174,9 @@
     "tests": [
       "positronic/tests/fork-patched.test.ts",
       "positronic/tests/seed_test.py",
-      "positronic/tests/docker-smoke.py"
+      "positronic/tests/docker-smoke.py",
+      "packages/opencode/test/git/git.test.ts",
+      "packages/opencode/test/project/worktree.test.ts"
     ],
     "review": "manter",
     "reviewedAt": "2026-10-19"

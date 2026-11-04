@@ -53,6 +53,12 @@ interface SpawnResult {
   readonly error?: Error
 }
 
+function safeGitMessage(text: string) {
+  return text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) =>
+    `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
+  )
+}
+
 function runGit(args: readonly string[], cwd: string): SpawnResult {
   try {
     const proc = spawnSync("git", args, {
@@ -63,7 +69,7 @@ function runGit(args: readonly string[], cwd: string): SpawnResult {
     return {
       exitCode: proc.status ?? (proc.signal ? 1 : 0),
       stdout: proc.stdout ?? "",
-      stderr: proc.stderr ?? "",
+      stderr: safeGitMessage(proc.stderr ?? ""),
       ...(proc.error ? { error: proc.error } : {}),
     }
   } catch (cause) {

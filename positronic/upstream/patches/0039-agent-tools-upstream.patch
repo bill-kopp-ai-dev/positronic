@@ -196,6 +196,51 @@ index 9167cb3ea6bc5c8dd075f0f8271adbdec6074b12..8a6d6fba0e707ed5fc72251d0ebc100c
      Session.node,
      BackgroundJob.node,
      Provider.node,
+diff --git c/packages/opencode/src/tool/shell.ts i/packages/opencode/src/tool/shell.ts
+index 1e4423e017740617bc6e0df36ad9dcdb0197bccb..ade398149809339c0b4d4ba71a73b46f89fface4 100644
+--- c/packages/opencode/src/tool/shell.ts
++++ i/packages/opencode/src/tool/shell.ts
+@@ -124,6 +124,12 @@ function commands(node: Node) {
+   return node.descendantsOfType("command").filter((child): child is Node => Boolean(child))
+ }
+ 
++function safeShellOutput(text: string) {
++  return text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) =>
++    `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
++  )
++}
++
+ function unquote(text: string) {
+   if (text.length < 2) return text
+   const first = text[0]
+@@ -485,8 +491,9 @@ export const ShellTool = Tool.define(
+ 
+           yield* Effect.forkScoped(
+             Stream.runForEach(Stream.decodeText(handle.all), (chunk) => {
+-              const size = Buffer.byteLength(chunk, "utf-8")
+-              list.push({ text: chunk, size })
++              const safe = safeShellOutput(chunk)
++              const size = Buffer.byteLength(safe, "utf-8")
++              list.push({ text: safe, size })
+               used += size
+               while (used > keep && list.length > 1) {
+                 const item = list.shift()
+@@ -495,12 +502,12 @@ export const ShellTool = Tool.define(
+                 cut = true
+               }
+ 
+-              last = preview(last + chunk)
++              last = preview(last + safe)
+ 
+               if (file) {
+-                sink?.write(chunk)
++                sink?.write(safe)
+               } else {
+-                full += chunk
++                full += safe
+                 if (Buffer.byteLength(full, "utf-8") > limits.maxBytes) {
+                   return trunc.write(full).pipe(
+                     Effect.andThen((next) =>
 diff --git c/packages/opencode/src/tool/write.ts i/packages/opencode/src/tool/write.ts
 index 37be6d8c47bcec6ecc6c768b2c990e3597333500..4d0dfc786cc06c1c4015688ef443e44a4836ec03 100644
 --- c/packages/opencode/src/tool/write.ts
@@ -319,6 +364,32 @@ index c8c5fac59559983e7bb4e95b10b2fb4cae7f21e9..5189faf7e9f6e2071619595db351058f
    it.instance("does not expose task_status", () =>
      Effect.gen(function* () {
        const registry = yield* ToolRegistry.Service
+diff --git c/packages/opencode/test/tool/shell.test.ts i/packages/opencode/test/tool/shell.test.ts
+index a970f85d468f412b3f8fa972324245edd7456caf..bd779dcd02f540438967a970bafa0bcb63406ff4 100644
+--- c/packages/opencode/test/tool/shell.test.ts
++++ i/packages/opencode/test/tool/shell.test.ts
+@@ -194,6 +194,21 @@ describe("tool.shell", () => {
+     ),
+   )
+ 
++  each("escapes terminal control characters from command output", () =>
++    runIn(
++      projectRoot,
++      Effect.gen(function* () {
++        const result = yield* run({
++          command: "printf '\\033[2J\\033]0;hostile title\\007\\r'",
++        })
++        expect(result.output).toContain("\\x1b[2J")
++        expect(result.output).toContain("\\x1b]0;hostile title\\x07\\x0d")
++        expect(result.output).not.toContain("\u001b")
++        expect(result.metadata.output).not.toContain("\u001b")
++      }),
++    ),
++  )
++
+   it.live("falls back from terminal-only configured shell", () =>
+     Effect.gen(function* () {
+       const tmp = yield* tmpdirScoped({ config: { shell: "fish" } })
 diff --git c/packages/opencode/test/tool/skill.test.ts i/packages/opencode/test/tool/skill.test.ts
 index 1c25b253cd5620d6f679b2e7d380b77b520c7ae5..9d108d38fbeefe4cdaf10724fb57b3b3fdfc4448 100644
 --- c/packages/opencode/test/tool/skill.test.ts

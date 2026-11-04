@@ -38,6 +38,12 @@ export class CloneError extends Schema.TaggedErrorClass<CloneError>()("ProjectCl
   message: Schema.optional(Schema.String),
 }) {}
 
+function safeGitMessage(text: string) {
+  return text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) =>
+    `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`,
+  )
+}
+
 export interface CloneAnalysis {
   readonly defaultBranch: string
   readonly remoteUrl: string
@@ -212,7 +218,7 @@ export const cloneRepo = Effect.fn("Projects.cloneRepo")(function* (input: {
     return yield* new CloneError({
       reason: "clone-failed",
       path: input.target,
-      message: result.stderr || result.error?.message || `git clone exited with code ${result.exitCode}`,
+      message: safeGitMessage(result.stderr || result.error?.message || `git clone exited with code ${result.exitCode}`),
     })
   }
 

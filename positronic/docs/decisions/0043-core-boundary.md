@@ -51,3 +51,11 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Adendo — Saída de Git em capabilities (2026-11-03)
+
+Mensagens de falha vindas de stderr Git em clone/inicialização são convertidas
+para texto sem controles C0/C1 antes de entrarem em errors/logs apresentados ao
+operador. A decisão não altera o contrato da capability nem o conteúdo de
+stdout usado para processar referências; os bytes são rastreados na família
+`core-boundary` e no plano Stage-2 A-005.

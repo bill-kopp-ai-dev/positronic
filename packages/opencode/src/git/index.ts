@@ -18,6 +18,8 @@ const cfg = [
 ] as const
 
 const out = (result: { text(): string }) => result.text().trim()
+const safeGitError = (text: string) =>
+  text.replace(/[\x00-\x08\x0B-\x1F\x7F-\x9F]/g, (char) => `\\x${char.charCodeAt(0).toString(16).padStart(2, "0")}`)
 const nuls = (text: string) => text.split("\0").filter(Boolean)
 const fail = (err: unknown) =>
   ({
@@ -124,7 +126,7 @@ const layer = Layer.effect(
           exitCode: result.exitCode,
           text: () => result.stdout.toString("utf8"),
           stdout: result.stdout,
-          stderr: result.stderr,
+          stderr: Buffer.from(safeGitError(result.stderr.toString("utf8"))),
           truncated: result.stdoutTruncated || result.stderrTruncated,
         } satisfies Result
       },

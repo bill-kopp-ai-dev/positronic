@@ -128,3 +128,18 @@ retry genérico para erros HTTP 200 ou causas arbitrárias.
 O plano Stage-2 §15 registra as verificações e o CI ainda pendente para o delta.
 Uma imagem produzida antes desta alteração continua identificada como evidência
 histórica; não representa automaticamente o runtime corrigido.
+
+## Adendo — Stage-2 A-005 (2026-11-03)
+
+O runtime sanitiza stdout/stderr de subprocessos Git antes de expor mensagens
+de falha de Git e worktree. A imagem remove permissão de execução dos
+interpretadores Perl em `/usr/bin`, mantendo os pacotes Perl porque Git depende
+deles; também desabilita o binário dash e aponta `/bin/sh` para Bash em modo
+POSIX. O build verifica que Git inicia, `perl -e` e `dash` não executam e `/bin/sh`
+usa Bash. Essas medidas são qualificadas no plano Stage-2 e protegidas pelo
+catálogo `build-support`; não removem os pacotes da SBOM.
+
+O GNU tar 1.35 do snapshot recebe o backport mínimo de
+`positronic/build/tar-cve-2026-5704.patch`, compila para `/opt/positronic/bin/tar`
+e o binário vulnerável `/usr/bin/tar` perde execução. O build aplica o patch,
+compila, registra ELF/ldd e verifica que somente o binário corrigido executa.

@@ -4,6 +4,10 @@ COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
 RUN sh /build-debian.sh gcc libc6-dev libssl-dev binutils git ca-certificates
 WORKDIR /build
+RUN printf 'Types: deb-src\nURIs: http://snapshot.debian.org/archive/debian/%s/\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nCheck-Valid-Until: no\n' "$(cat /debian-snapshot.txt)" > /etc/apt/sources.list.d/debian-src.sources && \
+    apt-get -o Acquire::Retries=3 update && \
+    apt-get install -y --no-install-recommends dpkg-dev make patch xz-utils && \
+    apt-get source tar && apt-get build-dep -y tar
 COPY packages/ packages/
 COPY package.json bun.lock bunfig.toml tsconfig.json turbo.json LICENSE ./
 COPY patches/ patches/
@@ -48,19 +52,35 @@ RUN mkdir -p /out/bin /out/runtime /out/build && \
     readelf -h /out/bin/opencode > /out/build/elf.txt && \
     ldd /out/bin/opencode /out/bin/positronic-seed > /out/build/ldd-build.txt && \
     sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /out/build/ldd-build.txt
+RUN tar_source="$(find /build -maxdepth 1 -type d -name 'tar-*' -print -quit)" && \
+    test -n "$tar_source" && \
+    patch -d "$tar_source" -p1 < /build/positronic/build/tar-cve-2026-5704.patch && \
+    cd "$tar_source" && DEB_BUILD_OPTIONS=nocheck FORCE_UNSAFE_CONFIGURE=1 dpkg-buildpackage -b -uc -us && \
+    tar_package="$(find /build -maxdepth 1 -type f -name 'tar_*_amd64.deb' -print -quit)" && \
+    test -n "$tar_package" && dpkg-deb -x "$tar_package" /tmp/tar-package && \
+    install -D -m 0755 /tmp/tar-package/usr/bin/tar /out/bin/tar && \
+    install -m 0644 "$tar_package" /out/build/tar-cve-2026-5704.deb && \
+    readelf -h /out/bin/tar > /out/build/tar-elf.txt && ldd /out/bin/tar > /out/build/tar-ldd.txt && \
+    sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /out/build/tar-ldd.txt
 
 FROM docker.io/oven/bun:1.3.14-slim@sha256:621f249399228db47cf34611ee662585e77e015250ed29d5d0932b2d3282f0b0 AS runtime
 USER root
 COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
 RUN sh /build-debian.sh git ca-certificates ripgrep libstdc++6 libgcc-s1 && \
+    find /usr/bin -maxdepth 1 -type f -name 'perl*' -perm /111 -exec chmod a-x {} + && \
+    chmod a-x /usr/bin/dash /usr/bin/tar && ln -sf /bin/bash /bin/sh && \
+    git config --system http.sslVersion tlsv1.2 && test "$(git config --system --get http.sslVersion)" = tlsv1.2 && \
+    git --version && \
+    ! perl -e 'exit 0' && ! dash -c true && /bin/sh -c 'test -n "$BASH_VERSION"' && \
     groupadd --gid 10001 positronic && useradd --uid 10001 --gid 10001 --home-dir /home/positronic --shell /bin/bash positronic && \
     install -d -m 0700 -o 10001 -g 10001 /home/positronic && rm /build-debian.sh /debian-snapshot.txt
 COPY --from=build /out/ /opt/positronic/
 RUN --mount=type=bind,from=build,source=/native-files,target=/native-files,readonly \
     cp /usr/share/positronic-build/debian-packages.tsv /opt/positronic/build/debian-runtime-packages.tsv && \
     cp /usr/share/positronic-build/debian-indices.sha256 /opt/positronic/build/debian-runtime-indices.sha256 && \
-    ldd /opt/positronic/bin/opencode /opt/positronic/bin/positronic-seed > /opt/positronic/build/ldd-runtime.txt && \
+    /opt/positronic/bin/tar --version && ! /usr/bin/tar --version && \
+    ldd /opt/positronic/bin/opencode /opt/positronic/bin/positronic-seed /opt/positronic/bin/tar > /opt/positronic/build/ldd-runtime.txt && \
     ldd /native-files/* >> /opt/positronic/build/ldd-runtime.txt && \
     sed -i -E 's/0x[[:xdigit:]]+/ASLR/g' /opt/positronic/build/ldd-runtime.txt && \
     ! grep -q 'not found' /opt/positronic/build/ldd-runtime.txt && \

@@ -20,7 +20,7 @@ credenciais/teste AgentMail registrados em 2026-11-03 / 6.9 (§14.5); execução
 local, correções do CI, imagens MCP e novo build de trabalho em
 2026-11-03 / 6.10 (§15); CI remoto validado no SHA enviado e A-010 concluída em
 2026-11-03 / 6.11 (§16); triagem técnica prioritária de A-005 retomada em
-2026-11-03 / **6.12** (§17).
+2026-11-03 / 6.12 (§17); execução de decisões Bill e remediações A-005 em 2026-11-03 / 6.15 (§§19.2–20); backport GNU tar e requalificação A-005 em 2026-11-03 / **6.16** (§§19.2–20).
 
 **ID / estado:** S2-AP / **execução parcial, retomada por Bill em 2026-11-03**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
@@ -317,7 +317,7 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 | A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | **Aceite técnico local; cobertura no workflow implementada (§10).** Reutilizados testes de canários/config/CLI/HTTP verdes da suíte ampla; pacote agora consta do workflow. A execução GitHub do workflow novo permanece em A-010; não houve leitura de segredos reais. |
 | A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | **Concluída localmente (§10).** Matriz HTTP real confirma inspect redigido com Basic, bearer e credencial administrativa; preview exige credencial MCP e redige o env. 62 testes do gestor e regressões MCP passaram; revisão/CAS e projeções privadas preservados. Workflow inclui ambas as suítes; execução remota em A-010. |
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | **Aceite local preservado.** Fixtures de Schedule/LocalOperator e isolamento de HOME continuam no CI da aplicação; execução ampla não reabriu o contrato. Não equivale a nova operação em produção. |
-| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial; bloqueio de promoção preservado (§13).** Pins npm corrigidos e patches de compatibilidade portados; scan do executável com 491 componentes e **zero findings npm**, inventário de 2670 identidades npm distintas do lock. Debian: 286 ocorrências / 154 CVEs, 0 Critical, 51 High, 102 Medium, 125 Low e 8 Unknown, sem versão corrigida indicada. Mapeamento correto por pacote-fonte no tracker Trixie: **286 abertas**, em 29 fontes. Q-S2-04 resolvida tecnicamente dentro de D-S2-08. **Revisão 6.6 (§14.1):** 31 ocorrências por componente ausente, 2 por arquitetura, 36 com pré-condições privilegiadas bloqueadas no perfil e 217 sem conclusão; inventário/triagem de SQLite embutido ainda necessário. Sem waiver, VEX ou promoção. **Revisão 6.10 (§15):** novo build de trabalho escaneado; mesmas 286 ocorrências/pacotes/versões e 154 IDs, com 126 Low e 7 Unknown na DB atualizada. Triagem técnica revalidada para a nova identidade; 217 sem disposição. Sete High prioritários e duas implementações SQLite inventariadas; sem VEX/aceite. **Revisão 6.12 (§17):** pré-condições/versões dos sete IDs High conferidas nas fontes primárias; o schema FTS5 do produto usa detalhe padrão, inserts vinculados e sem consulta `MATCH` no caminho auditado. Ainda não há evidência para excluir o uso dos demais gatilhos pelo shell/ferramentas ou pelos consumidores binários; nenhuma ocorrência recebeu disposição formal. |
+| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial; bloqueio de promoção preservado (§13).** Pins npm corrigidos e patches de compatibilidade portados; scan do executável com 491 componentes e **zero findings npm**, inventário de 2670 identidades npm distintas do lock. Debian: 286 ocorrências / 154 CVEs, 0 Critical, 51 High, 102 Medium, 125 Low e 8 Unknown, sem versão corrigida indicada. Mapeamento correto por pacote-fonte no tracker Trixie: **286 abertas**, em 29 fontes. Q-S2-04 resolvida tecnicamente dentro de D-S2-08. **Revisão 6.6 (§14.1):** 31 ocorrências por componente ausente, 2 por arquitetura, 36 com pré-condições privilegiadas bloqueadas no perfil e 217 sem conclusão; inventário/triagem de SQLite embutido ainda necessário. Sem waiver, VEX ou promoção. **Revisão 6.10 (§15):** novo build de trabalho escaneado; mesmas 286 ocorrências/pacotes/versões e 154 IDs, com 126 Low e 7 Unknown na DB atualizada. Triagem técnica revalidada para a nova identidade; 217 sem disposição. Sete High prioritários e duas implementações SQLite inventariadas; sem VEX/aceite. **Revisão 6.12 (§17):** pré-condições/versões dos sete IDs High conferidas nas fontes primárias; o schema FTS5 do produto usa detalhe padrão, inserts vinculados e sem consulta `MATCH` no caminho auditado. **Revisão 6.14 (§19):** os 132 IDs únicos/217 ocorrências foram triados por CVE, source package e caminho observado; conclusões não afetadas e riscos condicionais estão separados. **Revisão 6.15 (§§19.2–20):** Bill registrou aceite para 11 CVEs no image ID exato; foram implementadas neutralização de controles na saída Git/shell e restrição do interpretador Perl no candidato local. **Revisão 6.16 (§§19.2–20):** GNU tar recebeu backport e substituição por binário corrigido; fixture de regressão e 20 smoke checks passaram. O Trivy ainda reporta o pacote Debian `tar` sem executável, enquanto a extração usa o binário patchado. A-005 permanece aberta por GnuTLS/TLS sem decisão de risco e pelas decisões dos 11 CVEs ainda limitadas ao digest anterior. Nenhuma promoção. |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | **Aceite local preservado e contrato reconciliado.** `docs/operator-model.md` explicita autoridade de instalação compartilhada e confiança da VPS dedicada; Basic/bearer não viram identidades individuais. A matriz HTTP de A-003 preserva o contrato; sem ampliar multi-tenancy. |
 | A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. **Revisão 6.6 (§14.2):** seis imagens exercitadas em fixtures stdio: Notes/Weather/OSM preservaram conexão em cinco aborts após envio cada; Calendar e Research perderam conexão após cancelamento; AgentMail sem credenciais não iniciou. Perfil efetivo, permissões, auditoria e cleanup verificados nos métodos atingidos. Continuidade das duas imagens, AgentMail autenticado, cancelamento de trabalho prolongado e carga continuam pendentes. Revisão 6.9 (§14.5): referência de credenciais existente verificada; teste autorizado para um único destinatário, ainda não executado. **Revisão 6.10 (§15.1/15.2):** imagens derivadas locais corrigem a corrida MCP 1.30.0 e o retry HTTP de envio AgentMail; Calendar/Research preservam conexão em 25/25 interrupções cada. AgentMail autenticou e enviou um único email autorizado, aceito pela API. Worker Research real concluiu e foi interrompido/encerrado em fixtures; não se qualifica Session com LLM nem instalação de produção. |
 | A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§13).** Nova candidata local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. Revisão 6.9 (§14.5): promoção e operação em VPS foram retiradas do escopo atual. **Revisão 6.10 (§15.3):** build local de trabalho `4073b4c79281`, com source-tree, identidade/scan e 20 checks OCI; não é release limpa nem instalação. |
@@ -1266,7 +1266,7 @@ Caminhos relativos à raiz; os testes citados foram inspecionados, não reexecut
 | A-002 | `packages/opencode/src/config/parse.ts` constrói `JsonError` com path e código/linha/coluna, sem incluir texto expandido; testes em `test/config/config.test.ts`, `test/cli/error.test.ts` e `test/server/httpapi-error-middleware.test.ts` cobrem canários. | Aceite local preservado; não inferir execução remota dos testes. |
 | A-003 | `redactConfig`/`redactTransitionPreview` em `packages/positronic-mcp-docker/src/managed.ts`; consumidor `packages/opencode/src/server/routes/instance/httpapi/handlers/positronic.ts`; `test/server/httpapi-mcp-redaction.test.ts` exercita Basic, bearer e credencial administrativa. | Aceite local preservado; não confundir DTO público com configuração privada usada pelo runtime. |
 | A-004 | `packages/opencode/test/server/httpapi-positronic-schedule.test.ts` usa `ServerAuth.LocalOperator`, limpa instâncias/banco e cobre retry; workflow executa cada arquivo em processo próprio. | Aceite local anterior preservado, sem nova reprodução do incidente. |
-| A-005 | Pins SDK `1.32.1`/`pacote 21.5.1` e patches na raiz; snapshot `20261102T000000Z` em `positronic/build/debian-snapshot.txt`, consumida pelos dois estágios de `positronic/Dockerfile`. Scans e SBOMs da candidata 6.3 disponíveis no bundle de §11.2. | Parcial: resolver remediação/aplicabilidade restante e requalificar o artefato alterado. Sem novo scan ou consulta aos advisories nesta revisão. **Revisão 6.10 (§15):** novo build de trabalho escaneado; mesmas 286 ocorrências/pacotes/versões e 154 IDs, com 126 Low e 7 Unknown na DB atualizada. Triagem técnica revalidada para a nova identidade; 217 sem disposição. Sete High prioritários e duas implementações SQLite inventariadas; sem VEX/aceite. |
+| A-005 | Pins SDK `1.32.1`/`pacote 21.5.1`; snapshot Debian `20261102T000000Z`; scan/SBOM e image ID históricos em §§15/19. | Parcial e bloqueando promoção. §19 contém triagem das 217 ocorrências; §20 registra 11 aceites de Bill no digest anterior; o reuso no novo digest aguarda confirmação. Build, smoke 20/20, Trivy e SBOM locais concluídos. Shell/Git neutralizam controles; Perl e dash não executam no candidato. CVE-2026-5704 e GnuTLS/TLS mantêm A-005 aberta; sem promoção. |
 | A-006 | `docs/operator-model.md` e ADR 0053 descrevem operadores cooperantes, autoridade compartilhada e VPS de confiança, sem ACL por pessoa. | Aceite documental preservado. |
 | A-007 | `pblabs-index.ts`, `capabilities-lock.ts`, `local-image-authorization.ts`, `managed.ts` e `request-policy.ts`; integração em `packages/opencode/src/mcp/{index,request,catalog}.ts`; testes do gestor e `test/mcp/{request,cancellation-transports}.test.ts`. | Política implementada para OCI e imagens locais. Parcial por qualificação operacional dos MCPs reais; testes de cancelamento de tools nos três transportes não provam todas as combinações de método/servidor. **Revisão 6.10 (§15.1/15.2):** imagens derivadas locais corrigem a corrida MCP 1.30.0 e o retry HTTP de envio AgentMail; Calendar/Research preservam conexão em 25/25 interrupções cada. AgentMail autenticou e enviou um único email autorizado, aceito pela API. Worker Research real concluiu e foi interrompido/encerrado em fixtures; não se qualifica Session com LLM nem instalação de produção. |
 | A-008 | Fonte/build/image ID e smoke de recriação/SQLite identificados em §11.2. | Parcial: falta cadeia até instância real, upgrade/rollback e reconciliação autorizados. A-005 impede promoção. **Revisão 6.10 (§15.3):** build local de trabalho `4073b4c79281`, com source-tree, identidade/scan e 20 checks OCI; não é release limpa nem instalação. |
@@ -2097,7 +2097,7 @@ Fontes primárias: [tracker CVE-2017-18018](https://security-tracker.debian.org/
 [CVE-2022-24975](https://security-tracker.debian.org/tracker/CVE-2022-24975) e
 [CVE-2024-52005](https://security-tracker.debian.org/tracker/CVE-2024-52005).
 
-### 17.3. Resultado e continuação
+### 17.3. Resultado (registro histórico da revisão 6.12)
 
 Esta rodada conferiu 17 IDs (os sete High e dez da amostra seguinte), totalizando
 25 ocorrências; **não converteu nenhuma em `not affected` nem em risco aceito**.
@@ -2108,11 +2108,230 @@ contagem não diminuiu. As ocorrências `git-man` duplicadas estão incluídas a
 concluir a correspondência pacote/conteúdo. Não foi solicitada decisão de risco,
 pois ainda não há lista técnica final de riscos aplicáveis e não corrigidos.
 
-Próxima continuação técnica: (1) concluir os sete High e esta amostra, com foco
-em consumidores de Expat/ACL/curl, uso de `Archive::Tar`, input de `infocmp`,
-configuração de `fnmatch`, consumidores Git/terminal e distinção entre SQLite
-Debian/embedded/add-ons; (2) percorrer os outros 115 IDs pendentes por
-fonte/componente, registrando gatilho, consumidor e evidência para cada um; e
-(3) reconciliar cada conclusão com os 217 registros do artefato exato. Somente
-depois apresentar a Bill, por CVE e image ID, o risco residual aplicável para
-decisão conforme §14.1.
+**Atualização da revisão 6.14 (§19):** a triagem por caminho agora enumera os
+132 IDs únicos que compõem as 217 ocorrências pendentes, com não aplicabilidade
+técnica restrita ao consumidor observado e os riscos condicionais separados.
+O JSON original continua preservado com `ownerDisposition=not-recorded`; nenhum
+VEX/aceite foi gravado. Os próximos passos não são outra varredura geral: Bill
+decide os CVEs da tabela §19.2 que quer manter, ou indica que devem ser
+removidos/restringidos para remediação; em seguida registrar as disposições e
+requalificar qualquer imagem alterada.
+
+## 18. Reconciliação do tracker Debian — A-005 (2026-11-03)
+
+Para decidir se um rebuild Trixie resolveria o bloqueio sem alterar a base,
+reconciliei cada par CVE/source package das **286 ocorrências / 154 IDs** do
+artefato §15.3 contra o snapshot local do Debian Security Tracker
+(`/home/bill/positronic-evidence/debian-security-tracker.json`, SHA-256
+`2a1657cb284989a2c0af34f21aac534cf29bf289a3b12bd88d7b05dd24707fda`).
+O inventário de entrada é o `debian-applicability.json` do bundle 6.10 (SHA-256
+`6065167e031be912c6434c56beb3605c5a6f8c8ffd824ed41740d6f01481402e`).
+Resultado: os **154/154 IDs constam como `open` em Trixie**, sem `fixed_version`
+registrada para essa release. No `forky`, 61 constam como `resolved` e 93 como
+`open`; trocar a release-base, por si só, também não zeraria os findings e
+exigiria nova qualificação completa de compatibilidade e do artefato. A consulta
+é restrita ao snapshot do tracker datado de 2026-11-02; as fontes primárias
+consultadas nesta retomada confirmaram, por exemplo, que ACL 2.4.0 e Perl
+5.42.3 corrigem CVEs relevantes, mas Trixie permanece vulnerável/postponed
+([Debian ACL](https://security-tracker.debian.org/tracker/CVE-2026-54369),
+[Debian Perl](https://security-tracker.debian.org/tracker/CVE-2026-9538)).
+
+**Resultado operacional:** não há atualização de pacote Trixie apontada pelo
+tracker para esses 154 IDs; não alterei pin/snapshot ou imagem por uma atualização
+sem correção identificada. As 31 avaliações de componente ausente, 2 de
+arquitetura e 36 condicionadas ao perfil continuam limitadas às provas já
+descritas em §14.1; não as converti em VEX nem aceite de risco. Para os 217
+registros restantes, a triagem de paths de chamada pode reduzir a lista a
+findings demonstravelmente inalcançáveis e identificar os aplicáveis, mas não
+pode declarar risco residual aceito em nome do owner. **A-005 permanece aberta**
+até (a) corrigir findings aplicáveis quando houver correção compatível ou
+mitigação técnica comprovável, e (b) registrar uma disposição específica de
+Bill para qualquer risco residual aplicável, por CVE e image ID; não há waiver
+genérico. Nenhuma promoção foi realizada.
+
+## 19. Triagem de caminhos de execução — A-005 (2026-11-03)
+
+Esta triagem está vinculada somente à imagem de trabalho de §15.3:
+`sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`
+(config ID `sha256:d756ab81b9a68c182f77137c4fa81f65e5c4d551088877a33193fe1a50573889`).
+O inventário continua sendo o `debian-applicability.json` do bundle 6.10; esta
+seção registra evidência adicional, sem reescrever o scan nem afirmar correção.
+Reconsultei também o Debian Security Tracker atual em
+`2026-11-03` local / `2026-11-04T00:35Z` UTC; SHA-256 do JSON baixado para
+conferência: `b988723f65331355720fb768cc57522a7031d6f8b8d48f56bf76b022fc175504`.
+Os **154 pares únicos CVE/source package** do scan continuam `open` em Trixie,
+sem `fixed_version`. A atualização confirma §18, mas não substitui a triagem de
+caminhos abaixo. As entradas do tracker para [Expat](https://security-tracker.debian.org/tracker/source-package/expat),
+[GnuTLS](https://security-tracker.debian.org/tracker/source-package/gnutls28),
+[Perl](https://security-tracker.debian.org/tracker/source-package/perl) e
+[tar](https://security-tracker.debian.org/tracker/source-package/tar) confirmam
+que os CVEs ainda abertos não têm pacote corrigido em Trixie.
+
+### 19.1. Não aplicabilidade sustentada pelo caminho observado
+
+| CVE(s) | Conclusão técnica para a imagem identificada | Evidência/limite |
+|---|---|---|
+| `CVE-2017-18018`, `CVE-2018-1000021`, `CVE-2018-20796`, `CVE-2019-9192`, `CVE-2022-0563`, `CVE-2005-2541`, `CVE-2018-5709`, `CVE-2024-26458`, `CVE-2024-26461` | Não afetado pela versão instalada | As descrições limitam esses defeitos às versões anteriores às instaladas ou a versões exatas anteriores: coreutils 9.7, Git 2.47.3, glibc 2.41, util-linux 2.41.5, tar 1.35 e krb5 1.21.3. O rótulo `open` do tracker não estende a faixa afetada. |
+| `CVE-2022-24975` | Não é vulnerabilidade de código no artefato | O apontamento é documentação de `--mirror` e disponibilidade de conteúdo removido; foi contestado como comportamento intencional do Git. Não identifica gatilho de execução vulnerável na imagem. |
+| `CVE-2026-12064`, `CVE-2026-86410`, `CVE-2026-92390` | Não afetado: binário curl ausente | A imagem não contém a CLI curl. Git chama libcurl diretamente, sem executar o código específico da CLI descrito nesses CVEs. |
+| `CVE-2025-10966`, `CVE-2025-15079`, `CVE-2025-15224`, `CVE-2026-87865`, `CVE-2026-9547` | Não afetado no consumidor Git | O helper Git limita libcurl a HTTP/HTTPS/FTP/FTPS; não habilita SFTP/SCP/libssh, wolfSSH ou callback `CURLOPT_SSH_KEYFUNCTION`. libcurl está ligado ao backend GnuTLS. |
+| `CVE-2025-14017`, `CVE-2026-13608` | Não afetado no consumidor Git | Git não habilita LDAP/LDAPS nos helpers HTTP; a presença de libldap não constitui um servidor LDAP nem caminho SASL LDAP. |
+| `CVE-2026-10536`, `CVE-2026-107929`, `CVE-2026-18924`, `CVE-2026-9080`, `CVE-2026-92391` | Não afetado no consumidor Git | A revisão do Git 2.47.3 não encontrou stream dependencies, callback de socket/event, handle share para HTTP/2 server push, pausa em callback de socket ou construção MIME via API. O helper usa a interface easy do libcurl. |
+| `CVE-2026-80229`, `CVE-2026-82208`, `CVE-2026-87866` | Não afetado: backend TLS diferente | libcurl instalado usa GnuTLS, não OpenSSL 3 provider ou wolfSSL, exigidos por esses CVEs. |
+| `CVE-2026-86409`, `CVE-2026-87862`, `CVE-2026-87863`, `CVE-2026-87864`, `CVE-2026-92389`, `CVE-2026-9545` | Não afetado no helper Git | Git não configura AWS SigV4, HSTS, `CURLOPT_CRLF` ou TFTP/IMAP/POP/SMTP; limita HTTP a 1.1/2, sem HTTP/3 early data. |
+| `CVE-2026-8458` | Não afetado no consumidor Git observado | Git define autenticação Negotiate possível, mas não configura nomes de serviço GSS distintos; a condição do CVE exige reutilização entre serviços diferentes. Não há servidor GSS acceptor no artefato. |
+| `CVE-2026-117610` | Não afetado no parser Git observado | O CVE exige subparser de entidade externa e chunk inicial vazio não-final. A revisão de `http-push.c` não encontrou criação/configuração de parser de entidade externa nem reset do parser. |
+| `TEMP-0841856-B18BAF` | Não afetado no perfil de execução | O tracker descreve escalada para outro usuário por bash; no perfil não há caller privilegiado de bash, UID é 10001 e NNP bloqueia a concessão de privilégio por setuid. |
+| `CVE-2026-119371`, `CVE-2026-119372`, `CVE-2026-119373`, `CVE-2026-119374`, `CVE-2026-119375`, `CVE-2026-119376`, `CVE-2026-119377`, `CVE-2026-119378`, `CVE-2026-119379`, `CVE-2026-119591`, `CVE-2026-50812`, `CVE-2026-50813`, `CVE-2025-70873`, `CVE-2021-45346` | Não afetado pelo caminho de banco do produto | Bun inclui SQLite 3.53.0; não há add-on `.node`/`.so` com SQLite nem link do executável a `libsqlite3-0`. O produto usa suas tabelas próprias, FTS5 em detalhe padrão e parâmetros vinculados; não cria FTS3/RTree/SESSION, não usa extensão ZIP, nem as consultas/padrões de rowid, MATCH, authorizer, substr ou changeset descritos. `CVE-2021-45346` também é anterior à versão Debian instalada. Isso não cobre scripts SQL arbitrários invocados manualmente no shell. |
+| `CVE-2026-97399` | Não afetado: arquitetura | Imagem `linux/amd64`; o caminho afetado é a otimização Power8. |
+| `CVE-2026-107928`, `CVE-2026-92388` | Não afetado no helper Git | Os gatilhos são WebSocket GnuTLS e FTP wildcard `LIST` com reutilização/clone de handle. Git não habilita WebSocket nem emite wildcards FTP nesse helper. |
+| `CVE-2011-3374`, `CVE-2013-4392`, `CVE-2023-31437`, `CVE-2023-31438`, `CVE-2023-31439`, `CVE-2026-15059`, `CVE-2026-16742`, `CVE-2026-40228` | Não afetado: componentes/serviços ausentes do caminho | `apt-key` não é chamado pelo runtime; não há daemon/binary systemd-homed, oomd ou journald na imagem. `libsystemd` transitiva não executa os serviços descritos. Rootfs read-only e UID 10001 permanecem parte do perfil. |
+| `CVE-2015-3276`, `CVE-2017-14159`, `CVE-2017-17740`, `CVE-2020-15719`, `CVE-2026-22185` | Não afetado no caminho LDAP | `slapd`, `mdb_load` e módulos de servidor não estão presentes; Git/libcurl não habilita LDAP/LDAPS. Não há consumidor cliente OpenLDAP TLS no caminho Positronic identificado. |
+| `CVE-2018-5709`, `CVE-2026-107708`, `CVE-2026-107778`, `CVE-2026-11850` | Não afetado: serviços Kerberos ausentes | KDC/kadmind e backend LDAP KDB não estão presentes; Git usa cliente GSS, não as rotinas KDC, banco Kerberos ou `gss_accept_sec_context` de serviço acceptor descritas. |
+| `CVE-2026-13757`, `CVE-2026-18938` | Não afetado: canal RPC indisponível | A imagem não executa servidor/socket RPC p11-kit nem consumidor desse canal; `CVE-2026-18938` também é restrito a 32 bits e o artefato é amd64. |
+| `CVE-2026-58055` | Não afetado: executável específico ausente | O finding é de `nghttpx` proxy; a imagem não contém `nghttpx`. libnghttp2 cliente não executa o caminho do proxy. |
+| `CVE-2026-54411` | Não afetado no fluxo de autenticação do produto | O runtime não chama `pam_userdb`; autenticação Positronic Basic/Bearer não usa PAM. Não há serviço de login de rede. |
+| `CVE-2007-5686`, `CVE-2024-56433`, `TEMP-0628843-DBAD28`, `TEMP-0517018-A83CE6` | Não afetado no perfil observado | Não há `sshd`/uso de `btmp`; shadow-utils está em 4.17.4 (fora da faixa até 4.17.0); a conclusão do TEMP de `su` fica bloqueada por UID 10001/NNP; TEMP sysvinit é caminho de instalador, não runtime. |
+| `CVE-2026-54369`, `CVE-2026-54370`, `CVE-2026-54371`, `CVE-2026-42250`, `CVE-2026-107161` | Não afetado no caminho privilegiado/plugin descrito | Nenhum caller ACL executa como root; CLI `getfacl`/`setfacl`/`chacl`, `getfattr`/`setfattr`, `bzip2recover` e plugin DIGEST-MD5 ausentes. `CVE-2026-54369` é especificamente escalada via caller privilegiado; o processo observado não tem essa autoridade. |
+| `CVE-2026-102010`, `CVE-2026-114690`, `CVE-2026-114691`, `CVE-2026-115455`, `CVE-2026-95619` | Não afetado: libstdc++ não está no runtime do produto | Não há `.node`/`.so` C++ em `/opt/positronic`; executáveis Positronic/Git/Bun não carregam libstdc++. O único consumidor instalado observado é apt, que não é invocado pelo serviço e não altera rootfs read-only. |
+| `CVE-2010-4756`, `CVE-2019-1010022`, `CVE-2019-1010023`, `CVE-2019-1010024`, `CVE-2019-1010025`, `CVE-2026-19499`, `CVE-2026-19542`, `CVE-2026-5435`, `CVE-2026-6238`, `CVE-2026-6368`, `CVE-2026-6791`, `CVE-2026-84243`, `CVE-2026-89092` | Não afetado pelo consumidor nativo observado | Não foi observada importação/chamada de `glob`, `strfmon`, `tdelete`, `ns_printrr`/`fp_nquery`, `wordexp` ou gettext no executável Positronic; glibc `nscd` não está instalado. Os quatro CVEs 2019 são disputed/upstream tratados como não problema de segurança. |
+| `CVE-2026-18374` | Gatilho não controlado por arquivo/projeto | `fopen` está importada, mas os modos observados são constantes do programa; nenhum dado de projeto define a extensão `,ccs=`. |
+| `CVE-2026-86805`, `CVE-2026-95818` | Não afetado: execução AT_SECURE/setuid bloqueada | O ataque requer programa setuid/setgid em execução segura com RPATH `$ORIGIN`; NNP=1 impede ganho de privilégio por bits setuid no perfil qualificado. |
+| `CVE-2026-27171`, `CVE-2026-85091` | Não afetado pelos consumidores zlib observados | `libz` é carregada, mas não foram encontradas chamadas a `crc32_combine64`/`crc32_combine_gen64` nem sequência não bloqueante `gzwrite`/`gzprintf` nos consumidores distribuídos. O shell pode executar código externo/manual, que não é o caminho do produto. |
+| `CVE-2026-113351` | Não afetado no parser Git observado | A condição exige `XML_ParserReset`; não há chamada a reset no `http-push.c` revisado. |
+| `CVE-2026-92388` | Não afetado no helper Git | Além de ser FTP wildcard, o código Git usa URLs de transferência determinadas e não configura lista wildcard/reutilização do handle na forma exigida pelo CVE. |
+
+Fontes do Git verificadas: Debian `1:2.47.3-0+deb13u1`, [`http.c`](https://sources.debian.org/src/git/1%3A2.47.3-0%2Bdeb13u1/http.c/), [`remote-curl.c`](https://sources.debian.org/src/git/1%3A2.47.3-0%2Bdeb13u1/remote-curl.c/) e [`http-push.c`](https://sources.debian.org/src/git/1%3A2.47.3-0%2Bdeb13u1/http-push.c/). As conclusões ficam limitadas às implementações e configurações observadas; não são aceite nem VEX assinado.
+
+### 19.2. Riscos residuais identificados
+
+| CVE(s)                                                                                                                                                                                                                                                                                                  | Caminho e gatilho                                                                                                                                                                                                                                                                                                                                                        | Disposição técnica                                                                                                                                                                                                                                                   |
+| ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ | -------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `CVE-2024-52005` | Mensagem sideband de servidor Git remoto pode conter controles ANSI que Git exibe no terminal. Git é usado com repositórios externos. | Corrigido no produto: a saída de todos os subprocessos do ShellTool é escapada antes de preview, metadata e arquivo de truncamento; mensagens de erro Git/worktree/clone também escapam controles C0/C1. Requalificado no candidato `sha256:6aa582793f942747ef9cd27fbcdccfd51baed29e9bae6935c314bc7d9fd77942`; teste focado e smoke OCI passaram (§20.1). |
+| `CVE-2026-118370` | `git-http-push` existe e carrega Expat. Resposta XML de servidor WebDAV hostil com mais de 2^30 atributos pode causar corrupção/crash; exige XML multi-GB. Não é chamado pelo clone Positronic, mas pode ser invocado pelo shell. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+| `CVE-2025-66382`, `CVE-2026-115506` | `git-http-push` parseia XML remoto com Expat. Documento de ~2 MiB para slow parse ou DTD/entidades crafted pode consumir CPU; a aplicação não chama esse modo no clone normal, mas o shell permite uso manual. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+| `CVE-2011-3389`, `CVE-2026-67693`, `CVE-2026-88647`, `CVE-2026-88648`, `CVE-2026-95184`, `CVE-2026-95209`, `CVE-2026-95210` | GnuTLS está carregada por libcurl e Git usa TLS com servidores remotos. Os CVEs abrangem BEAST em protocolo legado e validação/hostname/usages de certificados. A versão scanner `3.8.9-3+deb13u4` consta vulnerável no tracker Trixie atual; o caminho TLS existe. | `CVE-2011-3389` mitigado no candidato §20.1: Git foi configurado no sistema para TLS 1.2 mínimo e o valor efetivo foi verificado no container. Os seis CVEs de validação GnuTLS permanecem sem correção upstream reconhecida (Debian tracker os marca como não issues de segurança); sem aceitar esses riscos, A-005 não fecha até backport/mitigação alternativa ou decisão explícita do owner. |
+| `CVE-2026-9538` | Perl/`Archive::Tar` está instalado e alcançável pelo shell; tar com tamanho declarado multi-GB pode esgotar memória. Código Positronic não importa `Archive::Tar`. | Restrição confirmada no candidato §20.1: intérpretes Perl em `/usr/bin` não têm bit executável. A SBOM/Trivy ainda identifica os pacotes vulneráveis, mas a execução direta está bloqueada no runtime qualificado. |
+| `CVE-2025-6141`, `CVE-2025-69720` | ncurses é afetado na versão instalada; `infocmp` existe. Entradas terminfo hostis podem alcançar o parser se um comando as processar. Não há essa chamada no código Positronic. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+| `CVE-2026-102473`, `CVE-2026-102474` | `/bin/sh` aponta para dash; dash foi construído sem libc `fnmatch`. O entrypoint executa somente script fixo; `printf`/`echo %b` e padrões de workspace são alcançáveis apenas se scripts/comandos controlados forem executados. Shell tool normalmente inicia Bash, mas comandos/scripts podem invocar `/bin/sh`. | Restrição confirmada no candidato §20.1: `dash` não executa e `/bin/sh` resolve a Bash em modo POSIX. O smoke OCI de 20 checks passou; o scanner continua registrando o pacote, sem afirmar correção da versão. |
+| `CVE-2025-5278`, `CVE-2026-56391`, `CVE-2026-56392` | `sort`, `uniq -w` e `unexpand -t` estão disponíveis ao shell e requerem input/opções construídos. Sem chamada direta encontrada no produto. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+| `CVE-2026-53910` | `diff3` está disponível; requer diff/output crafted. Sem chamada direta encontrada no produto; Git pode executar fluxos de merge distintos. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+| `CVE-2011-4116`, `CVE-2026-15534`, `CVE-2026-82560` | Perl está disponível. O gatilho exige scripts Perl chamando File::Temp com symlinks, regex com sujeito/padrão muito grande ou formatação POD hostil. Código Positronic não usa Perl, mas shell pode executar scripts de projeto. | Restrição confirmada no candidato §20.1: binários Perl em `/usr/bin` sem bit executável; pacote mantido por dependência do Git. Os CVEs ficam condicionais à execução direta do interpretador, bloqueada neste perfil. |
+| `CVE-2026-5704`, `CVE-2026-18477`, `CVE-2026-18508`, `TEMP-0290435-0B57B5` | `tar` está disponível. Os gatilhos são arquivo especialmente construído; restauração incremental `X`; flag `--one-top-level`; e helper `rmt`, respectivamente. Não achei uso Positronic de `--incremental`, `--one-top-level` ou `rmt`; `tar` ainda pode ser chamado pelo shell. | `CVE-2026-5704` aplica-se ao caminho automatizado de extração de release e foi mitigado no candidato §20.1: o backport Debian proposto foi aplicado ao GNU tar 1.35 instalado em `/opt/positronic/bin/tar`; `/usr/bin/tar` perdeu execução e o PATH prioriza o binário corrigido. Fixture oficial do patch passou em listagem e extração. O Trivy ainda detecta a versão vulnerável do pacote Debian sem executável, por isso o finding permanece visível no scan. `CVE-2026-18477` (restore incremental `X`), `CVE-2026-18508` (`--one-top-level`) e `TEMP-0290435-0B57B5` (`rmt`) têm seus gatilhos ausentes nas invocações automáticas observadas e ficam condicionais à invocação manual. |
+| `CVE-2026-8926` | Git sempre define `CURLOPT_NETRC=OPTIONAL`. O CVE exige `.netrc`, URL com usuário sem senha e credencial diferente para o mesmo host. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+| `CVE-2026-11856`, `CVE-2026-19931`, `CVE-2026-8932`, `CVE-2026-9079`, `CVE-2026-86414`, `CVE-2026-80230`, `CVE-2026-80255`, `CVE-2026-82209`, `CVE-2026-92386`, `CVE-2026-92387`, `CVE-2026-94266` | CVEs libcurl com gatilho de Digest entre origins, Negotiate e credenciais vazias, mudança de mTLS, proxy auth, TLS verify desligado com pin, cookie jar/cookies/libpsl, FTP, ou consulta de effective URL com credenciais. Git usa libcurl; várias combinações exigem configuração explícita e FTP é uso manual (wrapper de clone aceita HTTP/S, SSH, git:// e file://). | Combinações de libcurl condicionais mantidas bloqueadas por default conforme decisão do owner. Ausência da CLI curl não é usada para descartar esses IDs; qualquer mudança de configuração reabre a qualificação por CVE/image ID. |
+| `CVE-2026-77117`, `CVE-2026-80489`, `CVE-2026-8674` | libc está carregada. Os dois conversores exigem SHIFT_JISX0213/EUC_JISX0213 com buffer dividido; o último exige `resolv.conf`/`LOCALDOMAIN` com search domain longo. Esses não são valores vindos do conteúdo comum de projeto, mas podem vir da configuração local do executor/host. | Condicionais à configuração externa. Manter charset e resolver controlados; alteração hostil reabre a qualificação para este image ID. |
+| `CVE-2026-3184` | `login -h` altera o host fornecido antes de passá-lo a PAM_RHOST. A imagem não expõe serviço de login remoto e Positronic não chama `login`; o binário só seria alcançado por invocação manual no shell. | Aceite explícito do owner para este CVE no image ID `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; decisão registrada em §20. Não aplicar a outros IDs/imagens. |
+
+As disposições registradas não mudam a classificação do scanner. Aceites por Bill estão enumerados em §20. CVE-2026-9538 e os findings ncurses permanecem identificados como riscos do pacote mesmo com aceites/resolução de exposição; não devem ser ocultados como “não afetados”.
+
+### 19.3. Fechamento e decisão do owner
+
+Das 217 ocorrências pendentes, 146 ocorrências / 89 IDs foram tecnicamente
+classificadas como não aplicáveis ao caminho de produto observado; 71 ocorrências
+/ 43 IDs permaneceram aplicáveis ou condicionais. As anotações de Bill na tabela
+§19.2 foram convertidas em disposições por CVE, limitadas ao artefato
+`sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`.
+As decisões de aceite estão registradas individualmente em §20. Elas não alteram
+o `ownerDisposition=not-recorded` no bundle externo, que está fora deste
+workspace; não é necessário gerar VEX ou assinatura criptográfica para registrar
+a decisão de projeto, salvo contrato de distribuição que exija isso.
+
+O candidato requalificado em §20.1 confirma a neutralização da saída e as
+restrições de Perl/dash; o backport GNU tar passou seu fixture de regressão e o
+smoke OCI passou. Trivy ainda reporta o pacote Debian `tar` vulnerável, mas seu
+executável foi desativado e o PATH executa o binário patchado. A-005 permanece
+aberta pelos seis CVEs de validação de certificado GnuTLS sem correção upstream
+reconhecida e porque os 11 aceites abaixo continuam limitados ao digest
+anterior. CVE-2011-3389 foi mitigado com TLS 1.2 mínimo efetivo verificado no
+candidato. A confirmação de Bill sobre reaplicar os 11 aceites ao novo digest
+está pendente. Nenhuma imagem foi promovida.
+
+
+## 20. Decisões explícitas de risco residual — A-005 (2026-11-03)
+
+Bill decidiu explicitamente aceitar os CVEs abaixo, cada decisão limitada ao
+artefato `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`.
+O registro é a decisão de projeto do owner e não altera outros image IDs. O
+bundle externo de findings permanece intocado; este plano é o registro técnico
+ativo conforme AGENTS.md. Não se exige VEX nem assinatura criptográfica para
+esta decisão salvo contrato de distribuição que venha a exigir.
+
+| CVE | Decisão do owner | Artefato |
+|---|---|---|
+| `CVE-2026-118370` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2025-66382` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2026-115506` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2025-6141` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2025-69720` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2025-5278` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2026-56391` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2026-56392` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2026-53910` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2026-8926` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+| `CVE-2026-3184` | Aceitar risco residual | `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df` |
+
+Os seis CVEs GnuTLS `CVE-2026-67693`, `CVE-2026-88647`, `CVE-2026-88648`,
+`CVE-2026-95184`, `CVE-2026-95209` e `CVE-2026-95210` não foram aceitos: a
+consulta atual do Debian Tracker mostra que versões recentes continuam
+vulneráveis e que GnuTLS upstream não os considera issues de segurança. `CVE-2011-3389`
+foi mitigado com TLS mínimo efetivo 1.2 no candidato §20.1. O backport de
+`CVE-2026-5704` agora está integrado à imagem candidata descrita em §20.1; o
+scanner continua mostrando o pacote Debian sem executável. `CVE-2026-102473/102474`
+estão mitigados no runtime candidato pelo bloqueio de dash e uso de Bash POSIX.
+Os demais riscos não aceitos seguem as condições e reaberturas por configuração
+indicadas na tabela §19.2.
+
+### Resultado desta execução
+
+- `packages/opencode/src/tool/shell.ts` escapa C0/C1 de cada chunk antes de
+  preview, metadata e arquivo truncado; Git/worktree/clone também escapam stderr.
+  O teste de shell passou; os 26 testes de clone passaram; `bun typecheck` do
+  OpenCode e do pacote projects passou.
+- O Dockerfile remove execução de Perl e dash; `/bin/sh` aponta para Bash POSIX.
+  O smoke OCI passou em 20/20 checks. Probe confirmou Git funcional e Perl/dash
+  retornando permissão negada.
+- `positronic-fork.py catalog` regenerou o catálogo e `verify` passou (26 patches,
+  7.240 fontes geridas).
+
+| Artefato qualificado | Resultado |
+|---|---|
+| Build local | Tag `positronic:dev-fab0fd0bff93-dirty-a869d8896287`; commit `fab0fd0bff93a35a1775e4ac4beb22497da5f66a`; source-tree `a869d8896287c65e79d42cd4edccb115e87e27c3febb739e0027ad84e74c1f70`; image ID `sha256:3b04c56f010ab3338e3981512c3845fa80b86f3b190845e5bb44e18445292abf`. |
+| Trivy OS | Trivy 0.76.1; DB `UpdatedAt=2026-11-03T19:16:30Z`, baixada `2026-11-04T01:49:33Z`; scan offline do tar exato, SHA-256 `fbd578e86472357c5a9f545281e8a568f786f2426408f9ff1214931b2247c904`; 286 ocorrências / 154 IDs: 0 Critical, 51 High, 102 Medium, 126 Low, 7 Unknown. |
+| Aplicação/SBOM | 491 componentes npm no SBOM vinculado ao novo image ID; 3.034 identidades no inventário completo do lock; scan Trivy sem findings npm. Syft runtime SBOM: 4.676 componentes. |
+| Identidade das evidências | Bundle `/tmp/positronic-a005-20261103-r2/`; tar `fbd578e86472357c5a9f545281e8a568f786f2426408f9ff1214931b2247c904`; Trivy OS `319e585a5fb9a6907675dde8fdfeabba3df2d29c9a2da661ee4ca8164c45b60e`; Syft `fb1e90d47ddf0b5427ab677f718234690d6b2883adfb93752d54d2a7dff774ec`; aplicação SBOM `74b93f5dbbdf4bdf367a55b76a2cfa359cecc1857be9a71e2a7fa2865f9d2579`; Trivy npm `35515ea47b97052a49943e6e496ba5c8db21178d14faba51f76f2b4799214fc7`; inventário do lock `e9c0749eb3e0bfb69bcff6b079723bf17aa2c419dd70bf3863b0480cac4aa669`. Build é dirty e local, sem release/publicação/deploy. |
+
+### 20.1. Requalificação técnica após o backport de GNU tar (2026-11-03)
+
+O build local atual integra o patch Debian para GNU tar CVE-2026-5704 e configura
+Git para exigir TLS 1.2 ou superior (`http.sslVersion=tlsv1.2` no gitconfig
+system); o valor efetivo foi conferido dentro da imagem. O
+executável `tar` compilado do source Trixie recebe o patch em
+`positronic/build/tar-cve-2026-5704.patch` (SHA-256
+`1ecc94c524a65ab9daec90401bfeb670dca87aed28e8174117ef293dda29d5de`), é
+instalado em `/opt/positronic/bin/tar`, e `/usr/bin/tar` perde permissão de
+execução. O PATH da imagem prioriza `/opt/positronic/bin`. O teste de regressão
+`extrac26.at` foi executado com o fixture upstream: listagem e extração
+retornaram somente `carrier_entry` e `marker.txt`. O smoke OCI existente passou
+20/20 checks. Isso comprova a mitigação no caminho executável, mas não remove o
+registro do pacote Debian do inventário; Trivy continua reportando seu `tar`
+1.35+dfsg-3.1 como afetado por CVE-2026-5704.
+
+| Evidência do candidato atual | Resultado |
+|---|---|
+| Build local | Tag `positronic:dev-fab0fd0bff93-dirty-4ddb8936a8c1`; commit `fab0fd0bff93a35a1775e4ac4beb22497da5f66a`; source-tree `4ddb8936a8c160574bc3344edcfcf0baec8fc084cd3a8336e4eb12125f0ed285`; image ID `sha256:6aa582793f942747ef9cd27fbcdccfd51baed29e9bae6935c314bc7d9fd77942`. Build record SHA-256 `cc578e0400f740132b388429ba37c580379e4a6ce2b5776e769cbffa9c513577`. |
+| Build artifact | OCI image tar `/tmp/positronic-a005-20261103-r3h/candidate.tar`, SHA-256 `219b01040f88ce2016aa8f3cba8928df3c055b8da73c5505c4bc15a97f9d2011`. |
+| Trivy OS | Trivy 0.76.1; DB `UpdatedAt=2026-11-03T19:16:30Z`; offline scan do tar acima, JSON SHA-256 `380e43d919393cb463e3761152f1ea032a8cd4755446fe9aca59b25965be06fb`; 286 ocorrências / 154 IDs: 0 Critical, 51 High, 102 Medium, 126 Low, 7 Unknown. CVE-2026-5704 aparece no pacote Debian `tar` 1.35+dfsg-3.1, cujo `/usr/bin/tar` não é executável; o caminho efetivo resolve para o binário patchado. |
+| Smoke OCI | 20/20 checks passaram; JSON de resultado SHA-256 `71eaab6e89154e2659665fe00d9757c0aa24f2d5f8a967affc74ba2c17768ed0`. |
+| Identidade e escopo | Imagem local dirty; catálogo verificado (26 patches, 7.240 fontes geridas). Sem release, publicação ou deploy. As 11 decisões de aceite registradas acima continuam restritas ao image ID anterior, `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`; não foram transferidas automaticamente para este digest. |
+
+A-005 permanece aberta pelos seis CVEs GnuTLS não aceitos e porque as decisões
+de aceitação do novo digest não foram registradas. A resposta de Bill sobre
+reaplicar os mesmos 11 aceites está pendente; não há aceite para os riscos
+GnuTLS.
+
+A candidata continua sem promoção. O aceite registrado em §20 permanece no
+image ID antigo até Bill confirmar se transfere os mesmos 11 CVEs para o digest
+novo. O backport tar e a política mínima TLS foram requalificados; A-005 não
+está fechada enquanto os riscos GnuTLS permanecerem sem correção ou decisão
+explícita do owner.

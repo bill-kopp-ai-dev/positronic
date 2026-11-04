@@ -194,6 +194,21 @@ describe("tool.shell", () => {
     ),
   )
 
+  each("escapes terminal control characters from command output", () =>
+    runIn(
+      projectRoot,
+      Effect.gen(function* () {
+        const result = yield* run({
+          command: "printf '\\033[2J\\033]0;hostile title\\007\\r'",
+        })
+        expect(result.output).toContain("\\x1b[2J")
+        expect(result.output).toContain("\\x1b]0;hostile title\\x07\\x0d")
+        expect(result.output).not.toContain("\u001b")
+        expect(result.metadata.output).not.toContain("\u001b")
+      }),
+    ),
+  )
+
   it.live("falls back from terminal-only configured shell", () =>
     Effect.gen(function* () {
       const tmp = yield* tmpdirScoped({ config: { shell: "fish" } })
