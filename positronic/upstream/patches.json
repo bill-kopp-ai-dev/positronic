@@ -10719,7 +10719,7 @@
       "adr": "positronic/docs/decisions/0042-mcp-skills.md",
       "kind": "owned",
       "path": "patches/0042-mcp-skills-owned.patch",
-      "sha256": "85441195185ddeff0fedf27f2018ff3826d895ad79ae8d869be8bbef19735a62",
+      "sha256": "b0048fdefa9a0c3182b19b7301b1a44acf2d004bbd43e350c28f8adeefebb044",
       "files": [
         {
           "path": "packages/opencode/src/mcp/managed-stdio.ts",
@@ -10736,13 +10736,13 @@
         {
           "path": "packages/opencode/test/mcp/cancellation-transports.test.ts",
           "status": "A",
-          "sha256": "f9954b1b933fd84e6b0d5a90f64b26990dbf2d5a9f73c5d35a86ef02a5bfe957",
+          "sha256": "0506ecf92e3402deecdb69c8f5ed2eea248220c2792380c0080748f2bf8acf93",
           "mode": "100644"
         },
         {
           "path": "packages/opencode/test/mcp/request.test.ts",
           "status": "A",
-          "sha256": "b795144e3ad9eae5c358388f3b3ad7f5489f37c88e9b6d8570bbb23a5e48fda3",
+          "sha256": "70ec0aad6bd146798509b6467e675354e349e1b2e615305bac4848179207cda0",
           "mode": "100644"
         },
         {

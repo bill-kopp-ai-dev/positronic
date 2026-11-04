@@ -23,6 +23,8 @@ o catálogo de patches é regenerado da base por SHA e verificado por replay.
 
 - `packages/opencode/test/cli/acp/skills.test.ts`
 - `packages/opencode/test/mcp/catalog.test.ts`
+- `packages/opencode/test/mcp/request.test.ts`
+- `packages/opencode/test/mcp/cancellation-transports.test.ts`
 - `packages/positronic-skill-workshop/test/protect.test.ts`
 
 A verificação de integridade/replay cobre cada arquivo da família, incluindo

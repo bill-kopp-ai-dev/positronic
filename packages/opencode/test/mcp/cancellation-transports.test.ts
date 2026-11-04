@@ -21,10 +21,11 @@ async function cancelAndReuse(client: Client) {
   const before = await client.callTool({ name: "fast" })
   const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {},
     controller.signal, { idleMs: 5_000, totalMs: 10_000 })
-  const rejected = expect(call).rejects.toThrow("uncertain")
+  const rejected = call.then(() => undefined, (error: unknown) => error)
   await started.promise
   controller.abort()
-  await rejected
+  expect(await rejected).toBeInstanceOf(Error)
+  expect(await rejected).toHaveProperty("message", expect.stringContaining("uncertain"))
   await cancelled.promise
   expect(await client.callTool({ name: "fast" })).toEqual(before)
 }

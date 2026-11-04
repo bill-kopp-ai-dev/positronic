@@ -29,10 +29,11 @@ test("abort cancels a request cooperatively, records uncertainty and preserves t
   try {
     const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {},
       controller.signal, { idleMs: 5_000, totalMs: 10_000 }, async (result) => { results.push(result) })
-    const rejected = expect(call).rejects.toThrow("reconcile server state")
+    const rejected = call.then(() => undefined, (error: unknown) => error)
     await started.promise
     controller.abort()
-    await rejected
+    expect(await rejected).toBeInstanceOf(Error)
+    expect(await rejected).toHaveProperty("message", expect.stringContaining("reconcile server state"))
     await cancelled.promise
     expect(results).toEqual(["uncertain"])
     expect(await McpCatalog.callTool({ name: "fast", inputSchema: { type: "object" } }, client, {},

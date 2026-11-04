@@ -179,10 +179,10 @@ index 0000000000000000000000000000000000000000..fb897a8e63745bc0fc447474f431eb8d
 +export * as McpRequest from "./request"
 diff --git c/packages/opencode/test/mcp/cancellation-transports.test.ts i/packages/opencode/test/mcp/cancellation-transports.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..56ce2c433896587f692996f160b9d36c5d31eef3
+index 0000000000000000000000000000000000000000..55391598495f99fa626877a2aa9baedbd52226c2
 --- /dev/null
 +++ i/packages/opencode/test/mcp/cancellation-transports.test.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,81 @@
 +import { expect, test } from "bun:test"
 +import { createServer } from "node:http"
 +import { Client } from "@modelcontextprotocol/sdk/client/index.js"
@@ -206,10 +206,11 @@ index 0000000000000000000000000000000000000000..56ce2c433896587f692996f160b9d36c
 +  const before = await client.callTool({ name: "fast" })
 +  const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {},
 +    controller.signal, { idleMs: 5_000, totalMs: 10_000 })
-+  const rejected = expect(call).rejects.toThrow("uncertain")
++  const rejected = call.then(() => undefined, (error: unknown) => error)
 +  await started.promise
 +  controller.abort()
-+  await rejected
++  expect(await rejected).toBeInstanceOf(Error)
++  expect(await rejected).toHaveProperty("message", expect.stringContaining("uncertain"))
 +  await cancelled.promise
 +  expect(await client.callTool({ name: "fast" })).toEqual(before)
 +}
@@ -265,10 +266,10 @@ index 0000000000000000000000000000000000000000..56ce2c433896587f692996f160b9d36c
 +}
 diff --git c/packages/opencode/test/mcp/request.test.ts i/packages/opencode/test/mcp/request.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5faf62d31d50c3a55a9290a0af86fbb29703cfb4
+index 0000000000000000000000000000000000000000..edf1520600eaa97c86a163585ebd2a2570bd62b0
 --- /dev/null
 +++ i/packages/opencode/test/mcp/request.test.ts
-@@ -0,0 +1,80 @@
+@@ -0,0 +1,81 @@
 +import { expect, test } from "bun:test"
 +import { Client } from "@modelcontextprotocol/sdk/client/index.js"
 +import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js"
@@ -300,10 +301,11 @@ index 0000000000000000000000000000000000000000..5faf62d31d50c3a55a9290a0af86fbb2
 +  try {
 +    const call = McpCatalog.callTool({ name: "slow", inputSchema: { type: "object" } }, client, {},
 +      controller.signal, { idleMs: 5_000, totalMs: 10_000 }, async (result) => { results.push(result) })
-+    const rejected = expect(call).rejects.toThrow("reconcile server state")
++    const rejected = call.then(() => undefined, (error: unknown) => error)
 +    await started.promise
 +    controller.abort()
-+    await rejected
++    expect(await rejected).toBeInstanceOf(Error)
++    expect(await rejected).toHaveProperty("message", expect.stringContaining("reconcile server state"))
 +    await cancelled.promise
 +    expect(results).toEqual(["uncertain"])
 +    expect(await McpCatalog.callTool({ name: "fast", inputSchema: { type: "object" } }, client, {},

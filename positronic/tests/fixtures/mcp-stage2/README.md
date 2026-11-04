@@ -26,6 +26,12 @@ registry, data and containers. Profiles use synthetic state by default.
 `research-fixture.ts` and `research-upstream.py` for a disposable HTTP upstream
 on the Docker bridge, with no host ports or real provider credentials.
 
+`research-http-probe.mjs <streamable-http|sse> <url>` checks initialize,
+discovery and a synthetic missing-research-ID read on an isolated Research
+server. It does not exercise long work, cancellation, authentication or the
+managed stdio transport. The operator must provide and clean up the disposable
+server separately; use a synthetic key and bind any published port to loopback.
+
 AgentMail authentication requires `--agentmail-auth`. The separate
 `--send-authorized-email` opt-in is restricted to Bill's recorded recipient,
 checks the no-retry repair and creates an exclusive attempt journal before
