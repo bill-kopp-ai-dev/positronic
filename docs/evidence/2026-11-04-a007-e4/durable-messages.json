@@ -1,0 +1,128 @@
+[
+  {
+    "id": "msg_1a83db8850017HJeORESYLK4XR",
+    "session_id": "ses_e57c24785ffeZmErOjzOwPNult",
+    "type": "user",
+    "seq": 2,
+    "time_created": 1793823979654,
+    "time_updated": 1793823979674,
+    "data": {
+      "time": {
+        "created": 1793823979654
+      },
+      "text": "Execute exactly once the MCP tool mcp_cf2cb5437123dc3b592b096be52131ba7b7277e5c7479977a04feea086f8 (e4-calendar/khan_get_status) with empty arguments {}. Then report the actual status returned by that tool in one short sentence. Do not call any other tools. This is an isolated synthetic integration test."
+    }
+  },
+  {
+    "id": "msg_1a83dbfc0001hZNGgjU3639P4c",
+    "session_id": "ses_e57c24785ffeZmErOjzOwPNult",
+    "type": "assistant",
+    "seq": 3,
+    "time_created": 1793823981504,
+    "time_updated": 1793823981644,
+    "data": {
+      "time": {
+        "created": 1793823981504,
+        "completed": 1793823981643
+      },
+      "agent": "build",
+      "model": {
+        "id": "MiniMax-M2.5",
+        "providerID": "minimax",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "tool",
+          "id": "call_function_2ynzqudd5foi_1",
+          "name": "mcp_cf2cb5437123dc3b592b096be52131ba7b7277e5c7479977a04feea086f8",
+          "provider": {
+            "executed": false
+          },
+          "state": {
+            "status": "completed",
+            "input": {},
+            "content": [
+              {
+                "type": "text",
+                "text": "Percival Khan Calendar Server operational.\nWorkspace: /fixture (exists)\nData dir:  /fixture/data (exists)\nkhal.conf: /fixture/khal.conf (exists, matches layout)\nLock:      enabled\nCalendar:  nanobot (data path: /fixture/data/nanobot)"
+              }
+            ],
+            "outputPaths": [],
+            "structured": {
+              "_meta": {
+                "fastmcp": {
+                  "wrap_result": true
+                }
+              },
+              "content": [
+                {
+                  "type": "text",
+                  "text": "Percival Khan Calendar Server operational.\nWorkspace: /fixture (exists)\nData dir:  /fixture/data (exists)\nkhal.conf: /fixture/khal.conf (exists, matches layout)\nLock:      enabled\nCalendar:  nanobot (data path: /fixture/data/nanobot)"
+                }
+              ],
+              "structuredContent": {
+                "result": "Percival Khan Calendar Server operational.\nWorkspace: /fixture (exists)\nData dir:  /fixture/data (exists)\nkhal.conf: /fixture/khal.conf (exists, matches layout)\nLock:      enabled\nCalendar:  nanobot (data path: /fixture/data/nanobot)"
+              },
+              "isError": false
+            }
+          },
+          "time": {
+            "created": 1793823981506,
+            "ran": 1793823981518,
+            "completed": 1793823981639
+          }
+        }
+      ],
+      "finish": "tool-calls",
+      "cost": 0,
+      "tokens": {
+        "input": 22,
+        "output": 52,
+        "reasoning": 0,
+        "cache": {
+          "read": 0,
+          "write": 877
+        }
+      }
+    }
+  },
+  {
+    "id": "msg_1a83dc2b40013DiXi2lMFaUBeL",
+    "session_id": "ses_e57c24785ffeZmErOjzOwPNult",
+    "type": "assistant",
+    "seq": 9,
+    "time_created": 1793823982260,
+    "time_updated": 1793823982419,
+    "data": {
+      "time": {
+        "created": 1793823982260,
+        "completed": 1793823982418
+      },
+      "agent": "build",
+      "model": {
+        "id": "MiniMax-M2.5",
+        "providerID": "minimax",
+        "variant": "default"
+      },
+      "content": [
+        {
+          "type": "text",
+          "id": "text-0",
+          "text": "The tool reports the calendar server is operational, with workspace /fixture, data dir /fixture/data, a matching khal.conf, lock enabled, and calendar \"nanobot\"."
+        }
+      ],
+      "finish": "stop",
+      "cost": 0,
+      "tokens": {
+        "input": 893,
+        "output": 37,
+        "reasoning": 0,
+        "cache": {
+          "read": 128,
+          "write": 0
+        }
+      }
+    }
+  }
+]

@@ -1,6 +1,26 @@
 import { expect, test } from "bun:test"
 import { McpLocationTools } from "../../src/mcp/location-tools"
 
+for (const dialect of ["http://json-schema.org/draft-07/schema#", "https://json-schema.org/draft/2020-12/schema"]) {
+  test(`FastMCP result annotation preserves envelope validation: ${dialect}`, () => {
+    const schema = {
+      $schema: dialect,
+      type: "object",
+      properties: { result: { type: "string" } },
+      required: ["result"],
+      additionalProperties: false,
+      "x-fastmcp-wrap-result": true,
+    }
+    const validate = McpLocationTools.validator(schema)
+    expect(validate({ result: "synthetic" })).toBe(true)
+    expect(validate({ result: 1 })).toBe(false)
+    expect(validate("synthetic")).toBe(false)
+    expect(validate({})).toBe(false)
+    expect(() => McpLocationTools.validator({ ...schema, "x-fastmcp-wrap-result": "true" })).toThrow()
+    expect(schema["x-fastmcp-wrap-result"]).toBe(true)
+  })
+}
+
 test("2020-12 refs, composition and unevaluated properties retain execution semantics", () => {
   const validate = McpLocationTools.validator({
     $schema: "https://json-schema.org/draft/2020-12/schema",

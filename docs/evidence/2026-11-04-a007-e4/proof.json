@@ -1,0 +1,52 @@
+{
+  "date": "2026-11-04",
+  "head": "c48e02cfab2eb36b26f06a9aabaf5bb90f25969f",
+  "source_sha256": {
+    "packages/opencode/src/mcp/location-tools.ts": "d941ffc44f20160ae5700613005db946f8ed642cf0b4d0d13de5e80863749b37",
+    "packages/opencode/src/mcp/catalog.ts": "da37756ae48cf0568f9b21b119997303ac72b0d76b566091dd1504c870cd7cac",
+    "packages/opencode/src/mcp/index.ts": "e8ee6201ae2295680d98541de79f075b489cce2b4cce6627c419cce9447b7112",
+    "packages/opencode/src/server/routes/instance/httpapi/server.ts": "0a394261a10f765d6c42d22f0032cbaa5c7b3d8c978ab2f0b2071afdf31e78e9"
+  },
+  "checkout_delta": "FastMCP boolean schema annotation support; preexisting Stage-2 plan and mcp-profile-qualification.ts modifications preserved",
+  "bun": "1.4.4",
+  "image_id": "sha256:7b0176b5d17cd3979f424e10136b52df405f7ab4f1786453c03ac5525c0dc667",
+  "provider": "minimax",
+  "model": "MiniMax-M2.5",
+  "transport": "managed stdio / Docker",
+  "session_id": "ses_e57c24785ffeZmErOjzOwPNult",
+  "tool": "khan_get_status",
+  "registered_name": "mcp_cf2cb5437123dc3b592b096be52131ba7b7277e5c7479977a04feea086f8",
+  "call_id": "call_function_2ynzqudd5foi_1",
+  "assistant_message_id": "msg_1a83dbfc0001hZNGgjU3639P4c",
+  "provider_turns": 2,
+  "checks": {
+    "one_provider_tool_call": true,
+    "managed_audit_succeeded_once": true,
+    "durable_database_reopened_after_shutdown": true,
+    "durable_call_and_result": true,
+    "inbox_promoted": true,
+    "model_continued_with_actual_result": true,
+    "owned_server_stopped": true,
+    "owned_containers_remaining": []
+  },
+  "limits": [
+    "One safe status tool and managed stdio only",
+    "No OAuth, HTTP/SSE, email, live calendar data, production deployment or quota/billing qualification",
+    "Initial pre-fix attempt rejected the FastMCP schema; model used other read-only tools until interrupted; not a successful MCP proof",
+    "Successful fixture uses deny-all permissions with mcp_* allow; no other tools executed",
+    "Credential read from existing auth storage into child environment; no secret value persisted in these artifacts"
+  ],
+  "artifact_sha256": {
+    "admission.json": "02b622264f1478f4449237bd82b40cf71b7a75cb6898bec34f83918d519f4d3f",
+    "context.json": "29b1fd0ec81c06280a85ac5ee2dbc384d6ece4578f0a3b0759f8f98ee790a47f",
+    "durable-events.json": "2140f951cb42db3637cadaa37b5d6c7eed65dbfa611fe4715573b92f26a39461",
+    "durable-input.json": "a900f9b8e2dd9c537a97fd632d66bd3f247cae3a660294eec8231cb3d8e6c456",
+    "durable-messages.json": "7636be5f5d63159765ff759f4b1fa6c06f763c5a0f821dcbed9586e88670211b",
+    "history.json": "855f1cd7b57cd22732bd2b4934da0c9d1f434c4bfcc526316a3f34bb92603975",
+    "mcp-audit.json": "72e7ce71f2105bfcd8eb51751cfacbd150a4cc2f8b26aa2f255c85b8f2ee3898",
+    "prompt.json": "b831a8ae1a64548e1782cd72a47e06d8404952b40562692174da10b7f61e5609",
+    "run.py": "0815f051e6cdbb7b0b899198d2bfc053e506f945e0221e5f1046801b9271af66",
+    "session.json": "dafd842cc916551f51a7167449d265f7ffb111e53c25f092ea73cb25638af692",
+    "setup.ts": "67359dfae961367b5d6e7f8508d027eebcf5ff8cd1979eac982e3d8359859a83"
+  }
+}

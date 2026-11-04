@@ -1,9 +1,9 @@
 diff --git c/packages/opencode/src/mcp/location-tools.ts i/packages/opencode/src/mcp/location-tools.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..0b4a926a32c6d280818e73d7e29d66052a33332d
+index 0000000000000000000000000000000000000000..a4f43de9e7f6b1cae1bdbdbcdb39f4d49d81a536
 --- /dev/null
 +++ i/packages/opencode/src/mcp/location-tools.ts
-@@ -0,0 +1,331 @@
+@@ -0,0 +1,334 @@
 +export * as McpLocationTools from "./location-tools"
 +
 +import { createHash } from "node:crypto"
@@ -196,6 +196,9 @@ index 0000000000000000000000000000000000000000..0b4a926a32c6d280818e73d7e29d6605
 +      ? new Ajv({ strict: true, strictTypes: false, strictTuples: false })
 +      : new Ajv2020({ strict: true, strictTypes: false, strictTuples: false })
 +  addFormats(ajv)
++  // FastMCP advertises its result envelope with this boolean annotation. The
++  // properties/required schema already validates that envelope's actual shape.
++  ajv.addKeyword({ keyword: "x-fastmcp-wrap-result", schemaType: "boolean", valid: true })
 +  visitSchema(schema, (value, root) => {
 +    if (
 +      !root &&
@@ -1335,12 +1338,32 @@ index 0000000000000000000000000000000000000000..3fc5a0e7889ad19881e8d64778fabbab
 +)
 diff --git c/packages/opencode/test/mcp/location-tools-schema.test.ts i/packages/opencode/test/mcp/location-tools-schema.test.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5e7d3e262cf168a6da22c4eb9d4c0f86bf73e528
+index 0000000000000000000000000000000000000000..c06c7928ba20ddf55daa7d6b8e1b5e2b0c3c929c
 --- /dev/null
 +++ i/packages/opencode/test/mcp/location-tools-schema.test.ts
-@@ -0,0 +1,72 @@
+@@ -0,0 +1,92 @@
 +import { expect, test } from "bun:test"
 +import { McpLocationTools } from "../../src/mcp/location-tools"
++
++for (const dialect of ["http://json-schema.org/draft-07/schema#", "https://json-schema.org/draft/2020-12/schema"]) {
++  test(`FastMCP result annotation preserves envelope validation: ${dialect}`, () => {
++    const schema = {
++      $schema: dialect,
++      type: "object",
++      properties: { result: { type: "string" } },
++      required: ["result"],
++      additionalProperties: false,
++      "x-fastmcp-wrap-result": true,
++    }
++    const validate = McpLocationTools.validator(schema)
++    expect(validate({ result: "synthetic" })).toBe(true)
++    expect(validate({ result: 1 })).toBe(false)
++    expect(validate("synthetic")).toBe(false)
++    expect(validate({})).toBe(false)
++    expect(() => McpLocationTools.validator({ ...schema, "x-fastmcp-wrap-result": "true" })).toThrow()
++    expect(schema["x-fastmcp-wrap-result"]).toBe(true)
++  })
++}
 +
 +test("2020-12 refs, composition and unevaluated properties retain execution semantics", () => {
 +  const validate = McpLocationTools.validator({

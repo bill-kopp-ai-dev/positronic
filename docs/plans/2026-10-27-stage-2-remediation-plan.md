@@ -3083,3 +3083,77 @@ nenhum resultado desta seção comprova inferência real. E4 conserva a prova co
 provedor e imagem reais; E5 conserva a conciliação final de A-007. Não se
 reexecutaram builds/scans de imagens inalteradas. As alterações preexistentes
 em §28 e `mcp-profile-qualification.ts` foram preservadas.
+## 32. A-007 E4 — LLM real e MCP real (2026-11-04)
+
+Bill autorizou executar E4 nesta conversa. **Resultado: E4 concluída.** Base
+`c48e02cfab2eb36b26f06a9aabaf5bb90f25969f` mais a correção FastMCP abaixo;
+os hashes das fontes efetivamente executadas estão em
+[`proof.json`](../evidence/2026-11-04-a007-e4/proof.json). As alterações
+preexistentes deste plano e de `mcp-profile-qualification.ts` foram preservadas.
+
+### 32.1. Identidade e percurso observado
+
+| Campo | Evidência |
+|---|---|
+| Ambiente | Bun 1.4.4, checkout local, `opencode serve` real via `bun run ./src/index.ts serve --hostname 127.0.0.1 --port 43791`, em `packages/opencode`; HOME Positronic, XDG, projeto, banco e dados MCP exclusivos em `/tmp/positronic-a007-e4/attempt-2/`. |
+| MCP | Calendar `sha256:7b0176b5d17cd3979f424e10136b52df405f7ab4f1786453c03ac5525c0dc667`, já qualificado em §28; nova instância `e4-calendar`, stdio gerenciado, rede `none`, mount temporário `/fixture`, RO, cap-drop ALL, NNP e limites de 256 MiB / 0,5 CPU / 64 PIDs no perfil. Sem novo build/scan. |
+| Modelo | Provedor real `minimax`, modelo `MiniMax-M2.5`, API Anthropic configurada pelo catálogo existente. Chave existente lida em memória e passada no ambiente do subprocesso; sem copiar valores para configuração, logs ou evidências. Não exercita OAuth OpenAI. |
+| Sessão | `ses_e57c24785ffeZmErOjzOwPNult`, criada por `POST /api/session` com Location explícita e modelo selecionado; prompt admitido por `POST /api/session/{id}/prompt`, sem substituir o runner nem o cliente LLM. |
+| Chamada | O provedor emitiu `call_function_2ynzqudd5foi_1`, nome canônico `mcp_cf2cb5437123dc3b592b096be52131ba7b7277e5c7479977a04feea086f8`, correspondente a `e4-calendar/khan_get_status`, argumentos `{}`. Exatamente uma chamada MCP e nenhum outro tool na sessão bem-sucedida. |
+| Execução | Auditoria real do gestor: `allowed` em `20:26:21.604Z`, `succeeded` em `20:26:21.638Z`; resposta `Percival Khan Calendar Server operational`, workspace `/fixture`, dados/configuração presentes e lock enabled. `isError: false`, conteúdo textual e `structuredContent.result` preservados. |
+| Continuação | Dois turnos reais: primeiro concluiu com `tool-calls`; segundo com `stop` e texto resumindo o estado efetivamente retornado. |
+| Durabilidade | Após encerrar o servidor, nova conexão SQLite somente leitura confirmou uma entrada admitida/promovida, 3 mensagens e 13 eventos da mesma sessão, incluindo ID da chamada e resultado. Exportações não sensíveis preservadas no workspace. |
+| Limpeza | Processo próprio encerrado via SIGTERM e aguardado; consulta Docker por label `io.positronic.server-name=e4-calendar` não retornou containers, inclusive parados. Os diretórios temporários de evidência permanecem, sem processo/execução ativa. |
+
+O perfil da prova bem-sucedida usa `permission: { "*": "deny", "mcp_*": "allow" }`
+no arquivo global isolado lido pelo V2 e no config da aplicação. Há uma única
+ferramenta autorizada no perfil MCP. Nenhum evento de calendário foi criado;
+a ferramenta consultou apenas o estado sintético da instância descartável.
+A prova usa a quota real do provedor; o campo de custo projetado não constitui
+medição ou confirmação de cobrança.
+
+### 32.2. Incompatibilidade encontrada e corrigida
+
+A primeira tentativa, em `/tmp/positronic-a007-e4/`, confirmou acesso ao modelo,
+mas falhou como prova MCP: o schema real trazia `x-fastmcp-wrap-result: true` e
+o Ajv strict rejeitou o keyword, omitindo a ferramenta. O modelo tentou
+comandos de inspeção locais até a sessão ser interrompida; a inspeção das dez
+chamadas confirmou leitura de arquivos sintéticos, harness/config sem valores
+de credenciais e sondas HTTP locais. Não houve leitura de arquivo de auth,
+envio de email ou operação MCP. A configuração indicada apenas por
+`OPENCODE_CONFIG` não havia aplicado o limite de turnos às configurações
+Location-scoped do V2; a repetição gravou o arquivo global isolado efetivamente
+lido por ambos e restringiu as permissões. Essa tentativa não conta como aceite.
+
+Inspeção do código FastMCP dentro da própria imagem confirmou que o keyword
+booleano sinaliza o envelope já descrito por `properties`/`required`. O Ajv
+agora reconhece somente essa anotação, sem relaxar strict ou retirar a
+validação do envelope. Regressões em draft-07 e 2020-12 verificam resultado
+válido, tipo incorreto, envelope ausente e anotação de tipo inválido; a
+recusa de keywords desconhecidos permanece coberta. A prova real repetida
+validou o conteúdo estruturado envelopado sem remover a anotação anunciada.
+
+### 32.3. Artefatos, checks e limites
+
+Evidências preservadas em [`docs/evidence/2026-11-04-a007-e4/`](../evidence/2026-11-04-a007-e4/):
+`proof.json` contém identidades, checks e hashes SHA-256; `context.json` e
+`history.json` registram a sessão HTTP; `durable-*` são exportações do banco
+reaberto após shutdown; `mcp-audit.json` contém os registros do servidor
+isolado. `setup.ts` e `run.py` preservam os scripts exatos da execução
+bem-sucedida, com paths desta fixture; não são comandos para reusar o mesmo
+inventário sem preparar um novo diretório. Nenhum valor de credencial foi
+preservado.
+
+Checks: 20 testes focais passaram em `location-tools.test.ts` e
+`location-tools-schema.test.ts` (90 assertions), e `bun typecheck` de
+`packages/opencode` passou. Geração e check de capabilities passaram; catálogo regenerado e
+`bun run check:arch` verificou 26 patches, cobertura ADR/testes, fontes e
+fronteiras. `git diff --check` passou nas fontes/documentos (patches gerados
+excluídos pelas linhas de contexto do formato unified). Verificação dos hashes
+preservados e comparação com os valores de credenciais existentes confirmaram
+a integridade dos artefatos e a ausência desses valores nas evidências.
+
+A prova qualifica uma ferramenta segura de status da identidade Calendar
+acima por stdio gerenciado com MiniMax-M2.5. Não amplia a qualificação para
+outras ferramentas, imagens, transportes HTTP/SSE, autenticação OAuth, dados
+reais ou deploy. E5 permanece pendente para a conciliação final de A-007.

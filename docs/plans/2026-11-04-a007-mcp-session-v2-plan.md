@@ -1,7 +1,7 @@
 # A-007 — integração MCP no Session V2 e fechamento
 
 **Data:** 2026-11-04
-**Estado:** E1–E3 concluídas em 2026-11-04; E4–E5 pendentes.
+**Estado:** E1–E4 concluídas em 2026-11-04; E5 pendente.
 **Plano principal e registro técnico:** [Stage-2, A-007 e §28](2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04).
 
 ## 1. Objetivo e limites
@@ -172,18 +172,18 @@ fixture gerenciada. E4 conserva a prova com provedor e imagem reais.
 
 ### E4 — prova com LLM real e MCP real
 
-- [ ] Escolher uma ferramenta MCP segura e determinística, com image ID já
+- [x] Escolher uma ferramenta MCP segura e determinística, com image ID já
   qualificado e entrada adequada; preparar HOME, projeto, banco e execução MCP
   isolados. Não usar email nem dados reais como operação de teste.
-- [ ] Verificar disponibilidade da identidade da imagem, configuração e acesso
+- [x] Verificar disponibilidade da identidade da imagem, configuração e acesso
   ao provedor/modelo sem imprimir credenciais. Usar o acesso já configurado
   quando aplicável, sem alterar a instalação ativa. Se faltar credencial ou
   acesso indispensável, registrar o diagnóstico e pedir a intervenção exata.
-- [ ] Iniciar uma Session V2 pelo caminho real do produto e enviar um prompt
+- [x] Iniciar uma Session V2 pelo caminho real do produto e enviar um prompt
   que peça a ferramenta escolhida. Observar que o **provedor real** emitiu a
   chamada, que o servidor MCP executou a operação autorizada e que a sessão
   persistiu a chamada e o resultado; verificar a continuação pelo modelo.
-- [ ] Registrar data, código/estado do checkout, image ID, provedor/modelo,
+- [x] Registrar data, código/estado do checkout, image ID, provedor/modelo,
   transporte, nome da ferramenta, identificação da sessão isolada, resultados
   e limites, sem prompts com segredos ou respostas contendo dados privados.
   Encerrar somente os recursos próprios da fixture e comprovar a limpeza.
@@ -192,6 +192,13 @@ fixture gerenciada. E4 conserva a prova com provedor e imagem reais.
 e o resultado durável na mesma sessão. Uma prova bem-sucedida qualifica esse
 fluxo e ferramenta; não afirma que todos os MCPs ou transportes passaram pelo
 LLM. Não é necessário repetir inferência para cada servidor sem razão técnica.
+
+**Resultado (2026-11-04):** MiniMax-M2.5 chamou `khan_get_status` pelo MCP
+Calendar real em stdio gerenciado, com uma chamada e dois turnos de provedor.
+Admissão, eventos, resultado e continuação foram persistidos; banco reaberto
+após encerramento e limpeza sem containers restantes. A prova revelou e
+corrigiu a rejeição da anotação booleana FastMCP no schema de saída. Evidência,
+identidade e limites no [Stage-2 §32](2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 
 ### E5 — conciliar cobertura e encerrar A-007
 
@@ -250,7 +257,7 @@ locais sem condicionar o fechamento a essas operações.
 - [ ] Schema, permissões, identidade gerenciada, deadlines, cancelamento,
   auditoria e tratamento de resultados têm provas positivas e negativas
   proporcionais ao comportamento suportado.
-- [ ] Uma Session V2 real com provedor LLM real executou uma ferramenta MCP
+- [x] Uma Session V2 real com provedor LLM real executou uma ferramenta MCP
   segura; a chamada, o resultado durável e a continuação estão comprovados.
 - [ ] Evidências por identidade, limites de métodos e transportes e resultados
   dos checks foram reconciliados no plano principal, sem repetir provas válidas.

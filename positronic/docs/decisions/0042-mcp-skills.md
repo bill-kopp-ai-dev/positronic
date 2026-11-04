@@ -123,3 +123,18 @@ exigem execução por tasks são recusadas explicitamente. Não há retry autom�
 de resultado incerto. Métodos, fixtures, correções e limites constam do
 [Stage-2 §31](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#31-a-007-e3--regressões-automatizadas-2026-11-04).
 A prova com provedor LLM real permanece em E4.
+
+
+## Adendo — A-007 / E4 (2026-11-04)
+
+O validador aceita a anotação booleana `x-fastmcp-wrap-result` do FastMCP.
+A implementação da imagem qualificada usa essa anotação para anunciar o
+envelope `{ result: ... }`, cuja estrutura continua validada por
+`properties`/`required`; o Positronic preserva o envelope recebido e anunciado.
+Outros keywords desconhecidos e valores não booleanos continuam recusados.
+As regressões cobrem draft-07 e 2020-12, ausência do envelope e tipos inválidos.
+
+A prova com MiniMax-M2.5, Calendar real, stdio gerenciado, persistência e
+continuação está registrada no [Stage-2 §32](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+Ela qualifica somente `khan_get_status` nessa identidade e transporte; E5
+conserva a conciliação final de A-007.

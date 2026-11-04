@@ -190,6 +190,9 @@ export function validator(schema: Record<string, unknown>) {
       ? new Ajv({ strict: true, strictTypes: false, strictTuples: false })
       : new Ajv2020({ strict: true, strictTypes: false, strictTuples: false })
   addFormats(ajv)
+  // FastMCP advertises its result envelope with this boolean annotation. The
+  // properties/required schema already validates that envelope's actual shape.
+  ajv.addKeyword({ keyword: "x-fastmcp-wrap-result", schemaType: "boolean", valid: true })
   visitSchema(schema, (value, root) => {
     if (
       !root &&
