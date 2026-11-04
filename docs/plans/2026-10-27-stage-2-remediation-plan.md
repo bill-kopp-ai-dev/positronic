@@ -20,7 +20,7 @@ credenciais/teste AgentMail registrados em 2026-11-03 / 6.9 (§14.5); execução
 local, correções do CI, imagens MCP e novo build de trabalho em
 2026-11-03 / 6.10 (§15); CI remoto validado no SHA enviado e A-010 concluída em
 2026-11-03 / 6.11 (§16); triagem técnica prioritária de A-005 retomada em
-2026-11-03 / 6.12 (§17); execução de decisões Bill e remediações A-005 em 2026-11-03 / 6.15 (§§19.2–20); backport GNU tar e requalificação A-005 em 2026-11-03 / **6.16** (§§19.2–20).
+2026-11-03 / 6.12 (§17); execução de decisões Bill e remediações A-005 em 2026-11-03 / 6.15 (§§19.2–20); backport GNU tar e requalificação A-005 em 2026-11-03 / 6.16 (§§19.2–20); revisão contra o HEAD atual em 2026-11-04 / 6.17 (§21); build limpo e qualificação A-005 do HEAD em 2026-11-04 / 6.18 (§22); disposições finais e fechamento A-005 em 2026-11-04 / **6.19** (§23).
 
 **ID / estado:** S2-AP / **execução parcial, retomada por Bill em 2026-11-03**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
@@ -317,12 +317,12 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 | A-002 | F-002 / P0 | Remover conteúdo expandido de `JsonError`/formatação pública em config/parse/CLI e superfícies HTTP afetadas | Contrato de erro; F5.F5, famílias 0034/0037 | Canários env/file/inline ausentes em CLI/HTTP/logs para erros de parse; código/path/posição úteis, falha preservada e arquivo original intacto | **Aceite técnico local; cobertura no workflow implementada (§10).** Reutilizados testes de canários/config/CLI/HTTP verdes da suíte ampla; pacote agora consta do workflow. A execução GitHub do workflow novo permanece em A-010; não houve leitura de segredos reais. |
 | A-003 | F-003 / P1 | DTO público/redaction para inspect/transições MCP e consumidores CLI/TUI; fingerprint/CAS privados preservados | Mapa de consumidores; C08/F6.2 | Basic/bearer/admin não recebem valores de env/secret; nomes/referências úteis; revisions e transições continuam válidas | **Concluída localmente (§10).** Matriz HTTP real confirma inspect redigido com Basic, bearer e credencial administrativa; preview exige credencial MCP e redige o env. 62 testes do gestor e regressões MCP passaram; revisão/CAS e projeções privadas preservados. Workflow inclui ambas as suítes; execução remota em A-010. |
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | **Aceite local preservado.** Fixtures de Schedule/LocalOperator e isolamento de HOME continuam no CI da aplicação; execução ampla não reabriu o contrato. Não equivale a nova operação em produção. |
-| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Parcial; bloqueio de promoção preservado (§13).** Pins npm corrigidos e patches de compatibilidade portados; scan do executável com 491 componentes e **zero findings npm**, inventário de 2670 identidades npm distintas do lock. Debian: 286 ocorrências / 154 CVEs, 0 Critical, 51 High, 102 Medium, 125 Low e 8 Unknown, sem versão corrigida indicada. Mapeamento correto por pacote-fonte no tracker Trixie: **286 abertas**, em 29 fontes. Q-S2-04 resolvida tecnicamente dentro de D-S2-08. **Revisão 6.6 (§14.1):** 31 ocorrências por componente ausente, 2 por arquitetura, 36 com pré-condições privilegiadas bloqueadas no perfil e 217 sem conclusão; inventário/triagem de SQLite embutido ainda necessário. Sem waiver, VEX ou promoção. **Revisão 6.10 (§15):** novo build de trabalho escaneado; mesmas 286 ocorrências/pacotes/versões e 154 IDs, com 126 Low e 7 Unknown na DB atualizada. Triagem técnica revalidada para a nova identidade; 217 sem disposição. Sete High prioritários e duas implementações SQLite inventariadas; sem VEX/aceite. **Revisão 6.12 (§17):** pré-condições/versões dos sete IDs High conferidas nas fontes primárias; o schema FTS5 do produto usa detalhe padrão, inserts vinculados e sem consulta `MATCH` no caminho auditado. **Revisão 6.14 (§19):** os 132 IDs únicos/217 ocorrências foram triados por CVE, source package e caminho observado; conclusões não afetadas e riscos condicionais estão separados. **Revisão 6.15 (§§19.2–20):** Bill registrou aceite para 11 CVEs no image ID exato; foram implementadas neutralização de controles na saída Git/shell e restrição do interpretador Perl no candidato local. **Revisão 6.16 (§§19.2–20):** GNU tar recebeu backport e substituição por binário corrigido; fixture de regressão e 20 smoke checks passaram. O Trivy ainda reporta o pacote Debian `tar` sem executável, enquanto a extração usa o binário patchado. A-005 permanece aberta por GnuTLS/TLS sem decisão de risco e pelas decisões dos 11 CVEs ainda limitadas ao digest anterior. Nenhuma promoção. |
+| A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Concluída tecnicamente para a candidata local e o perfil Docker registrado (§23).** Build limpo de `59454d1372597e64b6350b94ebe883aac0e4e92a`, image ID `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`; Trivy atualizado 285 ocorrências/153 IDs (52 High, 101 Medium, 125 Low, 7 Unknown), smoke 20/20, SBOM runtime/aplicação e inventário de build vinculados ao artefato; Trivy npm sem findings. Mitigações de shell/Git, Perl/dash, TLS 1.2 e tar patchado confirmadas. Bill registrou aceitação individual dos 11 riscos previamente aceitos e dos seis CVEs GnuTLS para este image ID; quatro findings High de `util-linux` têm pré-condições bloqueadas pelo perfil efetivo, comprovado por probe direto. Os demais findings mantêm as avaliações e condições específicas de §14.1/§19.2; não há waiver por severidade ou pacote. A candidata é local: sem promoção, release, publicação ou deploy; A-008 permanece separada. |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | **Aceite local preservado e contrato reconciliado.** `docs/operator-model.md` explicita autoridade de instalação compartilhada e confiança da VPS dedicada; Basic/bearer não viram identidades individuais. A matriz HTTP de A-003 preserva o contrato; sem ampliar multi-tenancy. |
 | A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. **Revisão 6.6 (§14.2):** seis imagens exercitadas em fixtures stdio: Notes/Weather/OSM preservaram conexão em cinco aborts após envio cada; Calendar e Research perderam conexão após cancelamento; AgentMail sem credenciais não iniciou. Perfil efetivo, permissões, auditoria e cleanup verificados nos métodos atingidos. Continuidade das duas imagens, AgentMail autenticado, cancelamento de trabalho prolongado e carga continuam pendentes. Revisão 6.9 (§14.5): referência de credenciais existente verificada; teste autorizado para um único destinatário, ainda não executado. **Revisão 6.10 (§15.1/15.2):** imagens derivadas locais corrigem a corrida MCP 1.30.0 e o retry HTTP de envio AgentMail; Calendar/Research preservam conexão em 25/25 interrupções cada. AgentMail autenticou e enviou um único email autorizado, aceito pela API. Worker Research real concluiu e foi interrompido/encerrado em fixtures; não se qualifica Session com LLM nem instalação de produção. |
 | A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§13).** Nova candidata local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. Revisão 6.9 (§14.5): promoção e operação em VPS foram retiradas do escopo atual. **Revisão 6.10 (§15.3):** build local de trabalho `4073b4c79281`, com source-tree, identidade/scan e 20 checks OCI; não é release limpa nem instalação. |
 | A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | **Concluída no conjunto operacional auditado (§10).** Documentos operacionais ausentes recuperados do mesmo histórico autorizado, referências de caminhos corrigidas e contratos atuais ligados ao plano/ADR 0053. Zero links ausentes nos seis documentos vivos auditados. Runbooks restaurados datados como históricos; comandos vigentes seguem AGENTS/wrappers do monorepo. Não representa auditoria de todos os links dos relatórios arquivados. |
-| A-010 | F-010 / P2 | Preparar CI remoto e qualificação local por release; publicação externa é fase posterior | Gates locais; etapa 2 IaC/F5.F1/F2 | Suítes afetadas executadas no CI e ligadas ao SHA; exceção para branch protection registrada; artefato local identificado por SHA/versão/plataforma/digest e qualificado. Pull anônimo e publicação não fazem parte desta fase | **Concluída para o delta (§16).** A exceção à proteção de branch foi registrada por decisão de Bill, e a GitHub CLI autenticada vinculou os resultados ao SHA completo. O run anterior `41693001778` falhou em três jobs; após as correções locais, o run **41719342785** do commit `97b3b58211a7089131b9124dfcf2f96aca4008bb` terminou em `success`, com os cinco jobs aplicáveis aprovados: monorepo/boundaries e application regressions (0/4, 1/4, 2/4, 3/4). O artefato OCI local de trabalho está identificado e qualificado em §15.3; isso não declara release limpa, publicação ou promoção. |
+| A-010 | F-010 / P2 | Preparar CI remoto e qualificação local por release; publicação externa é fase posterior | Gates locais; etapa 2 IaC/F5.F1/F2 | Suítes afetadas executadas no CI e ligadas ao SHA; exceção para branch protection registrada; artefato local identificado por SHA/versão/plataforma/digest e qualificado. Pull anônimo e publicação não fazem parte desta fase | **Concluída para o delta validado em `97b3b58211a7089131b9124dfcf2f96aca4008bb` (§16); cobertura do HEAD atual ainda não verificada nesta revisão.** O workflow do checkout continua configurado com cinco jobs aplicáveis e quatro shards de aplicação (§21.1). Não consultei os resultados remotos de `59454d1372`; não inferir sucesso do CI atual a partir do run anterior. A qualificação OCI 6.16 também é anterior ao HEAD atual (§21.2). |
 | A-011 | F-011 / P2 | Incorporar hardening e limites compatíveis ao Compose de referência | Sizing/workload; F5.F3/F4; etapa 3 IaC | Compose validado, smoke e inspeção efetiva; recursos justificados, sem copiar limites de fixture como sizing final | **Parcial (§11).** Spawn e discovery aplicam cap-drop ALL/NNP, padrão de configuração none e host rejeitado; TUI/CLI/HTTP alinhados. Smoke Docker confirmou flags efetivas e init. **Perfis de recurso implementados (§11):** `memoryMiB`, `cpus`, `cpuShares`, `pidsLimit` e `readOnly` aplicados de forma idêntica em runtime e discovery, preservados em edições de setup, transições de escopo e backups; perfil omitido mantém o salvo e `{}` o limpa. Compose registra o perfil inicial de KVM 4 (`mem_limit: 5g`, `mem_reservation: 2g`, `memswap_limit: 5g`, `cpu_shares: 1024`) como ponto de partida, ainda não validado contra workload real. **Q-S2-03 resolvida por D-S2-06 (§9.1):** KVM 4 como referência, duas sessões ativas e uma operação local pesada por vez como meta de qualificação. Medir e ajustar o orçamento, qualificar os perfis sob carga e verificar a configuração efetiva continuam pendentes; as duas amostras do smoke não são sizing do workload real. **Revisão 6.6 (§14.2):** perfis efetivos inspecionados em cinco MCPs com métodos seguros; amostras ociosas de 49,48–138,40 MiB. AgentMail não iniciou sem credenciais; Calendar/Research falharam após cancelamento. Nenhum desses resultados qualifica o workload KVM 4 ou implanta limites em produção. Revisão 6.9 (§14.5): qualificação/acesso ao KVM 4 e deploy em VPS estão fora do escopo atual, sem pendência ativa. **Revisão 6.10 (§15):** perfil também inspecionado no AgentMail autenticado; workload Research sintético passou em 768 MiB/0,5 CPU/64 PIDs. Isso permanece uma qualificação local restrita, sem sizing de VPS. |
 
 ### 3.1. Retornos exigidos pelos servidores MCP
@@ -2335,3 +2335,170 @@ image ID antigo até Bill confirmar se transfere os mesmos 11 CVEs para o digest
 novo. O backport tar e a política mínima TLS foram requalificados; A-005 não
 está fechada enquanto os riscos GnuTLS permanecerem sem correção ou decisão
 explícita do owner.
+
+## 21. Revisão contra o HEAD atual — revisão 6.17 (2026-11-04)
+
+Bill solicitou confrontar este plano com o código atual. Checkout:
+`HEAD = 59454d1372597e64b6350b94ebe883aac0e4e92a`, `main` e referência local
+`origin/main` no mesmo SHA; worktree inicialmente limpo. Esta revisão inspecionou
+os arquivos e o histórico Git, sem executar testes, build, scan ou consulta ao
+GitHub Actions. `git diff --check` passou para esta edição documental. Os
+resultados de runtime e dos artefatos das revisões anteriores permanecem
+restritos aos hashes e ambientes onde foram obtidos.
+
+### 21.1. Confronto com o código
+
+| Área | Estado observado no HEAD | Efeito no plano |
+|---|---|---|
+| Remediação A-005 | `packages/opencode/src/tool/shell.ts` escapa controles C0/C1 antes de expor chunks do subprocesso; `packages/opencode/src/git/index.ts`, `src/worktree/index.ts`, `positronic-projects/src/clone.ts` e `src/git.ts` também escapam mensagens Git. `positronic/Dockerfile` desativa os executáveis Perl, dash e tar Debian, aponta `/bin/sh` para Bash POSIX, fixa TLS mínimo do Git em 1.2 e instala `/opt/positronic/bin/tar` construído com o patch versionado `positronic/build/tar-cve-2026-5704.patch`. | Build limpo e smoke do HEAD concluídos em §22. A imagem confirmou essas mitigações no runtime. Os seis CVEs GnuTLS não são resolvidos pela configuração TLS 1.2. |
+| Proveniência da imagem | §20.1 registra uma imagem dirty baseada no commit `fab0fd0bff93`, com source-tree `4ddb8936…` e image ID `sha256:6aa582793f942747ef9cd27fbcdccfd51baed29e9bae6935c314bc7d9fd77942`. A execução §22 construiu o HEAD `59454d1372597e64b6350b94ebe883aac0e4e92a` em clone isolado limpo, source-tree `af947d0bfee338c504a11cdea2163c33612ee961084d62945abb514484112504` e image ID `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`. | A evidência de §22 está vinculada ao novo image ID e não substitui nem herda decisões do digest antigo. O bundle está em `/tmp/positronic-stage2-a005-20261104-evidence-retry/`. |
+| CI A-010 | `.github/workflows/check.yml` mantém o workflow `check`, permissões `contents: read`, Bun `1.3.14`, testes do gestor e quatro shards da aplicação. §16 comprova sucesso remoto no SHA `97b3b58211a7089131b9124dfcf2f96aca4008bb`, anterior ao HEAD. | A-010 está concluída para o delta daquele SHA. Esta revisão não consultou execução remota para `59454d1372`; a situação do run atual fica sem verificação aqui. O status local `origin/main` igual a HEAD não prova resultado de CI. |
+| A-007 / A-011 | A autorização por image ID, lock, políticas e recursos de container referenciados nas seções anteriores seguem presentes no checkout; nenhum delta novo nessas superfícies foi identificado nesta comparação. | Sem alteração de estado: A-007 continua parcial pela qualificação operacional dos MCPs e cobertura de métodos/transporte; A-011/X01 seguem sem sizing de workload real. O acesso à VPS e sizing operacional continuam fora do escopo conforme §14.5. |
+
+### 21.2. Estado consolidado
+
+- A-001/002/003/004/006/009 mantêm os aceites técnicos locais registrados.
+- A-005 permanece parcial após a qualificação técnica do HEAD registrada em §22.
+  Os 11 aceites de risco continuam vinculados somente ao image ID
+  `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`;
+  não há transferência para `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`. Os seis CVEs GnuTLS permanecem sem disposição; não promover nem publicar.
+- A-007 permanece parcial pelas lacunas de qualificação real; A-008 permanece
+  parcial, sem promoção/instalação/reconciliação de runtime. A-010 tem CI
+  comprovado para `97b3b58211a7`, mas não foi revalidada remotamente para o HEAD
+  atual nesta revisão. A-011/X01 continuam sem prova de sizing de workload; o
+  trabalho na VPS permanece retirado do escopo ativo por §14.5.
+- A qualificação de imagem em §22 passou o smoke OCI 20/20, os scans OS/npm e
+  a verificação direta das mitigações do runtime. Nenhum teste de pacote foi
+  reexecutado nesta ação. Permanecem as disposições de risco por digest; esta
+  execução não autoriza promoção, release ou deploy.
+
+## 22. Build limpo e qualificação A-005 do HEAD (2026-11-04)
+
+Execução autorizada por Bill para avançar A-005. O checkout principal manteve
+intacta a revisão documental não commitada; o build foi feito em clone isolado
+limpo de `HEAD 59454d1372597e64b6350b94ebe883aac0e4e92a`. `positronic-fork.py
+verify` passou com 26 patches. O build usa Bun OCI 1.3.14 e plataforma
+`linux/amd64`; o primeiro download de dois tarballs npm falhou e a repetição
+concluiu com lockfile congelado e íntegro (`bun.lock: OK`, 4.601 pacotes).
+
+| Evidência | Resultado |
+|---|---|
+| Proveniência | Tag local `positronic:dev-59454d137259`; image ID `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`; source-tree `af947d0bfee338c504a11cdea2163c33612ee961084d62945abb514484112504`; patch catalog `e4ddfbe3858fe9fc7dda957843fc13cda830afa253671b1ae816ab4df23d8754`; build record SHA-256 `dd988ea6fcdc0c0ffb360ee3e330e1a74b6f89923f1df5938ee56d93048e4b47`. |
+| Identidade do artefato | OCI tar `/tmp/positronic-stage2-a005-20261104-evidence-retry/candidate.tar`, SHA-256 `d3dfa621a8ff7936692bc9cc09d46f9112353e1109f1083714cbb846adc06bbf`; labels e revision conferem com HEAD; imagem local, sem release/publicação/deploy. |
+| Smoke OCI | `positronic/tests/docker-smoke.py`: **20/20 checks** passaram; arquivo `smoke/smoke.json`, SHA-256 `ae75fc8f4ac6aba797e41b016d21b004acb18ed7c9b4a861bf1cffa5d17caba5`. Inclui read-only, `cap-drop=ALL`, rede sem acesso, UID 10001, saúde autenticada, seed, scaffold/Git/PTY, assets/config, recuperação, SQLite e ausência de escrita fora da HOME sintética. |
+| Mitigações runtime | Probe direto passou: Git exige `http.sslVersion=tlsv1.2`; `tar` resolve a `/opt/positronic/bin/tar`; `/usr/bin/tar`, Perl e dash retornam acesso negado; `/bin/sh` executa Bash em modo POSIX. O build confirmou tar GNU 1.35 patchado. |
+| Trivy OS | Trivy `0.76.1`; DB version 2, `UpdatedAt=2026-11-04T07:16:25.226375897Z`, download `2026-11-04T11:16:58.868667897Z`, `NextUpdate=2026-11-05T07:16:25Z`. Scan JSON SHA-256 `dde55aaa144d14ff4edf907d0af6fcd3034bd3ed1d3966671813c03acf9ebd15`: 285 ocorrências / 153 IDs únicos; 0 Critical, 52 High, 101 Medium, 125 Low, 7 Unknown. Cinco dos seis CVEs GnuTLS aparecem como affected em `libgnutls30t64 3.8.9-3+deb13u4`; `CVE-2026-95209` não foi emitido pelo scan, embora o [Debian Tracker](https://security-tracker.debian.org/tracker/source-package/gnutls28) continue marcando-o como vulnerable. Não tratar ausência do Trivy como correção. |
+| SBOM runtime | Trivy CycloneDX do mesmo OCI tar: 115 componentes; SHA-256 `989a8bea65493f610dd705abf5ef177a90e5e990fb175e93fa6a168674447fcc`. |
+| SBOM de aplicação e dependências de build | `stage2-sbom.ts` usou o metafile extraído da imagem e o `bun.lock` do clone que produziu o artefato. SBOM CycloneDX: 491 componentes embutidos, SHA-256 `f2c461effa0cd259d94c711f70e890a19116f2a0ab58d8862f2c606044596030`; inventário total lock/Bun: 3.034 pacotes, SHA-256 `6b3ffd295ed436cc5c8760415eceb925d194f14e809c4f356a6968ba56d5048f`. Scan Trivy do SBOM npm: zero findings, JSON SHA-256 `ab25fdf75a5384a23c1a06e68a685cba4750bfe5906edc5db103ab48c3d39b12`. |
+| Estado das decisões no momento da qualificação | Os 11 aceites permaneciam vinculados ao digest antigo e os seis CVEs GnuTLS ainda não tinham disposição. Esse foi o estado antes da decisão posterior de Bill; §23 registra os aceites agora vinculados a este image ID. |
+
+Bundle completo de evidências: `/tmp/positronic-stage2-a005-20261104-evidence-retry/`.
+
+## 23. Disposições finais e fechamento de A-005 (2026-11-04)
+
+Bill aceitou todas as recomendações apresentadas para concluir A-005, incluindo
+as pendências técnicas. Esta instrução do owner autoriza registrar as decisões
+abaixo para a candidata exata de §22. O registro é restrito a esse artefato e
+ao perfil Docker descrito aqui; não autoriza publicação, promoção, release,
+instalação ou deploy. Este plano continua sendo o registro técnico ativo; não
+foi alterado bundle externo nem criado waiver global, VEX ou assinatura fora
+do contrato existente.
+
+### 23.1. Aceites de risco limitados ao artefato
+
+Bill aceitou individualmente os 11 riscos cuja disposição anterior estava
+limitada ao digest `sha256:4073b4c7928198a579043123cab595528a4601486f5ed67a59d3942b9d7066df`.
+Esta é a transferência explícita para o image ID da candidata §22, não uma
+herança automática entre imagens.
+
+| CVE | Caminho já triado em §19.2 | Decisão para a candidata §22 |
+|---|---|---|
+| `CVE-2026-118370` | Expat em `git-http-push`; XML WebDAV de mais de 2^30 atributos pode causar corrupção/crash. | Aceitar o risco residual para image ID `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`. |
+| `CVE-2025-66382` | Expat no helper HTTP de Git; XML remoto pode provocar consumo de CPU (slow parse). | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2026-115506` | Expat no helper HTTP de Git; DTD/entidades em XML remoto podem provocar consumo de CPU. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2025-6141` | `infocmp`/ncurses pode processar entrada terminfo hostil. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2025-69720` | `infocmp`/ncurses pode processar entrada terminfo hostil. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2025-5278` | `sort` com chave tradicional e dados crafted. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2026-56391` | `uniq -w` com input multibyte. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2026-56392` | `unexpand -t` com tab stop grande. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2026-53910` | `diff3` com mapeamento/output crafted. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2026-8926` | `.netrc` junto a URL com usuário sem senha e credencial diferente para o mesmo host. | Aceitar o risco residual para o mesmo image ID. |
+| `CVE-2026-3184` | `login -h` altera o hostname passado a PAM_RHOST; serviço de login não é exposto. | Aceitar o risco residual para o mesmo image ID. |
+
+Também foram aceitos individualmente os seis CVEs ainda marcados vulneráveis
+para `gnutls28` no Trixie: `CVE-2026-67693`, `CVE-2026-88647`,
+`CVE-2026-88648`, `CVE-2026-95184`, `CVE-2026-95209` e `CVE-2026-95210`,
+limitados ao mesmo image ID. Cinco aparecem no Trivy; `CVE-2026-95209` não
+aparece no relatório, e sua ausência não foi tratada como correção. O Tracker
+Debian classifica esses itens como unimportant, ainda marca a versão Trixie
+vulnerável e registra que upstream não os considera issues de segurança; para
+`CVE-2026-95209`, a descrição também diz que a classificação é disputada. A
+conclusão não presume que o risco seja inexistente: o candidato carrega GnuTLS
+por libcurl e Git realiza conexões TLS remotas. `http.sslVersion=tlsv1.2`
+continua mitigando `CVE-2011-3389`, mas não corrige os defeitos de validação de
+certificados/hostname desses seis itens.
+
+| CVE GnuTLS | Disposição |
+|---|---|
+| [`CVE-2026-67693`](https://security-tracker.debian.org/tracker/CVE-2026-67693) | Aceitar risco residual no image ID `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`. |
+| [`CVE-2026-88647`](https://security-tracker.debian.org/tracker/CVE-2026-88647) | Aceitar risco residual no mesmo image ID; o finding descreve bypass de verificação de hostname. |
+| [`CVE-2026-88648`](https://security-tracker.debian.org/tracker/CVE-2026-88648) | Aceitar risco residual no mesmo image ID. |
+| [`CVE-2026-95184`](https://security-tracker.debian.org/tracker/CVE-2026-95184) | Aceitar risco residual no mesmo image ID. |
+| [`CVE-2026-95209`](https://security-tracker.debian.org/tracker/CVE-2026-95209) | Aceitar risco residual no mesmo image ID; não consta no Trivy, permanece vulnerable no Tracker e é disputado. |
+| [`CVE-2026-95210`](https://security-tracker.debian.org/tracker/CVE-2026-95210) | Aceitar risco residual no mesmo image ID. |
+
+A alternativa técnica considerada foi substituir o Git Debian e seu backend
+libcurl-GnuTLS por uma compilação controlada de Git com libcurl-OpenSSL. O
+`git` Debian instalado depende de `libcurl3t64-gnutls`; uma troca simples de
+pacote não altera essa linkage. O download dos índices de fonte `deb-src` do
+snapshot fixado não concluiu no probe de viabilidade, então não foi criado nem
+qualificado um Git customizado. Essa não é uma declaração de impossibilidade:
+é uma alternativa de manutenção própria e regressão separada, que não foi
+escolhida para este artefato após a aceitação explícita do risco residual.
+
+### 23.2. Findings reconciliados e perfil de contenção
+
+O scan §22 tem 153 IDs CVE distintos. A reconciliação de cobertura confirmou
+que todos aparecem na análise por componente/caminho em §14.1/§19.2. Os quatro
+findings High de `util-linux` agrupados em §14.1 ficam aqui vinculados às
+condições verificadas no image ID atual:
+
+| CVE | Pré-condição do advisory | Contenção efetiva no perfil qualificado |
+|---|---|---|
+| [`CVE-2026-76642`](https://security-tracker.debian.org/tracker/CVE-2026-76642) | Falha do mount helper seguida de hooks privilegiados `X-mount.idmap`/`X-mount.owner` em filesystem pré-existente. | Usuário 10001 sem capabilities; NNP bloqueia elevação por SUID; fstab sem entradas ativas. |
+| [`CVE-2026-78408`](https://security-tracker.debian.org/tracker/CVE-2026-78408) | Um operador privilegiado usa `nsenter --join-cgroup` contra target controlado; o descritor privilegiado de `cgroup.procs` sobrevive ao `execve`. | O processo da imagem não tem UID/capabilities para executar a etapa privilegiada; NNP impede escalada por SUID no container. Não cobre ferramentas vulneráveis executadas no host fora do container. |
+| [`CVE-2026-78409`](https://security-tracker.debian.org/tracker/CVE-2026-78409) | Entrada de fstab autoriza `X-mount.subdir` em kernel 6.15+, permitindo traversal de symlink intermediário. | Fstab sem entradas ativas, rootfs read-only, capabilities zeradas; tentativa de mount no probe foi recusada. |
+| [`CVE-2026-78410`](https://security-tracker.debian.org/tracker/CVE-2026-78410) | Entrada fstab de restricted bind mount usa source/ancestral substituível e opções que alteram owner/group/mode através de mount SUID. | Fstab sem entradas ativas, rootfs read-only, usuário 10001, NNP e capabilities zeradas. |
+
+Probe executado na candidata de §22 com `--read-only --cap-drop=ALL
+--security-opt=no-new-privileges:true --network none`: `id` confirmou UID/GID
+10001; `/proc/self/status` mostrou `CapPrm=0`, `CapEff=0`, `CapBnd=0` e
+`NoNewPrivs=1`; `/etc/fstab` tinha zero entradas ativas e o `mount` de teste
+falhou sem privilégio. Saída salva em
+`/tmp/positronic-stage2-a005-20261104-evidence-retry/hardening-probe.txt`,
+SHA-256 `24c68a20814ada63f74460198ecb8a36162225594613385a4d6abbb5d0d3e8aa`.
+Os quatro findings ficam **tecnicamente contidos, não
+corrigidos nem aceitos como risco geral**. Essa conclusão só vale enquanto o
+perfil for mantido. O Compose canônico já declara `read_only`, `cap_drop: ALL`
+e `no-new-privileges:true`; o executor MCP gerenciado aplica cap-drop e NNP.
+Os exemplos de execução direta em `positronic/docs/docker-runtime.md` foram
+atualizados para incluir NNP. Remover qualquer uma dessas restrições, executar
+como root ou adicionar mount/fstab privilegiado invalida esta disposição.
+
+### 23.3. Resultado e limite de fechamento
+
+- Os 11 aceites anteriores foram transferidos explicitamente; os seis CVEs
+  GnuTLS receberam aceites individuais para o image ID §22; os quatro High de
+  `util-linux` foram qualificados sob o perfil restrito; as demais conclusões
+  permanecem nos grupos e condições específicos de §14.1/§19.2. Não há waiver
+  geral nem alteração nas classificações do Trivy.
+- A candidata não mudou durante este fechamento: seus artefatos, SBOMs, scan e
+  smoke 20/20 continuam os de §22. O novo probe e os dados Debian Tracker foram
+  anexados a esta decisão; não houve rebuild porque não foi alterado código nem
+  conteúdo da imagem. A única alteração adicional de produto é documentação do
+  perfil no runbook de runtime.
+- A-005 está **fechada para o artefato local e seu perfil de execução declarado**.
+  Isso não fecha A-008, não constitui aprovação de publicação nem autoriza
+  promoção, release, instalação ou deploy. Qualquer nova imagem, mudança de
+  backend TLS ou relaxamento do hardening exige reabrir as disposições aplicáveis
+  e vincular a evidência ao novo image ID.

@@ -81,14 +81,17 @@ estrito real, sem fallback para defaults.
 um subcomando próprio do core upstream.
 
 ```bash
-docker run --rm --read-only --cap-drop=ALL --network none \
+docker run --rm --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges:true --network none \
   positronic:dev-<commit> version --json
 
-docker run --rm -it --init --read-only --cap-drop=ALL --no-healthcheck \
+docker run --rm -it --init --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges:true --no-healthcheck \
   --mount type=bind,src=/srv/positronic/home,dst=/home/positronic \
   positronic:dev-<commit> run
 
 docker run -d --name positronic --init --read-only --cap-drop=ALL \
+  --security-opt=no-new-privileges:true \
   --mount type=bind,src=/srv/positronic/home,dst=/home/positronic \
   --mount type=bind,src=/srv/positronic/secrets/server_password,dst=/run/secrets/server_password,readonly \
   positronic:dev-<commit> server
