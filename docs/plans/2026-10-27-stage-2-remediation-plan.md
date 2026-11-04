@@ -20,7 +20,7 @@ credenciais/teste AgentMail registrados em 2026-11-03 / 6.9 (§14.5); execução
 local, correções do CI, imagens MCP e novo build de trabalho em
 2026-11-03 / 6.10 (§15); CI remoto validado no SHA enviado e A-010 concluída em
 2026-11-03 / 6.11 (§16); triagem técnica prioritária de A-005 retomada em
-2026-11-03 / 6.12 (§17); execução de decisões Bill e remediações A-005 em 2026-11-03 / 6.15 (§§19.2–20); backport GNU tar e requalificação A-005 em 2026-11-03 / 6.16 (§§19.2–20); revisão contra o HEAD atual em 2026-11-04 / 6.17 (§21); build limpo e qualificação A-005 do HEAD em 2026-11-04 / 6.18 (§22); disposições finais e fechamento A-005 em 2026-11-04 / 6.19 (§23); consulta ao CI remoto em 2026-11-04 / 6.20 (§24); execução A-007 em 2026-11-04 / **6.21** (§25).
+2026-11-03 / 6.12 (§17); execução de decisões Bill e remediações A-005 em 2026-11-03 / 6.15 (§§19.2–20); backport GNU tar e requalificação A-005 em 2026-11-03 / 6.16 (§§19.2–20); revisão contra o HEAD atual em 2026-11-04 / 6.17 (§21); build limpo e qualificação A-005 do HEAD em 2026-11-04 / 6.18 (§22); disposições finais e fechamento A-005 em 2026-11-04 / 6.19 (§23); consulta ao CI remoto em 2026-11-04 / 6.20 (§24); execução A-007 em 2026-11-04 / 6.21 (§25); revisão contra o HEAD atual em 2026-11-04 / **6.22** (§26).
 
 **ID / estado:** S2-AP / **execução parcial, retomada por Bill em 2026-11-03**. A revisão 2.0 reconciliou o plano
 com a execução do Percival (`/home/bill/Projects/nanobot`) e com o estado real do
@@ -2599,3 +2599,70 @@ runner V2. Não confundir testes com provedor simulado ou harness direto com
 inferência real. O índice real não foi promovido e as imagens em execução não
 foram trocadas. As evidências anteriores de §15.1 permanecem vinculadas às
 suas imagens derivadas, não aos novos estágios builder.
+
+## 26. Revisão contra o HEAD atual — revisão 6.22 (2026-11-04)
+
+Bill solicitou nova revisão do plano contra o estado real do código. Checkout
+inspecionado: `HEAD = f84ccadb44f7e04c59d6825c765379f0c69d2c98`, branch `main`;
+worktree inicialmente limpo. Esta revisão foi somente documental: leitura do
+código e dos testes existentes, sem execução de testes, build, scan ou consulta
+ao CI remoto. Não altera as evidências históricas, que continuam limitadas aos
+SHAs e artefatos indicados nas seções de origem.
+
+### 26.1. Confronto de A-007 com o código
+
+| Superfície | Estado observado no HEAD | Efeito no plano |
+|---|---|---|
+| Runner Session V2 | `packages/core/src/session/runner/llm.ts` materializa definições por `ToolRegistry.Service`, executa chamadas locais e persiste resultados; o checklist ainda deixa pendente a resolução de ferramentas filtradas por política, incluindo MCP. | §25.4 está correto ao dizer que o runner V2 ainda não integra ferramentas MCP automaticamente. A-007 segue parcial nessa frente; a presença do MCP na sessão V1 não prova integração no V2. |
+| Requests MCP | `packages/opencode/src/mcp/request.ts` combina deadline total, timeout de inatividade e `AbortSignal`; `src/mcp/catalog.ts` e `src/mcp/index.ts` aplicam isso a chamadas e operações de descoberta. `packages/positronic-mcp-docker/src/request-policy.ts` calcula os perfis de deadline. | Prazos e propagação de cancelamento estão implementados nas superfícies citadas. Isso não prova que cada servidor real respeite cancelamento nem que efeitos remotos sejam revertidos; a matriz operacional pendente em A-007 continua necessária. |
+| Gestão de MCP | `packages/opencode/src/mcp/index.ts` conecta descoberta e invocação ao catálogo/configuração; `packages/positronic-mcp-docker/src/managed.ts` mantém autorização, configuração e limites por servidor. | As seções anteriores sobre política e execução gerenciada continuam coerentes com o código. A qualificação de imagens finais identificadas continua pendente conforme §25. |
+| Testes de cancelamento | O commit atual é `test(mcp): verify cancellation and record qualification`; §25.2/§25.3 registram os testes focais de transporte e a sonda direta HTTP/SSE. | Esses testes sustentam apenas os transportes e fixtures explicitamente exercitados. Não ampliam a conclusão para todos os métodos MCP nem para chamada de ferramenta iniciada por Session V2/LLM real. |
+
+### 26.2. Estado consolidado
+
+- A-007 permanece parcial: prazos e cancelamento estão implementados nas
+  superfícies V1/gerenciadas citadas, mas faltam qualificação dos builds finais,
+  cobertura dos métodos/transporte dos servidores reais e integração/qualificação
+  de MCP no runner Session V2 com chamada de LLM.
+- A-011/X01 permanecem sem sizing por workload real, conforme §21 e §14.5.
+- A revisão não encontrou base no código para promover o índice real, trocar
+  imagens em execução ou declarar A-007 concluída. Os limites de escopo e as
+  disposições de A-005 permanecem inalterados.
+
+## 27. Retomada A-007 — builds identificados e integração V2 pendente (2026-11-04)
+
+Bill autorizou prosseguir com a qualificação A-007. Os três checkouts de MCP
+foram encontrados limpos nos SHAs abaixo, cada um contendo o reparo de
+cancelamento no Dockerfile/build. Nenhuma alteração foi feita nesses repositórios.
+
+| MCP | SHA-fonte | Resultado desta retomada |
+|---|---|---|
+| Khan Calendar | `731a43572210bce9fee4c3373f9c3ffd8fb54087` | Build completo da imagem local `positronic-stage2-a007-calendar:f84ccadb-731a435`, identidade OCI `sha256:7b0176b5d17cd3979f424e10136b52df405f7ab4f1786453c03ac5525c0dc667`. Os três testes do SDK executados no estágio builder passaram: `cancel→respond`, `respond→cancel` e `cancel→cancel`, cada um com resposta terminal única e próxima requisição atendida. A matriz de runtime desta identidade ainda não foi executada. |
+| Deep Research | `b082c1de42b4aafa8cf7f93bbc34390b8dae0c88` | Build iniciado; cancelamento passou os três casos no builder, mas o estágio runtime ficou sem avanço ao baixar pacotes do snapshot Debian, incluindo `libncursesw6`. Build interrompido durante a espera, sem imagem candidata final; falha de pacote não confirmada neste build. |
+| AgentMail | `d3cfc6deb56b3c3a0cdd26431c33eb7c17c5ef79` | Build iniciado; cancelamento passou os três casos no builder, mas o estágio runtime falhou ao baixar pacotes do snapshot Debian. Retry fora do sandbox recebeu `HTTP 503 TooManyRequests — No healthy backends` para vários pacotes, incluindo `libncursesw6`; sem imagem candidata final. |
+
+As tags locais antigas `positronic-stage2-a007-{calendar,research,agentmail}:verified`
+não são usadas como evidência desta retomada: não foram produzidas pelos builds
+acima. A nova imagem Calendar permanece apenas local; não foi promovida,
+publicada ou instalada. As falhas de download não foram contornadas alterando
+snapshot, versão de pacote ou fonte.
+
+### 27.1. Saldo e próximo trabalho
+
+- **Builds finais:** Calendar tem identidade, mas ainda requer prova de runtime
+  e matriz real. Research e AgentMail requerem conclusão de build e qualificação
+  do respectivo artefato.
+- **Cobertura real:** manter a matriz de §14.2/§15.1 como evidência histórica
+  limitada às identidades originais/derivadas ali indicadas. Ampliar métodos e
+  transportes nos novos candidatos (incluindo execução, erro seguro e
+  cancelamento/reuso onde o servidor suportar), vinculando cada resultado ao
+  digest exato. Não repetir envio de email real; validar AgentMail com operações
+  seguras de leitura e servidor HTTP sintético para o caso de retry.
+- **Session V2:** continua sem adapter MCP registrado no `ToolRegistry.Service`.
+  O registro atual materializa tools locais; `packages/opencode/src/session/tools.ts`
+  resolve MCP somente no fluxo V1. Ainda é necessária uma integração V2 que
+  preserve schema, autorização por servidor/ferramenta, deadline/cancelamento e
+  a fronteira Core → Server, seguida de teste do fluxo Session V2 até a chamada
+  MCP. A prova solicitada com LLM real ainda não foi executada.
+- **Limites:** nenhuma alteração em serviço ativo, índice real, instalação,
+  publicação ou VPS. A-007 permanece parcial.
