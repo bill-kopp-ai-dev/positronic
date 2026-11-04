@@ -319,7 +319,7 @@ ser confirmados no SHA executor. Prioridades de origem preservadas.
 | A-004 | F-004 / P1 | Investigar retry Schedule 500 e isolamento de AppRuntime/env/authorities em testes HTTP | Causa demonstrada antes de patch; F5.F1/família 0036 | Caso isolado e conjunto Schedule/Journal/Memory pertinente verdes; explicar divergência sem excluir testes/aumentar timeout como disfarce | **Aceite local preservado.** Fixtures de Schedule/LocalOperator e isolamento de HOME continuam no CI da aplicação; execução ampla não reabriu o contrato. Não equivale a nova operação em produção. |
 | A-005 | F-005 / P2 | Triagem High por artefato com Trivy (`R-11`), SBOM runtime + inventário npm/Bun de build; corrigir inputs aplicáveis | Compatibilidade e decisão de postura; etapa 2 IaC/F5.F2; candidato canônico A-001 | Scan Trivy identificado por DB/data/SHA/image ID e SBOM build/runtime; cada finding corrigido ou decisão restrita, sem waiver genérico | **Concluída tecnicamente para a candidata local e o perfil Docker registrado (§23).** Build limpo de `59454d1372597e64b6350b94ebe883aac0e4e92a`, image ID `sha256:3fdd6a8b9cdf261093ca7f0c7c822895dd9f6584ff733ca49982f3488119117a`; Trivy atualizado 285 ocorrências/153 IDs (52 High, 101 Medium, 125 Low, 7 Unknown), smoke 20/20, SBOM runtime/aplicação e inventário de build vinculados ao artefato; Trivy npm sem findings. Mitigações de shell/Git, Perl/dash, TLS 1.2 e tar patchado confirmadas. Bill registrou aceitação individual dos 11 riscos previamente aceitos e dos seis CVEs GnuTLS para este image ID; quatro findings High de `util-linux` têm pré-condições bloqueadas pelo perfil efetivo, comprovado por probe direto. Os demais findings mantêm as avaliações e condições específicas de §14.1/§19.2; não há waiver por severidade ou pacote. A candidata é local: sem promoção, release, publicação ou deploy; A-008 permanece separada. |
 | A-006 | F-006 / P2 | Documentar matriz de acesso de operadores cooperantes; tokens como credenciais de instalação, não identidades isoladas | D-02 já tomada; F5.F6/S2-C01 | Docs atuais e contrato declaram fronteira, segregação lógica por projeto e limite entre pessoas não confiáveis; nenhuma promessa de ACL por usuário | **Aceite local preservado e contrato reconciliado.** `docs/operator-model.md` explicita autoridade de instalação compartilhada e confiança da VPS dedicada; Basic/bearer não viram identidades individuais. A matriz HTTP de A-003 preserva o contrato; sem ampliar multi-tenancy. |
-| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Parcial (§11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. **Revisão 6.6 (§14.2):** seis imagens exercitadas em fixtures stdio: Notes/Weather/OSM preservaram conexão em cinco aborts após envio cada; Calendar e Research perderam conexão após cancelamento; AgentMail sem credenciais não iniciou. Perfil efetivo, permissões, auditoria e cleanup verificados nos métodos atingidos. Continuidade das duas imagens, AgentMail autenticado, cancelamento de trabalho prolongado e carga continuam pendentes. Revisão 6.9 (§14.5): referência de credenciais existente verificada; teste autorizado para um único destinatário, ainda não executado. **Revisão 6.10 (§15.1/15.2):** imagens derivadas locais corrigem a corrida MCP 1.30.0 e o retry HTTP de envio AgentMail; Calendar/Research preservam conexão em 25/25 interrupções cada. AgentMail autenticou e enviou um único email autorizado, aceito pela API. Worker Research real concluiu e foi interrompido/encerrado em fixtures; não se qualifica Session com LLM nem instalação de produção. **Revisão 6.21 (§25):** correções incorporadas localmente aos builds dos três MCPs e ao envio AgentMail; três estágios builder e regressões passaram. Corrigida e revalidada a sequência dos testes sintéticos de cancelamento. Faltam imagens finais qualificadas e integração/qualificação Session. |
+| A-007 | F-007 / P2 | Implementar a política de MCPs autorizados no gestor para VPS dedicada, consumir identidade fixada e qualificar executor/transporte | S2-C01/C03; C02 como referência do Percival; D-S2-01, D-S2-04 e D-S2-05; F6.2/F6.3; `R-06`, `R-09`, `R-10` | Ciclo de vida completo de MCPs autorizados com metadata aprovada, digest OCI/lock, hardening, auditoria, CAS/ownership e recuperação; positivos/negativos no gestor e suporte/limitações por transporte/método/deadline comprovados | **Estado histórico (parcial em §11).** (b) índice PBLabs preservado; (c) perfis de inatividade/tempo total, permissões de resources/templates/prompts, cancelamento cooperativo e auditoria de resultado incerto implementados; testes SDK em stdio/Streamable HTTP/SSE e smoke Docker passaram. (d) lock determinístico sem segredos e aquisição explícita por digest/plataforma implementados para OCI aprovado. **D-S2-07 implementada (§11):** autorização explícita por image ID completo para `local-image`, em registro separado do lock do índice, consumida e revalidada na instalação, atualização, ativação, restore, discovery, resolução e chamada; revogação possível sem a imagem no Engine. Nenhuma imagem existente herda aprovação. Supervisor separado não é gate. Índice real vazio não foi promovido. **Revisão 6.6 (§14.2):** seis imagens exercitadas em fixtures stdio: Notes/Weather/OSM preservaram conexão em cinco aborts após envio cada; Calendar e Research perderam conexão após cancelamento; AgentMail sem credenciais não iniciou. Perfil efetivo, permissões, auditoria e cleanup verificados nos métodos atingidos. Continuidade das duas imagens, AgentMail autenticado, cancelamento de trabalho prolongado e carga continuam pendentes. Revisão 6.9 (§14.5): referência de credenciais existente verificada; teste autorizado para um único destinatário, ainda não executado. **Revisão 6.10 (§15.1/15.2):** imagens derivadas locais corrigem a corrida MCP 1.30.0 e o retry HTTP de envio AgentMail; Calendar/Research preservam conexão em 25/25 interrupções cada. AgentMail autenticou e enviou um único email autorizado, aceito pela API. Worker Research real concluiu e foi interrompido/encerrado em fixtures; não se qualifica Session com LLM nem instalação de produção. **Revisão 6.21 (§25):** correções incorporadas localmente aos builds dos três MCPs e ao envio AgentMail; três estágios builder e regressões passaram. Corrigida e revalidada a sequência dos testes sintéticos de cancelamento. **Fechamento técnico (§§28–33):** implementação do gestor e integração Session V2 qualificadas localmente; evidências, identidades e limites de métodos/transportes reconciliados. A-007 concluída tecnicamente no escopo descrito em §33; sem deploy ou qualificação de cada servidor por LLM. |
 | A-008 | F-008 / P2 | Encadear fonte→build→release→instância; registrar candidato e preparar promoção separada | N2/F5; owner; etapas 2/3 IaC; `R-08` | Fonte/build identificados, pin aprovado, backup compatível e regressão no candidato; operação real em janela única datada e autorizada; instalada não é presumida igual ao checkout; rollout só com autorização | **Parcial (§13).** Nova candidata local liga fonte/versão/plataforma/image ID/catalog hash; smoke de recriação/SQLite/seed passou. Release, upgrade/rollback de instalação real e reconciliação dos MCPs de produção não foram executados. Segurança A-005 impede promoção; Docker Hub permanece adiado. Revisão 6.9 (§14.5): promoção e operação em VPS foram retiradas do escopo atual. **Revisão 6.10 (§15.3):** build local de trabalho `4073b4c79281`, com source-tree, identidade/scan e 20 checks OCI; não é release limpa nem instalação. |
 | A-009 | F-009 / P2 | Corrigir runbooks/README Docker/layout/pins/fases e labels herdados | F5/F6 correntes e dois pins intencionais; F5.F7 | Paths/comandos conferidos em fixture, links válidos e metadata própria; histórico não rebatizado como execução atual | **Concluída no conjunto operacional auditado (§10).** Documentos operacionais ausentes recuperados do mesmo histórico autorizado, referências de caminhos corrigidas e contratos atuais ligados ao plano/ADR 0053. Zero links ausentes nos seis documentos vivos auditados. Runbooks restaurados datados como históricos; comandos vigentes seguem AGENTS/wrappers do monorepo. Não representa auditoria de todos os links dos relatórios arquivados. |
 | A-010 | F-010 / P2 | Preparar CI remoto e qualificação local por release; publicação externa é fase posterior | Gates locais; etapa 2 IaC/F5.F1/F2 | Suítes afetadas executadas no CI e ligadas ao SHA; exceção para branch protection registrada; artefato local identificado por SHA/versão/plataforma/digest e qualificado. Pull anônimo e publicação não fazem parte desta fase | **CI remoto verde para `2e359d2d2386141fefc2654fe5dedf4e4f1173d4` na segunda tentativa (§24).** O shard 3/4 falhou na primeira tentativa e passou na repetição; a causa da falha inicial não foi identificada. A qualificação OCI e seus limites constam de §§22–23. |
@@ -2667,6 +2667,57 @@ snapshot, versão de pacote ou fonte.
 - **Limites:** nenhuma alteração em serviço ativo, índice real, instalação,
   publicação ou VPS. A-007 permanece parcial.
 
+## 28. A-007 — builds finais e qualificação adicional (2026-11-04)
+
+Bill autorizou continuar A-007. Os builds canônicos com os Dockerfiles dos
+checkouts identificados em §27 terminaram após nova tentativa do snapshot:
+
+| Servidor | Image ID local | Qualificação desta execução |
+|---|---|---|
+| Calendar | `sha256:7b0176b5d17cd3979f424e10136b52df405f7ab4f1786453c03ac5525c0dc667` | Em stdio gerenciado, 25 abortos após envio com reuso, leitura de resource e obtenção de prompt; em outra fixture, criação, busca, leitura, prévia e exclusão de evento sintético, com verificação de ausência. Evidências `/tmp/positronic-a007-current/khan-calendar-8tF5yP/` e `khan-calendar-lOFVJV/`. |
+| Research | `sha256:3a24a0d428f76454b580a9f8ecb5d2e1bd724ff15b6c7e7cb1d7ae5d00906114` | Stdio gerenciado: pesquisa completa com upstream sintético, getters, relatório e resource template em cache; outra execução interrompeu worker real, verificou encerramento e reuso. Cada uma incluiu cinco abortos/reusos. Evidências `deep-research-cG0HrU/` e `deep-research-SByHwc/` em `/tmp/positronic-a007-current/`. Sondas diretas Streamable HTTP e SSE listaram 5 tools, 0 resources, 1 template e 4 prompts, e receberam erro esperado para pesquisa inexistente; não provaram pesquisa ou cancelamento por HTTP/SSE. |
+| AgentMail | `sha256:9ae2e789f19b99b8c04784351bc2eb8a859bfdc644878387e248a313e27c8e56` | Stdio gerenciado, leitura autenticada sem registrar conteúdo e cinco abortos/reusos; nenhum email enviado. Evidência `/tmp/positronic-a007-current/agentmail-VrOnrQ/`. |
+
+As três execuções verificaram identidade do Engine, perfil de hardening e
+limpeza dos containers próprios. O harness usou Bun 1.4.4 e SDK MCP 1.32.1;
+os resultados não alegam equivalência com outra versão de Bun. As duas
+primeiras tentativas dos builds falharam por 504 no `libtcl8.6`; o pacote de
+mesma versão obtido do espelho Debian coincidiu com o SHA-256 do índice
+assinado do snapshot. Builds diagnósticos com Dockerfiles temporariamente
+alterados foram executados; **os IDs acima são dos builds posteriores com os
+Dockerfiles originais**, nos quais o próprio snapshot voltou a servir o pacote.
+As tentativas Calendar anteriores à correção da fixture falharam por expressão
+de data inválida e por uma expectativa errada do texto de exclusão; não são
+falhas atribuídas ao servidor.
+
+Os cenários adicionais de prazo total e timeout interno do Research também
+passaram, incluindo encerramento do worker e reuso, nas evidências
+`deep-research-q4mcLh/` e `deep-research-mXcJqA/`. Na imagem final AgentMail,
+`check_send.py` usou o SDK real e servidor HTTP 503 em loopback dentro de um
+container sem rede: observou exatamente um POST, sem retry nem envio externo.
+O `bun typecheck` de `packages/opencode`, `positronic-fork.py verify` e
+`git diff --check` passaram nesta execução.
+
+**Saldo:** a integração MCP com o registro canônico do Session V2 e sua prova
+de chamada via LLM real continuam pendentes; os resultados acima não as
+demonstram. Não houve promoção, instalação, alteração de serviço ou envio de
+email. Resultados de cancelamento rápido comprovam interrupção do cliente e
+reuso, não rollback de efeitos remotos.
+
+O [plano detalhado de fechamento A-007](2026-11-04-a007-mcp-session-v2-plan.md)
+organiza essas pendências, suas dependências e critérios de conclusão; este
+plano Stage-2 permanece o registro técnico principal dos resultados.
+
+Na análise da integração, o gestor existente usa `InstanceRef` e estado por
+diretório, enquanto o runner V2 resolve serviços por `Location`; uma ponte deve
+preservar esse contexto e atualizar as ferramentas ao longo da vida da
+Location, sem registrar snapshots obsoletos. Uma experiência com
+`SchemaRepresentation.fromJsonSchemaDocument` preservou a representação
+`additionalProperties: false`, mas `Schema.is` aceitou propriedade adicional;
+portanto essa conversão, isoladamente, não comprova validação fiel dos schemas
+MCP. Há entradas de provedores configuradas no runtime, sem confirmação nesta
+execução de que estejam válidas para uma inferência real.
+
 ## 29. A-007 E1 — contrato e composição da integração V2 (2026-11-04)
 
 **Resultado:** E1 concluída como desenho técnico para E2. Bill autorizou a
@@ -3080,9 +3131,11 @@ Com Bun `1.4.4`, SDK MCP `1.32.1`, Ajv `8.20.0` e Effect `4.0.0-beta.83`:
 
 O provedor de modelo é simulado e a sequência de chamadas é determinística;
 nenhum resultado desta seção comprova inferência real. E4 conserva a prova com
-provedor e imagem reais; E5 conserva a conciliação final de A-007. Não se
+provedor e imagem reais; E5 registra a conciliação final de A-007 em §33. Não se
 reexecutaram builds/scans de imagens inalteradas. As alterações preexistentes
 em §28 e `mcp-profile-qualification.ts` foram preservadas.
+
+
 ## 32. A-007 E4 — LLM real e MCP real (2026-11-04)
 
 Bill autorizou executar E4 nesta conversa. **Resultado: E4 concluída.** Base
@@ -3156,4 +3209,44 @@ a integridade dos artefatos e a ausência desses valores nas evidências.
 A prova qualifica uma ferramenta segura de status da identidade Calendar
 acima por stdio gerenciado com MiniMax-M2.5. Não amplia a qualificação para
 outras ferramentas, imagens, transportes HTTP/SSE, autenticação OAuth, dados
-reais ou deploy. E5 permanece pendente para a conciliação final de A-007.
+reais ou deploy. O fechamento e a conciliação final constam de §33.
+
+## 33. A-007 E5 — conciliação e fechamento (2026-11-04)
+
+Bill autorizou executar E5 nesta conversa. **A-007 está concluída
+tecnicamente para a implementação e qualificação local previstas neste plano.**
+O aceite original pedia ciclo de vida do MCP autorizado, identidade fixada,
+hardening/auditoria/ownership e recuperação, além de limites de suporte por
+método, transporte e prazo. A implementação do gestor e seus registros
+anteriores (§§11, 14–15 e 25) cobrem a política e a execução gerenciada; §§28,
+30–32 acrescentam os builds identificados, integração canônica Session V2,
+regressões e uma prova ponta a ponta com LLM e MCP reais. E5 reconcilia esses
+resultados sem ampliar a alegação para combinações não exercitadas.
+
+### 33.1. Cobertura reconciliada
+
+| Superfície | Evidência mantida | Conclusão e limite |
+|---|---|---|
+| Gestor, autorização e identidade | Implementação e qualificações registradas em §§11, 14–15 e 25; testes gerenciados em §31. | Identidade por image ID, revisão/CAS, ativação/revogação, permissões e auditoria são verificadas nos caminhos registrados. Fixtures de ciclo de vida não significam operação em instalação ou VPS. |
+| Integração Session V2 | E2 em §30, regressões em §31 e sessão real em §32. | Descoberta e execução usam ToolRegistry por Location; atualização, remoção, desconexão, colisões, chamada obsoleta/não autorizada, schema, resultado e continuação durável têm regressões. MiniMax-M2.5 chamou somente `khan_get_status` na imagem Calendar identificada em §32, por stdio gerenciado. |
+| Métodos MCP | §§28, 30–32: `initialize`, listagens de tools/resources/templates/prompts, chamadas de tools, leitura de resources, obtenção de prompts, erros, envelopes estruturados, conteúdo e prazos/cancelamento nos casos descritos. | A cobertura é a dos métodos e cenários explicitamente registrados; não é uma matriz cartesiana de todo método por servidor. Interrupção ou resposta perdida não prova rollback de efeitos remotos. |
+| Stdio | Builds finais e workloads identificados em §28; MCP stdio real em fixtures V2 (§§30–31); chamada com LLM real (§32). | Workloads reais incluem Calendar, Research e AgentMail nos métodos ali enumerados. A prova LLM real cobre uma chamada segura de status do Calendar; não qualifica por inferência todas as imagens ou ferramentas. |
+| Streamable HTTP e SSE | Testes sintéticos do caminho compartilhado e de cancelamento cooperativo em §§14, 30–31; sondas Research de §28 listaram capabilities e receberam erro esperado para pesquisa inexistente. | As sondas de §28 não executaram pesquisa completa nem cancelamento do Research por HTTP/SSE. Esses transportes têm evidência de protocolo/cancelamento nos testes indicados, não a prova de workload completo do Research nem uma Session V2 com LLM real. |
+| Artefatos e checks | Evidências detalhadas de §28 estavam acessíveis em `/tmp/positronic-a007-current/` nesta conciliação; fontes e regressões E2/E3 permanecem no checkout. A prova durável E4 está em [`docs/evidence/2026-11-04-a007-e4/`](../evidence/2026-11-04-a007-e4/). | Os hashes SHA-256 dos artefatos E4 foram recalculados e conferem com `proof.json`; identidade do código e da imagem consta da prova. Resultados e métodos E2/E3 estão resumidos neste plano e reproduzíveis pelos testes versionados. Não foi necessário copiar o diretório temporário inteiro nem repetir builds/scans. |
+
+### 33.2. Estado final e fronteiras
+
+E1–E5 e os critérios do plano A-007 estão satisfeitos com as limitações acima
+declaradas. Permanecem fora da alegação: chamada de LLM em HTTP/SSE; pesquisa
+completa ou cancelamento do Research por esses transportes; prova LLM para cada
+imagem/ferramenta; OAuth, uso de dados reais, sizing/carga de produção,
+publicação, instalação ou deploy. Isso não é pendência para o aceite local de
+A-007, mas também não constitui evidência dessas capacidades.
+
+Foram reutilizados os resultados vinculados aos image IDs completos de §28,
+§31 e §32; nenhum build ou scan de imagem inalterada foi repetido. Checks de
+implementação e regressão permanecem nos §§30–32: 208 testes E3, 20 testes
+focais E4 (90 assertions), `bun typecheck` em `packages/opencode`, geração e
+check de capabilities, catálogo e `bun run check:arch` com 26 patches. A
+verificação documental final executou `git diff --check`; não foi necessário
+rodar testes para esta conciliação documental.

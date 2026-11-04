@@ -1,7 +1,7 @@
 # A-007 — integração MCP no Session V2 e fechamento
 
 **Data:** 2026-11-04
-**Estado:** E1–E4 concluídas em 2026-11-04; E5 pendente.
+**Estado:** E1–E5 concluídas em 2026-11-04; A-007 encerrada tecnicamente no escopo local qualificado.
 **Plano principal e registro técnico:** [Stage-2, A-007 e §28](2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04).
 
 ## 1. Objetivo e limites
@@ -202,20 +202,28 @@ identidade e limites no [Stage-2 §32](2026-10-27-stage-2-remediation-plan.md#32
 
 ### E5 — conciliar cobertura e encerrar A-007
 
-- [ ] Confrontar a implementação e os resultados com os critérios originais de
+- [x] Confrontar a implementação e os resultados com os critérios originais de
   A-007 no plano principal, mantendo por identidade as evidências históricas.
-- [ ] Registrar métodos e transportes efetivamente exercitados e limitações.
+- [x] Registrar métodos e transportes efetivamente exercitados e limitações.
   Em particular, as sondas HTTP/SSE do Research em §28 não comprovam pesquisa
   completa ou cancelamento nesses transportes. Se a implementação reivindicar
   tais capacidades ou o critério de A-007 exigir evidência adicional para um
   caminho suportado, executar a prova pertinente ou corrigir a reivindicação.
-- [ ] Confirmar que os artefatos detalhados necessários ainda estão acessíveis;
+- [x] Confirmar que os artefatos detalhados necessários ainda estão acessíveis;
   preservar resultados não sensíveis em local apropriado ao workspace quando
   necessário e registrar identidade/caminho. Não exigir novos builds ou scans
   para entradas e ambientes equivalentes.
-- [ ] Atualizar o plano principal com o estado final, referências às evidências,
+- [x] Atualizar o plano principal com o estado final, referências às evidências,
   resultados dos checks e limitações residuais. Marcar A-007 concluída somente
   depois de E1–E4 e dos critérios abaixo; caso contrário, registrar o que falta.
+
+**Resultado (2026-11-04):** E5 concluída. Conciliação, escopo qualificado,
+identidades, métodos/transportes, checks e limites residuais constam do
+[Stage-2 §33](2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).
+O critério original de cobertura está satisfeito com limites explícitos; isso
+encerra A-007 tecnicamente para a implementação e qualificação local. Não
+significa que cada servidor/transporte tenha sido exercitado com LLM real nem
+autoriza publicação ou operação em produção.
 
 ## 5. Dependências e sequência
 
@@ -251,15 +259,15 @@ locais sem condicionar o fechamento a essas operações.
 
 ## 8. Critérios de conclusão
 
-- [ ] A integração V2 materializa e executa ferramentas MCP canônicas no
+- [x] A integração V2 materializa e executa ferramentas MCP canônicas no
   contexto correto, com atualização de ciclo de vida e rejeição de chamadas
   obsoletas ou não autorizadas.
-- [ ] Schema, permissões, identidade gerenciada, deadlines, cancelamento,
+- [x] Schema, permissões, identidade gerenciada, deadlines, cancelamento,
   auditoria e tratamento de resultados têm provas positivas e negativas
   proporcionais ao comportamento suportado.
 - [x] Uma Session V2 real com provedor LLM real executou uma ferramenta MCP
   segura; a chamada, o resultado durável e a continuação estão comprovados.
-- [ ] Evidências por identidade, limites de métodos e transportes e resultados
+- [x] Evidências por identidade, limites de métodos e transportes e resultados
   dos checks foram reconciliados no plano principal, sem repetir provas válidas.
-- [ ] Nenhuma pendência do aceite original de A-007 permanece sem resultado ou
+- [x] Nenhuma pendência do aceite original de A-007 permanece sem resultado ou
   limitação explicitamente resolvida dentro do escopo aprovado.
