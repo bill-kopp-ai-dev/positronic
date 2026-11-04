@@ -64,6 +64,8 @@ const sources = [
     slug: "mcp-docker",
     owner: "@positronic/mcp-docker",
     title: "Positronic MCP capabilities",
+    runtimeStatus:
+      "Managed MCP discovery and invocation are implemented in the application/V1 path. The Session V2 integration contract is defined in [Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md); implementation, regressions and proof with a real LLM remain pending (E2–E4). These service declarations do not register MCP tools in V2 by themselves.",
   },
   {
     file: "packages/positronic-skill-workshop/src/service.ts",

@@ -52,3 +52,13 @@ storage, política, defaults opt-in ou migração de HOME.
 A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
 para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
 checks e os limites de qualificação ficam no plano Stage-2 ativo.
+
+## Adendo — A-007 / E1 (2026-11-04)
+
+O [contrato Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
+preserva admissão, coordenador process-local e um `llm.stream` por turno.
+Resultados MCP, inclusive `isError`, devem atravessar settlement, publicação e
+replay sem perder conteúdo estruturado ou anexos suportados. O schema durável
+já admite conteúdo e estrutura no estado de erro; a publicação e a projeção
+atuais ainda precisam preservá-los. Não há novo loop de execução, retry de
+efeito incerto ou autorização pelo registro. Implementação e provas são E2–E4.

@@ -11610,7 +11610,7 @@
       "adr": "positronic/docs/decisions/0044-build-support.md",
       "kind": "owned",
       "path": "patches/0044-build-support-owned.patch",
-      "sha256": "57b9497b6024e0034bfe9ee76d0dcec60ec8dffb8cedb11f068f08572c7af494",
+      "sha256": "6a44bb83f200a558108242695aa8c58639286bbb301040b42106b0c8438b2b6e",
       "files": [
         {
           "path": "packages/opencode/script/stage2-mcp-smoke.ts",
@@ -11687,7 +11687,7 @@
         {
           "path": "scripts/generate-capabilities-docs.ts",
           "status": "A",
-          "sha256": "3583e62257f197223014041adf5eabbc45d3a9328b4a000f3cf8f46c22bee0b4",
+          "sha256": "914255b23a09a027a7447d7bfe051bfbb6e3b9f9305d10545f1bf778c160e22d",
           "mode": "100644"
         },
         {

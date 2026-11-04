@@ -85,3 +85,20 @@ ou cleanup. Saúde efêmera continua fora do registry v2 (ADR 0046).
 A [ADR 0053](./0053-trusted-vps-mcp-policy.md) registra as decisões aprovadas
 para VPS dedicada, identidade/lock, hardening e chamadas MCP. A execução, os
 checks e os limites de qualificação ficam no plano Stage-2 ativo.
+
+## Adendo — A-007 / E1: integração Session V2 (2026-11-04)
+
+Contrato definido para implementação no escopo já autorizado por Bill. A
+aplicação compõe uma ponte Location-scoped com as instâncias efetivas de
+`MCP.Service` e `InstanceStore.Service` do servidor. Core recebe somente uma
+extensão de inscrição canônica; não importa o gestor MCP. A ponte usa contexto
+explícito, reconcilia antes da materialização e revalida a geração e a política
+antes do envio. Nomes derivados da identidade original têm inscrição exclusiva
+com escopo; mudanças invalidam chamadas anunciadas anteriormente.
+
+Schemas externos usam validação JSON Schema sem coerção ou remoção de campos;
+recursos sem suporte fiel não são anunciados. Erros MCP preservam estado de
+erro, conteúdo e dados estruturados através da fronteira canônica e durável.
+O contrato completo, pontos de composição, mudanças necessárias e limites estão
+no [registro técnico Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04).
+Este adendo define o desenho; não declara E2–E4 implementadas ou qualificadas.

@@ -2666,3 +2666,254 @@ snapshot, versão de pacote ou fonte.
   MCP. A prova solicitada com LLM real ainda não foi executada.
 - **Limites:** nenhuma alteração em serviço ativo, índice real, instalação,
   publicação ou VPS. A-007 permanece parcial.
+
+## 29. A-007 E1 — contrato e composição da integração V2 (2026-11-04)
+
+**Resultado:** E1 concluída como desenho técnico para E2. Bill autorizou a
+etapa na conversa; não há decisão adicional do operador. Inspeção sobre
+`HEAD f9f9817a62babb200798835d9f98bf62751ad08b`, Bun disponível `1.4.4`.
+Já havia alterações no plano principal e em
+`positronic/tests/mcp-profile-qualification.ts`, além do plano detalhado não
+rastreado; foram preservadas. Esta etapa altera documentação e sua geração,
+sem implementar a ponte, executar inferência ou tocar serviços/instalações.
+
+### 29.1. Pontos reais de composição e ownership
+
+| Ponto inspecionado | Contrato escolhido |
+|---|---|
+| `packages/opencode/src/cli/cmd/serve.ts` → `src/server/server.ts` → `src/server/routes/instance/httpapi/server.ts:createRoutes` | Este é o servidor do produto. Compor a ponte no `buildLocationServiceMap` de `createRoutes`, preservando as extensões atuais de System Context, Memory e Journal. O listener e o web handler desse módulo devem usar a mesma fábrica de composição. |
+| `packages/server/src/location.ts` e `src/middleware/session-location.ts` | Requests resolvem `Location.Ref`; requests de sessão usam a localização persistida da sessão. A ponte não usa cwd, header ou projeto ativo de outra sessão para substituir essa localização. |
+| `packages/core/src/location-services.ts:buildLocationServiceMap` e `location.ts` | Há um conjunto de serviços por `Location.Ref`, com TTL ocioso de 60 minutos. `Location.Service.directory` é o diretório da Location; `project.directory` não o substitui. O fechamento da Location encerra suas inscrições e listeners. |
+| `packages/core/src/session/execution/local.ts` | O coordenador permanece process-global, por Session ID; resolve `session.location` no início do drain e usa o mapa dono. Nenhum serviço MCP ou registry passa a ser construído por sessão. |
+| `packages/opencode/src/project/instance-store.ts`, `effect/instance-state.ts` e `mcp/index.ts` | `InstanceStore.load({ directory })` deduplica bootstrap por diretório. `MCP.Service` contém `InstanceState`, cujo cache por diretório possui clientes e finalizadores. Reutilizar esses serviços efetivos, sem criar outro runtime, cache ou cliente para V2. |
+| `packages/server/src/routes.ts`, `packages/sdk-next/src/opencode.ts` e CLI debug V2 | São composições genéricas sem gestor MCP da aplicação. A extensão Core tem default vazio; esses caminhos não prometem MCP gerenciado Positronic. Não importar a aplicação no Server/Core para lhes atribuir esse suporte. Qualquer consumidor Positronic que passe a executar V2 fora de `createRoutes` deve reutilizar a fábrica da ponte. |
+
+A implementação será uma ponte em `packages/opencode/src/mcp/location-tools.ts`.
+A composição externa de `createRoutes` captura **os objetos efetivos** de
+`MCP.Service` e `InstanceStore.Service` já fornecidos pelo grafo da aplicação,
+usando `Layer.unwrap`/`Effect.gen`, e passa esses objetos à fábrica da extensão
+de Location. A fábrica não declara dependências que reconstruam `MCP.node` ou
+o bootstrap V1 dentro do mapa. Isso é necessário porque `MCP.node` hoje não é
+um nó global etiquetado: simplesmente adicioná-lo às dependências de cada
+Location não constitui prova de compartilhamento. Reutilizar também o mapa
+único na composição de `SessionV2` e `SessionExecutionLocal`.
+
+Em cada refresh/chamada, a ponte obtém o contexto carregado pelo
+`InstanceStore.load({ directory: location.directory })` e fornece `InstanceRef`
+explicitamente aos efeitos do gestor. Não sintetiza `InstanceContext`, não usa
+`LocalContext` ambiente e não conserva um contexto antigo após reload. O serviço
+e os clientes continuam pertencendo à instância; fechar a ponte não chama
+`disposeDirectory` nem fecha clientes compartilhados com V1. Reload/dispose da
+instância invalida a geração observada pela ponte; o próximo uso carrega o
+contexto corrente. Como o cache legado ignora workspace na chave, uma Location
+com `workspaceID` explícito fica sem MCP e recebe diagnóstico de placement não
+suportado. Não a encaminhar silenciosamente ao diretório local. Duas Locations
+implícitas de diretórios distintos não compartilham estado local.
+
+### 29.2. Inscrição, atualização e nomes
+
+Introduzir no Core uma extensão genérica de inscrição
+`ToolRegistrationExtension.Service`, Location-scoped, com default vazio.
+Seu `install(registrar)` recebe a capacidade de inscrição canônica e retorna
+um efeito `refresh`; instalação e inscrições usam o scope dono da Location.
+O registro chama `install` uma vez e aguarda `refresh` **antes de capturar**
+cada materialização. A implementação da aplicação depende de Location e
+PermissionV2 e captura os serviços V1 fornecidos acima; não depende do registry.
+Esse sentido de dependências evita ciclo: registry → extensão → serviços da
+Location/gestor; o registrar é entregue na instalação. Não adicionar executor,
+callback de autorização ou tipo executável alternativo ao registro.
+
+A ponte serializa reconciliações por Location e cria child scopes por inscrição.
+A API de inscrição ganha uma opção explícita de exclusividade: uma inscrição
+exclusiva recusa um nome já ocupado, inclusive por ApplicationTools; enquanto
+ela existir, outra inscrição do mesmo nome também falha, sem sobrescrevê-la.
+Fechar seu scope libera somente a própria inscrição/reserva. O comportamento
+atual latest-active e Location > application continua para inscrições
+ordinárias; MCP usa exclusividade. A verificação de conflitos precisa ser
+atômica entre registros locais e de aplicação, inclusive Locations já abertas
+quando uma aplicação tenta registrar o mesmo nome. Não implementar isso apenas
+como consulta seguida de `register`.
+
+O gestor deverá expor snapshot nativo **antes** do `Record` sanitizado de
+`MCP.tools()`: identidade original de servidor/tool, definição copiada, cliente,
+geração de conexão/catálogo/configuração e política efetiva. O `Record` atual
+pode perder colisões e não serve como origem desse snapshot. V1 mantém sua
+interface; o novo snapshot e a invocação protegida pertencem ao mesmo gestor.
+
+Nome V2: `mcp_` + primeiros 60 hexadecimais do SHA-256 de
+`JSON.stringify([nomeOriginalServidor, nomeOriginalTool])` em UTF-8. São 64
+caracteres aceitos por `Tool.validateName`, independentes de ordem, sanitização
+ou reconexão. A descrição inclui os nomes originais. O mapeamento reverso é
+guardado pela ponte; colisão de hash ou duplicata da identidade original
+invalida os itens envolvidos com diagnóstico explícito. Colisão com outro
+produtor recusa a inscrição MCP sem ocultar a tool existente. Os nomes V1
+`servidor_tool` não são aliases V2; permissões usam o nome V2 anunciado, e as
+allowlists gerenciadas continuam usando os nomes originais.
+
+| Mudança | Efeito requerido |
+|---|---|
+| Snapshot inicial/adicionar | Validar schemas e identidade, criar `Tool.make` e inscrever no child scope antes de anunciar. |
+| Snapshot equivalente | Conservar valor e identidade da inscrição; não invalidar chamadas apenas por consultar novamente. |
+| Definição, política, configuração, cliente ou geração alterados | Invalidar a geração anterior, fechar seu scope e inscrever um novo valor; substituição sem janela parcialmente visível na captura de materialização. |
+| Remoção, disable, desconexão, perda de autorização ou inventário indisponível | Retirar imediatamente o item observado; na dúvida, catálogo vazio para a origem afetada, com diagnóstico. Não conservar snapshot antigo como autorização. |
+| Reativação/reconexão | Nova geração e nova inscrição, mesmo que nome/schema coincidam; materialização anterior permanece obsoleta. |
+| Fechamento da Location | Interromper listener/refresh e fechar scopes filhos; não finalizar o gestor compartilhado. |
+
+`ToolsChanged` serve como sinal para reconciliação, com filtro pelo diretório
+da instância. Não é a única prova de frescor: hoje nem toda mutação gerenciada
+emite esse evento. Refresh obrigatório antes de materializar e validação no
+leaf cobrem essas mudanças. Assinar antes do snapshot inicial e serializar os
+eventos concorrentes evita perder atualização durante a instalação. O gestor
+precisa incrementar a geração em todas as transições relevantes, inclusive
+`tools/list_changed`, replace/dispose e falha da conexão.
+
+O registry já rejeita identidade diferente no início de settlement como
+`Stale tool call`. Isso permanece. O executor ainda deve reconsultar o gestor:
+uma mudança pode ocorrer depois da materialização, durante permission ask ou
+após o registry capturar o leaf. Divergência de geração nunca troca para outro
+cliente nem repete a chamada; falha explicitamente antes do envio. Chamadas já
+enviadas seguem cancelamento/auditoria, sem promessa de rollback.
+
+### 29.3. Schema fiel e fronteira canônica
+
+Usar um validador JSON Schema na aplicação, com Ajv `8.20.0` e ajv-formats
+`3.0.1`, versões já no lock e em `@positronic/mcp-docker`; dependências diretas
+devem ser declaradas no pacote que as importar em E2. Core não depende de Ajv
+ou do SDK MCP. Compilar por definição/geração com cache isolado, evitando que
+`$id` igual entre servidores reutilize o schema de outro. Não usar somente
+`SchemaRepresentation.fromJsonSchemaDocument` nem o overload dinâmico do
+`Tool` de LLM, que não é a representação executável canônica do Core.
+
+O contrato do adaptador é um par inseparável: JSON Schema anunciado, preservado
+sem endurecer `additionalProperties`, e codec Effect que valida o valor bruto
+com aquele mesmo schema antes de executar. Para não depender de round-trip
+incompleto JSON Schema → Effect → JSON Schema, estender `Tool.make` com uma
+opção de representação externa de schema associada ao codec de input (e ao
+schema estruturado quando houver). Essa opção só muda a derivação da definição;
+settlement continua decodificando pelo codec. Não aceitar modo dinâmico que
+apenas anuncie schema e use `Schema.Unknown` sem validação.
+
+- Suportar draft-07 e 2020-12 por compiladores separados; schema sem `$schema`
+  usa 2020-12. Rejeitar dialeto desconhecido ou mistura incompatível.
+- Validar obrigatórios, tipos, enums, limites, arrays, `additionalProperties`
+  booleano/schema, `patternProperties`, `allOf`/`anyOf`/`oneOf`/`not`,
+  condicionais e `unevaluatedProperties` no dialeto correspondente. Propriedades
+  extras permitidas são preservadas; propriedades proibidas falham.
+- Resolver `$ref` local, `$defs`/`definitions` e recursão suportada pelo
+  compilador, sem fetch. Referências externas, inclusive arquivos, ficam fora
+  do suporte inicial. Formatos reconhecidos são validados; formato, keyword
+  assertiva, vocabulário obrigatório ou referência sem suporte causam recusa
+  explícita da ferramenta, não degradação silenciosa. Anotações sem efeito
+  assertivo podem ser preservadas sem execução.
+- Desativar coerção, defaults, remoção de propriedades, compilação assíncrona
+  com carregamento externo e validadores assíncronos. Falha de compilação
+  remove só as tools afetadas e registra diagnóstico sem payload privado.
+- Preservar `outputSchema`; validar `structuredContent` de sucesso antes de
+  aceitá-lo. Se houver schema, ausência ou resultado incompatível é falha de
+  contrato, sem retry. Em `isError: true`, não exigir schema de sucesso.
+  O fallback tolerante de `McpCatalog` que descarta `outputSchema` não pode
+  qualificar uma tool V2: obter a definição íntegra ou não anunciá-la.
+
+Fixtures E3 devem comparar o JSON Schema efetivamente anunciado e o codec
+executado, incluindo campos extras e `$ref` composto; o êxito de compilação não
+prova fidelidade do caminho todo. Projeções específicas de provider não podem
+relaxar o validador de execução ou alegar suporte a schema que não representam.
+
+### 29.4. Autorização, execução e deadlines
+
+Sequência do leaf: decodificação canônica → verificar geração/contexto corrente
+→ `PermissionV2.assert` → revalidar geração e autorização gerenciada → enviar
+uma única chamada pelo caminho `McpCatalog.callTool`/`McpRequest.request`.
+`PermissionV2` recebe `sessionID`, `agent`, action igual ao nome V2, resource
+`*` e source `{ type: "tool", messageID: assistantMessageID, callID: toolCallID }`;
+metadata identifica servidor/tool originais sem incluir argumentos secretos.
+Filtragem do registry continua sendo apenas visibilidade. No contrato V2 atual,
+PermissionV2 resolve a sessão, o agente e regras salvas do projeto; não inventar
+uma `session.permission` V1 nem regras fornecidas pelo chamador.
+
+A operação protegida do gestor compara o token da geração atual com o
+capturado, confirmação de conexão e presença da tool; aplica a autorização
+`managedServers.authorize(directory, servidor, tool)` imediatamente antes do
+envio. A checagem final não conserva o semáforo do catálogo durante a chamada
+remota. Configurações MCP estáticas continuam no caminho existente, sem ganhar
+identidade gerenciada ou aprovação implícita. A ponte não amplia `allowedTools`,
+escopo Global/Local, permissões de resources ou autorizações de imagens.
+
+O sinal de interrupção de Effect é transmitido como AbortSignal ao SDK. Antes
+do envio, aborto não inicia operação; depois, é cancelamento cooperativo.
+Usar os perfis atuais `idleMs`/`totalMs` e exceções por tool, com timer total
+independente. Reutilizar `recordCallResult` para succeeded/failed/uncertain;
+falha de validação de resposta após envio também precisa de auditoria fiel ao
+efeito possível, mesmo quando o SDK já recebeu resposta. Não registrar sucesso
+antes da validação final da resposta. Interrupções/defeitos não viram sucesso
+ou erro ordinário por `catchCause`; finalização deve preservar a causa e a
+auditoria. Nenhum retry automático após efeito possível.
+
+### 29.5. Conteúdo, erros e persistência
+
+Retorno do leaf é um envelope validado com `isError`, `content`,
+`structuredContent` e metadata MCP suportada. `Tool.make` projeta esse envelope
+para a saída canônica: `structured` conserva o envelope, e `content` contém a
+projeção para o modelo. O schema de saída anunciado pelo Core descreve esse
+envelope, com o `outputSchema` original do MCP aplicado ao campo
+`structuredContent` de sucesso; não anunciar o schema do payload como se
+descrevesse o envelope inteiro. Resultados de erro usam o ramo de erro, sem
+exigir o payload de sucesso. Texto preserva ordem; imagens e blobs de resource
+embutidos, com MIME e base64 válidos, usam conteúdo `file` inline. Texto de
+resource embutido preserva URI/MIME junto ao texto. Audio inline pode usar o
+mesmo `file` se o caminho do modelo suportar esse MIME; caso contrário há
+diagnóstico explícito e preservação no envelope, sem alegar reprodução.
+`resource_link` preserva URI/nome/MIME como referência e texto identificável,
+sem fetch automático. URI remota ou `file://` nunca é tratada como bytes de
+anexo. Variantes desconhecidas, base64 inválido ou MIME não representável geram
+erro explícito de projeção, preservando os dados seguros no envelope limitado;
+não repetir a operação remota. Sem auto-read de resources, prompts ou templates
+como novas tools nesta integração de `tools/call`.
+
+Há uma lacuna concreta: `Tool.make` só produz saída de sucesso; o registry
+descarta `output` para result de erro, `publish-llm-event.ts:settledOutput`
+reduz erro a mensagem. `to-llm-message.ts` já projeta erro, content e structured,
+mas recebe esses dois últimos vazios quando a publicação os perdeu.
+E2 deve estender a projeção canônica com indicador de erro opcional (default
+sucesso), mantendo **um** tipo `Tool.make`. O registry limita e retém conteúdo
+e estrutura também em erro, e retorna `result.type = error` junto à saída
+limitada. A publicação deve persistir ambos em `ToolStateError`, que já possui
+`content` e `structured`; preservar a projeção existente do histórico e provar
+que o modelo recebe o erro com seu conteúdo e estrutura. Erros sem payload
+seguem o comportamento atual. Não serializar todo o payload em `ToolFailure.message`
+para contornar limites ou declarar sucesso com `isError: true` escondido.
+
+`ToolOutputStore.bound` continua sendo a única fronteira genérica de tamanho e
+retenção; envelope, textos, estrutura e anexos de erro também passam por ela.
+Limites de captura/transporte são separados e devem indicar perda de conteúdo.
+Não criar outputPaths no adaptador nem executar fetch arbitrário para projetar
+anexos. Se uma mudança atingir Protocol/HttpApi ou schemas públicos gerados,
+executar `bun run generate` em `packages/client`, sem editar gerados.
+
+### 29.6. Entregas seguintes e validação de E1
+
+E2 altera a composição da aplicação, o snapshot/chamada protegida do gestor,
+a extensão/inscrições do Core, a projeção canônica de resultado e seu caminho
+durável. Deve atualizar as fachadas necessárias e preservar a mesma identidade
+Effect/lock. E3 prova identidade do gestor compartilhado entre V1/V2, isolamento
+de diretórios, workspace explícito recusado, reload/dispose, ausência de ciclo,
+colisões de ambos os lados, mudanças durante permission ask, schemas e erros
+com estrutura/anexos, além dos cenários do plano detalhado. Testes sintéticos
+não substituem a inferência real de E4.
+
+Decisão vinculada às ADRs 0042 (MCP), 0032 (Location/registro) e 0033 (sessão).
+Documentação de capacidades regenerada pela fonte do gerador, com estado V2
+explicitamente pendente; não há capability ou permissão nova registrada nesta
+etapa.
+
+Validação desta etapa, com Bun `1.4.4`: geração e
+`bun scripts/generate-capabilities-docs.ts --check` passaram;
+`python3 positronic/scripts/positronic-fork.py catalog` regenerou a família
+build-support pelo delta do gerador; `bun run check:arch` (que executa
+`positronic-fork.py verify`) passou com 26 patches, cobertura ADR/testes,
+fontes e fronteiras; `git diff --check` passou. Os novos links locais foram
+verificados. A checagem ampla encontrou referências históricas preexistentes
+nas ADRs para planos F3.8 fora do caminho atual; não são links introduzidos por
+E1 e não foram usados como evidência desta etapa. Não houve teste de runtime, typecheck, build ou
+scan: o delta é documental, com uma entrada textual no gerador. E2–E5 e A-007
+permanecem pendentes nos limites já registrados.

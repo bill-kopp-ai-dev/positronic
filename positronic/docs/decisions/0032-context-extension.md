@@ -46,3 +46,15 @@ storage, política, defaults opt-in ou migração de HOME.
 
 - [Plano F3.8](../plans/POSITRONIC_F3_EXECUTION_PLAN.md#f38--reestruturação-para-independência-fork-patched)
 - [Auditoria](../plans/POSITRONIC_F3_FORK_PATCHED_AUDIT_PLAN.md)
+
+## Adendo — A-007 / E1 (2026-11-04)
+
+O [contrato Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04)
+define uma extensão Location-scoped de inscrição de tools com implementação
+vazia no Core. Ela recebe a capacidade de inscrição do registro e instala um
+refresh de catálogo, sem callback de execução ou autorização no registro.
+A aplicação fornece os serviços MCP existentes por identidade; o grafo da
+Location não constrói outro gestor. Inscrições MCP usam exclusividade com
+escopo; inscrições ordinárias preservam a precedência vigente. O desenho
+mantém `Tool.make`, o registro Location-scoped e a identidade Effect única.
+Implementação e regressões permanecem para E2/E3.

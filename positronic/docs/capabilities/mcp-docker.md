@@ -5,7 +5,7 @@ Owner: `@positronic/mcp-docker`
 Registry namespace: `experimental.positronic.mcp.*`
 ADRs: [0004-ter](../decisions/0004-ter-mcp-local-broker.md), [0052](../decisions/0052-pblabs-mcp-index-as-metadata-source.md), [0053](../decisions/0053-trusted-vps-mcp-policy.md)
 Source: [`packages/positronic-mcp-docker/src/service.ts`](../../../packages/positronic-mcp-docker/src/service.ts)
-Runtime status: Effect service contract. Operator actions are surfaced through the Positronic CLI where implemented.
+Runtime status: Managed MCP discovery and invocation are implemented in the application/V1 path. The Session V2 integration contract is defined in [Stage-2 §29](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#29-a-007-e1--contrato-e-composição-da-integração-v2-2026-11-04) and [ADR 0042](../decisions/0042-mcp-skills.md); implementation, regressions and proof with a real LLM remain pending (E2–E4). These service declarations do not register MCP tools in V2 by themselves.
 
 ## `experimental.positronic.mcp.server.manage`
 
