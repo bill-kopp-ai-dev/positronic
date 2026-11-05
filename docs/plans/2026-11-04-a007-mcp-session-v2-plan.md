@@ -1,8 +1,8 @@
 # A-007 — integração MCP no Session V2 e fechamento
 
-**Data:** 2026-11-04
-**Estado:** E1–E5 concluídas em 2026-11-04; A-007 encerrada tecnicamente no escopo local qualificado.
-**Plano principal e registro técnico:** [Stage-2, A-007 e §28](2026-10-27-stage-2-remediation-plan.md#28-a-007--builds-finais-e-qualificação-adicional-2026-11-04).
+**Data:** 2026-11-04; revisão de estado operacional em 2026-11-05.
+**Estado:** E1–E5 concluídas em 2026-11-04; A-007 encerrada tecnicamente no escopo local qualificado. A linha de código foi promovida à candidata Docker local; isso não amplia a prova LLM além dos cenários de E4.
+**Plano principal e registro técnico:** [Stage-2, A-007 e §33](2026-10-27-stage-2-remediation-plan.md#33-a-007-e5--conciliação-e-fechamento-2026-11-04).
 
 ## 1. Objetivo e limites
 
@@ -257,6 +257,12 @@ upgrade/rollback de produção, sizing e acesso à VPS continuam fora do escopo
 atual conforme o plano principal. O agente pode concluir implementação e provas
 locais sem condicionar o fechamento a essas operações.
 
+Essa era a fronteira do lote A-007 e continua sendo a fronteira das evidências
+E1–E5. A migração operacional desta instalação foi autorizada e registrada em
+plano separado; seu resultado e seus limites constam da seção 9 abaixo e do
+[plano de migração](2026-11-04-native-to-docker-migration-plan.md). A migração
+não reabre A-007 nem transforma bootcheck/TUI em prova de chamada MCP por LLM.
+
 ## 8. Critérios de conclusão
 
 - [x] A integração V2 materializa e executa ferramentas MCP canônicas no
@@ -271,3 +277,34 @@ locais sem condicionar o fechamento a essas operações.
   dos checks foram reconciliados no plano principal, sem repetir provas válidas.
 - [x] Nenhuma pendência do aceite original de A-007 permanece sem resultado ou
   limitação explicitamente resolvida dentro do escopo aprovado.
+
+## 9. Estado após a migração Docker — 2026-11-05
+
+A revisão do código confirma que a integração descrita em E1–E3 permanece no
+caminho ativo: [`McpLocationTools.node`](../../packages/opencode/src/mcp/location-tools.ts)
+inscreve `ToolRegistrationExtension` por `Location`, materializa o snapshot MCP,
+atualiza inscrições por eventos, descarta colisões e chamadas obsoletas,
+valida schemas, verifica permissão V2 e autorização gerenciada antes de chamar
+`mcp.callProtected`. A composição está no servidor HTTP em
+[`server.ts`](../../packages/opencode/src/server/routes/instance/httpapi/server.ts).
+Isso corresponde ao contrato e às evidências E2/E3 registrados no plano
+principal; esta revisão documental não repetiu testes nem alterou código.
+
+A migração autorizada em plano separado promoveu a imagem
+`sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760`,
+versão `0.1.0-dev.89a09675190e.dirty.371d790c8d88`, para a instalação Docker
+local. Após reboot real, as units da stack e do executor estavam ativas e os
+seis MCPs habilitados foram reportados prontos/conectados. O serviço nativo
+ficou `disabled`/`inactive`; Bill confirmou que `positronic` abriu a TUI Docker.
+As identidades e os nomes atuais estão detalhados no
+[plano de migração](2026-11-04-native-to-docker-migration-plan.md), que é o
+registro operacional principal.
+
+Esse resultado confirma que a aplicação integrada e o gestor MCP iniciam na
+implantação atual. O bootcheck verifica saúde/conectividade, e a confirmação da
+TUI verifica o launcher e a sessão; nenhum deles executou uma nova ferramenta
+MCP por LLM no container Docker. A prova ponta a ponta continua sendo a sessão
+Calendar/`khan_get_status` de E4, na identidade e no transporte registrados em
+[Stage-2 §32](2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
+Portanto, A-007 permanece encerrada com seu escopo e limites originais, sem
+atribuir cobertura LLM a cada servidor ou transporte.
