@@ -3424,3 +3424,23 @@ boot/health/conectividade, sem sizing de workload ou qualificação da VPS; esse
 O [plano A-007](2026-11-04-a007-mcp-session-v2-plan.md) foi atualizado para
 explicitar que o caminho MCP V2 está no runtime Docker e que a migração não
 substitui nem amplia a prova LLM real de E4.
+
+## 37. Sincronização do retorno com o coordenador IaC — 2026-11-05
+
+O retorno S2-AP foi reconciliado nos documentos do workspace
+`positronic-bean-IaC`: a linha executiva do
+[coordenador Stage-2](../../../positronic-bean-IaC/docs/plans/2026-10-27-iac-v1-stage-2-remediation-plan.md),
+o status/M1 do [plano geral v1](../../../positronic-bean-IaC/docs/plans/2026-10-26-iac-v1-general-plan.md)
+e a linha nova de revalidação do [relatório de prontidão](../../../positronic-bean-IaC/docs/reports/2026-10-27-alternative-positronic-iac-readiness-report.md#9-revalidação-após-correções).
+
+A sincronização distingue os resultados e gates: A-007 está fechada para a
+integração MCP Session V2 no escopo qualificado; a instalação Docker local foi
+confirmada após reboot com os seis MCPs prontos e o launcher habitual; a prova
+LLM real permanece limitada à chamada Calendar `khan_get_status`. A migração
+local não substitui o piloto D-01 Percival+Notes, não fecha M1–M5, não publica
+release e não qualifica a VPS. A-005 continua ligada ao digest avaliado; A-008
+permanece parcial para distribuição geral e A-011/X01 não têm sizing VPS.
+
+Os documentos IaC são resumos e apontam para este plano e o plano de migração
+como registros técnicos principais; nenhum build, teste, scan ou runtime foi
+repetido nesta sincronização documental.
