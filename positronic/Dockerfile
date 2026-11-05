@@ -4,7 +4,7 @@ COPY positronic/build/debian-snapshot.sh /build-debian.sh
 COPY positronic/build/debian-snapshot.txt /debian-snapshot.txt
 RUN sh /build-debian.sh gcc libc6-dev libssl-dev binutils git ca-certificates
 WORKDIR /build
-RUN printf 'Types: deb-src\nURIs: http://snapshot.debian.org/archive/debian/%s/\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nCheck-Valid-Until: no\n' "$(cat /debian-snapshot.txt)" > /etc/apt/sources.list.d/debian-src.sources && \
+RUN printf 'Types: deb-src\nURIs: https://snapshot.debian.org/archive/debian/%s/\nSuites: trixie\nComponents: main\nSigned-By: /usr/share/keyrings/debian-archive-keyring.pgp\nCheck-Valid-Until: no\n' "$(cat /debian-snapshot.txt)" > /etc/apt/sources.list.d/debian-src.sources && \
     apt-get -o Acquire::Retries=3 update && \
     apt-get install -y --no-install-recommends dpkg-dev make patch xz-utils && \
     apt-get source tar && apt-get build-dep -y tar
@@ -34,9 +34,11 @@ RUN sha256sum bun.lock > /tmp/bun-lock.sha256 && bun install --frozen-lockfile -
 RUN gzip -dc /build/positronic/build/models.dev.json.gz > /tmp/models.dev.json && cd /tmp && sha256sum -c /build/positronic/build/models.dev.sha256
 ENV OPENCODE_VERSION=${POSITRONIC_VERSION} OPENCODE_CHANNEL=positronic-oci MODELS_DEV_API_JSON=/tmp/models.dev.json
 RUN bun run packages/opencode/script/build.ts --single --skip-install --skip-embed-web-ui
+RUN bun build --compile --target=bun-linux-x64 packages/positronic-mcp-docker/src/executor.ts --outfile /tmp/positronic-mcp-executor
 WORKDIR /build
 RUN mkdir -p /out/bin /out/runtime /out/build && \
     cp packages/opencode/dist/opencode-linux-x64/bin/opencode /out/bin/opencode && \
+    cp /tmp/positronic-mcp-executor /out/bin/positronic-mcp-executor && \
     gcc -std=c11 -O2 -Wall -Wextra -Werror -o /out/bin/positronic-seed positronic/runtime/seed.c -lcrypto && \
     cp positronic/runtime/*.ts /out/runtime/ && \
     bun positronic/build/package.ts && \

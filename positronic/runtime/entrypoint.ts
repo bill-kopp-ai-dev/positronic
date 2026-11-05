@@ -40,6 +40,14 @@ async function main() {
   environment.OPENCODE_DISABLE_AUTOUPDATE = "true"
   environment.POSITRONIC_IMMUTABLE_RUNTIME = "true"
 
+  // A client uses the server's image and private credential, and never seeds
+  // HOME or starts another server while attaching.
+  if (mode === "attach") {
+    environment.OPENCODE_SERVER_PASSWORD = password()
+    if (!process.execve) throw new Error("Bun execve is unavailable")
+    process.execve(join(product, "bin/opencode"), [join(product, "bin/opencode"), ...args], environment)
+  }
+
   // Validate secrets before touching HOME. Only these providers have a mapping.
   const provider = process.env.POSITRONIC_INFERENCE_PROVIDER
   if (provider !== undefined) {

@@ -121,3 +121,27 @@ notification delivery and connection reuse on those three transports; each real
 MCP still needs workload-specific qualification. Tasks, sampling, elicitation and
 server-side rollback are outside this implementation. Technical results and
 remaining gates live in the [Stage-2 plan](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+
+## Restricted OCI executor
+
+The opt-in OCI transport uses `POSITRONIC_MCP_EXECUTOR_SOCKET` and
+`POSITRONIC_MCP_EXECUTOR_TOKEN_FILE`. The host executor is built with the OCI
+Bun pin and extracted from the candidate image. It runs with host process
+identity and owns the existing `Executions` records, CIDs and recovery.
+
+The agent receives a private Unix socket and token file, never the Engine
+socket. Acquisition must match both the current enabled profile and the host's
+command policy, stored outside agent mounts. Arbitrary Docker argv and mounts
+are rejected. Profiles can still change tool permissions through the manager;
+changes beyond the host execution policy require deliberate host configuration.
+Discovery drafts must match an approved saved command before OCI execution.
+
+The Compose availability companion reconciles enabled Global/Local contexts
+without waiting for a TUI or tool request. Reconnecting transports does not
+retry uncertain tool calls or provider work. Filesystem paths must be mapped
+explicitly with compatible UID/GID and ACLs; do not migrate an operator HOME
+or run native and OCI servers over the same state concurrently.
+
+See [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md) and the
+[active migration record](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md)
+for the qualified artifact, private deployment and outstanding decisions.

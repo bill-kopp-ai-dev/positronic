@@ -1,7 +1,7 @@
 # Migração do Positronic nativo para Docker
 
 - **Data:** 2026-11-04.
-- **Estado:** etapas 1 e 2 concluídas; candidata nativa aprovada por Bill como base de comportamento para a etapa 3.
+- **Estado:** etapas 1, 2 e 3 concluídas; candidata Docker implantada e aprovada por Bill. A etapa 4 aguarda instrução.
 - **Owner e operador:** Bill Kopp, único decisor.
 - **Execução técnica:** Codex.
 - **Destino:** esta máquina, atualmente operada com o launcher `positronic` e
@@ -209,53 +209,363 @@ testar a candidata Docker, mantendo os limites e verificações próprios dela.
 
 ### Preparação técnica e deploy
 
-- [ ] Definir o mapa de estado e acesso: HOME do processo, `POSITRONIC_HOME`,
+- [x] Definir o mapa de estado e acesso: HOME do processo, `POSITRONIC_HOME`,
   projetos, sessões, journal, memória, skills, bancos, configurações e arquivos
   de credenciais. Preservar referências existentes ou fornecer tradução explícita
   de paths. Definir UID/GID e permissões sem mudar todo o HOME pessoal.
-- [ ] Implementar a integração OCI dos MCPs com o gestor Positronic existente.
+- [x] Implementar a integração OCI dos MCPs com o gestor Positronic existente.
   Formalizar em ADR o contrato da ponte/executor antes da implementação:
   autenticação, operações, stdio, paths do host, ownership e recuperação.
   Reutilizar componentes adequados, sem tratar a API do Percival como se fosse
   a do Positronic e sem montar o socket Docker irrestrito no agente.
-- [ ] Preservar por MCP a imagem fixada, ativação, escopo, projetos, allowlists,
+- [x] Preservar por MCP a imagem fixada, ativação, escopo, projetos, allowlists,
   referências de secrets, mounts e perfis de recursos/prazos. Usar interfaces
   suportadas e revisões do gestor para ajustes de configuração.
-- [ ] Implementar o caminho de inicialização/reconciliação dos MCPs habilitados
+- [x] Implementar o caminho de inicialização/reconciliação dos MCPs habilitados
   sem depender de uma TUI ou da primeira chamada de ferramenta. Contemplar
   contextos Global/Local sem criar instâncias duplicadas ou ampliar seus escopos.
-- [ ] Preparar o launcher de teste e o destino definitivo do comando `positronic`.
+- [x] Preparar o launcher de teste e o destino definitivo do comando `positronic`.
   A TUI deve conectar ao servidor em Docker com versão compatível, autenticação,
   diretório de projeto e capacidades administrativas locais funcionando.
   Não iniciar outra autoridade do agente sobre a mesma HOME ao abrir a TUI.
-- [ ] Construir a imagem canônica da revisão escolhida, com os pins OCI próprios,
+- [x] Construir a imagem canônica da revisão escolhida, com os pins OCI próprios,
   versão e image ID completos. Não presumir que o pin Bun nativo seja o pin OCI.
   Verificar os deltas de empacotamento, segurança e runtime pertinentes ao novo
   artefato; decisões restritas a uma imagem antiga não são transferidas por tag.
-- [ ] Validar inicialmente com estado isolado persistente, incluindo TUI,
+- [x] Validar inicialmente com estado isolado persistente, incluindo TUI,
   inferência configurada, recriação de container, shutdown e recuperação. Validar
   a ponte MCP por handshake, descoberta e chamadas seguras dos servidores.
-- [ ] Preparar o Compose candidato em caminhos persistentes, com configuração
+- [x] Preparar o Compose candidato em caminhos persistentes, com configuração
   e secrets privados, imagens fixadas, health, rede, mounts e recursos adequados
   a esta máquina. Não depender de arquivos de implantação em `/tmp`.
-- [ ] Preparar o uso dos dados existentes: parar o escritor nativo, obter backup
+- [x] Preparar o uso dos dados existentes: parar o escritor nativo, obter backup
   consistente e verificar compatibilidade. Preservar os originais ou usar o estado
   existente por mounts explícitos; nenhuma migração ou conversão implícita.
-- [ ] Iniciar a candidata Docker e confirmar o servidor, os MCPs e o acesso pela
+- [x] Iniciar a candidata Docker e confirmar o servidor, os MCPs e o acesso pela
   TUI. Entregar a Bill o comando exato do launcher de teste e a forma de retorno.
 
 O servidor nativo pode continuar disponível durante os testes isolados. Para
 testes com o mesmo estado real, ele precisa estar parado. Copiar bancos em uso
 sem um mecanismo consistente de backup não constitui preparação do estado.
 
+### Registro da preparação da etapa 3 — 2026-11-05 (antes do aceite/corte)
+
+Bill autorizou implementar e implantar esta etapa na conversa. Essa autorização
+cobre a migração local descrita; não cobre publicação nem a etapa 4. A decisão
+sobre riscos residuais vinculados a imagens anteriores não é transferida
+implicitamente. **Até este registro, o serviço nativo permanece a autoridade
+do estado real; nenhum corte ou backup de corte foi executado.**
+
+A revisão escolhida é `89a09675190e8349496f3c4150b7243edcae513e`
+(`main`, dois commits documentais posteriores à candidata nativa aprovada).
+Foram preservados os deltas preexistentes no Stage-2 e na fixture de
+qualificação MCP. O build registra esses deltas e as alterações desta etapa;
+não houve commit nem push.
+
+| Artefato | Identidade |
+|---|---|
+| Versão OCI candidata | `0.1.0-dev.89a09675190e.dirty.371d790c8d88` |
+| Image ID completo | `sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760` |
+| Tag local informativa | `positronic:dev-89a09675190e-dirty-371d790c8d88` |
+| Bun OCI | `1.3.14`, bases amd64 fixadas pelos digests do Dockerfile; não o pin nativo 1.4.2 |
+| Executor extraído da mesma imagem, SHA-256 | `bee999e2abffdb894f22df0b78d6cd6573cf6e9f15d75ec7ea134bcfe87545ce` |
+| Compose real preparado, ainda não iniciado | `/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/compose.json` |
+| Porta de teste preparada | `127.0.0.1:4196`; servidor interno 4096 |
+| Operação persistente preparada | `operate.py`, `deployment.json`, `executor-policy.json` e `evidence/build-record.json` no mesmo diretório privado |
+
+#### Estado, acesso e autoridade
+
+| Estado/acesso | Mapeamento explícito |
+|---|---|
+| HOME do processo | Diretório privado `process-home` da implantação montado em `/home/bill`; UID/GID numéricos `1000:1000`. Não é um bind do HOME pessoal inteiro. |
+| POSITRONIC_HOME | `/home/bill/.positronic`, bind no mesmo path, somente após parar o escritor nativo e obter backup consistente. Sem conversão ou cópia implícita de bancos. |
+| Sessões, credenciais V2, identidade, journals, Journal state, memória, goals, schedules, skills | Permanecem sob o mesmo POSITRONIC_HOME. Ambos os builders usam canal `positronic-oci`; o banco corrente é `runtime/data/opencode/opencode-positronic-oci.db`, sem selecionar um banco novo por inferência. |
+| Projetos e cápsulas | `/home/bill/Projects` montado no mesmo path; POSITRONIC_PROJECTS permanece `/home/bill`. |
+| Configuração OpenCode | Referência existente `positronic/opencode.example.jsonc`, acessível pelo bind de Projects. XDG data/config/state/cache e TMPDIR permanecem sob `POSITRONIC_HOME/runtime`. |
+| Dados externos de Notes/Calendar | Binds explícitos dos dois diretórios `f3-0-1-*-20261020T172539Z` já usados, conservando paths, UID/GID e modos. Incluídos no procedimento de backup antes do corte. |
+| Secrets MCP | Mesmas referências e mounts dos seis perfis, sem valores em argv/logs/documentação. O executor reconstrói os comandos a partir do gestor. |
+| Senha HTTP | Arquivo privado 0600 da implantação, conteúdo da referência nativa existente; mount `/run/secrets/server_password`. |
+| Ponte Docker | Socket Unix privado e token por arquivo; nenhum socket do Engine ou CLI Docker no agente. Policy de comandos do host fica fora dos mounts do agente. |
+
+Contrato formalizado antes da implementação na [ADR 0054](../../positronic/docs/decisions/0054-oci-mcp-executor.md),
+com atualização da família [ADR 0042](../../positronic/docs/decisions/0042-mcp-skills.md)
+e regeneração/verificação do catálogo auditado. O executor reutiliza
+`ManagedServers`/`Executions`, confere policy do host **e** perfil atual, e
+mantém ownership/Engine/CID/recuperação no namespace do host. A policy não
+amplia mounts/imagens por uma edição do inventário dentro do agente.
+Allowlists e revisões continuam sob o gestor; mudanças de comando além da policy
+exigem reconfiguração deliberada do executor no host.
+
+Um companion autenticado consulta/reconcilia os contextos Global e as
+atribuições Local habilitadas, sem TUI nem primeira chamada de ferramenta.
+A instalação real tem seis Global e nenhuma atribuição Local. Não há
+ativação inferida nem uso de API Percival. O launcher preparado usa a mesma
+imagem e credencial do servidor, transmite o diretório do projeto e apenas
+faz attach; o comando habitual ainda não foi promovido para Docker.
+Units de executor usadas no ensaio são transitórias; Compose usa `restart: no`
+nesta etapa. Não foram alterados enable/linger ou política de boot do nativo.
+
+#### Verificações e ajustes do ensaio
+
+- 67 testes do pacote MCP, typecheck do pacote e do OpenCode, 25 testes
+  afetados de lifecycle/API/redação MCP e `check:arch` passaram. Os dois testes
+  do executor também passaram no Bun OCI 1.3.14, incluindo socket abandonado.
+- O smoke OCI canônico passou seus 20 grupos no primeiro build de trabalho:
+  autenticação, seed/assets, permissões, isolamento, CLI, upgrades bloqueados,
+  scaffold, skills, SQLite, shutdown e recriação. Não é um teste de inferência.
+  Os deltas posteriores são verificados no fixture persistente com a candidata
+  final; não se declara equivalência automática por tag.
+- O fixture persistente fica em
+  `/home/bill/.local/share/positronic/docker-candidate/isolated-c282b953b178`.
+  O sufixo do diretório identifica sua criação; **a imagem corrente está em
+  deployment.json** e foi atualizada para o image ID final acima. Os seis pins e cinco perfis completos foram reproduzidos por
+  `ManagedServers`; Weather usou perfil diagnóstico com `weather_get_status`
+  e limites padrão. Os seis perfis reais permanecem preservados no estado
+  original e na policy preparada. O fixture usa diretórios sintéticos
+  para Notes/Calendar e referências privadas copiadas para o fixture. Não usam
+  os dados externos reais para escrita concorrente.
+- Initialize, tools/list, chamada segura `weather_get_status`, observação no
+  Engine, rejeição de argv privilegiado, cleanup por desconexão, close
+  idempotente e expiração de aquisição sem attach passaram pela ponte.
+- Uma inferência real MiniMax-M3.1-Flash e a TUI pareada com Agent Harness/
+  Global Rules passaram no fixture anterior à atualização final; os resultados
+  finais de seis MCPs e recuperação serão registrados abaixo ao terminar.
+- Corrigidas duas diferenças reais do Bun 1.3.14: RPC mantém a escrita aberta
+  até a resposta; socket abandonado pode retornar ENOENT, aceito somente com
+  inode/tipo/dono conferidos e inalterados. O transporte de discovery transmite
+  o ambiente da ponte ao subprocesso, inclusive quando o chamador não o fornece.
+- No HOME sintético, auth.json legado não conecta sozinho o inventário V2.
+  A credencial MiniMax foi conectada pela API V2 suportada; isso não foi feito
+  no estado real, cujas conexões já existem. A credencial administrativa nova
+  foi inicializada pela fronteira HTTP, que recusou a credencial incorreta.
+- O DNS do roteador falhou para api.minimax.io também no host; 1.1.1.1 e
+  8.8.8.8 responderam. Override DNS fica somente no Compose candidato.
+  Nenhuma configuração global do host/Docker/Percival foi alterada.
+- Builds intermediários falharam por 503 do snapshot e um download/extraction
+  de 7zip-bin; nenhum foi promovido. O build final completou com lockfile
+  congelado e conferido, bootstrap do pacote CA assinado, HTTPS para os demais
+  downloads e APT com retries internos desativados. As bases Bun não trazem CA.
+
+#### Segurança da candidata e decisão pendente antes do corte
+
+Scan Trivy atualizado em 2026-11-05 sobre o **image ID final**: 0 Critical,
+55 High, 101 Medium, 125 Low, 7 Unknown; 155 IDs distintos. O scanner reconhece
+os pacotes Debian, não as dependências JavaScript embutidas no executável.
+O scan não é apresentado como aprovação de risco nem como ausência de falhas.
+
+O probe da imagem final confirmou UID/GID 1000, todas as capabilities zeradas,
+NNP=1, rootfs read-only no perfil, fstab sem entradas, ausência da CLI curl,
+Perl/dash/tar legado sem execução direta, `/bin/sh` em Bash, Git com TLS mínimo
+1.2 e SQLite 3.53.0 embutido; o executável principal liga apenas libc/libm/
+libpthread/libdl. As condições técnicas dos grupos do Stage-2 §19.1/§23.2
+foram confrontadas com este perfil e consumidores: não transferem seus aceites.
+Os quatro CVEs util-linux exigem privilégios/mounts ausentes; não foram
+classificados como corrigidos.
+
+O novo `CVE-2026-109518` exige retry não-zero durante download APT de pacotes,
+conforme o [Debian](https://security-tracker.debian.org/tracker/CVE-2026-109518).
+A candidata configura `Acquire::Retries=0` antes dos downloads de pacote no
+builder/runtime. Retentativas externas limpam archives/partial antes de um
+processo APT novo; o probe final confirmou o valor 0. A versão APT continua
+3.0.3, portanto o finding permanece no scanner; isto é mitigação, não correção.
+O finding zlib `CVE-2026-76844` traz metadados agregados de zlib/webpack; a
+referência upstream fornecida pelo scanner altera `gz_write` e identifica
+CVE-2026-85091. Não foi acrescentado consumidor gzwrite pelo delta desta
+etapa. A disposição permanece limitada aos consumidores distribuídos já
+triados, sem alegar segurança de scripts/FFI arbitrários do usuário.
+
+**Há 17 riscos residuais antes aceitos somente para outro image ID. Bill
+aceitou-os para esta candidata na decisão registrada abaixo.** Não podem ser convertidos em aceite por
+Codex. A proposta concreta é reutilizar as disposições técnicas abaixo para
+este image ID e perfil restrito, mediante decisão de Bill, ou tratar os
+componentes antes do corte:
+
+| Componente/caminho | Riscos residuais para decidir |
+|---|---|
+| Expat, helper Git WebDAV | `CVE-2026-118370`, `CVE-2025-66382`, `CVE-2026-115506`: XML remoto hostil pode provocar corrupção/crash ou consumo de CPU; helper continua disponível ao shell. |
+| ncurses/infocmp | `CVE-2025-6141`, `CVE-2025-69720`: processamento de terminfo hostil. |
+| coreutils/diffutils | `CVE-2025-5278`, `CVE-2026-56391`, `CVE-2026-56392`, `CVE-2026-53910`: dados/opções construídos em sort/uniq/unexpand/diff3. |
+| libcurl/netrc e login | `CVE-2026-8926`, `CVE-2026-3184`: combinação netrc/credenciais e contexto PAM_RHOST; não há serviço de login exposto. |
+| GnuTLS usado pelo Git | `CVE-2026-67693`, `CVE-2026-88647`, `CVE-2026-88648`, `CVE-2026-95184`, `CVE-2026-95209`, `CVE-2026-95210`: validação de certificados/hostname/usages; tracker Debian mantém versão vulnerável, embora upstream os conteste. |
+
+Dezesseis desses IDs aparecem no scan; CVE-2026-95209 permanece no registro
+por não ser correto tratar sua ausência do scanner como correção. A referência
+é o [Stage-2 §23](2026-10-27-stage-2-remediation-plan.md#23-disposições-finais-e-fechamento-de-a-005-2026-11-04),
+com as condições atuais acima, e não uma autorização geral de futuras imagens.
+
+**Próxima ação técnica independente:** concluir o ensaio dos seis MCPs e a
+recuperação da imagem final. **Corte do estado real:** depende da disposição
+desses riscos; depois requer janela sem sessões ativas, serviço nativo parado,
+backup consistente e verificação do retorno. Não foi antecipada a etapa 4.
+
+#### Resultado final do ensaio isolado e preparação persistente
+
+Na imagem final `sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760`:
+
+- Os seis MCPs chegaram automaticamente a `ready`/`connected`, antes de abrir
+  a TUI. Cada um passou por initialize, tools/list e chamada diagnóstica:
+  `weather_get_status`, `mail_get_version`, `khan_get_status`,
+  `research_get_sources`, `notes_get_status` e `osm_get_status`. Research
+  retornou o erro de negócio esperado para ID inexistente; não foi executada
+  uma pesquisa real nem efeitos remotos mutantes.
+- MiniMax-M3.1-Flash respondeu `OCI_INFERENCE_OK` em conteúdo de assistant da
+  Session V2, sem erro e com drain encerrado; o check não confunde o texto do
+  prompt com a resposta. A TUI da mesma imagem abriu Home/Agent Harness/Global
+  Rules e encerrou com status 0. Um primeiro ensaio TUI sobrepôs o teste de
+  falha do servidor; foi descartado e refeito com servidor estável e drenagem
+  do PTY durante encerramento.
+- SIGKILL do executor e do agente, recriação, Compose down/up, integridade
+  SQLite e reconexão automática dos seis MCPs passaram. A projeção da sessão
+  concluída permaneceu idêntica; não houve replay do provedor. A correção de
+  socket abandonado foi exercitada no executor extraído da candidata final.
+- O vault Notes sintético precisou da ACL restrita do UID **65532** da imagem,
+  conforme o vault real existente. Nenhuma ACL do vault real ou HOME pessoal
+  foi alterada. A cópia do fixture não é uma migração do vault.
+- O fixture foi encerrado: containers, network e executor transitório parados;
+  nenhum CID ou registro de execução do seu HOME sobrou. Dados/evidências
+  persistentes foram preservados. Os seis MCPs nativos continuam `ready` e
+  health permanece na release nativa aprovada. IDs/imagens dos oito containers
+  Percival/nanobot conferem com o inventário inicial desta etapa; não foi
+  comparado StartedAt ao snapshot da etapa 1, pois pertence a outro boot.
+
+O diretório real preparado contém `test-tui` e `return-to-native`, ainda sem
+atalho global ou promoção do comando habitual. O teste `test-tui --version`
+confirmou a versão pareada, sem iniciar servidor. `operate.py` conserva as
+operações de backup/start/attach/rollback; rollback normal para a stack,
+confere a liberação de ownership e inicia o nativo original. Se ownership não
+for verificável, recusa a troca e exige diagnóstico, sem remover locks à força.
+O backup de corte **ainda não foi criado** e nenhum script de retorno foi
+executado sobre os dados reais.
+
+Compose foi validado por `docker compose config --quiet`, com todos os binds
+existentes, UID/GID 1000, imagem fixada, rootfs read-only, cap-drop ALL, NNP e
+senha por arquivo. XDG/TMPDIR têm paths explícitos sob o estado. No Compose
+real, a atualização de catálogo de modelos mantém o default nativo; somente o
+fixture desativou fetch para controle do ensaio. O hash do executor extraído
+foi conferido. Build record, log, image inspect, Trivy e resumos dos testes
+foram copiados para `real-fa4c69797ff0/evidence/`, em diretório privado;
+a operação preparada não depende dos scripts temporários usados no ensaio.
+
+Os acréscimos documentais posteriores ao build não alteram a identidade da
+imagem. Capability docs foram atualizadas pelo gerador e verificadas; o
+README operacional e a promoção permanente continuam na etapa 5/4.
+
+**Decisão de Bill — 2026-11-05:** na conversa, Bill declarou: “Sim, eu
+aceito esses 17 riscos. Pode prosseguir.” O aceite abrange os 17 CVEs
+individualizados acima para o image ID
+`sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760`
+e o perfil restrito descrito, autorizando o corte local da etapa 3. Esta
+instrução é suficiente, sem nova assinatura ou confirmação. Não é aceite
+para imagens futuras nem conclusão dos testes manuais de Bill.
+
+### Corte real e entrega da candidata — 2026-11-05
+
+O aceite de Bill acima foi aplicado à **mesma imagem**, sem rebuild nem troca
+de digest. A candidata Docker passa a ser a autoridade do estado real durante
+os testes da etapa 3. `positronic-broker-native.service` está **parado**;
+enable/linger e o launcher nativo não foram modificados. A etapa 4 não foi
+antecipada.
+
+**Backup consistente:**
+`/home/bill/.local/state/positronic/backups/docker-step3-20261105T134342Z`.
+Antes da parada, `/api/session/active` e `/session/status` estavam vazios;
+health e os seis MCPs estavam prontos. O serviço foi parado antes do snapshot.
+Foi reutilizado o mecanismo canônico de backup SQLite, com integrity_check,
+para o estado, runtime data/config/state, configurações nativas, launcher,
+unit e diretórios externos de Notes/Calendar. Modos e ACLs de diretórios
+foram preservados no backup. Runtime cache/tmp não integram o snapshot.
+A baseline desta janela está em `evidence/cutover-baseline.json`, privada.
+
+**Deploy:** Compose persistente `real-fa4c69797ff0/compose.json`, porta
+`127.0.0.1:4196`, executor extraído da imagem aprovada e policy de comandos do
+host. HOME/projetos/configuração, Journal OKF e referências de credenciais
+seguem o mapa acima. Os dados originais são usados pelos binds declarados;
+não houve movimentação de HOME nem conversão implícita. A comparação SQL de
+sqlite_schema do banco ativo com o backup pré-corte confirmou schema idêntico.
+
+**Verificações após o corte:**
+
+- Health reporta `0.1.0-dev.89a09675190e.dirty.371d790c8d88`. Os 15 projetos
+  correspondem à baseline. A página de 50 IDs de sessões preservou os mesmos
+  IDs; três projeções históricas foram abertas com sucesso. O banco é o mesmo
+  arquivo persistente, com o schema pré-corte preservado.
+- Os seis MCPs chegaram automaticamente a `ready`/`connected`. Discovery real
+  passou: AgentMail 24 ferramentas, Calendar 12, Research 5, Notes 12,
+  Weather 9 e OSM 11. Imagens, ativação, escopos, assignments e hashes de todos
+  os perfis/autorização/inventário permaneceram iguais. Ao fim das fixtures,
+  há uma instância por servidor Global no contexto persistente.
+- **Inferência real no fluxo já usado pela TUI:** MiniMax-M3.1-Flash respondeu
+  `OCI_INFERENCE_OK`; em seguida o modelo executou `weather_get_status`, recebeu
+  resultado completed e continuou com `OCI_TOOL_OK`. Nenhuma configuração de
+  autenticação foi alterada e não foram executadas ações remotas mutantes.
+- O teste separado de Session V2 recusou o modelo por ausência de conexão
+  MiniMax no inventário V2 do estado real. O arquivo legado auth.json não cria
+  essa conexão automaticamente. Essa tentativa ficou como sessão técnica sem
+  execução de provedor; não foi convertida em aprovação V2. A autenticação
+  existente foi preservada e o teste bem-sucedido usou a mesma API da TUI.
+  O ensaio isolado anterior continua comprovando V2 com conexão explicitamente
+  configurada no fixture. Não foi feita migração de credenciais para V2.
+- A TUI pareada abriu Home/Agent Harness/Global Rules nos dados reais, tanto
+  no contexto global quanto com diretório explícito do projeto deste repo.
+  Encerrou com status 0; servidor e MCPs permaneceram saudáveis. O contexto de
+  projeto usado somente como fixture foi descartado por `/instance/dispose`
+  com diretório explícito e sem trabalho ativo; o contexto global permaneceu.
+- IDs, imagens **e StartedAt** dos containers Percival/nanobot conferem com a
+  baseline capturada imediatamente antes deste corte. Nenhuma operação de
+  gestão foi dirigida a eles.
+
+**Comando de teste instalado**, sem substituir o comando habitual:
+
+```sh
+positronic-docker-test
+```
+
+Pode ser chamado de dentro de um projeto sob `/home/bill/Projects`, ou com o
+seu diretório como primeiro argumento. Usa a imagem do servidor e a senha por
+arquivo; não inicia outra autoridade. Fechar a TUI mantém o agente e os MCPs.
+Bill deve fechar TUIs nativas antigas e usar este launcher para a avaliação.
+`positronic` continua sendo o launcher nativo até a etapa 4; não é o comando
+de teste desta entrega.
+
+**Retorno ao nativo**, com TUIs fechadas e sem sessões trabalhando:
+
+```sh
+/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/return-to-native
+```
+
+O script recusa trabalho ativo, para a stack e o executor, confere o hash da
+release nativa preservada e a liberação de ownership, e inicia o serviço
+nativo original. Usa o estado preservado, sem apagar dados produzidos durante
+o teste. O schema atual é compatível conforme a comparação acima. Este retorno
+normal está preparado/revisado; não foi executado um roundtrip sobre os dados
+reais apenas para repetir o ensaio de shutdown já concluído. Se a candidata
+estiver inacessível ou o lock não for verificável, o script recusa o retorno;
+preservar o estado e diagnosticar ownership antes de qualquer restauração.
+O snapshot pré-corte permanece disponível para recuperação dirigida, sem
+prometer reconciliação automática de dados posteriores.
+
+Resumos e scripts dos checks ficam em `real-fa4c69797ff0/evidence/`:
+`real-preservation-check.json`, `real-inference-check.json`, `tui-check.json`,
+`tui-project-check.json`, `schema-compatibility.json` e `delivery-check.json`.
+São evidências técnicas privadas; Bill não precisa produzir anexos nem logs.
+A inicialização definitiva no boot e a promoção de `positronic` continuam na
+etapa 4, após o teste de Bill. Nenhum commit ou push foi executado.
+
+**Entrega técnica da etapa 3 concluída.** O resultado dos testes manuais de
+Bill está registrado abaixo.
+
 ### Testes de Bill e ajustes
 
-- [ ] Bill testa a imagem candidata nos mesmos moldes da etapa 2, incluindo
+- [x] Bill testa a imagem candidata nos mesmos moldes da etapa 2, incluindo
   retomada de sessões, acesso aos projetos/dados e uso dos MCPs pela TUI.
-- [ ] Codex registra o resultado informado e corrige os problemas indicados;
+- [x] Codex registra o resultado informado e corrige os problemas indicados;
   reconstrói/reimplanta a candidata quando o ajuste exigir nova imagem.
-- [ ] Bill informa quando o comportamento Docker está satisfatório para uso
+- [x] Bill informa quando o comportamento Docker está satisfatório para uso
   permanente. Sua palavra encerra os testes manuais desta etapa.
+
+**Resultado — 2026-11-05:** Bill informou que testou a imagem candidata
+conforme esta seção e declarou: “ela está aprovada!”. Não indicou problemas a
+corrigir. A etapa 3 está concluída; a etapa 4 permanece pendente.
 
 **Saída:** candidata Docker aprovada por Bill, com persistência, TUI, integração
 dos MCPs e procedimento de retorno preparados. Um container apenas `running`
@@ -321,8 +631,8 @@ e recuperar o agente sem depender da conversa de implantação.
 | Etapa | Estado | Resultado / observações |
 |---|---|---|
 | 1. Atualização local | Concluída | Candidata `0.1.0-native.fa1da06fd1a7.dirty.61e2d07ff646` instalada; health, MCPs, TUI e backup conferidos. |
-| 2. Testes locais por Bill | Aguardando Bill | Candidata entregue pelo comando habitual `positronic`; aguardar relato. |
-| 3. Deploy e testes Docker | Pendente | Inclui a integração OCI dos MCPs e o relato de Bill. |
+| 2. Testes locais por Bill | Concluída | Candidata nativa aprovada por Bill em 2026-11-05, conforme registro da etapa 2. |
+| 3. Deploy e testes Docker | Aguardando testes de Bill | Riscos aceitos, backup/corte concluídos; Docker saudável com seis MCPs, inferência e TUI reais. Testar com `positronic-docker-test`. |
 | 4. Implantação permanente | Pendente | Inclui inicialização de agente/MCPs e reboot real. |
 | 5. Documentação | Pendente | README e operação alinhados ao resultado implantado. |
 

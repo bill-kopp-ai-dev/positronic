@@ -340,10 +340,10 @@ index 0000000000000000000000000000000000000000..a4f43de9e7f6b1cae1bdbdbcdb39f4d4
 +}
 diff --git c/packages/opencode/src/mcp/managed-stdio.ts i/packages/opencode/src/mcp/managed-stdio.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..5a14474ab448f354995aa088b197df4bc7437047
+index 0000000000000000000000000000000000000000..e9e3d4811f16219748dc53d0ca4a83f159f9d0af
 --- /dev/null
 +++ i/packages/opencode/src/mcp/managed-stdio.ts
-@@ -0,0 +1,143 @@
+@@ -0,0 +1,144 @@
 +import { StdioClientTransport, type StdioServerParameters } from "@modelcontextprotocol/sdk/client/stdio.js"
 +import type { Transport } from "@modelcontextprotocol/sdk/shared/transport.js"
 +import type { LifecycleEvent, ManagedServers } from "@positronic/mcp-docker/managed"
@@ -435,6 +435,7 @@ index 0000000000000000000000000000000000000000..5a14474ab448f354995aa088b197df4b
 +    }
 +    this.stdio = new StdioClientTransport({
 +      ...this.parameters,
++      env: { ...process.env, ...this.parameters.env },
 +      stderr: "pipe",
 +      command: execution.command[0]!,
 +      args: execution.command.slice(1),
@@ -1960,6 +1961,44 @@ index 0000000000000000000000000000000000000000..95139f2a473ac63a654e79d577ea2e4d
 +  }
 +}
 \ No newline at end of file
+diff --git c/packages/positronic-mcp-docker/src/bridge.ts i/packages/positronic-mcp-docker/src/bridge.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..1ce7eb9467e660ea0fc3677bdd07c78152411381
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/bridge.ts
+@@ -0,0 +1,32 @@
++import { connect } from "node:net"
++import { readFile } from "node:fs/promises"
++import { Schema } from "effect"
++
++export function enabled() {
++  return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
++}
++
++export async function request<T>(operation: string, args: readonly unknown[] = []): Promise<T> {
++  const token = (await readFile(process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE!, "utf8")).trim()
++  return new Promise<T>((resolve, reject) => {
++    const socket = connect(process.env.POSITRONIC_MCP_EXECUTOR_SOCKET!)
++    const chunks: Buffer[] = []
++    socket.setTimeout(60_000, () => socket.destroy(new Error("MCP executor timeout")))
++    socket.on("error", reject)
++    socket.on("close", () => reject(new Error("MCP executor connection closed")))
++    // Bun 1.3's Unix sockets can close before an asynchronous server replies
++    // to a half-closed request. Keep the request side open until the response.
++    socket.on("connect", () => socket.write(JSON.stringify({ version: 1, token, operation, args }) + "\n"))
++    socket.on("data", (chunk) => {
++      chunks.push(chunk)
++      if (chunks.reduce((size, value) => size + value.length, 0) > 4 * 1024 * 1024)
++        socket.destroy(new Error("MCP executor response too large"))
++    })
++    socket.on("end", () => {
++      const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(Buffer.concat(chunks).toString())
++      const response = Schema.decodeUnknownOption(Schema.Struct({ ok: Schema.Boolean, value: Schema.optional(Schema.Unknown) }))(json._tag === "Some" ? json.value : undefined)
++      if (response._tag === "None" || !response.value.ok) return reject(new Error("MCP executor rejected operation"))
++      resolve(response.value.value as T)
++    })
++  })
++}
 diff --git c/packages/positronic-mcp-docker/src/capabilities-lock.ts i/packages/positronic-mcp-docker/src/capabilities-lock.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..6199e5e7833f9133bb2e146d8d2ea74ec02859af
@@ -2039,14 +2078,15 @@ index 0000000000000000000000000000000000000000..d646b3b7fd85f74ceb998589affe5029
 +export * as ContainerResources from "./container-resources"
 diff --git c/packages/positronic-mcp-docker/src/execution.ts i/packages/positronic-mcp-docker/src/execution.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d36a671a0
+index 0000000000000000000000000000000000000000..662cebd110217c7a0d27c8d365e0116f769b95d5
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/execution.ts
-@@ -0,0 +1,274 @@
+@@ -0,0 +1,285 @@
 +import { createHash } from "node:crypto"
 +import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 +import { join, resolve } from "node:path"
 +import { Schema } from "effect"
++import { enabled, request } from "./bridge"
 +
 +const prefix = "io.positronic"
 +const uuid = /^[a-f0-9-]{36}$/
@@ -2104,6 +2144,15 @@ index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d
 +
 +  async acquire(command: readonly string[], contextDirectory?: string) {
 +    if (!isManagedCommand(this.home, command)) throw new Error("Not a managed MCP command")
++    if (enabled()) {
++      const acquired = await request<{ run: string; container: string }>("acquire", [command, contextDirectory ?? process.cwd()])
++      return {
++        ...acquired,
++        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
++        observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
++        close: () => request<void>("close", [acquired.run]),
++      }
++    }
 +    await this.recover()
 +    const owner = await identity()
 +    if (!owner.machine || !owner.boot || !owner.start || owner.start === "unknown")
@@ -2175,6 +2224,7 @@ index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d
 +  }
 +
 +  async recover() {
++    if (enabled()) return request<{ run: string; status: "ambiguous" | "live" | "recovered" }[]>("recover")
 +    const directory = join(this.home, "mcp", "executions")
 +    const entries = await readdir(directory).catch((cause: NodeJS.ErrnoException) => {
 +      if (cause.code === "ENOENT") return []
@@ -2317,6 +2367,161 @@ index 0000000000000000000000000000000000000000..269840c7f8d3ea658d8acf9a7a97983d
 +  if (code !== 0) throw new Error(`MCP Docker ${args[0]} failed; check Engine availability`)
 +  return output
 +}
+diff --git c/packages/positronic-mcp-docker/src/executor.ts i/packages/positronic-mcp-docker/src/executor.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..4d8b6d715adcc769de79c89c68b2285e532096cc
+--- /dev/null
++++ i/packages/positronic-mcp-docker/src/executor.ts
+@@ -0,0 +1,149 @@
++import { connect, createServer, type Socket } from "node:net"
++import { spawn } from "node:child_process"
++import { chmod, lstat, readFile, rm } from "node:fs/promises"
++import { timingSafeEqual } from "node:crypto"
++import { Schema } from "effect"
++import { Paths } from "@positronic/projects"
++import { ManagedServers } from "./managed"
++
++const Header = Schema.Struct({ version: Schema.Literal(1), token: Schema.String, operation: Schema.String, args: Schema.Array(Schema.Unknown) })
++const Acquisition = Schema.Tuple([Schema.Array(Schema.String), Schema.String])
++const Identity = Schema.Tuple([Schema.String])
++
++/** No arbitrary Docker argv crosses this boundary. */
++export async function startExecutor(options: { socket: string; token: string; paths: Paths.PositronicPaths; commands: readonly (readonly string[])[] }) {
++  if (process.env.POSITRONIC_MCP_EXECUTOR_SOCKET) throw new Error("Executor cannot delegate to another executor")
++  const token = Buffer.from(options.token)
++  if (token.length < 32) throw new Error("Executor credential too short")
++  const managed = new ManagedServers(options.paths)
++  const leases = new Map<string, { execution: Awaited<ReturnType<ManagedServers["execution"]>>; timer: ReturnType<typeof setTimeout>; attached: boolean; socket?: Socket }>()
++  const release = async (run: string) => {
++    const lease = leases.get(run)
++    if (!lease) return
++    clearTimeout(lease.timer)
++    await lease.execution.close()
++    leases.delete(run)
++    lease.socket?.destroy()
++  }
++  await managed.recoverExecutions()
++  const server = createServer({ allowHalfOpen: true }, (socket) => {
++    let pending = Buffer.alloc(0)
++    socket.setTimeout(10_000, () => socket.destroy())
++    socket.on("error", () => {})
++    const header = (chunk: Buffer) => {
++      pending = Buffer.concat([pending, chunk])
++      if (pending.length > 1024 * 1024) return socket.destroy()
++      const end = pending.indexOf(10)
++      if (end < 0) return
++      socket.off("data", header)
++      socket.pause()
++      void dispatch(pending.subarray(0, end).toString(), pending.subarray(end + 1)).catch(() => {
++        socket.end(JSON.stringify({ ok: false }) + "\n")
++      })
++    }
++    socket.on("data", header)
++    async function dispatch(line: string, remainder: Buffer) {
++      const decoded = Schema.decodeUnknownSync(Header)(JSON.parse(line))
++      const supplied = Buffer.from(decoded.token)
++      if (supplied.length !== token.length || !timingSafeEqual(supplied, token)) throw new Error("Unauthorized")
++      const operation = decoded.operation
++      const args = decoded.args
++      if (operation === "attach") {
++        const [run] = Schema.decodeUnknownSync(Identity)(args)
++        const lease = leases.get(run)
++        if (!lease || lease.attached) throw new Error("Unknown or attached lease")
++        lease.attached = true
++        lease.socket = socket
++        clearTimeout(lease.timer)
++        socket.setTimeout(0)
++        const child = spawn(lease.execution.command[0]!, lease.execution.command.slice(1), { stdio: ["pipe", "pipe", "pipe"] })
++        child.stderr.resume()
++        child.stdin.on("error", () => {})
++        child.on("error", () => socket.destroy())
++        socket.once("close", () => {
++          child.kill("SIGTERM")
++          void release(run).catch(() => console.error("MCP executor cleanup-pending"))
++        })
++        child.once("exit", () => socket.end())
++        socket.write('{"ok":true}\n')
++        if (remainder.length) child.stdin.write(remainder)
++        socket.pipe(child.stdin)
++        child.stdout.pipe(socket)
++        socket.resume()
++        return
++      }
++      const value = await (async () => {
++        if (operation === "recover" && args.length === 0) return managed.recoverExecutions()
++        if (operation === "legacy" && args.length === 0) return managed.legacyServers()
++        if (operation === "images" && args.length === 0) return managed.localImages()
++        if (operation === "acquire") {
++          const [command, directory] = Schema.decodeUnknownSync(Acquisition)(args)
++          if (!options.commands.some((approved) => JSON.stringify(approved) === JSON.stringify(command)))
++            throw new Error("Command exceeds host execution policy")
++          const desired = await managed.effective(directory)
++          if (!Object.values(desired).some((item) => JSON.stringify(item.command) === JSON.stringify(command)))
++            throw new Error("Command differs from enabled saved profile")
++          const execution = await managed.execution(command, directory)
++          const timer = setTimeout(() => { void release(execution.run).catch(() => console.error("MCP executor cleanup-pending")) }, 30_000)
++          leases.set(execution.run, { execution, timer, attached: false })
++          return { run: execution.run, container: execution.container }
++        }
++        const [id] = Schema.decodeUnknownSync(Identity)(args)
++        if (operation === "image") {
++          if (!/^sha256:[a-f0-9]{64}$/.test(id) && !/^[^\s@]+@sha256:[a-f0-9]{64}$/.test(id)) throw new Error("Unpinned image")
++          const child = Bun.spawn(["docker", "image", "inspect", id, "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
++          const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
++          if (code !== 0) throw new Error("Image unavailable")
++          return Schema.decodeUnknownSync(Schema.Struct({ Id: Schema.String, RepoDigests: Schema.optional(Schema.Array(Schema.String)) }))(JSON.parse(output))
++        }
++        if (operation === "pull") return managed.acquire(id)
++        if (operation === "close") return release(id)
++        if (operation === "observe") return leases.get(id)?.execution.observe() ?? "container-not-running"
++        throw new Error("Unsupported operation")
++      })()
++      socket.end(JSON.stringify({ ok: true, value }) + "\n")
++    }
++  })
++  const previous = await lstat(options.socket).catch((cause: NodeJS.ErrnoException) => {
++    if (cause.code !== "ENOENT") throw cause
++  })
++  if (previous) {
++    if (!previous.isSocket() || previous.uid !== process.getuid!()) throw new Error("Executor socket already exists with unexpected ownership")
++    const abandoned = await new Promise<boolean>((resolve) => {
++      const probe = connect(options.socket)
++      probe.setTimeout(1000, () => { probe.destroy(); resolve(false) })
++      probe.once("connect", () => { probe.destroy(); resolve(false) })
++      // Bun 1.3 reports ENOENT for an abandoned Unix socket whose inode
++      // still exists. The unchanged inode/type/owner check below fences it.
++      probe.once("error", (cause: NodeJS.ErrnoException) => resolve(cause.code === "ECONNREFUSED" || cause.code === "ENOENT"))
++    })
++    const current = await lstat(options.socket)
++    if (!abandoned || current.ino !== previous.ino || current.dev !== previous.dev) throw new Error("Executor socket already exists; inspect previous owner")
++    await rm(options.socket)
++  }
++  await new Promise<void>((resolve, reject) => {
++    server.once("error", reject)
++    server.listen(options.socket, resolve)
++  })
++  await chmod(options.socket, 0o600)
++  return {
++    close: async () => {
++      await Promise.all([...leases.keys()].map(release))
++      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
++      await rm(options.socket, { force: true })
++    },
++  }
++}
++
++if (import.meta.main) {
++  process.umask(0o077)
++  const executor = await startExecutor({
++    socket: process.env.POSITRONIC_EXECUTOR_LISTEN!,
++    token: (await readFile(process.env.POSITRONIC_EXECUTOR_TOKEN_FILE!, "utf8")).trim(),
++    paths: Paths.resolvePositronicPaths(),
++    commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8"))),
++  })
++  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
++    void executor.close().then(() => process.exit(0), () => process.exit(1))
++  })
++}
 diff --git c/packages/positronic-mcp-docker/src/index.ts i/packages/positronic-mcp-docker/src/index.ts
 new file mode 100644
 index 0000000000000000000000000000000000000000..e4b7c6ac049d91c2bad9be3934311ec7a53b3e78
@@ -2348,10 +2553,10 @@ index 0000000000000000000000000000000000000000..67dfca0421269dd380cda8c7f9e386f2
 +export * as LocalImageAuthorization from "./local-image-authorization"
 diff --git c/packages/positronic-mcp-docker/src/managed.ts i/packages/positronic-mcp-docker/src/managed.ts
 new file mode 100644
-index 0000000000000000000000000000000000000000..6db1f1bb8fb5db9f4a78a21a6b904646c388d304
+index 0000000000000000000000000000000000000000..fdae6b36b399130b3c9fa2ea15d1d915af7abaad
 --- /dev/null
 +++ i/packages/positronic-mcp-docker/src/managed.ts
-@@ -0,0 +1,987 @@
+@@ -0,0 +1,1002 @@
 +import { mkdir, open, readFile, rename, stat, lstat, writeFile, cp, rm, realpath, access, chmod, readdir } from "node:fs/promises"
 +import { constants } from "node:fs"
 +import { dirname, isAbsolute, join, resolve } from "node:path"
@@ -2364,6 +2569,7 @@ index 0000000000000000000000000000000000000000..6db1f1bb8fb5db9f4a78a21a6b904646
 +import { Paths } from "@positronic/projects"
 +import { mcpAuditPath, registryPath } from "./paths"
 +import { Executions, homeIdentity, isManagedCommand } from "./execution"
++import { enabled, request } from "./bridge"
 +import {
 +  InstalledServer,
 +  McpDockerError,
@@ -2462,12 +2668,24 @@ index 0000000000000000000000000000000000000000..6db1f1bb8fb5db9f4a78a21a6b904646
 +  }
 +
 +  async legacyServers(): Promise<string[]> {
++    if (enabled()) return request<string[]>("legacy")
 +    const proc = Bun.spawn(["docker", "ps", "--all", "--filter", "label=percival.mcp-docker.managed-by", "--format", '{{.Label "percival.mcp-docker.server-id"}}'], {
 +      stdout: "pipe", stderr: "ignore", timeout: 5_000,
 +    })
 +    const [output, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
 +    if (code !== 0) throw new Error("MCP legacy label inspection unavailable")
 +    return [...new Set(output.split(/\s+/).filter((id) => idPattern.test(id)))]
++  }
++
++  async localImages(): Promise<{ id: string; repository: string; tag: string }[]> {
++    if (enabled()) return request("images")
++    const child = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
++    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
++    if (code !== 0) throw new Error("Docker image list failed")
++    return output.split("\n").filter(Boolean).map((line) => {
++      const image = Schema.decodeUnknownSync(Schema.Struct({ ID: Schema.String, Repository: Schema.String, Tag: Schema.String }))(JSON.parse(line))
++      return { id: image.ID, repository: image.Repository, tag: image.Tag }
++    })
 +  }
 +
 +  constructor(
@@ -2492,6 +2710,7 @@ index 0000000000000000000000000000000000000000..6db1f1bb8fb5db9f4a78a21a6b904646
 +  }
 +
 +  async acquire(appId: string) {
++    if (enabled()) return request<{ source: { type: "pinned-image"; reference: string }; snapshotSha256: string }>("pull", [appId])
 +    const lock = await this.capabilitiesLock()
 +    const app = lock.apps.find((app) => app.id === appId)
 +    if (!app) throw error("invalid-manifest", "MCP app is not authorized in capabilities.lock")
@@ -3332,6 +3551,7 @@ index 0000000000000000000000000000000000000000..6db1f1bb8fb5db9f4a78a21a6b904646
 +}
 +
 +async function inspectDockerImage(image: string): Promise<{ Id: string; RepoDigests?: readonly string[] }> {
++  if (enabled()) return request<{ Id: string; RepoDigests?: readonly string[] }>("image", [image])
 +  const proc = Bun.spawn(["docker", "image", "inspect", image, "--format", "{{json .}}"], { stdout: "pipe", stderr: "pipe" })
 +  const [stdout, stderr, status] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
 +  if (status !== 0) throw error("docker", stderr.trim() || "MCP image is not present")
@@ -4160,6 +4380,60 @@ index 0000000000000000000000000000000000000000..8a9aac7927a07542a6a9d0a9ec0722f2
 +    expect(JSON.parse(await readFile(join(location, "owner.json"), "utf8")).state).toBe("cleanup-pending")
 +  } finally { await rm(home, { recursive: true, force: true }) }
 +})
+diff --git c/packages/positronic-mcp-docker/test/executor.test.ts i/packages/positronic-mcp-docker/test/executor.test.ts
+new file mode 100644
+index 0000000000000000000000000000000000000000..7b84dd591130ee6047d3e65f8c8aa684ca7d99cb
+--- /dev/null
++++ i/packages/positronic-mcp-docker/test/executor.test.ts
+@@ -0,0 +1,48 @@
++import { expect, test } from "bun:test"
++import { connect } from "node:net"
++import { mkdtemp, rm } from "node:fs/promises"
++import { join } from "node:path"
++import { tmpdir } from "node:os"
++import { startExecutor } from "../src/executor"
++
++test("executor authenticates and rejects arbitrary Docker operations and forged acquisitions", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-executor-"))
++  const socket = join(directory, "executor.sock")
++  const token = crypto.randomUUID()
++  const executor = await startExecutor({ socket, token, commands: [], paths: { home: directory, projects: directory, source: { home: "env", projects: "env" } } })
++  const call = (operation: string, args: unknown[] = [], credential: string = token) => new Promise<unknown>((resolve, reject) => {
++    const client = connect(socket)
++    const chunks: Buffer[] = []
++    client.on("error", reject)
++    client.on("connect", () => client.write(JSON.stringify({ version: 1, token: credential, operation, args }) + "\n"))
++    client.on("data", (chunk) => chunks.push(chunk))
++    client.on("end", () => resolve(JSON.parse(Buffer.concat(chunks).toString())))
++  })
++  try {
++    expect(await call("recover", [], "wrong")).toEqual({ ok: false })
++    expect(await call("recover")).toEqual({ ok: true, value: [] })
++    expect(await call("run", ["docker", "run", "--privileged", "anything"])).toEqual({ ok: false })
++    expect(await call("image", ["alpine:latest"])).toEqual({ ok: false })
++    expect(await call("acquire", [["docker", "run", "--privileged", "anything"], directory])).toEqual({ ok: false })
++    expect(await call("attach", [crypto.randomUUID()])).toEqual({ ok: false })
++    expect(await call("close", [crypto.randomUUID()])).toEqual({ ok: true })
++    await expect(startExecutor({ socket, token, commands: [], paths: { home: directory, projects: directory, source: { home: "env", projects: "env" } } })).rejects.toThrow("already exists")
++  } finally {
++    await executor.close()
++    await rm(directory, { recursive: true, force: true })
++  }
++}, 15_000)
++
++test("executor reclaims the unchanged socket inode after its listener is killed", async () => {
++  const directory = await mkdtemp(join(tmpdir(), "positronic-executor-dead-"))
++  const socket = join(directory, "executor.sock")
++  const child = Bun.spawn([process.execPath, "-e", 'import {createServer} from "node:net";createServer().listen(process.argv[1],()=>console.log("ready"))', socket], { stdout: "pipe", stderr: "pipe" })
++  const reader = child.stdout.getReader()
++  await reader.read()
++  reader.releaseLock()
++  child.kill("SIGKILL")
++  await child.exited
++  const executor = await startExecutor({ socket, token: crypto.randomUUID(), commands: [], paths: { home: directory, projects: directory, source: { home: "env", projects: "env" } } })
++  await executor.close()
++  await rm(directory, { recursive: true, force: true })
++}, 15_000)
 diff --git c/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json i/packages/positronic-mcp-docker/test/fixtures/pblabs-index/schemas/catalog.schema.1.0.json
 new file mode 100644
 index 0000000000000000000000000000000000000000..fd049da3efc4ac7532673bb41dc6debcc1aa48a3

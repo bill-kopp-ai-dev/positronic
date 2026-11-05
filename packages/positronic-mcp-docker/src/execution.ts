@@ -2,6 +2,7 @@ import { createHash } from "node:crypto"
 import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { join, resolve } from "node:path"
 import { Schema } from "effect"
+import { enabled, request } from "./bridge"
 
 const prefix = "io.positronic"
 const uuid = /^[a-f0-9-]{36}$/
@@ -59,6 +60,15 @@ export class Executions {
 
   async acquire(command: readonly string[], contextDirectory?: string) {
     if (!isManagedCommand(this.home, command)) throw new Error("Not a managed MCP command")
+    if (enabled()) {
+      const acquired = await request<{ run: string; container: string }>("acquire", [command, contextDirectory ?? process.cwd()])
+      return {
+        ...acquired,
+        command: ["bun", "/opt/positronic/runtime/mcp-stdio.ts", acquired.run],
+        observe: () => request<"running" | "engine-unavailable" | "identity-mismatch" | "container-not-running">("observe", [acquired.run]),
+        close: () => request<void>("close", [acquired.run]),
+      }
+    }
     await this.recover()
     const owner = await identity()
     if (!owner.machine || !owner.boot || !owner.start || owner.start === "unknown")
@@ -130,6 +140,7 @@ export class Executions {
   }
 
   async recover() {
+    if (enabled()) return request<{ run: string; status: "ambiguous" | "live" | "recovered" }[]>("recover")
     const directory = join(this.home, "mcp", "executions")
     const entries = await readdir(directory).catch((cause: NodeJS.ErrnoException) => {
       if (cause.code === "ENOENT") return []

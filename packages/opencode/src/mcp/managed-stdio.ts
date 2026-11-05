@@ -89,6 +89,10 @@ export class ManagedStdioTransport implements Transport {
     }
     this.stdio = new StdioClientTransport({
       ...this.parameters,
+      env: {
+        ...Object.fromEntries(Object.entries(process.env).filter((entry): entry is [string, string] => entry[1] !== undefined)),
+        ...this.parameters.env,
+      },
       stderr: "pipe",
       command: execution.command[0]!,
       args: execution.command.slice(1),

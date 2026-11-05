@@ -138,3 +138,13 @@ A prova com MiniMax-M2.5, Calendar real, stdio gerenciado, persistência e
 continuação está registrada no [Stage-2 §32](../../../docs/plans/2026-10-27-stage-2-remediation-plan.md#32-a-007-e4--llm-real-e-mcp-real-2026-11-04).
 Ela qualifica somente `khan_get_status` nessa identidade e transporte; E5
 conserva a conciliação final de A-007.
+
+## Adendo — transporte OCI (2026-11-05)
+
+A [ADR 0054](0054-oci-mcp-executor.md) define o executor restrito da migração
+local. A listagem de imagens da TUI passa pela capability, conservando o mesmo
+contrato HTTP e as autorizações administrativas. O runtime OCI não acessa o
+Engine nem transmite argv Docker arbitrário. Verificações ficam no plano ativo.
+O transporte gerenciado transmite também o ambiente de conexão ao cliente
+stdio da ponte durante discovery administrativo, cujo chamador não fornece
+um ambiente explícito. Segredos não são adicionados ao argv nem ao protocolo.

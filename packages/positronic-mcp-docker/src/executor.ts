@@ -1,0 +1,149 @@
+import { connect, createServer, type Socket } from "node:net"
+import { spawn } from "node:child_process"
+import { chmod, lstat, readFile, rm } from "node:fs/promises"
+import { timingSafeEqual } from "node:crypto"
+import { Schema } from "effect"
+import { Paths } from "@positronic/projects"
+import { ManagedServers } from "./managed"
+
+const Header = Schema.Struct({ version: Schema.Literal(1), token: Schema.String, operation: Schema.String, args: Schema.Array(Schema.Unknown) })
+const Acquisition = Schema.Tuple([Schema.Array(Schema.String), Schema.String])
+const Identity = Schema.Tuple([Schema.String])
+
+/** No arbitrary Docker argv crosses this boundary. */
+export async function startExecutor(options: { socket: string; token: string; paths: Paths.PositronicPaths; commands: readonly (readonly string[])[] }) {
+  if (process.env.POSITRONIC_MCP_EXECUTOR_SOCKET) throw new Error("Executor cannot delegate to another executor")
+  const token = Buffer.from(options.token)
+  if (token.length < 32) throw new Error("Executor credential too short")
+  const managed = new ManagedServers(options.paths)
+  const leases = new Map<string, { execution: Awaited<ReturnType<ManagedServers["execution"]>>; timer: ReturnType<typeof setTimeout>; attached: boolean; socket?: Socket }>()
+  const release = async (run: string) => {
+    const lease = leases.get(run)
+    if (!lease) return
+    clearTimeout(lease.timer)
+    await lease.execution.close()
+    leases.delete(run)
+    lease.socket?.destroy()
+  }
+  await managed.recoverExecutions()
+  const server = createServer({ allowHalfOpen: true }, (socket) => {
+    let pending = Buffer.alloc(0)
+    socket.setTimeout(10_000, () => socket.destroy())
+    socket.on("error", () => {})
+    const header = (chunk: Buffer) => {
+      pending = Buffer.concat([pending, chunk])
+      if (pending.length > 1024 * 1024) return socket.destroy()
+      const end = pending.indexOf(10)
+      if (end < 0) return
+      socket.off("data", header)
+      socket.pause()
+      void dispatch(pending.subarray(0, end).toString(), pending.subarray(end + 1)).catch(() => {
+        socket.end(JSON.stringify({ ok: false }) + "\n")
+      })
+    }
+    socket.on("data", header)
+    async function dispatch(line: string, remainder: Buffer) {
+      const decoded = Schema.decodeUnknownSync(Header)(JSON.parse(line))
+      const supplied = Buffer.from(decoded.token)
+      if (supplied.length !== token.length || !timingSafeEqual(supplied, token)) throw new Error("Unauthorized")
+      const operation = decoded.operation
+      const args = decoded.args
+      if (operation === "attach") {
+        const [run] = Schema.decodeUnknownSync(Identity)(args)
+        const lease = leases.get(run)
+        if (!lease || lease.attached) throw new Error("Unknown or attached lease")
+        lease.attached = true
+        lease.socket = socket
+        clearTimeout(lease.timer)
+        socket.setTimeout(0)
+        const child = spawn(lease.execution.command[0]!, lease.execution.command.slice(1), { stdio: ["pipe", "pipe", "pipe"] })
+        child.stderr.resume()
+        child.stdin.on("error", () => {})
+        child.on("error", () => socket.destroy())
+        socket.once("close", () => {
+          child.kill("SIGTERM")
+          void release(run).catch(() => console.error("MCP executor cleanup-pending"))
+        })
+        child.once("exit", () => socket.end())
+        socket.write('{"ok":true}\n')
+        if (remainder.length) child.stdin.write(remainder)
+        socket.pipe(child.stdin)
+        child.stdout.pipe(socket)
+        socket.resume()
+        return
+      }
+      const value = await (async () => {
+        if (operation === "recover" && args.length === 0) return managed.recoverExecutions()
+        if (operation === "legacy" && args.length === 0) return managed.legacyServers()
+        if (operation === "images" && args.length === 0) return managed.localImages()
+        if (operation === "acquire") {
+          const [command, directory] = Schema.decodeUnknownSync(Acquisition)(args)
+          if (!options.commands.some((approved) => JSON.stringify(approved) === JSON.stringify(command)))
+            throw new Error("Command exceeds host execution policy")
+          const desired = await managed.effective(directory)
+          if (!Object.values(desired).some((item) => JSON.stringify(item.command) === JSON.stringify(command)))
+            throw new Error("Command differs from enabled saved profile")
+          const execution = await managed.execution(command, directory)
+          const timer = setTimeout(() => { void release(execution.run).catch(() => console.error("MCP executor cleanup-pending")) }, 30_000)
+          leases.set(execution.run, { execution, timer, attached: false })
+          return { run: execution.run, container: execution.container }
+        }
+        const [id] = Schema.decodeUnknownSync(Identity)(args)
+        if (operation === "image") {
+          if (!/^sha256:[a-f0-9]{64}$/.test(id) && !/^[^\s@]+@sha256:[a-f0-9]{64}$/.test(id)) throw new Error("Unpinned image")
+          const child = Bun.spawn(["docker", "image", "inspect", id, "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
+          const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+          if (code !== 0) throw new Error("Image unavailable")
+          return Schema.decodeUnknownSync(Schema.Struct({ Id: Schema.String, RepoDigests: Schema.optional(Schema.Array(Schema.String)) }))(JSON.parse(output))
+        }
+        if (operation === "pull") return managed.acquire(id)
+        if (operation === "close") return release(id)
+        if (operation === "observe") return leases.get(id)?.execution.observe() ?? "container-not-running"
+        throw new Error("Unsupported operation")
+      })()
+      socket.end(JSON.stringify({ ok: true, value }) + "\n")
+    }
+  })
+  const previous = await lstat(options.socket).catch((cause: NodeJS.ErrnoException) => {
+    if (cause.code !== "ENOENT") throw cause
+  })
+  if (previous) {
+    if (!previous.isSocket() || previous.uid !== process.getuid!()) throw new Error("Executor socket already exists with unexpected ownership")
+    const abandoned = await new Promise<boolean>((resolve) => {
+      const probe = connect(options.socket)
+      probe.setTimeout(1000, () => { probe.destroy(); resolve(false) })
+      probe.once("connect", () => { probe.destroy(); resolve(false) })
+      // Bun 1.3 reports ENOENT for an abandoned Unix socket whose inode
+      // still exists. The unchanged inode/type/owner check below fences it.
+      probe.once("error", (cause: NodeJS.ErrnoException) => resolve(cause.code === "ECONNREFUSED" || cause.code === "ENOENT"))
+    })
+    const current = await lstat(options.socket)
+    if (!abandoned || current.ino !== previous.ino || current.dev !== previous.dev) throw new Error("Executor socket already exists; inspect previous owner")
+    await rm(options.socket)
+  }
+  await new Promise<void>((resolve, reject) => {
+    server.once("error", reject)
+    server.listen(options.socket, resolve)
+  })
+  await chmod(options.socket, 0o600)
+  return {
+    close: async () => {
+      await Promise.all([...leases.keys()].map(release))
+      await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
+      await rm(options.socket, { force: true })
+    },
+  }
+}
+
+if (import.meta.main) {
+  process.umask(0o077)
+  const executor = await startExecutor({
+    socket: process.env.POSITRONIC_EXECUTOR_LISTEN!,
+    token: (await readFile(process.env.POSITRONIC_EXECUTOR_TOKEN_FILE!, "utf8")).trim(),
+    paths: Paths.resolvePositronicPaths(),
+    commands: Schema.decodeUnknownSync(Schema.Array(Schema.Array(Schema.String)))(JSON.parse(await readFile(process.env.POSITRONIC_EXECUTOR_POLICY_FILE!, "utf8"))),
+  })
+  for (const signal of ["SIGINT", "SIGTERM"] as const) process.once(signal, () => {
+    void executor.close().then(() => process.exit(0), () => process.exit(1))
+  })
+}

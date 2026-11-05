@@ -1,0 +1,32 @@
+import { connect } from "node:net"
+import { readFile } from "node:fs/promises"
+import { Schema } from "effect"
+
+export function enabled() {
+  return !!process.env.POSITRONIC_MCP_EXECUTOR_SOCKET
+}
+
+export async function request<T>(operation: string, args: readonly unknown[] = []): Promise<T> {
+  const token = (await readFile(process.env.POSITRONIC_MCP_EXECUTOR_TOKEN_FILE!, "utf8")).trim()
+  return new Promise<T>((resolve, reject) => {
+    const socket = connect(process.env.POSITRONIC_MCP_EXECUTOR_SOCKET!)
+    const chunks: Buffer[] = []
+    socket.setTimeout(60_000, () => socket.destroy(new Error("MCP executor timeout")))
+    socket.on("error", reject)
+    socket.on("close", () => reject(new Error("MCP executor connection closed")))
+    // Bun 1.3's Unix sockets can close before an asynchronous server replies
+    // to a half-closed request. Keep the request side open until the response.
+    socket.on("connect", () => socket.write(JSON.stringify({ version: 1, token, operation, args }) + "\n"))
+    socket.on("data", (chunk) => {
+      chunks.push(chunk)
+      if (chunks.reduce((size, value) => size + value.length, 0) > 4 * 1024 * 1024)
+        socket.destroy(new Error("MCP executor response too large"))
+    })
+    socket.on("end", () => {
+      const json = Schema.decodeUnknownOption(Schema.UnknownFromJsonString)(Buffer.concat(chunks).toString())
+      const response = Schema.decodeUnknownOption(Schema.Struct({ ok: Schema.Boolean, value: Schema.optional(Schema.Unknown) }))(json._tag === "Some" ? json.value : undefined)
+      if (response._tag === "None" || !response.value.ok) return reject(new Error("MCP executor rejected operation"))
+      resolve(response.value.value as T)
+    })
+  })
+}

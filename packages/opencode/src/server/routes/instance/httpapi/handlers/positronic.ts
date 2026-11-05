@@ -1016,22 +1016,7 @@ export const positronicHandlers = HttpApiBuilder.group(InstanceHttpApi, "positro
 
     const mcpImages = Effect.fn("PositronicHttpApi.mcpImages")(function* () {
       return yield* Effect.tryPromise({
-        try: async () => {
-          const proc = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], {
-            stdout: "pipe",
-            stderr: "pipe",
-          })
-          const [stdout, status] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
-          if (status !== 0) throw new Error("Docker image list failed")
-          const images = stdout
-            .split("\n")
-            .filter(Boolean)
-            .map((line) => {
-              const item = JSON.parse(line) as { ID: string; Repository: string; Tag: string }
-              return { id: item.ID, repository: item.Repository, tag: item.Tag }
-            })
-          return { images }
-        },
+        try: async () => ({ images: await mcpDocker.managedServers.localImages() }),
         catch: asMcpReadError,
       })
     })

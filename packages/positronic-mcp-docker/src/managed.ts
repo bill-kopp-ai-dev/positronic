@@ -10,6 +10,7 @@ import { ContainerResources } from "./container-resources"
 import { Paths } from "@positronic/projects"
 import { mcpAuditPath, registryPath } from "./paths"
 import { Executions, homeIdentity, isManagedCommand } from "./execution"
+import { enabled, request } from "./bridge"
 import {
   InstalledServer,
   McpDockerError,
@@ -108,12 +109,24 @@ export class ManagedServers {
   }
 
   async legacyServers(): Promise<string[]> {
+    if (enabled()) return request<string[]>("legacy")
     const proc = Bun.spawn(["docker", "ps", "--all", "--filter", "label=percival.mcp-docker.managed-by", "--format", '{{.Label "percival.mcp-docker.server-id"}}'], {
       stdout: "pipe", stderr: "ignore", timeout: 5_000,
     })
     const [output, code] = await Promise.all([new Response(proc.stdout).text(), proc.exited])
     if (code !== 0) throw new Error("MCP legacy label inspection unavailable")
     return [...new Set(output.split(/\s+/).filter((id) => idPattern.test(id)))]
+  }
+
+  async localImages(): Promise<{ id: string; repository: string; tag: string }[]> {
+    if (enabled()) return request("images")
+    const child = Bun.spawn(["docker", "image", "ls", "--no-trunc", "--format", "{{json .}}"], { stdout: "pipe", stderr: "ignore", timeout: 10_000 })
+    const [output, code] = await Promise.all([new Response(child.stdout).text(), child.exited])
+    if (code !== 0) throw new Error("Docker image list failed")
+    return output.split("\n").filter(Boolean).map((line) => {
+      const image = Schema.decodeUnknownSync(Schema.Struct({ ID: Schema.String, Repository: Schema.String, Tag: Schema.String }))(JSON.parse(line))
+      return { id: image.ID, repository: image.Repository, tag: image.Tag }
+    })
   }
 
   constructor(
@@ -138,6 +151,7 @@ export class ManagedServers {
   }
 
   async acquire(appId: string) {
+    if (enabled()) return request<{ source: { type: "pinned-image"; reference: string }; snapshotSha256: string }>("pull", [appId])
     const lock = await this.capabilitiesLock()
     const app = lock.apps.find((app) => app.id === appId)
     if (!app) throw error("invalid-manifest", "MCP app is not authorized in capabilities.lock")
@@ -978,6 +992,7 @@ async function writeJson(file: string, value: unknown): Promise<void> {
 }
 
 async function inspectDockerImage(image: string): Promise<{ Id: string; RepoDigests?: readonly string[] }> {
+  if (enabled()) return request<{ Id: string; RepoDigests?: readonly string[] }>("image", [image])
   const proc = Bun.spawn(["docker", "image", "inspect", image, "--format", "{{json .}}"], { stdout: "pipe", stderr: "pipe" })
   const [stdout, stderr, status] = await Promise.all([new Response(proc.stdout).text(), new Response(proc.stderr).text(), proc.exited])
   if (status !== 0) throw error("docker", stderr.trim() || "MCP image is not present")
