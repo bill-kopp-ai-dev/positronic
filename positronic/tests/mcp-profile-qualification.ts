@@ -34,6 +34,7 @@ const output = process.argv[4]
 const abortTrials = Number(process.argv[5] ?? 5)
 const authenticatedMail = name === "agentmail" && process.argv.includes("--agentmail-auth")
 const sendMail = name === "agentmail" && process.argv.includes("--send-authorized-email")
+const calendarWorkload = name === "khan-calendar" && process.argv.includes("--calendar-workload")
 const workloadMode = process.argv.find((arg) => arg.startsWith("--research-workload="))?.split("=")[1]
 if (workloadMode && (name !== "deep-research" || !["success", "cancel", "timeout", "total-deadline"].includes(workloadMode))) throw new Error("Invalid research workload mode")
 if (sendMail && !authenticatedMail) throw new Error("Sending requires --agentmail-auth")
@@ -75,7 +76,7 @@ const config = await manager.saveConfig(server.id, undefined, {
   mounts: [{ source: join(root, "data"), target: profile.target, readonly: false },
     ...(authenticatedMail ? [{ source: "/home/bill/.positronic/mcp/secrets/agentmail.env", target: "/app/.env", readonly: true }] : [])],
   env: authenticatedMail ? { AGENTMAIL_ENV_FILE: "/app/.env" } : { ...profile.env, ...workloadEnv },
-  allowedTools: [profile.tool, ...(authenticatedMail ? ["mail_get_inbox_info"] : []), ...(sendMail ? ["mail_send_email"] : []), ...(workloadMode ? ["research_deep", "research_get_sources", "research_write_report"] : [])],
+  allowedTools: [profile.tool, ...(authenticatedMail ? ["mail_get_inbox_info"] : []), ...(sendMail ? ["mail_send_email"] : []), ...(workloadMode ? ["research_deep", "research_get_sources", "research_write_report"] : []), ...(calendarWorkload ? ["khan_create_event", "khan_search_events", "khan_get_event", "khan_delete_event_safe"] : [])],
   permissions: { resources: ["*"], resourceTemplates: ["*"], prompts: ["*"] },
   resources: { memoryMiB: profile.memoryMiB, cpus: 0.5, cpuShares: 256, pidsLimit: 64, readOnly: true },
 }, 0)
@@ -166,6 +167,31 @@ try {
   await check(`tools/call ${profile.tool}`, async () => {
     assertResult(await call())
   })
+  if (calendarWorkload) {
+    const invoke = async (toolName: string, input: Record<string, unknown>) => {
+      const selected = tools.tools.find((item) => item.name === toolName)
+      if (!selected) throw new Error(`Missing calendar tool ${toolName}`)
+      await manager.authorize(root, server.id, toolName)
+      const result = await McpCatalog.callTool(selected, client, input, undefined, deadline,
+        (outcome) => manager.recordCallResult(root, server.id, toolName, outcome))
+      if (result.isError) throw new Error(`${toolName} returned an error`)
+      return result.content.flatMap((part) => part.type === "text" ? [part.text] : []).join("\n")
+    }
+    const title = "StageTwoSyntheticQualification"
+    await check("calendar create isolated event", async () => {
+      const result = await invoke("khan_create_event", { title, start: "tomorrow 14:00", end: "tomorrow 15:00" })
+      if (!result.includes(title)) throw new Error(`Event creation failed: ${result}`)
+    })
+    await check("calendar search and read isolated event", async () => {
+      if (!(await invoke("khan_search_events", { query: title })).includes(title)) throw new Error("Event search failed")
+      if (!(await invoke("khan_get_event", { exact_term: title })).includes(title)) throw new Error("Event read failed")
+    })
+    await check("calendar safe delete and verify absence", async () => {
+      if (!(await invoke("khan_delete_event_safe", { exact_term: title })).includes(title)) throw new Error("Delete preview failed")
+      if (!(await invoke("khan_delete_event_safe", { exact_term: title, confirm: true })).includes("DELETED")) throw new Error("Delete failed")
+      if (!(await invoke("khan_search_events", { query: title })).includes("No events match")) throw new Error("Deleted event is still present")
+    })
+  }
   const containers = Bun.spawnSync(["docker", "ps", "--filter", `label=io.positronic.server-name=${server.id}`, "--format", "{{.ID}}"])
   const id = containers.stdout.toString().trim()
   if (containers.exitCode !== 0 || !id || id.includes("\n")) throw new Error("Fixture identity mismatch")
