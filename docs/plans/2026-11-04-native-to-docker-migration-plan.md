@@ -1,11 +1,12 @@
 # Migração do Positronic nativo para Docker
 
 - **Data:** 2026-11-04.
-- **Estado:** etapas 1, 2 e 3 concluídas; candidata Docker implantada e aprovada por Bill. A etapa 4 aguarda instrução.
+- **Estado:** etapas 1, 2 e 3 concluídas; etapa 4 promovida e validada no boot corrente. Bill fará o reboot manual; faltam a verificação técnica após esse boot e sua confirmação de uso. Etapa 5 pendente.
 - **Owner e operador:** Bill Kopp, único decisor.
 - **Execução técnica:** Codex.
-- **Destino:** esta máquina, atualmente operada com o launcher `positronic` e
-  `positronic-broker-native.service`.
+- **Destino:** esta máquina, operada em Docker pelas units
+  `positronic-docker.service` e `positronic-docker-executor.service`; o launcher
+  `positronic` abre a TUI. A instalação nativa permanece disponível para retorno.
 - **Registro principal desta migração:** este plano. O [Stage-2](2026-10-27-stage-2-remediation-plan.md)
   conserva o histórico de remediações, builds e operações anteriores.
 
@@ -575,35 +576,100 @@ ou um teste de TUI sem modelo não concluem esta etapa.
 
 **Responsável técnico:** Codex. **Reboot real:** coordenado com Bill.
 
-- [ ] Promover a candidata aprovada, conservando a identidade da imagem testada.
+- [x] Promover a candidata aprovada, conservando a identidade da imagem testada.
   Se uma mudança exigir reconstrução, verificar o delta e devolver a Bill os
   comportamentos afetados para teste, sem reiniciar toda a campanha por rotina.
-- [ ] Configurar a inicialização do Docker e da stack no boot, tomando o Percival
+- [x] Configurar a inicialização do Docker e da stack no boot, tomando o Percival
   em `/home/bill/Projects/nanobot` como referência operacional. Verificar paths,
   mounts e disponibilidade do estado antes do início; a implantação deve subir
   sem login no terminal ou abertura da TUI.
-- [ ] Usar Compose para o agente e eventual executor/broker, com dependências,
+- [x] Usar Compose para o agente e eventual executor/broker, com dependências,
   restart e reconciliação apropriados. O gestor Positronic permanece responsável
   pelos MCPs; Compose não deve disputar o lifecycle dos mesmos containers.
-- [ ] Garantir que todos os MCPs habilitados da instalação iniciem e conectem
+- [x] Garantir que todos os MCPs habilitados da instalação iniciem e conectem
   automaticamente. Não ativar servidores desabilitados por inferência; se houver
   algum, informar Bill para definir seu destino.
-- [ ] Desabilitar o início automático do serviço nativo e confirmar que há uma
+- [x] Desabilitar o início automático do serviço nativo e confirmar que há uma
   única autoridade. Manter a release e a configuração anteriores para retorno.
-- [ ] Fazer `positronic` abrir a TUI do servidor Docker permanente, inclusive
+- [x] Fazer `positronic` abrir a TUI do servidor Docker permanente, inclusive
   quando chamado a partir de um diretório de projeto. Fechar e reabrir a TUI
   deve preservar o servidor, os MCPs e o estado.
-- [ ] Validar parada, reinício e recuperação do agente/executor e dos MCPs sem
+- [x] Validar parada, reinício e recuperação do agente/executor e dos MCPs sem
   afetar containers Percival, apagar dados ou repetir efeitos remotos incertos.
 - [ ] Coordenar um reboot real com Bill. Após o boot, conferir agente e todos os
   MCPs habilitados antes de abrir a TUI; depois Bill confirma o uso habitual.
   O relato de Bill basta para a parte manual; não há entrega de anexos.
-- [ ] Deixar um procedimento de atualização e rollback com imagens, configuração
+- [x] Deixar um procedimento de atualização e rollback com imagens, configuração
   e estado compatíveis. Alterações de schema e dados produzidos após o corte
   precisam ser consideradas; voltar a imagem não desfaz uma migração de dados.
 
 **Saída:** Docker é o modo operacional permanente; agente e MCPs sobem com a
 máquina e `positronic` continua sendo o comando cotidiano.
+
+### Promoção permanente — 2026-11-05, aguardando prova de reboot
+
+A candidata foi promovida sem rebuild. Image ID e versão permanecem
+`sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760` e
+`0.1.0-dev.89a09675190e.dirty.371d790c8d88`. A decisão de risco de Bill
+continua limitada a este digest e perfil.
+
+Docker Engine e `docker.socket` estão habilitados e ativos no systemd do
+sistema; o user manager de Bill está ativo com `Linger=yes`. Foram instaladas e
+habilitadas no `default.target` as units:
+
+| Unit | Responsabilidade e recuperação |
+|---|---|
+| `positronic-docker-executor.service` | Executor persistente, guardado por `flock`, com `Restart=on-failure`; valida Engine, policy e token file antes de servir. |
+| `positronic-docker.service` | Exige e ordena após o executor; `docker compose up -d --wait`; `ExecStartPost` aguarda health/version e todos os MCPs ativados prontos; `ExecStop` usa `compose down --timeout 60`, sem remover volumes/dados. |
+
+Os dois serviços Compose usam `restart: unless-stopped`, conservando a imagem
+por digest, mounts, portas loopback, usuário, rootfs read-only, `cap_drop`, NNP
+e secrets por arquivo. A stack inicia o reconciliador depois da health do
+agente; os seis MCPs continuam geridos exclusivamente pelo gestor Positronic,
+fora do lifecycle do Compose. O inventário consultado tem seis servidores,
+todos `activated=true`, escopo Global e sem atribuições locais; não há servidor
+desabilitado a decidir.
+
+O `positronic-broker-native.service` está inativo e desabilitado para boot. A
+release, unit, configuração e estado nativos continuam preservados. O launcher
+`~/.local/bin/positronic` agora faz attach à TUI Docker com diretório corrente
+do projeto; o script anterior foi preservado como `positronic-native`, e o
+procedimento `return-to-native` restaura o launcher e o boot nativo depois de
+parar a stack. O rollback foi revisto para verificar primeiro que não há
+sessões ativas, parar Docker, validar o serviço nativo e só então restaurar o
+launcher. Não foi executado contra os dados reais.
+
+Antes das reinicializações, `/api/session/active` e `/session/status` estavam
+vazios. `positronic --version` mostrou a versão da imagem. A TUI abriu pelo
+launcher dentro de `alternative-positronic`, carregou o projeto correto e foi
+fechada com Ctrl-C; o agente e os MCPs continuaram ativos. Depois foram
+reiniciadas a unit da stack e a unit do executor. Após cada ciclo, o health e o
+bootcheck confirmaram os mesmos seis MCPs (`agentmail`, `khan-calendar`,
+`deep-research`, `notes`, `weather`, `osm`) como `ready` e conectados. Os IDs,
+imagens e `StartedAt` dos containers Nanobot/Percival conferem com a baseline
+do corte; nenhuma operação de lifecycle foi dirigida a eles. `docker compose
+config --quiet` passou para a configuração promovida.
+
+**Coordenação de Bill — 2026-11-05:** Bill informou que reiniciará a máquina
+manualmente e solicitou atualizar este plano, commitar as alterações da etapa e
+publicá-las em `main` antes do reboot. Codex não executará o reboot. Essa
+instrução não representa confirmação de que ele já ocorreu.
+
+Após o reboot manual, antes de abrir a TUI, Codex verifica as units, a ausência
+do escritor nativo e o bootcheck de health/version e dos seis MCPs:
+
+```sh
+systemctl --user status positronic-docker.service positronic-docker-executor.service --no-pager
+systemctl --user is-enabled positronic-broker-native.service
+systemctl --user is-active positronic-broker-native.service
+python3 /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/operate.py bootcheck /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0
+```
+
+O resultado esperado do serviço nativo é `disabled`/`inactive`; esses comandos
+retornam status não zero nessas condições. As units Docker devem estar ativas,
+e o bootcheck deve mostrar a versão aprovada e os seis MCPs prontos. Depois
+Bill abre `positronic` e confirma o uso habitual. Até essa prova, a implantação
+está permanente e validada no boot corrente, mas a etapa 4 permanece aberta.
 
 ## 5. Atualizar a documentação, especialmente o README
 
@@ -632,8 +698,8 @@ e recuperar o agente sem depender da conversa de implantação.
 |---|---|---|
 | 1. Atualização local | Concluída | Candidata `0.1.0-native.fa1da06fd1a7.dirty.61e2d07ff646` instalada; health, MCPs, TUI e backup conferidos. |
 | 2. Testes locais por Bill | Concluída | Candidata nativa aprovada por Bill em 2026-11-05, conforme registro da etapa 2. |
-| 3. Deploy e testes Docker | Aguardando testes de Bill | Riscos aceitos, backup/corte concluídos; Docker saudável com seis MCPs, inferência e TUI reais. Testar com `positronic-docker-test`. |
-| 4. Implantação permanente | Pendente | Inclui inicialização de agente/MCPs e reboot real. |
+| 3. Deploy e testes Docker | Concluída | Candidata Docker aprovada por Bill em 2026-11-05, conforme registro da etapa 3. |
+| 4. Implantação permanente | Aguardando reboot manual de Bill | Units Docker habilitadas, nativo desabilitado, launcher promovido e reinícios controlados validados; faltam prova após reboot e confirmação de uso por Bill. |
 | 5. Documentação | Pendente | README e operação alinhados ao resultado implantado. |
 
 Ao executar, registrar aqui somente versões/identidades necessárias à operação,
