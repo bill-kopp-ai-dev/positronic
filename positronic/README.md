@@ -8,9 +8,14 @@
 
 - **Base:** F3.8 consolidou fontes e patches no monorepo. F4.0 e o gate G-4.0-B
   foram aprovados; consulte `positronic/AGENTS.md` para o estado atual das fases.
-- **Distribuição:** F5.0 trata release, instalação e operação. F6.0 trata
-  catálogo MCP aberto e executor host restrito; esses escopos permanecem
-  separados.
+- **Operação local:** a migração desta máquina para Docker, com boot systemd,
+  launcher habitual e executor MCP restrito, está registrada no
+  [plano de migração](../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+  O serviço nativo foi preservado para rollback e permanece desabilitado.
+- **Roadmap:** F5.0 continua tratando release/distribuição geral, IaC e
+  operação instalável. F6.0 continua tratando App Store aberta e Native MCP
+  Manager. A qualificação do executor host local nesta migração não fecha
+  essas entregas de produto.
 - **Remediação atual:** veja o [plano stage-2](../docs/plans/2026-10-27-stage-2-remediation-plan.md).
 - **Estratégia de fork:** [ADR 0001](./docs/decisions/0001-fork-strategy.md) — cherry-pick modular sob demanda, com fontes e patches incorporados ao monorepo (F3.8).
 - **Plano atual:** [`docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md`](./docs/plans/closed/POSITRONIC_F2_EXECUTION_PLAN.md) — F2 (MCP, Skills Workshop, Memory Graphify, TUI) concluído; pendências delegadas a [`docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md`](./docs/plans/closed/POSITRONIC_CAPABILITY_MCP_PLAN.md) e [`docs/plans/POSITRONIC_F3_EXECUTION_PLAN.md`](docs/plans/closed/POSITRONIC_F3_EXECUTION_PLAN.md) §F3.5

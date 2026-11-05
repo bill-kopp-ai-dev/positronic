@@ -1,5 +1,10 @@
 # Stage-2 — Remediação do agente Positronic
 
+> A operação local nativo→Docker e sua prova após reboot são registradas no
+> [plano de migração de 2026-11-04](./2026-11-04-native-to-docker-migration-plan.md).
+> Este plano Stage-2 continua sendo o registro de remediação/qualificação de
+> código e imagens; o registro de migração não reabre nem duplica seus gates.
+
 **Data / revisão:** 2026-10-27 / 1.0; revisado em 2026-11-02 / 2.0; revisado em
 2026-11-02 / 3.0; processo simplificado em 2026-11-02 / 3.1; auditoria contra
 o checkout atual em 2026-11-02 / 4.0; decisões registradas em 2026-11-02 / 5.0;

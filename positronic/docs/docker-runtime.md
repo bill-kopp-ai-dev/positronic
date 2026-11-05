@@ -1,8 +1,10 @@
 # Imagem OCI local — F3.A
 
-> Documento histórico recuperado do commit `d63d22c515ca` em 2026-11-02.
-> Os resultados abaixo conservam suas datas e não qualificam o código atual.
-> Execução corrente: [Stage-2](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
+> Contrato da imagem OCI de referência e registro histórico F3.A/F4.0.
+> A implantação operacional local atual foi promovida em 2026-11-05 e está no
+> [plano de migração nativo→Docker](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+> Qualificação e remediação de código Stage-2 continuam no
+> [plano Stage-2](../../docs/plans/2026-10-27-stage-2-remediation-plan.md).
 > Build/instalação nativa: [instruções atuais](../../AGENTS.md#native-release-build-and-installation);
 > build OCI: `python3 positronic/scripts/positronic-docker-build.py --output /tmp/<diretorio-unico>`
 > no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
@@ -104,9 +106,12 @@ exige preflight/G2; instalação/Compose/backup são F4. Nenhum exemplo publica
 portas. Para acesso pelo host, a opção explícita
 `--publish 127.0.0.1:4096:4096` expõe somente loopback.
 
-O core não contém Docker CLI e não recebe socket/API do Engine. MCP
-gerenciado nesse deployment aguarda o executor F5; broker em host tem
-aceite separado. Shell, Git, CA, ripgrep, libc/libstdc++/libgcc e libcrypto
+O core não contém Docker CLI e não recebe socket/API do Engine. Na implantação
+local descrita no plano de migração, MCP gerenciado usa o executor host
+restrito, autenticado por socket Unix/token e limitado por policy externa; o
+Engine não é montado no agente. Isso qualifica esta implantação local, mas não
+conclui a distribuição geral F5.0 nem a App Store/Native MCP Manager F6.0.
+Shell, Git, CA, ripgrep, libc/libstdc++/libgcc e libcrypto
 são dependências da imagem; Python, Node/npm e toolchains de projetos
 externos não integram o runtime homologado.
 
@@ -226,4 +231,7 @@ O teste C exige compilador/headers libcrypto no host. Drivers Docker criam
 fixtures novas em `/tmp`, preparam seu ownership e encerram containers.
 O smoke nativo extrai o produto da imagem e usa processos separados/HOMEs
 novos para Graphify/SQLite. Fixtures ficam como evidência. Nenhum HOME real
-é utilizado. Memory com volume Docker continua diferida pela ADR 0022.
+é utilizado. Memory com volume Docker continua diferida pela ADR 0022. Para
+operar, atualizar ou retornar a instalação local, use o runbook do README e
+o plano de migração; estes exemplos descrevem contratos de imagem/fixture,
+não comandos de operação daquela instalação.

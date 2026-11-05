@@ -8,10 +8,17 @@
 > no monorepo, sem submódulo; MCP: [contrato atual](../../packages/positronic-mcp-docker/README.md).
 
 
-A [ADR 0046](decisions/0046-mcp-execution-ownership.md) autoriza a ponte
-Linux nativa até o executor F5. `opencode serve` continua sendo a autoridade;
-systemd supervisiona um binário identificado por hash. A HOME existente fica
-no mesmo UID, com configuração, inventário e opt-ins preservados.
+A [ADR 0046](decisions/0046-mcp-execution-ownership.md) registra a ponte
+Linux nativa que foi a autoridade antes da migração local para Docker. Desde
+2026-11-05, `positronic-docker.service` é a autoridade operacional desta
+máquina e o `positronic-broker-native.service` está preservado, porém
+desabilitado. Não inicie o broker nativo enquanto Docker estiver usando a
+mesma HOME. O procedimento de retorno coordenado está no
+[plano de migração](../../docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+
+Os comandos abaixo descrevem a instalação nativa preservada e só devem ser
+usados depois do rollback controlado, quando a stack Docker tiver liberado o
+estado.
 
 ## Operação
 
@@ -152,7 +159,7 @@ janela coordenada, pois interrompe os demais produtos do host. Habilitação,
 start e restart não substituem evidência pós-reboot nem o percurso humano
 W.b/F3.0.1. Resultados estão no [relatório](reports/POSITRONIC_ISSUE_0015_2026-10-20.md).
 
-## Compose canônico
+## Compose de referência e transição
 
 [`core.compose.yml`](../compose/core.compose.yml) é a referência OCI F4.F3:
 imagem local fixada/digest, `pull_policy: never`, bind somente loopback,
@@ -162,6 +169,9 @@ Definir `POSITRONIC_IMAGE`, `POSITRONIC_OCI_HOME` e
 `docker compose ... stop agent` preserva os dados. Não usar `down -v`.
 
 A fixture OCI usa outro endpoint/HOME. Nunca ativar OCI como segundo escritor
-da HOME nativa. O core OCI não recebe Docker CLI/socket: MCP aguarda F5.
-A retirada da ponte exige executor homologado, compatibilidade da HOME e
-rollback ensaiado. Compose não encerra os gates F4/F5 por consequência.
+da HOME nativa. O core OCI não recebe Docker CLI/socket. O Compose de
+referência descreve o contrato OCI; a implantação real acrescenta executor
+host restrito por socket Unix/token, fora do agente, e reconciliação dos MCPs
+habilitados. Essa qualificação local não conclui os gates gerais de
+release/distribuição F5.0 nem App Store/Native MCP Manager F6.0. O runbook
+operacional corrente está no README e no plano de migração.

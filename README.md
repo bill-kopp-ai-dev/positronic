@@ -12,8 +12,11 @@ não substitui o modelo de acesso técnico descrito no
 O projeto estende a base upstream com a identidade `<positronic>`, projetos, journal, goals,
 schedules, MCPs Docker-first, Skills Workshop, memória declarativa, Dream
 System e rotas TUI Positronic. F3.8 consolidou o fork no monorepo; o gate F4.0
-foi aprovado. Distribuição e operação seguem no escopo F5.0, enquanto catálogo
-aberto e executor host restrito pertencem a F6.0.
+foi aprovado. A migração local desta máquina para Docker está registrada no
+[plano de migração](./docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+Ela não conclui a distribuição geral F5.0 nem a App Store/Native MCP Manager
+F6.0; o executor host restrito usado por esta instalação foi qualificado no
+escopo local do plano.
 
 O runtime vive em um monorepo: aplicação e workspaces upstream incorporados
 em `packages/`, capabilities em `packages/positronic-*`, fachada em
@@ -22,7 +25,7 @@ em `packages/`, capabilities em `packages/positronic-*`, fachada em
 O layout e o fluxo auditado por SHA estão em [positronic/AGENTS.md](./positronic/AGENTS.md).
 O trabalho stage-2 está em [seu plano](./docs/plans/2026-10-27-stage-2-remediation-plan.md).
 
-## Quickstart
+## Desenvolvimento
 
 Estado global do agente em `$HOME/.positronic` no dev e em prod, com override
 por `POSITRONIC_HOME`. O lancador dev isola sessoes/configuracoes upstream
@@ -60,6 +63,69 @@ Projetos novos sao criados em `$HOME/Projects/<nome>` por padrao, tanto no
 dev quanto no runtime usado pela futura distribuicao. `POSITRONIC_PROJECTS`
 opcional substitui o **pai** de `Projects/`; nao e necessario configura-lo
 para usar `~/Projects`. Pastas existentes nao sao sobrescritas por `create`.
+
+## Operação Docker nesta máquina
+
+A instalação operacional local usa Docker Engine, Docker Compose, systemd de
+usuário com linger habilitado e o launcher `~/.local/bin/positronic`. As units
+`positronic-docker.service` e `positronic-docker-executor.service` iniciam o
+agente e a reconciliação no boot. O Compose fixa a imagem aprovada por image
+ID; HOME, configuração, projetos, credenciais e dados existentes permanecem
+nos paths do host montados pela instalação. O modo nativo fica preservado para
+rollback, mas seu serviço está desabilitado para evitar dois escritores no
+mesmo estado.
+
+Os dois contêineres da stack têm nomes por função: `positronic-agent-server-1`
+serve a API/TUI e `positronic-mcp-reconciler-1` reconcilia os MCPs habilitados.
+Os contêineres de servidores MCP mantêm seus próprios nomes de inventário.
+
+```bash
+# Abrir a TUI conectada ao agente Docker persistente
+positronic
+
+# Conectar com contexto de um projeto
+positronic /home/bill/Projects/nome-do-projeto
+
+# Consultar serviços e saúde sem abrir a TUI
+systemctl --user status positronic-docker.service positronic-docker-executor.service --no-pager
+python3 /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/operate.py health /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0
+
+# Após reboot, validar versão e todos os MCPs habilitados
+python3 /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/operate.py bootcheck /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0
+```
+
+A senha do servidor é lida de um arquivo privado montado como secret; valores
+de credenciais não pertencem a comandos, logs ou documentação. Credenciais de
+providers e MCPs permanecem na configuração/estado existente e usam as
+referências de arquivo configuradas.
+
+Fechar a TUI encerra apenas o cliente: agente, executor, MCPs e dados continuam
+ativos. `systemctl --user stop positronic-docker.service` para o Compose do
+agente e reconciliador, preservando os dados montados no host; o serviço do
+executor é independente. `systemctl --user start positronic-docker.service`
+reconcilia a stack novamente. Não use `docker compose down -v` nem remova paths
+de estado para parar o agente. Remover dados é uma operação separada e não faz
+parte da parada normal.
+
+Para atualizar, gere e qualifique uma nova imagem e siga o procedimento de
+backup, promoção e rollback no [plano de migração](./docs/plans/2026-11-04-native-to-docker-migration-plan.md).
+Não troque a referência fixada por uma tag flutuante. O backup consistente do
+corte desta instalação está em
+`/home/bill/.local/state/positronic/backups/docker-step3-20261105T134342Z`;
+rollouts futuros devem criar um novo backup antes da troca.
+
+O retorno normal ao nativo, com TUI fechada e sem sessões ativas, usa o
+launcher de rollback instalado. Ele desliga a stack Docker, verifica ownership
+e reativa o serviço nativo preservado:
+
+```bash
+/home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/return-to-native
+```
+
+O script recusa a troca se não puder provar que o estado está livre. Para
+diagnóstico, consulte `journalctl --user -u positronic-docker.service` e
+`journalctl --user -u positronic-docker-executor.service`. MCPs são geridos
+pelo Positronic; não altere containers Nanobot/Percival como parte desta stack.
 
 ## F2 Atual
 

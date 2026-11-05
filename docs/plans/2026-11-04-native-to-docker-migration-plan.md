@@ -1,7 +1,7 @@
 # Migração do Positronic nativo para Docker
 
 - **Data:** 2026-11-04.
-- **Estado:** etapas 1, 2 e 3 concluídas; etapa 4 promovida e validada no boot corrente. Bill fará o reboot manual; faltam a verificação técnica após esse boot e sua confirmação de uso. Etapa 5 pendente.
+- **Estado:** etapas 1–5 concluídas em 2026-11-05; auditoria e limpeza de imagens antigas concluídas no mesmo dia.
 - **Owner e operador:** Bill Kopp, único decisor.
 - **Execução técnica:** Codex.
 - **Destino:** esta máquina, operada em Docker pelas units
@@ -17,11 +17,10 @@ capacidades. Ao final, o agente e todos os seus servidores MCP habilitados
 iniciam junto com a máquina; digitar `positronic` abre a TUI conectada ao
 agente em Docker. Fechar a TUI não encerra o agente nem os MCPs.
 
-O plano foi criado antes da execução. Bill autorizou a execução da etapa 1 em
-2026-11-04; essa instrução cobre o build, backup, instalação e verificações
-locais descritos abaixo. As demais etapas aguardam suas instruções e os
-resultados previstos, reutilizando a autorização dentro do escopo solicitado. O escopo é local;
-publicação de imagens e implantação em VPS não são necessárias para concluí-lo.
+O plano foi criado antes da execução. Bill autorizou a etapa 1 em 2026-11-04;
+em seguida, suas instruções explícitas autorizaram as etapas 2–5 dentro dos
+escopos descritos abaixo. O escopo é local; publicação de imagens e
+implantação em VPS não são necessárias para concluí-lo.
 
 **A palavra de Bill é suficiente para os testes manuais.** Nas etapas 2 e 3,
 Bill testa e informa se está aprovado ou quais problemas precisam de ajuste.
@@ -596,9 +595,10 @@ ou um teste de TUI sem modelo não concluem esta etapa.
   deve preservar o servidor, os MCPs e o estado.
 - [x] Validar parada, reinício e recuperação do agente/executor e dos MCPs sem
   afetar containers Percival, apagar dados ou repetir efeitos remotos incertos.
-- [ ] Coordenar um reboot real com Bill. Após o boot, conferir agente e todos os
-  MCPs habilitados antes de abrir a TUI; depois Bill confirma o uso habitual.
-  O relato de Bill basta para a parte manual; não há entrega de anexos.
+- [x] Coordenar o reboot real com Bill e verificar agente, executor e todos os
+  MCPs habilitados antes de abrir a TUI.
+- [x] Bill confirma o uso habitual depois do reboot. Seu relato basta para a
+  parte manual; não há entrega de anexos.
 - [x] Deixar um procedimento de atualização e rollback com imagens, configuração
   e estado compatíveis. Alterações de schema e dados produzidos após o corte
   precisam ser consideradas; voltar a imagem não desfaz uma migração de dados.
@@ -606,7 +606,7 @@ ou um teste de TUI sem modelo não concluem esta etapa.
 **Saída:** Docker é o modo operacional permanente; agente e MCPs sobem com a
 máquina e `positronic` continua sendo o comando cotidiano.
 
-### Promoção permanente — 2026-11-05, aguardando prova de reboot
+### Promoção permanente — 2026-11-05, reboot e uso habitual validados
 
 A candidata foi promovida sem rebuild. Image ID e versão permanecem
 `sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760` e
@@ -667,27 +667,41 @@ python3 /home/bill/.local/share/positronic/docker-candidate/real-fa4c69797ff0/op
 
 O resultado esperado do serviço nativo é `disabled`/`inactive`; esses comandos
 retornam status não zero nessas condições. As units Docker devem estar ativas,
-e o bootcheck deve mostrar a versão aprovada e os seis MCPs prontos. Depois
-Bill abre `positronic` e confirma o uso habitual. Até essa prova, a implantação
-está permanente e validada no boot corrente, mas a etapa 4 permanece aberta.
+e o bootcheck deve mostrar a versão aprovada e os seis MCPs prontos.
+
+**Prova pós-reboot — 2026-11-05:** as duas units Docker iniciaram neste boot
+(executor às 13:53:29 -03; stack saudável às 13:53:42 -03). O bootcheck da
+unit passou e reportou a versão `0.1.0-dev.89a09675190e.dirty.371d790c8d88`
+e os seis MCPs ativados como prontos e conectados: `agentmail`,
+`khan-calendar`, `deep-research`, `notes`, `weather` e `osm`. O serviço nativo
+retornou `disabled` e `inactive`. `docker ps` mostrou a imagem aprovada
+`sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760`,
+o agente saudável, reconciliador e seis containers MCP; as capturas enviadas
+por Bill mostram esse conjunto em execução. Também continuaram ativos os oito
+containers Nanobot/Percival (gateway, broker e seis servidores); IDs e imagens
+correspondem aos do corte, e nenhuma operação foi dirigida a eles. A TUI ainda
+foi aberta depois do reboot pelo comando habitual `positronic`. Bill informou
+que o launcher criou o container cliente e exibiu a TUI `<positronic>` com a
+opção de continuar a sessão existente. A confirmação encerra o teste manual da
+etapa 4.
 
 ## 5. Atualizar a documentação, especialmente o README
 
 **Responsável:** Codex.
 
-- [ ] Atualizar o [README.md da raiz](../../README.md) para apresentar Docker
+- [x] Atualizar o [README.md da raiz](../../README.md) para apresentar Docker
   como modo operacional implantado, com pré-requisitos, preparação do estado,
   inicialização, comando `positronic`, acesso por projeto e persistência.
-- [ ] Documentar autenticação e referências a secrets sem valores; distinguir
+- [x] Documentar autenticação e referências a secrets sem valores; distinguir
   abrir a TUI, fechar a TUI, parar a stack e remover dados.
-- [ ] Incluir operação no boot, status/health, MCPs, atualização de imagem,
+- [x] Incluir operação no boot, status/health, MCPs, atualização de imagem,
   backup, rollback e diagnóstico básico, com comandos conferidos na instalação.
-- [ ] Atualizar os guias de runtime/native/MCP e as instruções do repositório
+- [x] Atualizar os guias de runtime/native/MCP e as instruções do repositório
   afetadas. Explicar o papel do modo nativo após a migração e reconciliar as
   referências F5/F6 com o que efetivamente foi implementado.
-- [ ] Ligar o Stage-2 e os resumos a este registro, mantendo o histórico datado.
+- [x] Ligar o Stage-2 e os resumos a este registro, mantendo o histórico datado.
   Corrigir links e exemplos operacionais alterados; evitar relatórios duplicados.
-- [ ] Conferir os comandos/documentos afetados e `git diff --check`.
+- [x] Conferir os comandos/documentos afetados e `git diff --check`.
 
 **Saída:** a documentação descreve a instalação real e permite operar, atualizar
 e recuperar o agente sem depender da conversa de implantação.
@@ -699,9 +713,70 @@ e recuperar o agente sem depender da conversa de implantação.
 | 1. Atualização local | Concluída | Candidata `0.1.0-native.fa1da06fd1a7.dirty.61e2d07ff646` instalada; health, MCPs, TUI e backup conferidos. |
 | 2. Testes locais por Bill | Concluída | Candidata nativa aprovada por Bill em 2026-11-05, conforme registro da etapa 2. |
 | 3. Deploy e testes Docker | Concluída | Candidata Docker aprovada por Bill em 2026-11-05, conforme registro da etapa 3. |
-| 4. Implantação permanente | Aguardando reboot manual de Bill | Units Docker habilitadas, nativo desabilitado, launcher promovido e reinícios controlados validados; faltam prova após reboot e confirmação de uso por Bill. |
-| 5. Documentação | Pendente | README e operação alinhados ao resultado implantado. |
+| 4. Implantação permanente | Concluída | Reboot real confirmado; units Docker, versão, executor e seis MCPs prontos; nativo `disabled`/`inactive`; Bill confirmou que `positronic` abriu a TUI Docker e ofereceu continuar a sessão existente. |
+| 5. Documentação | Concluída | README, runbooks Docker/nativo e instruções atualizados para a implantação local e os limites F5/F6; comandos e diff conferidos. |
 
 Ao executar, registrar aqui somente versões/identidades necessárias à operação,
 resultados técnicos resumidos, relatos de Bill e problemas ainda abertos. Não
 exigir um pacote de comprovação dos testes manuais.
+
+## Auditoria e limpeza de imagens locais — 2026-11-05
+
+Bill solicitou auditar e remover imagens antigas dos servidores MCP e do agente
+Positronic, mantendo a imagem mais atualizada. O inventário foi cruzado por
+image ID com todos os contêineres ativos/parados antes da remoção. Foram
+removidas 33 imagens sem contêiner dependente: seis versões/candidatas antigas
+do agente Positronic (quatro builds de 2026-11-05, `positronic:dev-59454d137259`
+e `positronic:iac-diagnostic-*`) e 27 imagens de teste ou versões antigas MCP
+(Deep Research 14, Calendar 3, AgentMail 5, OSM 3, Notes 1 e smoke 1). Também
+foi removido o alias `positronic-stage2/base-research` de um digest antigo
+mantido sob a tag Percival porque ainda está em uso.
+
+A única imagem/tag do agente Positronic que permanece é a candidata aprovada
+`positronic:dev-89a09675190e-dirty-371d790c8d88`, image ID
+`sha256:fa4c69797ff0fbfe6b4516ecae3de41823c7a6ed74c6bf0af205f944311cf760`.
+As seis imagens MCP habilitadas e conectadas no Positronic foram preservadas:
+
+| MCP | Image ID ativo |
+|---|---|
+| AgentMail | `sha256:49112692cbdc13103f8338899f18eb17bdd0a43b68b141ba8a2110aea098a83d` |
+| Khan Calendar | `sha256:7363f2322dd274ae0a9c71d837b6b4ba6dc88d26704715b74be8737f99a2511d` |
+| Deep Research | `sha256:55e0cec23cf185fd753e2023d7f608eb381107d97458eb4294a7c68d9dec8990` |
+| Notes | `sha256:c1f36791f649c50c74c7f90e02708d1f415b114500bcfcfc5bb0626a2a6ac050` |
+| Weather | `sha256:680872039a8f530f7feb53610478087c5271d5a5aec451c1f668f799e0e8a0ee` |
+| OSM | `sha256:67cbd63c83a231e5a98cb9a12ae28de115a8685dc906ba2d9eb320270d2ae5ff` |
+
+Os contêineres ativos não foram reiniciados nem alterados. Três digests MCP
+mais antigos continuam no Engine porque contêineres Percival ativos ainda os
+usam: Deep Research `sha256:52dc1bed7a890c04a188eb5f82ca0fa945479c22030a7b615cc7f0c019e83652`,
+AgentMail `sha256:ccf56dbe83f91efb1411f381b5de17d4a9673721b58584212d52f74deb87196c`
+e Calendar `sha256:0c4d7b334fc5a1c949019ffa466489e352fc67a69132eb95c99739461afea49d`.
+Removê-los exigiria atualizar esses contêineres, o que não fez parte da limpeza.
+Os demais contêineres Nanobot/Percival, volumes e cache BuildKit também foram
+preservados.
+
+**Verificação final:** `docker system df` reportou 52 imagens, 12 em uso, e
+16 contêineres ativos. O `bootcheck` confirmou a versão aprovada e os seis MCPs
+como prontos/conectados. Nenhuma imagem ativa foi removida.
+
+## Nomes explícitos da stack — 2026-11-05
+
+Bill solicitou que os dois contêineres da stack indiquem sua função no nome.
+O projeto Compose passou a `positronic` e as chaves internas foram nomeadas
+`agent-server` e `mcp-reconciler`, produzindo `positronic-agent-server-1` e
+`positronic-mcp-reconciler-1`. Não foi configurado `container_name`: o launcher
+usa `docker compose run` para o cliente TUI, que precisa continuar criando
+contêineres temporários com nome próprio. A URL interna do reconciliador e a
+referência do launcher foram atualizadas para o serviço `agent-server`.
+
+Antes da troca, as sessões ativas estavam vazias, os nomes e a rede Compose
+novos estavam livres e a configuração candidata passou `docker compose config
+--quiet`. Foram preservadas cópias privadas de `compose.json` e `operate.py`
+em `evidence/compose-before-descriptive-names.json` e
+`evidence/operate-before-descriptive-names.py`. A unit foi parada normalmente,
+os dois contêineres antigos foram substituídos, e a unit voltou a iniciar com
+sucesso. O Compose passou a validação; o one-off `agent-server version` e o
+bootcheck passaram na versão aprovada e nos seis MCPs. Estado final observado:
+`positronic-agent-server-1` saudável na porta `127.0.0.1:4196` e
+`positronic-mcp-reconciler-1` em execução. Executor e contêineres MCP não foram
+recriados.
